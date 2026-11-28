@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Sink do
     {:ok,
      %{
        observer: Keyword.fetch!(options, :observer),
-       clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
+       clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:microsecond) / 1_000 end),
        schedule_finish:
          Keyword.get(options, :schedule_finish, fn message, delay ->
            Process.send_after(self(), message, delay)

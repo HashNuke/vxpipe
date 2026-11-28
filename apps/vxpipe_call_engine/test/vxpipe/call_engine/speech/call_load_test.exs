@@ -10,7 +10,14 @@ defmodule Vxpipe.CallEngine.Speech.CallLoadTest do
     @tag mode: mode
     test "bounded pinned room calls: #{mode}" do
       profile = System.get_env("VXPIPE_CALL_LOAD_PROFILE", "smoke")
-      calls = if profile == "measured", do: 10, else: 2
+
+      calls =
+        case profile do
+          "capacity" -> System.fetch_env!("VXPIPE_BENCH_ROOMS") |> String.to_integer()
+          "measured" -> 10
+          _ -> 2
+        end
+
       scope = make_ref()
 
       name = fn role ->
@@ -63,6 +70,23 @@ defmodule Vxpipe.CallEngine.Speech.CallLoadTest do
 
       if unquote(mode) == :llm_tts do
         assert Enum.all?(report.calls, &(&1.input_drops.delivered == &1.input_frames))
+
+        assert Enum.all?(
+                 report.calls,
+                 &(&1.barge_probe.first_packet_after_playback_start_ms >= 0)
+               )
+
+        assert Enum.all?(
+                 report.calls,
+                 &(&1.barge_probe.sink_interrupt_after_first_packet_ms >= 0)
+               )
+
+        assert Enum.all?(report.calls, &(&1.resource_samples > 1))
+
+        # Each pinned utterance contains 210 PCM packets, including its silence.
+        assert Enum.all?(report.calls, fn call ->
+                 call.input_frames == 210 * if(call.survived, do: 4, else: 3)
+               end)
       end
     end
   end

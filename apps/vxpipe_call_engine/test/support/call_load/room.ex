@@ -141,45 +141,68 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
     }
   end
 
-  def feed(context, turn, observer) do
-    chunks = chunks(context.pcm)
+  def feed(context, turn, observer, first_sequence, extra_silence) do
+    pcm = context.pcm <> :binary.copy(<<0>>, extra_silence)
 
-    Enum.each(Enum.with_index(chunks, turn * 1_000), fn {pcm, sequence} ->
-      frame =
-        struct!(
-          AudioFrame,
-          Map.merge(
-            Map.take(
-              context.command,
-              [:tenant_id, :room_id, :incarnation_id, :participant_id, :connection_id]
-            ),
-            Map.merge(@track, %{
-              payload: pcm,
-              sequence_number: sequence,
-              timestamp: sequence * 160,
-              received_at: System.monotonic_time(:millisecond)
-            })
-          )
-        )
+    {samples, rejected, sent_bytes} =
+      pcm
+      |> chunks()
+      |> Enum.with_index(first_sequence)
+      |> Enum.reduce_while({[], 0, 0}, fn {pcm, sequence}, {samples, rejected, bytes} ->
+        if context.mode == :llm_tts and turn == 2 and bytes >= byte_size(@spoken_answer) and
+             barge_requested?() do
+          {:halt, {samples, rejected, bytes}}
+        else
+          elapsed_start = now()
+          frame = input_frame(context, pcm, sequence)
+          barge_packet? = context.mode == :llm_tts and turn == 3 and sequence == first_sequence
 
-      begin = now()
+          result =
+            TestTransferConnection.run(context.command, fn ->
+              if barge_packet?, do: send(observer, {:barge_packet, now()})
 
-      result =
-        TestTransferConnection.run(context.command, fn ->
-          if context.mode == :llm_tts,
-            do: CallEngine.push_audio(context.attachment, frame),
-            else: CallEngine.push_speech_to_speech_audio(context.attachment, frame)
-        end)
+              if context.mode == :llm_tts,
+                do: CallEngine.push_audio(context.attachment, frame),
+                else: CallEngine.push_speech_to_speech_audio(context.attachment, frame)
+            end)
 
-      send(observer, {:input_result, result, now() - begin})
+          elapsed = now() - elapsed_start
+          delay = if context.mode == :llm_tts, do: max(0, ceil(10 - elapsed)), else: 10
+          Process.sleep(delay)
 
-      receive do
-      after
-        10 -> :ok
-      end
-    end)
+          {:cont,
+           {[elapsed | samples], rejected + if(result == :ok, do: 0, else: 1),
+            bytes + byte_size(pcm)}}
+        end
+      end)
 
-    send(observer, {:input_finished, turn})
+    send(observer, {:input_finished, turn, samples, rejected, byte_size(pcm) - sent_bytes})
+  end
+
+  defp input_frame(context, pcm, sequence) do
+    struct!(
+      AudioFrame,
+      Map.merge(
+        Map.take(
+          context.command,
+          [:tenant_id, :room_id, :incarnation_id, :participant_id, :connection_id]
+        ),
+        Map.merge(@track, %{
+          payload: pcm,
+          sequence_number: sequence,
+          timestamp: sequence * 160,
+          received_at: System.monotonic_time(:millisecond)
+        })
+      )
+    )
+  end
+
+  defp barge_requested? do
+    receive do
+      :barge_on_next_packet -> true
+    after
+      0 -> false
+    end
   end
 
   def members(root) do

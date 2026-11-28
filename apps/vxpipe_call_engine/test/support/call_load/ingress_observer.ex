@@ -19,8 +19,9 @@ defmodule Vxpipe.CallEngine.CallLoad.IngressObserver do
     do: {:noreply, increment(state, ingress, :dropped)}
 
   defp increment(state, ingress, key) do
-    if map_size(state) >= 10 and not Map.has_key?(state, ingress),
-      do: raise("ingress observer bound exceeded")
+    if map_size(state) >= Vxpipe.CallEngine.CallLoad.Metrics.max_calls() and
+         not Map.has_key?(state, ingress),
+       do: raise("ingress observer bound exceeded")
 
     Map.update(
       state,
