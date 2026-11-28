@@ -1,11 +1,9 @@
 defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
   @moduledoc """
-  Allocation-owned human STT composition. Native recognition events are
-  acknowledged before translation to one canonical turn stream. Transcript
-  onset is the default, with turn ends from the recognizer. With `vad: true`,
-  Silero observes the same accepted input and owns both turn start and turn end
-  through `LocalTurnEnd`; recognizer turns become segments, and recognizers
-  declaring `turn_finalize?` are asked to finalize after caller silence.
+  Composes human STT into a single canonical turn stream. By default, transcript
+  text establishes onset and the recognizer supplies turn ends. With local VAD,
+  Silero owns both boundaries. A provisional transcript deadline drains admitted
+  input before requesting finalization. Native turns become recognition segments.
   Output transcription uses the original provider directly.
   """
   use GenServer
