@@ -11,6 +11,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
   use GenServer
   @behaviour Vxpipe.CallEngine.Speech.STTProvider
 
+  alias Vxpipe.CallEngine.Speech.STTEndpointTimer
   alias Vxpipe.CallEngine.Diagnostics.{CaptureHandoff, InferenceTap, ProviderTiming}
 
   alias Vxpipe.CallEngine.Speech.{
@@ -146,6 +147,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
              do: LocalTurnEnd.new(finalize?: inner_descriptor.turn_finalize?)
            ),
          endpoint_timer: nil,
+         endpoint_barrier: nil,
          pending_links: [],
          endpoint_hangover: hangover,
          final_wait: final_wait
@@ -312,7 +314,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
 
     with {:ok, state} <- probabilities(state, [p], current?),
          {:ok, state} <- advance_detector(state) do
-      {:noreply, state}
+      check_endpoint_windows(state)
     else
       _ -> fail(state)
     end
@@ -343,6 +345,23 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
   end
 
   def handle_info({:orphan, token}, %{orphan: {_timer, token}} = state), do: fail(state)
+
+  def handle_info({:local_endpoint, :pre_onset, token}, %{endpoint_timer: {_, token}} = state) do
+    case STTEndpointTimer.await_ingress(state, token) do
+      :unbound -> handle_info({:local_endpoint, :hangover, token}, state)
+      pending -> {:noreply, pending}
+    end
+  end
+
+  def handle_info(
+        {:stt_endpoint_drained, token},
+        %{endpoint_timer: {_, token}, endpoint_barrier: :ingress} = state
+      ) do
+    check_endpoint_windows(STTEndpointTimer.await_windows(state))
+  end
+
+  def handle_info({:endpoint_stalled, token}, %{endpoint_timer: {_, token}} = state),
+    do: fail(state)
 
   def handle_info({:local_endpoint, phase, token}, %{endpoint_timer: {_timer, token}} = state) do
     elapsed =
@@ -421,7 +440,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
     with {:ok, turns, emissions} <- STTTurnStart.native(state.turns, event),
          :ok <- publish(state.channel, emissions) do
       state = diagnostic_links(%{state | turns: turns}, emissions)
-      {:ok, state |> settle_detector(emissions) |> update_orphan(emissions)}
+      {:ok, state |> settle_detector(emissions) |> STTEndpointTimer.update_orphan(emissions)}
     end
   end
 
@@ -442,13 +461,17 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
 
   defp local_result(_state, _failure), do: {:error, :session_failed}
 
+  defp local_action(:arm_pre_onset, {:ok, state}),
+    do: {:cont, {:ok, STTEndpointTimer.arm(state, :pre_onset, state.endpoint_hangover)}}
+
   defp local_action(:arm_hangover, {:ok, state}),
-    do: {:cont, {:ok, arm_endpoint(state, :hangover, state.endpoint_hangover)}}
+    do: {:cont, {:ok, STTEndpointTimer.arm(state, :hangover, state.endpoint_hangover)}}
 
   defp local_action(:arm_final_wait, {:ok, state}),
-    do: {:cont, {:ok, arm_endpoint(state, :final_wait, state.final_wait)}}
+    do: {:cont, {:ok, STTEndpointTimer.arm(state, :final_wait, state.final_wait)}}
 
-  defp local_action(:cancel_timers, {:ok, state}), do: {:cont, {:ok, cancel_endpoint(state)}}
+  defp local_action(:cancel_timers, {:ok, state}),
+    do: {:cont, {:ok, STTEndpointTimer.cancel(state)}}
 
   defp local_action(:finalize, {:ok, state}) do
     case Session.input_activity(state.inner, :ended) do
@@ -458,19 +481,19 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
     end
   end
 
-  defp arm_endpoint(state, phase, timeout) do
-    state = cancel_endpoint(state)
-    token = make_ref()
-    timer = Process.send_after(self(), {:local_endpoint, phase, token}, timeout)
-    %{state | endpoint_timer: {timer, token}}
+  defp check_endpoint_windows(
+         %{endpoint_barrier: {:samples, target}, stream: %{samples: samples}} = state
+       )
+       when samples >= target do
+    next = STTEndpointTimer.cancel(state)
+
+    case local_result(next, LocalTurnEnd.hangover_elapsed(next.local)) do
+      {:ok, next} -> {:noreply, next}
+      _ -> fail(next)
+    end
   end
 
-  defp cancel_endpoint(%{endpoint_timer: nil} = state), do: state
-
-  defp cancel_endpoint(%{endpoint_timer: {timer, _token}} = state) do
-    Process.cancel_timer(timer)
-    %{state | endpoint_timer: nil}
-  end
+  defp check_endpoint_windows(state), do: {:noreply, state}
 
   # Provider hints seen before a local turn opens are linked once it opens.
   defp local_link(state, {:speech_started, _fields}) do
@@ -580,6 +603,8 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
        when epoch != state.acoustic_source and not is_nil(state.runtime) do
     send(state.allocation.consumer, {:vxpipe_acoustic_epoch, state.allocation, epoch})
     if state.inference, do: Detector.cancel(state.runtime, state.inference)
+
+    state = STTEndpointTimer.source_changed(state)
     next = state.recognition_epoch + 1
     if state.orphan, do: Process.cancel_timer(elem(state.orphan, 0))
 
@@ -755,29 +780,6 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
     else
       state
     end
-  end
-
-  defp update_orphan(state, emissions) do
-    cond do
-      is_nil(state.turns.active) or match?(%{speaking?: true}, state.boundary) ->
-        if state.orphan, do: Process.cancel_timer(elem(state.orphan, 0))
-        %{state | orphan: nil}
-
-      Enum.any?(emissions, fn {kind, _} -> kind in [:speech_started, :transcript] end) ->
-        arm_orphan(state)
-
-      true ->
-        state
-    end
-  end
-
-  defp arm_orphan(%{turns: %{active: nil}} = state), do: state
-
-  defp arm_orphan(state) do
-    if state.orphan, do: Process.cancel_timer(elem(state.orphan, 0))
-    token = make_ref()
-    timer = Process.send_after(self(), {:orphan, token}, state.boundary_timeout)
-    %{state | orphan: {timer, token}}
   end
 
   defp publish(channel, emissions) do

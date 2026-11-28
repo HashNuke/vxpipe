@@ -108,7 +108,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToText.ConnectionTree do
   def start_ingress(capability_name, options) do
     case GenServer.whereis(capability_name) do
       capability when is_pid(capability) ->
-        Ingress.start_link(Keyword.put(options, :capability, capability))
+        Ingress.start_link(
+          Keyword.merge(options, capability: capability, name: Ingress.address(capability))
+        )
 
       nil ->
         {:error, :capability_unavailable}

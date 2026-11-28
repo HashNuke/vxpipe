@@ -455,6 +455,44 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTTTest do
   end
 
   describe "local VAD turn end" do
+    test "a provisional transcript deadline gives admitted speech time to confirm onset" do
+      session = start_local_session([finalize: true], endpoint_hangover_ms: 5_000)
+      assert_receive {:recognizer, recognizer, _}
+      _ = event(session, :ready)
+      provider = Session.provider(session)
+      key = {Vxpipe.CallEngine.Media.Ingress, session.consumer}
+      {:ok, _} = Registry.register(Vxpipe.CallEngine.RoomRegistry, key, nil)
+      :ok = emit(recognizer, :transcript, turn_ref: make_ref(), text: "hello")
+      _ = event(session, :speech_started)
+      _ = event(session, :transcript)
+      {_, token} = :sys.get_state(provider).endpoint_timer
+      send(provider, {:local_endpoint, :pre_onset, token})
+      assert_receive {:stt_endpoint_barrier, ^provider, ^token}
+      :ok = Session.push_audio(session, voice())
+      send(provider, {:stt_endpoint_drained, token})
+      assert_receive {:vxpipe_acoustic_activity, ^session, _, :speech_started, _}, 1_000
+      _ = :sys.get_state(provider)
+      refute_received {:finalize_requested, _}
+    end
+
+    test "a drained partial detector window requires no more input to finalize" do
+      session = start_local_session([finalize: true], endpoint_hangover_ms: 5_000)
+      assert_receive {:recognizer, recognizer, _}
+      _ = event(session, :ready)
+      key = {Vxpipe.CallEngine.Media.Ingress, session.consumer}
+      {:ok, _} = Registry.register(Vxpipe.CallEngine.RoomRegistry, key, nil)
+      :ok = Session.push_audio(session, <<1, 0>>)
+      :ok = emit(recognizer, :transcript, turn_ref: make_ref(), text: "hello")
+      _ = event(session, :speech_started)
+      _ = event(session, :transcript)
+      provider = Session.provider(session)
+      {_, token} = :sys.get_state(provider).endpoint_timer
+      send(provider, {:local_endpoint, :pre_onset, token})
+      assert_receive {:stt_endpoint_barrier, ^provider, ^token}
+      send(provider, {:stt_endpoint_drained, token})
+      assert_receive {:finalize_requested, ^recognizer}
+    end
+
     test "silence finalizes the recognizer and its final text ends the turn as a local gap" do
       session = start_local_session(finalize: true)
       assert_receive {:recognizer, recognizer, _inner}

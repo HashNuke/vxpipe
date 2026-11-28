@@ -106,7 +106,7 @@ defmodule Vxpipe.CallEngine.Speech.LocalTurnEndTest do
     state = LocalTurnEnd.new(finalize?: true)
 
     {state, [{:speech_started, [turn_ref: turn]}, {:transcript, [turn_ref: turn, text: "hm"]}],
-     [:arm_hangover]} = ok(LocalTurnEnd.native(state, transcript(make_ref(), "hm")))
+     [:arm_pre_onset]} = ok(LocalTurnEnd.native(state, transcript(make_ref(), "hm")))
 
     assert {:ok, _state, [], [:finalize, :arm_final_wait]} = LocalTurnEnd.hangover_elapsed(state)
   end

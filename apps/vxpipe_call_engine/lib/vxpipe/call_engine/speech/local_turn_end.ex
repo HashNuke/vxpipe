@@ -51,7 +51,7 @@ defmodule Vxpipe.CallEngine.Speech.LocalTurnEnd do
             retired: []
 
   @type emission :: {atom(), keyword()}
-  @type action :: :arm_hangover | :finalize | :arm_final_wait | :cancel_timers
+  @type action :: :arm_pre_onset | :arm_hangover | :finalize | :arm_final_wait | :cancel_timers
   @type result :: {:ok, t(), [emission()], [action()]} | {:error, atom()}
   @type t :: %__MODULE__{}
 
@@ -216,7 +216,7 @@ defmodule Vxpipe.CallEngine.Speech.LocalTurnEnd do
 
     if state.speaking?,
       do: {state, emissions, []},
-      else: {%{state | phase: :hangover}, emissions, [:arm_hangover]}
+      else: {%{state | phase: :hangover}, emissions, [:arm_pre_onset]}
   end
 
   defp ensure_open(state), do: {state, [], []}

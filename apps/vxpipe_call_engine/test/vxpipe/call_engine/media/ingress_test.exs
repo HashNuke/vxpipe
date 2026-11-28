@@ -21,6 +21,35 @@ defmodule Vxpipe.CallEngine.Media.IngressTest do
 
   @track %{track_id: "track-audio", codec: :opus, sample_rate: 48_000, channels: 1}
 
+  test "endpoint barrier covers admitted frames, including drops, and excludes later packets" do
+    ingress = start_ingress(self())
+    :ok = Ingress.push(ingress, audio_frame(8, <<1>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, first, _, _}
+    :ok = Ingress.push(ingress, audio_frame(2, <<2, 3>>))
+    token = make_ref()
+    send(ingress, {:stt_endpoint_barrier, self(), token})
+    :ok = Ingress.push(ingress, audio_frame(1, <<4>>))
+    send(ingress, {:vxpipe_stt_audio_result, self(), first, 8, :ok})
+    assert_receive {:vxpipe_stt_audio, ^ingress, second, _, _}
+    refute_received {:stt_endpoint_drained, ^token}
+    send(ingress, {:vxpipe_stt_audio_result, self(), second, 2, {:error, :policy_denied}})
+    assert_receive {:stt_endpoint_drained, ^token}
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, %{sequence_number: 1}, _}
+  end
+
+  test "closing the source resolves the old barrier before new admission" do
+    ingress = start_ingress(self())
+    :ok = Ingress.push(ingress, audio_frame(1, <<7>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, _, _}
+    token = make_ref()
+    send(ingress, {:stt_endpoint_barrier, self(), token})
+    :ok = Ingress.close(ingress)
+    assert_receive {:stt_endpoint_drained, ^token}
+    :ok = Ingress.open(ingress)
+    :ok = Ingress.push(ingress, audio_frame(1, <<8>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, %{payload: <<8>>}, _}
+  end
+
   test "prepares the STT handoff before microphone release without replaying held audio" do
     {capability, transport} = start_capability()
     ingress = start_ingress(capability, input_admission: :closed)
