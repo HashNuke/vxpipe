@@ -97,7 +97,7 @@ defmodule Vxpipe.CallEngine.LiveInspection.Buffer do
       call_id: state.identity.call_id,
       room_id: state.identity.room_id,
       incarnation_id: state.identity.incarnation_id,
-      records: :queue.to_list(state.records),
+      records: Enum.map(:queue.to_list(state.records), &:erlang.binary_to_term(&1, [:safe])),
       latest_fact_sequence: state.latest_fact_sequence,
       latest_variable_revision: state.latest_variable_revision,
       dropped_records: state.dropped_records,
@@ -134,7 +134,7 @@ defmodule Vxpipe.CallEngine.LiveInspection.Buffer do
   end
 
   defp retain(state, record) do
-    records = :queue.in(record, state.records)
+    records = :queue.in(:erlang.term_to_binary(record), state.records)
     count = state.record_count + 1
 
     if count > state.maximum_retained_records do
