@@ -475,6 +475,31 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTTTest do
       refute_received {:finalize_requested, _}
     end
 
+    test "an adopted allocation drains the ingress of its active consumer" do
+      session =
+        start_session(
+          true,
+          [],
+          [sample_rate: 16_000, finalize: true],
+          [consumer: nil, lease: self()], endpoint_hangover_ms: 5_000)
+
+      assert_receive {:recognizer, recognizer, _}
+      assert_receive {:vxpipe_speech_prepared, ^session, _}, 1_000
+      :ok = Session.adopt(session, self())
+      _ = event(session, :ready)
+      key = {Vxpipe.CallEngine.Media.Ingress, self()}
+      {:ok, _} = Registry.register(Vxpipe.CallEngine.RoomRegistry, key, nil)
+      :ok = emit(recognizer, :transcript, turn_ref: make_ref(), text: "hello")
+      _ = event(session, :speech_started)
+      _ = event(session, :transcript)
+      provider = Session.provider(session)
+      {_, token} = :sys.get_state(provider).endpoint_timer
+      send(provider, {:local_endpoint, :pre_onset, token})
+      assert_receive {:stt_endpoint_barrier, ^provider, ^token}
+      send(provider, {:stt_endpoint_drained, token})
+      assert_receive {:finalize_requested, ^recognizer}
+    end
+
     test "a drained partial detector window requires no more input to finalize" do
       session = start_local_session([finalize: true], endpoint_hangover_ms: 5_000)
       assert_receive {:recognizer, recognizer, _}

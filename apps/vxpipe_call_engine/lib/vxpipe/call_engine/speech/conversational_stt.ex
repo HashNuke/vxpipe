@@ -595,13 +595,13 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
 
   defp acoustic_source(%{acoustic_source: :unbound} = state, %{source_epoch: epoch})
        when not is_nil(state.runtime) do
-    send(state.allocation.consumer, {:vxpipe_acoustic_epoch, state.allocation, epoch})
+    notify_epoch(state, epoch)
     %{state | acoustic_source: epoch}
   end
 
   defp acoustic_source(state, %{source_epoch: epoch})
        when epoch != state.acoustic_source and not is_nil(state.runtime) do
-    send(state.allocation.consumer, {:vxpipe_acoustic_epoch, state.allocation, epoch})
+    notify_epoch(state, epoch)
     if state.inference, do: Detector.cancel(state.runtime, state.inference)
 
     state = STTEndpointTimer.source_changed(state)
@@ -626,6 +626,11 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
     do: %{state | acoustic_source: nil}
 
   defp acoustic_source(state, _frame), do: state
+
+  defp notify_epoch(state, epoch) do
+    if consumer = state.allocation.consumer || Channel.input_consumer(state.channel),
+      do: send(consumer, {:vxpipe_acoustic_epoch, state.allocation, epoch})
+  end
 
   defp accept_input(state, audio, pcm, timestamp \\ nil, frame \\ nil) do
     in_flight_bytes = if state.inference, do: @window_bytes, else: 0
@@ -756,7 +761,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
   defp notify_activity(state, kind, sample) do
     active = active_turn(state)
 
-    if is_reference(active) and Channel.input_active?(state.channel) do
+    if consumer = is_reference(active) && Channel.input_consumer(state.channel) do
       sequence = state.acoustic_sequence + 1
 
       evidence = %{
@@ -768,7 +773,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTT do
         sequence: sequence
       }
 
-      send(state.allocation.consumer, {
+      send(consumer, {
         :vxpipe_acoustic_activity,
         state.allocation,
         active,

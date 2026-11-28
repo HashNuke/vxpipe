@@ -32,7 +32,8 @@ defmodule Vxpipe.CallEngine.Speech.Channel do
   def bind(channel), do: GenServer.call(channel, :bind, 5_000)
 
   @doc false
-  def input_active?(channel), do: GenServer.call(channel, :provider_input_active?, 5_000)
+  def input_active?(channel), do: is_pid(input_consumer(channel))
+  def input_consumer(channel), do: GenServer.call(channel, :provider_input_consumer, 5_000)
 
   def configure(allocation, module, descriptor, usage?, timeout),
     do:
@@ -130,12 +131,12 @@ defmodule Vxpipe.CallEngine.Speech.Channel do
 
   def handle_call({:started, _producer}, _from, state), do: {:reply, {:error, :closed}, state}
 
-  def handle_call(:provider_input_active?, {producer, _tag}, state) do
+  def handle_call(:provider_input_consumer, {producer, _tag}, state) do
     active? =
       producer == state.producer and state.active? and state.ready_acked? and
         Allocation.valid?(state.allocation)
 
-    {:reply, active?, state}
+    {:reply, if(active?, do: state.consumer), state}
   end
 
   def handle_call(:metadata, {caller, _tag}, state) do
