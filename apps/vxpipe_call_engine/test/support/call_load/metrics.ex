@@ -1,8 +1,11 @@
 defmodule Vxpipe.CallEngine.CallLoad.Metrics do
   @moduledoc false
 
+  @max_calls 512
+  def max_calls, do: @max_calls
+
   def validate(calls, turns, timeout)
-      when calls in 2..10 and turns in 1..4 and timeout in 1_000..120_000,
+      when calls in 2..@max_calls and turns in 1..4 and timeout in 1_000..120_000,
       do: :ok
 
   def validate(_, _, _), do: {:error, :bounds}

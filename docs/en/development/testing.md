@@ -319,6 +319,21 @@ transcription. The two Morse speech-to-speech scenarios supply native transcript
 Duplex models continuous output with provider-owned overlap. Turn-based speech
 models room-owned playback interruption. Keep latency samples, drop counts and host/scheduler details.
 
+In the LLM scenario, the caller starts the interruption after the second final
+transcript and the first actual playback frame. The previous feeder acknowledges
+its last packet and the runner binds the caller, agent and sink onset IDs before
+starting the third utterance. Remaining silence moves to the end of that utterance.
+Surviving calls still send 840 packets, and the faulted room sends 630. The report's
+`barge_probe` gives the time from playback start to the first interrupting packet
+at submission, and from that packet to the sink interrupt. A missed injection
+window and a reply that finishes after injection produce distinct trial failures.
+
+Each feeder batches acceptance timings in memory and reports them at the end of
+its input. One sampler walks the active rooms, waits 100 ms after each sweep,
+and records queue and memory peaks plus the number of snapshots per room.
+These are sampled peaks. Cleanup still monitors each child. The JSON report
+is written after the workload, so collecting it requires no per-packet logging.
+
 These measurements are regression evidence, not hosted model latency, production
 capacity or carrier audibility. A small sample's p99 may simply be its maximum.
 Do not weaken deadlines or remove failure assertions to make a load run pass.

@@ -1,7 +1,17 @@
 defmodule Vxpipe.CallEngine.CallLoad.Runner do
   @moduledoc false
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.CallLoad.{Attribution, IngressObserver, Metrics, Room, Sink}
+
+  alias Vxpipe.CallEngine.CallLoad.{
+    Attribution,
+    BargeProbe,
+    IngressObserver,
+    Metrics,
+    ResourceSampler,
+    Room,
+    Sink
+  }
+
   alias Vxpipe.CallEngine.Media.STSIngress
 
   alias Vxpipe.CallEngine.Event.{
@@ -81,6 +91,16 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
     do: Application.put_env(:vxpipe_call_engine, CallEngine.Application, original)
 
   def run(mode, calls, supervisor, tasks, observer) do
+    {:ok, sampler} = ResourceSampler.start_link()
+
+    try do
+      run(mode, calls, supervisor, tasks, observer, sampler)
+    after
+      GenServer.stop(sampler)
+    end
+  end
+
+  defp run(mode, calls, supervisor, tasks, observer, sampler) do
     :ok = Metrics.validate(calls, 4, 90_000)
     coordinator = self()
     started = now()
@@ -88,7 +108,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
     workers =
       Enum.map(1..calls, fn index ->
         Task.Supervisor.async_nolink(tasks, fn ->
-          call(mode, index, supervisor, tasks, coordinator, observer)
+          call(mode, index, supervisor, tasks, coordinator, observer, sampler)
         end)
       end)
 
@@ -110,12 +130,13 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
     summarize(mode, calls, results, now() - started)
   end
 
-  defp call(mode, index, supervisor, tasks, coordinator, observer) do
+  defp call(mode, index, supervisor, tasks, coordinator, observer, sampler) do
     plan = Room.plan(mode)
 
     try do
       context = Room.start(plan, mode, supervisor) |> Map.put(:ingress_observer, observer)
       state = initial(context, tasks)
+      :ok = ResourceSampler.register(sampler, context)
       send(coordinator, {:ready, self()})
 
       receive do
@@ -132,6 +153,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
       state =
         receive do
           :fault ->
+            resources = finish_sampling!(sampler)
             cleanup_at = now()
             monitors = Enum.map(Room.members(context.root), &{&1, Process.monitor(&1)})
             Process.exit(context.authority, :kill)
@@ -146,7 +168,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
 
             send(coordinator, {:faulted, self()})
             state = measure(state, :cleanup_ms, now() - cleanup_at)
-            %{state | cleaned: true, monitored_children: length(monitors)}
+            %{state | cleaned: true, monitored_children: length(monitors), resources: resources}
 
           {:survive, fault_at} ->
             result = state |> begin_input(4) |> until(:survive)
@@ -155,6 +177,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
           10_000 -> raise "failure barrier timeout"
         end
 
+      resources = state.resources || finish_sampling!(sampler)
       stats = Sink.stats(context.sink)
       dropped = if state.cleaned, do: before_fault_drops, else: input_drops(context, state)
       cleanup_at = now()
@@ -170,9 +193,11 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
         survived: state.survived,
         cleaned: true,
         monitored_children: children,
-        mailbox_peak: state.mailbox_peak,
-        mailbox_growth: state.mailbox_peak - state.mailbox_initial,
-        process_memory_peak_bytes: state.memory_peak,
+        resource_samples: resources.samples,
+        barge_probe: barge_probe(state),
+        mailbox_peak: resources.mailbox,
+        mailbox_growth: resources.mailbox - resources.initial,
+        process_memory_peak_bytes: resources.memory,
         input_frames: state.input_frames,
         input_drops: dropped,
         sink: stats,
@@ -196,8 +221,6 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
   end
 
   defp initial(context, tasks) do
-    {mailbox, memory} = sample(context)
-
     %{
       context: context,
       tasks: tasks,
@@ -208,9 +231,11 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
       survived: false,
       cleaned: false,
       monitored_children: 0,
-      mailbox_initial: mailbox,
-      mailbox_peak: mailbox,
-      memory_peak: memory,
+      resources: nil,
+      feeder: nil,
+      barge_requested: false,
+      deferred_silence: 0,
+      probe: %BargeProbe{},
       input_frames: 0,
       input_rejections: 0,
       caller_transcripts: 0,
@@ -231,10 +256,15 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
     started = now()
     attribution = Attribution.begin_input(state.attribution, turn, started)
 
-    {:ok, _} =
-      Task.Supervisor.start_child(state.tasks, fn -> Room.feed(state.context, turn, observer) end)
+    first_sequence = if state.context.mode == :llm_tts, do: state.input_frames, else: turn * 1_000
+    extra_silence = if turn == 3, do: state.deferred_silence, else: 0
 
-    %{state | input_started: started, turn: turn, attribution: attribution}
+    {:ok, feeder} =
+      Task.Supervisor.start_child(state.tasks, fn ->
+        Room.feed(state.context, turn, observer, first_sequence, extra_silence)
+      end)
+
+    %{state | feeder: feeder, input_started: started, turn: turn, attribution: attribution}
   end
 
   defp until(state, phase) do
@@ -242,6 +272,10 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
   end
 
   defp loop(state, phase) do
+    if now() > state.deadline and state.context.mode == :llm_tts and
+         is_number(state.probe.playback_finish) and is_nil(state.probe.first_packet),
+       do: raise("benchmark caller missed second playback before injecting the interruption")
+
     if now() > state.deadline,
       do:
         raise(
@@ -250,28 +284,44 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
 
     state =
       receive do
-        {:input_result, result, elapsed} ->
-          state
-          |> measure(:input_acceptance_ms, elapsed)
-          |> Map.update!(:input_frames, &(&1 + 1))
-          |> Map.update!(:input_rejections, &(&1 + if(result == :ok, do: 0, else: 1)))
+        :load_resource_bound ->
+          raise "load resource bound"
+
+        {:barge_packet, at} ->
+          put_in(state.probe.first_packet, at)
 
         {:call_load, {:first_audio, turn, at}} ->
-          observe(state, :sink, turn, at, :first_audio_ms)
+          state = observe(state, :sink, turn, at, :first_audio_ms)
+          if state.turn == 2, do: put_in(state.probe.playback_start, at), else: state
 
-        {:input_finished, turn} ->
+        {:input_finished, turn, samples, rejected, remaining} ->
+          state = update_in(state.samples.input_acceptance_ms, &(samples ++ &1))
+
           %{
             state
-            | input_finished: turn,
+            | input_frames: state.input_frames + length(samples),
+              input_rejections: state.input_rejections + rejected,
+              deferred_silence: if(turn == 2, do: remaining, else: state.deferred_silence),
+              input_finished: turn,
               attribution: Attribution.finish_input(state.attribution, turn)
           }
 
+        {:call_load, {:sink_interrupted, turn, at}} ->
+          if Attribution.input(state.attribution, :sink, turn) == 2,
+            do: put_in(state.probe.sink_interrupt, at),
+            else: state
+
         {:call_load, {:playback_ack, turn, at}} ->
-          measure(
-            state,
-            :playback_ack_ms,
-            Attribution.elapsed(state.attribution, :sink, turn, at)
-          )
+          state =
+            measure(
+              state,
+              :playback_ack_ms,
+              Attribution.elapsed(state.attribution, :sink, turn, at)
+            )
+
+          if Attribution.input(state.attribution, :sink, turn) == 2,
+            do: put_in(state.probe.playback_finish, at),
+            else: state
 
         {:vxpipe_event, %ParticipantTurnStarted{} = event} ->
           validate_event!(state.context, event, :caller)
@@ -333,24 +383,19 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
         20 -> state
       end
 
+    state = maybe_request_barge(state)
+
     state =
-      if phase == :barge and state.turn == 2 and Attribution.ready?(state.attribution) do
+      if phase == :barge and state.turn == 2 and Attribution.ready?(state.attribution) and
+           (state.context.mode != :llm_tts or state.barge_requested) do
         next = begin_input(state, 3)
         %{next | barge_at: next.input_started}
       else
         state
       end
 
-    {mailbox, memory} = sample(state.context)
-
-    if mailbox > 2_000 or memory > 128_000_000 or :erlang.memory(:total) > 1_000_000_000,
-      do: raise("load resource bound")
-
-    state = %{
-      state
-      | mailbox_peak: max(mailbox, state.mailbox_peak),
-        memory_peak: max(memory, state.memory_peak)
-    }
+    if state.context.mode == :llm_tts,
+      do: BargeProbe.check(state.probe.first_packet, state.probe.playback_finish)
 
     done =
       case phase do
@@ -374,7 +419,9 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
       length(state.samples.playback_ack_ms) >= state.completed and
         state.agent_transcripts >= state.completed - state.overlaps and
         state.input_finished == state.turn and
-        Attribution.ready?(state.attribution)
+        Attribution.ready?(state.attribution) and
+        (phase != :barge or state.context.mode != :llm_tts or
+           (is_number(state.probe.first_packet) and is_number(state.probe.sink_interrupt)))
 
     if done and settled, do: %{state | deadline: now() + 90_000}, else: loop(state, phase)
   end
@@ -424,20 +471,31 @@ defmodule Vxpipe.CallEngine.CallLoad.Runner do
     end
   end
 
-  defp sample(context) do
-    Enum.reduce(
-      [self(), context.sink, context.connection | Room.members(context.root)],
-      {0, 0},
-      fn pid, {q, memory} ->
-        case Process.info(pid, [:message_queue_len, :memory]) do
-          nil ->
-            {q, memory}
+  defp maybe_request_barge(
+         %{
+           context: %{mode: :llm_tts},
+           turn: 2,
+           barge_requested: false,
+           probe: %{playback_start: at},
+           caller_transcripts: finals
+         } = state
+       )
+       when is_number(at) and finals >= 2 do
+    send(state.feeder, :barge_on_next_packet)
+    %{state | barge_requested: true}
+  end
 
-          info ->
-            {q + Keyword.fetch!(info, :message_queue_len), memory + Keyword.fetch!(info, :memory)}
-        end
-      end
-    )
+  defp maybe_request_barge(state), do: state
+
+  defp barge_probe(%{context: %{mode: :llm_tts}} = state),
+    do: BargeProbe.report(state.probe, state.deferred_silence)
+
+  defp barge_probe(_state), do: nil
+
+  defp finish_sampling!(sampler) do
+    resources = ResourceSampler.finish(sampler)
+    if resources.exceeded, do: raise("load resource bound")
+    resources
   end
 
   defp measure(state, name, value), do: update_in(state.samples[name], &[value | &1])
