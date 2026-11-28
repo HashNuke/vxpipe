@@ -481,7 +481,9 @@ defmodule Vxpipe.CallEngine.Speech.ConversationalSTTTest do
           true,
           [],
           [sample_rate: 16_000, finalize: true],
-          [consumer: nil, lease: self()], endpoint_hangover_ms: 5_000)
+          [consumer: nil, lease: self()],
+          endpoint_hangover_ms: 5_000
+        )
 
       assert_receive {:recognizer, recognizer, _}
       assert_receive {:vxpipe_speech_prepared, ^session, _}, 1_000
