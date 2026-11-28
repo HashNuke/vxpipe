@@ -1,12 +1,15 @@
 defmodule Vxpipe.CallEngine.Speech.STTEndpointTimer do
   @moduledoc false
   alias Vxpipe.CallEngine.Media.Ingress
+  alias Vxpipe.CallEngine.Speech.Channel
 
   @stall_timeout_ms 5_000
   @window_samples 512
 
   def await_ingress(state, token) do
-    case Ingress.endpoint_barrier(state.allocation.consumer, token) do
+    consumer = state.allocation.consumer || Channel.input_consumer(state.channel)
+
+    case Ingress.endpoint_barrier(consumer, token) do
       :unbound ->
         :unbound
 
