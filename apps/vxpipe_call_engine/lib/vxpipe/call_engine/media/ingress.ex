@@ -14,7 +14,22 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
 
   @call_timeout 1_000
 
-  def start_link(options), do: GenServer.start_link(__MODULE__, options)
+  def start_link(options),
+    do: GenServer.start_link(__MODULE__, options, Keyword.take(options, [:name]))
+
+  def address(capability),
+    do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {__MODULE__, capability}}}
+
+  def endpoint_barrier(capability, token) do
+    case GenServer.whereis(address(capability)) do
+      nil ->
+        :unbound
+
+      ingress ->
+        send(ingress, {:stt_endpoint_barrier, self(), token})
+        :ok
+    end
+  end
 
   @impl true
   def readiness(ingress), do: Readiness.readiness(ingress)
@@ -135,6 +150,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
     {:ok,
      %{
        capability: capability,
+       endpoint_barrier: nil,
        capability_monitor: Process.monitor(capability),
        clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
        consecutive_overflows: 0,
@@ -243,6 +259,8 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
     do: {:reply, :ok, %{state | source_cutover?: true}}
 
   def handle_call(:close, _from, state) do
+    state = finish_barrier(state)
+
     {:reply, :ok,
      %{
        state
@@ -268,6 +286,8 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
         if state.audio_origin == origin do
           state
         else
+          state = finish_barrier(state)
+
           cutoff =
             if is_map(origin),
               do: later_cutoff(state.source_cutoff_at, state.clock.()),
@@ -386,10 +406,19 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   end
 
   @impl true
+  def handle_info({:stt_endpoint_barrier, receiver, token}, state)
+      when is_pid(receiver) and is_reference(token) do
+    # Ingress serializes admission and delivery. Later pushes never extend this snapshot.
+    remaining = :queue.len(state.queue) + if(state.in_flight, do: 1, else: 0)
+    state = %{state | endpoint_barrier: {receiver, token, remaining}}
+    {:noreply, if(remaining == 0, do: finish_barrier(state), else: state)}
+  end
+
   def handle_info(:dispatch, %{in_flight: nil} = state) do
     case :queue.out(state.queue) do
       {{:value, {frame, intervals, origin}}, queue} ->
         if stale?(frame, state) do
+          state = advance_barrier(state)
           notify_owner(state.owner, {:dropped, :stale, frame.sequence_number})
           send(self(), :dispatch)
 
@@ -445,6 +474,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
         total_bytes: state.total_bytes - in_flight.bytes
     }
 
+    state = advance_barrier(state)
     dispatch_if_idle(state)
     {:noreply, state}
   end
@@ -466,6 +496,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
         total_bytes: state.total_bytes - in_flight.bytes
     }
 
+    state = advance_barrier(state)
     dispatch_if_idle(state)
     {:noreply, state}
   end
@@ -485,6 +516,19 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   end
 
   def handle_info(_message, state), do: {:noreply, state}
+
+  defp advance_barrier(%{endpoint_barrier: nil} = state), do: state
+  defp advance_barrier(%{endpoint_barrier: {_, _, 1}} = state), do: finish_barrier(state)
+
+  defp advance_barrier(%{endpoint_barrier: {pid, token, n}} = state),
+    do: %{state | endpoint_barrier: {pid, token, n - 1}}
+
+  defp finish_barrier(%{endpoint_barrier: nil} = state), do: state
+
+  defp finish_barrier(%{endpoint_barrier: {pid, token, _}} = state) do
+    send(pid, {:stt_endpoint_drained, token})
+    %{state | endpoint_barrier: nil}
+  end
 
   defp handle_overflow(state) do
     consecutive_overflows = state.consecutive_overflows + 1
@@ -539,6 +583,8 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   end
 
   defp install_policy(state, snapshot, demand?, source_origin_changed?) do
+    state = finish_barrier(state)
+
     origin =
       if not source_origin_changed? and
            AudioOrigin.current?(
