@@ -36,6 +36,15 @@
         "voices": null
       }
     ],
+    "mistral": [
+      {
+        "default": true,
+        "id": "mistral-small-latest",
+        "name": "Mistral Small (latest alias)",
+        "tool_support": true,
+        "voices": null
+      }
+    ],
     "fireworks": [
       {
         "default": true,
@@ -108,6 +117,7 @@
     ]
   },
   "output_speech_to_text": {
+    "mistral": [{"id": "voxtral-mini-transcribe-realtime-3-0", "name": "Voxtral Mini Transcribe Realtime 3 (preview)", "default": true, "voices": null, "languages": {"multiple": false, "default": "automatic", "values": ["en", "fr"]}}],
     "cartesia": [
       {
         "default": true,
@@ -504,6 +514,7 @@
     ]
   },
   "speech_to_text": {
+    "mistral": [{"id": "voxtral-mini-transcribe-realtime-3-0", "name": "Voxtral Mini Transcribe Realtime 3 (preview)", "default": true, "voices": null, "languages": {"multiple": false, "default": "automatic", "values": ["en", "fr"]}}],
     "cartesia": [
       {
         "default": true,
@@ -844,6 +855,7 @@
     ]
   },
   "text_to_speech": {
+    "mistral": [{"id": "voxtral-mini-tts-3-0", "name": "Voxtral Mini TTS 3 (preview)", "default": true, "voices": {"type": "free_text", "default": "voice_447", "parameter": "voice"}}],
     "cartesia": [
       {
         "default": true,

@@ -153,3 +153,8 @@ test("recommended models come from the backend catalog, including the separate F
   expect(modelRecommendation(providers[0]!, "tts")).toBe("flux · hannah");
   expect(providers[0]?.recommendedModels.tts?.voices).toMatchObject({default: "hannah"});
 });
+
+test("Mistral offers the installed chat alias for a named connection", () => {
+  const [provider] = installedProviders({mistral: ["credential", "llm"]});
+  expect(provider).toMatchObject({id: "mistral", defaultModels: {llm: "mistral-small-latest"}});
+});

@@ -247,3 +247,13 @@ Reference downloads:
 The schema is also used by the Console validator. These examples describe the
 public listing protocol, not the tenant tool-catalog cache. That separate cache
 is covered in [Agent runtime and MCP](agents-and-mcp.md#tenant-catalog-cache).
+
+### Mistral
+
+Connect Mistral under **Integrations → AI models** with an API key and a binding name. The connection test reads the account’s model list. Select that binding and **Mistral Small (latest alias)** for model inference in the call editor. The saved model ID is `mistral-small-latest`, so Mistral may change the underlying revision. The key stays on the server. Edit the connection to replace it.
+
+For input or output transcription, select **Voxtral Mini Transcribe Realtime 3 (preview)**. The recognizer uses automatic language detection unless the conversation preferences contain English or French. It uses the first matching base language. At a provider turn boundary it allows 480 ms for trailing words, or closes the previous transcript when the next turn starts.
+
+For synthesis, select **Voxtral Mini TTS 3 (preview)** and a preset voice from the connected account. The picker uses the first conversation language as its initial filter. The saved selection keeps the exact preset ID, such as `voice_447`. Generation uses the voice’s language. The adapter requests WAV and validates each generation’s header before delivering 24 kHz mono signed 16-bit little-endian samples. Interrupting playback replaces the synthesis socket.
+
+The operator can exercise all three selections and a configured room with `bin/livetests run --only live_mistral` after supplying `MISTRAL_API_KEY`.

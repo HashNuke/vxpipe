@@ -76,6 +76,9 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
     |> Map.put(:max_hints, 6)
   end
 
+  def descriptor(:stt, "mistral", "voxtral-mini-transcribe-realtime-3-0"),
+    do: field(false, "automatic", ~w(en fr))
+
   def descriptor(:sts, "elevenlabs", model)
       when model in ["eleven_realtime_v1_mini", "eleven_realtime_v1_max"],
       do: field(false, "en", @realtime)

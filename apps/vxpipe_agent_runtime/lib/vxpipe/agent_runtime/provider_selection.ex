@@ -127,7 +127,7 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
   end
 
   def translate(provider, model, common, specific)
-      when provider in ["deepseek", "openrouter", "fireworks"] and is_binary(model) do
+      when provider in ["deepseek", "openrouter", "fireworks", "mistral"] and is_binary(model) do
     {native, endpoint} = direct_provider(provider)
 
     with true <- local_model?(model),
@@ -158,9 +158,16 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
   def translate(_provider, _model, _common, _specific),
     do: {:error, :invalid_provider_selection}
 
+  defp direct_provider("mistral"), do: {:mistral, "https://api.mistral.ai/v1"}
   defp direct_provider("deepseek"), do: {:deepseek, "https://api.deepseek.com"}
   defp direct_provider("openrouter"), do: {:openrouter, "https://openrouter.ai/api/v1"}
   defp direct_provider("fireworks"), do: {:fireworks_ai, "https://api.fireworks.ai/inference/v1"}
+
+  defp direct_model(:mistral, id)
+       when id in ~w(mistral-small-latest mistral-small-2506 mistral-small-2603),
+       do: ReqLLM.model("mistral:" <> id)
+
+  defp direct_model(:mistral, _id), do: {:error, :unsupported_model}
 
   defp direct_model(provider, model),
     do: Vxpipe.AgentRuntime.ModelOverrides.resolve(provider, model)

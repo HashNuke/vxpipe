@@ -30,6 +30,11 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "text"}] },
   sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "text"}] },
   assemblyai: { providerName: "AssemblyAI", search: true, filters: [{key: "language", label: "Language", type: "select", options: ["English","Spanish"].map(value => ({value, label: value}))}] },
+
+  mistral: { providerName: "Mistral", search: true, filters: [
+    { key: "language", label: "Language", type: "text" },
+    { key: "gender", label: "Gender", type: "select", options: ["female","male","neutral"].map(value => ({value, label: value})) },
+  ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -53,6 +58,11 @@ const entries: Record<string, Entry[]> = {
   inworld: [voice("Ashley", "Ashley", "Sample voice", {language: "en-US"}, ["en-US"])],
   sarvam: [voice("simran_en_customer", "Simran", "customer", {style: "customer"}, []), voice("shubh_enhi_ads", "Shubh", "ads", {style: "ads"}, [])],
   assemblyai: [voice("aai-kyla", "Kyla", "", {language: "English"}, ["English"]), voice("aai-antonioluis", "Antonio Luis", "", {language: "Spanish"}, ["Spanish"])],
+
+  mistral: [
+    {id: "voice_447", name: "Margaret", facets: {language: "en", gender: "female"}, attributes: [{key: "language", label: "Language", value: "en-US"}]},
+    {id: "voice_592", name: "Marie", facets: {language: "fr", gender: "female"}, attributes: [{key: "language", label: "Language", value: "fr"}]},
+  ],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

@@ -88,7 +88,7 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
     </p>}
     {value && <>
       {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
-        ? <VoiceField client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
+        ? <VoiceField languages={preferences} client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
           value={typeof voice === "string" ? voice : ""} onChange={voice => onChange({ ...value, options: { ...value.options, [voices.parameter]: voice } })} />
         : <Button variant="outline" disabled aria-label={`Voice: ${voice || "Choose voice"}`}>{typeof voice === "string" ? voice : "Choose voice"}</Button>)}
     </>}

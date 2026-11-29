@@ -247,6 +247,9 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(AssemblyAITextToSpeech), do: :assemblyai
   defp provider(CartesiaTextToSpeech), do: :cartesia
   defp provider(Vxpipe.Providers.AssemblyAI.STTSession), do: :assemblyai
+
+  defp provider(Vxpipe.Providers.Mistral.TTSSession), do: :mistral
+  defp provider(Vxpipe.Providers.Mistral.STTSession), do: :mistral
   defp provider(Vxpipe.Providers.Cartesia.STTSession), do: :cartesia
   defp provider(Vxpipe.Providers.ElevenLabs.STTSession), do: :elevenlabs
   defp provider(Vxpipe.Providers.ElevenLabs.TTSSession), do: :elevenlabs

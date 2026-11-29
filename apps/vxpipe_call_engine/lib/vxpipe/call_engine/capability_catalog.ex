@@ -28,6 +28,10 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Soniox.STT, as: SonioxSTT
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
+  alias Vxpipe.Providers.Mistral.TTS, as: MistralTTS
+  alias Vxpipe.Providers.Mistral.TTSSession, as: MistralTTSSession
+  alias Vxpipe.Providers.Mistral.STT, as: MistralSTT
+  alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
@@ -87,7 +91,8 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
              "sarvam",
              "deepseek",
              "openrouter",
-             "fireworks"
+             "fireworks",
+             "mistral"
            ] do
     case Vxpipe.AgentRuntime.ProviderSelection.translate(
            selection.provider,
@@ -127,7 +132,8 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
              "sarvam",
              "deepseek",
              "openrouter",
-             "fireworks"
+             "fireworks",
+             "mistral"
            ],
       do: {:ok, Vxpipe.AgentRuntime.Provider.ReqLLM}
 
@@ -156,7 +162,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     do: Registry.resolve_capability("google", :stt)
 
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: provider})
-      when provider in ["assemblyai", "soniox", "cartesia", "inworld", "sarvam"],
+      when provider in ["assemblyai", "soniox", "cartesia", "inworld", "sarvam", "mistral"],
       do: Registry.resolve_capability(provider, :stt)
 
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "elevenlabs"}),
@@ -175,7 +181,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     do: Registry.resolve_capability("google", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: provider})
-      when provider in ["assemblyai", "soniox", "cartesia", "inworld", "sarvam"],
+      when provider in ["assemblyai", "soniox", "cartesia", "inworld", "sarvam", "mistral"],
       do: Registry.resolve_capability(provider, :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "elevenlabs"}),
@@ -409,6 +415,29 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def speech_options(
         %CapabilitySelection{
+          provider: "mistral",
+          kind: :speech_to_text,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    language = List.first(CapabilitySelection.languages(selection))
+
+    with {:ok, options} <- normalize(input, [:encoding, :sample_rate]),
+         {:ok, public} <-
+           MistralSTT.public_options(Keyword.merge(options, model: model, language: language)) do
+      {:ok,
+       [
+         language: public.language,
+         model: public.model,
+         encoding: public.encoding,
+         sample_rate: public.sample_rate
+       ]}
+    end
+  end
+
+  def speech_options(
+        %CapabilitySelection{
           provider: "soniox",
           kind: :speech_to_text,
           model: model,
@@ -497,6 +526,18 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
              language ++ Keyword.put(options, :model, "gemini-3.1-flash-tts-preview")
            ) do
       {:ok, language ++ [model: public.model, voice: public.voice]}
+    end
+  end
+
+  def speech_options(%CapabilitySelection{
+        provider: "mistral",
+        kind: :text_to_speech,
+        model: model,
+        options: input
+      }) do
+    with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
+         {:ok, public} <- MistralTTS.public_options(Keyword.put(options, :model, model)) do
+      {:ok, [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
     end
   end
 
@@ -741,6 +782,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   defp validate_speech(%{provider: "soniox", kind: :speech_to_text}, options),
     do: validate_provider(SonioxSTTSession, options)
 
+  defp validate_speech(%{provider: "mistral", kind: :speech_to_text}, options),
+    do: validate_provider(MistralSTTSession, options)
+
   defp validate_speech(%{provider: "cartesia", kind: :speech_to_text}, options),
     do: validate_provider(CartesiaSTTSession, options)
 
@@ -758,6 +802,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "soniox", kind: :text_to_speech}, options),
     do: validate_provider(SonioxTTSSession, options)
+
+  defp validate_speech(%{provider: "mistral", kind: :text_to_speech}, options),
+    do: validate_provider(MistralTTSSession, options)
 
   defp validate_speech(%{provider: "cartesia", kind: :text_to_speech}, options),
     do: validate_provider(CartesiaTTSSession, options)

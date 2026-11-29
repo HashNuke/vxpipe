@@ -34,6 +34,7 @@ const serviceFavicons: Record<ServiceProvider, string | null> = {
   fireworks: fireworksIcon,
   google: googleIcon,
   jev: typesafeIcon,
+  mistral: null,
   morse_code_api: null,
   openai: openaiIcon,
   openrouter: openrouterIcon,

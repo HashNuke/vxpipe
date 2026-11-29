@@ -9,21 +9,28 @@ import type { EditorFetch } from "./editor-api";
 import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
 
 /** The production route and HTTP client, with offline responses at the fetch boundary. */
-function Editor() {
+function Editor({ mistral = false }: {mistral?: boolean}) {
   const router = useMemo(() => {
-    const fetch = createPreviewFetch();
+    const fetch = createPreviewFetch(mistral);
     return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/call-specs/:callSpecId", element: <CallSpecEditorRoute csrfToken="storybook" fetchImpl={fetch} /> }], { initialEntries: ["/admin/tenants/demo/call-specs/reception"] });
-  }, []);
+  }, [mistral]);
   return <StoryNavigationContext value={storyNavigation("/t/demo/editor", () => {}, { key: "demo", name: "Demo" })}><RouterProvider router={router} /></StoryNavigationContext>;
 }
-function createPreviewFetch(): EditorFetch {
+function createPreviewFetch(mistral: boolean): EditorFetch {
   const source = newCallSpec(modelCatalogFixture, { direction: "incoming" }).source;
   source.name = "Reception voice settings";
   if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Help callers book an appointment.";
-  const selection = { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: "saved-private-voice" } };
+  const selection = mistral ? { provider: "mistral", model: "voxtral-mini-tts-3-0", credential_name: "office", options: {voice: "voice_447"} } : { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: "saved-private-voice" } };
+  if (mistral) {
+    source.conversation_languages = ["fr"];
+    if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Help callers book an appointment. Confirm the date, time, and type of appointment, then read the details back to the caller.";
+  }
   source.defaults!.capabilities!.text_to_speech = selection;
   source.opening_audio = { type: "text", text: "Welcome to our office" };
   let saved = { source, call_spec_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
+  const storageKey = "storybook-mistral-reception-draft";
+  const previous = mistral && sessionStorage.getItem(storageKey);
+  if (previous) saved = JSON.parse(previous);
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const fetch: EditorFetch = async (input, init) => {
     const url = new URL(String(input), "https://console.example.test");
@@ -33,6 +40,15 @@ function createPreviewFetch(): EditorFetch {
         init?.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Cancelled", "AbortError")); }, { once: true });
       });
       if (url.searchParams.get("search") === "error") return reply({}, 503);
+      if (mistral) {
+        const voices = [
+          {id: "voice_447", name: "Margaret", attributes: [{key: "language", label: "Language", value: "en-US"}]},
+          {id: "voice_592", name: "Marie", attributes: [{key: "language", label: "Language", value: "fr"}]},
+        ];
+        if (url.pathname.endsWith("/descriptor")) return reply({providerName: "Mistral", modelName: "Voxtral Mini TTS 3 (preview)", search: true, filters: [{key: "language", label: "Language", type: "text"}]});
+        if (url.pathname.endsWith("/voices")) return reply({voices: voices.filter(voice => voice.name.toLowerCase().includes((url.searchParams.get("search") ?? "").toLowerCase())), nextCursor: null});
+        return reply({voice: voices.find(voice => url.pathname.endsWith("/" + voice.id)) ?? null});
+      }
       const voice = { id: "river", name: "River", attributes: [{ key: "language", label: "Language", value: "English" }] };
       if (url.pathname.endsWith("/descriptor")) return reply({ providerName: "ElevenLabs", modelName: url.searchParams.get("capability") === "speech_to_speech" ? "Eleven Realtime v1 Mini" : "Eleven Flash v2.5", search: true, filters: [{ key: "language", label: "Language", type: "text" }] });
       if (url.pathname.endsWith("/voices")) {
@@ -42,13 +58,14 @@ function createPreviewFetch(): EditorFetch {
       const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
       return reply({ voice: { ...voice, id, name: id === "saved-private-voice" ? "Private reception voice" : id === "river" ? "River" : id === "brian" ? "Brian" : "Selected voice" } });
     }
-    if (url.pathname.endsWith("/call-spec-editor-lookups")) return reply({ credential_names: { elevenlabs: ["office"] }, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
+    if (url.pathname.endsWith("/call-spec-editor-lookups")) return reply({ credential_names: { [selection.provider]: ["office"] }, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
     if (url.pathname.includes("/providers")) {
       const providers = modelCatalogFixture[url.searchParams.get("capability") as CatalogCapability] ?? {};
       return url.pathname.endsWith("/models") ? reply({ models: providers[url.pathname.split("/").at(-2)!] }) : reply({ providers: Object.keys(providers).map(id => ({ id, credential_available: true })) });
     }
     if (init?.method === "PUT") saved = { ...saved, source: JSON.parse(String(init.body)).source, revision: saved.revision + 1, latest_revision: saved.revision + 1 };
     if (init?.method === "POST") saved = { ...saved, published_revision: saved.revision };
+    if (mistral && init?.method === "PUT") sessionStorage.setItem(storageKey, JSON.stringify(saved));
     return reply({ call_spec: saved });
   };
   return fetch;
@@ -57,3 +74,5 @@ function createPreviewFetch(): EditorFetch {
 const meta = { title: "Vxpipe/Console/Call spec editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
 export default meta;
 export const ProductionClient: StoryObj<typeof meta> = {};
+
+export const Mistral: StoryObj<typeof meta> = { args: {mistral: true} };

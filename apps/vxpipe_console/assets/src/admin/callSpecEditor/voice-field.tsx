@@ -7,8 +7,8 @@ import { useIssueField } from "./issue-context";
 import type { SourceIssue } from "./types";
 import { VoicePicker } from "./voice-picker";
 
-type Props = VoiceScope & { client: VoiceCatalogClient; value: string; onChange: (id: string) => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean };
-export function VoiceField({ client, provider, model, capability, credential_name = "default", value, onChange, path, issues, disabled }: Props) {
+type Props = VoiceScope & { languages?: string[]; client: VoiceCatalogClient; value: string; onChange: (id: string) => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean };
+export function VoiceField({ languages = [], client, provider, model, capability, credential_name = "default", value, onChange, path, issues, disabled }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const { ref, errors } = useIssueField(path, issues);
@@ -25,6 +25,9 @@ export function VoiceField({ client, provider, model, capability, credential_nam
     return () => controller.abort();
   }, [client, scope, value, identity, retry]);
   const voice = resolved?.identity === identity ? resolved.voice : undefined;
+  const preferred = provider === "mistral" ? languages.map(code => code.split("-")[0]!.toLowerCase()) : [];
+  const locales = voice?.attributes.find(attribute => attribute.key === "language")?.value;
+  const mismatch = preferred.length > 0 && locales && !locales.split(", ").some(locale => preferred.includes(locale.split("-")[0]!.toLowerCase()));
   const failed = resolved?.identity === identity && resolved.failed;
   const name = voice?.name || value || "Choose voice";
   return <div ref={ref} tabIndex={-1} data-field-path={JSON.stringify(path)} className="space-y-1.5 outline-none">
@@ -36,10 +39,11 @@ export function VoiceField({ client, provider, model, capability, credential_nam
         {voice?.attributes.length ? <span className="block truncate text-xs font-normal text-muted-foreground">{voice.attributes.slice(0, 3).map(attribute => attribute.value).join(" · ")}</span> : null}
       </span><span className="text-xs text-muted-foreground">Change</span><ChevronRight className="size-4" />
     </Button>
+    {mismatch && <p className="text-xs text-muted-foreground">Voice language ({locales}) differs from your conversation languages.</p>}
     {failed && <p className="text-xs text-muted-foreground">Couldn’t load voice details. <button type="button" aria-label="Retry voice details" className="underline underline-offset-4" onClick={() => setRetry(retry + 1)}>Retry</button></p>}
     {!failed && voice === null && value && <p className="text-xs text-muted-foreground">Saved voice. Its details aren’t available in this catalog.</p>}
     {!!errors.length && <div id={`${id}-errors`} className="text-xs text-destructive">{errors.map((issue, index) => <p key={index}>{issue.reason}</p>)}</div>}
-    {open && <VoicePicker key={identity} client={client} scope={scope} current={voice ?? (value ? { id: value, name: value, attributes: [] } : undefined)}
+    {open && <VoicePicker initialLanguage={preferred[0]} key={identity} client={client} scope={scope} current={voice ?? (value ? { id: value, name: value, attributes: [] } : undefined)}
       onReturnFocus={() => trigger.current?.focus()} onClose={() => setOpen(false)} onSelect={selected => { setResolved({ identity: JSON.stringify([provider, model, capability, credential_name, selected.id]), voice: selected }); onChange(selected.id); setOpen(false); }} />}
   </div>;
 }

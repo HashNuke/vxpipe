@@ -1,0 +1,21 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "name": "Mistral",
+  "summary": "Connect Mistral chat and Voxtral realtime transcription and synthesis.",
+  "website_url": "https://mistral.ai/",
+  "documentation_url": "https://docs.mistral.ai/api/endpoint/chat",
+  "categories": [
+    {
+      "id": "ai",
+      "name": "AI models"
+    }
+  ],
+  "minimum_vxpipe_version": "0.1.0",
+  "availability": "available",
+  "kind": "provider",
+  "connection": {
+    "type": "builtin",
+    "provider_id": "mistral"
+  }
+}
