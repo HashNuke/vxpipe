@@ -33,15 +33,9 @@ defmodule Vxpipe.CallEngine.Integration.MistralSpeechToTextTest do
     assert_receive {:vxpipe_speech, %Event{session: ^session, kind: :ready} = ready}, 15_000
     assert :ok = Session.ack(session, ready)
 
-    for <<frame::binary-size(640) <- pcm <> pcm>> do
-      assert :ok = Session.push_audio(session, frame)
-      reference = make_ref()
-      Process.send_after(self(), {:audio_pace, reference}, 20)
-      assert_receive {:audio_pace, ^reference}, 1_000
-    end
-
-    assert :ok = STTSession.finish_input(Session.provider(session))
-    turns = collect(session, System.monotonic_time(:millisecond) + 15_000, [], [])
+    started_at = System.monotonic_time(:millisecond)
+    send(self(), {:pace, pcm <> pcm})
+    turns = collect(session, started_at + 45_000, [], [], started_at)
 
     assert length(turns) == 2
 
@@ -51,27 +45,45 @@ defmodule Vxpipe.CallEngine.Integration.MistralSpeechToTextTest do
     assert :ok = Session.close(session)
   end
 
-  defp collect(session, deadline, started, ended) do
+  defp collect(session, deadline, started, ended, first_transcript_clock) do
     remaining = max(deadline - System.monotonic_time(:millisecond), 0)
 
     receive do
+      {:pace, <<frame::binary-size(640), rest::binary>>} ->
+        assert :ok = Session.push_audio(session, frame)
+        Process.send_after(self(), {:pace, rest}, 20)
+        collect(session, deadline, started, ended, first_transcript_clock)
+
+      {:pace, <<>>} ->
+        assert :ok = STTSession.finish_input(Session.provider(session))
+        collect(session, deadline, started, ended, first_transcript_clock)
+
       {:vxpipe_speech, %Event{session: ^session} = event} ->
         assert :ok = Session.ack(session, event)
 
         case event.kind do
           :speech_started ->
-            collect(session, deadline, [event.turn_ref | started], ended)
+            collect(session, deadline, [event.turn_ref | started], ended, first_transcript_clock)
 
           :turn_ended ->
             assert event.turn_ref in started and event.endpointing == :provider_semantic
-            collect(session, deadline, started, [event.text | ended])
+            collect(session, deadline, started, [event.text | ended], first_transcript_clock)
 
           :input_finished ->
             Enum.reverse(ended)
 
+          :transcript when is_integer(first_transcript_clock) ->
+            assert event.turn_ref in started
+
+            IO.puts(
+              "Mistral STT voxtral-mini-transcribe-realtime-3-0 first transcript #{System.monotonic_time(:millisecond) - first_transcript_clock} ms"
+            )
+
+            collect(session, deadline, started, ended, nil)
+
           kind when kind in [:transcript, :eager_turn_ended, :turn_resumed] ->
             assert event.turn_ref in started
-            collect(session, deadline, started, ended)
+            collect(session, deadline, started, ended, first_transcript_clock)
         end
 
       {:vxpipe_speech_closed, ^session, _safe_reason} ->

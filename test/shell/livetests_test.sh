@@ -17,7 +17,7 @@ fi
   printf 'runner=%s\n' "${VXPIPE_LIVETESTS_RUNNER:-missing}"
   printf 'openai=%s\n' "${OPENAI_API_KEY:-missing}"
   printf 'gemini=%s\n' "${GEMINI_API_KEY:-missing}"
-  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY; do
+  for name in MISTRAL_API_KEY DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY; do
     printf '%s=%s\n' "$name" "${!name:-missing}"
   done
   printf 'telnyx=%s\n' "${TELNYX_API_KEY:-missing}"
@@ -30,6 +30,7 @@ MIX
 chmod +x "$scratch/bin/mix"
 
 cat > "$scratch/live_providers.env" <<'ENV'
+MISTRAL_API_KEY=test-mistral
 DEEPSEEK_API_KEY=test-deepseek
 OPENROUTER_API_KEY=test-openrouter
 FIREWORKS_API_KEY=todo
@@ -58,6 +59,7 @@ export ELEVENLABS_API_KEY=ambient-test-only-key
 rg -q -F "directory=$repo_root" "$scratch/output"
 rg -q -F 'runner=1' "$scratch/output"
 rg -q -F 'openai=test-only-key' "$scratch/output"
+rg -q -F 'MISTRAL_API_KEY=test-mistral' "$scratch/output"
 rg -q -F 'DEEPSEEK_API_KEY=test-deepseek' "$scratch/output"
 rg -q -F 'OPENROUTER_API_KEY=test-openrouter' "$scratch/output"
 for name in FIREWORKS_API_KEY CARTESIA_API_KEY; do

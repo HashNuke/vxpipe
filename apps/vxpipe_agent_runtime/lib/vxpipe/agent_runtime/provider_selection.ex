@@ -130,7 +130,10 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
   defp direct_provider("openrouter"), do: {:openrouter, "https://openrouter.ai/api/v1"}
   defp direct_provider("fireworks"), do: {:fireworks_ai, "https://api.fireworks.ai/inference/v1"}
 
-  defp direct_model(:mistral, "mistral-small-latest" = id), do: ReqLLM.model("mistral:" <> id)
+  defp direct_model(:mistral, id)
+       when id in ~w(mistral-small-latest mistral-small-2506 mistral-small-2603),
+       do: ReqLLM.model("mistral:" <> id)
+
   defp direct_model(:mistral, _id), do: {:error, :unsupported_model}
 
   defp direct_model(provider, model),

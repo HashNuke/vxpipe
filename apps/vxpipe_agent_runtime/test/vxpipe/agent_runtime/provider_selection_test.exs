@@ -7,6 +7,11 @@ defmodule Vxpipe.AgentRuntime.ProviderSelectionTest do
     assert options[:model].provider == :mistral
     assert options[:model].id == "mistral-small-latest"
 
+    for id <- ["mistral-small-2506", "mistral-small-2603"] do
+      assert {:ok, pinned} = selection.translate("mistral", id, %{}, %{})
+      assert pinned[:model].id == id
+    end
+
     for id <- ["mistral:mistral-small-latest", "mistral-embed", "unknown"] do
       assert {:error, :invalid_provider_selection} = selection.translate("mistral", id, %{}, %{})
     end
