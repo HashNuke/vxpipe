@@ -31,7 +31,7 @@ const providerDetails: Record<
   deepseek: { label: "DeepSeek", services: ["Language model"] },
   openrouter: { label: "OpenRouter", services: ["Language model"] },
   fireworks: { label: "Fireworks AI", services: ["Language model"] },
-  zenmux: { label: "Zenmux", services: ["Language model"] },
+  zenmux: { label: "ZenMux", services: ["Language model", "Text to speech"] },
   rime: { label: "Rime", services: ["Text to speech"] },
   telnyx: { label: "Telnyx", services: ["Telephony"] },
   twilio: { label: "Twilio", services: ["Telephony"] },

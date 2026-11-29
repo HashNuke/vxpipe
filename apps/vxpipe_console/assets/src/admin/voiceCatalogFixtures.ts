@@ -51,6 +51,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
     { key: "language", label: "Language", type: "text" },
     { key: "accent", label: "Accent", type: "text" },
   ] },
+  zenmux: { providerName: "ZenMux", search: true, filters: [] },
   google: { providerName: "Google", search: true, filters: [] },
   openai: { providerName: "OpenAI", search: true, filters: [] },
   deepgram: { providerName: "Deepgram", search: true, filters: [] },
@@ -76,6 +77,7 @@ const entries: Record<string, Entry[]> = {
     voice("9a9cf47702da476aa4629e2506d4a857", "Public example", "", {language: "en", self: false}, ["English"]),
     voice("00000000000000000000000000000001", "Workspace example", "", {language: "es", self: true}, ["Spanish"]),
   ],
+  zenmux: names(["Kore", "Puck", "Aoede"]),
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),
   deepgram: [voice("hannah", "Hannah", "Clear and thoughtful.", { accent: "american" }, ["American", "Female", "Young"]), voice("kit", "Kit", "Friendly and energetic.", { accent: "british" }, ["British", "Male", "Young adult"])],
@@ -90,7 +92,7 @@ function matches(item: Entry, filters: VoiceFilters) {
     return typeof value === "string" && typeof actual === "string" ? actual.toLowerCase() === value.toLowerCase() : actual === value;
   });
 }
-const modelName = (scope: VoiceScope) => ({ "sonic-3.6": "Sonic 3.6", eleven_flash_v2_5: "Eleven Flash v2.5", flux: "Flux", "gemini-3.1-flash-tts-preview": "Gemini 3.1 Flash TTS", coda: "Coda", "gpt-live-1": "GPT-Live 1", "gemini-3.8-live": "Gemini 3.8 Live", eleven_realtime_v1_mini: "Eleven Realtime Mini", eleven_realtime_v1_max: "Eleven Realtime Max" })[scope.model] ?? scope.model;
+const modelName = (scope: VoiceScope) => ({ "google/gemini-3.1-flash-tts-preview": "Gemini 3.1 Flash TTS Preview", "sonic-3.6": "Sonic 3.6", eleven_flash_v2_5: "Eleven Flash v2.5", flux: "Flux", "gemini-3.1-flash-tts-preview": "Gemini 3.1 Flash TTS", coda: "Coda", "gpt-live-1": "GPT-Live 1", "gemini-3.8-live": "Gemini 3.8 Live", eleven_realtime_v1_mini: "Eleven Realtime Mini", eleven_realtime_v1_max: "Eleven Realtime Max" })[scope.model] ?? scope.model;
 export function fixtureVoiceCatalog({ fail = false, loading = false }: { fail?: boolean; loading?: boolean } = {}): VoiceCatalogClient {
   return {
     previewUrl: () => "/unavailable-fixture-preview.mp3",

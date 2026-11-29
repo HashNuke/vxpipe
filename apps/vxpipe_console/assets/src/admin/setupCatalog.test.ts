@@ -33,7 +33,7 @@ const capabilities = {
   rime: ["credential", "credential_validation", "tts"],
   telnyx: ["credential", "credential_validation", "telephony"],
   twilio: ["credential", "credential_validation", "telephony"],
-  zenmux: ["credential", "llm", "credential_validation"],
+  zenmux: ["credential", "llm", "tts", "credential_validation"],
 };
 
 test("Setup offers installed providers and only their implemented call capabilities", () => {

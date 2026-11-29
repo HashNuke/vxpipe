@@ -479,7 +479,7 @@ function providerLabel(provider: ServiceProvider) {
     jev: "TypeSafe",
     openai: "OpenAI",
     vertex_ai: "Google Vertex AI",
-    zenmux: "Zenmux",
+    zenmux: "ZenMux",
     mistral: "Mistral",
     deepseek: "DeepSeek",
     openrouter: "OpenRouter",

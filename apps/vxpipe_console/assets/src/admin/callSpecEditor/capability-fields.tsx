@@ -26,7 +26,8 @@ type Props = {
 const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
 const languageList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-function languageSummary(descriptor: ModelLanguages | undefined, preferences: string[]) {
+function languageSummary(descriptor: ModelLanguages | undefined, preferences: string[], provider?: string) {
+  if (descriptor?.default === "input_text" && provider) return `${capabilityProviderName(provider)} uses the language of the input text.`;
   if (descriptor?.detected?.length) {
     return "Auto-detects " + languageList.format(descriptor.detected.map(code => languageNames.of(code) ?? code)) + ".";
   }
@@ -53,9 +54,10 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
   }
   const models = value && Object.hasOwn(providers, value.provider) ? providers[value.provider]! : [];
   const model = models.find((model) => model.id === value?.model);
-  const summary = languageSummary(model?.languages, conversationLanguages ?? value?.languages ?? []);
+  const summary = languageSummary(model?.languages, conversationLanguages ?? value?.languages ?? [], value?.provider);
   const voices = model?.voices;
-  const voice = voices && value?.options?.[voices.parameter];
+  const savedVoice = voices && value?.options?.[voices.parameter];
+  const voice = savedVoice ?? (value?.provider === "zenmux" && voices?.type === "free_text" ? voices.default : undefined);
   const languages = value?.provider === "sarvam" ? model?.languages : undefined;
   const preferences = conversationLanguages ?? value?.languages ?? [];
   const locale = languages && (preferences.map(tag => languages.values.find(code => code === tag || code === tag + "-IN")).find(Boolean) ?? languages.default);

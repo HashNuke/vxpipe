@@ -36,7 +36,7 @@ test("credential setup offers the installed provider catalog", () => {
   render(<ServiceCredentialForm onCancel={vi.fn()} onSubmit={vi.fn()} status="idle" />);
   const provider = screen.getByLabelText("Provider");
   expect(provider).toHaveTextContent("Rime");
-  expect(provider).toHaveTextContent("Zenmux");
+  expect(provider).toHaveTextContent("ZenMux");
   expect(provider).toHaveTextContent("OpenAI");
   expect(provider).toHaveTextContent("Twilio");
   expect(provider).not.toHaveTextContent("Google Vertex AI");
@@ -356,3 +356,16 @@ test(`${provider} saves independently and does not offer an unsupported credenti
   expect(submit).toHaveBeenCalledWith({ provider, values: { apiKey: "synthetic-key" } });
 });
 }
+
+test("ZenMux connects a named key and scopes connection-test success to the model list", async () => {
+  const onSubmit = vi.fn();
+  render(<ServiceCredentialForm initialProvider="zenmux" onCancel={vi.fn()} onSubmit={onSubmit}
+    onTest={async () => ({status: "valid"})} status="idle" />);
+  expect(screen.getByText(/ZenMux uses the language of the input text/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "office"}});
+  fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic"}});
+  fireEvent.click(screen.getByRole("button", {name: "Test credentials"}));
+  expect(await screen.findByRole("status")).toHaveTextContent("Model catalog access verified.");
+  fireEvent.submit(screen.getByRole("form", {name: "Credential setup"}));
+  expect(onSubmit).toHaveBeenCalledWith({provider: "zenmux", name: "office", values: {apiKey: "synthetic"}});
+});

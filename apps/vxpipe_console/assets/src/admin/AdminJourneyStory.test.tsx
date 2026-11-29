@@ -164,7 +164,7 @@ test("reaches services through the tenant workspace", () => {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByRole("status", { name: "Notification" })).toHaveTextContent("Service saved.");
   expect(
-    screen.getByRole("button", { name: "Edit Zenmux credentials" }),
+    screen.getByRole("button", { name: "Edit ZenMux credentials" }),
   ).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Connect a service" }));

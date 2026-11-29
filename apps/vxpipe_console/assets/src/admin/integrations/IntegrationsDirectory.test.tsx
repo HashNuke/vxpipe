@@ -16,7 +16,7 @@ describe("production integrations directory", () => {
     ["/platform/services/search?q=model", "Search results"],
   ])("shows TypeSafe alongside the other providers on %s", async (path, sectionName) => {
     const typeSafe = { ...row, id: "provider-jev", name: "TypeSafe", connection: { provider_id: "jev" }, capabilities: ["decisions"] };
-    const zenmux = { ...row, id: "zenmux", name: "Zenmux", connection: { provider_id: "zenmux" } };
+    const zenmux = { ...row, id: "zenmux", name: "ZenMux", connection: { provider_id: "zenmux" } };
     const inventory = { ...page, local_items: [typeSafe], page: { items: [row, zenmux],
       pagination: { total_items: 2, start_index: 1, end_index: 2, next_cursor: null, previous_cursor: null } } };
     render(<MemoryRouter initialEntries={[path]}><IntegrationsDirectory tenantKey={null} fetchImpl={async () => response(inventory)} onManage={vi.fn()} /></MemoryRouter>);
@@ -25,7 +25,7 @@ describe("production integrations directory", () => {
     expect(section.getByRole("article", { name: "Google AI Studio" })).toBeVisible();
     expect(section.getByRole("article", { name: "TypeSafe" })).toHaveTextContent("Decisions");
     expect(screen.getAllByRole("article", { name: "TypeSafe" })).toHaveLength(1);
-    expect(section.getAllByRole("article").map(item => item.getAttribute("aria-label"))).toEqual(["Google AI Studio", "TypeSafe", "Zenmux"]);
+    expect(section.getAllByRole("article").map(item => item.getAttribute("aria-label"))).toEqual(["Google AI Studio", "TypeSafe", "ZenMux"]);
     expect(screen.getByText("1–3 of 3")).toBeVisible();
   });
 

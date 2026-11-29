@@ -1,0 +1,22 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { ServiceSetupModal } from "./ServiceSetupModal";
+import { StoryWorkspace } from "./stories/StoryWorkspace";
+import type { CredentialTestResult } from "./serviceTypes";
+
+const meta = {
+  title: "Vxpipe/Console/Services/ZenMux connection",
+  component: ServiceSetupModal,
+  parameters: { layout: "fullscreen" },
+  render: args => <StoryWorkspace path="/platform/services"><ServiceSetupModal {...args} /></StoryWorkspace>,
+  args: {
+    state: { provider: "zenmux", status: "idle" },
+    scope: { kind: "platform" },
+    onSubmit: () => {}, onSelect: () => {}, onClose: () => {},
+    onTest: async (): Promise<CredentialTestResult> => ({ status: "valid" }),
+  },
+} satisfies Meta<typeof ServiceSetupModal>;
+export default meta;
+export const Connect: StoryObj<typeof meta> = {};
+export const ReplaceKey: StoryObj<typeof meta> = {
+  args: { connections: [{ provider: "zenmux", status: "connected", savedFields: ["apiKey"] }] },
+};

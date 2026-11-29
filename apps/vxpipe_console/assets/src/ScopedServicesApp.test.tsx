@@ -57,7 +57,7 @@ const providerCapabilities = {
   rime: ["credential", "tts"],
   telnyx: ["credential", "telephony"],
   twilio: ["credential", "telephony"],
-  zenmux: ["credential", "llm"],
+  zenmux: ["credential", "llm", "tts"],
 };
 
 test("editing immediately opens a loading dialog and Cancel ignores a late settings response", async () => {
