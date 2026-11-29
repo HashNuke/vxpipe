@@ -63,7 +63,15 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   end
 
   def validate(%CapabilitySelection{kind: :model_inference, provider: provider} = selection)
-      when provider in ["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks"] do
+      when provider in [
+             "google",
+             "zenmux",
+             "openai",
+             "deepseek",
+             "openrouter",
+             "fireworks",
+             "mistral"
+           ] do
     case Vxpipe.AgentRuntime.ProviderSelection.translate(
            selection.provider,
            selection.model,
@@ -94,7 +102,15 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def validate(_selection), do: {:error, :unsupported_capability}
 
   def adapter(%CapabilitySelection{kind: :model_inference, provider: provider})
-      when provider in ["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks"],
+      when provider in [
+             "google",
+             "zenmux",
+             "openai",
+             "deepseek",
+             "openrouter",
+             "fireworks",
+             "mistral"
+           ],
       do: {:ok, Vxpipe.AgentRuntime.Provider.ReqLLM}
 
   def adapter(

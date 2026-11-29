@@ -67,6 +67,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModelTest do
 
   test "new LLM services validate and resolve only the selected scoped credential" do
     for {provider, model_id, native} <- [
+          {"mistral", "mistral-small-latest", :mistral},
           {"deepseek", "deepseek-flash", :deepseek},
           {"openrouter", "google/gemini-3.5-flash-lite", :openrouter},
           {"fireworks", "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b", :fireworks_ai}

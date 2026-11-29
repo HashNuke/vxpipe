@@ -15,6 +15,7 @@ export type ServiceProvider =
   | "jev"
   | "openai"
   | "vertex_ai"
+  | "mistral"
   | "deepseek"
   | "openrouter"
   | "fireworks"

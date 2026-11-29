@@ -36,6 +36,15 @@
         "voices": null
       }
     ],
+    "mistral": [
+      {
+        "default": true,
+        "id": "mistral-small-latest",
+        "name": "Mistral Small (latest alias)",
+        "tool_support": true,
+        "voices": null
+      }
+    ],
     "fireworks": [
       {
         "default": true,

@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.ModelCatalogTest do
     "output_speech_to_text" => ~w(cartesia deepgram elevenlabs google morse morse_code_api),
     "text_to_speech" => ~w(cartesia deepgram elevenlabs google morse morse_code_api rime),
     "speech_to_speech" => ~w(elevenlabs google morse openai),
-    "model_inference" => ~w(deepseek fireworks google openai openrouter zenmux)
+    "model_inference" => ~w(deepseek fireworks google mistral openai openrouter zenmux)
   }
 
   for {capability, providers} <- @providers do

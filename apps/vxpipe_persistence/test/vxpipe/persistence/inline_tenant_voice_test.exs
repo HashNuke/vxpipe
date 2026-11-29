@@ -82,6 +82,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
         {"google", "gemini-3.5-flash-lite"},
         {"openai", "gpt-6-luna"},
         {"deepseek", "deepseek-flash"},
+        {"mistral", "mistral-small-latest"},
         {"fireworks", "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"},
         {"openrouter", "google/gemini-3.5-flash-lite"},
         {"zenmux", "openai/gpt-4o"}

@@ -79,6 +79,13 @@
       "sampleCapabilities": ["llm"]
     },
     {
+      "id": "mistral",
+      "name": "Mistral",
+      "description": "Connect Mistral language models.",
+      "capabilities": ["llm"],
+      "sampleCapabilities": ["llm"]
+    },
+    {
       "id": "fireworks",
       "name": "Fireworks AI",
       "description": "Connect serverless language models on Fireworks AI.",
