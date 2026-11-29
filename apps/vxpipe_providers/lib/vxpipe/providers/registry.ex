@@ -6,6 +6,7 @@ defmodule Vxpipe.Providers.Registry do
     "sarvam" => Vxpipe.Providers.Sarvam,
     "assemblyai" => Vxpipe.Providers.AssemblyAI,
     "cartesia" => Vxpipe.Providers.Cartesia,
+    "minimax" => Vxpipe.Providers.MiniMax,
     "elevenlabs" => Vxpipe.Providers.ElevenLabs,
     "mistral" => Vxpipe.Providers.Mistral,
     "deepseek" => Vxpipe.Providers.DeepSeek,

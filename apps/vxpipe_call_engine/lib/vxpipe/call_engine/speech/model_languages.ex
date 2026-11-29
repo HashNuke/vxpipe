@@ -105,6 +105,9 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
         ~w(af-ZA am-ET ar-001 ar-EG az-AZ be-BY bg-BG bn-BD ca-ES ceb-PH cmn-CN cmn-tw cs-CZ da-DK de-DE el-GR en-AU en-GB en-IN en-US es-419 es-ES es-MX et-EE eu-ES fa-IR fi-FI fil-PH fr-CA fr-FR gl-ES gu-IN he-IL hi-IN hr-HR ht-HT hu-HU hy-AM id-ID is-IS it-IT ja-JP jv-JV ka-GE kn-IN ko-KR kok-IN la-VA lb-LU lo-LA lt-LT lv-LV mai-IN mg-MG mk-MK ml-IN mn-MN mr-IN ms-MY my-MM nb-NO ne-NP nl-NL nn-NO or-IN pa-IN pl-PL ps-AF pt-BR pt-PT ro-RO ru-RU sd-IN si-LK sk-SK sl-SI sq-AL sr-RS sv-SE sw-KE ta-IN te-IN th-TH tr-TR uk-UA ur-PK vi-VN)
       )
 
+  def descriptor(:tts, "minimax", "speech-2.8-turbo"),
+    do: field(false, "automatic", Vxpipe.Providers.MiniMax.TTS.languages())
+
   def descriptor(:tts, "rime", "coda"), do: field(false, "en", ~w(en es fr pt de ja ar hi it nl))
   def descriptor(:tts, "deepgram", "flux"), do: field(false, "en", ["en"])
   def descriptor(_kind, _provider, _model), do: nil

@@ -29,6 +29,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
   "inworld",
   "sarvam",
   "assemblyai",
+  "minimax",
   "cartesia",
   "elevenlabs",
   "morse_code_api",
@@ -117,7 +118,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
-      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" ? { name: serviceName } : {}),
+      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" ? { name: provider === "minimax" ? serviceName.trim() : serviceName } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -193,7 +194,7 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
-      {(provider === "inworld" || provider === "sarvam" || provider === "mistral") && <label className="grid gap-1.5 text-sm font-semibold">
+      {(provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax") && <label className="grid gap-1.5 text-sm font-semibold">
         Service name
         <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
@@ -284,6 +285,7 @@ export function ServiceCredentialForm({
       {provider === "inworld" && <p className="text-sm text-[var(--admin-muted)]">Paste the complete Base64 credential copied from Inworld Portal.</p>}
       {provider === "sarvam" && <p className="text-sm text-[var(--admin-muted)]">Use an API subscription key from the <a className="underline" href="https://dashboard.sarvam.ai/" target="_blank" rel="noreferrer">Sarvam dashboard</a>.</p>}
       {provider === "assemblyai" && <p className="text-sm text-[var(--admin-muted)]">US region</p>}
+      {provider === "minimax" && <p className="text-sm text-[var(--admin-muted)]">Use an international platform API key for api.minimax.io.</p>}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">
           Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;

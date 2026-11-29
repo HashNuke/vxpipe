@@ -51,3 +51,6 @@ Soniox uses the 180×180 Apple touch icon declared by its landing page. [Officia
 Inworld uses the 180 × 180 PNG favicon declared by its [official site](https://inworld.ai/).
 
 Sarvam uses its [official favicon](https://www.sarvam.ai/favicon.svg).
+
+MiniMax declares the same 32 × 32 ICO for its shortcut, standard, and Apple touch
+icons on its international website. The Console bundles that file. [Official icon](https://www.minimax.io/favicon.ico)

@@ -856,6 +856,65 @@
   },
   "text_to_speech": {
     "mistral": [{"id": "voxtral-mini-tts-3-0", "name": "Voxtral Mini TTS 3 (preview)", "default": true, "voices": {"type": "free_text", "default": "voice_447", "parameter": "voice"}}],
+    "minimax": [
+      {
+        "default": true,
+        "id": "speech-2.8-turbo",
+        "name": "Speech 2.8 Turbo",
+        "voices": {
+          "type": "free_text",
+          "default": "English_expressive_narrator",
+          "parameter": "voice"
+        },
+        "languages": {
+          "multiple": false,
+          "default": "automatic",
+          "values": [
+            "af",
+            "ar",
+            "bg",
+            "ca",
+            "cmn",
+            "cs",
+            "da",
+            "de",
+            "el",
+            "en",
+            "es",
+            "fa",
+            "fi",
+            "fil",
+            "fr",
+            "he",
+            "hi",
+            "hr",
+            "hu",
+            "id",
+            "it",
+            "ja",
+            "ko",
+            "ms",
+            "nl",
+            "nn",
+            "no",
+            "pl",
+            "pt",
+            "ro",
+            "ru",
+            "sk",
+            "sl",
+            "sv",
+            "ta",
+            "th",
+            "tr",
+            "uk",
+            "vi",
+            "yue",
+            "zh"
+          ]
+        }
+      }
+    ],
     "cartesia": [
       {
         "default": true,

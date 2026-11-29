@@ -18,6 +18,8 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
   alias Vxpipe.Providers.Mistral.TTSSession, as: MistralTTSSession
+
+  alias Vxpipe.Providers.MiniMax.TTSSession, as: MiniMaxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
   alias Vxpipe.Providers.ElevenLabs.{STTSession, RealtimeSession}
@@ -181,6 +183,13 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
 
   defp validate_options(TTSSession, :text_to_speech, settings),
     do: Keyword.validate(settings, maximum_requests: nil)
+
+  defp validate_options(MiniMaxTTSSession, :text_to_speech, settings),
+    do:
+      Keyword.validate(settings,
+        maximum_requests: nil,
+        request_module: Vxpipe.Providers.MiniMax.TTSRequest
+      )
 
   defp validate_options(GoogleTTSSession, :text_to_speech, settings),
     do:

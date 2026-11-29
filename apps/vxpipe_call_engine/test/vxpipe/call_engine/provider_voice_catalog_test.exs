@@ -6,6 +6,41 @@ defmodule Vxpipe.CallEngine.ProviderVoiceCatalogTest do
   @payload %{"api_key" => "synthetic-account-key"}
   @plug [plug: {Req.Test, __MODULE__}]
 
+  test "MiniMax voice discovery rejects malformed account credentials" do
+    assert {:error, :voice_catalog_credentials_rejected} =
+             VoiceCatalog.list(scope("minimax", "speech-2.8-turbo"), %{}, %{}, @plug)
+  end
+
+  test "MiniMax searches scoped voice IDs and display names including spaces and punctuation" do
+    scope = scope("minimax", "speech-2.8-turbo")
+    id = "Chinese (Mandarin)_Executive"
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert {conn.method, conn.host, conn.request_path} ==
+               {"POST", "api.minimax.io", "/v1/get_voice"}
+
+      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer synthetic-account-key"]
+
+      Req.Test.json(conn, %{
+        base_resp: %{status_code: 0},
+        system_voice: [%{voice_id: id, voice_name: "Executive"}],
+        voice_cloning: [%{voice_id: "my clone"}]
+      })
+    end)
+
+    assert {:ok, %{voices: [%{id: ^id} = entry]}} =
+             VoiceCatalog.list(
+               scope,
+               %{"search" => "exec", "filters" => %{"type" => "system"}},
+               @payload,
+               @plug
+             )
+
+    assert {:ok, ^entry} = VoiceCatalog.get(scope, id, @payload, @plug)
+    assert {:ok, %{name: "my clone"}} = VoiceCatalog.get(scope, "my clone", @payload, @plug)
+    assert {:ok, nil} = VoiceCatalog.get(scope, "deleted voice", @payload, @plug)
+  end
+
   test "Mistral lists scoped presets and hydrates the exact synthesis slug" do
     scope = scope("mistral", "voxtral-mini-tts-3-0")
 

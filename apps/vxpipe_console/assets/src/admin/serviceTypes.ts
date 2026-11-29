@@ -11,6 +11,7 @@ export type ServiceProvider =
   | "inworld"
   | "sarvam"
   | "assemblyai"
+  | "minimax"
   | "cartesia"
   | "elevenlabs"
   | "morse_code_api"

@@ -46,3 +46,4 @@ export const AssemblyAI: Story = { args: { provider: "assemblyai", model: "assem
 export const Mistral: Story = { args: { provider: "mistral", model: "voxtral-mini-tts-3-0", voice: "voice_447" } };
 export const MistralCatalogError: Story = { args: { ...Mistral.args, fail: true } };
 export const MistralLoading: Story = { args: { ...Mistral.args, loading: true } };
+export const MiniMax: Story = { args: { provider: "minimax", model: "speech-2.8-turbo", voice: "English_expressive_narrator" } };
