@@ -129,6 +129,7 @@ defmodule Vxpipe.Providers.RegistryTest do
              "morse_code_api" => [:credential, :credential_validation, :stt, :tts],
              "openai" => [:credential, :credential_validation, :decisions, :llm, :sts],
              "rime" => [:credential, :credential_validation, :tts],
+             "soniox" => [:credential, :credential_validation],
              "telnyx" => [:credential, :credential_validation, :telephony],
              "twilio" => [:credential, :credential_validation, :telephony],
              "zenmux" => [:credential, :credential_validation, :llm]
