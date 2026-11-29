@@ -84,12 +84,16 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
   def resolve(preferences, :tts, "rime", "coda"),
     do: RimeSpeakerLanguages.hint(preferences, nil)
 
-  def resolve(preferences, :stt, "elevenlabs", model)
-      when model in ["scribe_v2_realtime", "scribe_v3_live"] do
-    %{values: values} = ModelLanguages.descriptor(:stt, "elevenlabs", model)
+  def resolve(preferences, :stt, provider, model)
+      when {provider, model} in [
+             {"elevenlabs", "scribe_v2_realtime"},
+             {"elevenlabs", "scribe_v3_live"},
+             {"assemblyai", "assemblyai-stt-3-7-realtime-agent"}
+           ] do
+    %{values: values} = ModelLanguages.descriptor(:stt, provider, model)
 
     preferences
-    |> Enum.map(&scribe_language/1)
+    |> Enum.map(&mandarin_language/1)
     |> resolve_supported(values, true)
   end
 
@@ -115,8 +119,8 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
     if multiple, do: codes, else: Enum.take(codes, 1)
   end
 
-  # Scribe uses zh for Mandarin and a separate yue code for Cantonese.
-  defp scribe_language("cmn"), do: "zh"
-  defp scribe_language("cmn-" <> _), do: "zh"
-  defp scribe_language(tag), do: tag
+  # These recognizers use zh for Mandarin and a separate yue code for Cantonese.
+  defp mandarin_language("cmn"), do: "zh"
+  defp mandarin_language("cmn-" <> _), do: "zh"
+  defp mandarin_language(tag), do: tag
 end

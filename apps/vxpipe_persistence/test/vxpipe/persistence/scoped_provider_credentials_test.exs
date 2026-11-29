@@ -73,7 +73,7 @@ defmodule Vxpipe.Persistence.ScopedProviderCredentialsTest do
              end)
   end
 
-  for provider <- ["google", "cartesia"] do
+  for provider <- ["google", "cartesia", "assemblyai"] do
     @tag scoped_provider: provider
     test "#{provider} unusable tenant credentials fail closed until removed",
          %{scoped_provider: provider} = data do
