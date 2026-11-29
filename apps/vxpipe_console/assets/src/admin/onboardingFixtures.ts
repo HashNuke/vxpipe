@@ -25,6 +25,7 @@ const providerDetails: Record<
   google: { label: "Google AI Studio", services: ["Language model"] },
   jev: { label: "TypeSafe", services: ["Decisions"] },
   openai: { label: "OpenAI", services: ["Language model", "Speech to speech"] },
+  mistral: { label: "Mistral", services: ["Speech to text", "Language model", "Text to speech"] },
   deepseek: { label: "DeepSeek", services: ["Language model"] },
   openrouter: { label: "OpenRouter", services: ["Language model"] },
   fireworks: { label: "Fireworks AI", services: ["Language model"] },

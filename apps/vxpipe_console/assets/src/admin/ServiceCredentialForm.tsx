@@ -38,6 +38,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
   "openai",
   "rime",
   "zenmux",
+  "mistral",
   "deepseek",
   "openrouter",
   "fireworks",
@@ -116,7 +117,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
-      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" ? { name: serviceName } : {}),
+      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" ? { name: serviceName } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -192,7 +193,7 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
-      {(provider === "inworld" || provider === "sarvam") && <label className="grid gap-1.5 text-sm font-semibold">
+      {(provider === "inworld" || provider === "sarvam" || provider === "mistral") && <label className="grid gap-1.5 text-sm font-semibold">
         Service name
         <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
@@ -302,7 +303,7 @@ export function ServiceCredentialForm({
       ) : null}
       {testResult?.status === "valid" ? (
         <p className="text-sm text-[var(--admin-green)]" role="status">
-          {morse ? "Morse API is reachable." : (provider === "inworld" || provider === "sarvam") ? "Model catalog access verified." : "Credentials tested successfully."}
+          {morse ? "Morse API is reachable." : (provider === "inworld" || provider === "sarvam" || provider === "mistral") ? "Model catalog access verified." : "Credentials tested successfully."}
         </p>
       ) : null}
       {testResult?.status === "error" ? (

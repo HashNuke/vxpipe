@@ -17,6 +17,7 @@ defmodule Vxpipe.Providers.LiveModels do
       env: "OPENROUTER_API_KEY",
       specific: %{}
     },
+    "mistral" => %{model: "mistral-small-latest", env: "MISTRAL_API_KEY", specific: %{}},
     "fireworks" => %{
       model: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
       env: "FIREWORKS_API_KEY",

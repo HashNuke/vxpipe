@@ -141,3 +141,16 @@ test.each([
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
   expect(submit).toHaveBeenCalledWith({provider: "assemblyai", values: {apiKey: "synthetic-assemblyai"}});
 });
+
+test("Mistral submits the selected binding name with its masked key", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "mistral", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} />);
+  const name = screen.getByLabelText("Service name");
+  expect(name).toHaveValue("mistral");
+  fireEvent.change(name, {target: {value: "office"}});
+  const key = screen.getByLabelText("API key");
+  expect(key).toHaveAttribute("type", "password");
+  fireEvent.change(key, {target: {value: "fixture"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({provider: "mistral", name: "office", values: {apiKey: "fixture"}});
+});

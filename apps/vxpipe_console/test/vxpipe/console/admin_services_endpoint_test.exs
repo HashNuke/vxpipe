@@ -115,6 +115,8 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
            %{"api_key" => "synthetic-deepseek"}},
           {"openrouter", %{"api_key" => "synthetic-openrouter"}, "api_key",
            %{"api_key" => "synthetic-openrouter"}},
+          {"mistral", %{"api_key" => "synthetic-mistral"}, "api_key",
+           %{"api_key" => "synthetic-mistral"}},
           {"fireworks", %{"api_key" => "synthetic-fireworks"}, "api_key",
            %{"api_key" => "synthetic-fireworks"}},
           {"google", %{"api_key" => "google-private"}, "api_key",
@@ -523,6 +525,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
              "cartesia" => ["credential", "stt", "tts"],
              "elevenlabs" => ["credential", "sts", "stt", "tts"],
              "deepgram" => ["credential", "credential_validation", "stt", "tts"],
+             "mistral" => ["credential", "credential_validation", "llm", "stt", "tts"],
              "deepseek" => ["credential", "credential_validation", "llm"],
              "fireworks" => ["credential", "llm"],
              "google" => [

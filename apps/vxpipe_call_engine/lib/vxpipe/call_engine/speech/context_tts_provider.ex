@@ -13,10 +13,10 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSProvider do
             }
   @callback new_context_id() :: {:ok, String.t()} | {:error, atom()}
   @callback open_utterance(struct(), String.t(), String.t()) :: [
-              String.t() | {:generate, String.t(), String.t()}
+              String.t() | {:generate | :append, String.t(), String.t()}
             ]
   @callback cancel_utterance(struct(), String.t()) ::
-              String.t() | {:cancel, String.t(), String.t()} | nil
+              String.t() | {:cancel, String.t(), String.t()} | nil | :replace_socket
   @callback close_utterance(struct(), String.t()) :: String.t()
   @callback close_socket(struct()) :: String.t() | nil
   @callback keepalive_payload(struct(), String.t()) :: String.t() | nil

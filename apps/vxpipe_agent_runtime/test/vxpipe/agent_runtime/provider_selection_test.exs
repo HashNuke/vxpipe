@@ -1,6 +1,22 @@
 defmodule Vxpipe.AgentRuntime.ProviderSelectionTest do
   use ExUnit.Case, async: true
 
+  test "Mistral resolves its public alias once and rejects non-chat selections" do
+    selection = Vxpipe.AgentRuntime.ProviderSelection
+    assert {:ok, options} = selection.translate("mistral", "mistral-small-latest", %{}, %{})
+    assert options[:model].provider == :mistral
+    assert options[:model].id == "mistral-small-latest"
+
+    for id <- ["mistral-small-2506", "mistral-small-2603"] do
+      assert {:ok, pinned} = selection.translate("mistral", id, %{}, %{})
+      assert pinned[:model].id == id
+    end
+
+    for id <- ["mistral:mistral-small-latest", "mistral-embed", "unknown"] do
+      assert {:error, :invalid_provider_selection} = selection.translate("mistral", id, %{}, %{})
+    end
+  end
+
   alias Vxpipe.AgentRuntime.ProviderSelection
 
   @routing %{

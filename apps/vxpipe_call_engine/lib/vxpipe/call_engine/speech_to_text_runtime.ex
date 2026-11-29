@@ -14,6 +14,8 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.AssemblyAI.STTSession, as: AssemblyAISTTSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
+  alias Vxpipe.Providers.Mistral.STT, as: MistralSTT
+  alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
   alias Vxpipe.Providers.MorseCodeApi.STT, as: MorseCodeApiSTT
@@ -52,13 +54,20 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
     public = [provider: provider, options: options, vad: vad]
 
     with {:ok, _descriptor} <- Vxpipe.CallEngine.Speech.ConversationalSTT.configure(public) do
-      {:ok, {Vxpipe.CallEngine.Speech.ConversationalSTT, public},
-       [
-         recognizer: provider,
-         recognizer_options: options,
-         recognizer_private: private,
-         activity_options: Keyword.get(private, :activity_options, [])
-       ]}
+      settings = [
+        recognizer: provider,
+        recognizer_options: options,
+        recognizer_private: private,
+        activity_options: Keyword.get(private, :activity_options, [])
+      ]
+
+      # Voxtral may take 3 s to end a turn plus its 480 ms text delay.
+      settings =
+        if vad and provider == MistralSTTSession,
+          do: Keyword.put(settings, :final_wait_ms, 4_000),
+          else: settings
+
+      {:ok, {Vxpipe.CallEngine.Speech.ConversationalSTT, public}, settings}
     end
   end
 
@@ -142,6 +151,27 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
           [model: config.model, encoding: config.encoding, sample_rate: config.sample_rate]
 
       {:ok, {GoogleSTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
+  def provider({MistralSTTSession, %MistralSTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.Mistral.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = [
+        language: config.language,
+        model: config.model,
+        encoding: config.encoding,
+        sample_rate: config.sample_rate
+      ]
+
+      {:ok, {MistralSTTSession, public},
        [config: config, wire_module: wire_module, wire_options: wire_options]}
     else
       _invalid -> {:error, :invalid_configuration}
@@ -265,6 +295,14 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
 
   def usage_identity(SonioxSTTSession, %SonioxSTT{} = config),
     do: usage_identity(SonioxSTTSession, SonioxSTT.settings(config))
+
+  def usage_identity(MistralSTTSession, %MistralSTT{} = config) do
+    usage_identity(MistralSTTSession,
+      model: config.model,
+      encoding: config.encoding,
+      sample_rate: config.sample_rate
+    )
+  end
 
   def usage_identity(CartesiaSTTSession, %CartesiaSTT{} = config) do
     usage_identity(CartesiaSTTSession,

@@ -16,6 +16,8 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITTSSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
+  alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
+  alias Vxpipe.Providers.Mistral.TTSSession, as: MistralTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
   alias Vxpipe.Providers.ElevenLabs.{STTSession, RealtimeSession}
@@ -114,6 +116,14 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     )
   end
 
+  defp validate_options(MistralSTTSession, :speech_to_text, settings) do
+    Keyword.validate(settings,
+      media_ingress: nil,
+      wire_module: Vxpipe.Providers.Mistral.STTSocket,
+      wire_options: []
+    )
+  end
+
   defp validate_options(SonioxSTTSession, :speech_to_text, settings) do
     Keyword.validate(settings,
       media_ingress: nil,
@@ -187,6 +197,14 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
            wire_module: ContextTTSSocket,
            wire_options: []
          )
+
+  defp validate_options(MistralTTSSession, :text_to_speech, settings),
+    do:
+      Keyword.validate(settings,
+        maximum_requests: nil,
+        wire_module: Vxpipe.Providers.Mistral.TTSSocket,
+        wire_options: []
+      )
 
   defp validate_options(ElevenLabsTTSSession, :text_to_speech, settings),
     do:

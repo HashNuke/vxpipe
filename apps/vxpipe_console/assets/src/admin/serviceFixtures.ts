@@ -240,6 +240,7 @@ function providerLabel(provider: CredentialDraft["provider"]) {
     openai: "OpenAI",
     vertex_ai: "Google Vertex AI",
     zenmux: "Zenmux",
+    mistral: "Mistral",
     deepseek: "DeepSeek",
     openrouter: "OpenRouter",
     fireworks: "Fireworks AI",

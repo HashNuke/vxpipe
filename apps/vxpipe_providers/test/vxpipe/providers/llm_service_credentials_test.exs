@@ -27,6 +27,7 @@ defmodule Vxpipe.Providers.LLMServiceCredentialsTest do
 
   test "read-only probes authenticate against fixed provider endpoints" do
     for {provider, url} <- [
+          {"mistral", "https://api.mistral.ai/v1/models"},
           {"deepseek", "https://api.deepseek.com/models"},
           {"openrouter", "https://openrouter.ai/api/v1/key"}
         ] do

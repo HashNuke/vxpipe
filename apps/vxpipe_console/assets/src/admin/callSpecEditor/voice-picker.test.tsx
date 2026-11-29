@@ -188,3 +188,11 @@ test("AssemblyAI custom ID can be corrected and saved on an empty catalog result
   fireEvent.click(screen.getByRole("button", {name: "Use voice"}));
   expect(changed).toHaveBeenCalledWith("account-Voice");
 });
+
+test("Mistral preserves a saved preset and suggests voices in the conversation language", async () => {
+  const catalog = client({ get: vi.fn(async () => ({id: "voice_447", name: "Margaret", attributes: [{key: "language", label: "Language", value: "en-US"}]})) });
+  render(<VoiceField provider="mistral" model="voxtral-mini-tts-3-0" client={catalog} capability="text_to_speech" languages={["fr-CA"]} value="voice_447" path={["options", "voice"]} onChange={vi.fn()} />);
+  await screen.findByText(/voice language.*en-US.*conversation/i);
+  fireEvent.click(screen.getByRole("button", {name: "Voice: Margaret"}));
+  await waitFor(() => expect(catalog.list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({filters: {language: "fr"}}), expect.anything()));
+});

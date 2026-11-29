@@ -7,6 +7,7 @@ defmodule Vxpipe.Providers.Registry do
     "assemblyai" => Vxpipe.Providers.AssemblyAI,
     "cartesia" => Vxpipe.Providers.Cartesia,
     "elevenlabs" => Vxpipe.Providers.ElevenLabs,
+    "mistral" => Vxpipe.Providers.Mistral,
     "deepseek" => Vxpipe.Providers.DeepSeek,
     "openrouter" => Vxpipe.Providers.OpenRouter,
     "fireworks" => Vxpipe.Providers.Fireworks,
