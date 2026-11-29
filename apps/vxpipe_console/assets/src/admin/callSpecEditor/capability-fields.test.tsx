@@ -167,3 +167,12 @@ test("TypeSafe selects the recommended Jev Decisions model with its configured c
   await choose("Provider", "TypeSafe");
   expect(onChange).toHaveBeenCalledWith({ provider: "jev", model: "jev-1.14.0", credential_name: "policy-team" });
 });
+
+test("Sarvam shows the resolved locale for bare preferences and the English synthesis fallback", () => {
+  const props = {kind: "text_to_speech" as const, path: ["voice"], value: {provider: "sarvam", model: "bulbul:v4-flash"},
+    catalog: modelCatalogFixture, onChange: vi.fn()};
+  const view = render(<CapabilityFields {...props} conversationLanguages={["en-US", "or"]} />);
+  expect(screen.getByText(/or-IN/)).toBeVisible();
+  view.rerender(<CapabilityFields {...props} conversationLanguages={["ur-PK"]} />);
+  expect(screen.getByText(/English \(India\).*en-IN/)).toBeVisible();
+});

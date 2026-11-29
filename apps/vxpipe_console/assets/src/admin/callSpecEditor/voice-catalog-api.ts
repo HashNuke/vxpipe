@@ -13,16 +13,19 @@ const invalid = () => new Error("Invalid voice catalog response");
 
 /** Tenant-scoped client; every request reauthorizes the selected effective connection. */
 export function createVoiceCatalogClient(tenant: string, fetch: EditorFetch): VoiceCatalogClient {
-  async function get(scope: VoiceScope, suffix: string, query: Record<string, string>, signal: AbortSignal) {
+  function pathFor(scope: VoiceScope, suffix: string, query: Record<string, string>) {
     const params = new URLSearchParams({ capability: scope.capability, model: scope.model, credential_name: scope.credential_name ?? "default", ...query });
-    const path = `/admin/api/tenants/${encodeURIComponent(tenant)}/providers/${encodeURIComponent(scope.provider)}/voices${suffix}?${params}`;
-    const response = await fetch(path, { signal, credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
+    return `/admin/api/tenants/${encodeURIComponent(tenant)}/providers/${encodeURIComponent(scope.provider)}/voices${suffix}?${params}`;
+  }
+  async function get(scope: VoiceScope, suffix: string, query: Record<string, string>, signal: AbortSignal) {
+    const response = await fetch(pathFor(scope, suffix, query), { signal, credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
     if (!response.ok) throw new Error("Voice catalog access is unavailable");
     const body: unknown = await response.json();
     if (!record(body)) throw invalid();
     return body;
   }
   return {
+    previewUrl: (scope, id) => pathFor(scope, `/${encodeURIComponent(id)}/preview`, {}),
     async describe(scope, signal) {
       const body = await get(scope, "/descriptor", {}, signal);
       if (!text(body.providerName, 256) || !text(body.modelName, 256) || typeof body.search !== "boolean" ||

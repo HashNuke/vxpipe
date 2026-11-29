@@ -7,6 +7,7 @@ export type CredentialField =
   | "authToken";
 
 export type ServiceProvider =
+  | "sarvam"
   | "cartesia"
   | "elevenlabs"
   | "morse_code_api"
@@ -47,6 +48,7 @@ export type CredentialSetupStatus =
   | "success";
 
 export type CredentialDraft = {
+  name?: string;
   provider: ServiceProvider;
   values:
     | { apiKey: string; publicKey?: string }

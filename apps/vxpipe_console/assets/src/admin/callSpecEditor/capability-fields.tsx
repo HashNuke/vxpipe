@@ -19,11 +19,12 @@ type Props = {
   issues?: SourceIssue[];
   defaultLabel?: string;
   defaultDisabled?: boolean;
+  conversationLanguages?: string[] | null;
   inherited?: CapabilitySelection;
 };
 
 /** Public model and voice remain separate; adapters own their wire-format mapping. */
-export function CapabilityFields({ kind, path, value, onChange, catalog, disabled, issues, defaultLabel = "Not configured", defaultDisabled = false, inherited }: Props) {
+export function CapabilityFields({ kind, path, value, onChange, catalog, disabled, issues, defaultLabel = "Not configured", defaultDisabled = false, inherited, conversationLanguages }: Props) {
   const credentialNames = useContext(CredentialNamesContext);
   const voiceCatalog = useContext(VoiceCatalogContext);
   const providers = catalog[kind] ?? {};
@@ -35,6 +36,9 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
   const model = models.find((model) => model.id === value?.model);
   const voices = model?.voices;
   const voice = voices && value?.options?.[voices.parameter];
+  const languages = value?.provider === "sarvam" ? model?.languages : undefined;
+  const preferences = conversationLanguages ?? value?.languages ?? [];
+  const locale = languages && (preferences.map(tag => languages.values.find(code => code === tag || code === tag + "-IN")).find(Boolean) ?? languages.default);
   return <fieldset disabled={disabled} className="grid min-w-0 gap-4 [&_[data-field-path]]:space-y-1.5 [&_[data-slot=label]]:text-xs [&_[data-slot=label]]:text-muted-foreground">
     <div className="grid grid-cols-2 items-start gap-3">
       <ChoiceField label="Provider" path={[...path, "provider"]} issues={issues} disabled={disabled}
@@ -58,6 +62,9 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
           }
         }} />
     </div>
+    {locale && <p className="text-xs text-muted-foreground">
+      {locale === "automatic" ? "Recognition language: Automatic" : `Speech language: ${new Intl.DisplayNames(["en"], {type: "language"}).of(locale)} (${locale})`}
+    </p>}
     {value && <>
       {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
         ? <VoiceField client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}

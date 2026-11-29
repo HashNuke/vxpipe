@@ -163,3 +163,13 @@ test("large catalogs have a bounded page count that resets with a new search", a
   expect(await screen.findByRole("button", { name: "Load more voices" })).toBeEnabled();
   expect(screen.queryByText("Refine your search to see more voices.")).not.toBeInTheDocument();
 });
+
+test("unavailable preview preserves the saved voice and staged selection", async () => {
+  render(<Harness catalog={client({ previewUrl: () => "/fixture/preview", describe: async () => ({...descriptor, preview: true}) })} />);
+  await open();
+  fireEvent.click(screen.getByRole("radio", {name: /River/}));
+  fireEvent.error(screen.getByLabelText("Preview River"));
+  expect(await screen.findByText("Preview unavailable for this voice.")).toBeVisible();
+  expect(screen.getByTestId("value")).toHaveTextContent("voice-1");
+  expect(screen.getByRole("button", {name: "Use voice"})).toBeEnabled();
+});

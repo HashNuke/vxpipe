@@ -44,3 +44,5 @@ color-scheme support.
 
 These assets identify their respective services. Trademarks remain the property
 of their owners; bundling them does not imply endorsement or change their license.
+
+Sarvam uses its [official favicon](https://www.sarvam.ai/favicon.svg).

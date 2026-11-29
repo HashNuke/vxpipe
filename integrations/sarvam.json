@@ -1,0 +1,22 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "name": "Sarvam",
+  "summary": "Connect Saaras speech recognition, Bulbul speech synthesis, and Sarvam 105B chat.",
+  "website_url": "https://www.sarvam.ai/",
+  "documentation_url": "https://docs.sarvam.ai/",
+  "categories": [
+    {
+      "id": "ai",
+      "name": "AI models"
+    }
+  ],
+  "minimum_vxpipe_version": "0.1.0",
+  "availability": "available",
+  "kind": "provider",
+  "connection": {
+    "type": "builtin",
+    "provider_id": "sarvam"
+  },
+  "icon_url": "https://www.sarvam.ai/favicon.svg"
+}

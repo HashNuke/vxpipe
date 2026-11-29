@@ -568,6 +568,10 @@ defmodule Vxpipe.Console.Router do
         Vxpipe.Console.VoiceCatalogController,
         :index
 
+    get "/tenants/:tenant_key/providers/:provider/voices/:voice_id/preview",
+        Vxpipe.Console.VoiceCatalogController,
+        :preview
+
     get "/tenants/:tenant_key/providers/:provider/voices/:voice_id",
         Vxpipe.Console.VoiceCatalogController,
         :show
