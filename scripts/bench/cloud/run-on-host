@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Usage: run-on-host root@host ssh-private-key docker-image local-results
+set -euo pipefail
+host=${1:?root@host required}
+key=${2:?SSH key required}
+image=${3:?local Docker image required}
+result_dir=${4:?new results directory required}
+here=$(cd "$(dirname "$0")" && pwd)
+ssh_options=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
+if [[ -n ${VXPIPE_BENCH_KNOWN_HOSTS:-} ]]; then
+  ssh_options+=(-o "UserKnownHostsFile=$VXPIPE_BENCH_KNOWN_HOSTS")
+fi
+remote() { ssh "${ssh_options[@]}" "$host" "$@"; }
+
+docker image inspect "$image" >/dev/null
+mkdir "$result_dir"
+remote_dir=$(remote 'mktemp -d /var/tmp/vxpipe-bench-XXXXXXXX')
+[[ "$remote_dir" =~ ^/var/tmp/vxpipe-bench-[a-zA-Z0-9]+$ ]]
+expected=$("$here/latest-lts")
+actual=$(remote '. /etc/os-release; echo "$VERSION_ID"')
+[[ "$actual" == "$expected" ]] || { echo "Expected Ubuntu $expected LTS, found $actual" >&2; exit 1; }
+remote 'bash -s' <"$here/bootstrap"
+docker image save "$image" | gzip -1 | remote 'docker image load'
+digest=$(docker image inspect -f '{{.Id}}' "$image")
+remote "cat > '$remote_dir/sweep.py'" <"$here/sweep.py"
+status=0
+remote "cd '$remote_dir' && python3 sweep.py '$digest' results" | tee "$result_dir/progress.log" || status=$?
+remote "tar -C '$remote_dir/results' -czf - ." | tar -C "$result_dir" -xzf -
+exit "$status"
