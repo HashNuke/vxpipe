@@ -18,6 +18,7 @@ export function VoicePicker({ client, scope, current, onSelect, onClose, onRetur
   const [result, setResult] = useState<{ query: VoiceCatalogQuery; page: VoiceCatalogPage; cursors: string[]; limited: boolean }>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [failedPreview, setFailedPreview] = useState<string>();
   const [selected, setSelected] = useState(current);
   const [showFilters, setShowFilters] = useState(false);
   useEffect(() => {
@@ -85,6 +86,11 @@ export function VoicePicker({ client, scope, current, onSelect, onClose, onRetur
           </>}
         </div>
       </div>
+      {selected && descriptor?.preview && client.previewUrl && <div className="shrink-0 px-5 py-2 sm:px-6">
+        <audio key={selected.id} className="w-full" controls preload="none" aria-label={`Preview ${selected.name}`}
+          src={client.previewUrl(scope, selected.id)} onError={() => setFailedPreview(selected.id)} />
+        {failedPreview === selected.id && <p role="status" className="text-sm text-muted-foreground">Preview unavailable for this voice.</p>}
+      </div>}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-background px-5 py-4 sm:px-6">
         <p className="min-w-0 text-sm"><span className="text-muted-foreground">Selected: </span><span className="font-medium wrap-anywhere">{selected?.name ?? "None"}</span></p>
         <div className="ml-auto flex gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!selected || selected.id === current?.id} onClick={() => { if (selected) onSelect(selected); }}>Use voice</Button></div>

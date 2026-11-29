@@ -228,6 +228,7 @@ export function applyCredentialCreation(
 function providerLabel(provider: CredentialDraft["provider"]) {
   return {
     rime: "Rime",
+    inworld: "Inworld",
     cartesia: "Cartesia",
     elevenlabs: "ElevenLabs",
     morse_code_api: "MorseCode API",

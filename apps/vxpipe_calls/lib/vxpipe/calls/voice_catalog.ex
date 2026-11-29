@@ -52,6 +52,9 @@ defmodule Vxpipe.Calls.VoiceCatalog do
   defp perform(:list, scope, query, _, payload, options),
     do: Catalog.list(scope, query, payload, options)
 
+  defp perform({:preview, id}, scope, _, _, payload, options),
+    do: Catalog.preview(scope, id, payload, options)
+
   defp perform({:get, id}, scope, _, _, payload, options),
     do: Catalog.get(scope, id, payload, options)
 
