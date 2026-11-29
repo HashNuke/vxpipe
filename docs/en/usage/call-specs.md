@@ -268,15 +268,16 @@ Select `inworld/inworld-stt-1` for recognition, `inworld-tts-2` for synthesis, a
 
 Use **Choose a voice** to browse or preview workspace voices. Native language describes the voice. Select the synthesis language separately. The call saves the exact voice ID, such as `Ashley`, and keeps it if catalog access later changes.
 
-### Sarvam speech and chat
+### Sarvam speech
 
 Connect **Sarvam** under **Integrations → AI models**. Enter a service name
 and the API subscription key from the Sarvam dashboard. Testing the connection
-checks the chat model catalog. Speech access depends on the account's endpoint
+checks read access to the provider’s model catalog. Speech access depends on the account's endpoint
 permissions. Use the saved service name as the capability's `credential_name`.
 
-Select **Saaras v4** for transcription, **Sarvam 105B** for inference and
-**Bulbul v4 Flash** for synthesis. Conversation languages are tried in order.
+Select **Saaras v4** for transcription and **Bulbul v4 Flash** for synthesis.
+For agent reasoning, choose a separate model inference provider. In an older call
+spec with Sarvam inference, change that selection and publish a new revision. Conversation languages are tried in order.
 For example, Hindi (`hi`) selects `hi-IN`; an unsupported regional variant
 such as `en-US` is skipped. Recognition falls back to automatic detection and
 synthesis to English (India). The voice picker searches personas by name, ID

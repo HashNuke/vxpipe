@@ -117,6 +117,9 @@ test("Inworld sends the copied credential unchanged from its masked field", () =
 test("Sarvam sends the copied credential unchanged from its masked field", () => {
   const submit = vi.fn();
   render(<ServiceSetupModal state={{provider: "sarvam", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  expect(screen.getByText("Speech-to-text")).toBeVisible();
+  expect(screen.getByText("Text-to-speech")).toBeVisible();
+  expect(screen.queryByText("LLM")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "studio"}});
   const input = screen.getByLabelText("API subscription key");
   expect(input).toHaveAttribute("type", "password");

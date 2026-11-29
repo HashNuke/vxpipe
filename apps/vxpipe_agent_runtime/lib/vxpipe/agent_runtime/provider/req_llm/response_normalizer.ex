@@ -40,9 +40,8 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
 
   defp validate_completion(response, classified, :legacy, %LLMDB.Model{
          provider: :openai,
-         id: id
-       })
-       when id in ["openai/gpt-5", "sarvam-105b"],
+         id: "openai/gpt-5"
+       }),
        do: validate_completion(response, classified, :mode_message_v1, nil)
 
   defp validate_completion(_response, _classified, :legacy, _model), do: :ok

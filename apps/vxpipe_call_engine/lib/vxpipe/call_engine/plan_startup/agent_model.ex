@@ -17,7 +17,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModel do
              "zenmux",
              "openai",
              "inworld",
-             "sarvam",
              "deepseek",
              "openrouter",
              "mistral",

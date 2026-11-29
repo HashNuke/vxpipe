@@ -15,7 +15,7 @@ const providerDetails: Record<
   soniox: { label: "Soniox", services: ["Speech to text", "Text to speech"] },
   cartesia: { label: "Cartesia", services: ["Speech to text", "Text to speech"] },
   inworld: { label: "Inworld", services: ["Speech to text", "Language models", "Text to speech"] },
-  sarvam: { label: "Sarvam", services: ["Speech to text", "Language models", "Text to speech"] },
+  sarvam: { label: "Sarvam", services: ["Speech to text", "Text to speech"] },
   assemblyai: { label: "AssemblyAI", services: ["Speech to text", "Text to speech"] },
   minimax: { label: "MiniMax", services: ["Text to speech"] },
   fish_audio: { label: "Fish Audio", services: ["Speech to text", "Text to speech"] },

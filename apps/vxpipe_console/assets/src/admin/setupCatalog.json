@@ -32,9 +32,9 @@
     {
       "id": "sarvam",
       "name": "Sarvam",
-      "description": "Transcribe speech, generate voice replies, and run Sarvam 105B chat.",
-      "capabilities": ["stt", "llm", "tts"],
-      "sampleCapabilities": ["stt", "llm", "tts"]
+      "description": "Transcribe speech with Saaras and generate voice replies with Bulbul.",
+      "capabilities": ["stt", "tts"],
+      "sampleCapabilities": ["stt", "tts"]
     },
     {
       "id": "inworld",

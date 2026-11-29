@@ -1,5 +1,5 @@
 defmodule Vxpipe.Providers.Sarvam do
-  @moduledoc "Sarvam speech and chat models."
+  @moduledoc "Sarvam speech recognition and synthesis."
   @behaviour Vxpipe.Providers
 
   @impl true
@@ -10,7 +10,6 @@ defmodule Vxpipe.Providers.Sarvam do
     %{
       credential: Vxpipe.Providers.APIKeyCredential,
       credential_validation: Vxpipe.Providers.Sarvam.CredentialValidation,
-      llm: Vxpipe.AgentRuntime.Provider.ReqLLM,
       stt: Vxpipe.Providers.Sarvam.STTSession,
       tts: Vxpipe.Providers.Sarvam.TTSSession
     }

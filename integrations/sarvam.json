@@ -2,7 +2,7 @@
   "$schema": "schema/schema.json",
   "schema_version": 1,
   "name": "Sarvam",
-  "summary": "Connect Saaras speech recognition, Bulbul speech synthesis, and Sarvam 105B chat.",
+  "summary": "Connect Saaras speech recognition and Bulbul speech synthesis.",
   "website_url": "https://www.sarvam.ai/",
   "documentation_url": "https://docs.sarvam.ai/",
   "categories": [
