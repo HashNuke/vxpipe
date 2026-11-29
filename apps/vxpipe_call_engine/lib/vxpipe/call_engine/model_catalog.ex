@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "decisions" => :decisions
   }
   @names %{
+    "sarvam" => "Sarvam",
     "cartesia" => "Cartesia",
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",

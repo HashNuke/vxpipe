@@ -56,6 +56,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
       Vxpipe.Providers.Google.STTSession ->
         Vxpipe.Providers.Google.STT.new(options)
 
+      Vxpipe.Providers.Sarvam.STTSession ->
+        Vxpipe.Providers.Sarvam.STT.new(options)
+
       Vxpipe.Providers.Cartesia.STTSession ->
         Vxpipe.Providers.Cartesia.STT.new(options)
 
@@ -85,6 +88,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
 
   defp configure_provider(Vxpipe.Providers.Google.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Google.TTS.new(options)
+
+  defp configure_provider(Vxpipe.Providers.Sarvam.TTSSession, options, :text_to_speech),
+    do: Vxpipe.Providers.Sarvam.TTS.new(options)
 
   defp configure_provider(Vxpipe.Providers.Cartesia.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Cartesia.TTS.new(options)

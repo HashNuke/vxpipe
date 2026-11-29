@@ -102,3 +102,9 @@ markers remain compatible. `chat_refusal_wire_test.exs` exercises all four
 compatible transports in both modes, including exactly-one-request controls.
 The manifest upgrades the preceding usage-provenance state as well as every
 older reviewed source state. This is a decoder fix, not a retry or model policy.
+
+The Sarvam voice profile uses ReqLLM's OpenAI Chat Completions transport to
+serialize an explicit null reasoning effort on both request paths.
+The pinned Sarvam patch waits for the stream terminator, drops private thinking
+chunks, preserves tool ID continuations by index, and redacts HTTP failures for
+marked requests. Verify both locked patches with `bin/patch-req-llm`.
