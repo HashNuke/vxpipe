@@ -8,7 +8,8 @@ import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import type { Voice, VoiceCatalogClient, VoiceCatalogDescriptor, VoiceCatalogPage, VoiceCatalogQuery, VoiceScope } from "../voiceCatalog";
 import { VoiceFilterControl } from "./voice-filters";
 
-type Props = { initialLanguage?: string; client: VoiceCatalogClient; scope: VoiceScope; current?: Voice; onSelect: (voice: Voice) => void; onClose: () => void; onReturnFocus: () => void };
+type Props = { initialLanguage?: string; client: VoiceCatalogClient; scope: VoiceScope; current?: Voice; onSelect: (id: string, details?: Voice) => void; onClose: () => void; onReturnFocus: () => void };
+type DraftVoice = Voice & { manuallyEntered?: true };
 export function VoicePicker({ initialLanguage, client, scope, current, onSelect, onClose, onReturnFocus }: Props) {
   const id = useId();
   const [descriptor, setDescriptor] = useState<VoiceCatalogDescriptor>();
@@ -20,7 +21,7 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [failedPreview, setFailedPreview] = useState<string>();
-  const [selected, setSelected] = useState(current);
+  const [draftSelection, setDraftSelection] = useState<DraftVoice | null>();
   const [customId, setCustomId] = useState(current?.id ?? "");
   const [showFilters, setShowFilters] = useState(false);
   useEffect(() => {
@@ -40,6 +41,7 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
   }, [client, scope, query, retry]);
   const loading = !error && result?.query !== query;
   const page = result?.page;
+  const selected = draftSelection === undefined ? current : draftSelection;
   const changeQuery = (next: VoiceCatalogQuery) => { setError(false); setQuery(next); };
   const count = Object.keys(draft.filters).length;
   const dirty = draft.search !== query.search || JSON.stringify(draft.filters) !== JSON.stringify(query.filters);
@@ -72,7 +74,7 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
           <Input id={`${id}-custom`} value={customId} maxLength={128} aria-invalid={!!customId && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(customId)} onChange={event => {
             const value = event.target.value;
             setCustomId(value);
-            setSelected(/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value) ? {id: value, name: value, attributes: []} : undefined);
+            setDraftSelection(/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value) ? {id: value, name: value, attributes: [], manuallyEntered: true} : null);
           }} />
           <a className="text-xs underline" href="https://www.assemblyai.com/dashboard/text-to-speech/voices" target="_blank" rel="noreferrer">Open AssemblyAI voice library</a>
         </div>}
@@ -81,7 +83,7 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
             <Button variant="outline" onClick={() => { setError(false); setResult(undefined); setQuery({ ...query, cursor: null }); setRetry(retry + 1); }}>Retry</Button></div>
           : loading && !query.cursor ? <p className="px-5 py-10 text-sm text-muted-foreground sm:px-6">Loading voices…</p>
           : <>
-            {page?.voices.length ? <RadioGroup aria-label="Voices" value={selected?.id ?? ""} className="gap-0 divide-y" onValueChange={value => { setSelected(page.voices.find(voice => voice.id === value)); setCustomId(value); }}>
+            {page?.voices.length ? <RadioGroup aria-label="Voices" value={selected?.id ?? ""} className="gap-0 divide-y" onValueChange={value => { setDraftSelection(page.voices.find(voice => voice.id === value)); setCustomId(value); }}>
               {page.voices.map((voice, index) => <label key={voice.id} htmlFor={`${id}-${index}`} className={`flex min-w-0 cursor-pointer items-start gap-3 px-5 py-2.5 transition-colors sm:px-6 ${selected?.id === voice.id ? "bg-primary/10" : "hover:bg-muted/60"}`}>
                 <RadioGroupItem id={`${id}-${index}`} value={voice.id} className="mt-1" aria-label={`${voice.name}${voice.id !== voice.name ? ` · ${voice.id}` : ""}`} aria-describedby={`${id}-${index}-details`} />
                 <span id={`${id}-${index}-details`} className="min-w-0 flex-1 space-y-1">
@@ -105,7 +107,7 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
       </div>}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-background px-5 py-4 sm:px-6">
         <p className="min-w-0 text-sm"><span className="text-muted-foreground">Selected: </span><span className="font-medium wrap-anywhere">{selected?.name ?? "None"}</span></p>
-        <div className="ml-auto flex gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!selected || selected.id === current?.id} onClick={() => { if (selected) onSelect(selected); }}>Use voice</Button></div>
+        <div className="ml-auto flex gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!selected || selected.id === current?.id} onClick={() => { if (selected) onSelect(selected.id, draftSelection?.manuallyEntered ? undefined : selected); }}>Use voice</Button></div>
       </div>
     </DialogContent>
   </Dialog>;
