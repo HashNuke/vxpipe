@@ -8,6 +8,11 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
   @flash ~w(en ja zh de hi fr ko pt it es id nl tr fil pl sv bg ro ar cs el fi hr ms sk da ta uk ru hu no vi)
   @sonic ~w(en de es fr ja pt zh hi ko it nl pl ru sv tr tl bg ro ar cs el fi hr ms sk da ta uk hu no vi bn th he ka id te gu kn ml mr pa)
 
+  # Both current models publish the same ISO codes. Script restrictions apply to synthesis.
+  @soniox ~w(af sq ar az eu be bn bs bg ca zh hr cs da nl en et fi fr gl de el gu he hi hu id it ja kn kk ko lv lt mk ms ml mr no fa pl pt pa ro ru sr sk sl es sw sv tl ta te th tr uk ur vi cy)
+  def descriptor(:stt, "soniox", "stt-rt-v6"), do: field(true, "automatic", @soniox)
+  def descriptor(:tts, "soniox", "tts-rt-v2"), do: field(false, "en", @soniox)
+
   def descriptor(:stt, "deepgram", "flux-general-en"), do: field(false, "en", ["en"])
 
   def descriptor(:stt, "deepgram", model) when model in ["flux", "flux-general-multi"],

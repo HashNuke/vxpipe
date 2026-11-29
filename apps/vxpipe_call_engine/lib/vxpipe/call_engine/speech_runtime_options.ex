@@ -7,7 +7,9 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
+  alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
+  alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
   alias Vxpipe.Providers.ElevenLabs.{STTSession, RealtimeSession}
@@ -63,6 +65,14 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     Keyword.validate(settings,
       media_ingress: nil,
       wire_module: Vxpipe.Providers.Google.STTSocket,
+      wire_options: []
+    )
+  end
+
+  defp validate_options(SonioxSTTSession, :speech_to_text, settings) do
+    Keyword.validate(settings,
+      media_ingress: nil,
+      wire_module: Vxpipe.Providers.Soniox.STTSocket,
       wire_options: []
     )
   end
@@ -124,13 +134,14 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
         request_module: Vxpipe.Providers.Google.TTSRequest
       )
 
-  defp validate_options(CartesiaTTSSession, :text_to_speech, settings),
-    do:
-      Keyword.validate(settings,
-        maximum_requests: nil,
-        wire_module: ContextTTSSocket,
-        wire_options: []
-      )
+  defp validate_options(provider, :text_to_speech, settings)
+       when provider in [CartesiaTTSSession, SonioxTTSSession],
+       do:
+         Keyword.validate(settings,
+           maximum_requests: nil,
+           wire_module: ContextTTSSocket,
+           wire_options: []
+         )
 
   defp validate_options(ElevenLabsTTSSession, :text_to_speech, settings),
     do:
