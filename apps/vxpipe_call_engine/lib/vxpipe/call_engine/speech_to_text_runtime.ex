@@ -46,13 +46,20 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
     public = [provider: provider, options: options, vad: vad]
 
     with {:ok, _descriptor} <- Vxpipe.CallEngine.Speech.ConversationalSTT.configure(public) do
-      {:ok, {Vxpipe.CallEngine.Speech.ConversationalSTT, public},
-       [
-         recognizer: provider,
-         recognizer_options: options,
-         recognizer_private: private,
-         activity_options: Keyword.get(private, :activity_options, [])
-       ]}
+      settings = [
+        recognizer: provider,
+        recognizer_options: options,
+        recognizer_private: private,
+        activity_options: Keyword.get(private, :activity_options, [])
+      ]
+
+      # Voxtral may take 3 s to end a turn plus its 480 ms text delay.
+      settings =
+        if vad and provider == MistralSTTSession,
+          do: Keyword.put(settings, :final_wait_ms, 4_000),
+          else: settings
+
+      {:ok, {Vxpipe.CallEngine.Speech.ConversationalSTT, public}, settings}
     end
   end
 

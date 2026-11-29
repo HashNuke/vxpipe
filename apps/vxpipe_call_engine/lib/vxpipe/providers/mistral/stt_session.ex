@@ -248,6 +248,12 @@ defmodule Vxpipe.Providers.Mistral.STTSession do
          do: {:ok, %{state | turn: turn}}
   end
 
+  defp advance(%{ready?: true, turn: nil} = state, %{"type" => "transcription.text.delta"}),
+    do: {:ok, state}
+
+  defp advance(%{ready?: true} = state, %{"type" => "transcription.text.delta", "text" => ""}),
+    do: {:ok, state}
+
   defp advance(%{turn: turn} = state, %{"type" => "transcription.text.delta", "text" => delta})
        when is_reference(turn) and is_binary(delta) and
               byte_size(state.text) + byte_size(delta) <= 65_536 do

@@ -40,6 +40,7 @@ defmodule Vxpipe.Providers.Mistral.STTSessionTest do
     assert JSON.decode!(append) == %{"type" => "input_audio.append", "audio" => "AQA="}
     deliver(wire, %{type: "turn.start"})
     assert %Event{kind: :speech_started, turn_ref: first} = next(session)
+    deliver(wire, %{type: "transcription.text.delta", text: ""})
     deliver(wire, %{type: "transcription.text.delta", text: "Un"})
     assert %Event{kind: :transcript, text: "Un"} = next(session)
     deliver(wire, %{type: "turn.eager_end"})
@@ -59,12 +60,89 @@ defmodule Vxpipe.Providers.Mistral.STTSessionTest do
     assert %Event{kind: :transcript, turn_ref: ^second} = next(session)
     send(Session.provider(session), {:settle_turn, second})
     assert %Event{kind: :turn_ended, text: "Deux.", turn_ref: ^second} = next(session)
+    deliver(wire, %{type: "transcription.text.delta", text: "stale"})
     assert :ok = STTSession.finish_input(Session.provider(session))
     assert_receive {:speech_wire_frame, ^wire, :text, finish}
     assert JSON.decode!(finish) == %{"type" => "input_audio.end"}
     deliver(wire, %{type: "transcription.done", text: "Un mot. Deux."})
     assert %Event{kind: :input_finished} = next(session)
     refute_received {:vxpipe_speech, %Event{kind: :turn_ended}}
+  end
+
+  test "local turn control waits for the native timeout and delayed words" do
+    alias Vxpipe.CallEngine.Speech.{ConversationalSTT, SileroPoolFixture}
+    alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+    server = start_supervised!({Wire, owner: self()})
+    tree = start_supervised!({CapabilityTree, owner: self()})
+    {:ok, config} = STT.new(api_key: "test-only")
+    private = [config: %{config | endpoint: Wire.endpoint(server)}]
+
+    selection =
+      struct!(CapabilitySelection,
+        credential_name: "default",
+        options: %{},
+        provider_options: %{},
+        kind: :speech_to_text,
+        provider: "mistral",
+        model: config.model,
+        vad: true
+      )
+
+    {:ok, {ConversationalSTT, public}, private} =
+      Vxpipe.CallEngine.SpeechToTextRuntime.conversation(selection, {STTSession, []}, private)
+
+    activity =
+      SileroPoolFixture.options(__MODULE__,
+        load: fn -> {:ok, :fixture} end,
+        classify: fn _, stream, bytes ->
+          {:ok, stream, List.duplicate(0.0, div(byte_size(bytes), 1024))}
+        end
+      )
+
+    assert {:ok, session, :starting} =
+             Session.start(CapabilityTree.scope(tree),
+               provider: ConversationalSTT,
+               options: public,
+               private: Keyword.put(private, :activity_options, activity)
+             )
+
+    assert_receive {:speech_wire_connected, wire}, 1000
+    deliver(wire, %{type: "session.created", session: %{}})
+    assert_receive {:speech_wire_frame, ^wire, :text, update}, 1000
+    deliver(wire, %{type: "session.updated", session: JSON.decode!(update)["session"]})
+    assert %Event{kind: :ready} = next(session)
+    provider = Session.provider(session)
+    # Native default endpoint timeout is 3000 ms plus 480 ms transcription delay.
+    assert :sys.get_state(provider).final_wait >= 3480
+    deliver(wire, %{type: "turn.start"})
+    deliver(wire, %{type: "transcription.text.delta", text: "One"})
+    assert %Event{kind: :speech_started, turn_ref: ref} = next(session)
+    assert %Event{kind: :transcript, turn_ref: ^ref} = next(session)
+    deliver(wire, %{type: "turn.end"})
+    deliver(wire, %{type: "transcription.text.delta", text: " more."})
+    assert %Event{kind: :transcript, turn_ref: ^ref, text: "One more."} = next(session)
+
+    assert %Event{kind: :turn_ended, turn_ref: ^ref, text: "One more.", endpointing: :local_gap} =
+             next(session)
+  end
+
+  test "a preview model access error closes recognition without exposing key or vendor detail" do
+    server = start_supervised!({Wire, owner: self()})
+    tree = start_supervised!({CapabilityTree, owner: self()})
+    {:ok, config} = STT.new(api_key: "test-only")
+
+    assert {:ok, session, :starting} =
+             Session.start(CapabilityTree.scope(tree),
+               provider: STTSession,
+               options: [],
+               private: [config: %{config | endpoint: Wire.endpoint(server)}]
+             )
+
+    assert_receive {:speech_wire_connected, wire}, 1000
+    deliver(wire, %{type: "error", error: %{code: 403, message: "private-vendor-detail"}})
+    assert_receive {:vxpipe_speech_closed, ^session, reason}, 1000
+    refute inspect(reason) =~ "private-vendor-detail"
+    refute_received {:vxpipe_speech, %Event{kind: :ready}}
   end
 
   defp deliver(wire, event), do: send(wire, {:send, [text: JSON.encode!(event)]})

@@ -247,6 +247,28 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTConfigurationTest do
              Vxpipe.Providers.Registry.fetch_capability("google", :sts)
   end
 
+  test "Mistral output transcription compiles to a finite 16 kHz recognizer with a private binding" do
+    model = "voxtral-mini-transcribe-realtime-3-0"
+    credentials = %{{"tenant-output-config", "mistral", "sidecar"} => %{"api_key" => "test-only"}}
+    selection = %{provider: "mistral", model: model, credential_name: "sidecar"}
+
+    settings =
+      Keyword.put(
+        options(),
+        :credential_source,
+        {TestTenantCredentialSource, {self(), credentials}}
+      )
+
+    assert {:ok, startup} = PlanStartup.new(plan(16_000, selection), settings)
+
+    assert {Vxpipe.Providers.Mistral.STTSession, public} =
+             startup.speech_to_speech.output_speech_to_text
+
+    assert public[:model] == model
+    assert startup.speech_to_speech.output_speech_to_text_private[:config].api_key == "test-only"
+    assert {:error, _} = PlanStartup.validate(plan(24_000, selection), settings)
+  end
+
   defp google do
     %{
       provider: "google",
