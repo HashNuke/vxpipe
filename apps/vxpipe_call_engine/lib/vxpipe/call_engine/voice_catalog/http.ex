@@ -2,9 +2,16 @@ defmodule Vxpipe.CallEngine.VoiceCatalog.HTTP do
   @moduledoc "Bounded, non-retrying catalog reads with value-free failures."
   @maximum_bytes 2_097_152
   def get(url, headers, params, options) do
+    request(:get, url, headers, [params: params], options)
+  end
+
+  def post(url, headers, body, options), do: request(:post, url, headers, [json: body], options)
+
+  defp request(method, url, headers, data, options) do
     request = [
+      method: method,
+      url: url,
       headers: [{"accept-encoding", "identity"} | headers],
-      params: params,
       retry: false,
       redirect: false,
       raw: true,
@@ -13,7 +20,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog.HTTP do
       into: &collect/2
     ]
 
-    case Req.get(url, request ++ Keyword.take(options, [:plug])) do
+    case Req.request(request ++ data ++ Keyword.take(options, [:plug])) do
       {:ok, response} -> decode(response)
       _ -> {:error, :voice_catalog_unavailable}
     end

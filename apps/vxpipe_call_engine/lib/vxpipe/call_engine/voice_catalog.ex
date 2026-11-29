@@ -34,7 +34,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
 
   def get(scope, id, payload, options \\ []) do
     with {:ok, model, adapter} <- resolve(scope),
-         true <- Query.valid_id?(id) do
+         true <- valid_id?(adapter, id) do
       case adapter do
         :finite ->
           {:ok,
@@ -66,6 +66,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp resolve(_), do: {:error, :invalid_voice_scope}
   defp adapter(_, _, %{voices: %{type: :list}}), do: {:ok, :finite}
   defp adapter("elevenlabs", _, _), do: {:ok, Voices}
+  defp adapter("minimax", "text_to_speech", _), do: {:ok, Vxpipe.Providers.MiniMax.Voices}
   defp adapter("cartesia", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Cartesia.Voices}
   defp adapter("rime", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Rime.Voices}
 
@@ -73,6 +74,11 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
     do: {:ok, Vxpipe.CallEngine.VoiceCatalog.NamedVoices}
 
   defp adapter(_, _, _), do: {:error, :invalid_voice_scope}
+
+  defp valid_id?(Vxpipe.Providers.MiniMax.Voices, id),
+    do: Vxpipe.Providers.MiniMax.TTS.valid_voice?(id)
+
+  defp valid_id?(_, id), do: Query.valid_id?(id)
   defp filters(:finite), do: []
   defp filters(adapter), do: adapter.filters()
 end

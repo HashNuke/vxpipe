@@ -92,3 +92,16 @@ test.each([
   expect(apiInput).toHaveValue("");
   expect(publicInput).toHaveValue("");
 });
+
+test("MiniMax identifies the international API and saves a masked synthesis key", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "minimax", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  expect(screen.getByRole("dialog", {name: "MiniMax"})).toBeVisible();
+  expect(screen.getByText(/api\.minimax\.io/)).toBeVisible();
+  expect(screen.getByText("Text-to-speech")).toBeVisible();
+  expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "narration"}});
+  fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic-minimax"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({bindingName: "narration", provider: "minimax", values: {apiKey: "synthetic-minimax"}});
+});

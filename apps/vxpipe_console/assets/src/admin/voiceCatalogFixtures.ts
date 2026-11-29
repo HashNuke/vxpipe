@@ -22,6 +22,9 @@ const elevenlabs = [
 ];
 const names = (values: string[]) => values.map(name => ({ id: name, name, attributes: [], facets: {} }));
 const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
+  minimax: { providerName: "MiniMax", search: true, filters: [
+    { key: "type", label: "Voice type", type: "select", options: [{value: "system", label: "System"}, {value: "voice_cloning", label: "Cloned"}, {value: "voice_generation", label: "Generated"}] },
+  ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -41,6 +44,8 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   ] },
 };
 const entries: Record<string, Entry[]> = {
+  minimax: [voice("English_expressive_narrator", "Expressive narrator", "", {type: "system"}, ["System"]),
+    voice("Example (Cloned)", "Example (Cloned)", "", {type: "voice_cloning"}, ["Cloned"])],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

@@ -37,3 +37,5 @@ export const Light: Story = { args: { theme: "light" } };
 
 export const GoogleLive: Story = { args: { provider: "google", model: "gemini-3.8-live", voice: "Kore", capability: "speech_to_speech" } };
 export const ElevenLabsRealtime: Story = { args: { provider: "elevenlabs", model: "eleven_realtime_v1_mini", voice: "brian", capability: "speech_to_speech" } };
+
+export const MiniMax: Story = { args: { provider: "minimax", model: "speech-2.8-turbo", voice: "English_expressive_narrator" } };

@@ -16,6 +16,13 @@
       "sampleCapabilities": ["tts"]
     },
     {
+      "id": "minimax",
+      "name": "MiniMax",
+      "description": "Speak with MiniMax Speech 2.8 Turbo.",
+      "capabilities": ["tts"],
+      "sampleCapabilities": ["tts"]
+    },
+    {
       "id": "cartesia",
       "name": "Cartesia",
       "description": "Transcribe with Ink and speak with Sonic.",

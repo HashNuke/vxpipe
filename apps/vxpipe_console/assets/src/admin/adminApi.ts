@@ -337,6 +337,7 @@ function parseCredentialMetadata(value: unknown): CredentialMetadata {
       "deepseek",
       "openrouter",
       "fireworks",
+      "minimax",
       "cartesia",
       "elevenlabs",
       "morse_code_api",
@@ -459,6 +460,7 @@ function credentialInventory(
 function providerLabel(provider: ServiceProvider) {
   return {
     rime: "Rime",
+    minimax: "MiniMax",
     cartesia: "Cartesia",
     elevenlabs: "ElevenLabs",
     morse_code_api: "MorseCode API",

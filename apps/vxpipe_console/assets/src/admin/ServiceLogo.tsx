@@ -2,6 +2,7 @@ import { Plug } from "lucide-react";
 import { useState } from "react";
 
 import cartesiaIcon from "./assets/icons/cartesia.svg";
+import miniMaxIcon from "./assets/icons/minimax.ico";
 import deepgramIcon from "./assets/icons/deepgram.ico";
 import deepseekIcon from "./assets/icons/deepseek.ico";
 import elevenlabsIcon from "./assets/icons/elevenlabs.svg";
@@ -20,6 +21,7 @@ import type { ServiceProvider } from "./serviceTypes";
 // Keep built-in integrations available without fetching icons from a directory.
 const serviceFavicons: Record<ServiceProvider, string | null> = {
   cartesia: cartesiaIcon,
+  minimax: miniMaxIcon,
   deepgram: deepgramIcon,
   deepseek: deepseekIcon,
   elevenlabs: elevenlabsIcon,

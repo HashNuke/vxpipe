@@ -81,6 +81,29 @@ defmodule Vxpipe.Console.ProviderCredentialValidatorTest do
              )
   end
 
+  test "MiniMax probes the international voice library and checks application status" do
+    for {code, expected} <- [
+          {0, :ok},
+          {1004, {:error, :provider_credential_rejected}},
+          {1008, {:error, :provider_validation_unavailable}},
+          {1002, {:error, :provider_validation_unavailable}}
+        ] do
+      Req.Test.expect(__MODULE__, fn conn ->
+        assert {conn.method, conn.host, conn.request_path} ==
+                 {"POST", "api.minimax.io", "/v1/get_voice"}
+
+        assert get_req_header(conn, "authorization") == ["Bearer example"]
+        {:ok, body, conn} = read_body(conn)
+        assert JSON.decode!(body) == %{"voice_type" => "all"}
+        Req.Test.json(conn, %{base_resp: %{status_code: code}})
+      end)
+
+      assert ProviderCredentialValidator.validate(options(), "minimax", "api_key", %{
+               "api_key" => "example"
+             }) == expected
+    end
+  end
+
   defp options do
     [request_options: [plug: {Req.Test, __MODULE__}]]
   end

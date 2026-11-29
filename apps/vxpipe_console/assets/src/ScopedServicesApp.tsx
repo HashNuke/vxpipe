@@ -188,10 +188,14 @@ export function ScopedServicesApp({
 
   async function save(draft: CredentialDraft) {
     if (!canEdit || !modal || saving.current || !directory) return;
-    const name = modal.bindingName ?? draft.provider;
+    const name = draft.bindingName ?? modal.bindingName ?? draft.provider;
     const existing = directory.bindings.find(
       (binding) => binding.provider === draft.provider && binding.name === name,
     );
+    if (draft.bindingName && existing && name !== (modal.bindingName ?? modal.provider)) {
+      setModal({ ...modal, status: "error", message: "That service name is already in use." });
+      return;
+    }
     if (tenantKey && existing?.source === "platform" && !modal.overriding)
       return;
     const credentialId = tenantKey
@@ -218,7 +222,7 @@ export function ScopedServicesApp({
     }
 
     const controller = new AbortController();
-    const name = modal.bindingName ?? draft.provider;
+    const name = draft.bindingName ?? modal.bindingName ?? draft.provider;
     saving.current = controller;
     setModal({ ...modal, status: "testing", message: undefined });
 

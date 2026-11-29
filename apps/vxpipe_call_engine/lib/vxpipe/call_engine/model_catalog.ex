@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "decisions" => :decisions
   }
   @names %{
+    "minimax" => "MiniMax",
     "cartesia" => "Cartesia",
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",

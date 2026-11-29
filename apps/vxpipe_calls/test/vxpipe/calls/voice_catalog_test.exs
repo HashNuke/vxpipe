@@ -35,6 +35,39 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
              )
   end
 
+  test "MiniMax voice lookups reauthorize the effective named account after reconnect" do
+    scope = %{@scope | provider: "minimax", model: "speech-2.8-turbo"}
+
+    for key <- ["fixture-before", "fixture-after"] do
+      resolved = credential(@tenant)
+
+      resolved = %{
+        resolved
+        | credential: %{resolved.credential | provider: "minimax"},
+          payload: %{"api_key" => key}
+      }
+
+      Req.Test.stub(__MODULE__, fn conn ->
+        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer " <> key]
+
+        Req.Test.json(conn, %{
+          base_resp: %{status_code: 0},
+          voice_cloning: [%{voice_id: "private voice"}]
+        })
+      end)
+
+      opts = Keyword.put(options(resolved), :plug, {Req.Test, __MODULE__})
+
+      assert {:ok, %{id: "private voice"}} =
+               VoiceCatalog.request(actor(), @tenant, scope, {:get, "private voice"}, %{}, opts)
+
+      assert {:error, :forbidden} = VoiceCatalog.request(actor(), @other, scope, :list, %{}, opts)
+
+      assert {:error, :provider_credential_unavailable} =
+               VoiceCatalog.request(actor(), @tenant, scope, :list, %{}, options(:missing))
+    end
+  end
+
   test "denies other tenants, missing grants and narrowed delegation before credential lookup" do
     delegated = %{
       actor()
