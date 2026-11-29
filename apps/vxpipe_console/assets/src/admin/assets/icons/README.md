@@ -46,3 +46,5 @@ These assets identify their respective services. Trademarks remain the property
 of their owners; bundling them does not imply endorsement or change their license.
 
 Soniox uses the 180×180 Apple touch icon declared by its landing page. [Official icon](https://soniox.com/icons/apple-touch-icon.png)
+
+Inworld uses the 180 × 180 PNG favicon declared by its [official site](https://inworld.ai/).

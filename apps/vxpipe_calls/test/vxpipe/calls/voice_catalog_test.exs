@@ -61,6 +61,40 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
              )
   end
 
+  test "the Inworld preview proxy resolves the selected tenant binding on every play" do
+    scope = %{@scope | provider: "inworld", model: "inworld-tts-2"}
+    resolved = credential(@tenant)
+    resolved = %{resolved | credential: %{resolved.credential | provider: "inworld"}}
+
+    plug = fn conn ->
+      assert conn.request_path == "/tts/v1/voice:preview"
+      assert Plug.Conn.get_req_header(conn, "authorization") == ["Basic private-test-key"]
+      Req.Test.json(conn, %{audioContent: Base.encode64("fixture")})
+    end
+
+    opts = Keyword.put(options(resolved), :plug, plug)
+
+    assert {:error, :forbidden} =
+             VoiceCatalog.request(actor(), @other, scope, {:preview, "Ashley"}, %{}, opts)
+
+    refute_received {:resolved, _, _, _}
+
+    assert {:ok, "fixture"} =
+             VoiceCatalog.request(actor(), @tenant, scope, {:preview, "Ashley"}, %{}, opts)
+
+    assert_received {:resolved, @tenant, "inworld", "speech"}
+
+    assert {:error, :provider_credential_unavailable} =
+             VoiceCatalog.request(
+               actor(),
+               @tenant,
+               scope,
+               {:preview, "Ashley"},
+               %{},
+               options(:missing)
+             )
+  end
+
   test "denies other tenants, missing grants and narrowed delegation before credential lookup" do
     delegated = %{
       actor()

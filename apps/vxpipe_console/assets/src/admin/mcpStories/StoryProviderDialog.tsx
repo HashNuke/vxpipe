@@ -75,6 +75,7 @@ function GenericProviderDialog({
     selected?.source === "platform" &&
     !state.overriding;
   const connected = Boolean(selected) && !state.overriding;
+  const lockBindingName = connected || (provider?.id === "inworld" && Boolean(selected));
   const hasPlatform = platformConnections.some(
     (item) => item.provider === provider?.id,
   );
@@ -167,6 +168,7 @@ function GenericProviderDialog({
               <ServiceCredentialForm
                 key={provider.id}
                 initialProvider={provider.id}
+                bindingName={bindingName ?? (lockBindingName ? provider.id : undefined)}
                 savedFields={
                   !connected
                     ? []

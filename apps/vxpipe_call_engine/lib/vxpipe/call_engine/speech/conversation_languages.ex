@@ -95,12 +95,17 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
   def resolve(preferences, :tts, "rime", "coda"),
     do: RimeSpeakerLanguages.hint(preferences, nil)
 
+  def resolve(preferences, :stt, "inworld", "inworld/inworld-stt-1" = model) do
+    %{values: values} = ModelLanguages.descriptor(:stt, "inworld", model)
+    resolve_supported(Enum.map(preferences, &mandarin_base/1), values, false)
+  end
+
   def resolve(preferences, :stt, "elevenlabs", model)
       when model in ["scribe_v2_realtime", "scribe_v3_live"] do
     %{values: values} = ModelLanguages.descriptor(:stt, "elevenlabs", model)
 
     preferences
-    |> Enum.map(&scribe_language/1)
+    |> Enum.map(&mandarin_base/1)
     |> resolve_supported(values, true)
   end
 
@@ -154,7 +159,9 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
   end
 
   # Scribe uses zh for Mandarin and a separate yue code for Cantonese.
-  defp scribe_language("cmn"), do: "zh"
-  defp scribe_language("cmn-" <> _), do: "zh"
-  defp scribe_language(tag), do: tag
+
+  # Both recognizers use zh for Mandarin and a separate yue code for Cantonese.
+  defp mandarin_base("cmn"), do: "zh"
+  defp mandarin_base("cmn-" <> _), do: "zh"
+  defp mandarin_base(tag), do: tag
 end

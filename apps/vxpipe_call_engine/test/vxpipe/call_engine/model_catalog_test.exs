@@ -4,12 +4,14 @@ defmodule Vxpipe.CallEngine.ModelCatalogTest do
   alias Vxpipe.CallEngine.ModelCatalog
 
   @providers %{
-    "speech_to_text" => ~w(cartesia deepgram elevenlabs google morse morse_code_api soniox),
+    "speech_to_text" =>
+      ~w(cartesia deepgram elevenlabs google inworld morse morse_code_api soniox),
     "output_speech_to_text" =>
-      ~w(cartesia deepgram elevenlabs google morse morse_code_api soniox),
-    "text_to_speech" => ~w(cartesia deepgram elevenlabs google morse morse_code_api rime soniox),
+      ~w(cartesia deepgram elevenlabs google inworld morse morse_code_api soniox),
+    "text_to_speech" =>
+      ~w(cartesia deepgram elevenlabs google inworld morse morse_code_api rime soniox),
     "speech_to_speech" => ~w(elevenlabs google morse openai),
-    "model_inference" => ~w(deepseek fireworks google openai openrouter zenmux)
+    "model_inference" => ~w(deepseek fireworks google inworld openai openrouter zenmux)
   }
 
   for {capability, providers} <- @providers do

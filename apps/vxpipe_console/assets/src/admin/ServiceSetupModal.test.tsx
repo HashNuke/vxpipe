@@ -102,3 +102,14 @@ test("Soniox submits a masked key and selected project region", () => {
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
   expect(submit).toHaveBeenCalledWith({provider: "soniox", name: "soniox", values: {apiKey: "fixture", region: "jp"}});
 });
+
+test("Inworld sends the copied credential unchanged from its masked field", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "inworld", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "studio"}});
+  const input = screen.getByLabelText("Base64 API credential");
+  expect(input).toHaveAttribute("type", "password");
+  fireEvent.change(input, {target: {value: "Zml4dHVyZQ=="}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({provider: "inworld", name: "studio", values: {apiKey: "Zml4dHVyZQ=="}});
+});

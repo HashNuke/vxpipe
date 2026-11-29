@@ -5,7 +5,7 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
   alias Vxpipe.AgentRuntime.Provider.ReqLLM, as: Provider
   alias Vxpipe.Providers.{LiveModels, Registry}
 
-  @providers ~w(google openai deepseek fireworks openrouter zenmux)
+  @providers ~w(google openai inworld deepseek fireworks openrouter zenmux)
   @cases [
     {:missing_attribution, ~s({"agent_mode":"speaker","message":"Hello."}), :failed},
     {:invalid_type, ~s({"type":"conversation_summary","participant_id":"agent","agent_mode":"speaker","message":"Hello."}), :failed},

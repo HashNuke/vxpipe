@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { parseModelCatalog } from "./modelCatalog";
+import { modelCatalogFixture } from "./modelCatalogFixtures";
 
 const model = { id: "flux", name: "Flux", default: true, voices: { type: "free_text", default: "hannah", parameter: "voice" } };
 
@@ -14,3 +15,12 @@ test("a malformed catalog cannot silently replace provider recommendations", () 
     { text_to_speech: { deepgram: [{ ...model, voices: { type: "free_text", default: "hannah" } }] } },
   ]) expect(() => parseModelCatalog(value)).toThrow("Model catalog could not be loaded");
 });
+
+test.each(["speech_to_text", "output_speech_to_text", "text_to_speech"] as const)(
+  "the Console fixture offers a default model for every enabled speech provider in %s",
+  (capability) => {
+    for (const provider of ["cartesia", "soniox", "inworld"]) {
+      expect(modelCatalogFixture[capability]?.[provider]?.filter(model => model.default), provider).toHaveLength(1);
+    }
+  },
+);

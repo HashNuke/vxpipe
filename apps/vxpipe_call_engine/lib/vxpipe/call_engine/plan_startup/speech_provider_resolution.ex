@@ -59,6 +59,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
       Vxpipe.Providers.Soniox.STTSession ->
         Vxpipe.Providers.Soniox.STT.new(options)
 
+      Vxpipe.Providers.Inworld.STTSession ->
+        Vxpipe.Providers.Inworld.STT.new(options)
+
       Vxpipe.Providers.Cartesia.STTSession ->
         Vxpipe.Providers.Cartesia.STT.new(options)
 
@@ -91,6 +94,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
 
   defp configure_provider(Vxpipe.Providers.Soniox.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Soniox.TTS.new(options)
+
+  defp configure_provider(Vxpipe.Providers.Inworld.TTSSession, options, :text_to_speech),
+    do: Vxpipe.Providers.Inworld.TTS.new(options)
 
   defp configure_provider(Vxpipe.Providers.Cartesia.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Cartesia.TTS.new(options)

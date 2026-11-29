@@ -27,6 +27,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
     { key: "age", label: "Age", type: "select", options: ["young", "middle_aged", "old"].map(value => ({value, label: value})) },
     ...["accent", "style", "use_case"].map(key => ({key, label: key, type: "text" as const})),
   ] },
+  inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "text"}] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -47,6 +48,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
 };
 const entries: Record<string, Entry[]> = {
   soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
+  inworld: [voice("Ashley", "Ashley", "Sample voice", {language: "en-US"}, ["en-US"])],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),
@@ -65,6 +67,7 @@ function matches(item: Entry, filters: VoiceFilters) {
 const modelName = (scope: VoiceScope) => ({ "sonic-3.6": "Sonic 3.6", eleven_flash_v2_5: "Eleven Flash v2.5", flux: "Flux", "gemini-3.1-flash-tts-preview": "Gemini 3.1 Flash TTS", coda: "Coda", "gpt-live-1": "GPT-Live 1", "gemini-3.8-live": "Gemini 3.8 Live", eleven_realtime_v1_mini: "Eleven Realtime Mini", eleven_realtime_v1_max: "Eleven Realtime Max" })[scope.model] ?? scope.model;
 export function fixtureVoiceCatalog({ fail = false, loading = false }: { fail?: boolean; loading?: boolean } = {}): VoiceCatalogClient {
   return {
+    previewUrl: () => "/unavailable-fixture-preview.mp3",
     describe: async scope => ({ ...(descriptors[scope.provider] ?? { providerName: scope.provider, search: true, filters: [] }), modelName: modelName(scope) }),
     get: async (scope, id) => { if (scope.provider === "elevenlabs" && scope.capability === "speech_to_speech" && id === "brian") return { id, name: "Brian", attributes: [] }; const item = entries[scope.provider]?.find(voice => voice.id === id); return item ? publicVoice(item) : null; },
     list: async (scope, query, signal) => {

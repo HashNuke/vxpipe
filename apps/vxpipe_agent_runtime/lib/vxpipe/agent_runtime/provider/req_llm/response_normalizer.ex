@@ -10,7 +10,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
   def normalize(%Response{} = response, protocol \\ :legacy, model \\ nil, replay_context \\ %{}) do
     classified = Response.classify(response)
 
-    with :ok <- validate_completion(response, classified, protocol),
+    with :ok <- validate_completion(response, classified, protocol, model),
          {:ok, calls} <- normalize_tool_calls(classified.tool_calls),
          {:ok, replay} <-
            capture_replay(protocol, model, response, classified.text, calls, replay_context) do
@@ -38,9 +38,15 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
 
   defp capture_replay(_protocol, _model, _response, _text, _calls, _context), do: {:ok, %{}}
 
-  defp validate_completion(_response, _classified, :legacy), do: :ok
+  defp validate_completion(response, classified, :legacy, %LLMDB.Model{
+         provider: :openai,
+         id: "openai/gpt-5"
+       }),
+       do: validate_completion(response, classified, :mode_message_v1, nil)
 
-  defp validate_completion(response, classified, :mode_message_v1) do
+  defp validate_completion(_response, _classified, :legacy, _model), do: :ok
+
+  defp validate_completion(response, classified, :mode_message_v1, _model) do
     complete? =
       classified.finish_reason == :stop or
         (classified.finish_reason == :tool_calls and classified.tool_calls != [])

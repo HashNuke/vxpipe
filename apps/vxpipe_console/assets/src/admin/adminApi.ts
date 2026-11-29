@@ -338,6 +338,7 @@ function parseCredentialMetadata(value: unknown): CredentialMetadata {
       "openrouter",
       "fireworks",
       "soniox",
+      "inworld",
       "cartesia",
       "elevenlabs",
       "morse_code_api",
@@ -461,6 +462,7 @@ function providerLabel(provider: ServiceProvider) {
   return {
     rime: "Rime",
     soniox: "Soniox",
+    inworld: "Inworld",
     cartesia: "Cartesia",
     elevenlabs: "ElevenLabs",
     morse_code_api: "MorseCode API",

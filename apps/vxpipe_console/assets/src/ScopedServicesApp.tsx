@@ -189,17 +189,21 @@ export function ScopedServicesApp({
   async function save(draft: CredentialDraft) {
     if (!canEdit || !modal || saving.current || !directory) return;
     const name = modal.bindingName ?? draft.name ?? draft.provider;
-    const editingName = modal.bindingName ?? draft.provider;
-    const existing = name === editingName ? directory.bindings.find(
-      (binding) => binding.provider === draft.provider && binding.name === editingName,
-    ) : undefined;
-    if (tenantKey && existing?.source === "platform" && !modal.overriding)
+    const existing = directory.bindings.find(
+      (binding) => binding.provider === draft.provider && binding.name === name,
+    );
+    if (draft.provider === "inworld" && draft.name && !modal.bindingName && draft.name !== draft.provider && existing) {
+      setModal({ ...modal, status: "error", message: "A service with this name already exists. Open it to edit its credentials." });
+      return;
+    }
+    const editingExisting = name === (modal.bindingName ?? draft.provider) ? existing : undefined;
+    if (tenantKey && editingExisting?.source === "platform" && !modal.overriding)
       return;
     const credentialId = tenantKey
-      ? existing?.source === "tenant"
-        ? existing.credentialId
+      ? editingExisting?.source === "tenant"
+        ? editingExisting.credentialId
         : null
-      : existing?.credentialId;
+      : editingExisting?.credentialId;
     await mutate(
       `${prefix}/credentials${credentialId ? `/${encodeURIComponent(credentialId)}` : ""}`,
       credentialId ? "PATCH" : "POST",
