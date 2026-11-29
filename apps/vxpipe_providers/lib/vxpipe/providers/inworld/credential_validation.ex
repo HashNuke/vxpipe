@@ -8,7 +8,8 @@ defmodule Vxpipe.Providers.Inworld.CredentialValidation do
       :ok ->
         {:ok,
          [
-           url: "https://api.inworld.ai/llm/v1alpha/models",
+           url: "https://api.inworld.ai/voices/v1/voices",
+           params: [pageSize: 1],
            headers: [{"accept", "application/json"}, {"authorization", "Basic " <> api_key}]
          ]}
 

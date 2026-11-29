@@ -23,7 +23,6 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
   def providers do
     [
       {"google", :live_gemini},
-      {"inworld", :live_inworld},
       {"openai", :live_openai},
       {"deepseek", :live_deepseek},
       {"mistral", :live_mistral},
@@ -117,12 +116,17 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
              step(
                session,
                "silent",
-               "Please wait silently while I check my sample reference.",
+               "Please wait silently while I check my sample reference. Do not look it up yet.",
                evidence
              )
 
     assert %{agent_mode: :listener, message: cue} =
-             step(session, "cue", "I am dictating. Say Go ahead and keep listening.", evidence)
+             step(
+               session,
+               "cue",
+               "I am dictating. Keep listening. Say exactly: Go ahead.",
+               evidence
+             )
 
     assert String.downcase(cue) =~ "go ahead"
     refute_received {:tool_submitted, _, _, _, _, _}
@@ -142,7 +146,7 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
       step(
         session,
         "unrelated",
-        "While that runs, what is two plus two? Reply with exactly Four.",
+        "While that runs, switch to speaker mode and answer this separate question: what is two plus two? Reply with exactly Four.",
         evidence
       )
 

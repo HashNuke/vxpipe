@@ -2,7 +2,6 @@ defmodule Vxpipe.Providers.LiveModels do
   @moduledoc "Reviewed, fixed models for the opt-in provider acceptance lane."
 
   @models %{
-    "inworld" => %{model: "openai/gpt-5", env: "INWORLD_API_KEY", specific: %{}},
     "zenmux" => %{model: "openai/gpt-4o", env: "ZENMUX_API_KEY", specific: %{}},
     "google" => %{model: "gemini-3.5-flash-lite", env: "GEMINI_API_KEY", specific: %{}},
     "openai" => %{model: "gpt-6-luna", env: "OPENAI_API_KEY", specific: %{}},

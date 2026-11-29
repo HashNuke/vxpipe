@@ -103,12 +103,9 @@ compatible transports in both modes, including exactly-one-request controls.
 The manifest upgrades the preceding usage-provenance state as well as every
 older reviewed source state. This is a decoder fix, not a retry or model policy.
 
-Inworld's Chat Completions stream requires a final SSE `[DONE]`. The opt-in
-`wire.require_done` model flag holds the finish reason until that event and
-keeps reading after the usage frame. The separate OpenAI decoder patch uses
-the same pinned-source and checksum checks. The Inworld stream fixtures cover
-disconnects after content, finish and usage, tool continuation and cancellation.
-
-The combined OpenAI stream patch retains transport compatibility with earlier
-patched dependency states. Vxpipe exposes Sarvam for speech recognition and
-synthesis only. Inworld continues to use the terminal-event handling. Its manifest accepts pristine sources and both independently patched provider states. Apply the existing cumulative patch first, then the combined stream patch, with `bin/patch-req-llm`.
+The combined OpenAI stream patch retains the opt-in `wire.require_done` flag
+and transport compatibility with earlier patched dependency states. Vxpipe
+exposes Inworld and Sarvam for speech recognition and synthesis only. The
+manifest accepts pristine sources and both independently patched provider
+states. Apply the existing cumulative patch first, then the combined stream
+patch, with `bin/patch-req-llm`.

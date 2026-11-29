@@ -58,6 +58,10 @@ defmodule Vxpipe.CallEngine.CallSpec.CapabilitySelection do
     end
   end
 
+  def validate(%__MODULE__{kind: :model_inference, provider: "inworld"}, path) do
+    invalid(path, "Inworld supports speech only. Choose another model provider.")
+  end
+
   def validate(%__MODULE__{} = selection, path) do
     cond do
       not valid_shape?(selection) ->

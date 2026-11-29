@@ -4,7 +4,6 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
   alias Vxpipe.AgentRuntime.{ModelOverrides, ProviderSelection}
 
   @providers %{
-    "inworld" => {:inworld, "openai/gpt-5"},
     "google" => {:google, "gemini-2.5-flash"},
     "openai" => {:openai, "gpt-5"},
     "zenmux" => {:zenmux, "openai/gpt-5"},
@@ -42,7 +41,6 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
     |> Enum.sort_by(&{not &1.default, &1.name, &1.id})
   end
 
-  defp bundled_models(:inworld), do: []
   defp bundled_models(native), do: LLMDB.models(native)
 
   defp display_name("mistral", %{id: "mistral-small-latest"}), do: "Mistral Small (latest alias)"
