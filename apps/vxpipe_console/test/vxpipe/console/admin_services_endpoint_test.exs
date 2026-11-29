@@ -520,7 +520,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
              "cartesia" => ["credential", "stt", "tts"],
              "elevenlabs" => ["credential", "sts", "stt", "tts"],
              "deepgram" => ["credential", "credential_validation", "stt", "tts"],
-             "mistral" => ["credential", "credential_validation", "llm"],
+             "mistral" => ["credential", "credential_validation", "llm", "stt"],
              "deepseek" => ["credential", "credential_validation", "llm"],
              "fireworks" => ["credential", "llm"],
              "google" => [

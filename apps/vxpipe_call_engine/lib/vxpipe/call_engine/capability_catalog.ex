@@ -11,7 +11,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
+  alias Vxpipe.Providers.Mistral.STT, as: MistralSTT
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
@@ -137,6 +139,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "google"}),
     do: Registry.resolve_capability("google", :stt)
 
+  def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "mistral"}),
+    do: Registry.resolve_capability("mistral", :stt)
+
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :stt)
 
@@ -260,6 +265,29 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
          {:ok, public} <- TTS.public_options(language ++ Keyword.put(options, :model, "coda")) do
       {:ok,
        language ++ [model: public.model, speaker: public.speaker, sample_rate: public.sample_rate]}
+    end
+  end
+
+  def speech_options(
+        %CapabilitySelection{
+          provider: "mistral",
+          kind: :speech_to_text,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    language = List.first(CapabilitySelection.languages(selection))
+
+    with {:ok, options} <- normalize(input, [:encoding, :sample_rate]),
+         {:ok, public} <-
+           MistralSTT.public_options(Keyword.merge(options, model: model, language: language)) do
+      {:ok,
+       [
+         language: public.language,
+         model: public.model,
+         encoding: public.encoding,
+         sample_rate: public.sample_rate
+       ]}
     end
   end
 
@@ -532,6 +560,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "google", kind: :speech_to_text}, options),
     do: validate_provider(GoogleSTTSession, options)
+
+  defp validate_speech(%{provider: "mistral", kind: :speech_to_text}, options),
+    do: validate_provider(MistralSTTSession, options)
 
   defp validate_speech(%{provider: "cartesia", kind: :speech_to_text}, options),
     do: validate_provider(CartesiaSTTSession, options)

@@ -56,6 +56,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
       Vxpipe.Providers.Google.STTSession ->
         Vxpipe.Providers.Google.STT.new(options)
 
+      Vxpipe.Providers.Mistral.STTSession ->
+        Vxpipe.Providers.Mistral.STT.new(options)
+
       Vxpipe.Providers.Cartesia.STTSession ->
         Vxpipe.Providers.Cartesia.STT.new(options)
 

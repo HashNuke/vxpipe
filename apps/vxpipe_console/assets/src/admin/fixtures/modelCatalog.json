@@ -97,6 +97,7 @@
     ]
   },
   "output_speech_to_text": {
+    "mistral": [{"id": "voxtral-mini-transcribe-realtime-3-0", "name": "Voxtral Mini Transcribe Realtime 3 (preview)", "default": true, "voices": null, "languages": {"multiple": false, "default": "automatic", "values": ["en", "fr"]}}],
     "cartesia": [
       {
         "default": true,
@@ -223,6 +224,7 @@
     ]
   },
   "speech_to_text": {
+    "mistral": [{"id": "voxtral-mini-transcribe-realtime-3-0", "name": "Voxtral Mini Transcribe Realtime 3 (preview)", "default": true, "voices": null, "languages": {"multiple": false, "default": "automatic", "values": ["en", "fr"]}}],
     "cartesia": [
       {
         "default": true,

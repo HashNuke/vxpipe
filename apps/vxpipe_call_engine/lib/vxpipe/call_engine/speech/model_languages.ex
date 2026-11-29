@@ -27,6 +27,9 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
       when model in ["scribe_v2_realtime", "scribe_v3_live"],
       do: field(true, "automatic", @scribe)
 
+  def descriptor(:stt, "mistral", "voxtral-mini-transcribe-realtime-3-0"),
+    do: field(false, "automatic", ~w(en fr))
+
   def descriptor(:stt, "cartesia", "ink-2"), do: field(false, "automatic", [])
 
   def descriptor(:sts, "elevenlabs", model)
