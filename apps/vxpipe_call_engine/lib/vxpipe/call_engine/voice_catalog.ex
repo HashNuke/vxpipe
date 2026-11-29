@@ -90,7 +90,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp adapter("fish_audio", "text_to_speech", _), do: {:ok, Vxpipe.Providers.FishAudio.Voices}
   defp adapter("rime", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Rime.Voices}
 
-  defp adapter(provider, _, _) when provider in ["google", "openai", "deepgram"],
+  defp adapter(provider, _, _) when provider in ["google", "zenmux", "openai", "deepgram"],
     do: {:ok, Vxpipe.CallEngine.VoiceCatalog.NamedVoices}
 
   defp adapter(_, _, _), do: {:error, :invalid_voice_scope}

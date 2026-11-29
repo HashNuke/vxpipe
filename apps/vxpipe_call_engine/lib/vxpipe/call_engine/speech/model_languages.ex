@@ -107,6 +107,9 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
 
   def descriptor(:tts, "elevenlabs", "eleven_flash_v2_5"), do: field(false, "automatic", @flash)
 
+  def descriptor(:tts, "zenmux", "google/gemini-3.1-flash-tts-preview"),
+    do: field(false, "input_text", [])
+
   def descriptor(:tts, "google", "gemini-3.1-flash-tts-preview"),
     do:
       field(

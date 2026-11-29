@@ -26,6 +26,7 @@ defmodule Vxpipe.Providers.LiveModels do
   }
 
   @speech %{
+    "zenmux" => %{tts: "google/gemini-3.1-flash-tts-preview", tts_voice: "Puck"},
     "inworld" => %{stt: "inworld/inworld-stt-1", tts: "inworld-tts-2", tts_voice: "Ashley"},
     "sarvam" => %{stt: "saaras:v4", tts: "bulbul:v4-flash", tts_voice: "simran_en_customer"},
     "minimax" => %{tts: "speech-2.8-turbo", tts_voice: "English_expressive_narrator"},

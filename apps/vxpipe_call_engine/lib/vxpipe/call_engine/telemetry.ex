@@ -18,6 +18,7 @@ defmodule Vxpipe.CallEngine.Telemetry do
   alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITextToSpeech
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTextToSpeech
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTextToSpeech
+  alias Vxpipe.Providers.Zenmux.TTSSession, as: ZenmuxTextToSpeech
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSpeechToText
   alias Vxpipe.CallEngine.Provider.MorseCodeSTT.Session, as: MorseSTTSession
   alias Vxpipe.CallEngine.Provider.MorseCodeTTS.Session, as: MorseCodeTTS
@@ -258,6 +259,7 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(Vxpipe.Providers.ElevenLabs.TTSSession), do: :elevenlabs
   defp provider(Vxpipe.Providers.MorseCodeApi.TTSSession), do: :morse_code_api
   defp provider(Vxpipe.Providers.MorseCodeApi.STTSession), do: :morse_code_api
+  defp provider(ZenmuxTextToSpeech), do: :zenmux
   defp provider(GoogleTextToSpeech), do: :google
   defp provider(GoogleSpeechToText), do: :google
   defp provider(MorseSTTSession), do: :morse
