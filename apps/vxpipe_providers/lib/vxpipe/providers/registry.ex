@@ -2,6 +2,7 @@ defmodule Vxpipe.Providers.Registry do
   @moduledoc "Fixed, exact provider capability catalog."
 
   @providers %{
+    "sarvam" => Vxpipe.Providers.Sarvam,
     "cartesia" => Vxpipe.Providers.Cartesia,
     "elevenlabs" => Vxpipe.Providers.ElevenLabs,
     "deepseek" => Vxpipe.Providers.DeepSeek,
