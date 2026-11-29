@@ -25,6 +25,7 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
       {"google", :live_gemini},
       {"openai", :live_openai},
       {"deepseek", :live_deepseek},
+      {"mistral", :live_mistral},
       {"fireworks", :live_fireworks},
       {"openrouter", :live_openrouter},
       {"zenmux", :live_zenmux}

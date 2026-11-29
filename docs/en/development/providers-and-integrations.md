@@ -247,3 +247,7 @@ Reference downloads:
 The schema is also used by the Console validator. These examples describe the
 public listing protocol, not the tenant tool-catalog cache. That separate cache
 is covered in [Agent runtime and MCP](agents-and-mcp.md#tenant-catalog-cache).
+
+### Mistral
+
+Connect Mistral under **Integrations → AI models** with an API key and a binding name. The connection test reads the account’s model list. Select that binding and **Mistral Small (latest alias)** for model inference in the call editor. The saved model ID is `mistral-small-latest`, so Mistral may change the underlying revision. The key stays on the server. Edit the connection to replace it.

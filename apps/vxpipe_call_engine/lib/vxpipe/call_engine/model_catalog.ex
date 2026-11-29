@@ -16,6 +16,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",
     "elevenlabs" => "ElevenLabs",
+    "mistral" => "Mistral",
     "fireworks" => "Fireworks",
     "google" => "Google",
     "jev" => "TypeSafe",

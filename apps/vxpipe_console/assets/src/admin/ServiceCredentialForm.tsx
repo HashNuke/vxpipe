@@ -34,6 +34,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
   "openai",
   "rime",
   "zenmux",
+  "mistral",
   "deepseek",
   "openrouter",
   "fireworks",

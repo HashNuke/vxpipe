@@ -18,6 +18,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModel do
              "openai",
              "deepseek",
              "openrouter",
+             "mistral",
              "fireworks"
            ] do
     with {:ok, %ProviderCredential{auth_kind: "api_key", payload: %{"api_key" => api_key}}} <-

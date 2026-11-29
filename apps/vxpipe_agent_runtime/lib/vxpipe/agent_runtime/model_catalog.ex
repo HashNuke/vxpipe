@@ -7,6 +7,7 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
     "google" => {:google, "gemini-2.5-flash"},
     "openai" => {:openai, "gpt-5"},
     "zenmux" => {:zenmux, "openai/gpt-5"},
+    "mistral" => {:mistral, "mistral-small-latest"},
     "deepseek" => {:deepseek, "deepseek-flash"},
     "openrouter" => {:openrouter, "google/gemini-3.5-flash-lite"},
     "fireworks" => {:fireworks_ai, "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"}
@@ -30,7 +31,7 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
     |> Enum.map(fn model ->
       %{
         id: model.id,
-        name: model.name || model.id,
+        name: display_name(provider, model),
         default: model.id == default,
         voices: nil,
         tool_support: true,
@@ -39,6 +40,9 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
     end)
     |> Enum.sort_by(&{not &1.default, &1.name, &1.id})
   end
+
+  defp display_name("mistral", %{id: "mistral-small-latest"}), do: "Mistral Small (latest alias)"
+  defp display_name(_provider, model), do: model.name || model.id
 
   defp chat_model?(model) do
     output = Map.get(model.modalities || %{}, :output) || []

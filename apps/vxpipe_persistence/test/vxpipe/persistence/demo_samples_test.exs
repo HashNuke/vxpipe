@@ -159,7 +159,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
   end
 
-  for provider <- ["zenmux", "deepseek", "openrouter", "fireworks"] do
+  for provider <- ["zenmux", "deepseek", "openrouter", "fireworks", "mistral"] do
     @provider provider
     test "installs #{@provider} samples with tenant-owned bindings", context do
       provision(context.tenant.key, ["deepgram", @provider], context.options)
@@ -181,7 +181,8 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     end
   end
 
-  test "concurrent installers reuse IDs and preserve publication for an identical saved revision", context do
+  test "concurrent installers reuse IDs and preserve publication for an identical saved revision",
+       context do
     provision(context.tenant.key, ["deepgram", "google"], context.options)
 
     results =

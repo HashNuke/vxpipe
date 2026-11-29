@@ -1843,7 +1843,7 @@ function samplePrerequisitesMet(providers: OnboardingPageState["providers"]) {
       .filter((provider) => provider.status === "valid")
       .map((provider) => provider.provider),
   );
-  return valid.has("deepgram") && (["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks"] as const).some((provider) => valid.has(provider));
+  return valid.has("deepgram") && (["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks", "mistral"] as const).some((provider) => valid.has(provider));
 }
 
 async function installOnboardingSamples(

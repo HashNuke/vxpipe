@@ -14,7 +14,15 @@ defmodule Vxpipe.Calls.DemoSamples do
   alias Vxpipe.Identity.Principal
 
   @catalog_version 1
-  @model_providers ["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks"]
+  @model_providers [
+    "google",
+    "zenmux",
+    "openai",
+    "deepseek",
+    "openrouter",
+    "fireworks",
+    "mistral"
+  ]
 
   @spec catalog(String.t()) :: [map()]
   def catalog(model_provider) when model_provider in @model_providers do
@@ -282,6 +290,7 @@ defmodule Vxpipe.Calls.DemoSamples do
   defp model_name("openai"), do: "gpt-5"
   defp model_name("deepseek"), do: "deepseek-flash"
   defp model_name("openrouter"), do: "google/gemini-3.5-flash-lite"
+  defp model_name("mistral"), do: "mistral-small-latest"
   defp model_name("fireworks"), do: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"
 
   defp source_digest(source) do
