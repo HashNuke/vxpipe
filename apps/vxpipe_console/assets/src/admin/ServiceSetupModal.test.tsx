@@ -92,3 +92,13 @@ test.each([
   expect(apiInput).toHaveValue("");
   expect(publicInput).toHaveValue("");
 });
+
+test("Soniox submits a masked key and selected project region", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "soniox", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+  fireEvent.change(screen.getByLabelText("API key"), {target: {value: "fixture"}});
+  fireEvent.change(screen.getByLabelText("Project region"), {target: {value: "jp"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({provider: "soniox", name: "soniox", values: {apiKey: "fixture", region: "jp"}});
+});

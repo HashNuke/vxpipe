@@ -76,6 +76,17 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
     |> Map.put(:options, options)
   end
 
+  def resolve(preferences, kind, "soniox", model)
+      when {kind, model} in [{:stt, "stt-rt-v6"}, {:tts, "tts-rt-v2"}] do
+    %{values: values, multiple: multiple} = ModelLanguages.descriptor(kind, "soniox", model)
+    preferences = Enum.map(preferences || [], &soniox_language(&1, kind))
+
+    case resolve_supported(preferences, values, multiple) do
+      [] when kind == :tts -> ["en"]
+      codes -> codes
+    end
+  end
+
   def resolve(preferences, _, _, _) when preferences in [nil, []], do: []
   def resolve(_, :stt, "deepgram", "flux-general-en"), do: []
   def resolve(_, :tts, "deepgram", "flux"), do: []
@@ -118,6 +129,28 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
       |> Enum.uniq()
 
     if multiple, do: codes, else: Enum.take(codes, 1)
+  end
+
+  defp soniox_language(tag, kind) do
+    [base | subtags] = String.split(String.downcase(tag), "-")
+    base = if base == "cmn", do: "zh", else: base
+    scripts = Enum.filter(subtags, &(byte_size(&1) == 4))
+
+    case {kind, base} do
+      {:tts, "zh"} ->
+        if Enum.any?(subtags, &(&1 in ["tw", "hk", "mo", "hant"])) or scripts -- ["hans"] != [],
+          do: "",
+          else: base
+
+      {:tts, code} when code in ["sr", "bs"] ->
+        if scripts -- ["latn"] == [], do: base, else: ""
+
+      {:tts, "kk"} ->
+        if scripts -- ["cyrl"] == [], do: base, else: ""
+
+      _ ->
+        base
+    end
   end
 
   # Scribe uses zh for Mandarin and a separate yue code for Cantonese.

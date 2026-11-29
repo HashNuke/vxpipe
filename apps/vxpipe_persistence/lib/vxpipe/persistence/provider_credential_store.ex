@@ -97,6 +97,9 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
                repo.one(query, @private_query_options) ||
                  repo.rollback(:provider_credential_not_found)
 
+             {payload, secret_hints} =
+               replacement(context, stored, owner.key, payload, secret_hints)
+
              next = %{
                metadata(stored, owner.key)
                | auth_kind: auth_kind,
@@ -409,6 +412,23 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
        do: {:error, :provider_credentials_unavailable}
 
   defp repository_error(error, trace), do: reraise(error, trace)
+
+  # Merge under the existing owner/credential row lock to retain the current key during rotation.
+  defp replacement(
+         context,
+         %{provider: "soniox", status: "active"} = stored,
+         owner,
+         %{"region" => _} = changes,
+         _hints
+       )
+       when map_size(changes) == 1 do
+    case resolve_payload(context, stored, owner) do
+      {:ok, resolved} -> {Map.merge(resolved.payload, changes), stored.secret_hints}
+      {:error, reason} -> Keyword.fetch!(context, :repo).rollback(reason)
+    end
+  end
+
+  defp replacement(_, _, _, payload, hints), do: {payload, hints}
 
   defp resolve_payload(context, stored, tenant_key) do
     credential = metadata(stored, tenant_key)

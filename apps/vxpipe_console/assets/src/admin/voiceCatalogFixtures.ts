@@ -22,6 +22,11 @@ const elevenlabs = [
 ];
 const names = (values: string[]) => values.map(name => ({ id: name, name, attributes: [], facets: {} }));
 const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
+  soniox: { providerName: "Soniox", search: false, filters: [
+    { key: "gender", label: "Gender", type: "select", options: ["male", "female", "neutral"].map(value => ({value, label: value})) },
+    { key: "age", label: "Age", type: "select", options: ["young", "middle_aged", "old"].map(value => ({value, label: value})) },
+    ...["accent", "style", "use_case"].map(key => ({key, label: key, type: "text" as const})),
+  ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -41,6 +46,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   ] },
 };
 const entries: Record<string, Entry[]> = {
+  soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

@@ -13,6 +13,7 @@ function maximumApiKeyBytes(provider: ServiceProvider) {
 
 export function validateCredentialDraft(draft: CredentialDraft): string | null {
   if ("apiKey" in draft.values) {
+    if (draft.provider === "soniox" && !["us", "eu", "jp", "in"].includes(draft.values.region ?? "")) return "Select the project region.";
     if (draft.provider === "morse_code_api") {
       return byteLength(draft.values.apiKey) <= 8_192 && draft.values.apiKey.trim() !== "" && /^[\x20-\x7E]+$/.test(draft.values.apiKey)
         ? null

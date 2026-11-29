@@ -230,6 +230,14 @@ sends the first six. For example, `tl-PH`, `en-GB` and `en-US` send `tl` and
 `en`. An empty selection or no supported matches uses automatic detection.
 Cartesia may update its preview model. [Cartesia language reference](https://docs.cartesia.ai/use-the-api/stt/languages)
 
+### Soniox regional speech models
+
+Connect Soniox in Console with a service name, project API key and the region of that project (United States, European Union, Japan or India). **Test credentials** lists STT models in the selected region. To change the region on an existing connection, select the new region and leave the masked key field empty to retain the stored key.
+
+Choose `stt-rt-v6` for caller transcription. It uses ordered, distinct supported conversation languages as non-strict recognition hints and detects languages automatically when there are no hints. Soniox's endpoint marker closes a provider-owned turn. With local VAD enabled, Vxpipe owns the boundary and waits briefly for final text.
+
+Choose `tts-rt-v2` for speech synthesis. Synthesis uses the first supported conversation language and defaults to English. Simplified Chinese, Latin-script Serbian and Bosnian, and Cyrillic Kazakh are supported for synthesis. The initial voice is Adrian. Browse shared voices from the selected connection and model by gender, age, accent, use case or style. Select **Use voice** to store its exact ID. Listen to samples under **Text-to-speech → Voices** in the [Soniox Console](https://console.soniox.com/).
+
 ### ElevenLabs Scribe models
 
 An ElevenLabs connection supports both `scribe_v2_realtime` (Scribe v2 Realtime)

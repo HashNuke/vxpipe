@@ -19,8 +19,13 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSProvider do
   @callback keepalive_payload(struct(), String.t()) :: String.t() | nil
   @callback decode_frame(binary()) ::
               {:ok, {:audio, String.t(), binary()}}
+              | {:ok, {:last_audio, String.t(), binary()}}
+              | {:ok, {:terminated | :audio_end, String.t()}}
               | {:ok, {:audio_final, String.t(), binary()}}
               | {:ok, {:final, String.t()}}
+              | {:ok,
+                 {:stream_error, String.t(),
+                  :audio_truncated | :provider_timeout | :provider_capacity | :session_failed}}
               | {:ok, :ignore}
               | {:error, atom()}
   @callback validate_audio(binary()) :: {:audio, binary()} | {:error, atom()}

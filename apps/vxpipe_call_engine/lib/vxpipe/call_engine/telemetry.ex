@@ -237,6 +237,8 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(FluxSession), do: :deepgram
   defp provider(DeepgramTextToSpeech), do: :deepgram
   defp provider(RimeTextToSpeech), do: :rime
+  defp provider(Vxpipe.Providers.Soniox.TTSSession), do: :soniox
+  defp provider(Vxpipe.Providers.Soniox.STTSession), do: :soniox
   defp provider(CartesiaTextToSpeech), do: :cartesia
   defp provider(Vxpipe.Providers.Cartesia.STTSession), do: :cartesia
   defp provider(Vxpipe.Providers.ElevenLabs.STTSession), do: :elevenlabs
