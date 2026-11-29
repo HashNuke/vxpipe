@@ -12,6 +12,8 @@ defmodule Vxpipe.CallEngine.Speech.Model do
           :default => boolean(),
           :voices => voices(),
           optional(:languages) => %{
+            optional(:max_hints) => pos_integer(),
+            optional(:detected) => [String.t()],
             multiple: boolean(),
             default: String.t(),
             values: [String.t()]

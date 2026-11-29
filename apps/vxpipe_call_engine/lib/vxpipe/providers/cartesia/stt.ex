@@ -11,13 +11,14 @@ defmodule Vxpipe.Providers.Cartesia.STT do
   }
   @enforce_keys [:api_key, :model, :encoding, :sample_rate]
   @derive {Inspect, only: [:model, :encoding, :sample_rate]}
-  defstruct @enforce_keys ++ [endpoint: @endpoint]
+  defstruct @enforce_keys ++ [endpoint: @endpoint, languages: []]
 
-  alias Vxpipe.CallEngine.Speech.Model
+  alias Vxpipe.CallEngine.Speech.{Model, ModelLanguages}
 
   def models do
     [
-      Model.new("ink-2", "Ink 2", true)
+      Model.new("ink-2", "Ink 2", true),
+      Model.new("ink-preview", "Ink Preview", false)
     ]
   end
 
@@ -38,12 +39,19 @@ defmodule Vxpipe.Providers.Cartesia.STT do
     with true <- Keyword.keyword?(options),
          true <- length(options) == length(Enum.uniq(Keyword.keys(options))),
          {:ok, options} <-
-           Keyword.validate(options, model: "ink-2", encoding: :linear16, sample_rate: 16_000),
+           Keyword.validate(options,
+             model: "ink-2",
+             encoding: :linear16,
+             sample_rate: 16_000,
+             languages: []
+           ),
          model <- Keyword.fetch!(options, :model),
          true <- Model.supported?(models(), model),
+         codes <- Keyword.fetch!(options, :languages),
+         true <- ModelLanguages.valid?(:stt, "cartesia", model, codes),
          :linear16 <- Keyword.fetch!(options, :encoding),
          16_000 <- Keyword.fetch!(options, :sample_rate) do
-      {:ok, %{model: model, encoding: :linear16, sample_rate: 16_000}}
+      {:ok, %{model: model, encoding: :linear16, sample_rate: 16_000, languages: codes}}
     else
       _invalid -> {:error, :invalid_configuration}
     end
@@ -51,12 +59,16 @@ defmodule Vxpipe.Providers.Cartesia.STT do
 
   def public_options(_options), do: {:error, :invalid_configuration}
 
+  def settings_options(config) do
+    base = [model: config.model, encoding: config.encoding, sample_rate: config.sample_rate]
+    if config.languages == [], do: base, else: Keyword.put(base, :languages, config.languages)
+  end
+
   def connection_options(%__MODULE__{} = config) do
     query =
       URI.encode_query(
-        model: config.model,
-        encoding: "pcm_s16le",
-        sample_rate: config.sample_rate
+        [model: config.model, encoding: "pcm_s16le", sample_rate: config.sample_rate] ++
+          Enum.map(config.languages, &{:language_hint, &1})
       )
 
     %{

@@ -167,3 +167,14 @@ test("TypeSafe selects the recommended Jev Decisions model with its configured c
   await choose("Provider", "TypeSafe");
   expect(onChange).toHaveBeenCalledWith({ provider: "jev", model: "jev-1.14.0", credential_name: "policy-team" });
 });
+
+test("Cartesia recognition shows automatic detection or the six hints a call will send", async () => {
+  const props = { kind: "speech_to_text" as const, path: ["stt"], catalog: modelCatalogFixture,
+    conversationLanguages: ["nb-NO", "tl-PH", "tl", "yue-Hant-HK", "zh-CN", "en-GB", "es-MX", "pt-BR", "de-DE"], onChange: vi.fn() };
+  const view = render(<CapabilityFields {...props} value={{ provider: "cartesia", model: "ink-2" }} />);
+  expect(screen.getByText(/Auto-detects English, French, Hindi, Japanese and Spanish/)).toBeInTheDocument();
+  view.rerender(<CapabilityFields {...props} value={{ provider: "cartesia", model: "ink-preview" }} />);
+  expect(screen.getByText("Language hints: tl, yue, zh, en, es, pt")).toBeInTheDocument();
+  view.rerender(<CapabilityFields {...props} conversationLanguages={[]} value={{ provider: "cartesia", model: "ink-preview" }} />);
+  expect(screen.getByText(/Automatic language detection/)).toBeInTheDocument();
+});
