@@ -2,7 +2,7 @@
   "$schema": "schema/schema.json",
   "schema_version": 1,
   "name": "Inworld",
-  "summary": "Connect Inworld speech recognition, speech synthesis, and routed language inference.",
+  "summary": "Connect Inworld speech recognition and speech synthesis.",
   "website_url": "https://inworld.ai/",
   "documentation_url": "https://docs.inworld.ai/",
   "categories": [

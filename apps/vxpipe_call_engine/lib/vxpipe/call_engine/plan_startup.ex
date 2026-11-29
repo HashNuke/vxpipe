@@ -29,7 +29,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   import Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution,
     only: [resolve_provider: 4, usage_provider: 3, unsupported_speech_configuration_reason: 1]
 
-  @model_providers ~w(google zenmux openai inworld deepseek openrouter fireworks mistral fixture)
+  @model_providers ~w(google zenmux openai deepseek openrouter fireworks mistral fixture)
 
   @participant_command_timeout_ms 5_000
   @error_code :unsupported_call_plan

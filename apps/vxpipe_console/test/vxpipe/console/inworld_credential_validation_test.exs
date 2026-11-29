@@ -12,7 +12,7 @@ defmodule Vxpipe.Console.InworldCredentialValidationTest do
         ] do
       plug = fn conn ->
         assert conn.host == "api.inworld.ai"
-        assert conn.request_path == "/llm/v1alpha/models"
+        assert conn.request_path == "/voices/v1/voices"
         assert Plug.Conn.get_req_header(conn, "authorization") == ["Basic Zml4dHVyZQ=="]
         Plug.Conn.send_resp(conn, status, "{}")
       end

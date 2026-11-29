@@ -6,12 +6,28 @@ defmodule Vxpipe.CallEngine.Integration.InworldSpeechToTextTest do
   @moduletag timeout: 60_000
   alias Vxpipe.CallEngine.Speech.{CapabilityTree, Event, Session}
   alias Vxpipe.Providers.Inworld.{STT, STTSession}
+  alias Vxpipe.CallEngine.RecognitionFixture
   alias Vxpipe.Providers.Deepgram.LiveFixture
   alias Vxpipe.Providers.LiveModels
 
-  test "one paced public phrase ends semantically and drains finite input" do
-    # Reuse committed public PCM; this test never generates another provider's sample.
-    pcm = File.read!(LiveFixture.short_pcm_path()) <> :binary.copy(<<0, 0>>, 16_000 * 4)
+  test "a paced sentence ends semantically and drains finite input" do
+    assert Enum.any?(
+             recognize(RecognitionFixture.sentence_pcm()),
+             &RecognitionFixture.sentence_recognized?/1
+           ),
+           "recognition did not preserve the known phrases brown fox and lazy dog"
+  end
+
+  test "a paced short answer ends semantically and drains finite input" do
+    assert Enum.any?(
+             recognize(File.read!(LiveFixture.short_pcm_path())),
+             &Regex.match?(~r/\byes\b/i, &1)
+           ),
+           "recognition did not preserve the known public word Yes"
+  end
+
+  defp recognize(audio) do
+    pcm = audio <> :binary.copy(<<0, 0>>, 16_000 * 4)
     assert byte_size(pcm) <= 16_000 * 2 * 10
     assert rem(byte_size(pcm), 640) == 0
 
@@ -44,10 +60,8 @@ defmodule Vxpipe.CallEngine.Integration.InworldSpeechToTextTest do
     assert :ok = STTSession.finish_input(Session.provider(session))
     turns = collect(session, System.monotonic_time(:millisecond) + 15_000, [], [])
 
-    assert Enum.any?(turns, &Regex.match?(~r/\byes\b/i, &1)),
-           "recognition did not preserve the known public word Yes"
-
     assert :ok = Session.close(session)
+    turns
   end
 
   defp collect(session, deadline, started, ended) do

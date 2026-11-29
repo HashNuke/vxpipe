@@ -5,7 +5,7 @@ defmodule Vxpipe.Providers.Inworld.STTSessionTest do
   alias Vxpipe.CallEngine.TestSpeechWireServer
   alias Vxpipe.Providers.Inworld.{STT, STTSession}
 
-  test "ordered PCM, revised hypotheses and final transcripts drain before clean close" do
+  test "terminal usage completes input after final transcripts without waiting for a peer close" do
     {session, peer} = start_session(language: "yue")
 
     assert %{
@@ -43,7 +43,20 @@ defmodule Vxpipe.Providers.Inworld.STTSessionTest do
     assert %Event{kind: :speech_started, turn_ref: second} = event(session)
     refute second == turn
     assert %Event{kind: :turn_ended, turn_ref: ^second, text: "Yes."} = event(session)
-    deliver(peer, %{usage: %{}})
+    deliver(peer, %{usage: %{transcribedAudioMs: 20, modelId: "inworld/inworld-stt-1"}})
+    assert %Event{kind: :input_finished} = event(session)
+  end
+
+  test "a normal peer close completes input after the final transcript" do
+    {session, peer} = start_session([])
+    frame(peer)
+    assert :ok = Session.push_audio(session, <<1, 0>>)
+    assert frame(peer) == %{"audioChunk" => %{"content" => "AQA="}}
+    assert :ok = STTSession.finish_input(Session.provider(session))
+    assert frame(peer) == %{"closeStream" => %{}}
+    deliver(peer, %{transcription: %{transcript: "Yes.", isFinal: true}})
+    assert %Event{kind: :speech_started, turn_ref: turn} = event(session)
+    assert %Event{kind: :turn_ended, turn_ref: ^turn, text: "Yes."} = event(session)
     send(peer, :close)
     assert %Event{kind: :input_finished} = event(session)
   end
