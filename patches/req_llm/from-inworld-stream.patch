@@ -1,0 +1,64 @@
+--- a/lib/req_llm/providers/openai.ex
++++ b/lib/req_llm/providers/openai.ex
+@@ -895,0 +896,5 @@
++          request =
++            if get_in(model.extra || %{}, ["wire", "redact_stream_errors"]) == true,
++              do: Finch.Request.put_private(request, :redact_stream_errors, true),
++              else: request
++
+@@ -1106,2 +1111,17 @@
+-    event
+-    |> ReqLLM.Providers.OpenAI.ChatAPI.decode_stream_event(model)
++    chunks = ReqLLM.Providers.OpenAI.ChatAPI.decode_stream_event(event, model)
++    chunks =
++      if model.id == "sarvam-105b" do
++        continuations =
++          for choice <- get_in(event, [:data, "choices"]) || [],
++              call <- get_in(choice, ["delta", "tool_calls"]) || [],
++              %{"index" => index, "id" => suffix} <- [call],
++              is_binary(suffix) and is_nil(get_in(call, ["function", "name"])) do
++            ReqLLM.StreamChunk.meta(%{tool_call_id_suffix: {index, suffix}})
++          end
++
++        Enum.reject(chunks, &(&1.type == :thinking)) ++ continuations
++      else
++        chunks
++      end
++
++    chunks
+--- a/lib/req_llm/provider/chunk_accumulator.ex
++++ b/lib/req_llm/provider/chunk_accumulator.ex
+@@ -209,0 +210,9 @@
++  def push(%__MODULE__{} = acc, %StreamChunk{type: :meta, metadata: %{tool_call_id_suffix: {index, suffix}}}) do
++    calls = Enum.map(acc.tool_calls, fn
++      %{index: ^index} = call -> %{call | id: call.id <> suffix}
++      call -> call
++    end)
++
++    %{acc | tool_calls: calls}
++  end
++
+--- a/lib/req_llm/streaming/finch_client.ex
++++ b/lib/req_llm/streaming/finch_client.ex
+@@ -262,0 +263,11 @@
++          reason =
++            if finch_request.private[:redact_stream_errors] do
++              case Failure.classify(reason) do
++                {:api, status, _, _} -> Failure.api_error(status, %{}, [])
++                :cancelled -> :cancelled
++                _ -> :stream_unavailable
++              end
++            else
++              reason
++            end
++
+--- a/lib/req_llm/providers/openai/chat_api/request.ex
++++ b/lib/req_llm/providers/openai/chat_api/request.ex
+@@ -30 +30 @@
+-        |> add_reasoning_effort(request_options)
++        |> add_reasoning_effort(model_name, request_options)
+@@ -88 +88,3 @@
+-  defp add_reasoning_effort(body, request_options) do
++  defp add_reasoning_effort(body, "sarvam-105b", _options), do: Map.put(body, :reasoning_effort, nil)
++
++  defp add_reasoning_effort(body, _model_name, request_options) do

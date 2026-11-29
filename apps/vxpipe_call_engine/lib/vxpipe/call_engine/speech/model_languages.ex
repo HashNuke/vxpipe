@@ -22,6 +22,18 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
 
   def descriptor(:tts, "inworld", "inworld-tts-2"), do: field(false, "automatic", @inworld_tts)
 
+  def descriptor(:stt, "sarvam", "saaras:v4"),
+    do:
+      field(
+        false,
+        "automatic",
+        ~w(en-IN hi-IN bn-IN kn-IN ml-IN mr-IN or-IN pa-IN ta-IN te-IN gu-IN ur-IN ne-IN kok-IN ks-IN sd-IN sa-IN sat-IN mni-IN brx-IN mai-IN doi-IN as-IN)
+      )
+
+  def descriptor(:tts, "sarvam", "bulbul:v4-flash"),
+    do:
+      field(false, "en-IN", ~w(hi-IN bn-IN ta-IN te-IN gu-IN kn-IN ml-IN mr-IN pa-IN or-IN en-IN))
+
   def descriptor(:stt, "deepgram", "flux-general-en"), do: field(false, "en", ["en"])
 
   def descriptor(:stt, "deepgram", model) when model in ["flux", "flux-general-multi"],

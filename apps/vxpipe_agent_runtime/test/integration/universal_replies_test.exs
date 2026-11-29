@@ -33,7 +33,7 @@ defmodule Vxpipe.AgentRuntime.Integration.UniversalRepliesTest do
 
   for {provider, tag} <- Vxpipe.AgentRuntime.LiveUniversalConversation.providers(),
       streaming <- [false, true],
-      provider != "inworld" or streaming do
+      provider not in ["inworld", "sarvam"] or streaming do
     @tag tag
     @tag :live_universal_replies
     if provider in ["google", "openai"] do

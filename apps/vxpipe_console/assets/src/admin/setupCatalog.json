@@ -23,6 +23,13 @@
       "sampleCapabilities": ["stt", "tts"]
     },
     {
+      "id": "sarvam",
+      "name": "Sarvam",
+      "description": "Transcribe speech, generate voice replies, and run Sarvam 105B chat.",
+      "capabilities": ["stt", "llm", "tts"],
+      "sampleCapabilities": ["stt", "llm", "tts"]
+    },
+    {
       "id": "inworld",
       "name": "Inworld",
       "description": "Transcribe speech, generate voice replies, and route GPT-5 chat requests.",

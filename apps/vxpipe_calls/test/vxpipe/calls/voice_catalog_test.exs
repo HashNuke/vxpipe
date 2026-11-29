@@ -61,6 +61,55 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
              )
   end
 
+  test "the Sarvam preview proxy resolves the selected tenant binding on every play" do
+    scope = %{@scope | provider: "sarvam", model: "bulbul:v4-flash"}
+    resolved = credential(@tenant)
+    resolved = %{resolved | credential: %{resolved.credential | provider: "sarvam"}}
+
+    plug = fn conn ->
+      assert conn.request_path == "/text-to-speech"
+      assert conn.method == "POST"
+      assert Plug.Conn.get_req_header(conn, "api-subscription-key") == ["private-test-key"]
+      Req.Test.json(conn, %{audios: [Base.encode64("fixture")]})
+    end
+
+    opts = Keyword.put(options(resolved), :plug, plug)
+
+    assert {:error, :forbidden} =
+             VoiceCatalog.request(
+               actor(),
+               @other,
+               scope,
+               {:preview, "simran_en_customer"},
+               %{},
+               opts
+             )
+
+    refute_received {:resolved, _, _, _}
+
+    assert {:ok, "fixture"} =
+             VoiceCatalog.request(
+               actor(),
+               @tenant,
+               scope,
+               {:preview, "simran_en_customer"},
+               %{},
+               opts
+             )
+
+    assert_received {:resolved, @tenant, "sarvam", "speech"}
+
+    assert {:error, :provider_credential_unavailable} =
+             VoiceCatalog.request(
+               actor(),
+               @tenant,
+               scope,
+               {:preview, "simran_en_customer"},
+               %{},
+               options(:missing)
+             )
+  end
+
   test "the Inworld preview proxy resolves the selected tenant binding on every play" do
     scope = %{@scope | provider: "inworld", model: "inworld-tts-2"}
     resolved = credential(@tenant)

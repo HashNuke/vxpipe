@@ -265,3 +265,18 @@ Connect Inworld in Console with a service name and the complete Base64 API crede
 Select `inworld/inworld-stt-1` for recognition, `inworld-tts-2` for synthesis, and `openai/gpt-5` for Inworld inference. Recognition sends the first supported base language as a hint. Cantonese uses `yue` and Mandarin uses `zh`. For English, Chinese, Cantonese, Japanese, Korean, Russian, and Hindi, the hint also constrains the output script. Synthesis preserves supported Tier 1 locales such as `es-MX` and `es-ES`. Both models use automatic detection when no preference matches.
 
 Use **Choose a voice** to browse or preview workspace voices. Native language describes the voice. Select the synthesis language separately. The call saves the exact voice ID, such as `Ashley`, and keeps it if catalog access later changes.
+
+### Sarvam speech and chat
+
+Connect **Sarvam** under **Integrations → AI models**. Enter a service name
+and the API subscription key from the Sarvam dashboard. Testing the connection
+checks the chat model catalog. Speech access depends on the account's endpoint
+permissions. Use the saved service name as the capability's `credential_name`.
+
+Select **Saaras v4** for transcription, **Sarvam 105B** for inference and
+**Bulbul v4 Flash** for synthesis. Conversation languages are tried in order.
+For example, Hindi (`hi`) selects `hi-IN`; an unsupported regional variant
+such as `en-US` is skipped. Recognition falls back to automatic detection and
+synthesis to English (India). The voice picker searches personas by name, ID
+and use case. Preview plays a short synthesis using the selected connection.
+The speaker ID stays the same when the conversation language changes.

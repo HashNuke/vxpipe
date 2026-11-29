@@ -48,3 +48,5 @@ of their owners; bundling them does not imply endorsement or change their licens
 Soniox uses the 180×180 Apple touch icon declared by its landing page. [Official icon](https://soniox.com/icons/apple-touch-icon.png)
 
 Inworld uses the 180 × 180 PNG favicon declared by its [official site](https://inworld.ai/).
+
+Sarvam uses its [official favicon](https://www.sarvam.ai/favicon.svg).

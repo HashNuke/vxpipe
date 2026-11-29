@@ -44,7 +44,7 @@ def apply_patch(root, filename="google-native-signatures.patch"):
 if __name__ == "__main__":
     try:
         root = Path(__file__).resolve().parent.parent
-        for filename in ("google-native-signatures.patch", "inworld-stream-completion.patch"):
+        for filename in ("google-native-signatures.patch", "openai-stream-completion.patch"):
             apply_patch(root, filename)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"ReqLLM patch preparation failed: {error}", file=sys.stderr)

@@ -76,6 +76,18 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
     |> Map.put(:options, options)
   end
 
+  def resolve(preferences, kind, "sarvam", model)
+      when {kind, model} in [{:stt, "saaras:v4"}, {:tts, "bulbul:v4-flash"}] do
+    %{values: locales} = ModelLanguages.descriptor(kind, "sarvam", model)
+    fallback = if kind == :tts, do: ["en-IN"], else: []
+
+    Enum.find_value(preferences || [], fallback, fn tag ->
+      Enum.find_value(locales, fn locale ->
+        if tag == locale or tag <> "-IN" == locale, do: [locale]
+      end)
+    end)
+  end
+
   def resolve(preferences, kind, "soniox", model)
       when {kind, model} in [{:stt, "stt-rt-v6"}, {:tts, "tts-rt-v2"}] do
     %{values: values, multiple: multiple} = ModelLanguages.descriptor(kind, "soniox", model)

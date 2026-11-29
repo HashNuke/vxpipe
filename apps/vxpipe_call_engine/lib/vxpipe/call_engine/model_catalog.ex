@@ -14,6 +14,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
   @names %{
     "soniox" => "Soniox",
     "inworld" => "Inworld",
+    "sarvam" => "Sarvam",
     "cartesia" => "Cartesia",
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",

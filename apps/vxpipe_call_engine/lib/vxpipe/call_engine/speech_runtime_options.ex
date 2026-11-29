@@ -10,6 +10,8 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Inworld.STTSession, as: InworldSTTSession
   alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
+  alias Vxpipe.Providers.Sarvam.STTSession, as: SarvamSTTSession
+  alias Vxpipe.Providers.Sarvam.TTSSession, as: SarvamTTSSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
@@ -54,6 +56,21 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     do: Keyword.put_new(settings, :maximum_requests, 4)
 
   defp defaults(settings, _kind), do: settings
+
+  defp validate_options(SarvamTTSSession, :text_to_speech, settings),
+    do:
+      Keyword.validate(settings,
+        maximum_requests: nil,
+        request_module: Vxpipe.Providers.Sarvam.TTSRequest
+      )
+
+  defp validate_options(SarvamSTTSession, :speech_to_text, settings) do
+    Keyword.validate(settings,
+      media_ingress: nil,
+      wire_module: Vxpipe.Providers.Sarvam.STTSocket,
+      wire_options: []
+    )
+  end
 
   defp validate_options(InworldSTTSession, :speech_to_text, settings) do
     Keyword.validate(settings,

@@ -241,6 +241,8 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(Vxpipe.Providers.Soniox.STTSession), do: :soniox
   defp provider(Vxpipe.Providers.Inworld.STTSession), do: :inworld
   defp provider(Vxpipe.Providers.Inworld.TTSSession), do: :inworld
+  defp provider(Vxpipe.Providers.Sarvam.STTSession), do: :sarvam
+  defp provider(Vxpipe.Providers.Sarvam.TTSSession), do: :sarvam
   defp provider(CartesiaTextToSpeech), do: :cartesia
   defp provider(Vxpipe.Providers.Cartesia.STTSession), do: :cartesia
   defp provider(Vxpipe.Providers.ElevenLabs.STTSession), do: :elevenlabs
