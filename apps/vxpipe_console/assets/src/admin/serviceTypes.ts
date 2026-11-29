@@ -7,6 +7,7 @@ export type CredentialField =
   | "authToken";
 
 export type ServiceProvider =
+  | "assemblyai"
   | "cartesia"
   | "elevenlabs"
   | "morse_code_api"

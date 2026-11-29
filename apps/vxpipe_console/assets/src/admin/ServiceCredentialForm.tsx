@@ -25,6 +25,7 @@ const providers = setupProviders.map((provider) => ({
   label: provider.name,
 }));
 const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
+  "assemblyai",
   "cartesia",
   "elevenlabs",
   "morse_code_api",
@@ -40,6 +41,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
 ]);
 const credentialTestUnavailableProviders: ReadonlySet<ServiceProvider> = new Set([
   "fireworks",
+  "assemblyai",
   "cartesia",
   "elevenlabs",
 ]);
@@ -249,6 +251,7 @@ export function ServiceCredentialForm({
           placeholder={savedPlaceholder("apiKey")}
         />
       )}
+      {provider === "assemblyai" && <p className="text-sm text-[var(--admin-muted)]">US region</p>}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">
           Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;
