@@ -43,6 +43,11 @@ defmodule Vxpipe.Providers.FishAudio.TTSTest do
     assert Task.await(task) == :ok
   end
 
+  test "offers only S2.1-Pro and rejects an explicit S1 selection" do
+    assert [%{id: "s2.1-pro", default: true}] = TTS.models()
+    assert {:error, :invalid_configuration} = TTS.new(api_key: "test", model: "s1")
+  end
+
   test "rejects model fallback and malformed voice references" do
     assert {:error, :invalid_configuration} = TTS.new(api_key: "test", model: "unknown")
     assert {:error, :invalid_configuration} = TTS.new(api_key: "test", voice: "../private")
