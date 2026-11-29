@@ -39,6 +39,16 @@ defmodule Vxpipe.Providers.Soniox.VoicesTest do
     assert Enum.map(voice.attributes, & &1.value) == ["british", "smooth"]
   end
 
+  test "a repeated cursor fails pagination and an invalid filter never reaches the catalog" do
+    Req.Test.stub(__MODULE__, &Req.Test.json(&1, %{voices: [], next_page_cursor: "repeat"}))
+
+    assert {:error, :invalid_voice_catalog_response} =
+             VoiceCatalog.list(@scope, %{"cursor" => "repeat"}, @payload, @opts)
+
+    assert {:error, :invalid_voice_query} =
+             VoiceCatalog.list(@scope, %{"filters" => %{"gender" => "invalid"}}, @payload, @opts)
+  end
+
   test "unknown saved voice is absent after the last page and errors stay distinct" do
     Req.Test.stub(__MODULE__, &Req.Test.json(&1, %{voices: [], next_page_cursor: nil}))
     assert {:ok, nil} = VoiceCatalog.get(@scope, "Unknown", @payload, @opts)

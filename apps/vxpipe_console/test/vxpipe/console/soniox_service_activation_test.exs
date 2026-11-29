@@ -102,6 +102,9 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
     assert Keyword.fetch!(inherited.text_to_speech.provider_private, :config).api_key ==
              "synthetic-platform-soniox"
 
+    assert %{voice: "Maya", language: "zh", model: "tts-rt-v2"} =
+             Keyword.fetch!(inherited.text_to_speech.provider_private, :config)
+
     assert inherited.text_to_speech.asset_cache_identity["credential"]["id"] == platform.id
     assert stt_key(inherited) == "synthetic-platform-soniox"
 
@@ -185,7 +188,7 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
             provider: "soniox",
             model: "tts-rt-v2",
             credential_name: "voice",
-            options: %{voice: "Adrian"}
+            options: %{voice: "Maya"}
           }
         }
       },

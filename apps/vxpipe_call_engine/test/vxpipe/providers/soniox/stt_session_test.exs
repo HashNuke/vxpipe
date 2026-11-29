@@ -43,6 +43,29 @@ defmodule Vxpipe.Providers.Soniox.STTSessionTest do
     assert :ok = Session.close(session)
   end
 
+  test "disconnect after a committed word closes the session without ending the turn" do
+    server = start_supervised!({TestSpeechWireServer, owner: self()})
+    tree = start_supervised!({CapabilityTree, owner: self()})
+    {:ok, config} = STT.new(api_key: "example", region: "us")
+    config = %{config | endpoint: TestSpeechWireServer.endpoint(server)}
+
+    {:ok, session, :starting} =
+      Session.start(CapabilityTree.scope(tree),
+        provider: STTSession,
+        options: [],
+        private: [config: config]
+      )
+
+    assert_receive {:speech_wire_frame, peer, :text, _}, 1000
+    acknowledge(session, :ready)
+    send(peer, {:send, [{:text, JSON.encode!(%{tokens: [%{text: "Yes.", is_final: true}]})}]})
+    acknowledge(session, :speech_started)
+    acknowledge(session, :transcript)
+    send(peer, :close)
+    assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1000
+    refute_received {:vxpipe_speech, %Event{kind: :turn_ended}}
+  end
+
   defp acknowledge(session, kind) do
     assert_receive {:vxpipe_speech, %Event{kind: ^kind} = event}, 1000
     assert :ok = Session.ack(session, event)
