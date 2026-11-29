@@ -4,6 +4,7 @@ defmodule Vxpipe.CallEngine.TestCartesiaSTTTransport do
 
   def start_link(options), do: GenServer.start_link(__MODULE__, options)
   def send_audio(pid, audio), do: GenServer.call(pid, {:audio, audio})
+  def force_endpoint(pid), do: GenServer.call(pid, :force_endpoint)
   def finish_input(pid), do: GenServer.call(pid, :finish_input)
   def deliver(pid, event), do: GenServer.call(pid, {:deliver, event})
   def peer_close(pid, status), do: GenServer.call(pid, {:peer_close, status})
@@ -19,6 +20,11 @@ defmodule Vxpipe.CallEngine.TestCartesiaSTTTransport do
   @impl true
   def handle_call({:audio, audio}, _from, state) do
     send(state.observer, {:cartesia_stt_audio, self(), audio})
+    {:reply, :ok, state}
+  end
+
+  def handle_call(:force_endpoint, _from, state) do
+    send(state.observer, {:assemblyai_force_endpoint, self()})
     {:reply, :ok, state}
   end
 

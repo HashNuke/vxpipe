@@ -119,6 +119,7 @@ defmodule Vxpipe.Providers.RegistryTest do
     assert Registry.catalog() == %{
              "inworld" => [:credential, :credential_validation, :llm, :stt, :tts],
              "sarvam" => [:credential, :credential_validation, :llm, :stt, :tts],
+             "assemblyai" => [:credential, :stt, :tts],
              "cartesia" => [:credential, :stt, :tts],
              "elevenlabs" => [:credential, :sts, :stt, :tts],
              "deepseek" => [:credential, :credential_validation, :llm],
@@ -140,6 +141,7 @@ defmodule Vxpipe.Providers.RegistryTest do
 
   test "credential schemas declare the accepted auth kind for consumers" do
     for provider <- [
+          "assemblyai",
           "cartesia",
           "elevenlabs",
           "deepgram",
@@ -162,6 +164,7 @@ defmodule Vxpipe.Providers.RegistryTest do
     api_key_preview = [%{field: "api_key", label: "API key", display: :last_four}]
 
     for provider <- [
+          "assemblyai",
           "cartesia",
           "elevenlabs",
           "deepgram",

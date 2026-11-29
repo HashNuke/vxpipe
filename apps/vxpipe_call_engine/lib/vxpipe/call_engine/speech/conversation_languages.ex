@@ -112,9 +112,13 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
     resolve_supported(Enum.map(preferences, &mandarin_base/1), values, false)
   end
 
-  def resolve(preferences, :stt, "elevenlabs", model)
-      when model in ["scribe_v2_realtime", "scribe_v3_live"] do
-    %{values: values} = ModelLanguages.descriptor(:stt, "elevenlabs", model)
+  def resolve(preferences, :stt, provider, model)
+      when {provider, model} in [
+             {"elevenlabs", "scribe_v2_realtime"},
+             {"elevenlabs", "scribe_v3_live"},
+             {"assemblyai", "assemblyai-stt-3-7-realtime-agent"}
+           ] do
+    %{values: values} = ModelLanguages.descriptor(:stt, provider, model)
 
     preferences
     |> Enum.map(&mandarin_base/1)
@@ -170,9 +174,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
     end
   end
 
-  # Scribe uses zh for Mandarin and a separate yue code for Cantonese.
-
-  # Both recognizers use zh for Mandarin and a separate yue code for Cantonese.
+  # These recognizers use zh for Mandarin and a separate yue code for Cantonese.
   defp mandarin_base("cmn"), do: "zh"
   defp mandarin_base("cmn-" <> _), do: "zh"
   defp mandarin_base(tag), do: tag

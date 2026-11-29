@@ -34,6 +34,17 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
     do:
       field(false, "en-IN", ~w(hi-IN bn-IN ta-IN te-IN gu-IN kn-IN ml-IN mr-IN pa-IN or-IN en-IN))
 
+  def descriptor(:stt, "assemblyai", "assemblyai-stt-3-7-realtime-agent"),
+    do:
+      field(
+        true,
+        "automatic",
+        ~w(af ar yue ca da nl en et fi fr gl de he hi it ja ko zh mr no nn fa pt ro ru es sv tr ur vi xh zu)
+      )
+
+  def descriptor(:tts, "assemblyai", "assemblyai-tts-1"),
+    do: field(false, "provider", ~w(en es de it pt fr))
+
   def descriptor(:stt, "deepgram", "flux-general-en"), do: field(false, "en", ["en"])
 
   def descriptor(:stt, "deepgram", model) when model in ["flux", "flux-general-multi"],

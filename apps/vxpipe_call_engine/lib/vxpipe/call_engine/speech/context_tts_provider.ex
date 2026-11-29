@@ -12,8 +12,11 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSProvider do
               headers: [{String.t(), String.t()}]
             }
   @callback new_context_id() :: {:ok, String.t()} | {:error, atom()}
-  @callback open_utterance(struct(), String.t(), String.t()) :: [String.t()]
-  @callback cancel_utterance(struct(), String.t()) :: String.t() | nil
+  @callback open_utterance(struct(), String.t(), String.t()) :: [
+              String.t() | {:generate, String.t(), String.t()}
+            ]
+  @callback cancel_utterance(struct(), String.t()) ::
+              String.t() | {:cancel, String.t(), String.t()} | nil
   @callback close_utterance(struct(), String.t()) :: String.t()
   @callback close_socket(struct()) :: String.t() | nil
   @callback keepalive_payload(struct(), String.t()) :: String.t() | nil
@@ -28,5 +31,6 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSProvider do
                   :audio_truncated | :provider_timeout | :provider_capacity | :session_failed}}
               | {:ok, :ignore}
               | {:error, atom()}
+  @optional_callbacks decode_frame: 1
   @callback validate_audio(binary()) :: {:audio, binary()} | {:error, atom()}
 end

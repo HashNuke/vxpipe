@@ -4,6 +4,7 @@ defmodule Vxpipe.Providers.Registry do
   @providers %{
     "inworld" => Vxpipe.Providers.Inworld,
     "sarvam" => Vxpipe.Providers.Sarvam,
+    "assemblyai" => Vxpipe.Providers.AssemblyAI,
     "cartesia" => Vxpipe.Providers.Cartesia,
     "elevenlabs" => Vxpipe.Providers.ElevenLabs,
     "deepseek" => Vxpipe.Providers.DeepSeek,

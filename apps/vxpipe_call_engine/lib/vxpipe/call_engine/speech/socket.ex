@@ -20,7 +20,9 @@ defmodule Vxpipe.CallEngine.Speech.Socket do
   @callback handle_peer_close(peer_close_status(), binary(), map()) :: {:ok, map()}
   @callback keepalive_frame(map()) :: tuple()
   @callback handle_sent(term(), map()) :: map()
-  @optional_callbacks handle_peer_close: 2,
+  @callback before_control(map()) :: map()
+  @optional_callbacks before_control: 1,
+                      handle_peer_close: 2,
                       handle_peer_close: 3,
                       keepalive_frame: 1,
                       handle_sent: 2
@@ -68,6 +70,7 @@ defmodule Vxpipe.CallEngine.Speech.Socket do
 
   @impl true
   def init({options, callback, callback_state}) do
+    if Map.has_key?(callback_state, :shutdown_payload), do: Process.flag(:trap_exit, true)
     transport_options = Keyword.fetch!(options, :transport_options)
 
     if Keyword.get(options, :connect_mode) == :deferred do
@@ -158,6 +161,8 @@ defmodule Vxpipe.CallEngine.Speech.Socket do
 
   def handle_call({operation, frame}, _from, state)
       when operation in [:send, :send_with_receipt] do
+    state = before_control(frame, state)
+
     case SocketConnection.send_frame(state.connection, frame) do
       {:ok, connection} ->
         reply =
@@ -173,6 +178,8 @@ defmodule Vxpipe.CallEngine.Speech.Socket do
   end
 
   def handle_call({:close, payload}, _from, state) do
+    state = before_control({:text, payload}, state)
+
     result =
       with {:ok, connection} <- SocketConnection.send_frame(state.connection, {:text, payload}),
            {:ok, _connection} <- SocketConnection.send_frame(connection, :close) do
@@ -267,7 +274,24 @@ defmodule Vxpipe.CallEngine.Speech.Socket do
 
   @impl true
   def terminate(_reason, %{connection: nil}), do: :ok
+
+  def terminate(:shutdown, %{callback_state: %{shutdown_payload: payload}} = state)
+      when is_binary(payload) do
+    frame = {:text, payload}
+    state = before_control(frame, state)
+    _ = SocketConnection.send_frame(state.connection, frame)
+    SocketConnection.close(state.connection)
+  end
+
   def terminate(_reason, state), do: SocketConnection.close(state.connection)
+
+  defp before_control({:text, _payload}, state) do
+    if function_exported?(state.callback, :before_control, 1),
+      do: %{state | callback_state: state.callback.before_control(state.callback_state)},
+      else: state
+  end
+
+  defp before_control(_, state), do: state
 
   defp handle_frames([], %{pending_message: nil} = state), do: {:noreply, state}
 

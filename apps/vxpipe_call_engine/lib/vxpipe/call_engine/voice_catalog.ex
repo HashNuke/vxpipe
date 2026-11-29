@@ -78,6 +78,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp resolve(_), do: {:error, :invalid_voice_scope}
   defp adapter(_, _, %{voices: %{type: :list}}), do: {:ok, :finite}
   defp adapter("elevenlabs", _, _), do: {:ok, Voices}
+  defp adapter("assemblyai", "text_to_speech", _), do: {:ok, Vxpipe.Providers.AssemblyAI.Voices}
   defp adapter("cartesia", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Cartesia.Voices}
   defp adapter("soniox", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Soniox.Voices}
   defp adapter("inworld", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Inworld.Voices}

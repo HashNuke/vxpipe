@@ -124,3 +124,20 @@ test("Sarvam sends the copied credential unchanged from its masked field", () =>
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
   expect(submit).toHaveBeenCalledWith({provider: "sarvam", name: "studio", values: {apiKey: "Zml4dHVyZQ=="}});
 });
+
+test.each([
+  {kind: "platform"} as const,
+  {kind: "tenant", tenantKey: "demo", tenantName: "Demo"} as const,
+])("AssemblyAI saves a private key for the selected scope: %j", (scope) => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "assemblyai", status: "idle"}} scope={scope} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  expect(screen.getByRole("dialog", {name: "AssemblyAI"})).toBeVisible();
+  expect(screen.getByText("US region")).toBeVisible();
+  expect(screen.getByText("Text-to-speech")).toBeVisible();
+  expect(screen.getByText("Speech-to-text")).toBeVisible();
+  expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+  expect(screen.getByRole("button", {name: "Test credentials"})).toHaveAttribute("aria-disabled", "true");
+  fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic-assemblyai"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({provider: "assemblyai", values: {apiKey: "synthetic-assemblyai"}});
+});

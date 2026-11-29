@@ -10,6 +10,7 @@ export type ServiceProvider =
   | "soniox"
   | "inworld"
   | "sarvam"
+  | "assemblyai"
   | "cartesia"
   | "elevenlabs"
   | "morse_code_api"

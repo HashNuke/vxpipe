@@ -20,6 +20,30 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
     credential_name: "speech"
   }
 
+  test "AssemblyAI language defaults and exact custom IDs require the selected binding" do
+    scope = %{@scope | provider: "assemblyai", model: "assemblyai-tts-1"}
+    binding = credential(@tenant)
+    opts = options(%{binding | credential: %{binding.credential | provider: "assemblyai"}})
+
+    assert {:ok, %{voices: [%{id: "aai-giada"}]}} =
+             VoiceCatalog.request(
+               actor(),
+               @tenant,
+               scope,
+               :list,
+               %{"filters" => %{"language" => "Italian"}},
+               opts
+             )
+
+    assert_received {:resolved, @tenant, "assemblyai", "speech"}
+
+    assert {:ok, %{id: "private-Voice"}} =
+             VoiceCatalog.request(actor(), @tenant, scope, {:get, "private-Voice"}, %{}, opts)
+
+    assert {:error, :forbidden} =
+             VoiceCatalog.request(actor(), @other, scope, {:get, "private-Voice"}, %{}, opts)
+  end
+
   test "Soniox shared voices require read access to the selected tenant and binding" do
     scope = %{@scope | provider: "soniox", model: "tts-rt-v2"}
     saved = credential(@tenant)

@@ -22,6 +22,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     :wire_options,
     :wire_monitor,
     :setup_timer,
+    :readiness,
     :cancel_timer,
     :cancel_timeout_ms,
     :channel,
@@ -34,15 +35,21 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     :awaiting,
     :wire,
     :wire_module,
+    :wire_shutdown,
     :idle_timer,
     :keepalive_id,
     cancelling?: false,
     audio_ended?: false,
-    pending_done?: false
+    pending_done?: false,
+    await_cancel_ack?: false
   ]
 
-  def start_link(options, provider),
-    do: TTSProvider.start_link(__MODULE__, Keyword.put(options, :context_provider, provider))
+  def start_link(options, provider, socket \\ {ContextTTSSocket, :brutal_kill}),
+    do:
+      TTSProvider.start_link(
+        __MODULE__,
+        Keyword.merge(options, context_provider: provider, socket: socket)
+      )
 
   def speak(pid, reference, text), do: GenServer.call(pid, {:speak, reference, text}, 5_000)
 
@@ -63,7 +70,8 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     private = Keyword.fetch!(options, :private)
     config = Keyword.fetch!(private, :config)
     provider = Keyword.fetch!(options, :context_provider)
-    wire_module = Keyword.get(private, :wire_module, ContextTTSSocket)
+    {socket, shutdown} = Keyword.fetch!(options, :socket)
+    wire_module = Keyword.get(private, :wire_module, socket)
     wire_options = Keyword.get(private, :wire_options, [])
 
     allocation = Keyword.fetch!(options, :allocation)
@@ -79,9 +87,11 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
          allocation: allocation,
          providers: SessionTree.providers(allocation),
          channel: channel,
+         readiness: descriptor.readiness,
          provider: provider,
          config: config,
          wire_module: wire_module,
+         wire_shutdown: shutdown,
          wire_options: wire_options,
          cancel_timeout_ms: cancel_timeout,
          keepalive_id: keepalive_identity(provider)
@@ -104,7 +114,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
            id: state.wire_module,
            start: {state.wire_module, :start_link, [options]},
            restart: :temporary,
-           shutdown: :brutal_kill
+           shutdown: state.wire_shutdown
          }) do
       {:ok, wire} ->
         remaining = max(state.allocation.deadline - System.monotonic_time(:millisecond), 1)
@@ -123,7 +133,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
   end
 
   @impl true
-  def handle_call({:speak, reference, text}, _from, %{request: nil} = state) do
+  def handle_call({:speak, reference, text}, _from, %{request: nil, setup_timer: nil} = state) do
     with :ok <- state.provider.validate_text(text),
          {:ok, context} <- state.provider.new_context_id(),
          :ok <- send_utterance(state, context, text),
@@ -170,10 +180,10 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
 
     result =
       if state.pending_done?,
-        do: :ok,
+        do: {:ok, state},
         else: send_cancel(state)
 
-    with :ok <- result,
+    with {:ok, state} <- result,
          {:ok, state} <- maybe_finish(state) do
       timer =
         if state.request,
@@ -197,15 +207,17 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
   end
 
   @impl true
-  def handle_info({:vxpipe_socket_connected, wire}, %{wire: wire, setup_timer: timer} = state)
-      when is_reference(timer) do
-    Process.cancel_timer(timer)
+  def handle_info(
+        {:vxpipe_socket_connected, wire},
+        %{wire: wire, readiness: :initialized, setup_timer: timer} = state
+      )
+      when is_reference(timer), do: ready(state)
 
-    case Event.emit(state.channel, :ready, readiness: :initialized) do
-      :ok -> {:noreply, %{state | setup_timer: nil, idle_timer: schedule_idle()}}
-      _failure -> fail(state)
-    end
-  end
+  def handle_info(
+        {:vxpipe_tts_transport, wire, {:control, :ready}},
+        %{wire: wire, readiness: :provider_acknowledged, setup_timer: timer} = state
+      )
+      when is_reference(timer), do: ready(state)
 
   def handle_info(:setup_timeout, %{setup_timer: timer} = state) when is_reference(timer),
     do: fail(state)
@@ -257,10 +269,13 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
   end
 
   def handle_info(
-        {:vxpipe_tts_transport, wire, {:control, {:final, context}}},
+        {:vxpipe_tts_transport, wire, {:control, {terminal, context}}},
         %{wire: wire} = state
-      ) do
-    if state.request != nil and context == state.context do
+      )
+      when terminal in [:final, :cancelled] do
+    accepted_terminal = if state.await_cancel_ack?, do: :cancelled, else: :final
+
+    if state.request != nil and context == state.context and terminal == accepted_terminal do
       state = %{state | pending_done?: true}
 
       case maybe_finish(state) do
@@ -343,6 +358,15 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     |> Map.put(:log, [])
   end
 
+  defp ready(state) do
+    Process.cancel_timer(state.setup_timer)
+
+    case Event.emit(state.channel, :ready, readiness: state.readiness) do
+      :ok -> {:noreply, %{state | setup_timer: nil, idle_timer: schedule_idle()}}
+      _failure -> fail(state)
+    end
+  end
+
   defp send_utterance(state, context, text) do
     Enum.reduce_while(state.provider.open_utterance(state.config, context, text), :ok, fn payload,
                                                                                           :ok ->
@@ -375,6 +399,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
            cancel_timer: nil,
            last_terminal_request: request,
            cancelling?: false,
+           await_cancel_ack?: false,
            pending_done?: false,
            idle_timer: schedule_idle()
        }}
@@ -385,8 +410,13 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
 
   defp send_cancel(state) do
     case state.provider.cancel_utterance(state.config, state.context) do
-      nil -> :ok
-      payload -> state.wire_module.send_control(state.wire, payload)
+      nil ->
+        {:ok, state}
+
+      payload ->
+        with :ok <- state.wire_module.send_control(state.wire, payload) do
+          {:ok, %{state | await_cancel_ack?: match?({:cancel, _, _}, payload)}}
+        end
     end
   end
 

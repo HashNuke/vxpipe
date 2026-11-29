@@ -16,6 +16,7 @@ const providerDetails: Record<
   cartesia: { label: "Cartesia", services: ["Speech to text", "Text to speech"] },
   inworld: { label: "Inworld", services: ["Speech to text", "Language models", "Text to speech"] },
   sarvam: { label: "Sarvam", services: ["Speech to text", "Language models", "Text to speech"] },
+  assemblyai: { label: "AssemblyAI", services: ["Speech to text", "Text to speech"] },
   elevenlabs: { label: "ElevenLabs", services: ["Speech to text", "Text to speech", "Speech to speech"] },
   deepgram: {
     label: "Deepgram",

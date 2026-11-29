@@ -10,6 +10,8 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.Inworld.STTSession, as: InworldSTTSession
   alias Vxpipe.Providers.Sarvam.STT, as: SarvamSTT
   alias Vxpipe.Providers.Sarvam.STTSession, as: SarvamSTTSession
+  alias Vxpipe.Providers.AssemblyAI.STT, as: AssemblyAISTT
+  alias Vxpipe.Providers.AssemblyAI.STTSession, as: AssemblyAISTTSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
@@ -63,6 +65,22 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   # Persisted pre-change plans do not contain the common field. Preserve their
   # existing native onset/manual Scribe behavior instead of rewriting a pin.
   def conversation(_historical_selection, provider, private), do: {:ok, provider, private}
+
+  def provider({AssemblyAISTTSession, %AssemblyAISTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.AssemblyAI.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = AssemblyAISTT.settings(config)
+
+      {:ok, {AssemblyAISTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
 
   def provider({SarvamSTTSession, %SarvamSTT{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),
@@ -210,6 +228,14 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
     else
       _invalid -> {:error, :invalid_configuration}
     end
+  end
+
+  def usage_identity(AssemblyAISTTSession, %AssemblyAISTT{} = config) do
+    usage_identity(AssemblyAISTTSession,
+      model: config.model,
+      encoding: config.encoding,
+      sample_rate: config.sample_rate
+    )
   end
 
   def usage_identity(SarvamSTTSession, %SarvamSTT{} = config) do
