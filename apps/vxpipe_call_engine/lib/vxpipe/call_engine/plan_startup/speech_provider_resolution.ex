@@ -56,6 +56,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
       Vxpipe.Providers.Google.STTSession ->
         Vxpipe.Providers.Google.STT.new(options)
 
+      Vxpipe.Providers.Soniox.STTSession ->
+        Vxpipe.Providers.Soniox.STT.new(options)
+
       Vxpipe.Providers.Cartesia.STTSession ->
         Vxpipe.Providers.Cartesia.STT.new(options)
 
@@ -85,6 +88,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
 
   defp configure_provider(Vxpipe.Providers.Google.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Google.TTS.new(options)
+
+  defp configure_provider(Vxpipe.Providers.Soniox.TTSSession, options, :text_to_speech),
+    do: Vxpipe.Providers.Soniox.TTS.new(options)
 
   defp configure_provider(Vxpipe.Providers.Cartesia.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Cartesia.TTS.new(options)
@@ -116,6 +122,12 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
   end
 
   defp authenticate_speech(options, nil), do: {:ok, options}
+
+  defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
+         provider: "soniox",
+         auth_kind: "api_key",
+         payload: %{"api_key" => key, "region" => region}
+       }), do: {:ok, [api_key: key, region: region] ++ options}
 
   defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
          auth_kind: "api_key",

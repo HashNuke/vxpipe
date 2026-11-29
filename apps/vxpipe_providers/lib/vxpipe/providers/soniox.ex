@@ -14,7 +14,12 @@ defmodule Vxpipe.Providers.Soniox do
 
   @impl true
   def capabilities do
-    %{credential: __MODULE__.Credential, credential_validation: __MODULE__.CredentialValidation}
+    %{
+      stt: __MODULE__.STTSession,
+      tts: __MODULE__.TTSSession,
+      credential: __MODULE__.Credential,
+      credential_validation: __MODULE__.CredentialValidation
+    }
   end
 
   def endpoints(region) do

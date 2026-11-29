@@ -5,7 +5,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.Providers.Google.STT, as: GoogleSTT
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
+  alias Vxpipe.Providers.Soniox.STT, as: SonioxSTT
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
   alias Vxpipe.Providers.MorseCodeApi.STT, as: MorseCodeApiSTT
@@ -86,6 +88,22 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
           [model: config.model, encoding: config.encoding, sample_rate: config.sample_rate]
 
       {:ok, {GoogleSTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
+  def provider({SonioxSTTSession, %SonioxSTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.Soniox.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = SonioxSTT.settings(config)
+
+      {:ok, {SonioxSTTSession, public},
        [config: config, wire_module: wire_module, wire_options: wire_options]}
     else
       _invalid -> {:error, :invalid_configuration}
@@ -174,6 +192,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
       sample_rate: config.sample_rate
     )
   end
+
+  def usage_identity(SonioxSTTSession, %SonioxSTT{} = config),
+    do: usage_identity(SonioxSTTSession, SonioxSTT.settings(config))
 
   def usage_identity(CartesiaSTTSession, %CartesiaSTT{} = config) do
     usage_identity(CartesiaSTTSession,
