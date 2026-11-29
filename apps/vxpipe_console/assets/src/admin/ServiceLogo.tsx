@@ -5,6 +5,7 @@ import sonioxIcon from "./assets/icons/soniox.png";
 import inworldIcon from "./assets/icons/inworld.png";
 import sarvamIcon from "./assets/icons/sarvam.svg";
 import assemblyaiIcon from "./assets/icons/assemblyai.ico";
+import fishAudioIcon from "./assets/icons/fish-audio.png";
 import cartesiaIcon from "./assets/icons/cartesia.svg";
 import miniMaxIcon from "./assets/icons/minimax.ico";
 import deepgramIcon from "./assets/icons/deepgram.ico";
@@ -28,6 +29,7 @@ const serviceFavicons: Record<ServiceProvider, string | null> = {
   inworld: inworldIcon,
   sarvam: sarvamIcon,
   assemblyai: assemblyaiIcon,
+  fish_audio: fishAudioIcon,
   cartesia: cartesiaIcon,
   minimax: miniMaxIcon,
   deepgram: deepgramIcon,

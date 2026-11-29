@@ -1,0 +1,22 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "name": "Fish Audio",
+  "summary": "Speak with S2.1-Pro and transcribe with Transcribe Stream 1 (preview).",
+  "website_url": "https://fish.audio/",
+  "documentation_url": "https://docs.fish.audio/developer-guide/getting-started/api-key",
+  "categories": [
+    {
+      "id": "ai",
+      "name": "AI models"
+    }
+  ],
+  "minimum_vxpipe_version": "0.1.0",
+  "availability": "preview",
+  "kind": "provider",
+  "connection": {
+    "type": "builtin",
+    "provider_id": "fish_audio"
+  },
+  "icon_url": "https://fish.audio/apple-touch-icon.png"
+}

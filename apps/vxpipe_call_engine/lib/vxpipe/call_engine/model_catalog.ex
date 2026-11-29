@@ -18,6 +18,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "assemblyai" => "AssemblyAI",
     "minimax" => "MiniMax",
     "cartesia" => "Cartesia",
+    "fish_audio" => "Fish Audio",
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",
     "elevenlabs" => "ElevenLabs",

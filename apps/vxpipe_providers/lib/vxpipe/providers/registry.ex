@@ -7,6 +7,7 @@ defmodule Vxpipe.Providers.Registry do
     "assemblyai" => Vxpipe.Providers.AssemblyAI,
     "cartesia" => Vxpipe.Providers.Cartesia,
     "minimax" => Vxpipe.Providers.MiniMax,
+    "fish_audio" => Vxpipe.Providers.FishAudio,
     "elevenlabs" => Vxpipe.Providers.ElevenLabs,
     "mistral" => Vxpipe.Providers.Mistral,
     "deepseek" => Vxpipe.Providers.DeepSeek,

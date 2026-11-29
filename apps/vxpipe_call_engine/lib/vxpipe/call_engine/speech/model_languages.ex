@@ -79,6 +79,16 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
   def descriptor(:stt, "mistral", "voxtral-mini-transcribe-realtime-3-0"),
     do: field(false, "automatic", ~w(en fr))
 
+  def descriptor(:stt, "fish_audio", "transcribe-stream-1"), do: field(false, "automatic", [])
+
+  def descriptor(:tts, "fish_audio", "s2.1-pro"),
+    do:
+      field(
+        false,
+        "automatic",
+        ~w(en en-US en-GB en-AU en-CA en-IE en-NZ zh zh-CN zh-Hans-CN zh-TW ja ja-JP ko ko-KR es es-ES es-MX fr fr-FR fr-CA de de-DE it it-IT pt pt-BR ru ru-RU ar ar-EG tr tr-TR tl tl-PH fil fil-PH sv sv-SE ms ms-MY)
+      )
+
   def descriptor(:sts, "elevenlabs", model)
       when model in ["eleven_realtime_v1_mini", "eleven_realtime_v1_max"],
       do: field(false, "en", @realtime)

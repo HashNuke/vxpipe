@@ -122,6 +122,7 @@ defmodule Vxpipe.Providers.RegistryTest do
              "assemblyai" => [:credential, :stt, :tts],
              "cartesia" => [:credential, :stt, :tts],
              "minimax" => [:credential, :credential_validation, :tts],
+             "fish_audio" => [:credential, :stt, :tts],
              "elevenlabs" => [:credential, :sts, :stt, :tts],
              "deepseek" => [:credential, :credential_validation, :llm],
              "openrouter" => [:credential, :credential_validation, :llm],
@@ -145,6 +146,7 @@ defmodule Vxpipe.Providers.RegistryTest do
     for provider <- [
           "assemblyai",
           "cartesia",
+          "fish_audio",
           "elevenlabs",
           "deepgram",
           "google",
@@ -168,6 +170,7 @@ defmodule Vxpipe.Providers.RegistryTest do
     for provider <- [
           "assemblyai",
           "cartesia",
+          "fish_audio",
           "elevenlabs",
           "deepgram",
           "google",

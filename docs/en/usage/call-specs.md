@@ -209,8 +209,10 @@ activity detection decide both instead. The turn starts when local speech is
 detected. It ends after about 0.8 seconds of local silence. If the caller speaks
 again within that window, the same turn continues.
 
+For Fish Audio connection, voice and language settings, see [Fish Audio speech](../fish-audio.md).
+
 When the turn ends, Vxpipe asks the recognizer to finalize its text. ElevenLabs
-Scribe, AssemblyAI Realtime Agent, Deepgram Flux and Gemini Transcribe Live
+Scribe, AssemblyAI Realtime Agent, Deepgram Flux, Gemini Transcribe Live and Fish Audio Transcribe Stream 1
 support this. Cartesia Ink and Morse have no finalize command, so Vxpipe waits
 a short, bounded time for their final text and otherwise ends the turn with the
 latest text it received. Pauses shorter than the silence window stay in one

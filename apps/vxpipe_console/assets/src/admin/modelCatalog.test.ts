@@ -19,7 +19,7 @@ test("a malformed catalog cannot silently replace provider recommendations", () 
 test.each(["speech_to_text", "output_speech_to_text", "text_to_speech"] as const)(
   "the Console fixture offers a default model for every enabled speech provider in %s",
   (capability) => {
-    for (const provider of ["cartesia", "soniox", "inworld", "sarvam", "assemblyai", "mistral"]) {
+    for (const provider of ["cartesia", "soniox", "inworld", "sarvam", "assemblyai", "mistral", "fish_audio"]) {
       expect(modelCatalogFixture[capability]?.[provider]?.filter(model => model.default), provider).toHaveLength(1);
     }
   },

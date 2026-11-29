@@ -25,6 +25,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Soniox: Story = { args: { provider: "soniox", model: "tts-rt-v2", voice: "Adrian" } };
+export const FishAudio: Story = { args: {provider: "fish_audio", model: "s2.1-pro", voice: "9a9cf47702da476aa4629e2506d4a857"} };
 export const Cartesia: Story = {};
 export const ElevenLabs: Story = { args: { provider: "elevenlabs", model: "eleven_flash_v2_5", voice: "JBFqnCBsd6RMkjVDRZzb" } };
 export const Google: Story = { args: { provider: "google", model: "gemini-3.1-flash-tts-preview", voice: "Kore" } };
@@ -47,3 +48,5 @@ export const Mistral: Story = { args: { provider: "mistral", model: "voxtral-min
 export const MistralCatalogError: Story = { args: { ...Mistral.args, fail: true } };
 export const MistralLoading: Story = { args: { ...Mistral.args, loading: true } };
 export const MiniMax: Story = { args: { provider: "minimax", model: "speech-2.8-turbo", voice: "English_expressive_narrator" } };
+export const FishAudioLoading: Story = { args: { ...FishAudio.args, loading: true } };
+export const FishAudioError: Story = { args: { ...FishAudio.args, fail: true } };

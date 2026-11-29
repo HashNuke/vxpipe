@@ -38,6 +38,7 @@ defmodule Vxpipe.CallEngine.MixProject do
       {:membrane_raw_audio_format, "~> 0.12.3"},
       {:mint, "~> 1.9.3"},
       {:mint_web_socket, "~> 1.0.6"},
+      {:msgpax, "~> 2.4"},
       {:nx, "== 0.11.0"},
       {:ortex,
        git: "https://github.com/elixir-nx/ortex.git",

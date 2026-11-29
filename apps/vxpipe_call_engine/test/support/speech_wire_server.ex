@@ -22,6 +22,8 @@ defmodule Vxpipe.CallEngine.TestSpeechWireServer do
     owner = Keyword.fetch!(options, :owner)
     send(owner, {:speech_wire_authorization, Plug.Conn.get_req_header(conn, "authorization")})
 
+    send(owner, {:speech_wire_model, Plug.Conn.get_req_header(conn, "model")})
+
     case Keyword.get(options, :response, :upgrade) do
       :upgrade ->
         Plug.Conn.upgrade_adapter(

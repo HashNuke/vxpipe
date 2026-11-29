@@ -234,6 +234,7 @@ function providerLabel(provider: CredentialDraft["provider"]) {
     assemblyai: "AssemblyAI",
     minimax: "MiniMax",
     cartesia: "Cartesia",
+    fish_audio: "Fish Audio",
     elevenlabs: "ElevenLabs",
     morse_code_api: "MorseCode API",
     google: "Google AI Studio",

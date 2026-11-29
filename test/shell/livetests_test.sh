@@ -17,7 +17,7 @@ fi
   printf 'runner=%s\n' "${VXPIPE_LIVETESTS_RUNNER:-missing}"
   printf 'openai=%s\n' "${OPENAI_API_KEY:-missing}"
   printf 'gemini=%s\n' "${GEMINI_API_KEY:-missing}"
-  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY MINIMAX_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY ASSEMBLYAI_API_KEY MISTRAL_API_KEY; do
+  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY FISH_API_KEY MINIMAX_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY ASSEMBLYAI_API_KEY MISTRAL_API_KEY; do
     printf '%s=%s\n' "$name" "${!name:-missing}"
   done
   printf 'telnyx=%s\n' "${TELNYX_API_KEY:-missing}"
@@ -35,6 +35,7 @@ DEEPSEEK_API_KEY=test-deepseek
 OPENROUTER_API_KEY=test-openrouter
 FIREWORKS_API_KEY=todo
 CARTESIA_API_KEY=todo
+FISH_API_KEY=todo
 MINIMAX_API_KEY=todo
 ELEVENLABS_API_KEY=test-elevenlabs
 OPENAI_API_KEY=test-only-key
@@ -51,6 +52,7 @@ export TELNYX_API_KEY=ambient-test-only-key
 export TELNYX_PUBLIC_KEY=ambient-test-only-key
 export TAILSCALE_CLIENT_SECRET=ambient-test-only-key
 export FIREWORKS_API_KEY=ambient-test-only-key
+export FISH_API_KEY=ambient-test-only-key
 export MINIMAX_API_KEY=ambient-test-only-key
 export CARTESIA_API_KEY=ambient-test-only-key
 export ELEVENLABS_API_KEY=ambient-test-only-key
@@ -64,7 +66,7 @@ rg -q -F 'openai=test-only-key' "$scratch/output"
 rg -q -F 'MISTRAL_API_KEY=test-mistral' "$scratch/output"
 rg -q -F 'DEEPSEEK_API_KEY=test-deepseek' "$scratch/output"
 rg -q -F 'OPENROUTER_API_KEY=test-openrouter' "$scratch/output"
-for name in FIREWORKS_API_KEY CARTESIA_API_KEY MINIMAX_API_KEY; do
+for name in FIREWORKS_API_KEY CARTESIA_API_KEY FISH_API_KEY MINIMAX_API_KEY; do
   if ! rg -q -F "$name=missing" "$scratch/output"; then
     printf '%s placeholder was not cleared\n' "$name" >&2
     exit 1
@@ -82,6 +84,7 @@ rg -q -F 'argument=apps/vxpipe_call_engine/test/integration/gpt_live_hosted_test
 
 # Each selector uses the same isolated provider configuration.
 cat > "$scratch/live_providers.env" <<'ENV'
+FISH_API_KEY=test-fish
 MINIMAX_API_KEY=test-minimax
 CARTESIA_API_KEY=test-cartesia
 SONIOX_API_KEY=test-soniox
@@ -91,10 +94,10 @@ SARVAM_API_KEY=test-sarvam
 ASSEMBLYAI_API_KEY=test-assemblyai
 MISTRAL_API_KEY=test-mistral
 ENV
-for provider in minimax cartesia soniox inworld sarvam assemblyai mistral; do
+for provider in fish_audio minimax cartesia soniox inworld sarvam assemblyai mistral; do
   "$repo_root/bin/livetests" run --only "live_$provider"
   rg -qxF "argument=live_$provider" "$scratch/output"
-  for entry in MINIMAX_API_KEY=test-minimax CARTESIA_API_KEY=test-cartesia SONIOX_API_KEY=test-soniox SONIOX_REGION=jp INWORLD_API_KEY=test-inworld SARVAM_API_KEY=test-sarvam ASSEMBLYAI_API_KEY=test-assemblyai MISTRAL_API_KEY=test-mistral; do
+  for entry in FISH_API_KEY=test-fish MINIMAX_API_KEY=test-minimax CARTESIA_API_KEY=test-cartesia SONIOX_API_KEY=test-soniox SONIOX_REGION=jp INWORLD_API_KEY=test-inworld SARVAM_API_KEY=test-sarvam ASSEMBLYAI_API_KEY=test-assemblyai MISTRAL_API_KEY=test-mistral; do
     rg -qxF "$entry" "$scratch/output"
   done
 done
@@ -107,7 +110,7 @@ TELEPHONY_TEST_PUBLIC_URL=https://voice.example.test
 ENV
 
 "$repo_root/bin/livetests" run
-for name in MINIMAX_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY ASSEMBLYAI_API_KEY MISTRAL_API_KEY; do
+for name in FISH_API_KEY MINIMAX_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY ASSEMBLYAI_API_KEY MISTRAL_API_KEY; do
   if ! rg -q -F "$name=missing" "$scratch/output"; then
     printf '%s leaked from the ambient environment\n' "$name" >&2
     exit 1

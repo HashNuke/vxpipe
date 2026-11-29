@@ -82,6 +82,19 @@ bin/livetests run --only live_elevenlabs \
   apps/vxpipe_console/test/integration/elevenlabs_configured_room_test.exs
 ```
 
+To run one provider across all owning applications, choose its command below.
+
+```shell
+bin/livetests run --only live_cartesia
+bin/livetests run --only live_soniox
+bin/livetests run --only live_inworld
+bin/livetests run --only live_sarvam
+bin/livetests run --only live_assemblyai
+bin/livetests run --only live_mistral
+bin/livetests run --only live_minimax
+bin/livetests run --only live_fish_audio
+```
+
 With no selection, `bin/livetests run` runs the tests tagged `live_providers`. Live modules carry `live_providers`
 and provider tags; they do not use the ordinary integration tag. A broad
 `--include integration` must not unexpectedly contact paid providers.

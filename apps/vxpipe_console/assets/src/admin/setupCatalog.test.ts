@@ -158,3 +158,10 @@ test("Mistral offers the installed chat alias for a named connection", () => {
   const [provider] = installedProviders({mistral: ["credential", "llm"]});
   expect(provider).toMatchObject({id: "mistral", defaultModels: {llm: "mistral-small-latest"}});
 });
+
+test("Fish Audio binds both reviewed speech models to one connection", () => {
+  const [provider] = installedProviders({fish_audio: ["credential", "stt", "tts"]});
+  expect(provider?.recommendedModels.stt?.name).toMatch(/automatic language detection/i);
+  expect(provider).toMatchObject({id: "fish_audio", name: "Fish Audio", capabilities: ["stt", "tts"],
+    defaultModels: {stt: "transcribe-stream-1", tts: "s2.1-pro"}});
+});
