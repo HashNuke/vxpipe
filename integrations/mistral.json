@@ -2,7 +2,7 @@
   "$schema": "schema/schema.json",
   "schema_version": 1,
   "name": "Mistral",
-  "summary": "Connect Mistral language models.",
+  "summary": "Connect Mistral chat and Voxtral realtime transcription.",
   "website_url": "https://mistral.ai/",
   "documentation_url": "https://docs.mistral.ai/api/endpoint/chat",
   "categories": [

@@ -121,7 +121,7 @@ defmodule Vxpipe.Providers.RegistryTest do
              "elevenlabs" => [:credential, :sts, :stt, :tts],
              "deepseek" => [:credential, :credential_validation, :llm],
              "openrouter" => [:credential, :credential_validation, :llm],
-             "mistral" => [:credential, :credential_validation, :llm],
+             "mistral" => [:credential, :credential_validation, :llm, :stt],
              "fireworks" => [:credential, :llm],
              "deepgram" => [:credential, :credential_validation, :stt, :tts],
              "google" => [:credential, :credential_validation, :decisions, :llm, :sts, :stt, :tts],

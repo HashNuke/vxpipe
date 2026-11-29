@@ -8,6 +8,7 @@ defmodule Vxpipe.Providers.Mistral do
   @impl true
   def capabilities do
     %{
+      stt: Vxpipe.Providers.Mistral.STTSession,
       llm: Vxpipe.AgentRuntime.Provider.ReqLLM,
       credential: Vxpipe.Providers.APIKeyCredential,
       credential_validation: Vxpipe.Providers.Mistral.CredentialValidation

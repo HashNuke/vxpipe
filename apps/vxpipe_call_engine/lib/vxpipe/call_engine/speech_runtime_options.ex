@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
+  alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
@@ -63,6 +64,14 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     Keyword.validate(settings,
       media_ingress: nil,
       wire_module: Vxpipe.Providers.Google.STTSocket,
+      wire_options: []
+    )
+  end
+
+  defp validate_options(MistralSTTSession, :speech_to_text, settings) do
+    Keyword.validate(settings,
+      media_ingress: nil,
+      wire_module: Vxpipe.Providers.Mistral.STTSocket,
       wire_options: []
     )
   end

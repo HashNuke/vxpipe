@@ -5,7 +5,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.Providers.Google.STT, as: GoogleSTT
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
+  alias Vxpipe.Providers.Mistral.STT, as: MistralSTT
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
   alias Vxpipe.Providers.MorseCodeApi.STT, as: MorseCodeApiSTT
@@ -92,6 +94,27 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
     end
   end
 
+  def provider({MistralSTTSession, %MistralSTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.Mistral.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = [
+        language: config.language,
+        model: config.model,
+        encoding: config.encoding,
+        sample_rate: config.sample_rate
+      ]
+
+      {:ok, {MistralSTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
   def provider({CartesiaSTTSession, %CartesiaSTT{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),
          nil <- Keyword.get(settings, :transport_options),
@@ -169,6 +192,14 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
 
   def usage_identity(GoogleSTTSession, %GoogleSTT{} = config) do
     usage_identity(GoogleSTTSession,
+      model: config.model,
+      encoding: config.encoding,
+      sample_rate: config.sample_rate
+    )
+  end
+
+  def usage_identity(MistralSTTSession, %MistralSTT{} = config) do
+    usage_identity(MistralSTTSession,
       model: config.model,
       encoding: config.encoding,
       sample_rate: config.sample_rate
