@@ -25,6 +25,7 @@ const providers = setupProviders.map((provider) => ({
   label: provider.name,
 }));
 const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
+  "inworld",
   "cartesia",
   "elevenlabs",
   "morse_code_api",
@@ -58,6 +59,7 @@ export function ServiceCredentialForm({
   onSubmit,
   onTest,
   beforeActions,
+  savedBindingName,
   savedFields = [],
 }: {
   initialProvider?: ServiceProvider;
@@ -73,9 +75,11 @@ export function ServiceCredentialForm({
   onSubmit: (draft: CredentialDraft) => void;
   onTest?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
   beforeActions?: ReactNode;
+  savedBindingName?: string;
   savedFields?: CredentialField[];
 }) {
   const [provider, setProvider] = useState<ServiceProvider>(initialProvider);
+  const [bindingName, setBindingName] = useState(savedBindingName ?? "inworld");
   const [apiKey, setApiKey] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const supportedProvider =
@@ -107,6 +111,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
+      ...(provider === "inworld" ? {name: bindingName} : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -180,6 +185,11 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
+      {provider === "inworld" && <label className="grid gap-1.5 text-sm font-semibold">
+        Service name
+        <input className={credentialInputClass} value={bindingName} readOnly={!!savedBindingName} disabled={pending}
+          onChange={event => { setBindingName(event.target.value); clearTestResult(); }} />
+      </label>}
       {showProvider ? (
         <label className="grid gap-1.5 text-sm font-semibold">
           Provider
@@ -240,6 +250,7 @@ export function ServiceCredentialForm({
         />
       ) : (
         <ApiKeyCredentialFields
+          label={provider === "inworld" ? "Base64 API credential" : "API key"}
           value={apiKey}
           onChange={(value) => {
             setApiKey(value);
@@ -249,6 +260,7 @@ export function ServiceCredentialForm({
           placeholder={savedPlaceholder("apiKey")}
         />
       )}
+      {provider === "inworld" && <p className="text-sm text-[var(--admin-muted)]">Paste the complete Base64 credential copied from Inworld Portal.</p>}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">
           Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;
@@ -268,7 +280,7 @@ export function ServiceCredentialForm({
       ) : null}
       {testResult?.status === "valid" ? (
         <p className="text-sm text-[var(--admin-green)]" role="status">
-          {morse ? "Morse API is reachable." : "Credentials tested successfully."}
+          {morse ? "Morse API is reachable." : provider === "inworld" ? "Model catalog access verified." : "Credentials tested successfully."}
         </p>
       ) : null}
       {testResult?.status === "error" ? (

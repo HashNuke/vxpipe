@@ -16,6 +16,13 @@
       "sampleCapabilities": ["tts"]
     },
     {
+      "id": "inworld",
+      "name": "Inworld",
+      "description": "Transcribe speech, generate voice replies, and route GPT-5 chat requests.",
+      "capabilities": ["stt", "llm", "tts"],
+      "sampleCapabilities": ["stt", "llm", "tts"]
+    },
+    {
       "id": "cartesia",
       "name": "Cartesia",
       "description": "Transcribe with Ink and speak with Sonic.",

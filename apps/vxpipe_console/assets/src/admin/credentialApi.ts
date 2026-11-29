@@ -5,7 +5,7 @@ type Fetch = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-export function credentialRequest(draft: CredentialDraft, name?: string) {
+export function credentialRequest(draft: CredentialDraft, name: string | undefined = draft.name) {
   const values =
     "apiKey" in draft.values
       ? {

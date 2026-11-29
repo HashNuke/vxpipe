@@ -167,6 +167,7 @@ function GenericProviderDialog({
               <ServiceCredentialForm
                 key={provider.id}
                 initialProvider={provider.id}
+                savedBindingName={bindingName ?? (selected ? provider.id : undefined)}
                 savedFields={
                   !connected
                     ? []

@@ -1,0 +1,22 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "name": "Inworld",
+  "summary": "Connect Inworld speech recognition, speech synthesis, and routed language inference.",
+  "website_url": "https://inworld.ai/",
+  "documentation_url": "https://docs.inworld.ai/",
+  "categories": [
+    {
+      "id": "ai",
+      "name": "AI models"
+    }
+  ],
+  "minimum_vxpipe_version": "0.1.0",
+  "availability": "available",
+  "kind": "provider",
+  "connection": {
+    "type": "builtin",
+    "provider_id": "inworld"
+  },
+  "icon_url": "https://inworld.ai/icon.png?icon.41lwedso2_34h.png"
+}
