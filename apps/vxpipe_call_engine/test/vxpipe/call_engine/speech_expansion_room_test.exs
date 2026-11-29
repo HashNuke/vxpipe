@@ -207,6 +207,77 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     end
   end
 
+  @tag :integration
+  test "MiniMax room interrupts credited playback and completes a new socket generation once" do
+    server = start_supervised!({Vxpipe.CallEngine.TestSpeechWireServer, owner: self()})
+    endpoint = Vxpipe.CallEngine.TestSpeechWireServer.endpoint(server)
+    Process.register(self(), __MODULE__)
+    key = Vxpipe.CallEngine.Application
+    settings = Application.fetch_env!(:vxpipe_call_engine, key)
+    providers = %{Vxpipe.Providers.MiniMax.TTSSession => [request_module: __MODULE__]}
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      key,
+      Keyword.put(settings, :text_to_speech, providers: providers)
+    )
+
+    {plan, room} = start_room(%{provider: "minimax", model: "speech-2.8-turbo"})
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    attach(plan, room, sink)
+
+    for {correlation, text} <- [{"first", "hello"}, {"second", "again"}] do
+      assert :ok = TestTransferConnection.send_text(command(plan, room, correlation, text))
+      assert_receive {:minimax_request, task}, 2000
+      send(task, {:endpoint, endpoint})
+      assert_receive {:speech_wire_connected, wire}, 2000
+      send(wire, {:send, [text: ~s({"event":"connected_success"})]})
+      assert_receive {:speech_wire_frame, ^wire, :text, start}
+      assert JSON.decode!(start)["event"] == "task_start"
+      send(wire, {:send, [text: ~s({"event":"task_started"})]})
+      assert_receive {:speech_wire_frame, ^wire, :text, submission}
+      assert JSON.decode!(submission)["text"] == "Echo: " <> text
+      pcm = :binary.copy(<<1, 0>>, 320)
+
+      send(
+        wire,
+        {:send,
+         [text: JSON.encode!(%{event: "task_continued", data: %{audio: Base.encode16(pcm)}})]}
+      )
+
+      output = pcm <> pcm
+
+      assert_receive {:test_audio_output, ^sink,
+                      %{correlation_id: ^correlation, payload: ^output, sample_rate: 48_000}},
+                     2000
+
+      if correlation == "first" do
+        assert :ok = TestAudioOutputSink.playback_started(sink)
+      else
+        assert_received {:vxpipe_event, %AgentTurnInterrupted{correlation_id: "first"}}
+        send(wire, {:send, [text: ~s({"event":"task_continued","is_final":true})]})
+        assert_receive {:speech_wire_frame, ^wire, :text, finish}
+        assert JSON.decode!(finish) == %{"event" => "task_finish"}
+        send(wire, {:send, [text: ~s({"event":"task_finished"})]})
+        assert_receive {:test_audio_output_finish, ^sink, "second"}, 2000
+        assert :ok = TestAudioOutputSink.playback_completed(sink)
+        assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "second"}}, 2000
+        refute_received {:vxpipe_event, %AgentTurnCompleted{}}
+      end
+    end
+  end
+
+  def run(config, text, consume) do
+    send(__MODULE__, {:minimax_request, self()})
+
+    receive do
+      {:endpoint, endpoint} ->
+        Vxpipe.Providers.MiniMax.TTSRequest.run(%{config | endpoint: endpoint}, text, consume)
+    after
+      2000 -> {:error, :fixture_timeout}
+    end
+  end
+
   test "compiled Cartesia caller ingress publishes cumulative final room text" do
     source = TestTurnCall.call_spec(speech_to_text: %{provider: "cartesia", model: "ink-2"})
     source = Map.put(source, :media_policy, %{save_transcripts: true})

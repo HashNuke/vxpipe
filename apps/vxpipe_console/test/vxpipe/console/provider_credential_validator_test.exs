@@ -7,6 +7,45 @@ defmodule Vxpipe.Console.ProviderCredentialValidatorTest do
 
   setup :verify_on_exit!
 
+  test "MiniMax rejects malformed key values before contacting its voice library" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(self(), :minimax_contacted)
+      Req.Test.json(conn, %{base_resp: %{status_code: 0}})
+    end)
+
+    for key <- ["", "key with spaces", nil] do
+      assert {:error, :provider_credential_rejected} =
+               ProviderCredentialValidator.validate(options(), "minimax", "api_key", %{
+                 "api_key" => key
+               })
+    end
+
+    refute_received :minimax_contacted
+  end
+
+  test "MiniMax probes the international voice library and checks application status" do
+    for {code, expected} <- [
+          {0, :ok},
+          {1004, {:error, :provider_credential_rejected}},
+          {1008, {:error, :provider_validation_unavailable}},
+          {1002, {:error, :provider_validation_unavailable}}
+        ] do
+      Req.Test.expect(__MODULE__, fn conn ->
+        assert {conn.method, conn.host, conn.request_path} ==
+                 {"POST", "api.minimax.io", "/v1/get_voice"}
+
+        assert get_req_header(conn, "authorization") == ["Bearer example"]
+        {:ok, body, conn} = read_body(conn)
+        assert JSON.decode!(body) == %{"voice_type" => "all"}
+        Req.Test.json(conn, %{base_resp: %{status_code: code}})
+      end)
+
+      assert ProviderCredentialValidator.validate(options(), "minimax", "api_key", %{
+               "api_key" => "example"
+             }) == expected
+    end
+  end
+
   test "uses each provider's read-only authentication endpoint" do
     account_sid = "AC00000000000000000000000000000000"
 

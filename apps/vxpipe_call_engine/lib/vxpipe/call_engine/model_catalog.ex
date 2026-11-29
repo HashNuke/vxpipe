@@ -16,6 +16,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "inworld" => "Inworld",
     "sarvam" => "Sarvam",
     "assemblyai" => "AssemblyAI",
+    "minimax" => "MiniMax",
     "cartesia" => "Cartesia",
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",

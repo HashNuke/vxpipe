@@ -1,0 +1,22 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "name": "MiniMax",
+  "summary": "Synthesize speech with Speech 2.8 Turbo.",
+  "website_url": "https://www.minimax.io/",
+  "documentation_url": "https://platform.minimax.io/docs/api-reference/speech-t2a-websocket",
+  "categories": [
+    {
+      "id": "ai",
+      "name": "AI models"
+    }
+  ],
+  "minimum_vxpipe_version": "0.1.0",
+  "availability": "available",
+  "kind": "provider",
+  "connection": {
+    "type": "builtin",
+    "provider_id": "minimax"
+  },
+  "icon_url": "https://www.minimax.io/favicon.ico"
+}

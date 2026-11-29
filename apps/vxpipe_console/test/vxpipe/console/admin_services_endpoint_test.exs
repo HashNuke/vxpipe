@@ -522,6 +522,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
              "inworld" => ["credential", "credential_validation", "llm", "stt", "tts"],
              "sarvam" => ["credential", "credential_validation", "llm", "stt", "tts"],
              "assemblyai" => ["credential", "stt", "tts"],
+             "minimax" => ["credential", "credential_validation", "tts"],
              "cartesia" => ["credential", "stt", "tts"],
              "elevenlabs" => ["credential", "sts", "stt", "tts"],
              "deepgram" => ["credential", "credential_validation", "stt", "tts"],

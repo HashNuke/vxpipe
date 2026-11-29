@@ -121,6 +121,7 @@ defmodule Vxpipe.Providers.RegistryTest do
              "sarvam" => [:credential, :credential_validation, :llm, :stt, :tts],
              "assemblyai" => [:credential, :stt, :tts],
              "cartesia" => [:credential, :stt, :tts],
+             "minimax" => [:credential, :credential_validation, :tts],
              "elevenlabs" => [:credential, :sts, :stt, :tts],
              "deepseek" => [:credential, :credential_validation, :llm],
              "openrouter" => [:credential, :credential_validation, :llm],

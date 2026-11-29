@@ -17,6 +17,8 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Mistral.TTS, as: MistralTTS
   alias Vxpipe.Providers.Mistral.TTSSession, as: MistralTTSSession
+  alias Vxpipe.Providers.MiniMax.TTS, as: MiniMaxTTS
+  alias Vxpipe.Providers.MiniMax.TTSSession, as: MiniMaxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
@@ -136,6 +138,24 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
       with {:ok, descriptor} <- TTSSession.configure(public) do
         {:ok, {TTSSession, public},
          [config: config, wire_module: wire_module, wire_options: wire_options], descriptor}
+      end
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
+  def provider({MiniMaxTTSSession, %MiniMaxTTS{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         nil <- Keyword.get(settings, :wire_module),
+         nil <- Keyword.get(settings, :wire_options),
+         request_module when is_atom(request_module) <-
+           Keyword.get(settings, :request_module, Vxpipe.Providers.MiniMax.TTSRequest) do
+      public = MiniMaxTTS.settings(config)
+
+      with {:ok, descriptor} <- MiniMaxTTSSession.configure(public) do
+        {:ok, {MiniMaxTTSSession, public}, [config: config, request_module: request_module],
+         descriptor}
       end
     else
       _invalid -> {:error, :invalid_configuration}

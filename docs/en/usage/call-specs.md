@@ -300,3 +300,22 @@ for English, Spanish, German, Italian, Portuguese and French. Use **Enter voice
 ID** for a library slug, UUID or account voice copied from the AssemblyAI
 dashboard. Vxpipe stores the exact ID. The account must have access to the voice
 when the call starts.
+
+### MiniMax international speech synthesis
+
+In **Integrations → AI models → MiniMax**, enter a service name and an international
+platform API key for `api.minimax.io`. **Test credentials** checks access to the
+account voice library. Synthesis also requires access to Speech 2.8 Turbo and
+sufficient balance. Save the binding in the intended tenant or platform scope.
+Select that service name under **Text to speech** for an opening message or agent.
+
+Select `speech-2.8-turbo` and choose a system, cloned, or generated voice. The
+default is `English_expressive_narrator`. The picker searches account voice IDs
+and display names. A saved ID can still appear after its voice has been deleted.
+Choose a replacement if synthesis fails for that ID.
+
+The first supported Conversation Languages preference sets the language boost.
+For example, Canadian French selects French, Mandarin selects Chinese, and
+Cantonese selects Chinese,Yue. Empty or unmatched preferences use automatic
+detection. Changing the language leaves the selected model and voice in place.
+Each utterance requests raw mono PCM at 24 kHz on a fresh streaming connection.

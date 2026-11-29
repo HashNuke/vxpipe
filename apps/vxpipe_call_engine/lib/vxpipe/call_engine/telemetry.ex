@@ -237,6 +237,7 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(Flux), do: :deepgram
   defp provider(FluxSession), do: :deepgram
   defp provider(DeepgramTextToSpeech), do: :deepgram
+  defp provider(Vxpipe.Providers.MiniMax.TTSSession), do: :minimax
   defp provider(RimeTextToSpeech), do: :rime
   defp provider(Vxpipe.Providers.Soniox.TTSSession), do: :soniox
   defp provider(Vxpipe.Providers.Soniox.STTSession), do: :soniox

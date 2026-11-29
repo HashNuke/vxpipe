@@ -24,3 +24,9 @@ test.each(["speech_to_text", "output_speech_to_text", "text_to_speech"] as const
     }
   },
 );
+
+test("MiniMax offers one recommended synthesis model and no transcription models", () => {
+  expect(modelCatalogFixture.text_to_speech?.minimax?.filter(model => model.default).map(model => model.id)).toEqual(["speech-2.8-turbo"]);
+  expect(modelCatalogFixture.speech_to_text?.minimax).toBeUndefined();
+  expect(modelCatalogFixture.output_speech_to_text?.minimax).toBeUndefined();
+});

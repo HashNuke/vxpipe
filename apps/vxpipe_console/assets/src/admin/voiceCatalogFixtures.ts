@@ -34,6 +34,9 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   mistral: { providerName: "Mistral", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: ["female","male","neutral"].map(value => ({value, label: value})) },
+  ]},
+  minimax: { providerName: "MiniMax", search: true, filters: [
+    { key: "type", label: "Voice type", type: "select", options: [{value: "system", label: "System"}, {value: "voice_cloning", label: "Cloned"}, {value: "voice_generation", label: "Generated"}] },
   ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
@@ -63,6 +66,8 @@ const entries: Record<string, Entry[]> = {
     {id: "voice_447", name: "Margaret", facets: {language: "en", gender: "female"}, attributes: [{key: "language", label: "Language", value: "en-US"}]},
     {id: "voice_592", name: "Marie", facets: {language: "fr", gender: "female"}, attributes: [{key: "language", label: "Language", value: "fr"}]},
   ],
+  minimax: [voice("English_expressive_narrator", "Expressive narrator", "", {type: "system"}, ["System"]),
+    voice("Example (Cloned)", "Example (Cloned)", "", {type: "voice_cloning"}, ["Cloned"])],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

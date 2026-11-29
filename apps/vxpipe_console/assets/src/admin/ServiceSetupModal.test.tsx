@@ -154,3 +154,36 @@ test("Mistral submits the selected binding name with its masked key", () => {
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
   expect(submit).toHaveBeenCalledWith({provider: "mistral", name: "office", values: {apiKey: "fixture"}});
 });
+
+test("MiniMax identifies the international API and saves a masked synthesis key", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "minimax", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  expect(screen.getByRole("dialog", {name: "MiniMax"})).toBeVisible();
+  expect(screen.getByText(/api\.minimax\.io/)).toBeVisible();
+  expect(screen.getByText("Text-to-speech")).toBeVisible();
+  expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "narration"}});
+  fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic-minimax"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({name: "narration", provider: "minimax", values: {apiKey: "synthetic-minimax"}});
+});
+
+test("replacing a MiniMax key preserves the selected service name", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal
+    state={{provider: "minimax", status: "idle"}}
+    scope={{kind: "platform"}}
+    bindingName="narration"
+    connections={[{provider: "minimax", status: "connected", source: "platform"}]}
+    onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit}
+  />);
+  const name = screen.getByLabelText("Service name");
+  expect(name).toHaveValue("narration");
+  expect(name).toHaveAttribute("readonly");
+  const key = screen.getByLabelText("API key");
+  expect(key).toHaveValue("");
+  expect(key).toHaveAttribute("placeholder", "••••••••");
+  fireEvent.change(key, {target: {value: "synthetic-replacement"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({name: "narration", provider: "minimax", values: {apiKey: "synthetic-replacement"}});
+});

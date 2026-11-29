@@ -7,7 +7,7 @@ defmodule Vxpipe.Console.ProviderCredentialValidator do
   def validate(options, provider, auth_kind, payload) when is_list(options) do
     with {:ok, request} <- request(provider, auth_kind, payload),
          {:ok, response} <- send_request(options, request) do
-      classify(response)
+      classify(provider, response)
     else
       {:error, :invalid_provider_auth} -> {:error, :provider_credential_rejected}
       {:error, :provider_validation_unsupported} = error -> error
@@ -38,11 +38,14 @@ defmodule Vxpipe.Console.ProviderCredentialValidator do
     |> Req.request()
   end
 
-  defp classify(%Req.Response{status: status}) when status in 200..299, do: :ok
+  defp classify("minimax", %Req.Response{status: status, body: body}),
+    do: Vxpipe.Providers.MiniMax.CredentialValidation.classify(status, body)
 
-  defp classify(%Req.Response{status: status})
+  defp classify(_, %Req.Response{status: status}) when status in 200..299, do: :ok
+
+  defp classify(_, %Req.Response{status: status})
        when status in 400..499 and status not in [408, 425, 429],
        do: {:error, :provider_credential_rejected}
 
-  defp classify(%Req.Response{}), do: {:error, :provider_validation_unavailable}
+  defp classify(_, %Req.Response{}), do: {:error, :provider_validation_unavailable}
 end

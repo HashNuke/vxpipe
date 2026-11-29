@@ -6,6 +6,7 @@ import inworldIcon from "./assets/icons/inworld.png";
 import sarvamIcon from "./assets/icons/sarvam.svg";
 import assemblyaiIcon from "./assets/icons/assemblyai.ico";
 import cartesiaIcon from "./assets/icons/cartesia.svg";
+import miniMaxIcon from "./assets/icons/minimax.ico";
 import deepgramIcon from "./assets/icons/deepgram.ico";
 import deepseekIcon from "./assets/icons/deepseek.ico";
 import elevenlabsIcon from "./assets/icons/elevenlabs.svg";
@@ -28,6 +29,7 @@ const serviceFavicons: Record<ServiceProvider, string | null> = {
   sarvam: sarvamIcon,
   assemblyai: assemblyaiIcon,
   cartesia: cartesiaIcon,
+  minimax: miniMaxIcon,
   deepgram: deepgramIcon,
   deepseek: deepseekIcon,
   elevenlabs: elevenlabsIcon,
