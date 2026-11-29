@@ -257,3 +257,11 @@ For input or output transcription, select **Voxtral Mini Transcribe Realtime 3 (
 For synthesis, select **Voxtral Mini TTS 3 (preview)** and a preset voice from the connected account. The picker uses the first conversation language as its initial filter. The saved selection keeps the exact preset ID, such as `voice_447`. Generation uses the voice’s language. The adapter requests WAV and validates each generation’s header before delivering 24 kHz mono signed 16-bit little-endian samples. Interrupting playback replaces the synthesis socket.
 
 The operator can exercise all three selections and a configured room with `bin/livetests run --only live_mistral` after supplying `MISTRAL_API_KEY`.
+
+### ZenMux
+
+Connect an API key in **Integrations → AI models → ZenMux**. The connection check establishes access to the model list. The same named connection can serve model inference and text to speech. Your account needs access to the selected model for each operation.
+
+For synthesis, select **Gemini 3.1 Flash TTS Preview** and choose a named voice. The default is **Kore**. A call spec saves the exact voice ID separately from `google/gemini-3.1-flash-tts-preview`. ZenMux uses the language of the input text. Other models in the same call still use their supported conversation language preferences. Vxpipe submits each completed phrase and receives streaming 24 kHz mono signed little-endian PCM. See the [speech API](https://docs.zenmux.ai/api/openai/create-audio-speech).
+
+To check the adapter with your account, configure `ZENMUX_API_KEY` and run `bin/livetests run --only live_zenmux`. The speech case uses Puck, checks credited audio and interruption, and synthesizes a short Spanish phrase.

@@ -15,6 +15,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
+  alias Vxpipe.Providers.Zenmux.TTSSession, as: ZenmuxTTSSession
   alias Vxpipe.Providers.Inworld.STTSession, as: InworldSTTSession
   alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
   alias Vxpipe.Providers.MiniMax.TTSSession, as: MiniMaxTTSSession
@@ -150,6 +151,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "rime"}),
     do: Registry.resolve_capability("rime", :tts)
+
+  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "zenmux"}),
+    do: Registry.resolve_capability("zenmux", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "google"}),
     do: Registry.resolve_capability("google", :tts)
@@ -288,6 +292,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "rime", kind: :text_to_speech}, options),
     do: validate_provider(TTSSession, options)
+
+  defp validate_speech(%{provider: "zenmux", kind: :text_to_speech}, options),
+    do: validate_provider(ZenmuxTTSSession, options)
 
   defp validate_speech(%{provider: "google", kind: :text_to_speech}, options),
     do: validate_provider(GoogleTTSSession, options)

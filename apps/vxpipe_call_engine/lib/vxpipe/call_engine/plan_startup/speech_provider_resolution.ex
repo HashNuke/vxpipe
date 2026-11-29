@@ -101,6 +101,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
   defp configure_provider(Vxpipe.Providers.Rime.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Rime.TTS.new(options)
 
+  defp configure_provider(Vxpipe.Providers.Zenmux.TTSSession, options, :text_to_speech),
+    do: Vxpipe.Providers.Zenmux.TTS.new(options)
+
   defp configure_provider(Vxpipe.Providers.Google.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Google.TTS.new(options)
 

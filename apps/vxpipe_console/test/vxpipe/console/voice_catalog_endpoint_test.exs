@@ -53,6 +53,44 @@ defmodule Vxpipe.Console.VoiceCatalogEndpointTest do
     assert json_response(conn, 200) == %{"voice" => nil}
   end
 
+  test "ZenMux scoped voice routes preserve the slash in the exact model and case of presets" do
+    auth =
+      post(build_conn(), "https://localhost/auth/api/login", %{
+        "email" => FakeUserIdentity.email(),
+        "password" => FakeUserIdentity.password()
+      })
+
+    query =
+      "?capability=text_to_speech&model=google%2Fgemini-3.1-flash-tts-preview&credential_name=office"
+
+    for {suffix, key} <- [
+          {"/descriptor", "providerName"},
+          {"", "voices"},
+          {"/Puck", "voice"},
+          {"/puck", "voice"}
+        ] do
+      conn =
+        auth
+        |> recycle()
+        |> get(
+          "https://localhost/admin/api/tenants/#{@tenant}/providers/zenmux/voices" <>
+            suffix <> query
+        )
+
+      value = Map.fetch!(json_response(conn, 200), key)
+
+      case suffix do
+        "/descriptor" -> assert value == "ZenMux"
+        "" -> assert Enum.any?(value, &(&1["id"] == "Kore"))
+        "/Puck" -> assert value["id"] == "Puck"
+        "/puck" -> assert is_nil(value)
+      end
+
+      assert_received {:resolved, @tenant, "zenmux", "office"}
+      refute conn.resp_body =~ "private-test"
+    end
+  end
+
   test "anonymous callers and malformed queries cannot discover voices" do
     assert json_response(get(build_conn(), "https://localhost" <> @base <> @query), 401)["error"][
              "code"

@@ -548,7 +548,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
              "soniox" => ["credential", "credential_validation", "stt", "tts"],
              "telnyx" => ["credential", "credential_validation", "telephony"],
              "twilio" => ["credential", "credential_validation", "telephony"],
-             "zenmux" => ["credential", "credential_validation", "llm"]
+             "zenmux" => ["credential", "credential_validation", "llm", "tts"]
            }
 
     # Gemini Live uses the existing Google key; credential-free Morse remains

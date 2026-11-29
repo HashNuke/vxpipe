@@ -356,6 +356,20 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog.SpeechOptions do
   end
 
   def speech_options(%CapabilitySelection{
+        provider: "zenmux",
+        kind: :text_to_speech,
+        model: model,
+        languages: [],
+        options: input
+      }) do
+    with {:ok, options} <- normalize(input, [:voice]),
+         {:ok, public} <-
+           Vxpipe.Providers.Zenmux.TTS.public_options(Keyword.put(options, :model, model)) do
+      {:ok, [model: public.model, voice: public.voice]}
+    end
+  end
+
+  def speech_options(%CapabilitySelection{
         provider: "mistral",
         kind: :text_to_speech,
         model: model,

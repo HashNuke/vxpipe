@@ -5,7 +5,9 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
   alias Vxpipe.Providers.Deepgram.TTSSession, as: FluxSession
   alias Vxpipe.Providers.Rime.{TTS, TTSSession}
   alias Vxpipe.Providers.Google.TTS, as: GoogleTTS
+  alias Vxpipe.Providers.Zenmux.TTS, as: ZenmuxTTS
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
+  alias Vxpipe.Providers.Zenmux.TTSSession, as: ZenmuxTTSSession
   alias Vxpipe.Providers.Soniox.TTS, as: SonioxTTS
   alias Vxpipe.Providers.Inworld.TTS, as: InworldTTS
   alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
@@ -157,6 +159,24 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
 
       with {:ok, descriptor} <- MiniMaxTTSSession.configure(public) do
         {:ok, {MiniMaxTTSSession, public}, [config: config, request_module: request_module],
+         descriptor}
+      end
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
+  def provider({ZenmuxTTSSession, %ZenmuxTTS{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         nil <- Keyword.get(settings, :wire_module),
+         nil <- Keyword.get(settings, :wire_options),
+         request_module when is_atom(request_module) <-
+           Keyword.get(settings, :request_module, Vxpipe.Providers.Zenmux.TTSRequest) do
+      public = ZenmuxTTS.settings(config)
+
+      with {:ok, descriptor} <- ZenmuxTTSSession.configure(public) do
+        {:ok, {ZenmuxTTSSession, public}, [config: config, request_module: request_module],
          descriptor}
       end
     else

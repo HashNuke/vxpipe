@@ -31,7 +31,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "openai" => "OpenAI",
     "openrouter" => "OpenRouter",
     "rime" => "Rime",
-    "zenmux" => "Zenmux",
+    "zenmux" => "ZenMux",
     "telnyx" => "Telnyx",
     "twilio" => "Twilio"
   }
