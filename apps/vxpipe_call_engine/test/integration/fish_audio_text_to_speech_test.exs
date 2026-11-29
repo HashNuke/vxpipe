@@ -13,7 +13,7 @@ defmodule Vxpipe.CallEngine.Integration.FishAudioTextToSpeechTest do
   test "interruption and successive phrases deliver credited 24 kHz PCM" do
     {:ok, config} =
       TTS.new(
-        api_key: System.fetch_env!("FISH_API_KEY"),
+        api_key: System.fetch_env!("FISHAUDIO_API_KEY"),
         model: LiveModels.speech("fish_audio", :tts),
         voice: LiveModels.speech("fish_audio", :tts_voice),
         sample_rate: 24_000

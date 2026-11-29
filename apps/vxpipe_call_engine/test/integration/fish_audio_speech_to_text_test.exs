@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.Integration.FishAudioSpeechToTextTest do
 
     {:ok, config} =
       STT.new(
-        api_key: System.fetch_env!("FISH_API_KEY"),
+        api_key: System.fetch_env!("FISHAUDIO_API_KEY"),
         model: LiveModels.speech("fish_audio", :stt)
       )
 
