@@ -8,6 +8,7 @@ export type CredentialField =
 
 export type ServiceProvider =
   | "soniox"
+  | "inworld"
   | "cartesia"
   | "elevenlabs"
   | "morse_code_api"

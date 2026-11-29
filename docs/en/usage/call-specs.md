@@ -257,3 +257,11 @@ Use `credential_name` when selecting a named connection. Both models use the sam
 ElevenLabs API key. Existing specs keep their selected model; the default remains
 Scribe v2 Realtime. Both use Vxpipe's existing transcript onset and inferred-gap
 turn handling, described in [the speech runtime](../development/speech-runtime.md#input-and-caller-turns).
+
+### Inworld service bindings
+
+Connect Inworld in Console with a service name and the complete Base64 API credential copied from Inworld Portal. Testing the credential checks access to the model catalog. Voice discovery and previews use the workspace associated with the selected service binding.
+
+Select `inworld/inworld-stt-1` for recognition, `inworld-tts-2` for synthesis, and `openai/gpt-5` for Inworld inference. Recognition sends the first supported base language as a hint. Cantonese uses `yue` and Mandarin uses `zh`. For English, Chinese, Cantonese, Japanese, Korean, Russian, and Hindi, the hint also constrains the output script. Synthesis preserves supported Tier 1 locales such as `es-MX` and `es-ES`. Both models use automatic detection when no preference matches.
+
+Use **Choose a voice** to browse or preview workspace voices. Native language describes the voice. Select the synthesis language separately. The call saves the exact voice ID, such as `Ashley`, and keeps it if catalog access later changes.

@@ -7,6 +7,8 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
   alias Vxpipe.Providers.Google.TTS, as: GoogleTTS
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
   alias Vxpipe.Providers.Soniox.TTS, as: SonioxTTS
+  alias Vxpipe.Providers.Inworld.TTS, as: InworldTTS
+  alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
@@ -39,6 +41,24 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
           activation_id: String.t() | nil,
           usage_provider: Vxpipe.CallEngine.Usage.ProviderContext.t()
         }
+
+  def provider({InworldTTSSession, %InworldTTS{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.CallEngine.Speech.ContextTTSSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = InworldTTS.settings(config)
+
+      with {:ok, descriptor} <- InworldTTSSession.configure(public) do
+        {:ok, {InworldTTSSession, public},
+         [config: config, wire_module: wire_module, wire_options: wire_options], descriptor}
+      end
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
 
   def provider({FluxSession, %FluxTextToSpeech{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),

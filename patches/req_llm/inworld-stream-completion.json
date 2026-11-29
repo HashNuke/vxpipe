@@ -1,0 +1,10 @@
+{
+  "hex_version": "1.29.0",
+  "patch_sha256": "0bf770109becc99f32dc77e7b068b081a6bdee5d19f551b6184d6500b789708c",
+  "files": {
+    "lib/req_llm/providers/openai.ex": {
+      "original": "234fd28a6d58e1d9d94407224dad73de78da431d35d76615585d8551c7f9534e",
+      "patched": "da74a72f2c96807f7d45522c209396b2d657f6e54838ec6f7fd127a2fcf6fa1a"
+    }
+  }
+}

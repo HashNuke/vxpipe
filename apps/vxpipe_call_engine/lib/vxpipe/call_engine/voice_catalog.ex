@@ -12,7 +12,10 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
          modelName: model.name,
          search: adapter != Vxpipe.Providers.Soniox.Voices,
          filters: filters(adapter)
-       }}
+       }
+       |> Map.merge(
+         if(adapter == Vxpipe.Providers.Inworld.Voices, do: %{preview: true}, else: %{})
+       )}
     end
   end
 
@@ -51,6 +54,15 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
     end
   end
 
+  def preview(scope, id, payload, options) do
+    with {:ok, _, Vxpipe.Providers.Inworld.Voices} <- resolve(scope),
+         true <- Query.valid_id?(id) do
+      Vxpipe.Providers.Inworld.Voices.preview(scope, id, payload, options)
+    else
+      _ -> {:error, :invalid_voice_query}
+    end
+  end
+
   defp resolve(%{provider: provider, capability: capability, model: id})
        when is_binary(provider) and is_binary(id) and
               capability in ["text_to_speech", "speech_to_speech"] do
@@ -68,6 +80,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp adapter("elevenlabs", _, _), do: {:ok, Voices}
   defp adapter("cartesia", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Cartesia.Voices}
   defp adapter("soniox", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Soniox.Voices}
+  defp adapter("inworld", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Inworld.Voices}
   defp adapter("rime", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Rime.Voices}
 
   defp adapter(provider, _, _) when provider in ["google", "openai", "deepgram"],

@@ -12,6 +12,8 @@ function maximumApiKeyBytes(provider: ServiceProvider) {
 }
 
 export function validateCredentialDraft(draft: CredentialDraft): string | null {
+  if (draft.name !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(draft.name))
+    return "Start the service name with a letter or number. Use up to 128 letters, numbers, underscores, or hyphens.";
   if ("apiKey" in draft.values) {
     if (draft.provider === "soniox" && !["us", "eu", "jp", "in"].includes(draft.values.region ?? "")) return "Select the project region.";
     if (draft.provider === "morse_code_api") {

@@ -17,7 +17,7 @@ fi
   printf 'runner=%s\n' "${VXPIPE_LIVETESTS_RUNNER:-missing}"
   printf 'openai=%s\n' "${OPENAI_API_KEY:-missing}"
   printf 'gemini=%s\n' "${GEMINI_API_KEY:-missing}"
-  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY; do
+  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY; do
     printf '%s=%s\n' "$name" "${!name:-missing}"
   done
   printf 'telnyx=%s\n' "${TELNYX_API_KEY:-missing}"
@@ -76,6 +76,22 @@ rg -q -F 'argument=--only' "$scratch/output"
 rg -q -F 'argument=live_openai' "$scratch/output"
 rg -q -F 'argument=apps/vxpipe_call_engine/test/integration/gpt_live_hosted_test.exs' "$scratch/output"
 
+# Each selector uses the same isolated provider configuration.
+cat > "$scratch/live_providers.env" <<'ENV'
+CARTESIA_API_KEY=test-cartesia
+SONIOX_API_KEY=test-soniox
+SONIOX_REGION=jp
+INWORLD_API_KEY=test-inworld
+ENV
+for provider in cartesia soniox inworld; do
+  "$repo_root/bin/livetests" run --only "live_$provider"
+  rg -qxF "argument=live_$provider" "$scratch/output"
+  for entry in CARTESIA_API_KEY=test-cartesia SONIOX_API_KEY=test-soniox SONIOX_REGION=jp INWORLD_API_KEY=test-inworld; do
+    rg -qxF "$entry" "$scratch/output"
+  done
+done
+export SONIOX_API_KEY=ambient-test-only-key SONIOX_REGION=jp INWORLD_API_KEY=ambient-test-only-key
+
 # A configured public URL keeps the default all-provider run off Tailscale.
 cat > "$scratch/live_providers.env" <<'ENV'
 OPENAI_API_KEY=test-only-key
@@ -83,7 +99,7 @@ TELEPHONY_TEST_PUBLIC_URL=https://voice.example.test
 ENV
 
 "$repo_root/bin/livetests" run
-for name in CARTESIA_API_KEY ELEVENLABS_API_KEY; do
+for name in CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY; do
   if ! rg -q -F "$name=missing" "$scratch/output"; then
     printf '%s leaked from the ambient environment\n' "$name" >&2
     exit 1

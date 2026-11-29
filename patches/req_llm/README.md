@@ -102,3 +102,9 @@ markers remain compatible. `chat_refusal_wire_test.exs` exercises all four
 compatible transports in both modes, including exactly-one-request controls.
 The manifest upgrades the preceding usage-provenance state as well as every
 older reviewed source state. This is a decoder fix, not a retry or model policy.
+
+Inworld's Chat Completions stream requires a final SSE `[DONE]`. The opt-in
+`wire.require_done` model flag holds the finish reason until that event and
+keeps reading after the usage frame. The separate OpenAI decoder patch uses
+the same pinned-source and checksum checks. The Inworld stream fixtures cover
+disconnects after content, finish and usage, tool continuation and cancellation.

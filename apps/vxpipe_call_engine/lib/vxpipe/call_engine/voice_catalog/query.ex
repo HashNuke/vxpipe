@@ -66,7 +66,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog.Query do
     end
   end
 
-  defp matches?(voice, query) do
+  def matches?(voice, query) do
     text =
       Enum.join(
         [
