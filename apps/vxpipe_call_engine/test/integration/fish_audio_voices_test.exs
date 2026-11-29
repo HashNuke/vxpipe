@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.Integration.FishAudioVoicesTest do
       model: LiveModels.speech("fish_audio", :tts)
     }
 
-    payload = %{"api_key" => System.fetch_env!("FISH_API_KEY")}
+    payload = %{"api_key" => System.fetch_env!("FISHAUDIO_API_KEY")}
     id = LiveModels.speech("fish_audio", :tts_voice)
     assert {:ok, %{id: ^id}} = VoiceCatalog.get(scope, id, payload)
 
