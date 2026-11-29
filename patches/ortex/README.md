@@ -54,3 +54,8 @@ dirty-CPU entry accepts 1–16 PCM windows with per-stream little-endian float
 state and runs the shared CPU session once. The batch manifest pins every
 resulting source, including the added Rust module. The CallEngine batch wrapper
 maps malformed rows and recoverable inference failures to a fixed reason.
+
+The final `rust-diagnostics.patch` makes the elided tensor-view lifetimes
+explicit and scopes a Rust lint allowance to the load callback where Rustler
+0.29's resource macro generates nested trait implementations. Existing batch
+installations receive this patch on the next setup.

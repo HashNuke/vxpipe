@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Fix compiler diagnostics in the locked Qex and Unifex releases."""
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+DEPS = Path(__file__).resolve().parent.parent / "deps"
+PATCHES = [
+    (
+        "qex/lib/qex.ex",
+        "d38d1a59a9d89c10d6945a0ce95b211bed0763e45bbc271b09a39505090da2dd",
+        "dd281f716cc62537a72d80f3fc4cec7f8290df1ad185d84ed1687bc4d3827262",
+        b"def new(x..y) do", b"def new(x..y//_) do",
+    ),
+    (
+        "unifex/c_src/unifex/cnode/unifex/cnode.c",
+        "ffef915f16483863251cdd736b33c94c4d79f91dffc8dcdc4918edfb0d3b48f9",
+        "72f779eb0f3c1e70f5d0aea87e18f1e9a35ef3bc61fce54210a3fe9dce836478",
+        b"calloc(sizeof(char), 256)", b"calloc(256, sizeof(char))",
+    ),
+]
+
+
+def main():
+    pending = []
+    for name, original, patched, old, new in PATCHES:
+        path = DEPS / name
+        data = path.read_bytes()
+        digest = sha256(data).hexdigest()
+        if digest == patched:
+            continue
+        if digest != original:
+            raise ValueError(f"{name} differs from the reviewed dependency source")
+        result = data.replace(old, new)
+        if sha256(result).hexdigest() != patched:
+            raise ValueError(f"{name} patch failed checksum verification")
+        pending.append((path, result))
+    for path, result in pending:
+        path.write_bytes(result)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

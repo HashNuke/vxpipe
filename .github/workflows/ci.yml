@@ -64,7 +64,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: deps
-          key: mix-ubuntu-26.04-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'apps/*/mix.exs', 'patches/ex_mcp/*', 'patches/ortex/*') }}
+          key: mix-ubuntu-26.04-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'apps/*/mix.exs', 'patches/ex_mcp/*', 'patches/ortex/*', 'bin/patch-hex-diagnostics') }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -80,6 +80,7 @@ jobs:
 
       - name: Apply and compile reviewed dependency patches
         run: |
+          bin/patch-hex-diagnostics
           bin/patch-ortex
           mix deps.compile ortex --include-children
           bin/patch-ex-mcp

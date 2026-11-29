@@ -37,6 +37,7 @@ def main():
         initialize_environment(root, metadata["id"])
         prepare_databases(metadata)
         run_step(root, "dev", ["mix", "deps.get"], "Mix dependencies")
+        run_step(root, "dev", ["bin/patch-hex-diagnostics"], "Qex and Unifex compiler fixes")
         run_step(root, "dev", ["bin/patch-ex-mcp"], "reviewed ExMCP transport patch")
         run_step(root, "dev", ["bin/patch-req-llm"], "reviewed ReqLLM native signature patch")
         run_step(root, "dev", ["bin/patch-ortex"], "reviewed Ortex session-thread patch")

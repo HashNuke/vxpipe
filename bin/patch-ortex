@@ -28,28 +28,35 @@ def main():
     batch_patch = patch.parent / batch['patch_file']
     if digest(batch_patch) != batch['patch_sha256']:
         raise ValueError('Ortex batch patch checksum differs from the reviewed manifest')
-    actual = {name: digest(dependency / name) for name in batch['files']
-              if (dependency / name).exists()}
-    if actual == batch['files']:
-        print('Ortex CPU and batch patch verified')
+    diagnostics = manifest['diagnostics']
+    diagnostics_patch = patch.parent / diagnostics['patch_file']
+    if digest(diagnostics_patch) != diagnostics['patch_sha256']:
+        raise ValueError('Ortex diagnostics patch checksum differs from the reviewed manifest')
+    extra_inputs = {name: hashes['original'] for name, hashes in diagnostics['files'].items()
+                    if name not in batch['files']}
+    final = batch['files'] | {name: hashes['patched'] for name, hashes in diagnostics['files'].items()}
+    actual = {name: digest(dependency / name) for name in final if (dependency / name).exists()}
+    if actual == final:
+        print('Ortex CPU, batch and diagnostics patches verified')
         return
     states = [
         ({name: hashes['original'] for name, hashes in manifest['files'].items()}, [patch, batch_patch]),
         ({name: hashes['patched'] for name, hashes in manifest['files'].items()}, [batch_patch]),
+        (batch['files'], []),
     ]
     if previous:
         states.append((previous['files'], [upgrade, batch_patch]))
     for known, steps in states:
-        if actual == known:
-            for step in steps:
+        if actual == (known | extra_inputs):
+            for step in [*steps, diagnostics_patch]:
                 subprocess.run(['git', 'apply', '--check', str(step)], cwd=dependency, check=True)
                 subprocess.run(['git', 'apply', str(step)], cwd=dependency, check=True)
             break
     else:
         raise ValueError('Ortex sources differ from reviewed states; preserve changes and review the patch')
-    if any(digest(dependency / name) != expected for name, expected in batch['files'].items()):
-        raise ValueError('Ortex batch patch result failed checksum verification')
-    print('Ortex CPU and batch patch applied and verified')
+    if any(digest(dependency / name) != expected for name, expected in final.items()):
+        raise ValueError('Ortex patch result failed checksum verification')
+    print('Ortex CPU, batch and diagnostics patches applied and verified')
 
 
 if __name__ == '__main__':
