@@ -163,3 +163,18 @@ test("large catalogs have a bounded page count that resets with a new search", a
   expect(await screen.findByRole("button", { name: "Load more voices" })).toBeEnabled();
   expect(screen.queryByText("Refine your search to see more voices.")).not.toBeInTheDocument();
 });
+
+test("AssemblyAI custom ID can be corrected and saved on an empty catalog result", async () => {
+  const changed = vi.fn();
+  const catalog = client({ get: async () => null, list: async () => ({voices: [], nextCursor: null}) });
+  render(<VoiceField client={catalog} provider="assemblyai" model="assemblyai-tts-1" capability="text_to_speech" value="old-custom" onChange={changed} path={["voice"]} />);
+  fireEvent.click(await screen.findByRole("button", {name: "Voice: old-custom"}));
+  await screen.findByText("No voices found");
+  const field = screen.getByLabelText("Enter voice ID");
+  expect(field).toHaveValue("old-custom");
+  fireEvent.change(field, {target: {value: "bad id"}});
+  expect(screen.getByRole("button", {name: "Use voice"})).toBeDisabled();
+  fireEvent.change(field, {target: {value: "account-Voice"}});
+  fireEvent.click(screen.getByRole("button", {name: "Use voice"}));
+  expect(changed).toHaveBeenCalledWith("account-Voice");
+});

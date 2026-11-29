@@ -210,7 +210,7 @@ detected. It ends after about 0.8 seconds of local silence. If the caller speaks
 again within that window, the same turn continues.
 
 When the turn ends, Vxpipe asks the recognizer to finalize its text. ElevenLabs
-Scribe, Deepgram Flux and Gemini Transcribe Live support this. Cartesia Ink 2 and
+Scribe, AssemblyAI Realtime Agent, Deepgram Flux and Gemini Transcribe Live support this. Cartesia Ink 2 and
 Morse have no finalize command, so Vxpipe waits a short, bounded time for their
 final text and otherwise ends the turn with the latest text it received. Pauses
 shorter than the silence window stay in one turn, even when the recognizer
@@ -238,3 +238,23 @@ Use `credential_name` when selecting a named connection. Both models use the sam
 ElevenLabs API key. Existing specs keep their selected model; the default remains
 Scribe v2 Realtime. Both use Vxpipe's existing transcript onset and inferred-gap
 turn handling, described in [the speech runtime](../development/speech-runtime.md#input-and-caller-turns).
+
+### AssemblyAI speech
+
+Connect AssemblyAI in **Integrations → AI models** with an API key. The connection
+uses the US region for transcription and synthesis. Select its binding separately
+for speech to text or text to speech. Credential save checks the local key shape.
+Account access is checked when the provider opens a session.
+
+Choose `assemblyai-stt-3-7-realtime-agent` for input or output transcription.
+Conversation languages steer recognition in preference order. Regional variants
+that resolve to the same hint are sent once. Mandarin maps to `zh` and Cantonese
+to `yue`. Empty preferences use automatic recognition.
+
+Choose `assemblyai-tts-1` for participant or opening speech. Synthesis uses the
+first supported conversation language. Without a matching preference it uses
+the voice's recorded language. The voice picker includes the published defaults
+for English, Spanish, German, Italian, Portuguese and French. Use **Enter voice
+ID** for a library slug, UUID or account voice copied from the AssemblyAI
+dashboard. Vxpipe stores the exact ID. The account must have access to the voice
+when the call starts.
