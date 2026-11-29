@@ -99,7 +99,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
            Keyword.get(settings, :wire_module, Vxpipe.Providers.Cartesia.STTSocket),
          wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
          true <- Keyword.keyword?(wire_options) do
-      public = [model: config.model, encoding: config.encoding, sample_rate: config.sample_rate]
+      public = CartesiaSTT.settings_options(config)
 
       {:ok, {CartesiaSTTSession, public},
        [config: config, wire_module: wire_module, wire_options: wire_options]}

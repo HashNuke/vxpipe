@@ -210,7 +210,7 @@ detected. It ends after about 0.8 seconds of local silence. If the caller speaks
 again within that window, the same turn continues.
 
 When the turn ends, Vxpipe asks the recognizer to finalize its text. ElevenLabs
-Scribe, Deepgram Flux and Gemini Transcribe Live support this. Cartesia Ink 2 and
+Scribe, Deepgram Flux and Gemini Transcribe Live support this. Cartesia Ink and
 Morse have no finalize command, so Vxpipe waits a short, bounded time for their
 final text and otherwise ends the turn with the latest text it received. Pauses
 shorter than the silence window stay in one turn, even when the recognizer
@@ -218,6 +218,17 @@ splits them into segments.
 
 There is no Console VAD toggle, and the setting does not apply to native
 speech-to-speech models.
+
+### Cartesia recognition models
+
+The Cartesia connection uses one API key for recognition and synthesis. Ink 2
+(`ink-2`), the default recognizer, automatically detects English, French, Hindi,
+Japanese and Spanish. Ink Preview (`ink-preview`) supports 44 languages and
+accepts up to six hints. Set **Conversation languages** in priority order.
+For Ink Preview, Vxpipe selects supported base codes, removes duplicates and
+sends the first six. For example, `tl-PH`, `en-GB` and `en-US` send `tl` and
+`en`. An empty selection or no supported matches uses automatic detection.
+Cartesia may update its preview model. [Cartesia language reference](https://docs.cartesia.ai/use-the-api/stt/languages)
 
 ### ElevenLabs Scribe models
 

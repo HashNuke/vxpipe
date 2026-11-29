@@ -77,11 +77,7 @@ defmodule Vxpipe.Providers.Cartesia.STTSession do
 
     with %STT{} <- config,
          {:ok, descriptor} <-
-           configure(
-             model: config.model,
-             encoding: config.encoding,
-             sample_rate: config.sample_rate
-           ),
+           configure(STT.settings_options(config)),
          true <- descriptor == Keyword.fetch!(options, :descriptor),
          true <- is_atom(wire_module) and Keyword.keyword?(wire_options),
          :ok <- Channel.bind(channel) do

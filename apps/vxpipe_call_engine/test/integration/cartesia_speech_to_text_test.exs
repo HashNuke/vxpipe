@@ -10,23 +10,28 @@ defmodule Vxpipe.CallEngine.Integration.CartesiaSpeechToTextTest do
   alias Vxpipe.Providers.LiveModels
 
   test "one paced public phrase ends semantically and drains finite input" do
+    assert_transcription(model: LiveModels.speech("cartesia", :stt))
+  end
+
+  test "Ink Preview accepts two language hints and drains the known phrase" do
+    assert_transcription(model: "ink-preview", languages: ["en", "es"])
+  end
+
+  defp assert_transcription(options) do
     # Reuse committed public PCM; this test never generates another provider's sample.
     pcm = File.read!(LiveFixture.pcm_path()) <> :binary.copy(<<0, 0>>, 16_000 * 4)
     assert byte_size(pcm) <= 16_000 * 2 * 10
     assert rem(byte_size(pcm), 640) == 0
 
     {:ok, config} =
-      STT.new(
-        api_key: System.fetch_env!("CARTESIA_API_KEY"),
-        model: LiveModels.speech("cartesia", :stt)
-      )
+      STT.new(Keyword.put(options, :api_key, System.fetch_env!("CARTESIA_API_KEY")))
 
     tree = start_supervised!({CapabilityTree, owner: self()})
 
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: STTSession,
-               options: [model: config.model],
+               options: options,
                private: [config: config],
                start_timeout: 15_000
              )

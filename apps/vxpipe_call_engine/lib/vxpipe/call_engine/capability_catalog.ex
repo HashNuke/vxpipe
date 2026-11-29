@@ -247,15 +247,20 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     end
   end
 
-  def speech_options(%CapabilitySelection{
-        provider: "cartesia",
-        kind: :speech_to_text,
-        model: model,
-        options: input
-      }) do
+  def speech_options(
+        %CapabilitySelection{
+          provider: "cartesia",
+          kind: :speech_to_text,
+          model: model,
+          options: input
+        } = selection
+      ) do
     with {:ok, options} <- normalize(input, [:encoding, :sample_rate]),
-         {:ok, public} <- CartesiaSTT.public_options(Keyword.put(options, :model, model)) do
-      {:ok, [model: public.model, encoding: public.encoding, sample_rate: public.sample_rate]}
+         {:ok, public} <-
+           CartesiaSTT.public_options(
+             [model: model, languages: CapabilitySelection.languages(selection)] ++ options
+           ) do
+      {:ok, CartesiaSTT.settings_options(public)}
     end
   end
 

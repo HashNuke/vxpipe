@@ -20,7 +20,7 @@ defmodule Vxpipe.Providers.Cartesia.STTSessionTest do
   end
 
   test "provider acknowledgement gates cumulative updates, eager resume and distinct turns" do
-    {session, wire} = start_session()
+    {session, wire} = start_session(model: "ink-preview", languages: ~w(en es))
     refute_receive {:vxpipe_speech, %Event{kind: :ready}}, 20
     ready(session, wire)
     assert :ok = Session.push_audio(session, <<1, 0>>)
@@ -46,8 +46,11 @@ defmodule Vxpipe.Providers.Cartesia.STTSessionTest do
     deliver(wire, "turn.start")
     assert %Event{kind: :speech_started, turn_ref: second} = next_event(session)
     refute second == first
-    deliver(wire, "turn.end", "Second.")
-    assert %Event{kind: :turn_ended, turn_ref: ^second, text: "Second."} = next_event(session)
+    deliver(wire, "turn.end", "")
+    assert %Event{kind: :turn_ended, turn_ref: ^second, text: ""} = next_event(session)
+
+    deliver(wire, "turn.end", "")
+    assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1_000
   end
 
   test "finite input drains final recognition before terminal evidence and is idempotent" do
@@ -144,14 +147,14 @@ defmodule Vxpipe.Providers.Cartesia.STTSessionTest do
     assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1_000
   end
 
-  defp start_session do
+  defp start_session(options \\ []) do
     tree = start_supervised!({CapabilityTree, owner: self()})
-    assert {:ok, config} = STT.new(api_key: "synthetic-key")
+    assert {:ok, config} = STT.new([api_key: "synthetic-key"] ++ options)
 
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: STTSession,
-               options: [],
+               options: options,
                private: [config: config, wire_module: Wire, wire_options: [observer: self()]]
              )
 

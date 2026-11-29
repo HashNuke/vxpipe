@@ -1,6 +1,6 @@
 import { capabilityProviderName } from "../setupCatalog";
 import { CredentialNamesContext } from "./credential-names";
-import type { CatalogCapability, ModelCatalog } from "../modelCatalog";
+import type { CatalogCapability, ModelCatalog, ModelLanguages } from "../modelCatalog";
 import { useContext } from "react";
 import { VoiceCatalogContext } from "../voiceCatalog";
 import { VoiceField } from "./voice-field";
@@ -11,6 +11,7 @@ import type { CapabilitySelection, SourceIssue } from "./types";
 
 type Props = {
   kind: CatalogCapability;
+  conversationLanguages?: string[];
   path: string[];
   value?: CapabilitySelection;
   onChange: (value: CapabilitySelection | undefined) => void;
@@ -22,8 +23,27 @@ type Props = {
   inherited?: CapabilitySelection;
 };
 
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+const languageList = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+function languageSummary(descriptor: ModelLanguages | undefined, preferences: string[]) {
+  if (descriptor?.detected?.length) {
+    return "Auto-detects " + languageList.format(descriptor.detected.map(code => languageNames.of(code) ?? code)) + ".";
+  }
+  if (!descriptor?.max_hints) return null;
+  const supported = new Map(descriptor.values.map(code => [code.toLowerCase(), code]));
+  const hints = new Set<string>();
+  for (const tag of preferences) {
+    const key = tag.toLowerCase();
+    const code = supported.get(key) ?? supported.get(key.split("-")[0]!);
+    if (code) hints.add(code);
+    if (hints.size === descriptor.max_hints) break;
+  }
+  return hints.size ? `Language hints: ${[...hints].join(", ")}` : "Automatic language detection.";
+}
+
 /** Public model and voice remain separate; adapters own their wire-format mapping. */
-export function CapabilityFields({ kind, path, value, onChange, catalog, disabled, issues, defaultLabel = "Not configured", defaultDisabled = false, inherited }: Props) {
+export function CapabilityFields({ kind, path, value, onChange, catalog, disabled, issues, defaultLabel = "Not configured", defaultDisabled = false, inherited, conversationLanguages }: Props) {
   const credentialNames = useContext(CredentialNamesContext);
   const voiceCatalog = useContext(VoiceCatalogContext);
   const providers = catalog[kind] ?? {};
@@ -33,6 +53,7 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
   }
   const models = value && Object.hasOwn(providers, value.provider) ? providers[value.provider]! : [];
   const model = models.find((model) => model.id === value?.model);
+  const summary = languageSummary(model?.languages, conversationLanguages ?? value?.languages ?? []);
   const voices = model?.voices;
   const voice = voices && value?.options?.[voices.parameter];
   return <fieldset disabled={disabled} className="grid min-w-0 gap-4 [&_[data-field-path]]:space-y-1.5 [&_[data-slot=label]]:text-xs [&_[data-slot=label]]:text-muted-foreground">
@@ -58,6 +79,7 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
           }
         }} />
     </div>
+    {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
     {value && <>
       {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
         ? <VoiceField client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}

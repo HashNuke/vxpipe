@@ -27,7 +27,17 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
       when model in ["scribe_v2_realtime", "scribe_v3_live"],
       do: field(true, "automatic", @scribe)
 
-  def descriptor(:stt, "cartesia", "ink-2"), do: field(false, "automatic", [])
+  def descriptor(:stt, "cartesia", "ink-2"),
+    do: Map.put(field(false, "automatic", []), :detected, ~w(en fr hi ja es))
+
+  def descriptor(:stt, "cartesia", "ink-preview") do
+    field(
+      true,
+      "automatic",
+      ~w(ar bn bg zh yue cs da nl en fi fr ka de el gu he hi hu id it ja kn ko ms ml mr no or pl pt pa ro ru sk es sv tl ta te th tr uk ur vi)
+    )
+    |> Map.put(:max_hints, 6)
+  end
 
   def descriptor(:sts, "elevenlabs", model)
       when model in ["eleven_realtime_v1_mini", "eleven_realtime_v1_max"],
@@ -63,11 +73,12 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
 
   def valid?(kind, provider, model, codes) when is_list(codes) do
     case descriptor(kind, provider, model) do
-      %{multiple: multiple, values: values} ->
+      %{multiple: multiple, values: values} = descriptor ->
         allowed =
           if kind == :stt and provider == "elevenlabs", do: @aliases ++ values, else: values
 
-        (multiple or length(codes) == 1) and Enum.uniq(codes) == codes and
+        (multiple or length(codes) == 1) and limit_hints(codes, descriptor) == codes and
+          Enum.uniq(codes) == codes and
           Enum.all?(codes, &(&1 in allowed))
 
       nil ->
@@ -76,6 +87,9 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
   end
 
   def valid?(_kind, _provider, _model, _codes), do: false
+
+  def limit_hints(codes, %{max_hints: max}), do: Enum.take(codes, max)
+  def limit_hints(codes, _descriptor), do: codes
 
   def option(nil), do: []
   def option(code), do: [language: code]

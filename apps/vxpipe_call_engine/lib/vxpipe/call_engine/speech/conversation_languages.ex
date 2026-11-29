@@ -95,8 +95,13 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
 
   def resolve(preferences, kind, provider, model) do
     case ModelLanguages.descriptor(kind, provider, model) do
-      nil -> []
-      %{values: values, multiple: multiple} -> resolve_supported(preferences, values, multiple)
+      nil ->
+        []
+
+      %{values: values, multiple: multiple} = descriptor ->
+        preferences
+        |> resolve_supported(values, multiple)
+        |> ModelLanguages.limit_hints(descriptor)
     end
   end
 

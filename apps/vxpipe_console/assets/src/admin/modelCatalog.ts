@@ -7,11 +7,19 @@ export type ModelVoice = { id: string; name: string; default: boolean };
 export type ModelVoices =
   | { type: "free_text"; default: string; parameter: string }
   | { type: "list"; values: ModelVoice[]; parameter: string };
+export type ModelLanguages = {
+  multiple: boolean;
+  default: string;
+  values: string[];
+  max_hints?: number;
+  detected?: string[];
+};
 export type ModelDescriptor = {
   id: string;
   name: string;
   default: boolean;
   voices: ModelVoices | null;
+  languages?: ModelLanguages;
   tool_support?: boolean;
   context_limit?: number | null;
   options?: Record<string, string | number | boolean | null>;
@@ -36,8 +44,19 @@ function voices(value: unknown): value is ModelVoices | null {
     value.values.length <= 10000 && value.values.every(named) && oneDefault(value.values);
 }
 
+function languageCodes(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 1024 && value.every(text);
+}
+
+function languages(value: unknown): value is ModelLanguages {
+  return record(value) && typeof value.multiple === "boolean" && text(value.default) &&
+    languageCodes(value.values) && (value.detected === undefined || languageCodes(value.detected)) &&
+    (value.max_hints === undefined || (typeof value.max_hints === "number" && Number.isSafeInteger(value.max_hints) && value.max_hints > 0));
+}
+
 function model(value: unknown): value is ModelDescriptor {
   return named(value) && record(value) && voices(value.voices) &&
+    (value.languages === undefined || languages(value.languages)) &&
     (value.options === undefined || (record(value.options) && Object.values(value.options).every((option) =>
       option === null || typeof option === "string" || typeof option === "boolean" || (typeof option === "number" && Number.isFinite(option))))) &&
     (value.tool_support === undefined || typeof value.tool_support === "boolean") &&

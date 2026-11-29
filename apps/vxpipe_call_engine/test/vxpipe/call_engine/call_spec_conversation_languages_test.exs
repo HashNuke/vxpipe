@@ -111,6 +111,54 @@ defmodule Vxpipe.CallEngine.CallSpecConversationLanguagesTest do
     assert spec.conversation_languages == ["es-MX", "en-GB", "pt-BR"]
   end
 
+  test "Ink Preview pins the first six distinct supported base codes through the socket URL" do
+    preferences = ~w(nb-NO tl-PH tl yue-Hant-HK zh-CN en-GB es-MX pt-BR de-DE)
+    expected = ~w(tl yue zh en es pt)
+
+    source =
+      base_source(%{conversation_languages: preferences})
+      |> put_in([:defaults, :capabilities, :speech_to_text], %{
+        provider: "cartesia",
+        model: "ink-preview"
+      })
+
+    assert {:ok, spec} = new_spec(source)
+    selection = compile!(spec).participants["caller"].capabilities.speech_to_text
+    assert spec.conversation_languages == preferences
+    assert selection.languages == expected
+    assert {:ok, options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(selection)
+
+    assert {:ok, config} =
+             Vxpipe.Providers.Cartesia.STT.new([api_key: "synthetic-key"] ++ options)
+
+    query =
+      Vxpipe.Providers.Cartesia.STT.connection_options(config).url
+      |> URI.parse()
+      |> Map.fetch!(:query)
+
+    assert for({"language_hint", code} <- URI.query_decoder(query), do: code) == expected
+
+    assert {:ok, {_module, ^options}, _private} =
+             Vxpipe.CallEngine.SpeechToTextRuntime.provider(
+               {Vxpipe.Providers.Cartesia.STTSession, config},
+               []
+             )
+  end
+
+  test "Ink Preview validates explicit languages for caller and output recognition" do
+    alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+
+    for kind <- [:speech_to_text, :output_speech_to_text] do
+      selection = %{provider: "cartesia", model: "ink-preview", languages: ~w(en es)}
+      assert {:ok, _selection} = CapabilitySelection.new(selection, kind, ["capability"])
+
+      for invalid <- [~w(en es fr de hi tl uk), ~w(en en), ~w(en bogus)] do
+        assert {:error, _} =
+                 CapabilitySelection.new(%{selection | languages: invalid}, kind, ["capability"])
+      end
+    end
+  end
+
   defp compile!(spec) do
     assert {:ok, invocation} =
              CallInvocation.new(
