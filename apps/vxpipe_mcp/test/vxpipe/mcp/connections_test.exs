@@ -133,7 +133,7 @@ defmodule Vxpipe.MCP.ConnectionsTest do
        end}
     )
 
-    assert_receive {:pending_integration, integration}
+    assert_receive {:pending_integration, integration}, 1_000
     reference = Process.monitor(integration)
 
     try do

@@ -187,3 +187,19 @@ test("replacing a MiniMax key preserves the selected service name", () => {
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
   expect(submit).toHaveBeenCalledWith({name: "narration", provider: "minimax", values: {apiKey: "synthetic-replacement"}});
 });
+
+test("Fish Audio saves a named binding and locks the name during rotation", () => {
+  const submit = vi.fn();
+  const props = { state: {provider: "fish_audio", status: "idle"} as const, scope: {kind: "platform"} as const, onClose: vi.fn(), onSelect: vi.fn(), onSubmit: submit };
+  const {unmount} = render(<ServiceSetupModal {...props} />);
+  expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "speech"}});
+  fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic-key"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({provider: "fish_audio", name: "speech", values: {apiKey: "synthetic-key"}});
+  unmount();
+  render(<ServiceSetupModal {...props} bindingName="speech" connections={[{provider: "fish_audio", status: "connected", savedFields: ["apiKey"]}]} />);
+  expect(screen.getByLabelText("Service name")).toBeDisabled();
+  expect(screen.getByLabelText("Service name")).toHaveValue("speech");
+  expect(screen.getByLabelText("API key")).toHaveValue("");
+});

@@ -37,6 +37,9 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   ]},
   minimax: { providerName: "MiniMax", search: true, filters: [
     { key: "type", label: "Voice type", type: "select", options: [{value: "system", label: "System"}, {value: "voice_cloning", label: "Cloned"}, {value: "voice_generation", label: "Generated"}] },
+  ]},
+  fish_audio: { providerName: "Fish Audio", search: true, filters: [
+    { key: "language", label: "Language", type: "text" }, { key: "self", label: "Workspace voices", type: "boolean" },
   ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
@@ -69,6 +72,10 @@ const entries: Record<string, Entry[]> = {
   minimax: [voice("English_expressive_narrator", "Expressive narrator", "", {type: "system"}, ["System"]),
     voice("Example (Cloned)", "Example (Cloned)", "", {type: "voice_cloning"}, ["Cloned"])],
   cartesia, elevenlabs,
+  fish_audio: [
+    voice("9a9cf47702da476aa4629e2506d4a857", "Public example", "", {language: "en", self: false}, ["English"]),
+    voice("00000000000000000000000000000001", "Workspace example", "", {language: "es", self: true}, ["Spanish"]),
+  ],
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),
   deepgram: [voice("hannah", "Hannah", "Clear and thoughtful.", { accent: "american" }, ["American", "Female", "Young"]), voice("kit", "Kit", "Friendly and energetic.", { accent: "british" }, ["British", "Male", "Young adult"])],

@@ -246,6 +246,8 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(Vxpipe.Providers.Sarvam.STTSession), do: :sarvam
   defp provider(Vxpipe.Providers.Sarvam.TTSSession), do: :sarvam
   defp provider(AssemblyAITextToSpeech), do: :assemblyai
+  defp provider(Vxpipe.Providers.FishAudio.TTSSession), do: :fish_audio
+  defp provider(Vxpipe.Providers.FishAudio.STTSession), do: :fish_audio
   defp provider(CartesiaTextToSpeech), do: :cartesia
   defp provider(Vxpipe.Providers.AssemblyAI.STTSession), do: :assemblyai
 

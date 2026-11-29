@@ -16,7 +16,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Mistral.STT, as: MistralSTT
   alias Vxpipe.Providers.Mistral.STTSession, as: MistralSTTSession
+  alias Vxpipe.Providers.FishAudio.STT, as: FishAudioSTT
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
+  alias Vxpipe.Providers.FishAudio.STTSession, as: FishAudioSTTSession
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
   alias Vxpipe.Providers.MorseCodeApi.STT, as: MorseCodeApiSTT
   alias Vxpipe.Providers.MorseCodeApi.STTSession, as: MorseCodeApiSTTSession
@@ -210,6 +212,22 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
     end
   end
 
+  def provider({FishAudioSTTSession, %FishAudioSTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.FishAudio.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = [model: config.model, encoding: config.encoding, sample_rate: config.sample_rate]
+
+      {:ok, {FishAudioSTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
   def provider({STTSession, %Scribe{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),
          nil <- Keyword.get(settings, :transport_options),
@@ -306,6 +324,14 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
 
   def usage_identity(CartesiaSTTSession, %CartesiaSTT{} = config) do
     usage_identity(CartesiaSTTSession,
+      model: config.model,
+      encoding: config.encoding,
+      sample_rate: config.sample_rate
+    )
+  end
+
+  def usage_identity(FishAudioSTTSession, %FishAudioSTT{} = config) do
+    usage_identity(FishAudioSTTSession,
       model: config.model,
       encoding: config.encoding,
       sample_rate: config.sample_rate

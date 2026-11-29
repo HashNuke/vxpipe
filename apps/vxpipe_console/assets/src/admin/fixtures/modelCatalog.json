@@ -117,6 +117,14 @@
     ]
   },
   "output_speech_to_text": {
+    "fish_audio": [
+      {
+        "default": true,
+        "id": "transcribe-stream-1",
+        "name": "Transcribe Stream 1 (preview, automatic language detection)",
+        "voices": null
+      }
+    ],
     "mistral": [{"id": "voxtral-mini-transcribe-realtime-3-0", "name": "Voxtral Mini Transcribe Realtime 3 (preview)", "default": true, "voices": null, "languages": {"multiple": false, "default": "automatic", "values": ["en", "fr"]}}],
     "cartesia": [
       {
@@ -514,6 +522,14 @@
     ]
   },
   "speech_to_text": {
+    "fish_audio": [
+      {
+        "default": true,
+        "id": "transcribe-stream-1",
+        "name": "Transcribe Stream 1 (preview, automatic language detection)",
+        "voices": null
+      }
+    ],
     "mistral": [{"id": "voxtral-mini-transcribe-realtime-3-0", "name": "Voxtral Mini Transcribe Realtime 3 (preview)", "default": true, "voices": null, "languages": {"multiple": false, "default": "automatic", "values": ["en", "fr"]}}],
     "cartesia": [
       {
@@ -855,6 +871,18 @@
     ]
   },
   "text_to_speech": {
+    "fish_audio": [
+      {
+        "default": true,
+        "id": "s2.1-pro",
+        "name": "S2.1-Pro",
+        "voices": {
+          "type": "free_text",
+          "parameter": "voice",
+          "default": "9a9cf47702da476aa4629e2506d4a857"
+        }
+      }
+    ],
     "mistral": [{"id": "voxtral-mini-tts-3-0", "name": "Voxtral Mini TTS 3 (preview)", "default": true, "voices": {"type": "free_text", "default": "voice_447", "parameter": "voice"}}],
     "minimax": [
       {

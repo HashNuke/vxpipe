@@ -127,7 +127,7 @@ defmodule Vxpipe.CallEngine.Speech.LocalTurnEnd do
 
       kind == :turn_ended and is_binary(event.text) ->
         state = state |> identify(event) |> add_duration(event.audio_duration_ms)
-        final(state, native, event.text)
+        final(state, native, event)
 
       kind in [:speech_started, :eager_turn_ended, :turn_resumed] ->
         {:ok, state, [], []}
@@ -161,10 +161,10 @@ defmodule Vxpipe.CallEngine.Speech.LocalTurnEnd do
     end
   end
 
-  defp final(state, native, text) do
+  defp final(state, native, %{text: text} = event) do
     final_text =
       cond do
-        nonempty?(text) -> text
+        event.final == true or nonempty?(text) -> text
         native == state.segment -> state.segment_text
         true -> ""
       end

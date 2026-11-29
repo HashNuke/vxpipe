@@ -87,6 +87,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp adapter("soniox", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Soniox.Voices}
   defp adapter("inworld", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Inworld.Voices}
   defp adapter("sarvam", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Sarvam.Voices}
+  defp adapter("fish_audio", "text_to_speech", _), do: {:ok, Vxpipe.Providers.FishAudio.Voices}
   defp adapter("rime", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Rime.Voices}
 
   defp adapter(provider, _, _) when provider in ["google", "openai", "deepgram"],

@@ -13,6 +13,7 @@ export type ServiceProvider =
   | "assemblyai"
   | "minimax"
   | "cartesia"
+  | "fish_audio"
   | "elevenlabs"
   | "morse_code_api"
   | "rime"

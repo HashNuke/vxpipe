@@ -29,6 +29,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
   "inworld",
   "sarvam",
   "assemblyai",
+  "fish_audio",
   "minimax",
   "cartesia",
   "elevenlabs",
@@ -47,6 +48,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
 const credentialTestUnavailableProviders: ReadonlySet<ServiceProvider> = new Set([
   "fireworks",
   "assemblyai",
+  "fish_audio",
   "cartesia",
   "elevenlabs",
 ]);
@@ -118,7 +120,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
-      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" ? { name: provider === "minimax" ? serviceName.trim() : serviceName } : {}),
+      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio" ? { name: provider === "minimax" || provider === "fish_audio" ? serviceName.trim() : serviceName } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -133,6 +135,10 @@ export function ServiceCredentialForm({
   }
 
   function locallyValidDraft(allowSavedKey = false) {
+    if (provider === "fish_audio" && !serviceName.trim()) {
+      setValidationMessage("Enter a service name.");
+      return null;
+    }
     if (!supportedProvider) return null;
     const nextDraft = draft();
     const retainKey = allowSavedKey && provider === "soniox" && !apiKey && savedFields.includes("apiKey");
@@ -194,9 +200,9 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
-      {(provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax") && <label className="grid gap-1.5 text-sm font-semibold">
+      {(provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio") && <label className="grid gap-1.5 text-sm font-semibold">
         Service name
-        <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending}
+        <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending || (provider === "fish_audio" && !!bindingName)}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
       </label>}
       {showProvider ? (
