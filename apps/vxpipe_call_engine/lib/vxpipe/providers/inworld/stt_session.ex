@@ -20,7 +20,6 @@ defmodule Vxpipe.Providers.Inworld.STTSession do
     :drain_timer,
     turn: nil,
     manual_final_pending?: false,
-    pending_partial?: false,
     audio_since_boundary?: false,
     ready?: false,
     finishing?: false,
@@ -217,7 +216,8 @@ defmodule Vxpipe.Providers.Inworld.STTSession do
         {:vxpipe_stt_transport, wire, {:peer_closed, :normal_or_no_status}},
         %{wire: wire, finishing?: true} = state
       ) do
-    with false <- state.pending_partial? or state.manual_final_pending?,
+    with nil <- state.turn,
+         false <- state.manual_final_pending?,
          :ok <- Event.emit(state.channel, :input_finished) do
       Process.cancel_timer(state.drain_timer)
       Process.demonitor(state.wire_monitor, [:flush])
@@ -274,14 +274,15 @@ defmodule Vxpipe.Providers.Inworld.STTSession do
   defp advance(
          %{turn: nil, audio_since_boundary?: false, manual_final_pending?: false} = state,
          {:final, _}
-       ), do: {:ok, state}
+       ),
+       do: {:ok, state}
 
   defp advance(state, {kind, text}) do
     with {:ok, state} <- advance(state, :start) do
       case kind do
         :partial ->
           with :ok <- emit(state, :transcript, turn_ref: state.turn, text: text),
-               do: {:ok, %{state | pending_partial?: true}}
+               do: {:ok, state}
 
         :final ->
           endpoint =
@@ -294,7 +295,6 @@ defmodule Vxpipe.Providers.Inworld.STTSession do
                   %{
                     state
                     | turn: nil,
-                      pending_partial?: false,
                       audio_since_boundary?: false,
                       manual_final_pending?: false
                   }}

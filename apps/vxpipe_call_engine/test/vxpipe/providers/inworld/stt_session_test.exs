@@ -48,6 +48,18 @@ defmodule Vxpipe.Providers.Inworld.STTSessionTest do
     assert %Event{kind: :input_finished} = event(session)
   end
 
+  test "a peer closing during an unfinished utterance cannot certify complete input" do
+    {session, peer} = start_session([])
+    frame(peer)
+    deliver(peer, %{speechStarted: %{}})
+    assert %Event{kind: :speech_started} = event(session)
+    assert :ok = STTSession.finish_input(Session.provider(session))
+    assert frame(peer) == %{"closeStream" => %{}}
+    send(peer, :close)
+    assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1_000
+    refute_received {:vxpipe_speech, %Event{kind: :input_finished}}
+  end
+
   test "manual finalization keeps the stream open and is distinct from shutdown" do
     {session, peer} = start_session(turn_detection: :manual)
 
