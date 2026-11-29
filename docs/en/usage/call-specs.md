@@ -82,10 +82,18 @@ Selections contain supported provider/model identifiers and public options.
 API key. Endpoint overrides, authentication headers and arbitrary modules are not
 call-spec options.
 
-The initial incoming agent defaults to waiting for input. The initial outgoing
-agent defaults to a generated greeting. Explicit first-message modes can override
-that behavior. Prompts should refer to destination participant keys when describing
-when to transfer.
+Use the agent participant's `first_message.mode` to choose who speaks first.
+
+| Console option | API value | Behavior |
+| --- | --- | --- |
+| Wait for input | `wait_for_input` | The agent waits for the caller to speak. |
+| Agent speaks first | `agent_speaks_first` | The model creates a brief greeting based on the agent prompt. |
+| Fixed text | `fixed_text` | The agent says the exact greeting in `first_message.text`. |
+
+The initial incoming agent defaults to **Wait for input**. The initial outgoing
+agent defaults to **Agent speaks first**. Saved specs using the earlier
+`generated` and `fixed` values still work. Prompts should refer to destination
+participant keys when describing when to transfer.
 
 ### Participant guardrails
 

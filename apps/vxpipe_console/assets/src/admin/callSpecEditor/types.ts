@@ -21,7 +21,8 @@ export type Connection = {
   number?: string;
   number_from_variable?: { section: string; variable: string };
 };
-export type FirstMessage = { mode: "wait_for_input" | "generated" } | { mode: "fixed"; text: string };
+export type FirstMessage = { mode: "wait_for_input" | "agent_speaks_first" } | { mode: "fixed_text"; text: string };
+type LegacyFirstMessage = { mode: "generated" } | { mode: "fixed"; text: string };
 export type TransferHistory =
   | { mode: "fresh" | "all_spoken" | "selected" }
   | { mode: "last_n_spoken"; turns: number };
@@ -60,7 +61,7 @@ export type Guardrails = Partial<Record<GuardrailEvent, GuardrailQuestion[]>>;
 export type AgentParticipant = ParticipantBase & {
   type: "agent";
   prompt: string;
-  first_message?: FirstMessage;
+  first_message?: FirstMessage | LegacyFirstMessage;
   tools?: Record<string, ToolSelection>;
   transfers?: string[];
   transfer_history?: TransferHistory | null;

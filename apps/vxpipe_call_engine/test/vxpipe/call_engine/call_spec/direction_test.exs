@@ -106,13 +106,31 @@ defmodule Vxpipe.CallEngine.CallSpec.DirectionTest do
       assert Map.fetch!(spec.participants, "customer").connection.admission == :start_call
       assert Map.fetch!(spec.participants, "assistant").first_message == :generated
     end
+  end
 
-    for opening <- [%{mode: "wait_for_input"}, %{mode: "fixed", text: "Hello"}] do
-      assert {:ok, spec} =
-               parse(put_in(outgoing(), [:participants, "assistant", :first_message], opening))
+  test "first-message API modes select the opening behavior and retain old spellings" do
+    path = [:participants, "assistant", :first_message]
 
-      assert Atom.to_string(Map.fetch!(spec.participants, "assistant").first_message) ==
-               opening.mode
+    for {opening, mode, text} <- [
+          {%{mode: "wait_for_input"}, :wait_for_input, nil},
+          {%{mode: "agent_speaks_first"}, :generated, nil},
+          {%{mode: "fixed_text", text: "Hello"}, :fixed, "Hello"},
+          {%{mode: "generated"}, :generated, nil},
+          {%{mode: "fixed", text: "Hello"}, :fixed, "Hello"}
+        ] do
+      assert {:ok, spec} = parse(put_in(outgoing(), path, opening))
+
+      assert %{first_message: ^mode, first_message_text: ^text} =
+               Map.fetch!(spec.participants, "assistant")
+    end
+
+    for opening <- [%{mode: "fixed_text"}, %{mode: "agent_speaks_first", text: "Hello"}] do
+      invalid(put_in(outgoing(), path, opening), [
+        "participants",
+        "assistant",
+        "first_message",
+        "text"
+      ])
     end
   end
 

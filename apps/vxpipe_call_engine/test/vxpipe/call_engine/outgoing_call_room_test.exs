@@ -45,8 +45,8 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
 
   for model <- ["morse", "morse-duplex"],
       {opening, text} <- [
-        {%{mode: "generated"}, "HELLO"},
-        {%{mode: "fixed", text: "GOOD DAY"}, "GOOD DAY"}
+        {%{mode: "agent_speaks_first"}, "HELLO"},
+        {%{mode: "fixed_text", text: "GOOD DAY"}, "GOOD DAY"}
       ] do
     @opening_model model
     @opening opening

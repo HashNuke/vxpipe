@@ -5,7 +5,7 @@ import { setCapability, setFirstMessage, setMediaPolicy, setTools, setWaitSounds
 function document() {
   return parseSource(JSON.stringify({ schema_version: "20261125.01", incoming_call: { caller: "caller", handled_by: "assistant" }, participants: {
     caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
-    assistant: { type: "agent", prompt: "Help.", first_message: { mode: "fixed", text: "Hello" } },
+    assistant: { type: "agent", prompt: "Help.", first_message: { mode: "fixed_text", text: "Hello" } },
   }, defaults: { capabilities: { model_inference: { provider: "google", model: "original" } } } }));
 }
 
@@ -30,7 +30,7 @@ test("field operations distinguish omission from explicit silence and clean remo
   expect(edited.source.tool_visibility_overrides?.assistant).toEqual({ other: "hidden" });
   edited = setFirstMessage(edited, "assistant", undefined);
   expect(edited.source.participants.assistant).not.toHaveProperty("first_message");
-  expect(() => setFirstMessage(edited, "caller", { mode: "generated" })).toThrow("agent");
+  expect(() => setFirstMessage(edited, "caller", { mode: "agent_speaks_first" })).toThrow("agent");
   edited = setWaitSounds(edited, null);
   expect(edited.source.wait_sounds).toBeNull();
   edited = setWaitSounds(edited, { call_setup: null });

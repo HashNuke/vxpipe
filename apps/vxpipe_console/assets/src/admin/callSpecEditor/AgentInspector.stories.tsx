@@ -28,7 +28,7 @@ voice.source.participants.intake!.capabilities = { text_to_speech: { provider: "
 const speechToSpeech = structuredClone(initial);
 speechToSpeech.source.defaults = { capabilities: { speech_to_speech: recommendedSelection(modelCatalogFixture, "speech_to_speech", "google") } };
 const fixed = structuredClone(initial);
-if (fixed.source.participants.intake?.type === "agent") fixed.source.participants.intake.first_message = { mode: "fixed", text: "Hello, how can I help you today?" };
+if (fixed.source.participants.intake?.type === "agent") fixed.source.participants.intake.first_message = { mode: "fixed_text", text: "Hello, how can I help you today?" };
 const tools = structuredClone(initial);
 if (tools.source.participants.intake?.type === "agent") tools.source.participants.intake.tools = {
   get_current_time: { type: "platform", tool: "get_current_time" },
