@@ -23,6 +23,7 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
   def providers do
     [
       {"google", :live_gemini},
+      {"inworld", :live_inworld},
       {"openai", :live_openai},
       {"deepseek", :live_deepseek},
       {"fireworks", :live_fireworks},
