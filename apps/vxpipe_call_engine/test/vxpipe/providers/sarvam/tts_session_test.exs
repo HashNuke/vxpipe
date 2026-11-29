@@ -72,6 +72,36 @@ defmodule Vxpipe.Providers.Sarvam.TTSSessionTest do
     event(session, :completed)
   end
 
+  test "a denied synthesis socket leaves an independent recognizer usable" do
+    alias Vxpipe.Providers.Sarvam.{STT, STTSession, TTSRequest}
+    reject = start_supervised!({TestSpeechWireServer, owner: self(), response: :reject})
+    accept = start_supervised!({TestSpeechWireServer, owner: self()})
+    tree = start_supervised!({CapabilityTree, owner: self()})
+    assert {:ok, tts} = TTS.new(api_key: "fixture")
+    assert {:ok, stt} = STT.new(api_key: "fixture")
+
+    assert {:ok, session, :starting} =
+             Session.start(CapabilityTree.scope(tree),
+               provider: STTSession,
+               options: [],
+               private: [config: %{stt | endpoint: TestSpeechWireServer.endpoint(accept)}]
+             )
+
+    assert_receive {:speech_wire_connected, peer}
+    send(peer, {:send, [{:text, ~s({"event":"session.begin"})}]})
+    event(session, :ready)
+
+    assert {:error, _} =
+             TTSRequest.run(
+               %{tts | endpoint: TestSpeechWireServer.endpoint(reject)},
+               "Hello",
+               fn _ -> flunk("unexpected audio") end
+             )
+
+    assert :ok = Session.push_audio(session, <<0, 0>>)
+    assert frame(peer)["event"] == "audio_input"
+  end
+
   defp event(session, kind) do
     assert_receive {:vxpipe_speech, %Event{session: ^session, kind: ^kind} = event}, 1000
     assert :ok = Session.ack(session, event)
