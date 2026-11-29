@@ -2,10 +2,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
   @moduledoc """
   Playback settlement and agent-output recognition for STS.
 
-  Runs lifecycle logic within the capability process. Its owned task supervisor
-  isolates blocking sink pushes; the channel retains its single audio credit
-  until delivery completes. Sink credit and the optional recognizer share the output lifecycle,
-  independently of caller input and tool-event handling.
+  The capability sends ordered sink requests without blocking on frame delivery.
+  The channel retains its single audio credit until delivery settles.
   """
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{
@@ -37,14 +35,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         with :ok <- Session.validate_audio(state.session, audio),
              true <- audio_route_permitted?(state, state.agent_id, state.human_id),
              {frame, state} = output_frame(output, audio, state) do
-          sink = state.sink
-
-          task =
-            Task.Supervisor.async_nolink(state.output_task_supervisor, fn ->
-              OutputSink.push(sink, frame)
-            end)
-
-          {:noreply, %{state | output_delivery: %{task: task, audio: audio}}}
+          {request, timer} = OutputSink.request_push(state.sink, frame)
+          {:noreply, %{state | output_delivery: %{request: request, timer: timer, audio: audio}}}
         else
           false -> discard_denied_audio(audio, state)
           _failure -> stop_unavailable(:audio_output_failed, state)
@@ -56,7 +48,23 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     end
   end
 
-  def delivered(result, %{output_delivery: %{audio: audio}} = state) do
+  def check_delivery(message, %{output_delivery: %{request: request}} = state) do
+    case :gen_server.check_response(message, request) do
+      {:reply, result} -> delivered(result, state)
+      {:error, _reason} -> delivered({:error, :sink_unavailable}, state)
+      :no_reply -> {:noreply, state}
+    end
+  end
+
+  def expire_delivery(request, state) do
+    case :gen_server.receive_response(request, 0) do
+      {:reply, result} -> delivered(result, state)
+      _expired_or_closed -> delivered({:error, :sink_unavailable}, state)
+    end
+  end
+
+  defp delivered(result, %{output_delivery: %{audio: audio, timer: timer}} = state) do
+    Process.cancel_timer(timer)
     state = %{state | output_delivery: nil}
 
     case state.active_output do

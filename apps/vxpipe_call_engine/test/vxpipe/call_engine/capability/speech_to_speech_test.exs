@@ -69,6 +69,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
     assert_receive {:test_audio_output, ^sink, frame}
 
     try do
+      # Push and interruption must reach the sink in order from the same sender.
+      assert %{pending_output: {^capability, _}} = :sys.get_state(sink)
       assert :ok = GenServer.call(capability, {:push_text, "Caller speaks"}, 100)
       assert_receive {:text_submission, _reference, [:ok]}
       assert {:ok, 0} = SpeechToSpeech.interrupt(capability)

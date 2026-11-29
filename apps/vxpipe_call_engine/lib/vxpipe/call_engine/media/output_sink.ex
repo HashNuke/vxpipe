@@ -12,6 +12,13 @@ defmodule Vxpipe.CallEngine.Media.OutputSink do
   end
 
   @doc false
+  def request_push(sink, %AudioOutputFrame{} = frame) do
+    request = :gen_server.send_request(sink, {:vxpipe_audio_output, frame})
+    timer = Process.send_after(self(), {:output_push_timeout, request}, @call_timeout)
+    {request, timer}
+  end
+
+  @doc false
   @spec clear(pid()) :: {:ok, non_neg_integer()} | {:error, term()}
   def clear(sink) when is_pid(sink), do: safe_call(sink, :vxpipe_audio_output_clear)
 

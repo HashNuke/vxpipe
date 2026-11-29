@@ -189,7 +189,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           opening_turn: nil,
           fixed_opening?: false,
           sink: Keyword.fetch!(options, :sink),
-          output_task_supervisor: Keyword.fetch!(options, :output_task_supervisor),
           output_delivery: nil,
           policy: Keyword.get(options, :policy),
           policy_revision: Keyword.get(options, :policy_revision, 0),
@@ -396,20 +395,11 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     handle_audio(audio, state)
   end
 
-  def handle_info({reference, result}, %{output_delivery: %{task: %Task{ref: reference}}} = state) do
-    Process.demonitor(reference, [:flush])
-    Vxpipe.CallEngine.Capability.SpeechToSpeech.Output.delivered(result, state)
-  end
-
   def handle_info(
-        {:DOWN, reference, :process, _pid, _reason},
-        %{output_delivery: %{task: %Task{ref: reference}}} = state
-      ) do
-    Vxpipe.CallEngine.Capability.SpeechToSpeech.Output.delivered(
-      {:error, :sink_unavailable},
-      state
-    )
-  end
+        {:output_push_timeout, request},
+        %{output_delivery: %{request: request}} = state
+      ),
+      do: Vxpipe.CallEngine.Capability.SpeechToSpeech.Output.expire_delivery(request, state)
 
   def handle_info({:vxpipe_speech_audio, %Audio{}}, state) do
     {:noreply, state}
@@ -518,6 +508,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   def handle_info({:DOWN, monitor, :process, _owner, _reason}, %{owner_monitor: monitor} = state) do
     {:stop, :shutdown, state}
   end
+
+  def handle_info(message, %{output_delivery: %{}} = state),
+    do: Vxpipe.CallEngine.Capability.SpeechToSpeech.Output.check_delivery(message, state)
 
   def handle_info(_message, state), do: {:noreply, state}
 

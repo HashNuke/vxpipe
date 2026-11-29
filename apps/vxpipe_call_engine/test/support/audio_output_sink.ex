@@ -22,19 +22,20 @@ defmodule Vxpipe.CallEngine.TestAudioOutputSink do
 
   # Manual provider clocks must wait for owned sink delivery, not just for the
   # capability to read earlier mailbox messages. No wall-clock sleep is needed.
-  def await_delivery(capability) do
-    case :sys.get_state(capability).output_delivery do
-      nil ->
+  def await_delivery(capability),
+    do: await_delivery(capability, System.monotonic_time(:millisecond) + 5_000)
+
+  defp await_delivery(capability, deadline) do
+    case :sys.get_state(capability) do
+      %{output_delivery: nil} ->
         :ok
 
-      %{task: %Task{pid: pid}} ->
-        monitor = Process.monitor(pid)
+      %{sink: sink} ->
+        if System.monotonic_time(:millisecond) >= deadline,
+          do: raise("owned STS output delivery did not complete")
 
-        receive do
-          {:DOWN, ^monitor, :process, ^pid, _reason} -> await_delivery(capability)
-        after
-          5_000 -> raise "owned STS output delivery did not complete"
-        end
+        _ = :sys.get_state(sink)
+        await_delivery(capability, deadline)
     end
   end
 
