@@ -8,12 +8,13 @@ import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import type { Voice, VoiceCatalogClient, VoiceCatalogDescriptor, VoiceCatalogPage, VoiceCatalogQuery, VoiceScope } from "../voiceCatalog";
 import { VoiceFilterControl } from "./voice-filters";
 
-type Props = { client: VoiceCatalogClient; scope: VoiceScope; current?: Voice; onSelect: (voice: Voice) => void; onClose: () => void; onReturnFocus: () => void };
-export function VoicePicker({ client, scope, current, onSelect, onClose, onReturnFocus }: Props) {
+type Props = { initialLanguage?: string; client: VoiceCatalogClient; scope: VoiceScope; current?: Voice; onSelect: (voice: Voice) => void; onClose: () => void; onReturnFocus: () => void };
+export function VoicePicker({ initialLanguage, client, scope, current, onSelect, onClose, onReturnFocus }: Props) {
   const id = useId();
   const [descriptor, setDescriptor] = useState<VoiceCatalogDescriptor>();
-  const [query, setQuery] = useState<VoiceCatalogQuery>({ search: "", filters: {}, cursor: null });
-  const [draft, setDraft] = useState({ search: "", filters: {} } as Pick<VoiceCatalogQuery, "search" | "filters">);
+  const initialFilters: VoiceCatalogQuery["filters"] = initialLanguage ? {language: initialLanguage} : {};
+  const [query, setQuery] = useState<VoiceCatalogQuery>({ search: "", filters: initialFilters, cursor: null });
+  const [draft, setDraft] = useState({ search: "", filters: initialFilters } as Pick<VoiceCatalogQuery, "search" | "filters">);
   const [applied, setApplied] = useState(false);
   const [result, setResult] = useState<{ query: VoiceCatalogQuery; page: VoiceCatalogPage; cursors: string[]; limited: boolean }>();
   const [error, setError] = useState(false);

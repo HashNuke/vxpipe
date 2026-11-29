@@ -6,6 +6,57 @@ defmodule Vxpipe.CallEngine.ProviderVoiceCatalogTest do
   @payload %{"api_key" => "synthetic-account-key"}
   @plug [plug: {Req.Test, __MODULE__}]
 
+  test "Mistral lists scoped presets and hydrates the exact synthesis slug" do
+    scope = scope("mistral", "voxtral-mini-tts-3-0")
+
+    row = %{
+      id: "internal-uuid",
+      type: "preset",
+      slug: "voice_447",
+      name: "Margaret",
+      languages: ["en_us"],
+      gender: "female"
+    }
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer synthetic-account-key"]
+      assert conn.request_path == "/v2/audio/voices"
+      query = Plug.Conn.fetch_query_params(conn).params
+      assert query["type"] == "preset"
+
+      if query["query"] do
+        assert query == %{
+                 "page_token" => "opaque",
+                 "type" => "preset",
+                 "page_size" => "50",
+                 "query" => "Marg",
+                 "language" => "en",
+                 "gender" => "female"
+               }
+      end
+
+      Req.Test.json(conn, %{data: [row, %{row | type: "custom", slug: nil}], next_page_token: nil})
+    end)
+
+    assert {:ok, %{voices: [entry], nextCursor: nil}} =
+             VoiceCatalog.list(
+               scope,
+               %{
+                 "search" => " Marg ",
+                 "filters" => %{"language" => " EN ", "gender" => "female"},
+                 "cursor" => "opaque"
+               },
+               @payload,
+               @plug
+             )
+
+    assert entry.id == "voice_447"
+    assert %{key: "language", label: "Language", value: "en-US"} in entry.attributes
+    assert {:ok, ^entry} = VoiceCatalog.get(scope, "voice_447", @payload, @plug)
+    assert {:ok, nil} = VoiceCatalog.get(scope, "voice_999", @payload, @plug)
+    assert {:ok, nil} = VoiceCatalog.get(scope, "internal-uuid", @payload, @plug)
+  end
+
   test "Cartesia forwards account-scoped search filters and cursor; drops archived or invalid wire IDs" do
     scope = scope("cartesia", "sonic-3.6")
 

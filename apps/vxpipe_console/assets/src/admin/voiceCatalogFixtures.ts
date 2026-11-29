@@ -22,6 +22,10 @@ const elevenlabs = [
 ];
 const names = (values: string[]) => values.map(name => ({ id: name, name, attributes: [], facets: {} }));
 const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
+  mistral: { providerName: "Mistral", search: true, filters: [
+    { key: "language", label: "Language", type: "text" },
+    { key: "gender", label: "Gender", type: "select", options: ["female","male","neutral"].map(value => ({value, label: value})) },
+  ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -41,6 +45,10 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   ] },
 };
 const entries: Record<string, Entry[]> = {
+  mistral: [
+    {id: "voice_447", name: "Margaret", facets: {language: "en", gender: "female"}, attributes: [{key: "language", label: "Language", value: "en-US"}]},
+    {id: "voice_592", name: "Marie", facets: {language: "fr", gender: "female"}, attributes: [{key: "language", label: "Language", value: "fr"}]},
+  ],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

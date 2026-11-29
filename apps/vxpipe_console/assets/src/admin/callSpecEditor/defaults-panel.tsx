@@ -52,7 +52,7 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
 function DefaultCapability({ document, onChange, issues, catalog, kind, showHeading = true }: DefaultsPanelProps & { kind: DefaultModelKind; showHeading?: boolean }) {
   return <section aria-label={labels[kind]} className="space-y-3">
     {showHeading && <h4 className="text-sm font-medium">{labels[kind]}</h4>}
-    <CapabilityFields kind={kind} path={["defaults", "capabilities", kind]} value={document.source.defaults?.capabilities?.[kind]}
+    <CapabilityFields languages={document.source.conversation_languages} kind={kind} path={["defaults", "capabilities", kind]} value={document.source.defaults?.capabilities?.[kind]}
       onChange={(selection) => onChange(setCapability(document, null, kind, selection))} catalog={catalog}
       issues={issues} disabled={document.readOnly} defaultLabel={kind === "speech_to_text" ? "Not configured" : "Choose provider"}
       defaultDisabled={kind !== "speech_to_text"} />
