@@ -515,7 +515,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
            }
 
     assert json_response(conn, 200)["provider_capabilities"] == %{
-             "sarvam" => ["credential", "credential_validation"],
+             "sarvam" => ["credential", "credential_validation", "llm", "stt", "tts"],
              "cartesia" => ["credential", "stt", "tts"],
              "elevenlabs" => ["credential", "sts", "stt", "tts"],
              "deepgram" => ["credential", "credential_validation", "stt", "tts"],

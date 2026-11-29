@@ -7,7 +7,9 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
   alias Vxpipe.Providers.Google.TTS, as: GoogleTTS
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
+  alias Vxpipe.Providers.Sarvam.TTS, as: SarvamTTS
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
+  alias Vxpipe.Providers.Sarvam.TTSSession, as: SarvamTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
 
@@ -89,6 +91,24 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
 
       with {:ok, descriptor} <- GoogleTTSSession.configure(public) do
         {:ok, {GoogleTTSSession, public}, [config: config, request_module: request_module],
+         descriptor}
+      end
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
+  def provider({SarvamTTSSession, %SarvamTTS{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         nil <- Keyword.get(settings, :wire_module),
+         nil <- Keyword.get(settings, :wire_options),
+         request_module when is_atom(request_module) <-
+           Keyword.get(settings, :request_module, Vxpipe.Providers.Sarvam.TTSRequest) do
+      public = SarvamTTS.settings(config)
+
+      with {:ok, descriptor} <- SarvamTTSSession.configure(public) do
+        {:ok, {SarvamTTSSession, public}, [config: config, request_module: request_module],
          descriptor}
       end
     else

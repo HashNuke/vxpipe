@@ -6,7 +6,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.Google.STT, as: GoogleSTT
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.Sarvam.STT, as: SarvamSTT
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
+  alias Vxpipe.Providers.Sarvam.STTSession, as: SarvamSTTSession
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
   alias Vxpipe.Providers.MorseCodeApi.STT, as: MorseCodeApiSTT
   alias Vxpipe.Providers.MorseCodeApi.STTSession, as: MorseCodeApiSTTSession
@@ -86,6 +88,22 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
           [model: config.model, encoding: config.encoding, sample_rate: config.sample_rate]
 
       {:ok, {GoogleSTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
+
+  def provider({SarvamSTTSession, %SarvamSTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.Sarvam.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = SarvamSTT.settings(config)
+
+      {:ok, {SarvamSTTSession, public},
        [config: config, wire_module: wire_module, wire_options: wire_options]}
     else
       _invalid -> {:error, :invalid_configuration}
@@ -173,6 +191,10 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
       encoding: config.encoding,
       sample_rate: config.sample_rate
     )
+  end
+
+  def usage_identity(SarvamSTTSession, %SarvamSTT{} = config) do
+    usage_identity(SarvamSTTSession, SarvamSTT.settings(config))
   end
 
   def usage_identity(CartesiaSTTSession, %CartesiaSTT{} = config) do

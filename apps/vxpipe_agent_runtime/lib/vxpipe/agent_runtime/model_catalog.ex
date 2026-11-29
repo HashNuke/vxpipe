@@ -4,6 +4,7 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
   alias Vxpipe.AgentRuntime.{ModelOverrides, ProviderSelection}
 
   @providers %{
+    "sarvam" => {:sarvam, "sarvam-105b"},
     "google" => {:google, "gemini-2.5-flash"},
     "openai" => {:openai, "gpt-5"},
     "zenmux" => {:zenmux, "openai/gpt-5"},
@@ -20,7 +21,7 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
   end
 
   defp list(provider, native, default) do
-    (LLMDB.models(native) ++ ModelOverrides.models(native))
+    (bundled_models(native) ++ ModelOverrides.models(native))
     |> Map.new(&{&1.id, &1})
     |> Map.values()
     |> Enum.filter(&chat_model?/1)
@@ -39,6 +40,9 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
     end)
     |> Enum.sort_by(&{not &1.default, &1.name, &1.id})
   end
+
+  defp bundled_models(:sarvam), do: []
+  defp bundled_models(native), do: LLMDB.models(native)
 
   defp chat_model?(model) do
     output = Map.get(model.modalities || %{}, :output) || []

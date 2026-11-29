@@ -12,9 +12,9 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def apply_patch(root):
+def apply_patch(root, filename="google-native-signatures.patch"):
     dependency = root / "deps/req_llm"
-    patch = root / "patches/req_llm/google-native-signatures.patch"
+    patch = root / "patches/req_llm" / filename
     manifest = json.loads(patch.with_suffix(".json").read_text())
     version = re.search(r'"req_llm": \{:hex, :req_llm, "([^"]+)"', (root / "mix.lock").read_text())
     if not version or version.group(1) != manifest["hex_version"] or digest(patch) != manifest["patch_sha256"]:
@@ -25,7 +25,7 @@ def apply_patch(root):
         if digest(patch.parent / previous["patch_file"]) != previous["patch_sha256"]:
             raise ValueError("ReqLLM upgrade patch checksum differs from the reviewed manifest")
     if all(actual[name] == hashes["patched"] for name, hashes in manifest["files"].items()):
-        print("ReqLLM native signature patch verified")
+        print(f"ReqLLM {filename} verified")
         return
     if not all(actual[name] == hashes["original"] for name, hashes in manifest["files"].items()):
         previous = next((candidate for candidate in upgrades if actual == candidate["files"]), None)
@@ -38,12 +38,14 @@ def apply_patch(root):
     subprocess.run(command, cwd=dependency, check=True)
     if not all(digest(dependency / name) == hashes["patched"] for name, hashes in manifest["files"].items()):
         raise ValueError("ReqLLM patch result failed checksum verification")
-    print("ReqLLM native signature patch applied and verified")
+    print(f"ReqLLM {filename} applied and verified")
 
 
 if __name__ == "__main__":
     try:
-        apply_patch(Path(__file__).resolve().parent.parent)
+        root = Path(__file__).resolve().parent.parent
+        for filename in ("google-native-signatures.patch", "sarvam-stream-completion.patch"):
+            apply_patch(root, filename)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"ReqLLM patch preparation failed: {error}", file=sys.stderr)
         sys.exit(1)
