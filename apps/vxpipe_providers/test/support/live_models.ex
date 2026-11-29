@@ -31,6 +31,11 @@ defmodule Vxpipe.Providers.LiveModels do
       tts: "eleven_flash_v2_5",
       tts_voice: "JBFqnCBsd6RMkjVDRZzb"
     },
+    "assemblyai" => %{
+      stt: "assemblyai-stt-3-7-realtime-agent",
+      tts: "assemblyai-tts-1",
+      tts_voice: "aai-kyla"
+    },
     "cartesia" => %{
       stt: "ink-2",
       tts: "sonic-3.6",
