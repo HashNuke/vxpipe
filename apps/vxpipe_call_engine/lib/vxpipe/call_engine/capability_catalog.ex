@@ -10,9 +10,13 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STS, as: GoogleSTS
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
+  alias Vxpipe.Providers.Inworld.TTS, as: InworldTTS
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
+  alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.Inworld.STT, as: InworldSTT
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
+  alias Vxpipe.Providers.Inworld.STTSession, as: InworldSTTSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
   alias Vxpipe.Providers.MorseCodeApi.TTS, as: MorseCodeApiTTS
@@ -63,7 +67,15 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   end
 
   def validate(%CapabilitySelection{kind: :model_inference, provider: provider} = selection)
-      when provider in ["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks"] do
+      when provider in [
+             "google",
+             "zenmux",
+             "openai",
+             "inworld",
+             "deepseek",
+             "openrouter",
+             "fireworks"
+           ] do
     case Vxpipe.AgentRuntime.ProviderSelection.translate(
            selection.provider,
            selection.model,
@@ -94,7 +106,15 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def validate(_selection), do: {:error, :unsupported_capability}
 
   def adapter(%CapabilitySelection{kind: :model_inference, provider: provider})
-      when provider in ["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks"],
+      when provider in [
+             "google",
+             "zenmux",
+             "openai",
+             "inworld",
+             "deepseek",
+             "openrouter",
+             "fireworks"
+           ],
       do: {:ok, Vxpipe.AgentRuntime.Provider.ReqLLM}
 
   def adapter(
@@ -121,6 +141,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "google"}),
     do: Registry.resolve_capability("google", :stt)
 
+  def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "inworld"}),
+    do: Registry.resolve_capability("inworld", :stt)
+
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :stt)
 
@@ -138,6 +161,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "google"}),
     do: Registry.resolve_capability("google", :tts)
+
+  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "inworld"}),
+    do: Registry.resolve_capability("inworld", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :tts)
@@ -247,6 +273,24 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     end
   end
 
+  def speech_options(
+        %CapabilitySelection{
+          provider: "inworld",
+          kind: :speech_to_text,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    with {:ok, options} <- normalize(input, [:encoding, :sample_rate, :turn_detection]),
+         {:ok, public} <-
+           InworldSTT.public_options(
+             [language: List.first(CapabilitySelection.languages(selection)), model: model] ++
+               options
+           ) do
+      {:ok, Map.to_list(public)}
+    end
+  end
+
   def speech_options(%CapabilitySelection{
         provider: "cartesia",
         kind: :speech_to_text,
@@ -315,6 +359,27 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
              language ++ Keyword.put(options, :model, "gemini-3.1-flash-tts-preview")
            ) do
       {:ok, language ++ [model: public.model, voice: public.voice]}
+    end
+  end
+
+  def speech_options(
+        %CapabilitySelection{
+          provider: "inworld",
+          kind: :text_to_speech,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    language =
+      Vxpipe.CallEngine.Speech.ModelLanguages.option(
+        List.first(CapabilitySelection.languages(selection))
+      )
+
+    with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
+         {:ok, public} <-
+           InworldTTS.public_options(language ++ Keyword.put(options, :model, model)) do
+      {:ok,
+       language ++ [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
     end
   end
 
@@ -517,6 +582,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   defp validate_speech(%{provider: "google", kind: :speech_to_text}, options),
     do: validate_provider(GoogleSTTSession, options)
 
+  defp validate_speech(%{provider: "inworld", kind: :speech_to_text}, options),
+    do: validate_provider(InworldSTTSession, options)
+
   defp validate_speech(%{provider: "cartesia", kind: :speech_to_text}, options),
     do: validate_provider(CartesiaSTTSession, options)
 
@@ -531,6 +599,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "google", kind: :text_to_speech}, options),
     do: validate_provider(GoogleTTSSession, options)
+
+  defp validate_speech(%{provider: "inworld", kind: :text_to_speech}, options),
+    do: validate_provider(InworldTTSSession, options)
 
   defp validate_speech(%{provider: "cartesia", kind: :text_to_speech}, options),
     do: validate_provider(CartesiaTTSSession, options)
