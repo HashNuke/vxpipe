@@ -281,10 +281,14 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
           options: input
         } = selection
       ) do
-    with {:ok, options} <- normalize(input, [:encoding, :sample_rate, :turn_detection]),
+    with {:ok, options} <- normalize(input, [:encoding, :sample_rate]),
          {:ok, public} <-
            InworldSTT.public_options(
-             [language: List.first(CapabilitySelection.languages(selection)), model: model] ++
+             [
+               turn_detection: if(Map.get(selection, :vad, false), do: :manual, else: :automatic),
+               language: List.first(CapabilitySelection.languages(selection)),
+               model: model
+             ] ++
                options
            ) do
       {:ok, Map.to_list(public)}
