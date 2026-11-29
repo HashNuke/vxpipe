@@ -17,7 +17,7 @@ fi
   printf 'runner=%s\n' "${VXPIPE_LIVETESTS_RUNNER:-missing}"
   printf 'openai=%s\n' "${OPENAI_API_KEY:-missing}"
   printf 'gemini=%s\n' "${GEMINI_API_KEY:-missing}"
-  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY; do
+  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY ASSEMBLYAI_API_KEY; do
     printf '%s=%s\n' "$name" "${!name:-missing}"
   done
   printf 'telnyx=%s\n' "${TELNYX_API_KEY:-missing}"
@@ -83,15 +83,16 @@ SONIOX_API_KEY=test-soniox
 SONIOX_REGION=jp
 INWORLD_API_KEY=test-inworld
 SARVAM_API_KEY=test-sarvam
+ASSEMBLYAI_API_KEY=test-assemblyai
 ENV
-for provider in cartesia soniox inworld sarvam; do
+for provider in cartesia soniox inworld sarvam assemblyai; do
   "$repo_root/bin/livetests" run --only "live_$provider"
   rg -qxF "argument=live_$provider" "$scratch/output"
-  for entry in CARTESIA_API_KEY=test-cartesia SONIOX_API_KEY=test-soniox SONIOX_REGION=jp INWORLD_API_KEY=test-inworld SARVAM_API_KEY=test-sarvam; do
+  for entry in CARTESIA_API_KEY=test-cartesia SONIOX_API_KEY=test-soniox SONIOX_REGION=jp INWORLD_API_KEY=test-inworld SARVAM_API_KEY=test-sarvam ASSEMBLYAI_API_KEY=test-assemblyai; do
     rg -qxF "$entry" "$scratch/output"
   done
 done
-export SONIOX_API_KEY=ambient-test-only-key SONIOX_REGION=jp INWORLD_API_KEY=ambient-test-only-key SARVAM_API_KEY=ambient-test-only-key
+export SONIOX_API_KEY=ambient-test-only-key SONIOX_REGION=jp INWORLD_API_KEY=ambient-test-only-key SARVAM_API_KEY=ambient-test-only-key ASSEMBLYAI_API_KEY=ambient-test-only-key
 
 # A configured public URL keeps the default all-provider run off Tailscale.
 cat > "$scratch/live_providers.env" <<'ENV'
@@ -100,7 +101,7 @@ TELEPHONY_TEST_PUBLIC_URL=https://voice.example.test
 ENV
 
 "$repo_root/bin/livetests" run
-for name in CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY; do
+for name in CARTESIA_API_KEY ELEVENLABS_API_KEY SONIOX_API_KEY SONIOX_REGION INWORLD_API_KEY SARVAM_API_KEY ASSEMBLYAI_API_KEY; do
   if ! rg -q -F "$name=missing" "$scratch/output"; then
     printf '%s leaked from the ambient environment\n' "$name" >&2
     exit 1

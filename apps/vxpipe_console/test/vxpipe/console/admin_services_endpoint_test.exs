@@ -105,6 +105,8 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
 
     for {provider, values, expected_kind, expected_payload} <- [
           {"rime", %{"api_key" => "rime-private"}, "api_key", %{"api_key" => "rime-private"}},
+          {"assemblyai", %{"api_key" => "synthetic-assemblyai"}, "api_key",
+           %{"api_key" => "synthetic-assemblyai"}},
           {"cartesia", %{"api_key" => "synthetic-cartesia"}, "api_key",
            %{"api_key" => "synthetic-cartesia"}},
           {"elevenlabs", %{"api_key" => "synthetic-elevenlabs"}, "api_key",
@@ -517,6 +519,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
     assert json_response(conn, 200)["provider_capabilities"] == %{
              "inworld" => ["credential", "credential_validation", "llm", "stt", "tts"],
              "sarvam" => ["credential", "credential_validation", "llm", "stt", "tts"],
+             "assemblyai" => ["credential", "stt", "tts"],
              "cartesia" => ["credential", "stt", "tts"],
              "elevenlabs" => ["credential", "sts", "stt", "tts"],
              "deepgram" => ["credential", "credential_validation", "stt", "tts"],

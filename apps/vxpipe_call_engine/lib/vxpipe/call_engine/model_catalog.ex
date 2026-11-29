@@ -15,6 +15,7 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
     "soniox" => "Soniox",
     "inworld" => "Inworld",
     "sarvam" => "Sarvam",
+    "assemblyai" => "AssemblyAI",
     "cartesia" => "Cartesia",
     "deepgram" => "Deepgram",
     "deepseek" => "DeepSeek",

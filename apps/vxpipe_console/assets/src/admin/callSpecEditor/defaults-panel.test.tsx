@@ -86,7 +86,7 @@ test("changing default AI type replaces incompatible models while retaining comp
   await chooseMode("LLM + Text-to-Speech");
   expect(saved().defaults.capabilities).toEqual({
     model_inference: recommendedSelection(modelCatalogFixture, "model_inference", "deepseek"),
-    text_to_speech: recommendedSelection(modelCatalogFixture, "text_to_speech", "cartesia"), speech_to_text: stt,
+    text_to_speech: recommendedSelection(modelCatalogFixture, "text_to_speech", "assemblyai"), speech_to_text: stt,
   });
   expect(saved().participants.reviewer).not.toHaveProperty("capabilities");
   expect(screen.queryByRole("region", { name: "Speech to speech" })).not.toBeInTheDocument();

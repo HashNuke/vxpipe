@@ -399,6 +399,52 @@
           "multiple": false
         }
       }
+    ],
+    "assemblyai": [
+      {
+        "default": true,
+        "id": "assemblyai-stt-3-7-realtime-agent",
+        "name": "AssemblyAI Realtime Agent",
+        "voices": null,
+        "languages": {
+          "multiple": true,
+          "default": "automatic",
+          "values": [
+            "af",
+            "ar",
+            "yue",
+            "ca",
+            "da",
+            "nl",
+            "en",
+            "et",
+            "fi",
+            "fr",
+            "gl",
+            "de",
+            "he",
+            "hi",
+            "it",
+            "ja",
+            "ko",
+            "zh",
+            "mr",
+            "no",
+            "nn",
+            "fa",
+            "pt",
+            "ro",
+            "ru",
+            "es",
+            "sv",
+            "tr",
+            "ur",
+            "vi",
+            "xh",
+            "zu"
+          ]
+        }
+      }
     ]
   },
   "speech_to_speech": {
@@ -749,6 +795,52 @@
           "multiple": false
         }
       }
+    ],
+    "assemblyai": [
+      {
+        "default": true,
+        "id": "assemblyai-stt-3-7-realtime-agent",
+        "name": "AssemblyAI Realtime Agent",
+        "voices": null,
+        "languages": {
+          "multiple": true,
+          "default": "automatic",
+          "values": [
+            "af",
+            "ar",
+            "yue",
+            "ca",
+            "da",
+            "nl",
+            "en",
+            "et",
+            "fi",
+            "fr",
+            "gl",
+            "de",
+            "he",
+            "hi",
+            "it",
+            "ja",
+            "ko",
+            "zh",
+            "mr",
+            "no",
+            "nn",
+            "fa",
+            "pt",
+            "ro",
+            "ru",
+            "es",
+            "sv",
+            "tr",
+            "ur",
+            "vi",
+            "xh",
+            "zu"
+          ]
+        }
+      }
     ]
   },
   "text_to_speech": {
@@ -1004,6 +1096,30 @@
             "en-IN"
           ],
           "multiple": false
+        }
+      }
+    ],
+    "assemblyai": [
+      {
+        "default": true,
+        "id": "assemblyai-tts-1",
+        "name": "AssemblyAI TTS 1",
+        "voices": {
+          "type": "free_text",
+          "default": "aai-kyla",
+          "parameter": "voice"
+        },
+        "languages": {
+          "multiple": false,
+          "default": "provider",
+          "values": [
+            "en",
+            "es",
+            "de",
+            "it",
+            "pt",
+            "fr"
+          ]
         }
       }
     ]

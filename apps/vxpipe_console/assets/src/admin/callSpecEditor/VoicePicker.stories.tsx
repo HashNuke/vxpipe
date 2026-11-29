@@ -41,3 +41,4 @@ export const ElevenLabsRealtime: Story = { args: { provider: "elevenlabs", model
 
 export const Inworld: Story = { args: { provider: "inworld", model: "inworld-tts-2", voice: "saved-private-voice" } };
 export const Sarvam: Story = { args: { provider: "sarvam", model: "bulbul:v4-flash", voice: "saved-private-voice" } };
+export const AssemblyAI: Story = { args: { provider: "assemblyai", model: "assemblyai-tts-1", voice: "account-Voice" } };

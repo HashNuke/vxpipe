@@ -3,6 +3,16 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguagesTest do
 
   alias Vxpipe.CallEngine.Speech.ConversationLanguages
 
+  test "AssemblyAI maps Mandarin and Cantonese separately and chooses one synthesis language" do
+    preferences = ~w(cmn-CN cmn-TW yue-Hant-HK ta-IN es-MX en-US)
+    stt = "assemblyai-stt-3-7-realtime-agent"
+    tts = "assemblyai-tts-1"
+    assert ConversationLanguages.resolve(preferences, :stt, "assemblyai", stt) == ~w(zh yue es en)
+    assert ConversationLanguages.resolve(preferences, :tts, "assemblyai", tts) == ["es"]
+    assert ConversationLanguages.resolve([], :tts, "assemblyai", tts) == []
+    assert ConversationLanguages.resolve(["ta-IN"], :stt, "assemblyai", stt) == []
+  end
+
   test "static picker list is curated and shared" do
     tags = ConversationLanguages.supported_tags()
 

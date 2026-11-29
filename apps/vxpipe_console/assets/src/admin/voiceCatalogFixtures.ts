@@ -29,6 +29,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   ] },
   inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "text"}] },
   sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "text"}] },
+  assemblyai: { providerName: "AssemblyAI", search: true, filters: [{key: "language", label: "Language", type: "select", options: ["English","Spanish"].map(value => ({value, label: value}))}] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -51,6 +52,7 @@ const entries: Record<string, Entry[]> = {
   soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
   inworld: [voice("Ashley", "Ashley", "Sample voice", {language: "en-US"}, ["en-US"])],
   sarvam: [voice("simran_en_customer", "Simran", "customer", {style: "customer"}, []), voice("shubh_enhi_ads", "Shubh", "ads", {style: "ads"}, [])],
+  assemblyai: [voice("aai-kyla", "Kyla", "", {language: "English"}, ["English"]), voice("aai-antonioluis", "Antonio Luis", "", {language: "Spanish"}, ["Spanish"])],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

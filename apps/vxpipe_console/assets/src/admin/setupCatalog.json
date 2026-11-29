@@ -16,6 +16,13 @@
       "sampleCapabilities": ["tts"]
     },
     {
+      "id": "assemblyai",
+      "name": "AssemblyAI",
+      "description": "Transcribe and synthesize speech in the US region.",
+      "capabilities": ["stt", "tts"],
+      "sampleCapabilities": ["stt", "tts"]
+    },
+    {
       "id": "soniox",
       "name": "Soniox",
       "description": "Transcribe and synthesize speech with a regional Soniox project.",

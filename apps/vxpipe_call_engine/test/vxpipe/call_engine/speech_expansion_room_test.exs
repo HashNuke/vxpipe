@@ -35,7 +35,7 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
 
     providers =
       Map.new(
-        [TTSSession, ElevenLabsTTS],
+        [TTSSession, ElevenLabsTTS, Vxpipe.Providers.AssemblyAI.TTSSession],
         &{&1,
          [
            enabled: true,
@@ -81,6 +81,7 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
   end
 
   for {provider, model, voice, output_samples_per_input} <- [
+        {"assemblyai", "assemblyai-tts-1", "aai-kyla", 2},
         {"cartesia", "sonic-3.6", "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4", 2},
         {"elevenlabs", "eleven_flash_v2_5", "JBFqnCBsd6RMkjVDRZzb", 3}
       ] do
@@ -92,6 +93,10 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     } do
       {plan, room} = start_room(selection)
       assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
+
+      if selection.provider == "assemblyai",
+        do: TestTextToSpeechTransport.deliver_control(wire, :ready)
+
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
       attach(plan, room, sink)
       first = command(plan, room, "first", "hello")
@@ -125,6 +130,10 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     } do
       {plan, room} = start_room(selection)
       assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
+
+      if selection.provider == "assemblyai",
+        do: TestTextToSpeechTransport.deliver_control(wire, :ready)
+
       monitor = Process.monitor(wire)
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
       attach(plan, room, sink)
@@ -172,7 +181,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
         TestTextToSpeechTransport.deliver_audio_with_result(wire, {first_context, <<99, 0>>})
 
       assert_receive {:test_tts_audio_result, ^stale_reference, :ok}, 2_000
-      TestTextToSpeechTransport.deliver_control(wire, {:final, first_context})
+      terminal = if selection.provider == "assemblyai", do: :cancelled, else: :final
+      TestTextToSpeechTransport.deliver_control(wire, {terminal, first_context})
       refute_receive {:test_audio_output, ^sink, _stale_frame}, 30
 
       second_context = expect_utterance(selection.provider, wire, "Echo: change")
@@ -309,6 +319,13 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     end)
 
     {plan, room}
+  end
+
+  defp expect_utterance("assemblyai", wire, text) do
+    assert_receive {:test_tts_control, ^wire, {:generate, context, payload}}, 2_000
+    assert %{"type" => "Generate", "text" => ^text} = JSON.decode!(payload)
+    assert_receive {:test_tts_control, ^wire, ~s({"type":"Flush"})}
+    context
   end
 
   defp expect_utterance("cartesia", wire, text) do

@@ -28,6 +28,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
   "soniox",
   "inworld",
   "sarvam",
+  "assemblyai",
   "cartesia",
   "elevenlabs",
   "morse_code_api",
@@ -43,6 +44,7 @@ const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
 ]);
 const credentialTestUnavailableProviders: ReadonlySet<ServiceProvider> = new Set([
   "fireworks",
+  "assemblyai",
   "cartesia",
   "elevenlabs",
 ]);
@@ -280,6 +282,7 @@ export function ServiceCredentialForm({
       )}
       {provider === "inworld" && <p className="text-sm text-[var(--admin-muted)]">Paste the complete Base64 credential copied from Inworld Portal.</p>}
       {provider === "sarvam" && <p className="text-sm text-[var(--admin-muted)]">Use an API subscription key from the <a className="underline" href="https://dashboard.sarvam.ai/" target="_blank" rel="noreferrer">Sarvam dashboard</a>.</p>}
+      {provider === "assemblyai" && <p className="text-sm text-[var(--admin-muted)]">US region</p>}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">
           Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;

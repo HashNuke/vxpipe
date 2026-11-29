@@ -4,6 +4,7 @@ import { useState } from "react";
 import sonioxIcon from "./assets/icons/soniox.png";
 import inworldIcon from "./assets/icons/inworld.png";
 import sarvamIcon from "./assets/icons/sarvam.svg";
+import assemblyaiIcon from "./assets/icons/assemblyai.ico";
 import cartesiaIcon from "./assets/icons/cartesia.svg";
 import deepgramIcon from "./assets/icons/deepgram.ico";
 import deepseekIcon from "./assets/icons/deepseek.ico";
@@ -25,6 +26,7 @@ const serviceFavicons: Record<ServiceProvider, string | null> = {
   soniox: sonioxIcon,
   inworld: inworldIcon,
   sarvam: sarvamIcon,
+  assemblyai: assemblyaiIcon,
   cartesia: cartesiaIcon,
   deepgram: deepgramIcon,
   deepseek: deepseekIcon,

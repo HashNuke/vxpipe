@@ -12,6 +12,8 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
   alias Vxpipe.Providers.Sarvam.STTSession, as: SarvamSTTSession
   alias Vxpipe.Providers.Sarvam.TTSSession, as: SarvamTTSSession
+  alias Vxpipe.Providers.AssemblyAI.STTSession, as: AssemblyAISTTSession
+  alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITTSSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
@@ -56,6 +58,22 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     do: Keyword.put_new(settings, :maximum_requests, 4)
 
   defp defaults(settings, _kind), do: settings
+
+  defp validate_options(AssemblyAITTSSession, :text_to_speech, settings),
+    do:
+      Keyword.validate(settings,
+        maximum_requests: nil,
+        wire_module: Vxpipe.Providers.AssemblyAI.TTSSocket,
+        wire_options: []
+      )
+
+  defp validate_options(AssemblyAISTTSession, :speech_to_text, settings) do
+    Keyword.validate(settings,
+      media_ingress: nil,
+      wire_module: Vxpipe.Providers.AssemblyAI.STTSocket,
+      wire_options: []
+    )
+  end
 
   defp validate_options(SarvamTTSSession, :text_to_speech, settings),
     do:

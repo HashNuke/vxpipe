@@ -65,6 +65,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
       Vxpipe.Providers.Sarvam.STTSession ->
         Vxpipe.Providers.Sarvam.STT.new(options)
 
+      Vxpipe.Providers.AssemblyAI.STTSession ->
+        Vxpipe.Providers.AssemblyAI.STT.new(options)
+
       Vxpipe.Providers.Cartesia.STTSession ->
         Vxpipe.Providers.Cartesia.STT.new(options)
 
@@ -103,6 +106,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
 
   defp configure_provider(Vxpipe.Providers.Sarvam.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Sarvam.TTS.new(options)
+
+  defp configure_provider(Vxpipe.Providers.AssemblyAI.TTSSession, options, :text_to_speech),
+    do: Vxpipe.Providers.AssemblyAI.TTS.new(options)
 
   defp configure_provider(Vxpipe.Providers.Cartesia.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Cartesia.TTS.new(options)

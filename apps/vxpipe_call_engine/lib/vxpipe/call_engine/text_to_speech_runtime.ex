@@ -11,6 +11,8 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
   alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
   alias Vxpipe.Providers.Sarvam.TTS, as: SarvamTTS
   alias Vxpipe.Providers.Sarvam.TTSSession, as: SarvamTTSSession
+  alias Vxpipe.Providers.AssemblyAI.TTS, as: AssemblyAITTS
+  alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
@@ -43,6 +45,24 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
           activation_id: String.t() | nil,
           usage_provider: Vxpipe.CallEngine.Usage.ProviderContext.t()
         }
+
+  def provider({AssemblyAITTSSession, %AssemblyAITTS{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.AssemblyAI.TTSSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = AssemblyAITTS.settings(config)
+
+      with {:ok, descriptor} <- AssemblyAITTSSession.configure(public) do
+        {:ok, {AssemblyAITTSSession, public},
+         [config: config, wire_module: wire_module, wire_options: wire_options], descriptor}
+      end
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
 
   def provider({SarvamTTSSession, %SarvamTTS{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),

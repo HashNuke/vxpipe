@@ -18,6 +18,10 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Sarvam.TTSSession, as: SarvamTTSSession
   alias Vxpipe.Providers.Sarvam.STT, as: SarvamSTT
   alias Vxpipe.Providers.Sarvam.STTSession, as: SarvamSTTSession
+  alias Vxpipe.Providers.AssemblyAI.TTS, as: AssemblyAITTS
+  alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITTSSession
+  alias Vxpipe.Providers.AssemblyAI.STT, as: AssemblyAISTT
+  alias Vxpipe.Providers.AssemblyAI.STTSession, as: AssemblyAISTTSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
@@ -152,7 +156,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     do: Registry.resolve_capability("google", :stt)
 
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: provider})
-      when provider in ["soniox", "cartesia", "inworld", "sarvam"],
+      when provider in ["assemblyai", "soniox", "cartesia", "inworld", "sarvam"],
       do: Registry.resolve_capability(provider, :stt)
 
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "elevenlabs"}),
@@ -171,7 +175,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     do: Registry.resolve_capability("google", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: provider})
-      when provider in ["soniox", "cartesia", "inworld", "sarvam"],
+      when provider in ["assemblyai", "soniox", "cartesia", "inworld", "sarvam"],
       do: Registry.resolve_capability(provider, :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "elevenlabs"}),
@@ -218,6 +222,44 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def credential_required?(%CapabilitySelection{provider: provider}),
     do: provider not in ["fixture", "morse"]
+
+  def speech_options(
+        %CapabilitySelection{
+          provider: "assemblyai",
+          kind: :text_to_speech,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    language =
+      Vxpipe.CallEngine.Speech.ModelLanguages.option(
+        List.first(CapabilitySelection.languages(selection))
+      )
+
+    with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
+         {:ok, public} <-
+           AssemblyAITTS.public_options(language ++ Keyword.put(options, :model, model)) do
+      {:ok,
+       language ++ [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
+    end
+  end
+
+  def speech_options(
+        %CapabilitySelection{provider: "assemblyai", kind: :speech_to_text} = selection
+      ) do
+    with {:ok, options} <- normalize(selection.options, [:encoding, :sample_rate]),
+         {:ok, public} <-
+           AssemblyAISTT.public_options(
+             options ++
+               [
+                 model: selection.model,
+                 language_codes: CapabilitySelection.languages(selection),
+                 mode: if(CapabilitySelection.vad?(selection), do: :manual, else: :automatic)
+               ]
+           ) do
+      {:ok, Map.to_list(public)}
+    end
+  end
 
   def speech_options(
         %CapabilitySelection{
@@ -643,6 +685,12 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
       :error -> :ok
     end
   end
+
+  defp validate_speech(%{provider: "assemblyai", kind: :text_to_speech}, options),
+    do: validate_provider(AssemblyAITTSSession, options)
+
+  defp validate_speech(%{provider: "assemblyai", kind: :speech_to_text}, options),
+    do: validate_provider(AssemblyAISTTSession, options)
 
   defp validate_speech(%{provider: "sarvam", kind: :text_to_speech}, options),
     do: validate_provider(SarvamTTSSession, options)
