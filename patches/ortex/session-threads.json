@@ -45,5 +45,23 @@
       "native/ortex/src/model.rs": "de49d4a31b1f1e10935780b6978caaada23523345d3a9ae1144adb6971edbf8a",
       "native/ortex/src/silero.rs": "6a80d9cc0d6d7b504ed14fd0be2378baf0dd085f38b3faac788a37bd7f2b9705"
     }
+  },
+  "diagnostics": {
+    "patch_file": "rust-diagnostics.patch",
+    "patch_sha256": "c32bfad00a014a456ca80d87a8be104c7401e083b8e7903113a3739e1cc56dfd",
+    "files": {
+      "native/ortex/src/lib.rs": {
+        "original": "8c5b8892e122f13985ec56e54ee6fda2ca2b19632febea0759a9993614a115b3",
+        "patched": "79a85de1198991954e15e466dbdb5f5b0e7727ac66937372567381c5ffd30bd2"
+      },
+      "native/ortex/src/tensor.rs": {
+        "original": "1a91f587295f03e31f38b163b9d946d1bc1de3800f1debb18a3552284f252764",
+        "patched": "e4098f44cbf35bd65def09c2cdae7313ea9c9e83d2381ae288b4c0f55cdd4a95"
+      },
+      "native/ortex/src/utils.rs": {
+        "original": "cd46c90870ba47f4d7ef1fb5c0dee041eb8365545e37ef915ea41823caceb364",
+        "patched": "9a053a5786b000cec0a1768efe2840417a918dd85792e7eb557802d7c7c8aed0"
+      }
+    }
   }
 }

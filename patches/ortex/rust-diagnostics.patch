@@ -1,0 +1,50 @@
+--- a/native/ortex/src/lib.rs
++++ b/native/ortex/src/lib.rs
+@@ -118,6 +118,14 @@
+     Ok(ResourceArc::new(concatted))
+ }
+ 
++// Rustler 0.29 registers each resource with a macro that emits a nested impl.
++#[allow(non_local_definitions)]
++fn load_resources(env: Env, _: Term) -> bool {
++    rustler::resource!(OrtexModel, env);
++    rustler::resource!(OrtexTensor, env);
++    true
++}
++
+ rustler::init!(
+     "Elixir.Ortex.Native",
+     [
+@@ -132,9 +140,5 @@
+         reshape,
+         concatenate
+     ],
+-    load = |env: Env, _| {
+-        rustler::resource!(OrtexModel, env);
+-        rustler::resource!(OrtexTensor, env);
+-        true
+-    }
++    load = load_resources
+ );
+--- a/native/ortex/src/tensor.rs
++++ b/native/ortex/src/tensor.rs
+@@ -343,7 +343,7 @@
+     // `typ` is the actual datatype, `ort_tensor_kind` is the OrtexTensor variant
+     ($tensors:expr, $axis:expr, $typ:ty, $ort_tensor_kind:ident) => {{
+         type ArrayType<'a> = ArrayBase<ViewRepr<&'a $typ>, Dim<IxDynImpl>>;
+-        fn filter(tensor: &OrtexTensor) -> Option<ArrayType> {
++        fn filter(tensor: &OrtexTensor) -> Option<ArrayType<'_>> {
+             match tensor {
+                 OrtexTensor::$ort_tensor_kind(x) => Some(x.view()),
+                 _ => None,
+--- a/native/ortex/src/utils.rs
++++ b/native/ortex/src/utils.rs
+@@ -14,7 +14,7 @@
+ use ort::{ExecutionProviderDispatch, GraphOptimizationLevel};
+ 
+ /// A faster (unsafe) way of creating an Array from an Erlang binary
+-fn initialize_from_raw_ptr<T>(ptr: *const T, shape: &[Ix]) -> ArrayViewMut<T, IxDyn> {
++fn initialize_from_raw_ptr<T>(ptr: *const T, shape: &[Ix]) -> ArrayViewMut<'_, T, IxDyn> {
+     let array = unsafe { ArrayViewMut::from_shape_ptr(shape, ptr as *mut T) };
+     array
+ }

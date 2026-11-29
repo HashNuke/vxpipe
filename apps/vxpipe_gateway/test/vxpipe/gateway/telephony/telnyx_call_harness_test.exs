@@ -732,15 +732,20 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       ~s({"type":"SpeechStarted","request_id":"req","speech_id":"gardening"})
     )
 
-    TestTextToSpeechTransport.deliver_audio(
-      voice,
-      :binary.copy(<<1000::little-signed-16>>, 9_600)
-    )
+    audio =
+      TestTextToSpeechTransport.deliver_audio_with_result(
+        voice,
+        :binary.copy(<<1000::little-signed-16>>, 9_600)
+      )
 
-    assert_receive {:test_phone_output, ^socket, packet}, 2_000
-    assert %{"event" => "media"} = JSON.decode!(packet)
+    assert_receive {:test_tts_audio_result, ^audio, :ok}, 2_000
+
+    assert_receive {:test_phone_output, ^socket, ~s({"event":"media",) <> _}, 2_000
     scribe.deliver(speech, {:partial, "Do you service commercial properties?"})
     assert_receive {:test_phone_output, ^socket, ~s({"event":"clear"})}, 2_000
+    assert_receive {:test_tts_control, ^voice, interrupt}, 2_000
+    assert %{"type" => "Interrupt"} = JSON.decode!(interrupt)
+
     exhaust_recognition(speech)
     assert_receive {:test_recovery_playback, "inbound-call-control", id}, 2_000
 

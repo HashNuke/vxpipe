@@ -30,6 +30,15 @@ class OrtexPatchTest(unittest.TestCase):
             result = self.apply()
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_upgrades_existing_batch_installation(self):
+        dependency = self.root / 'deps/ortex'
+        patches = self.root / 'patches/ortex'
+        for name in ['session-threads.patch', 'silero-batch.patch']:
+            subprocess.run(['git', 'apply', str(patches / name)], cwd=dependency, check=True)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertIn("Option<ArrayType<'_>>", (dependency / 'native/ortex/src/tensor.rs').read_text())
+        self.assertEqual(self.apply().returncode, 0)
+
     def test_upgrades_current_cpu_patch_to_batch(self):
         dependency = self.root / 'deps/ortex'
         patch = self.root / 'patches/ortex/session-threads.patch'

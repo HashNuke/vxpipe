@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ReactElement } from "react";
 
 import { OnboardingStory } from "./OnboardingStory";
-import { setupProvider, type SetupProviderId } from "./setupCatalog";
+import { setupProvider, setupProviders, type SetupProviderId } from "./setupCatalog";
 
 afterEach(() => {
   cleanup();
@@ -551,12 +551,23 @@ test("Telnyx is one service connection", () => {
 
 test("the directory offers installed AI services and telephony in separate groups", () => {
   render(<OnboardingStory scenario="service-picker" theme="dark" />);
-  expect(screen.getAllByRole("button", { name: /^Connect / }).map(button => button.textContent).filter(text => text === "Connect")).toHaveLength(11);
-  expect(screen.getByRole("button", { name: "Connect Deepgram" })).toBeVisible();
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Integration categories" })).getByRole("link", { name: /Telephony/ }));
-  expect(screen.getByRole("button", { name: "Connect Telnyx" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Connect Twilio" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Connect Deepgram" })).not.toBeInTheDocument();
+  function expectProviders(category: "AI models" | "Telephony") {
+    const group = within(screen.getByRole("region", { name: category }));
+    const expected = setupProviders.filter(provider =>
+      provider.capabilities.includes("telephony") === (category === "Telephony")
+    );
+    expect(group.getAllByRole("button", { name: /^Connect / })).toHaveLength(expected.length);
+    for (const provider of expected) {
+      const button = group.getByRole("button", { name: `Connect ${provider.name}` });
+      expect(button).toBeVisible();
+      expect(button).toHaveTextContent(/^Connect$/);
+    }
+  }
+
+  expectProviders("AI models");
+  const navigation = within(screen.getByRole("navigation", { name: "Integration categories" }));
+  fireEvent.click(navigation.getByRole("link", { name: /Telephony/ }));
+  expectProviders("Telephony");
 });
 
 test("directory selection opens credentials and cancellation returns to browsing", () => {
