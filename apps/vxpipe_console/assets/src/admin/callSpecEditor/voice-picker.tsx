@@ -45,6 +45,7 @@ export function VoicePicker({ client, scope, current, onSelect, onClose, onRetur
     <DialogContent onCloseAutoFocus={event => { event.preventDefault(); onReturnFocus(); }} className="flex h-[min(42rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
       <DialogHeader className="shrink-0 flex-row flex-wrap items-baseline gap-x-4 gap-y-1 py-4 pr-12 pl-5 text-left sm:pl-6">
         <DialogTitle>Choose a voice</DialogTitle>
+        {scope.provider === "soniox" && <a className="text-sm underline" href="https://console.soniox.com/" target="_blank" rel="noreferrer">Listen in Soniox Console</a>}
         <DialogDescription>{descriptor ? `${descriptor.providerName} · ${descriptor.modelName}` : "Loading voice catalog…"}</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">

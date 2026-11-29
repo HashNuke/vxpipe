@@ -24,6 +24,7 @@ const meta = {
 } satisfies Meta<typeof VoicePickerStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+export const Soniox: Story = { args: { provider: "soniox", model: "tts-rt-v2", voice: "Adrian" } };
 export const Cartesia: Story = {};
 export const ElevenLabs: Story = { args: { provider: "elevenlabs", model: "eleven_flash_v2_5", voice: "JBFqnCBsd6RMkjVDRZzb" } };
 export const Google: Story = { args: { provider: "google", model: "gemini-3.1-flash-tts-preview", voice: "Kore" } };
