@@ -9,7 +9,8 @@ export function credentialRequest(draft: CredentialDraft, name?: string) {
   const values =
     "apiKey" in draft.values
       ? {
-          api_key: draft.values.apiKey,
+          ...(draft.provider === "soniox" && !draft.values.apiKey ? {} : {api_key: draft.values.apiKey}),
+          ...(draft.provider === "soniox" ? {region: draft.values.region} : {}),
           ...(draft.provider === "telnyx" && draft.values.publicKey
             ? { public_key: draft.values.publicKey }
             : {}),

@@ -16,6 +16,13 @@
       "sampleCapabilities": ["tts"]
     },
     {
+      "id": "soniox",
+      "name": "Soniox",
+      "description": "Transcribe and synthesize speech with a regional Soniox project.",
+      "capabilities": ["stt", "tts"],
+      "sampleCapabilities": ["stt", "tts"]
+    },
+    {
       "id": "cartesia",
       "name": "Cartesia",
       "description": "Transcribe with Ink and speak with Sonic.",

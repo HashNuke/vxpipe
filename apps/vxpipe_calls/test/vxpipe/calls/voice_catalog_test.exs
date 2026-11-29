@@ -20,6 +20,32 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
     credential_name: "speech"
   }
 
+  test "Soniox shared voices require read access to the selected tenant and binding" do
+    scope = %{@scope | provider: "soniox", model: "tts-rt-v2"}
+    saved = credential(@tenant)
+
+    saved = %{
+      saved
+      | credential: %{saved.credential | provider: "soniox"},
+        payload: %{"api_key" => "synthetic", "region" => "jp"}
+    }
+
+    opts = options(saved) ++ [plug: {Req.Test, __MODULE__}]
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      assert conn.host == "api.jp.soniox.com"
+      Req.Test.json(conn, %{voices: [%{id: "Adrian"}], next_page_cursor: nil})
+    end)
+
+    assert {:error, :forbidden} = VoiceCatalog.request(actor(), @other, scope, :list, %{}, opts)
+    refute_received {:resolved, _, _, _}
+
+    assert {:ok, %{voices: [%{id: "Adrian"}]}} =
+             VoiceCatalog.request(actor(), @tenant, scope, :list, %{}, opts)
+
+    assert_received {:resolved, @tenant, "soniox", "speech"}
+  end
+
   test "authorizes tenant readers without granting credential management and preserves the selected binding" do
     assert {:ok, %{voices: [%{id: "morse"}]}} = request(actor(), @tenant, credential(@tenant))
     assert_received {:resolved, @tenant, "morse_code_api", "speech"}

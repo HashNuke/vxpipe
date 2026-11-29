@@ -7,6 +7,7 @@ export type CredentialField =
   | "authToken";
 
 export type ServiceProvider =
+  | "soniox"
   | "cartesia"
   | "elevenlabs"
   | "morse_code_api"
@@ -48,8 +49,9 @@ export type CredentialSetupStatus =
 
 export type CredentialDraft = {
   provider: ServiceProvider;
+  name?: string;
   values:
-    | { apiKey: string; publicKey?: string }
+    | { apiKey: string; publicKey?: string; region?: string }
     | { accountSid: string; authToken: string };
 };
 

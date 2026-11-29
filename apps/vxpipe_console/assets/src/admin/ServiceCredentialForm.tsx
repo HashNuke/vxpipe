@@ -25,6 +25,7 @@ const providers = setupProviders.map((provider) => ({
   label: provider.name,
 }));
 const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
+  "soniox",
   "cartesia",
   "elevenlabs",
   "morse_code_api",
@@ -59,6 +60,7 @@ export function ServiceCredentialForm({
   onTest,
   beforeActions,
   savedFields = [],
+  bindingName,
 }: {
   initialProvider?: ServiceProvider;
   providerLocked?: boolean;
@@ -73,9 +75,12 @@ export function ServiceCredentialForm({
   onSubmit: (draft: CredentialDraft) => void;
   onTest?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
   beforeActions?: ReactNode;
+  bindingName?: string;
   savedFields?: CredentialField[];
 }) {
   const [provider, setProvider] = useState<ServiceProvider>(initialProvider);
+  const [region, setRegion] = useState("");
+  const [serviceName, setServiceName] = useState(bindingName ?? "soniox");
   const [apiKey, setApiKey] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const supportedProvider =
@@ -107,11 +112,13 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
+      ...(provider === "soniox" ? { name: serviceName } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
           : {
               apiKey,
+              ...(provider === "soniox" ? {region} : {}),
               ...(includePublicKey && publicKey.trim()
                 ? { publicKey: publicKey.trim() }
                 : {}),
@@ -119,10 +126,11 @@ export function ServiceCredentialForm({
     };
   }
 
-  function locallyValidDraft() {
+  function locallyValidDraft(allowSavedKey = false) {
     if (!supportedProvider) return null;
     const nextDraft = draft();
-    const nextValidationMessage = validateCredentialDraft(nextDraft);
+    const retainKey = allowSavedKey && provider === "soniox" && !apiKey && savedFields.includes("apiKey");
+    const nextValidationMessage = validateCredentialDraft(retainKey ? { ...nextDraft, values: { apiKey: "saved", region } } : nextDraft);
     setValidationMessage(nextValidationMessage);
     return nextValidationMessage ? null : nextDraft;
   }
@@ -176,7 +184,7 @@ export function ServiceCredentialForm({
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const nextDraft = locallyValidDraft();
+        const nextDraft = locallyValidDraft(true);
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
@@ -201,6 +209,18 @@ export function ServiceCredentialForm({
           </select>
         </label>
       ) : null}
+      {provider === "soniox" && <>
+        <label className="grid gap-1">Service name
+          <input className={credentialInputClass} required pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,127}" value={serviceName} disabled={pending || !!bindingName} onChange={event => setServiceName(event.target.value)} />
+        </label>
+        <label className="grid gap-1">Project region
+          <select className={credentialInputClass} required value={region} disabled={pending} onChange={event => {setRegion(event.target.value); clearTestResult();}}>
+            <option value="">Select project region</option>
+            <option value="us">United States</option><option value="eu">European Union</option>
+            <option value="jp">Japan</option><option value="in">India</option>
+          </select>
+        </label>
+      </>}
       {!supportedProvider ? (
         <p className="text-sm text-[var(--admin-red)]" role="alert">
           Credential setup is unavailable for this provider.

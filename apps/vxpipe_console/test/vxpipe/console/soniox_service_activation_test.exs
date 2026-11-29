@@ -127,6 +127,23 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
     assert stt_key(overridden) == "synthetic-tenant-soniox"
     refute :erlang.term_to_binary(publication) =~ "synthetic-"
 
+    assert {:ok, _updated} =
+             Vxpipe.Calls.update_operator_credential(
+               %Vxpipe.Calls.InstallationOperator{grant: :installation_operator},
+               tenant.key,
+               own.id,
+               "soniox",
+               "api_key",
+               %{"region" => "in"},
+               options
+             )
+
+    assert {:ok, updated} = PlanStartup.new(plan, runtime_options)
+    assert stt_key(updated) == "synthetic-tenant-soniox"
+
+    assert updated.text_to_speech.provider_private[:config].endpoint ==
+             "wss://tts-rt.in.soniox.com/tts-websocket"
+
     assert :ok = ProviderCredentials.delete(tenant.key, own.id, options)
     assert {:ok, restored} = PlanStartup.new(plan, runtime_options)
 

@@ -188,10 +188,11 @@ export function ScopedServicesApp({
 
   async function save(draft: CredentialDraft) {
     if (!canEdit || !modal || saving.current || !directory) return;
-    const name = modal.bindingName ?? draft.provider;
-    const existing = directory.bindings.find(
-      (binding) => binding.provider === draft.provider && binding.name === name,
-    );
+    const name = modal.bindingName ?? draft.name ?? draft.provider;
+    const editingName = modal.bindingName ?? draft.provider;
+    const existing = name === editingName ? directory.bindings.find(
+      (binding) => binding.provider === draft.provider && binding.name === editingName,
+    ) : undefined;
     if (tenantKey && existing?.source === "platform" && !modal.overriding)
       return;
     const credentialId = tenantKey
@@ -218,7 +219,7 @@ export function ScopedServicesApp({
     }
 
     const controller = new AbortController();
-    const name = modal.bindingName ?? draft.provider;
+    const name = modal.bindingName ?? draft.name ?? draft.provider;
     saving.current = controller;
     setModal({ ...modal, status: "testing", message: undefined });
 

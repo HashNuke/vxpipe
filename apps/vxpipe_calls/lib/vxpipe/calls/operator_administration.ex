@@ -489,7 +489,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       when is_binary(credential_id) and byte_size(credential_id) in 1..128 and is_list(options) do
     with :ok <- UserAuthorization.authorize_credential_write(principal, owner),
          :ok <- ProviderAuth.binding(owner, provider, provider),
-         :ok <- ProviderAuth.validate(provider, auth_kind, payload),
+         :ok <- ProviderAuth.validate_update(provider, auth_kind, payload),
          {:ok, repository} <- Repositories.fetch(options, :provider_credential_repository) do
       repository
       |> Repositories.call(:replace, [
@@ -574,7 +574,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
          options
        ) do
     with :ok <- ProviderAuth.binding(tenant_key, provider, provider),
-         :ok <- ProviderAuth.validate(provider, auth_kind, payload),
+         :ok <- ProviderAuth.validate_update(provider, auth_kind, payload),
          {:ok, repository} <- Repositories.fetch(options, :provider_credential_repository) do
       repository
       |> Repositories.call(:replace, [
