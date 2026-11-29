@@ -4,6 +4,13 @@ defmodule Vxpipe.Providers.Inworld.SelectionTest do
   alias Vxpipe.CallEngine.{CapabilityCatalog, ModelCatalog, SpeechRuntimeOptions}
   alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
 
+  test "the saved caller VAD setting assigns manual turn control to the room" do
+    input = %{provider: "inworld", model: "inworld/inworld-stt-1", vad: true}
+    assert {:ok, selection} = CapabilitySelection.new(input, :speech_to_text, [])
+    assert {:ok, opts} = CapabilityCatalog.speech_options(selection)
+    assert opts[:turn_detection] == :manual
+  end
+
   test "saved selections resolve to installed adapters with public speech settings" do
     for {kind, model, languages, adapter} <- [
           {:speech_to_text, "inworld/inworld-stt-1", ["fil"],
