@@ -17,7 +17,7 @@ fi
   printf 'runner=%s\n' "${VXPIPE_LIVETESTS_RUNNER:-missing}"
   printf 'openai=%s\n' "${OPENAI_API_KEY:-missing}"
   printf 'gemini=%s\n' "${GEMINI_API_KEY:-missing}"
-  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY ELEVENLABS_API_KEY; do
+  for name in DEEPSEEK_API_KEY OPENROUTER_API_KEY FIREWORKS_API_KEY CARTESIA_API_KEY MINIMAX_API_KEY ELEVENLABS_API_KEY; do
     printf '%s=%s\n' "$name" "${!name:-missing}"
   done
   printf 'telnyx=%s\n' "${TELNYX_API_KEY:-missing}"
@@ -34,6 +34,7 @@ DEEPSEEK_API_KEY=test-deepseek
 OPENROUTER_API_KEY=test-openrouter
 FIREWORKS_API_KEY=todo
 CARTESIA_API_KEY=todo
+MINIMAX_API_KEY=todo
 ELEVENLABS_API_KEY=test-elevenlabs
 OPENAI_API_KEY=test-only-key
 GEMINI_API_KEY=todo
@@ -49,6 +50,7 @@ export TELNYX_API_KEY=ambient-test-only-key
 export TELNYX_PUBLIC_KEY=ambient-test-only-key
 export TAILSCALE_CLIENT_SECRET=ambient-test-only-key
 export FIREWORKS_API_KEY=ambient-test-only-key
+export MINIMAX_API_KEY=ambient-test-only-key
 export CARTESIA_API_KEY=ambient-test-only-key
 export ELEVENLABS_API_KEY=ambient-test-only-key
 
@@ -60,7 +62,7 @@ rg -q -F 'runner=1' "$scratch/output"
 rg -q -F 'openai=test-only-key' "$scratch/output"
 rg -q -F 'DEEPSEEK_API_KEY=test-deepseek' "$scratch/output"
 rg -q -F 'OPENROUTER_API_KEY=test-openrouter' "$scratch/output"
-for name in FIREWORKS_API_KEY CARTESIA_API_KEY; do
+for name in FIREWORKS_API_KEY CARTESIA_API_KEY MINIMAX_API_KEY; do
   if ! rg -q -F "$name=missing" "$scratch/output"; then
     printf '%s placeholder was not cleared\n' "$name" >&2
     exit 1
@@ -83,7 +85,7 @@ TELEPHONY_TEST_PUBLIC_URL=https://voice.example.test
 ENV
 
 "$repo_root/bin/livetests" run
-for name in CARTESIA_API_KEY ELEVENLABS_API_KEY; do
+for name in CARTESIA_API_KEY MINIMAX_API_KEY ELEVENLABS_API_KEY; do
   if ! rg -q -F "$name=missing" "$scratch/output"; then
     printf '%s leaked from the ambient environment\n' "$name" >&2
     exit 1
