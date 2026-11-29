@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Run on a prepared native Linux checkout of the same architecture as the target.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+image=${1:?supply a Docker image tag}
+mkdir -p _build
+stage=$(mktemp -d "$PWD/_build/.cloud-bench-XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+MIX_ENV=prod mix release vxpipe --overwrite --path "$stage/app"
+test_build=$(MIX_ENV=test mix run --no-start -e 'IO.puts(Mix.Project.build_path())' | tail -1)
+harness="$stage/app/bench"
+mkdir -p "$harness/support" "$harness/ex_unit"
+engine="$test_build/lib/vxpipe_call_engine/ebin"
+cp "$engine"/Elixir.Vxpipe.CallEngine.CallLoad.*.beam "$harness/support/"
+for helper in TestCallStartup TestTransferConnection TestSpeechCredentialSource; do
+  cp "$engine/Elixir.Vxpipe.CallEngine.$helper.beam" "$harness/support/"
+done
+exunit=$(elixir -e 'IO.puts(:code.lib_dir(:ex_unit))')
+cp -R "$exunit/ebin" "$harness/ex_unit/"
+cp apps/vxpipe_call_engine/test/vxpipe/call_engine/speech/call_load_test.exs scripts/bench/cloud/trial.exs "$harness/"
+# An eval-only benchmark has no distribution peers or deployment cookie.
+printf '%s\n' 'isolated-benchmark' >"$stage/app/releases/COOKIE"
+docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+  --file scripts/qa/Dockerfile --tag "$image" "$stage/app"

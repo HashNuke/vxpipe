@@ -342,6 +342,16 @@ Record commands, outcomes, failures and limitations in labnotes. Milestone check
 mean their acceptance gates passed; a design review or a Storybook approval does
 not complete implementation.
 
+### Dedicated cloud room capacity
+
+Build the benchmark image on a prepared Linux checkout with
+`scripts/bench/cloud/build-image vxpipe-room-bench:local`. The Hetzner launcher
+`scripts/bench/cloud/run-hetzner vxpipe-room-bench:local ./cpx22-results`
+creates a fresh Ubuntu LTS VM, runs all three scenarios, retrieves the results
+and destroys that run’s server. For an existing dedicated VM on another cloud,
+use `scripts/bench/cloud/run-on-host`. The benchmark uses all available Docker
+host CPUs and memory and records the observed scheduler and Silero worker counts.
+
 ### Isolated Silero performance
 
 Caller-local VAD and manual Scribe share a supervised worker pool. The pool

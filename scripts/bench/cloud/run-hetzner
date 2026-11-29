@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Provision exactly one disposable VM and retain its results locally.
+set -euo pipefail
+image=${1:?local Docker image required}
+out=${2:?new results directory required}
+key=${3:-"$HOME/.ssh/hetzner-23-apr-2026"}
+location=${4:-fsn1}
+type=${5:-cpx22}
+here=$(cd "$(dirname "$0")" && pwd)
+docker image inspect "$image" >/dev/null
+[[ ! -e "$out" && -r "$key" && -r "$key.pub" ]]
+token=$(openssl rand -hex 8)
+name="vxpipe-bench-$token"
+os="ubuntu-$("$here/latest-lts")"
+public=$(awk '{print $2}' "$key.pub")
+key_id=$(hcloud ssh-key list -o json | jq -er --arg k "$public" 'first(.[] | select((.public_key | split(" ")[1]) == $k) | .id)')
+# The unguessable per-run label and generated name fence cleanup to this allocation.
+cleanup() {
+  local matches owned_id
+  matches=$(hcloud server list -l "vxpipe-bench-run=$token" -o json) || return 1
+  owned_id=$(jq -er --arg n "$name" 'if length==0 then "" elif length==1 and .[0].name==$n then .[0].id else error("ownership mismatch") end' <<<"$matches") || return 1
+  [[ -n "$owned_id" ]] || return 0
+  hcloud server shutdown --wait "$owned_id" || hcloud server poweroff "$owned_id" || return 1
+  hcloud server delete "$owned_id" || return 1
+  hcloud server list -l "vxpipe-bench-run=$token" -o json | jq -e 'length==0' >/dev/null
+}
+export VXPIPE_BENCH_KNOWN_HOSTS
+VXPIPE_BENCH_KNOWN_HOSTS=$(mktemp)
+trap 'rc=$?; cleanup || rc=1; rm -f "$VXPIPE_BENCH_KNOWN_HOSTS"; exit "$rc"' EXIT
+trap 'exit 130' INT TERM
+ip=$(hcloud server create --name "$name" --type "$type" --location "$location" --image "$os" \
+  --ssh-key "$key_id" --label "vxpipe-bench-run=$token" -o json | jq -er .server.public_net.ipv4.ip)
+# Fresh VMs can report running before sshd accepts connections.
+for _ in {1..60}; do
+  if ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=3 \
+    -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$VXPIPE_BENCH_KNOWN_HOSTS" "root@$ip" true; then break; fi
+  sleep 3
+done
+"$here/run-on-host" "root@$ip" "$key" "$image" "$out"
