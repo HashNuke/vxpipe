@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import { VoiceCatalogContext } from "../voiceCatalog";
+import { storyVoiceCatalog } from "../voiceCatalogFixtures";
 import { EditorTheme } from "./EditorTheme";
 import { InspectorShell } from "./inspector-primitives";
 import { EntryHandlerField } from "./entry-handler-field";
@@ -64,3 +66,14 @@ export const KnownVoicesFixture: Story = { args: {
 export const StructuredOptionsFixture: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { capabilities: {
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah", encoding: "linear16", sample_rate: 48000 }, provider_options: { example: { enabled: true, values: [null, "sample"] } } },
 } } } } } };
+
+
+export const ZenMux: Story = {
+  decorators: [(Story) => <VoiceCatalogContext value={storyVoiceCatalog}><Story /></VoiceCatalogContext>],
+  args: {
+    panel: "defaults",
+    initial: { ...editorFixture, source: { ...editorFixture.source, conversation_languages: ["es-MX", "en-US"],
+      defaults: { capabilities: { text_to_speech: { provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview",
+        credential_name: "office", options: { voice: "Kore" } } } } } },
+  },
+};

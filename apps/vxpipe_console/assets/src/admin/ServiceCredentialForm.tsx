@@ -120,7 +120,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
-      ...(provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio" ? { name: provider === "minimax" || provider === "fish_audio" ? serviceName.trim() : serviceName } : {}),
+      ...(provider === "zenmux" || provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio" ? { name: provider === "minimax" || provider === "fish_audio" ? serviceName.trim() : serviceName } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -200,7 +200,7 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
-      {(provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio") && <label className="grid gap-1.5 text-sm font-semibold">
+      {(provider === "zenmux" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio") && <label className="grid gap-1.5 text-sm font-semibold">
         Service name
         <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending || (provider === "fish_audio" && !!bindingName)}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
@@ -290,6 +290,7 @@ export function ServiceCredentialForm({
       )}
       {provider === "inworld" && <p className="text-sm text-[var(--admin-muted)]">Paste the complete Base64 credential copied from Inworld Portal.</p>}
       {provider === "sarvam" && <p className="text-sm text-[var(--admin-muted)]">Use an API subscription key from the <a className="underline" href="https://dashboard.sarvam.ai/" target="_blank" rel="noreferrer">Sarvam dashboard</a>.</p>}
+      {provider === "zenmux" && <p className="text-sm text-[var(--admin-muted)]">Use a key with access to your selected chat or speech model. ZenMux uses the language of the input text.</p>}
       {provider === "assemblyai" && <p className="text-sm text-[var(--admin-muted)]">US region</p>}
       {provider === "minimax" && <p className="text-sm text-[var(--admin-muted)]">Use an international platform API key for api.minimax.io.</p>}
       {morse ? (
@@ -311,7 +312,7 @@ export function ServiceCredentialForm({
       ) : null}
       {testResult?.status === "valid" ? (
         <p className="text-sm text-[var(--admin-green)]" role="status">
-          {morse ? "Morse API is reachable." : (provider === "inworld" || provider === "sarvam" || provider === "mistral") ? "Model catalog access verified." : "Credentials tested successfully."}
+          {morse ? "Morse API is reachable." : (provider === "zenmux" || provider === "inworld" || provider === "sarvam" || provider === "mistral") ? "Model catalog access verified." : "Credentials tested successfully."}
         </p>
       ) : null}
       {testResult?.status === "error" ? (

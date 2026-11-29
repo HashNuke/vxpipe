@@ -238,16 +238,20 @@ test("outgoing creation explains missing phone services and can be cancelled", a
 
 
 test.each([
+  { site: "defaults", tenant: true, sts: false, zenmux: true },
   { site: "entry", tenant: false, sts: false },
   { site: "defaults", tenant: false, sts: false },
   { site: "participant", tenant: false, sts: false },
   { site: "entry", tenant: true, sts: false },
   { site: "defaults", tenant: true, sts: true },
   { site: "participant", tenant: true, sts: true },
-])("production voice client round-trips $site (tenant=$tenant, sts=$sts) through dirty Publish and reload", async ({ site, tenant, sts }) => {
+])("production voice client round-trips $site (tenant=$tenant, sts=$sts) through dirty Publish and reload", async ({ site, tenant, sts, zenmux = false }) => {
   window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
   const capability = sts ? "speech_to_speech" : "text_to_speech";
-  const selection = { provider: "elevenlabs", model: sts ? "eleven_realtime_v1_mini" : "eleven_flash_v2_5", credential_name: "office", options: { voice: "saved-voice", ...(sts ? { turn_control: "provider" } : { sample_rate: 24000 }) } };
+  const zenmuxModel = "google/gemini-3.1-flash-tts-preview";
+  const chosenId = zenmux ? "Puck" : "chosen-voice";
+  const chosenName = zenmux ? "Puck" : "Chosen voice";
+  const selection = zenmux ? { provider: "zenmux", model: zenmuxModel, credential_name: "office", options: {voice: "stale-preset"} } : { provider: "elevenlabs", model: sts ? "eleven_realtime_v1_mini" : "eleven_flash_v2_5", credential_name: "office", options: { voice: "saved-voice", ...(sts ? { turn_control: "provider" } : { sample_rate: 24000 }) } };
   const initial = structuredClone(source);
   if (sts) {
     delete initial.defaults!.capabilities!.model_inference;
@@ -264,12 +268,17 @@ test.each([
       role: { id: "author", name: "Author", kind: null, grants: ["call_specs.read", "call_specs.write"].map(permission => ({ permission, scope: "assigned_tenants" })) },
     });
     if (url.pathname.includes("/voices")) {
+      if (zenmux) {
+        expect(url.pathname).toContain("/providers/zenmux/voices");
+        expect(url.searchParams.get("model")).toBe(zenmuxModel);
+        expect(url.search).toContain("google%2Fgemini-3.1-flash-tts-preview");
+      }
       expect(url.searchParams.get("credential_name")).toBe("office");
       expect(url.searchParams.get("capability")).toBe(capability);
-      if (url.pathname.endsWith("/descriptor")) return reply({ providerName: "ElevenLabs", modelName: "Flash", search: true, filters: [] });
-      const voice = { id: "chosen-voice", name: "Chosen voice", attributes: [] };
+      if (url.pathname.endsWith("/descriptor")) return reply({ providerName: zenmux ? "ZenMux" : "ElevenLabs", modelName: zenmux ? "Gemini 3.1 Flash TTS Preview" : "Flash", search: true, filters: [] });
+      const voice = { id: chosenId, name: chosenName, attributes: [] };
       if (url.pathname.endsWith("/voices")) return reply({ voices: [voice], nextCursor: null });
-      return reply({ voice: url.pathname.endsWith("/chosen-voice") ? voice : { ...voice, id: "saved-voice", name: "Saved voice" } });
+      return reply({ voice: url.pathname.endsWith("/" + chosenId) ? voice : zenmux ? null : { ...voice, id: "saved-voice", name: "Saved voice" } });
     }
     if (init?.method === "PUT") {
       persisted = { ...persisted, revision: 3, latest_revision: 3, source: JSON.parse(String(init.body)).source };
@@ -292,8 +301,9 @@ test.each([
   };
   const view = render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
   expect(fetch.mock.calls.some(([path]) => /\/voices\?/.test(String(path)))).toBe(false);
-  fireEvent.click(await screen.findByRole("button", { name: "Voice: Saved voice" }));
-  fireEvent.click(await screen.findByRole("radio", { name: /Chosen voice/ }));
+  if (zenmux) expect(await screen.findByText(/details aren’t available/)).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: zenmux ? "Voice: stale-preset" : "Voice: Saved voice" }));
+  fireEvent.click(await screen.findByRole("radio", { name: zenmux ? "Puck" : /Chosen voice/ }));
   fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
   expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
   const catalogsBeforePublish = fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path))).length;
@@ -301,8 +311,8 @@ test.each([
   await screen.findByText("Published");
   if (!sts) expect(persisted.source.opening_audio).toEqual({ type: "text", text: "Welcome" });
   const selected = site === "participant" ? persisted.source.participants.assistant!.capabilities![capability] : persisted.source.defaults!.capabilities![capability];
-  expect(selected).toEqual({ ...selection, options: { ...selection.options, voice: "chosen-voice" } });
+  expect(selected).toEqual({ ...selection, options: { ...selection.options, voice: chosenId } });
   expect(fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path)))).toHaveLength(catalogsBeforePublish);
   view.unmount(); render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
-  expect(await screen.findByRole("button", { name: "Voice: Chosen voice" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Voice: " + chosenName })).toBeVisible();
 });

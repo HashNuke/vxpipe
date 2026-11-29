@@ -101,9 +101,9 @@
     },
     {
       "id": "zenmux",
-      "name": "Zenmux",
-      "description": "Connect a language model through Zenmux.",
-      "capabilities": ["llm"],
+      "name": "ZenMux",
+      "description": "Connect language models and Gemini speech synthesis. ZenMux uses the language of the input text.",
+      "capabilities": ["llm", "tts"],
       "sampleCapabilities": ["llm"]
     },
     {

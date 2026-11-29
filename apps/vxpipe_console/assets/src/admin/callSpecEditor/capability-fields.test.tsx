@@ -187,3 +187,19 @@ test("Sarvam shows the resolved locale for bare preferences and the English synt
   view.rerender(<CapabilityFields {...props} conversationLanguages={["ur-PK"]} />);
   expect(screen.getByText(/English \(India\).*en-IN/)).toBeVisible();
 });
+
+test.each([{preferences: []}, {preferences: ["es-MX", "en-US"]}, {preferences: ["zu-ZA"]}])("ZenMux explains text-driven synthesis for $preferences", ({preferences}) => {
+  render(<CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
+    value={{ provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview", options: { voice: "Puck" } }}
+    onChange={vi.fn()} conversationLanguages={preferences} />);
+  expect(screen.getByText("ZenMux uses the language of the input text.")).toBeVisible();
+  expect(screen.getByRole("button", {name: "Voice: Puck"})).toBeVisible();
+});
+
+test("opening an existing ZenMux selection without a voice shows its effective default", () => {
+  const onChange = vi.fn();
+  render(<CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
+    value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} />);
+  expect(screen.getByRole("button", {name: "Voice: Kore"})).toBeVisible();
+  expect(onChange).not.toHaveBeenCalled();
+});

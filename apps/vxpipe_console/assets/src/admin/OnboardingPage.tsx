@@ -34,9 +34,9 @@ const providerOptions: Array<{
   },
   {
     provider: "zenmux",
-    label: "Zenmux",
-    services: ["Language model"],
-    description: "Use Zenmux as the model provider.",
+    label: "ZenMux",
+    services: ["Language model", "Text to speech"],
+    description: "ZenMux uses the language of the input text for speech synthesis.",
   },
   {
     provider: "telnyx",
@@ -421,7 +421,7 @@ function SampleSection({
 
       {samples.status === "blocked" ? (
         <p className="mt-4 text-sm text-[var(--admin-muted)]">
-          Sample calls require connected Deepgram and a supported model service: Google AI Studio, Zenmux, OpenAI, DeepSeek, OpenRouter, Fireworks, or Mistral.
+          Sample calls require connected Deepgram and a supported model service: Google AI Studio, ZenMux, OpenAI, DeepSeek, OpenRouter, Fireworks, or Mistral.
         </p>
       ) : null}
       {samples.status === "error" && samples.message ? (

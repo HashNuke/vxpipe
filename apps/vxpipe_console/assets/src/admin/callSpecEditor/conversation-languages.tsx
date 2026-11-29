@@ -71,7 +71,7 @@ export function ConversationLanguages({ document, onChange, issues }: InspectorP
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" align="start" sideOffset={4} collisionPadding={12} className="max-w-64 leading-relaxed">
-          Languages are listed in priority order. Models that accept multiple hints receive the supported languages in order. Models that accept one receive the first language they support. Fixed-language models ignore hints.
+          Languages are listed in priority order. Models that accept multiple hints receive the supported languages in order. Models that accept one receive the first language they support. Fixed-language models ignore hints. Some speech models infer the language from the text they read aloud.
         </TooltipContent>
       </Tooltip></TooltipProvider>
     </div>
