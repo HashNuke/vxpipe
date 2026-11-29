@@ -17,6 +17,11 @@ defmodule Vxpipe.AgentRuntime.Provider.SarvamStreamTest do
         refute inspect(body) =~ "PRIVATE_FIXTURE"
 
         if List.last(body["messages"])["role"] == "tool" do
+          assert [
+                   %{"role" => "assistant", "tool_calls" => [%{"id" => "call_1"}]},
+                   %{"role" => "tool"}
+                 ] = Enum.take(body["messages"], -2)
+
           assert %{"role" => "tool", "tool_call_id" => "call_1"} = List.last(body["messages"])
           sse([chunk(%{content: "Ready"}, "stop"), usage()])
         else
@@ -111,6 +116,28 @@ defmodule Vxpipe.AgentRuntime.Provider.SarvamStreamTest do
                  fn _ -> :ok end
                )
     end
+  end
+
+  test "a terminated hidden-only length limit cannot produce a spoken or public reply" do
+    config =
+      config(fn _ ->
+        sse([chunk(%{reasoning_content: "SECRET_REASONING"}, "length"), usage()])
+      end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        result =
+          Provider.stream(
+            config,
+            ModelRequest.new([Message.user("Hello", :caller)], [], [], %{}),
+            fn _text -> flunk("hidden-only stream produced public text") end
+          )
+
+        assert {:error, _} = result
+        refute inspect(result) =~ "SECRET_REASONING"
+      end)
+
+    refute log =~ "SECRET_REASONING"
   end
 
   test "consumer cancellation stops delivery" do
