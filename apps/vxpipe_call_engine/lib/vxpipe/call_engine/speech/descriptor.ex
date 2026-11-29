@@ -270,7 +270,9 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
 
   defp valid_identity?(_identity), do: false
 
-  defp valid_model?(model) when is_binary(model), do: valid_label?(String.replace(model, ":", "-"))
+  defp valid_model?(model) when is_binary(model),
+    do: valid_label?(String.replace(model, ":", "-"))
+
   defp valid_model?(model), do: valid_label?(model)
 
   defp valid_label?(value) when is_atom(value) and value not in [nil, true, false],

@@ -238,3 +238,18 @@ Use `credential_name` when selecting a named connection. Both models use the sam
 ElevenLabs API key. Existing specs keep their selected model; the default remains
 Scribe v2 Realtime. Both use Vxpipe's existing transcript onset and inferred-gap
 turn handling, described in [the speech runtime](../development/speech-runtime.md#input-and-caller-turns).
+
+### Sarvam speech and chat
+
+Connect **Sarvam** under **Integrations → AI models**. Enter a service name
+and the API subscription key from the Sarvam dashboard. Testing the connection
+checks the chat model catalog. Speech access depends on the account's endpoint
+permissions. Use the saved service name as the capability's `credential_name`.
+
+Select **Saaras v4** for transcription, **Sarvam 105B** for inference and
+**Bulbul v4 Flash** for synthesis. Conversation languages are tried in order.
+For example, Hindi (`hi`) selects `hi-IN`; an unsupported regional variant
+such as `en-US` is skipped. Recognition falls back to automatic detection and
+synthesis to English (India). The voice picker searches personas by name, ID
+and use case. Preview plays a short synthesis using the selected connection.
+The speaker ID stays the same when the conversation language changes.

@@ -12,6 +12,7 @@ export type ModelDescriptor = {
   name: string;
   default: boolean;
   voices: ModelVoices | null;
+  languages?: { default: string; multiple: boolean; values: string[] };
   tool_support?: boolean;
   context_limit?: number | null;
   options?: Record<string, string | number | boolean | null>;
@@ -40,6 +41,7 @@ function model(value: unknown): value is ModelDescriptor {
   return named(value) && record(value) && voices(value.voices) &&
     (value.options === undefined || (record(value.options) && Object.values(value.options).every((option) =>
       option === null || typeof option === "string" || typeof option === "boolean" || (typeof option === "number" && Number.isFinite(option))))) &&
+    (value.languages === undefined || (record(value.languages) && text(value.languages.default) && typeof value.languages.multiple === "boolean" && Array.isArray(value.languages.values) && value.languages.values.every(text))) &&
     (value.tool_support === undefined || typeof value.tool_support === "boolean") &&
     (value.context_limit === undefined || value.context_limit === null ||
       (typeof value.context_limit === "number" && Number.isSafeInteger(value.context_limit) && value.context_limit > 0));

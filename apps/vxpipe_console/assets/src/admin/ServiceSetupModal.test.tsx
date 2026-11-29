@@ -92,3 +92,14 @@ test.each([
   expect(apiInput).toHaveValue("");
   expect(publicInput).toHaveValue("");
 });
+
+test("Sarvam sends the copied credential unchanged from its masked field", () => {
+  const submit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "sarvam", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "studio"}});
+  const input = screen.getByLabelText("API subscription key");
+  expect(input).toHaveAttribute("type", "password");
+  fireEvent.change(input, {target: {value: "Zml4dHVyZQ=="}});
+  fireEvent.click(screen.getByRole("button", {name: "Save"}));
+  expect(submit).toHaveBeenCalledWith({provider: "sarvam", name: "studio", values: {apiKey: "Zml4dHVyZQ=="}});
+});

@@ -5,6 +5,7 @@ defmodule Vxpipe.Console.VoiceCatalogController do
 
   def describe(conn, params), do: request(conn, params, :describe)
   def index(conn, params), do: request(conn, params, :list)
+  def preview(conn, %{"voice_id" => id} = params), do: request(conn, params, {:preview, id})
   def show(conn, %{"voice_id" => id} = params), do: request(conn, params, {:get, id})
 
   defp request(conn, params, operation) do
@@ -40,6 +41,13 @@ defmodule Vxpipe.Console.VoiceCatalogController do
 
   defp filters(_), do: {:error, :invalid_voice_query}
 
+  defp respond({:ok, audio}, conn, {:preview, _}) do
+    conn
+    |> put_resp_header("cache-control", "no-store")
+    |> put_resp_content_type("audio/mpeg")
+    |> send_resp(200, audio)
+  end
+
   defp respond({:ok, result}, conn, operation) do
     body = if match?({:get, _}, operation), do: %{voice: result}, else: result
     conn |> put_resp_header("cache-control", "no-store") |> json(body)
@@ -57,6 +65,7 @@ defmodule Vxpipe.Console.VoiceCatalogController do
   defp error(reason) when reason in [:invalid_voice_scope, :invalid_voice_query],
     do: {422, %{code: Atom.to_string(reason)}}
 
+  defp error(:voice_not_found), do: {404, %{code: "voice_not_found"}}
   defp error(:voice_catalog_rate_limited), do: {429, %{code: "voice_catalog_rate_limited"}}
   defp error(:invalid_voice_catalog_response), do: {502, %{code: "voice_catalog_unavailable"}}
   defp error(:voice_catalog_unavailable), do: {503, %{code: "voice_catalog_unavailable"}}
