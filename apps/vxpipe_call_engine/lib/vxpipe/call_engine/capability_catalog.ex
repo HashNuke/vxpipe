@@ -9,7 +9,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Google.STS, as: GoogleSTS
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
+  alias Vxpipe.Providers.MiniMax.TTS, as: MiniMaxTTS
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
+  alias Vxpipe.Providers.MiniMax.TTSSession, as: MiniMaxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
@@ -139,8 +141,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "google"}),
     do: Registry.resolve_capability("google", :tts)
 
-  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "cartesia"}),
-    do: Registry.resolve_capability("cartesia", :tts)
+  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: provider})
+      when provider in ["cartesia", "minimax"],
+      do: Registry.resolve_capability(provider, :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "elevenlabs"}),
     do: Registry.resolve_capability("elevenlabs", :tts)
@@ -320,12 +323,15 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def speech_options(
         %CapabilitySelection{
-          provider: "cartesia",
+          provider: provider,
           kind: :text_to_speech,
           model: model,
           options: input
         } = selection
-      ) do
+      )
+      when provider in ["minimax", "cartesia"] do
+    adapter = if provider == "minimax", do: MiniMaxTTS, else: CartesiaTTS
+
     language =
       Vxpipe.CallEngine.Speech.ModelLanguages.option(
         List.first(CapabilitySelection.languages(selection))
@@ -333,7 +339,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
     with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
          {:ok, public} <-
-           CartesiaTTS.public_options(language ++ Keyword.put(options, :model, model)) do
+           adapter.public_options(language ++ Keyword.put(options, :model, model)) do
       {:ok,
        language ++ [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
     end
@@ -531,6 +537,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "google", kind: :text_to_speech}, options),
     do: validate_provider(GoogleTTSSession, options)
+
+  defp validate_speech(%{provider: "minimax", kind: :text_to_speech}, options),
+    do: validate_provider(MiniMaxTTSSession, options)
 
   defp validate_speech(%{provider: "cartesia", kind: :text_to_speech}, options),
     do: validate_provider(CartesiaTTSSession, options)

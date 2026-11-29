@@ -194,6 +194,7 @@ export function ServiceSetupModal({
               <ServiceCredentialForm
                 key={provider.id}
                 initialProvider={provider.id}
+                serviceName={provider.id === "minimax" ? {initial: bindingName ?? provider.id, locked: Boolean(selected)} : undefined}
                 savedFields={
                   !connected
                     ? []

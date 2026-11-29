@@ -44,3 +44,6 @@ color-scheme support.
 
 These assets identify their respective services. Trademarks remain the property
 of their owners; bundling them does not imply endorsement or change their license.
+
+MiniMax declares the same 32 × 32 ICO for its shortcut, standard, and Apple touch
+icons on its international website. The Console bundles that file. [Official icon](https://www.minimax.io/favicon.ico)

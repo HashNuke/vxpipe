@@ -25,6 +25,7 @@ const providers = setupProviders.map((provider) => ({
   label: provider.name,
 }));
 const apiKeyProviders: ReadonlySet<ServiceProvider> = new Set([
+  "minimax",
   "cartesia",
   "elevenlabs",
   "morse_code_api",
@@ -58,6 +59,7 @@ export function ServiceCredentialForm({
   onSubmit,
   onTest,
   beforeActions,
+  serviceName,
   savedFields = [],
 }: {
   initialProvider?: ServiceProvider;
@@ -72,10 +74,12 @@ export function ServiceCredentialForm({
   onCancel: () => void;
   onSubmit: (draft: CredentialDraft) => void;
   onTest?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
+  serviceName?: { initial: string; locked: boolean };
   beforeActions?: ReactNode;
   savedFields?: CredentialField[];
 }) {
   const [provider, setProvider] = useState<ServiceProvider>(initialProvider);
+  const [name, setName] = useState(serviceName?.initial ?? "");
   const [apiKey, setApiKey] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const supportedProvider =
@@ -107,6 +111,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     return {
       provider,
+      ...(serviceName ? { bindingName: name.trim() } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -121,6 +126,10 @@ export function ServiceCredentialForm({
 
   function locallyValidDraft() {
     if (!supportedProvider) return null;
+    if (serviceName && !name.trim()) {
+      setValidationMessage("Enter a service name.");
+      return null;
+    }
     const nextDraft = draft();
     const nextValidationMessage = validateCredentialDraft(nextDraft);
     setValidationMessage(nextValidationMessage);
@@ -248,6 +257,16 @@ export function ServiceCredentialForm({
           disabled={pending}
           placeholder={savedPlaceholder("apiKey")}
         />
+      )}
+      {provider === "minimax" && (
+        <p className="text-sm text-[var(--admin-muted)]">Use an international platform API key for api.minimax.io.</p>
+      )}
+      {serviceName && (
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Service name
+          <input className={credentialInputClass} value={name} disabled={pending || serviceName.locked}
+            onChange={event => { setName(event.target.value); clearTestResult(); }} />
+        </label>
       )}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">
