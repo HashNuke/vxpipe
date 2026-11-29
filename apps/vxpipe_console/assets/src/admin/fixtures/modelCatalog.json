@@ -295,6 +295,7 @@
     ]
   },
   "text_to_speech": {
+    "mistral": [{"id": "voxtral-mini-tts-3-0", "name": "Voxtral Mini TTS 3 (preview)", "default": true, "voices": {"type": "free_text", "default": "voice_447", "parameter": "voice"}}],
     "cartesia": [
       {
         "default": true,

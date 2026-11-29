@@ -81,8 +81,8 @@
     {
       "id": "mistral",
       "name": "Mistral",
-      "description": "Connect Mistral chat and Voxtral realtime transcription.",
-      "capabilities": ["stt", "llm"],
+      "description": "Connect Mistral chat and Voxtral realtime speech.",
+      "capabilities": ["stt", "llm", "tts"],
       "sampleCapabilities": ["llm"]
     },
     {

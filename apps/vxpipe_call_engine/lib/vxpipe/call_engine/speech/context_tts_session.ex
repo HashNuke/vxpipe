@@ -22,6 +22,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     :wire_options,
     :wire_monitor,
     :setup_timer,
+    :readiness,
     :cancel_timer,
     :cancel_timeout_ms,
     :channel,
@@ -40,8 +41,12 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     pending_done?: false
   ]
 
-  def start_link(options, provider),
-    do: TTSProvider.start_link(__MODULE__, Keyword.put(options, :context_provider, provider))
+  def start_link(options, provider, socket \\ ContextTTSSocket),
+    do:
+      TTSProvider.start_link(
+        __MODULE__,
+        Keyword.merge(options, context_provider: provider, default_socket: socket)
+      )
 
   def speak(pid, reference, text), do: GenServer.call(pid, {:speak, reference, text}, 5_000)
 
@@ -62,7 +67,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     private = Keyword.fetch!(options, :private)
     config = Keyword.fetch!(private, :config)
     provider = Keyword.fetch!(options, :context_provider)
-    wire_module = Keyword.get(private, :wire_module, ContextTTSSocket)
+    wire_module = Keyword.get(private, :wire_module, Keyword.fetch!(options, :default_socket))
     wire_options = Keyword.get(private, :wire_options, [])
 
     allocation = Keyword.fetch!(options, :allocation)
@@ -79,6 +84,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
          providers: SessionTree.providers(allocation),
          channel: channel,
          provider: provider,
+         readiness: descriptor.readiness,
          config: config,
          wire_module: wire_module,
          wire_options: wire_options,
@@ -106,14 +112,17 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
            shutdown: :brutal_kill
          }) do
       {:ok, wire} ->
-        remaining = max(state.allocation.deadline - System.monotonic_time(:millisecond), 1)
+        remaining =
+          if state.cancelling?,
+            do: state.cancel_timeout_ms,
+            else: max(state.allocation.deadline - System.monotonic_time(:millisecond), 1)
 
         {:noreply,
          %{
            state
            | wire: wire,
              wire_monitor: Process.monitor(wire),
-             setup_timer: Process.send_after(self(), :setup_timeout, remaining)
+             setup_timer: Process.send_after(self(), {:setup_timeout, wire}, remaining)
          }}
 
       _failure ->
@@ -122,7 +131,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
   end
 
   @impl true
-  def handle_call({:speak, reference, text}, _from, %{request: nil} = state) do
+  def handle_call({:speak, reference, text}, _from, %{request: nil, setup_timer: nil} = state) do
     with :ok <- state.provider.validate_text(text),
          {:ok, context} <- state.provider.new_context_id(),
          :ok <- send_utterance(state, context, text),
@@ -166,20 +175,24 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     state = release_awaiting(state)
     state = %{state | cancelling?: true}
 
-    result =
-      if state.pending_done?,
-        do: :ok,
-        else: send_cancel(state)
+    case state.provider.cancel_utterance(state.config, state.context) do
+      :replace_socket ->
+        Process.demonitor(state.wire_monitor, [:flush])
+        :ok = DynamicSupervisor.terminate_child(state.providers, state.wire)
+        {:reply, :ok, %{state | wire: nil, wire_monitor: nil}, {:continue, :connect}}
 
-    with :ok <- result,
-         {:ok, state} <- maybe_finish(state) do
-      timer =
-        if state.request,
-          do: Process.send_after(self(), {:cancel_timeout, reference}, state.cancel_timeout_ms)
+      payload ->
+        with :ok <- send_cancel(state, payload),
+             {:ok, state} <- maybe_finish(state) do
+          timer =
+            if state.request,
+              do:
+                Process.send_after(self(), {:cancel_timeout, reference}, state.cancel_timeout_ms)
 
-      {:reply, :ok, %{state | cancel_timer: timer}}
-    else
-      _failure -> fail_call(state)
+          {:reply, :ok, %{state | cancel_timer: timer}}
+        else
+          _failure -> fail_call(state)
+        end
     end
   end
 
@@ -195,15 +208,31 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
   end
 
   @impl true
-  def handle_info({:vxpipe_socket_connected, wire}, %{wire: wire, setup_timer: timer} = state)
-      when is_reference(timer) do
-    Process.cancel_timer(timer)
+  def handle_info(
+        {:vxpipe_socket_connected, wire},
+        %{wire: wire, readiness: :initialized, setup_timer: timer} = state
+      )
+      when is_reference(timer), do: ready(state)
 
-    case Event.emit(state.channel, :ready, readiness: :initialized) do
-      :ok -> {:noreply, %{state | setup_timer: nil, idle_timer: schedule_idle()}}
-      _failure -> fail(state)
+  def handle_info(
+        {:vxpipe_tts_transport, wire, {:configure, payload}},
+        %{wire: wire, setup_timer: timer} = state
+      )
+      when is_reference(timer) do
+    case state.wire_module.send_control(wire, payload) do
+      :ok -> {:noreply, state}
+      _ -> fail(state)
     end
   end
+
+  def handle_info(
+        {:vxpipe_tts_transport, wire, {:control, :ready}},
+        %{wire: wire, readiness: :provider_acknowledged, setup_timer: timer} = state
+      )
+      when is_reference(timer), do: ready(state)
+
+  def handle_info({:setup_timeout, wire}, %{wire: wire, setup_timer: timer} = state)
+      when is_reference(timer), do: fail(state)
 
   def handle_info(:setup_timeout, %{setup_timer: timer} = state) when is_reference(timer),
     do: fail(state)
@@ -354,10 +383,24 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
 
   defp maybe_finish(state), do: {:ok, state}
 
-  defp send_cancel(state) do
-    case state.provider.cancel_utterance(state.config, state.context) do
-      nil -> :ok
-      payload -> state.wire_module.send_control(state.wire, payload)
+  defp send_cancel(%{pending_done?: true}, _payload), do: :ok
+  defp send_cancel(_state, nil), do: :ok
+  defp send_cancel(state, payload), do: state.wire_module.send_control(state.wire, payload)
+
+  defp ready(state) do
+    Process.cancel_timer(state.setup_timer)
+    state = %{state | setup_timer: nil}
+
+    if state.cancelling? do
+      case maybe_finish(%{state | pending_done?: true}) do
+        {:ok, next} -> {:noreply, next}
+        _failure -> fail(state)
+      end
+    else
+      case Event.emit(state.channel, :ready, readiness: state.readiness) do
+        :ok -> {:noreply, %{state | idle_timer: schedule_idle()}}
+        _failure -> fail(state)
+      end
     end
   end
 

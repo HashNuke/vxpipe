@@ -12,7 +12,7 @@ function VoicePickerStory({ provider, model, voice, capability = "text_to_speech
   return <EditorTheme theme={theme}><main className="min-h-dvh bg-background p-6 text-foreground sm:p-10">
     <div className="mx-auto max-w-md space-y-6">
       <div className="space-y-2"><h1 className="text-lg font-semibold">{capability === "speech_to_speech" ? "Speech to speech" : "Text to speech"}</h1><p className="text-sm text-muted-foreground">{provider} · {model}</p></div>
-      <VoiceField key={`${provider}/${model}`} client={client} provider={provider} model={model} capability={capability}
+      <VoiceField languages={provider === "mistral" ? ["fr"] : undefined} key={`${provider}/${model}`} client={client} provider={provider} model={model} capability={capability}
         value={value} onChange={onChange} path={["options", provider === "rime" ? "speaker" : "voice"]} />
       <p className="text-xs text-muted-foreground">UI preview with sample catalog data.</p>
     </div>
@@ -37,3 +37,7 @@ export const Light: Story = { args: { theme: "light" } };
 
 export const GoogleLive: Story = { args: { provider: "google", model: "gemini-3.8-live", voice: "Kore", capability: "speech_to_speech" } };
 export const ElevenLabsRealtime: Story = { args: { provider: "elevenlabs", model: "eleven_realtime_v1_mini", voice: "brian", capability: "speech_to_speech" } };
+
+export const Mistral: Story = { args: { provider: "mistral", model: "voxtral-mini-tts-3-0", voice: "voice_447" } };
+export const MistralCatalogError: Story = { args: { ...Mistral.args, fail: true } };
+export const MistralLoading: Story = { args: { ...Mistral.args, loading: true } };

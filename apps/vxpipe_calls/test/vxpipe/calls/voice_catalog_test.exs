@@ -113,6 +113,22 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
     assert {:error, :voice_catalog_unavailable} = request(actor(), @tenant, :crash)
   end
 
+  test "Mistral preset lookups authorize the tenant and its named binding before vendor access" do
+    scope = %{@scope | provider: "mistral", model: "voxtral-mini-tts-3-0"}
+    resolved = credential(@tenant)
+    resolved = %{resolved | credential: %{resolved.credential | provider: "mistral"}}
+
+    assert {:ok, %{providerName: "Mistral"}} =
+             VoiceCatalog.request(actor(), @tenant, scope, :describe, %{}, options(resolved))
+
+    assert_received {:resolved, @tenant, "mistral", "speech"}
+
+    assert {:error, :forbidden} =
+             VoiceCatalog.request(actor(), @other, scope, :list, %{}, options(resolved))
+
+    refute_received {:resolved, _, _, _}
+  end
+
   def resolve({owner, result}, tenant, provider, name) do
     send(owner, {:resolved, tenant, provider, name})
 

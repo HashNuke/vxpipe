@@ -9,7 +9,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Google.STS, as: GoogleSTS
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
+  alias Vxpipe.Providers.Mistral.TTS, as: MistralTTS
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
+  alias Vxpipe.Providers.Mistral.TTSSession, as: MistralTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
   alias Vxpipe.Providers.Mistral.STT, as: MistralSTT
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
@@ -159,6 +161,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "google"}),
     do: Registry.resolve_capability("google", :tts)
+
+  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "mistral"}),
+    do: Registry.resolve_capability("mistral", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :tts)
@@ -359,6 +364,18 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
              language ++ Keyword.put(options, :model, "gemini-3.1-flash-tts-preview")
            ) do
       {:ok, language ++ [model: public.model, voice: public.voice]}
+    end
+  end
+
+  def speech_options(%CapabilitySelection{
+        provider: "mistral",
+        kind: :text_to_speech,
+        model: model,
+        options: input
+      }) do
+    with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
+         {:ok, public} <- MistralTTS.public_options(Keyword.put(options, :model, model)) do
+      {:ok, [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
     end
   end
 
@@ -578,6 +595,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "google", kind: :text_to_speech}, options),
     do: validate_provider(GoogleTTSSession, options)
+
+  defp validate_speech(%{provider: "mistral", kind: :text_to_speech}, options),
+    do: validate_provider(MistralTTSSession, options)
 
   defp validate_speech(%{provider: "cartesia", kind: :text_to_speech}, options),
     do: validate_provider(CartesiaTTSSession, options)
