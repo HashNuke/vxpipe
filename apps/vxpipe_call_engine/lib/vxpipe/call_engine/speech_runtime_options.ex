@@ -8,7 +8,9 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTTSSession
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
+  alias Vxpipe.Providers.FishAudio.STTSession, as: FishAudioSTTSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
+  alias Vxpipe.Providers.FishAudio.TTSSession, as: FishAudioTTSSession
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
   alias Vxpipe.Providers.ElevenLabs.{STTSession, RealtimeSession}
   alias Vxpipe.Providers.MorseCodeApi.STTSession, as: MorseCodeApiSTTSession
@@ -75,6 +77,14 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     )
   end
 
+  defp validate_options(FishAudioSTTSession, :speech_to_text, settings) do
+    Keyword.validate(settings,
+      media_ingress: nil,
+      wire_module: Vxpipe.Providers.FishAudio.STTSocket,
+      wire_options: []
+    )
+  end
+
   defp validate_options(STTSession, :speech_to_text, settings) do
     Keyword.validate(settings,
       media_ingress: nil,
@@ -122,6 +132,13 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
       Keyword.validate(settings,
         maximum_requests: nil,
         request_module: Vxpipe.Providers.Google.TTSRequest
+      )
+
+  defp validate_options(FishAudioTTSSession, :text_to_speech, settings),
+    do:
+      Keyword.validate(settings,
+        maximum_requests: nil,
+        request_module: Vxpipe.Providers.FishAudio.TTSRequest
       )
 
   defp validate_options(CartesiaTTSSession, :text_to_speech, settings),

@@ -170,7 +170,9 @@ defmodule Vxpipe.CallEngine.Speech.Event do
   defp allowed_fields(:interrupted), do: [:turn_ref, :provider_request_id]
   defp allowed_fields(:output_completed), do: [:turn_ref, :request_ref, :provider_request_id]
 
-  defp allowed_fields(kind) when kind in [:turn_ended, :eager_turn_ended],
+  defp allowed_fields(:turn_ended), do: [:final | allowed_fields(:eager_turn_ended)]
+
+  defp allowed_fields(:eager_turn_ended),
     do: [:turn_ref, :text, :provider_request_id, :endpointing, :audio_duration_ms]
 
   defp allowed_fields(_kind), do: []
@@ -235,7 +237,7 @@ defmodule Vxpipe.CallEngine.Speech.Event do
   defp valid_kind?(%__MODULE__{kind: kind, turn_ref: reference, text: text} = event)
        when kind in [:transcript, :turn_ended, :eager_turn_ended],
        do:
-         is_reference(reference) and is_binary(text) and
+         is_reference(reference) and is_binary(text) and event.final in [true, nil] and
            (kind == :transcript or
               event.endpointing in [
                 :provider_semantic,

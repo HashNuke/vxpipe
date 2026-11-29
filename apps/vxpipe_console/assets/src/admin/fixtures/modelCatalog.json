@@ -155,6 +155,14 @@
         "name": "MorseCodeApiSTT",
         "voices": null
       }
+    ],
+    "fish_audio": [
+      {
+        "default": true,
+        "id": "transcribe-stream-1",
+        "name": "Transcribe Stream 1 (preview, automatic language detection)",
+        "voices": null
+      }
     ]
   },
   "speech_to_speech": {
@@ -281,6 +289,14 @@
         "name": "MorseCodeApiSTT",
         "voices": null
       }
+    ],
+    "fish_audio": [
+      {
+        "default": true,
+        "id": "transcribe-stream-1",
+        "name": "Transcribe Stream 1 (preview, automatic language detection)",
+        "voices": null
+      }
     ]
   },
   "text_to_speech": {
@@ -367,6 +383,18 @@
               "default": true
             }
           ]
+        }
+      }
+    ],
+    "fish_audio": [
+      {
+        "default": true,
+        "id": "s2.1-pro",
+        "name": "S2.1-Pro",
+        "voices": {
+          "type": "free_text",
+          "parameter": "voice",
+          "default": "9a9cf47702da476aa4629e2506d4a857"
         }
       }
     ]

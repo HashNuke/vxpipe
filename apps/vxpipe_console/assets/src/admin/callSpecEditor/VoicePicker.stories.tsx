@@ -24,6 +24,7 @@ const meta = {
 } satisfies Meta<typeof VoicePickerStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+export const FishAudio: Story = { args: {provider: "fish_audio", model: "s2.1-pro", voice: "9a9cf47702da476aa4629e2506d4a857"} };
 export const Cartesia: Story = {};
 export const ElevenLabs: Story = { args: { provider: "elevenlabs", model: "eleven_flash_v2_5", voice: "JBFqnCBsd6RMkjVDRZzb" } };
 export const Google: Story = { args: { provider: "google", model: "gemini-3.1-flash-tts-preview", voice: "Kore" } };
@@ -37,3 +38,5 @@ export const Light: Story = { args: { theme: "light" } };
 
 export const GoogleLive: Story = { args: { provider: "google", model: "gemini-3.8-live", voice: "Kore", capability: "speech_to_speech" } };
 export const ElevenLabsRealtime: Story = { args: { provider: "elevenlabs", model: "eleven_realtime_v1_mini", voice: "brian", capability: "speech_to_speech" } };
+export const FishAudioLoading: Story = { args: { ...FishAudio.args, loading: true } };
+export const FishAudioError: Story = { args: { ...FishAudio.args, fail: true } };

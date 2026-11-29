@@ -1,6 +1,7 @@
 import { Plug } from "lucide-react";
 import { useState } from "react";
 
+import fishAudioIcon from "./assets/icons/fish-audio.png";
 import cartesiaIcon from "./assets/icons/cartesia.svg";
 import deepgramIcon from "./assets/icons/deepgram.ico";
 import deepseekIcon from "./assets/icons/deepseek.ico";
@@ -19,6 +20,7 @@ import type { ServiceProvider } from "./serviceTypes";
 
 // Keep built-in integrations available without fetching icons from a directory.
 const serviceFavicons: Record<ServiceProvider, string | null> = {
+  fish_audio: fishAudioIcon,
   cartesia: cartesiaIcon,
   deepgram: deepgramIcon,
   deepseek: deepseekIcon,

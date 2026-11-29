@@ -50,7 +50,7 @@ export function ProviderCredentialsDialog({
     }
   }, [error]);
   const pending = status === "testing" || status === "saving";
-  const canTest = !["cartesia", "elevenlabs", "fireworks"].includes(providerId);
+  const canTest = !["fish_audio", "cartesia", "elevenlabs", "fireworks"].includes(providerId);
   function changed(set: (value: string) => void, value: string) {
     set(value);
     setError(null);

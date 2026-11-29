@@ -59,6 +59,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
       Vxpipe.Providers.Cartesia.STTSession ->
         Vxpipe.Providers.Cartesia.STT.new(options)
 
+      Vxpipe.Providers.FishAudio.STTSession ->
+        Vxpipe.Providers.FishAudio.STT.new(options)
+
       Vxpipe.Providers.ElevenLabs.STTSession ->
         Vxpipe.Providers.ElevenLabs.Scribe.new(options)
 
@@ -88,6 +91,9 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
 
   defp configure_provider(Vxpipe.Providers.Cartesia.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.Cartesia.TTS.new(options)
+
+  defp configure_provider(Vxpipe.Providers.FishAudio.TTSSession, options, :text_to_speech),
+    do: Vxpipe.Providers.FishAudio.TTS.new(options)
 
   defp configure_provider(Vxpipe.Providers.ElevenLabs.TTSSession, options, :text_to_speech),
     do: Vxpipe.Providers.ElevenLabs.TTS.new(options)

@@ -14,6 +14,7 @@ This keeps native logos available from nested tenant pages as well as root pages
 | Deepgram | [https://deepgram.com/](https://deepgram.com/) | [deepgram.ico](deepgram.ico) | [ICO, largest frame 64 × 64](https://deepgram.com/favicon.ico?93834efdfdd5438d) |
 | Rime | [https://www.rime.ai/](https://www.rime.ai/) | [rime.png](rime.png) | [PNG, 512 × 512](https://cdn.prod.website-files.com/6a4d70b04f64b0fe572eff71/6a554ed17f2b9d0f80597943_rime_LinkedIn_profile.png) |
 | Cartesia | [https://www.cartesia.ai/](https://www.cartesia.ai/) | [cartesia.svg](cartesia.svg) | [SVG](https://www.cartesia.ai/favicon.svg) |
+| Fish Audio | [Fish Audio](https://fish.audio/) | [fish-audio.png](fish-audio.png) | [PNG, 180 × 180, apple-touch icon](https://fish.audio/apple-touch-icon.png) |
 | ElevenLabs | [https://elevenlabs.io/](https://elevenlabs.io/) | [elevenlabs.svg](elevenlabs.svg) | [SVG](https://elevenlabs.io/icon.svg?c23f5371fdd26632) |
 | Google AI Studio | [https://aistudio.google.com/](https://aistudio.google.com/) | [google-ai-studio.png](google-ai-studio.png) | [PNG, 512 × 512](https://www.gstatic.com/images/branding/productlogos/ai_studio/v1/web-512dp/logo_ai_studio_color_1x_web_512dp.png) |
 | Zenmux | [https://zenmux.ai/](https://zenmux.ai/) | [zenmux.svg](zenmux.svg) | [SVG (light favicon)](https://cdn.marmot-cloud.com/storage/tbox-router/2025/08/18/mplTJpZ/big-logo.svg) |

@@ -93,6 +93,19 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
     |> resolve_supported(values, true)
   end
 
+  def resolve(preferences, :tts, "fish_audio", "s2.1-pro") do
+    %{values: values} = ModelLanguages.descriptor(:tts, "fish_audio", "s2.1-pro")
+
+    preferences
+    |> Enum.map(fn
+      "cmn" -> "zh"
+      "cmn-" <> region -> "zh-" <> region
+      tag -> tag
+    end)
+    |> Enum.filter(&(&1 in values))
+    |> Enum.take(1)
+  end
+
   def resolve(preferences, kind, provider, model) do
     case ModelLanguages.descriptor(kind, provider, model) do
       nil -> []
