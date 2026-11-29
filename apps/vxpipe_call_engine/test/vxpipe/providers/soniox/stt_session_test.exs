@@ -4,6 +4,50 @@ defmodule Vxpipe.Providers.Soniox.STTSessionTest do
   alias Vxpipe.CallEngine.Speech.{CapabilityTree, Event, Session}
   alias Vxpipe.Providers.Soniox.{STT, STTSession}
 
+  test "finite drain waits for endpoint and finished, ignores stale sockets and never promotes a final word" do
+    server = start_supervised!({TestSpeechWireServer, owner: self()})
+    tree = start_supervised!({CapabilityTree, owner: self()})
+    {:ok, config} = STT.new(api_key: "example", region: "us")
+    config = %{config | endpoint: TestSpeechWireServer.endpoint(server)}
+
+    {:ok, session, :starting} =
+      Session.start(CapabilityTree.scope(tree),
+        provider: STTSession,
+        options: [],
+        private: [config: config]
+      )
+
+    assert_receive {:speech_wire_frame, peer, :text, _}, 1000
+    acknowledge(session, :ready)
+    provider = Session.provider(session)
+    send(provider, {:vxpipe_stt_transport, self(), {:message, "invalid"}})
+    send(peer, {:send, [{:text, JSON.encode!(%{tokens: [%{text: "Yes.", is_final: true}]})}]})
+    acknowledge(session, :speech_started)
+    acknowledge(session, :transcript)
+    assert :ok = STTSession.finish_input(provider)
+    assert_receive {:speech_wire_frame, ^peer, :binary, ""}
+    refute_received {:vxpipe_speech, %Event{kind: :turn_ended}}
+
+    send(
+      peer,
+      {:send,
+       [
+         {:text, JSON.encode!(%{tokens: [%{text: "<end>", is_final: true}]})},
+         {:text, ~s({"finished":true})}
+       ]}
+    )
+
+    acknowledge(session, :turn_ended)
+    acknowledge(session, :input_finished)
+    assert :ok = STTSession.finish_input(provider)
+    assert :ok = Session.close(session)
+  end
+
+  defp acknowledge(session, kind) do
+    assert_receive {:vxpipe_speech, %Event{kind: ^kind} = event}, 1000
+    assert :ok = Session.ack(session, event)
+  end
+
   test "upgrades with regional credentials, sends configuration before PCM and fails on delayed rejection" do
     server = start_supervised!({TestSpeechWireServer, owner: self()})
     tree = start_supervised!({CapabilityTree, owner: self()})

@@ -37,6 +37,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     :idle_timer,
     :keepalive_id,
     cancelling?: false,
+    audio_ended?: false,
     pending_done?: false
   ]
 
@@ -138,6 +139,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
          cancel_idle(state)
          | request: reference,
            context: context,
+           audio_ended?: false,
            request_timer: timer,
            last_terminal_request: nil,
            idle_timer: nil
@@ -238,6 +240,23 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
   end
 
   def handle_info(
+        {:vxpipe_tts_transport, wire, {:control, {:audio_end, id}}},
+        %{wire: wire, context: id} = state
+      ),
+      do: {:noreply, %{state | audio_ended?: true}}
+
+  def handle_info(
+        {:vxpipe_tts_transport, wire, {:control, {:terminated, id}}},
+        %{wire: wire, context: id} = state
+      ) do
+    if state.audio_ended? or state.cancelling? do
+      handle_info({:vxpipe_tts_transport, wire, {:control, {:final, id}}}, state)
+    else
+      fail(state)
+    end
+  end
+
+  def handle_info(
         {:vxpipe_tts_transport, wire, {:control, {:final, context}}},
         %{wire: wire} = state
       ) do
@@ -251,6 +270,16 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     else
       {:noreply, state}
     end
+  end
+
+  def handle_info(
+        {:vxpipe_tts_transport, wire, {:control, {:stream_error, context, reason}}},
+        %{wire: wire, context: context} = state
+      )
+      when is_binary(context) and
+             reason in [:audio_truncated, :provider_timeout, :provider_capacity, :session_failed] do
+    Vxpipe.CallEngine.Speech.ScopeControl.failed(state.allocation, reason)
+    {:stop, :normal, state}
   end
 
   def handle_info(

@@ -127,7 +127,8 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
          provider: "soniox",
          auth_kind: "api_key",
          payload: %{"api_key" => key, "region" => region}
-       }), do: {:ok, [api_key: key, region: region] ++ options}
+       }),
+       do: {:ok, [api_key: key, region: region] ++ options}
 
   defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
          auth_kind: "api_key",

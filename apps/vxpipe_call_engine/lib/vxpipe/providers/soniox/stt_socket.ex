@@ -14,6 +14,8 @@ defmodule Vxpipe.Providers.Soniox.STTSocket do
     with :ok <- STT.validate_audio(audio), do: Socket.send_frame(socket, {:binary, audio})
   end
 
+  def finish_input(socket), do: Socket.send_frame(socket, {:binary, ""})
+
   def configure(socket, payload), do: Socket.send_frame(socket, {:text, payload})
 
   @impl true
