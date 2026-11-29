@@ -15,6 +15,7 @@ defmodule Vxpipe.CallEngine.Telemetry do
 
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.Providers.Rime.TTSSession, as: RimeTextToSpeech
+  alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITextToSpeech
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTextToSpeech
   alias Vxpipe.Providers.Google.TTSSession, as: GoogleTextToSpeech
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSpeechToText
@@ -237,7 +238,9 @@ defmodule Vxpipe.CallEngine.Telemetry do
   defp provider(FluxSession), do: :deepgram
   defp provider(DeepgramTextToSpeech), do: :deepgram
   defp provider(RimeTextToSpeech), do: :rime
+  defp provider(AssemblyAITextToSpeech), do: :assemblyai
   defp provider(CartesiaTextToSpeech), do: :cartesia
+  defp provider(Vxpipe.Providers.AssemblyAI.STTSession), do: :assemblyai
   defp provider(Vxpipe.Providers.Cartesia.STTSession), do: :cartesia
   defp provider(Vxpipe.Providers.ElevenLabs.STTSession), do: :elevenlabs
   defp provider(Vxpipe.Providers.ElevenLabs.TTSSession), do: :elevenlabs

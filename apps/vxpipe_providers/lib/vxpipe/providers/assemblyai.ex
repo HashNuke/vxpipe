@@ -6,5 +6,10 @@ defmodule Vxpipe.Providers.AssemblyAI do
   def id, do: "assemblyai"
 
   @impl true
-  def capabilities, do: %{credential: Vxpipe.Providers.APIKeyCredential}
+  def capabilities,
+    do: %{
+      credential: Vxpipe.Providers.APIKeyCredential,
+      stt: Vxpipe.Providers.AssemblyAI.STTSession,
+      tts: Vxpipe.Providers.AssemblyAI.TTSSession
+    }
 end

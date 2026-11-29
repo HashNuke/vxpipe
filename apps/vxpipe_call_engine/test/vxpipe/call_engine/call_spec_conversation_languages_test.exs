@@ -97,6 +97,43 @@ defmodule Vxpipe.CallEngine.CallSpecConversationLanguagesTest do
     assert is_nil(opts[:language_code])
   end
 
+  test "AssemblyAI pins hints independently for output recognition and opening synthesis" do
+    source = base_source(%{conversation_languages: ~w(cmn-TW yue-Hant-HK ja-JP pt-BR en-US)})
+    source = %{source | defaults: %{capabilities: %{}}}
+
+    source =
+      put_in(source, [:participants, "assistant", :capabilities], %{
+        speech_to_speech: %{
+          provider: "morse",
+          model: "morse",
+          options: %{output_transcript: false}
+        },
+        output_speech_to_text: %{
+          provider: "assemblyai",
+          model: "assemblyai-stt-3-7-realtime-agent"
+        }
+      })
+
+    source =
+      Map.put(source, :opening_audio, %{
+        type: "text",
+        text: "Olá",
+        text_to_speech: %{
+          provider: "assemblyai",
+          model: "assemblyai-tts-1",
+          options: %{voice: "aai-nelson"}
+        }
+      })
+
+    assert {:ok, spec} = new_spec(source)
+    plan = compile!(spec)
+
+    assert plan.participants["assistant"].capabilities.output_speech_to_text.languages ==
+             ~w(zh yue ja pt en)
+
+    assert plan.opening_audio.text_to_speech.languages == ["pt"]
+  end
+
   test "compilation pins effective hints and preserves stored preferences" do
     source =
       base_source(%{conversation_languages: ["es-MX", "en-GB", "pt-BR"]})

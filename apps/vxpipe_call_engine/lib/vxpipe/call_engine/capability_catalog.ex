@@ -9,9 +9,13 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STTSession, as: GoogleSTTSession
   alias Vxpipe.Providers.Google.STS, as: GoogleSTS
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
+  alias Vxpipe.Providers.AssemblyAI.TTS, as: AssemblyAITTS
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
+  alias Vxpipe.Providers.AssemblyAI.TTSSession, as: AssemblyAITTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
+  alias Vxpipe.Providers.AssemblyAI.STT, as: AssemblyAISTT
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.AssemblyAI.STTSession, as: AssemblyAISTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
@@ -121,6 +125,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "google"}),
     do: Registry.resolve_capability("google", :stt)
 
+  def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "assemblyai"}),
+    do: Registry.resolve_capability("assemblyai", :stt)
+
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :stt)
 
@@ -138,6 +145,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "google"}),
     do: Registry.resolve_capability("google", :tts)
+
+  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "assemblyai"}),
+    do: Registry.resolve_capability("assemblyai", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :tts)
@@ -247,6 +257,23 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     end
   end
 
+  def speech_options(
+        %CapabilitySelection{provider: "assemblyai", kind: :speech_to_text} = selection
+      ) do
+    with {:ok, options} <- normalize(selection.options, [:encoding, :sample_rate]),
+         {:ok, public} <-
+           AssemblyAISTT.public_options(
+             options ++
+               [
+                 model: selection.model,
+                 language_codes: CapabilitySelection.languages(selection),
+                 mode: if(selection.vad, do: :manual, else: :automatic)
+               ]
+           ) do
+      {:ok, Map.to_list(public)}
+    end
+  end
+
   def speech_options(%CapabilitySelection{
         provider: "cartesia",
         kind: :speech_to_text,
@@ -315,6 +342,27 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
              language ++ Keyword.put(options, :model, "gemini-3.1-flash-tts-preview")
            ) do
       {:ok, language ++ [model: public.model, voice: public.voice]}
+    end
+  end
+
+  def speech_options(
+        %CapabilitySelection{
+          provider: "assemblyai",
+          kind: :text_to_speech,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    language =
+      Vxpipe.CallEngine.Speech.ModelLanguages.option(
+        List.first(CapabilitySelection.languages(selection))
+      )
+
+    with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
+         {:ok, public} <-
+           AssemblyAITTS.public_options(language ++ Keyword.put(options, :model, model)) do
+      {:ok,
+       language ++ [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
     end
   end
 
@@ -517,6 +565,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   defp validate_speech(%{provider: "google", kind: :speech_to_text}, options),
     do: validate_provider(GoogleSTTSession, options)
 
+  defp validate_speech(%{provider: "assemblyai", kind: :speech_to_text}, options),
+    do: validate_provider(AssemblyAISTTSession, options)
+
   defp validate_speech(%{provider: "cartesia", kind: :speech_to_text}, options),
     do: validate_provider(CartesiaSTTSession, options)
 
@@ -531,6 +582,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "google", kind: :text_to_speech}, options),
     do: validate_provider(GoogleTTSSession, options)
+
+  defp validate_speech(%{provider: "assemblyai", kind: :text_to_speech}, options),
+    do: validate_provider(AssemblyAITTSSession, options)
 
   defp validate_speech(%{provider: "cartesia", kind: :text_to_speech}, options),
     do: validate_provider(CartesiaTTSSession, options)
