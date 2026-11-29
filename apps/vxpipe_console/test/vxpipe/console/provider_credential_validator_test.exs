@@ -81,6 +81,30 @@ defmodule Vxpipe.Console.ProviderCredentialValidatorTest do
              )
   end
 
+  test "Soniox classifies regional model-list credential, quota and transport results" do
+    payload = %{"api_key" => "example", "region" => "jp"}
+
+    for {response, expected} <- [
+          {200, :ok},
+          {401, {:error, :provider_credential_rejected}},
+          {429, {:error, :provider_validation_unavailable}},
+          {:timeout, {:error, :provider_validation_unavailable}}
+        ] do
+      Req.Test.expect(__MODULE__, fn conn ->
+        assert conn.host == "api.jp.soniox.com"
+        assert conn.request_path == "/v1/models"
+        assert get_req_header(conn, "authorization") == ["Bearer example"]
+
+        if response == :timeout,
+          do: Req.Test.transport_error(conn, :timeout),
+          else: conn |> put_status(response) |> Req.Test.json(%{models: []})
+      end)
+
+      assert ProviderCredentialValidator.validate(options(), "soniox", "api_key", payload) ==
+               expected
+    end
+  end
+
   defp options do
     [request_options: [plug: {Req.Test, __MODULE__}]]
   end

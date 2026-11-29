@@ -14,6 +14,7 @@ defmodule Vxpipe.Providers.Registry do
     "morse_code_api" => Vxpipe.Providers.MorseCodeApi,
     "openai" => Vxpipe.Providers.OpenAI,
     "rime" => Vxpipe.Providers.Rime,
+    "soniox" => Vxpipe.Providers.Soniox,
     "telnyx" => Vxpipe.Providers.Telnyx,
     "twilio" => Vxpipe.Providers.Twilio,
     "zenmux" => Vxpipe.Providers.Zenmux

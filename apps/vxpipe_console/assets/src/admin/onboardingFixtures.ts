@@ -12,6 +12,7 @@ const providerDetails: Record<
   Pick<OnboardingProvider, "label" | "services">
 > = {
   morse_code_api: { label: "MorseCode API", services: ["Speech to text", "Text to speech"] },
+  soniox: { label: "Soniox", services: ["Speech to text", "Text to speech"] },
   cartesia: { label: "Cartesia", services: ["Speech to text", "Text to speech"] },
   elevenlabs: { label: "ElevenLabs", services: ["Speech to text", "Text to speech", "Speech to speech"] },
   deepgram: {

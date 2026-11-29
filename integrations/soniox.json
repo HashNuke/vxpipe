@@ -1,0 +1,22 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "name": "Soniox",
+  "summary": "Transcribe and synthesize speech with a regional Soniox project.",
+  "website_url": "https://soniox.com/",
+  "documentation_url": "https://docs.soniox.com/",
+  "categories": [
+    {
+      "id": "ai",
+      "name": "AI models"
+    }
+  ],
+  "minimum_vxpipe_version": "0.1.0",
+  "availability": "available",
+  "kind": "provider",
+  "connection": {
+    "type": "builtin",
+    "provider_id": "soniox"
+  },
+  "icon_url": "https://soniox.com/icons/apple-touch-icon.png"
+}

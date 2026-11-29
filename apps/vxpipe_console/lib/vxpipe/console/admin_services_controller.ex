@@ -221,7 +221,7 @@ defmodule Vxpipe.Console.AdminServicesController do
   end
 
   defp update_credential(conn, owner, credential_id, params) do
-    with {:ok, provider, auth_kind, payload} <- credential_input(params),
+    with {:ok, provider, auth_kind, payload} <- update_input(params),
          {:ok, credential} <-
            Vxpipe.Calls.update_operator_credential(
              conn.assigns.user_principal,
@@ -253,6 +253,14 @@ defmodule Vxpipe.Console.AdminServicesController do
         conn |> put_status(503) |> json(%{error: %{code: "credential_store_unavailable"}})
     end
   end
+
+  defp update_input(%{"provider" => "soniox", "values" => %{"region" => _} = changes})
+       when map_size(changes) == 1 do
+    with :ok <- Vxpipe.Calls.ProviderAuth.validate_update("soniox", "api_key", changes),
+         do: {:ok, "soniox", "api_key", changes}
+  end
+
+  defp update_input(params), do: credential_input(params)
 
   defp credential_input(%{"provider" => provider, "values" => values}) when is_map(values) do
     with {:ok, schema} <- Registry.resolve_capability(provider, :credential),
