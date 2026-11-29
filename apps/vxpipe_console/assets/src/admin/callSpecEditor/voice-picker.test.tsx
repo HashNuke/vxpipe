@@ -2,7 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { VoiceField } from "./voice-field";
-import type { VoiceCatalogClient, VoiceCatalogPage } from "../voiceCatalog";
+import type { Voice, VoiceCatalogClient, VoiceCatalogPage, VoiceScope } from "../voiceCatalog";
 
 afterEach(cleanup);
 const skylar = { id: "voice-1", name: "Skylar", attributes: [{ key: "language", label: "Language", value: "English" }] };
@@ -14,15 +14,34 @@ function client(overrides: Partial<VoiceCatalogClient> = {}): VoiceCatalogClient
   return { describe: vi.fn(async () => descriptor), get: vi.fn(async () => skylar),
     list: vi.fn(async () => ({ voices: [skylar, river], nextCursor: null })), ...overrides };
 }
-function Harness({ catalog, initial = "voice-1", disabled = false }: { catalog: VoiceCatalogClient; initial?: string; disabled?: boolean }) {
+function Harness({ catalog, initial = "voice-1", disabled = false, capability = "text_to_speech", provider = "test" }: { catalog: VoiceCatalogClient; initial?: string; disabled?: boolean; capability?: VoiceScope["capability"]; provider?: string }) {
   const [value, onChange] = useState(initial);
-  return <><VoiceField client={catalog} provider="test" model="speech" capability="text_to_speech" value={value} onChange={onChange}
-    path={["defaults", "capabilities", "text_to_speech", "options", "voice"]} disabled={disabled} /><output data-testid="value">{value}</output></>;
+  return <><VoiceField client={catalog} provider={provider} model="speech" capability={capability} value={value} onChange={onChange}
+    path={["defaults", "capabilities", capability, "options", "voice"]} disabled={disabled} /><output data-testid="value">{value}</output></>;
 }
 async function open() { const trigger = await screen.findByRole("button", { name: /Voice: Skylar/ }); trigger.focus(); fireEvent.click(trigger); await screen.findByRole("radio", { name: /River/ }); }
 
+test.each(["text_to_speech", "speech_to_speech"] as const)("%s shows a loading label until the saved voice is resolved", async capability => {
+  let resolveVoice!: (voice: Voice) => void;
+  const catalog = client({ get: () => new Promise(resolve => { resolveVoice = resolve; }) });
+  render(<Harness catalog={catalog} capability={capability} />);
+
+  const trigger = screen.getByRole("button", { name: "Voice: Loading voice details…" });
+  expect(trigger).not.toHaveTextContent(skylar.id);
+  fireEvent.click(trigger);
+  expect(screen.getByText("Selected:").parentElement).toHaveTextContent("Loading voice details…");
+  expect(screen.getByRole("button", { name: "Use voice" })).toBeDisabled();
+
+  resolveVoice(skylar);
+  await waitFor(() => expect(screen.getByText("Selected:").parentElement).toHaveTextContent("Skylar"));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Voice: Skylar" })).toHaveTextContent("English");
+  expect(screen.getByTestId("value")).toHaveTextContent(skylar.id);
+});
+
 test("readable voice field opens a picker; selection is staged until Use voice and stores only the ID", async () => {
-  render(<Harness catalog={client()} />); await open();
+  const catalog = client();
+  render(<Harness catalog={catalog} />); await open();
   fireEvent.click(screen.getByRole("radio", { name: /River/ }));
   expect(screen.getByTestId("value")).toHaveTextContent("voice-1");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -32,6 +51,8 @@ test("readable voice field opens a picker; selection is staged until Use voice a
   fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
   expect(screen.getByTestId("value")).toHaveTextContent("voice-2");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Voice: River" })).toBeVisible();
+  expect(catalog.get).toHaveBeenCalledTimes(1);
 });
 
 test("search and provider filters are staged until Apply filters, then request a new first page", async () => {
@@ -114,7 +135,7 @@ test("connection changes cancel old lookups and reset an open catalog without re
   }) });
   const props = { client: catalog, provider: "test", model: "speech", capability: "text_to_speech" as const, value: "saved", onChange: vi.fn(), path: ["voice"] };
   const view = render(<VoiceField {...props} credential_name="old" />);
-  fireEvent.click(screen.getByRole("button", { name: /Voice: saved/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Voice: Loading voice details…" }));
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "old search" } });
   view.rerender(<VoiceField {...props} credential_name="new" />);
   await waitFor(() => expect(view.container.querySelector('button[aria-label="Voice: River"]')).not.toBeNull());
@@ -187,6 +208,17 @@ test("AssemblyAI custom ID can be corrected and saved on an empty catalog result
   fireEvent.change(field, {target: {value: "account-Voice"}});
   fireEvent.click(screen.getByRole("button", {name: "Use voice"}));
   expect(changed).toHaveBeenCalledWith("account-Voice");
+});
+
+test("a manually entered AssemblyAI preset resolves to its catalog name", async () => {
+  const catalog = client({ list: async () => ({ voices: [], nextCursor: null }) });
+  render(<Harness catalog={catalog} provider="assemblyai" initial="" />);
+  fireEvent.click(screen.getByRole("button", { name: "Voice: Choose voice" }));
+  fireEvent.change(await screen.findByLabelText("Enter voice ID"), { target: { value: skylar.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
+
+  expect(await screen.findByRole("button", { name: "Voice: Skylar" })).toHaveTextContent("English");
+  expect(screen.getByTestId("value")).toHaveTextContent(skylar.id);
 });
 
 test("Mistral preserves a saved preset and suggests voices in the conversation language", async () => {
