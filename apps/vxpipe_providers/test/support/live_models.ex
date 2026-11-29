@@ -23,6 +23,11 @@ defmodule Vxpipe.Providers.LiveModels do
   }
 
   @speech %{
+    "fish_audio" => %{
+      stt: "transcribe-stream-1",
+      tts: "s2.1-pro",
+      tts_voice: "9a9cf47702da476aa4629e2506d4a857"
+    },
     "google" => %{sts: "gemini-3.8-live"},
     "elevenlabs" => %{
       stt: "scribe_v2_realtime",

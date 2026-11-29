@@ -374,7 +374,7 @@ defmodule Vxpipe.CallEngine.Speech.STTTurnStart do
       start = if entry.started, do: [], else: [{:speech_started, start_fields(canon, event)}]
       {transcript, last_text} = settle_transcript(canon, entry, event)
       marks = settle_marks(canon, entry, transcript, last_text)
-      end_text = if nonempty?(event.text), do: event.text, else: last_text || event.text
+      end_text = terminal_text(event, last_text)
       ended = [{:turn_ended, end_fields(canon, %{event | text: end_text})}]
       entry = %{entry | started: true, ended: true, last_text: last_text, marks: []}
       state = put_entry(state, canon, entry)
@@ -386,6 +386,12 @@ defmodule Vxpipe.CallEngine.Speech.STTTurnStart do
       end
     end
   end
+
+  # A recognizer can explicitly retract its last draft with an empty final.
+  defp terminal_text(%{final: true, text: text}, _previous), do: text
+
+  defp terminal_text(event, previous),
+    do: if(nonempty?(event.text), do: event.text, else: previous || event.text)
 
   defp settle_transcript(canon, entry, event) do
     if nonempty?(event.text) and event.text != entry.last_text do
@@ -486,7 +492,7 @@ defmodule Vxpipe.CallEngine.Speech.STTTurnStart do
       final ->
         with {:ok, state} <- add_retired(state, entry.native) do
           end_text =
-            if nonempty?(final.text), do: final.text, else: entry.pending_text || final.text
+            terminal_text(final, entry.pending_text)
 
           ended = {:turn_ended, end_fields(canon, %{final | text: end_text})}
           entry = %{entry | ended: true, pending_text: nil, pending_prid: nil, pending_end: nil}

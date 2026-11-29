@@ -118,6 +118,7 @@ defmodule Vxpipe.Providers.RegistryTest do
   test "catalog contains explicit capability metadata" do
     assert Registry.catalog() == %{
              "cartesia" => [:credential, :stt, :tts],
+             "fish_audio" => [:credential, :stt, :tts],
              "elevenlabs" => [:credential, :sts, :stt, :tts],
              "deepseek" => [:credential, :credential_validation, :llm],
              "openrouter" => [:credential, :credential_validation, :llm],
@@ -138,6 +139,7 @@ defmodule Vxpipe.Providers.RegistryTest do
   test "credential schemas declare the accepted auth kind for consumers" do
     for provider <- [
           "cartesia",
+          "fish_audio",
           "elevenlabs",
           "deepgram",
           "google",
@@ -160,6 +162,7 @@ defmodule Vxpipe.Providers.RegistryTest do
 
     for provider <- [
           "cartesia",
+          "fish_audio",
           "elevenlabs",
           "deepgram",
           "google",

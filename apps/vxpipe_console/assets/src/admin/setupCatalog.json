@@ -23,6 +23,13 @@
       "sampleCapabilities": ["stt", "tts"]
     },
     {
+      "id": "fish_audio",
+      "name": "Fish Audio",
+      "description": "Speak with S2.1-Pro and transcribe with Transcribe Stream 1 (preview).",
+      "capabilities": ["stt", "tts"],
+      "sampleCapabilities": ["stt", "tts"]
+    },
+    {
       "id": "elevenlabs",
       "name": "ElevenLabs",
       "description": "Transcribe with Scribe, synthesize speech, and converse with ElevenLabs Realtime.",

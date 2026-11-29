@@ -113,6 +113,31 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
     assert {:error, :voice_catalog_unavailable} = request(actor(), @tenant, :crash)
   end
 
+  test "Fish workspace inventory uses the selected tenant binding and denies cross-tenant access" do
+    scope = %{@scope | provider: "fish_audio", model: "s2.1-pro"}
+    binding = credential(@tenant)
+    result = %{binding | credential: %{binding.credential | provider: "fish_audio"}}
+    options = options(result) ++ [plug: {Req.Test, __MODULE__}]
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert Plug.Conn.fetch_query_params(conn).params["self"] == "true"
+      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer private-test-key"]
+      Req.Test.json(conn, %{total: 0, items: []})
+    end)
+
+    query = %{"filters" => %{"self" => true}}
+
+    assert {:error, :forbidden} =
+             VoiceCatalog.request(actor(), @other, scope, :list, query, options)
+
+    refute_received {:resolved, _, _, _}
+
+    assert {:ok, %{voices: [], nextCursor: nil}} =
+             VoiceCatalog.request(actor(), @tenant, scope, :list, query, options)
+
+    assert_received {:resolved, @tenant, "fish_audio", "speech"}
+  end
+
   def resolve({owner, result}, tenant, provider, name) do
     send(owner, {:resolved, tenant, provider, name})
 

@@ -67,6 +67,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp adapter(_, _, %{voices: %{type: :list}}), do: {:ok, :finite}
   defp adapter("elevenlabs", _, _), do: {:ok, Voices}
   defp adapter("cartesia", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Cartesia.Voices}
+  defp adapter("fish_audio", "text_to_speech", _), do: {:ok, Vxpipe.Providers.FishAudio.Voices}
   defp adapter("rime", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Rime.Voices}
 
   defp adapter(provider, _, _) when provider in ["google", "openai", "deepgram"],

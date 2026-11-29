@@ -10,9 +10,13 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Google.STS, as: GoogleSTS
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
+  alias Vxpipe.Providers.FishAudio.TTS, as: FishAudioTTS
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
+  alias Vxpipe.Providers.FishAudio.TTSSession, as: FishAudioTTSSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
+  alias Vxpipe.Providers.FishAudio.STT, as: FishAudioSTT
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
+  alias Vxpipe.Providers.FishAudio.STTSession, as: FishAudioSTTSession
   alias Vxpipe.Providers.ElevenLabs.TTS, as: ElevenLabsTTS
   alias Vxpipe.Providers.ElevenLabs.TTSSession, as: ElevenLabsTTSSession
   alias Vxpipe.Providers.MorseCodeApi.TTS, as: MorseCodeApiTTS
@@ -124,6 +128,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :stt)
 
+  def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "fish_audio"}),
+    do: Registry.resolve_capability("fish_audio", :stt)
+
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "elevenlabs"}),
     do: Registry.resolve_capability("elevenlabs", :stt)
 
@@ -141,6 +148,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "cartesia"}),
     do: Registry.resolve_capability("cartesia", :tts)
+
+  def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "fish_audio"}),
+    do: Registry.resolve_capability("fish_audio", :tts)
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "elevenlabs"}),
     do: Registry.resolve_capability("elevenlabs", :tts)
@@ -259,6 +269,18 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     end
   end
 
+  def speech_options(%CapabilitySelection{
+        provider: "fish_audio",
+        kind: :speech_to_text,
+        model: model,
+        options: input
+      }) do
+    with {:ok, options} <- normalize(input, [:encoding, :sample_rate]),
+         {:ok, public} <- FishAudioSTT.public_options(Keyword.put(options, :model, model)) do
+      {:ok, [model: public.model, encoding: public.encoding, sample_rate: public.sample_rate]}
+    end
+  end
+
   def speech_options(
         %CapabilitySelection{
           provider: "elevenlabs",
@@ -334,6 +356,27 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
     with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
          {:ok, public} <-
            CartesiaTTS.public_options(language ++ Keyword.put(options, :model, model)) do
+      {:ok,
+       language ++ [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
+    end
+  end
+
+  def speech_options(
+        %CapabilitySelection{
+          provider: "fish_audio",
+          kind: :text_to_speech,
+          model: model,
+          options: input
+        } = selection
+      ) do
+    language =
+      Vxpipe.CallEngine.Speech.ModelLanguages.option(
+        List.first(CapabilitySelection.languages(selection))
+      )
+
+    with {:ok, options} <- normalize(input, [:voice, :sample_rate]),
+         {:ok, public} <-
+           FishAudioTTS.public_options(language ++ Keyword.put(options, :model, model)) do
       {:ok,
        language ++ [model: public.model, voice: public.voice, sample_rate: public.sample_rate]}
     end
@@ -520,6 +563,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   defp validate_speech(%{provider: "cartesia", kind: :speech_to_text}, options),
     do: validate_provider(CartesiaSTTSession, options)
 
+  defp validate_speech(%{provider: "fish_audio", kind: :speech_to_text}, options),
+    do: validate_provider(FishAudioSTTSession, options)
+
   defp validate_speech(%{provider: "elevenlabs", kind: :speech_to_text}, options),
     do: validate_provider(STTSession, options)
 
@@ -534,6 +580,9 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   defp validate_speech(%{provider: "cartesia", kind: :text_to_speech}, options),
     do: validate_provider(CartesiaTTSSession, options)
+
+  defp validate_speech(%{provider: "fish_audio", kind: :text_to_speech}, options),
+    do: validate_provider(FishAudioTTSSession, options)
 
   defp validate_speech(%{provider: "elevenlabs", kind: :text_to_speech}, options),
     do: validate_provider(ElevenLabsTTSSession, options)

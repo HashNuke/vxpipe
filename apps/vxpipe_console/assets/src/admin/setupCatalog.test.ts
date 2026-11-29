@@ -153,3 +153,10 @@ test("recommended models come from the backend catalog, including the separate F
   expect(modelRecommendation(providers[0]!, "tts")).toBe("flux · hannah");
   expect(providers[0]?.recommendedModels.tts?.voices).toMatchObject({default: "hannah"});
 });
+
+test("Fish Audio binds both reviewed speech models to one connection", () => {
+  const [provider] = installedProviders({fish_audio: ["credential", "stt", "tts"]});
+  expect(provider?.recommendedModels.stt?.name).toMatch(/automatic language detection/i);
+  expect(provider).toMatchObject({id: "fish_audio", name: "Fish Audio", capabilities: ["stt", "tts"],
+    defaultModels: {stt: "transcribe-stream-1", tts: "s2.1-pro"}});
+});

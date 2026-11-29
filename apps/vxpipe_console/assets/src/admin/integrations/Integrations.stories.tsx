@@ -6,7 +6,7 @@ import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { setupProviders } from "../setupCatalog";
 
 /** Exercise production components with local fixture responses, never real HTTP. */
-function fixtureFetch(readOnly: boolean, removalFails: boolean, settingsDelay: number) {
+function fixtureFetch(readOnly: boolean, removalFails: boolean, settingsDelay: number, savedProvider: "google" | "fish_audio") {
   let connected = true;
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "DELETE") {
@@ -14,18 +14,18 @@ function fixtureFetch(readOnly: boolean, removalFails: boolean, settingsDelay: n
       connected = false;
       return new Response(null, { status: 204 });
     }
-    const binding = { provider: "google", name: "secondary", source: "platform", status: "connected",
-      credential_id: "fixture-google", platform_available: false, saved_fields: ["api_key"], last_validated_at: null };
+    const binding = { provider: savedProvider, name: "secondary", source: "platform", status: "connected",
+      credential_id: "fixture-service", platform_available: false, saved_fields: ["api_key"], last_validated_at: null };
     const bindings = connected ? [binding] : [];
     const url = new URL(String(input), "https://console.example.test");
     if (url.pathname.endsWith("/services") && settingsDelay) await new Promise(resolve => setTimeout(resolve, settingsDelay));
     if (url.pathname.endsWith("/integrations")) {
-      const providers = setupProviders.filter(provider => url.searchParams.get("category") === "connected" ? connected && provider.id === "google" : true);
+      const providers = setupProviders.filter(provider => url.searchParams.get("category") === "connected" ? connected && provider.id === savedProvider : true);
       return Response.json({ tenant: null, installation_version: "0.1.0", directory_status: "local", page: null, fallback_items: [],
         connections: bindings.map(item => ({ ...item, can_edit: !readOnly })),
         local_items: providers.map(provider => ({ id: `provider-${provider.id}`, kind: "provider", name: provider.name,
           connection: { provider_id: provider.id }, can_connect: !readOnly,
-          connections: provider.id === "google" ? bindings.map(item => ({ ...item, can_edit: !readOnly })) : [] })),
+          connections: provider.id === savedProvider ? bindings.map(item => ({ ...item, can_edit: !readOnly })) : [] })),
       });
     }
     return Response.json({ tenant: null, bindings, model_catalog: modelCatalogFixture,
@@ -34,8 +34,8 @@ function fixtureFetch(readOnly: boolean, removalFails: boolean, settingsDelay: n
   return fetchImpl;
 }
 
-function Preview({ readOnly = false, removalFails = false, settingsDelay = 0 }: { readOnly?: boolean; removalFails?: boolean; settingsDelay?: number }) {
-  const fetchImpl = useMemo(() => fixtureFetch(readOnly, removalFails, settingsDelay), [readOnly, removalFails, settingsDelay]);
+function Preview({ readOnly = false, removalFails = false, settingsDelay = 0, savedProvider = "google" }: { readOnly?: boolean; removalFails?: boolean; settingsDelay?: number; savedProvider?: "google" | "fish_audio" }) {
+  const fetchImpl = useMemo(() => fixtureFetch(readOnly, removalFails, settingsDelay, savedProvider), [readOnly, removalFails, settingsDelay, savedProvider]);
   return <MemoryRouter initialEntries={["/platform/services"]}><IntegrationsApp scope={{ kind: "platform" }} csrfToken="fixture" fetchImpl={fetchImpl} canEdit={!readOnly} onNavigate={() => undefined} /></MemoryRouter>;
 }
 
@@ -50,3 +50,5 @@ export const Connected: Story = {};
 export const ReadOnly: Story = { args: { readOnly: true } };
 export const RemovalFailure: Story = { args: { removalFails: true } };
 export const SlowSettings: Story = { args: { settingsDelay: 5000 } };
+
+export const FishAudioBinding: Story = { args: { savedProvider: "fish_audio" } };

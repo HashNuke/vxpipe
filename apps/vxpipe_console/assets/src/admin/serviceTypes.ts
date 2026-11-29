@@ -8,6 +8,7 @@ export type CredentialField =
 
 export type ServiceProvider =
   | "cartesia"
+  | "fish_audio"
   | "elevenlabs"
   | "morse_code_api"
   | "rime"
@@ -47,6 +48,7 @@ export type CredentialSetupStatus =
   | "success";
 
 export type CredentialDraft = {
+  bindingName?: string;
   provider: ServiceProvider;
   values:
     | { apiKey: string; publicKey?: string }
