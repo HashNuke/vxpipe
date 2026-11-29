@@ -104,6 +104,10 @@ defmodule Vxpipe.Providers.Inworld.STT do
       {:ok, %{"result" => %{"speechStopped" => %{}}}} ->
         {:ok, :ignore}
 
+      {:ok, %{"result" => %{"usage" => %{"transcribedAudioMs" => duration, "modelId" => model}}}}
+      when is_integer(duration) and duration >= 0 and is_binary(model) ->
+        {:ok, {:usage, model}}
+
       {:ok, %{"result" => %{"usage" => %{}}}} ->
         {:ok, :ignore}
 

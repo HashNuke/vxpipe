@@ -46,6 +46,16 @@ defmodule Vxpipe.Console.InworldServiceActivationTest do
                options
              )
 
+    assert {:ok, _} =
+             ProviderCredentials.provision(
+               :platform,
+               "openai",
+               "voice",
+               "api_key",
+               %{"api_key" => "synthetic-platform-openai"},
+               options
+             )
+
     assert {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, source(), options)
     assert draft.validation_errors == []
 
@@ -125,7 +135,6 @@ defmodule Vxpipe.Console.InworldServiceActivationTest do
 
     refute inspect(overridden) =~ "synthetic-tenant-inworld"
     assert stt_key(overridden) == "synthetic-tenant-inworld"
-    assert_saved_chat(overridden.agent_activation)
     refute :erlang.term_to_binary(publication) =~ "synthetic-"
 
     assert :ok = ProviderCredentials.delete(tenant.key, own.id, options)
@@ -135,30 +144,6 @@ defmodule Vxpipe.Console.InworldServiceActivationTest do
              inherited.text_to_speech.asset_cache_identity
 
     assert stt_key(restored) == "synthetic-platform-inworld"
-  end
-
-  defp assert_saved_chat(activation) do
-    alias Vxpipe.AgentRuntime.{DialogueWireServer, Message, ModelRequest}
-    model = Keyword.fetch!(activation, :model)
-    provider = Keyword.fetch!(activation, :model_provider)
-    assert model.api_key == "synthetic-tenant-inworld"
-    assert model.generation_options[:base_url] == "https://api.inworld.ai/v1"
-
-    url =
-      DialogueWireServer.start(self(), fn body ->
-        assert body["model"] == "openai/gpt-5"
-
-        chunk = %{
-          id: "fixture",
-          choices: [%{index: 0, delta: %{content: "Ready"}, finish_reason: "stop"}]
-        }
-
-        {"text/event-stream", "data: " <> JSON.encode!(chunk) <> "\n\ndata: [DONE]\n\n"}
-      end)
-
-    config = %{model | generation_options: Keyword.put(model.generation_options, :base_url, url)}
-    request = ModelRequest.new([Message.user("Status?", :caller)], [], [], %{})
-    assert {:ok, %{text: "Ready"}} = provider.stream(config, request, fn _ -> :ok end)
   end
 
   defp stt_key(startup) do
@@ -185,7 +170,7 @@ defmodule Vxpipe.Console.InworldServiceActivationTest do
       wait_sounds: nil,
       defaults: %{
         capabilities: %{
-          model_inference: %{provider: "inworld", model: "openai/gpt-5", credential_name: "voice"},
+          model_inference: %{provider: "openai", model: "gpt-5", credential_name: "voice"},
           speech_to_text: %{
             provider: "inworld",
             model: "inworld/inworld-stt-1",

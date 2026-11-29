@@ -33,4 +33,5 @@ test("MiniMax offers one recommended synthesis model and no transcription models
 
 test("speech-only providers stay out of model inference", () => {
   expect(modelCatalogFixture.model_inference).not.toHaveProperty("sarvam");
+  expect(modelCatalogFixture.model_inference).not.toHaveProperty("inworld");
 });

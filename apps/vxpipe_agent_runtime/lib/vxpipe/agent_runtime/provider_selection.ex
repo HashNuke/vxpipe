@@ -93,22 +93,6 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
     _exception -> {:error, :invalid_provider_selection}
   end
 
-  def translate("inworld", "openai/gpt-5" = id, common, specific) do
-    with {:ok, common} <- options(common, [:max_tokens]),
-         true <- Enum.all?(common, &valid_common?/1),
-         {:ok, []} <- options(specific, []),
-         {:ok, model} <- direct_model(:inworld, id) do
-      generation = [
-        base_url: "https://api.inworld.ai/v1",
-        max_completion_tokens: Keyword.get(common, :max_tokens, 4096)
-      ]
-
-      {:ok, [model: model, generation_options: generation, streaming: true]}
-    else
-      _invalid -> {:error, :invalid_provider_selection}
-    end
-  end
-
   def translate(provider, model, common, specific)
       when provider in ["deepseek", "openrouter", "fireworks", "mistral"] and is_binary(model) do
     {native, endpoint} = direct_provider(provider)

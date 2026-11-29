@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Event.ParticipantTranscription
   alias Vxpipe.CallEngine.Media.AudioFrame
-  alias Vxpipe.Providers.Deepgram.LiveFixture
+  alias Vxpipe.CallEngine.RecognitionFixture
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
   alias Vxpipe.Console.Test.{PCMOutput, SpeechConnection}
 
@@ -93,10 +93,10 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
     assert byte_size(opening) > 0
     assert :ok = PCMOutput.complete(sink)
     assert_receive {:configured_speech_ready, ^connection}, 15_000
-    pcm = File.read!(LiveFixture.short_pcm_path()) <> :binary.copy(<<0, 0>>, 16_000 * 4)
+    pcm = RecognitionFixture.sentence_pcm() <> :binary.copy(<<0, 0>>, 16_000 * 4)
     stream_pcm(connection, identity, pcm, 0)
     assert_receive {:vxpipe_event, %ParticipantTranscription{final: true} = transcript}, 15_000
-    assert String.downcase(transcript.text) =~ "yes"
+    assert RecognitionFixture.sentence_recognized?(transcript.text)
     {reply, reply_turn} = collect_audio(sink)
     assert byte_size(reply) > 0
     assert reply_turn == transcript.correlation_id
@@ -244,7 +244,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
     receive do
       {:configured_pcm, ^sink, frame} ->
         assert frame.codec == :linear16
-        assert frame.sample_rate == 24_000
+        assert frame.sample_rate == 48_000
         assert frame.channels == 1
         assert turn == nil or turn == frame.correlation_id
         collect_audio(sink, [frame.payload | frames], frame.correlation_id, deadline)
