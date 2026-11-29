@@ -19,7 +19,7 @@
     "assistant": {
       "type": "agent",
       "prompt": "Start by saying HELLO. This is an automated carrier audio test. Keep all replies short and use plain letters.",
-      "first_message": {"mode": "generated"},
+      "first_message": {"mode": "agent_speaks_first"},
       "capabilities": {
         "model_inference": {"provider": "google", "model": "gemini-3.5-flash-lite"},
         "text_to_speech": {"provider": "morse", "model": "morse", "options": {}}

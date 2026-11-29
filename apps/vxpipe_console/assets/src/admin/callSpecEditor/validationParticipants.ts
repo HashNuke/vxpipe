@@ -34,9 +34,9 @@ function firstMessage(fields: Fields, item: ObjectValue, path: string[]): void {
   if (item.first_message === undefined) return;
   const location = [...path, "first_message"];
   const first = fields.object(item.first_message, location, ["mode", "text"]);
-  fields.enumeration(first.mode, [...location, "mode"], ["wait_for_input", "generated", "fixed"]);
-  if (first.mode === "fixed") fields.text(first.text, [...location, "text"], 4096);
-  else if (Object.hasOwn(first, "text")) fields.issue([...location, "text"], "is only supported for fixed mode");
+  fields.enumeration(first.mode, [...location, "mode"], ["wait_for_input", "agent_speaks_first", "fixed_text", "generated", "fixed"]);
+  if (first.mode === "fixed_text" || first.mode === "fixed") fields.text(first.text, [...location, "text"], 4096);
+  else if (Object.hasOwn(first, "text")) fields.issue([...location, "text"], "is only supported in fixed_text mode");
 }
 
 function tools(fields: Fields, item: ObjectValue, path: string[]): void {

@@ -268,7 +268,13 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
          {:ok, mode} <-
            CallSpecValidation.enum(
              mode_input,
-             [wait_for_input: "wait_for_input", generated: "generated", fixed: "fixed"],
+             [
+               wait_for_input: "wait_for_input",
+               generated: "agent_speaks_first",
+               fixed: "fixed_text",
+               generated: "generated",
+               fixed: "fixed"
+             ],
              code,
              message,
              first_path ++ ["mode"]
@@ -291,7 +297,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
         code,
         message,
         path ++ ["text"],
-        "is only supported for fixed mode"
+        "is only supported in fixed_text mode"
       )
     else
       {:ok, mode, nil}

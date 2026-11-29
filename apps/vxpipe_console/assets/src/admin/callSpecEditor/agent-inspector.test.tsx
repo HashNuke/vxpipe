@@ -37,31 +37,52 @@ test("agent prompt and first-message controls preserve source on load and remove
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Prompt", "Models", "Variables", "Transfers", "Tools", "Media", "Guardrails"]);
   expect(screen.getByRole("combobox", { name: "First message" })).toHaveTextContent("Wait for input");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "First message" }), { key: "ArrowDown" });
-  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Wait for input", "Generated", "Fixed text"]);
+  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Wait for input", "Agent speaks first", "Fixed text"]);
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   fill("Prompt", "Ask one question at a time.");
   await choose("First message", "Fixed text"); fill("First message text", "Hello there.");
-  expect(saved().participants.intake).toMatchObject({ prompt: "Ask one question at a time.", description: "Saved transfer context", first_message: { mode: "fixed", text: "Hello there." } });
-  await choose("First message", "Generated");
-  expect(saved().participants.intake.first_message).toEqual({ mode: "generated" });
+  expect(saved().participants.intake).toMatchObject({ prompt: "Ask one question at a time.", description: "Saved transfer context", first_message: { mode: "fixed_text", text: "Hello there." } });
+  await choose("First message", "Agent speaks first");
+  expect(screen.queryByRole("textbox", { name: "First message text" })).not.toBeInTheDocument();
+  expect(saved().participants.intake.first_message).toEqual({ mode: "agent_speaks_first" });
   await choose("First message", "Wait for input");
   expect(saved().participants.intake).not.toHaveProperty("first_message");
   expect(saved().participants.intake.description).toBe("Saved transfer context");
 });
-test("only the outgoing handler defaults to Generated and can explicitly wait for input", async () => {
+test("only the outgoing handler defaults to Agent speaks first and can explicitly wait for input", async () => {
   const initial = structuredClone(editorFixture);
   delete initial.source.incoming_call;
   initial.source.outgoing_call = { callee: "caller", handled_by: "intake" };
   const view = render(<Harness initial={initial} />);
-  expect(screen.getByRole("combobox", { name: "First message" })).toHaveTextContent("Generated");
+  expect(screen.getByRole("combobox", { name: "First message" })).toHaveTextContent("Agent speaks first");
   expect(saved()).toEqual(initial.source);
   await choose("First message", "Wait for input");
   expect(saved().participants.intake.first_message).toEqual({ mode: "wait_for_input" });
-  await choose("First message", "Generated");
+  await choose("First message", "Agent speaks first");
   expect(saved().participants.intake).not.toHaveProperty("first_message");
   view.unmount(); initial.source.outgoing_call.handled_by = "other";
   render(<Harness initial={initial} />);
   expect(screen.getByRole("combobox", { name: "First message" })).toHaveTextContent("Wait for input");
+});
+
+test.each([
+  [{ mode: "generated" }, "Agent speaks first"],
+  [{ mode: "fixed", text: "Legacy greeting." }, "Fixed text"],
+] as const)("shows the current first-message label for a saved %o", (firstMessage, label) => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake;
+  if (intake?.type !== "agent") throw new Error("Expected an intake agent");
+  intake.first_message = firstMessage;
+  render(<Harness initial={initial} />);
+  expect(screen.getByRole("combobox", { name: "First message" })).toHaveTextContent(label);
+  if ("text" in firstMessage) {
+    expect(screen.getByRole("textbox", { name: "First message text" })).toHaveValue(firstMessage.text);
+    fill("First message text", "New greeting.");
+    expect(saved().participants.intake.first_message).toEqual({ mode: "fixed_text", text: "New greeting." });
+  } else {
+    expect(screen.queryByRole("textbox", { name: "First message text" })).not.toBeInTheDocument();
+    expect(saved()).toEqual(initial.source);
+  }
 });
 
 test("agent models show only LLM and TTS without changing an existing source on load", () => {

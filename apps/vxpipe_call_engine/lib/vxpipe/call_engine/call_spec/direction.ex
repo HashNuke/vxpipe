@@ -43,7 +43,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Direction do
       outgoing_callee?: direction.kind == :outgoing and key == direction.caller,
       first_message_default:
         if(direction.kind == :outgoing and key == direction.handled_by,
-          do: "generated",
+          do: "agent_speaks_first",
           else: "wait_for_input"
         )
     ]
