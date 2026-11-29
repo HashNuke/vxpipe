@@ -71,6 +71,8 @@ defmodule Vxpipe.AgentRuntime.Provider.InworldStreamTest do
   test "truncated and failed streams cannot complete an utterance" do
     for frames <- [
           [chunk(%{content: "Partial"}, nil)],
+          [chunk(%{content: "Partial"}, "stop")],
+          [chunk(%{content: "Partial"}, "stop"), usage()],
           [chunk(%{content: "Partial"}, nil), %{error: %{message: "fixture"}}]
         ] do
       config = config(fn _ -> sse(frames, "") end)

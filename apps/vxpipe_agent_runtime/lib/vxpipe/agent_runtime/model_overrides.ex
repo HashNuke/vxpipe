@@ -12,7 +12,7 @@ defmodule Vxpipe.AgentRuntime.ModelOverrides do
           tools: %{enabled: true, streaming: true},
           streaming: %{text: true, tool_calls: true}
         },
-        extra: %{"wire" => %{"protocol" => "openai_chat"}}
+        extra: %{"wire" => %{"protocol" => "openai_chat", "require_done" => true}}
       }
     ],
     deepseek: [
