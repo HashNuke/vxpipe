@@ -16,6 +16,8 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
     :wire_module,
     :wire_options,
     :setup_timer,
+    :drain_timer,
+    finished?: false,
     turns: nil,
     ready?: false
   ]
@@ -40,6 +42,7 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
         usage_identity: %{provider: :soniox, model: public.model, provenance: :locally_measured},
         readiness: :initialized,
         endpointing: :provider_semantic,
+        finite_input?: true,
         speech_start?: true,
         speech_start_evidence: :transcript
       )
@@ -50,6 +53,8 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
   def start_link(options), do: STTProvider.start_link(__MODULE__, options)
   @impl true
   def push_audio(pid, audio), do: GenServer.call(pid, {:push_audio, audio}, 5_000)
+  @impl true
+  def finish_input(pid), do: GenServer.call(pid, :finish_input, 5000)
   @impl true
   def close(pid) do
     GenServer.call(pid, :close, 5_000)
@@ -119,7 +124,7 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
   def handle_call(
         {:push_audio, audio},
         _from,
-        %{ready?: true} = state
+        %{ready?: true, finished?: false, drain_timer: nil} = state
       ) do
     with :ok <- STT.validate_audio(audio),
          :ok <- wire_call(state, :send_audio, [audio]) do
@@ -131,6 +136,23 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
 
   def handle_call({:push_audio, _audio}, _from, state),
     do: {:reply, {:error, :session_failed}, state}
+
+  def handle_call(:finish_input, _from, %{finished?: true} = state), do: {:reply, :ok, state}
+
+  def handle_call(:finish_input, _from, %{drain_timer: timer} = state) when is_reference(timer),
+    do: {:reply, :ok, state}
+
+  def handle_call(:finish_input, _from, %{ready?: true} = state) do
+    case wire_call(state, :finish_input, []) do
+      :ok ->
+        {:reply, :ok, %{state | drain_timer: Process.send_after(self(), :drain_timeout, 15_000)}}
+
+      _ ->
+        {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
+    end
+  end
+
+  def handle_call(:finish_input, _from, state), do: {:reply, {:error, :session_failed}, state}
 
   def handle_call(:close, _from, state) do
     if state.wire, do: DynamicSupervisor.terminate_child(state.socket_supervisor, state.wire)
@@ -153,14 +175,16 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
         %{wire: wire, ready?: true} = state
       ) do
     with true <- byte_size(payload) <= 262_144,
-         {:ok, %{"tokens" => tokens} = msg} <- JSON.decode(payload),
-         false <- Map.has_key?(msg, "error_code") or msg["finished"] == true,
+         {:ok, msg} when is_map(msg) <- JSON.decode(payload),
+         false <- Map.has_key?(msg, "error_code"),
+         tokens when is_list(tokens) <-
+           Map.get(msg, "tokens", if(msg["finished"] == true, do: [])),
          {:ok, turns, events} <- STTTurns.advance(state.turns, tokens),
          true <-
            Enum.all?(events, fn {kind, fields} ->
              Event.emit(state.channel, kind, fields) in [:ok, :discarded]
            end) do
-      {:noreply, %{state | turns: turns}}
+      finish_response(%{state | turns: turns}, Map.get(msg, "finished", false))
     else
       _ -> {:stop, {:shutdown, :session_failed}, state}
     end
@@ -178,6 +202,9 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
   def handle_info(:setup_timeout, %{ready?: false} = state),
     do: {:stop, {:shutdown, :session_failed}, state}
 
+  def handle_info(:drain_timeout, %{drain_timer: timer} = state) when is_reference(timer),
+    do: {:stop, {:shutdown, :session_failed}, state}
+
   def handle_info(_message, state), do: {:noreply, state}
 
   @impl true
@@ -188,6 +215,24 @@ defmodule Vxpipe.Providers.Soniox.STTSession do
     |> Map.put(:reason, :redacted)
     |> Map.put(:log, [])
   end
+
+  defp finish_response(state, false), do: {:noreply, state}
+
+  defp finish_response(%{drain_timer: timer, turns: %{turn: nil}} = state, true)
+       when is_reference(timer) do
+    case Event.emit(state.channel, :input_finished) do
+      :ok ->
+        Process.cancel_timer(timer)
+        Process.demonitor(state.wire_monitor, [:flush])
+        DynamicSupervisor.terminate_child(state.socket_supervisor, state.wire)
+        {:noreply, %{state | wire: nil, wire_monitor: nil, drain_timer: nil, finished?: true}}
+
+      _ ->
+        {:stop, {:shutdown, :session_failed}, state}
+    end
+  end
+
+  defp finish_response(state, _), do: {:stop, {:shutdown, :session_failed}, state}
 
   defp wire_call(state, operation, arguments) do
     apply(state.wire_module, operation, [state.wire | arguments])

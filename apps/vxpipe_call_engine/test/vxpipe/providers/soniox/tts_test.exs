@@ -33,12 +33,12 @@ defmodule Vxpipe.Providers.Soniox.TTSTest do
   end
 
   test "final audio is playable before termination and truncation is an explicit error" do
-    assert {:ok, {:audio, "id", <<0, 1>>}} =
+    assert {:ok, {:last_audio, "id", <<0, 1>>}} =
              TTS.decode_frame(~s({"stream_id":"id","audio":"AAE=","audio_end":true}))
 
-    assert {:ok, {:final, "id"}} = TTS.decode_frame(~s({"stream_id":"id","terminated":true}))
+    assert {:ok, {:terminated, "id"}} = TTS.decode_frame(~s({"stream_id":"id","terminated":true}))
 
-    assert {:error, :audio_truncated} =
+    assert {:ok, {:stream_error, "id", :audio_truncated}} =
              TTS.decode_frame(
                ~s({"stream_id":"id","error_code":413,"error_type":"max_audio_duration_reached"})
              )

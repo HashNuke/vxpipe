@@ -84,22 +84,24 @@ defmodule Vxpipe.Providers.Soniox.TTS do
 
   def decode_frame(payload) when is_binary(payload) and byte_size(payload) <= 1_500_000 do
     case JSON.decode(payload) do
-      {:ok, %{"error_type" => "max_audio_duration_reached"}} ->
-        {:error, :audio_truncated}
+      {:ok, %{"error_code" => _, "stream_id" => id} = response} when is_binary(id) ->
+        {:ok, {:stream_error, id, error_reason(response["error_type"])}}
 
       {:ok, %{"error_code" => _}} ->
         {:error, :provider_failure}
 
       {:ok, %{"stream_id" => id, "terminated" => true}} when is_binary(id) ->
-        {:ok, {:final, id}}
+        {:ok, {:terminated, id}}
 
       {:ok, %{"stream_id" => id, "audio" => "", "audio_end" => true}} when is_binary(id) ->
-        {:ok, :ignore}
+        {:ok, {:audio_end, id}}
 
-      {:ok, %{"stream_id" => id, "audio" => encoded}} when is_binary(id) and is_binary(encoded) ->
+      {:ok, %{"stream_id" => id, "audio" => encoded} = frame}
+      when is_binary(id) and is_binary(encoded) ->
         with {:ok, pcm} <- Base.decode64(encoded),
              {:audio, pcm} <- validate_audio(pcm) do
-          {:ok, {:audio, id, pcm}}
+          kind = if frame["audio_end"] == true, do: :last_audio, else: :audio
+          {:ok, {kind, id, pcm}}
         else
           _ -> {:error, :invalid_message}
         end
@@ -110,6 +112,19 @@ defmodule Vxpipe.Providers.Soniox.TTS do
   end
 
   def decode_frame(_), do: {:error, :invalid_message}
+
+  defp error_reason("max_audio_duration_reached"), do: :audio_truncated
+  defp error_reason("request_timeout"), do: :provider_timeout
+
+  defp error_reason(type)
+       when type in [
+              "max_concurrent_streams_reached",
+              "limit_exceeded",
+              "max_concurrent_connections_reached"
+            ],
+       do: :provider_capacity
+
+  defp error_reason(_), do: :session_failed
 
   def validate_audio(audio)
       when is_binary(audio) and byte_size(audio) in 1..1_048_576 and rem(byte_size(audio), 2) == 0,

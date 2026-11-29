@@ -33,11 +33,22 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSocket do
       {:ok, {:audio, context, audio}} ->
         forward_audio(state, context, audio, nil)
 
+      {:ok, {:last_audio, context, audio}} ->
+        forward_audio(state, context, audio, {:audio_end, context})
+
+      {:ok, {kind, _context} = control} when kind in [:terminated, :audio_end] ->
+        send(state.owner, {:vxpipe_tts_transport, self(), {:control, control}})
+        {:ok, state}
+
       {:ok, {:audio_final, context, audio}} ->
         forward_audio(state, context, audio, {:final, context})
 
       {:ok, {:final, context}} ->
         send(state.owner, {:vxpipe_tts_transport, self(), {:control, {:final, context}}})
+        {:ok, state}
+
+      {:ok, {:stream_error, _, _} = error} ->
+        send(state.owner, {:vxpipe_tts_transport, self(), {:control, error}})
         {:ok, state}
 
       {:ok, :ignore} ->
