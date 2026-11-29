@@ -1,0 +1,25 @@
+--- a/lib/req_llm/providers/openai.ex
++++ b/lib/req_llm/providers/openai.ex
+@@ -1112,6 +1112,13 @@
+-    continuations =
+-      for choice <- get_in(event, [:data, "choices"]) || [],
+-          call <- get_in(choice, ["delta", "tool_calls"]) || [],
+-          %{"index" => index, "id" => suffix} <- [call],
+-          is_binary(suffix) and is_nil(get_in(call, ["function", "name"])) do
+-        ReqLLM.StreamChunk.meta(%{tool_call_id_suffix: {index, suffix}})
++    chunks =
++      if model.id == "sarvam-105b" do
++        continuations =
++          for choice <- get_in(event, [:data, "choices"]) || [],
++              call <- get_in(choice, ["delta", "tool_calls"]) || [],
++              %{"index" => index, "id" => suffix} <- [call],
++              is_binary(suffix) and is_nil(get_in(call, ["function", "name"])) do
++            ReqLLM.StreamChunk.meta(%{tool_call_id_suffix: {index, suffix}})
++          end
++
++        Enum.reject(chunks, &(&1.type == :thinking)) ++ continuations
++      else
++        chunks
+@@ -1120 +1127 @@
+-    (Enum.reject(chunks, &(&1.type == :thinking)) ++ continuations)
++    chunks

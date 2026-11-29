@@ -1,0 +1,44 @@
+{
+  "hex_version": "1.29.0",
+  "patch_sha256": "698cd7aa65d34884633fbf72c8e233a989afd134c67307ca6b03ca79de3a37d1",
+  "files": {
+    "lib/req_llm/providers/openai.ex": {
+      "original": "234fd28a6d58e1d9d94407224dad73de78da431d35d76615585d8551c7f9534e",
+      "patched": "843e833d17122d5a2d9c9c20c6e251c7f5531a1f5c666a733fe6931858eda58d"
+    },
+    "lib/req_llm/provider/chunk_accumulator.ex": {
+      "original": "a130c5ed3dbdfce204cf709da9d3cb970b7e62dcf148b9617c14f9324b12375a",
+      "patched": "d6448b3b14d3d3ad6b8c0d12dea60339aec8c10264b97c0422ebcdaa5975abd1"
+    },
+    "lib/req_llm/streaming/finch_client.ex": {
+      "original": "bcc031f25f418609a2c1b997f366d903c7cf8b2a23c98f491586b7d4da03dee3",
+      "patched": "4b26d19882ef9ff2ae3927618ac0ddf7bae9b5877b02e179fe7bfd36a07609df"
+    },
+    "lib/req_llm/providers/openai/chat_api/request.ex": {
+      "original": "1a6a5e0454d581b75cf2c9d86a9655809d1a61039981cb8dccbbd4f1b4edb978",
+      "patched": "71a40f260463991dcb2a0bf5399fbdf0916309b333e1935edc5db6dc97ff21ef"
+    }
+  },
+  "previous": {
+    "patch_file": "from-inworld-stream.patch",
+    "patch_sha256": "24bc379790a57124fc3847b7c4c2ab295d571e986759d8b9e8f82c0c637c8f3f",
+    "files": {
+      "lib/req_llm/providers/openai.ex": "da74a72f2c96807f7d45522c209396b2d657f6e54838ec6f7fd127a2fcf6fa1a",
+      "lib/req_llm/provider/chunk_accumulator.ex": "a130c5ed3dbdfce204cf709da9d3cb970b7e62dcf148b9617c14f9324b12375a",
+      "lib/req_llm/streaming/finch_client.ex": "bcc031f25f418609a2c1b997f366d903c7cf8b2a23c98f491586b7d4da03dee3",
+      "lib/req_llm/providers/openai/chat_api/request.ex": "1a6a5e0454d581b75cf2c9d86a9655809d1a61039981cb8dccbbd4f1b4edb978"
+    }
+  },
+  "older": [
+    {
+      "patch_file": "from-sarvam-stream.patch",
+      "patch_sha256": "afd6f9590f89bb3b1b7fc22070fcb6544d37261bfacee6c726475cf452824bcc",
+      "files": {
+        "lib/req_llm/providers/openai.ex": "de33cdb0a8279207bfb0415968d318db3b93815b5f8fb578634d74f344c4c6a5",
+        "lib/req_llm/provider/chunk_accumulator.ex": "d6448b3b14d3d3ad6b8c0d12dea60339aec8c10264b97c0422ebcdaa5975abd1",
+        "lib/req_llm/streaming/finch_client.ex": "4b26d19882ef9ff2ae3927618ac0ddf7bae9b5877b02e179fe7bfd36a07609df",
+        "lib/req_llm/providers/openai/chat_api/request.ex": "71a40f260463991dcb2a0bf5399fbdf0916309b333e1935edc5db6dc97ff21ef"
+      }
+    }
+  ]
+}

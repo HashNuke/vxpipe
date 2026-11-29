@@ -28,6 +28,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
     ...["accent", "style", "use_case"].map(key => ({key, label: key, type: "text" as const})),
   ] },
   inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "text"}] },
+  sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "text"}] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
     { key: "language", label: "Language", type: "text" },
     { key: "gender", label: "Gender", type: "select", options: genders },
@@ -49,6 +50,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
 const entries: Record<string, Entry[]> = {
   soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
   inworld: [voice("Ashley", "Ashley", "Sample voice", {language: "en-US"}, ["en-US"])],
+  sarvam: [voice("simran_en_customer", "Simran", "customer", {style: "customer"}, []), voice("shubh_enhi_ads", "Shubh", "ads", {style: "ads"}, [])],
   cartesia, elevenlabs,
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),

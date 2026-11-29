@@ -22,10 +22,15 @@ defmodule Vxpipe.AgentRuntime.DialogueWireServer do
     {:ok, raw_body, connection} = Plug.Conn.read_body(connection)
     body = JSON.decode!(raw_body)
     send(owner, {:encoded_request, body})
-    {type, encoded} = response.(body)
+
+    {status, type, encoded} =
+      case response.(body) do
+        {type, encoded} -> {200, type, encoded}
+        {status, type, encoded} -> {status, type, encoded}
+      end
 
     connection
     |> Plug.Conn.put_resp_content_type(type)
-    |> Plug.Conn.send_resp(200, encoded)
+    |> Plug.Conn.send_resp(status, encoded)
   end
 end

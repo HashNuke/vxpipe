@@ -9,6 +9,8 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
   alias Vxpipe.Providers.Soniox.TTS, as: SonioxTTS
   alias Vxpipe.Providers.Inworld.TTS, as: InworldTTS
   alias Vxpipe.Providers.Inworld.TTSSession, as: InworldTTSSession
+  alias Vxpipe.Providers.Sarvam.TTS, as: SarvamTTS
+  alias Vxpipe.Providers.Sarvam.TTSSession, as: SarvamTTSSession
   alias Vxpipe.Providers.Cartesia.TTS, as: CartesiaTTS
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
   alias Vxpipe.Providers.Cartesia.TTSSession, as: CartesiaTTSSession
@@ -41,6 +43,24 @@ defmodule Vxpipe.CallEngine.TextToSpeechRuntime do
           activation_id: String.t() | nil,
           usage_provider: Vxpipe.CallEngine.Usage.ProviderContext.t()
         }
+
+  def provider({SarvamTTSSession, %SarvamTTS{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         nil <- Keyword.get(settings, :wire_module),
+         nil <- Keyword.get(settings, :wire_options),
+         request_module when is_atom(request_module) <-
+           Keyword.get(settings, :request_module, Vxpipe.Providers.Sarvam.TTSRequest) do
+      public = SarvamTTS.settings(config)
+
+      with {:ok, descriptor} <- SarvamTTSSession.configure(public) do
+        {:ok, {SarvamTTSSession, public}, [config: config, request_module: request_module],
+         descriptor}
+      end
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
 
   def provider({InworldTTSSession, %InworldTTS{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),

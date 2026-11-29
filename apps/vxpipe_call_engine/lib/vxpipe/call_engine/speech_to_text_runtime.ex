@@ -8,6 +8,8 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   alias Vxpipe.Providers.Soniox.STT, as: SonioxSTT
   alias Vxpipe.Providers.Inworld.STT, as: InworldSTT
   alias Vxpipe.Providers.Inworld.STTSession, as: InworldSTTSession
+  alias Vxpipe.Providers.Sarvam.STT, as: SarvamSTT
+  alias Vxpipe.Providers.Sarvam.STTSession, as: SarvamSTTSession
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Cartesia.STTSession, as: CartesiaSTTSession
@@ -61,6 +63,22 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
   # Persisted pre-change plans do not contain the common field. Preserve their
   # existing native onset/manual Scribe behavior instead of rewriting a pin.
   def conversation(_historical_selection, provider, private), do: {:ok, provider, private}
+
+  def provider({SarvamSTTSession, %SarvamSTT{} = config}, settings) do
+    with nil <- Keyword.get(settings, :transport),
+         nil <- Keyword.get(settings, :transport_options),
+         wire_module when is_atom(wire_module) <-
+           Keyword.get(settings, :wire_module, Vxpipe.Providers.Sarvam.STTSocket),
+         wire_options when is_list(wire_options) <- Keyword.get(settings, :wire_options, []),
+         true <- Keyword.keyword?(wire_options) do
+      public = SarvamSTT.settings(config)
+
+      {:ok, {SarvamSTTSession, public},
+       [config: config, wire_module: wire_module, wire_options: wire_options]}
+    else
+      _invalid -> {:error, :invalid_configuration}
+    end
+  end
 
   def provider({InworldSTTSession, %InworldSTT{} = config}, settings) do
     with nil <- Keyword.get(settings, :transport),
@@ -192,6 +210,10 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
     else
       _invalid -> {:error, :invalid_configuration}
     end
+  end
+
+  def usage_identity(SarvamSTTSession, %SarvamSTT{} = config) do
+    usage_identity(SarvamSTTSession, SarvamSTT.settings(config))
   end
 
   def usage_identity(InworldSTTSession, %InworldSTT{} = config) do

@@ -40,3 +40,4 @@ export const GoogleLive: Story = { args: { provider: "google", model: "gemini-3.
 export const ElevenLabsRealtime: Story = { args: { provider: "elevenlabs", model: "eleven_realtime_v1_mini", voice: "brian", capability: "speech_to_speech" } };
 
 export const Inworld: Story = { args: { provider: "inworld", model: "inworld-tts-2", voice: "saved-private-voice" } };
+export const Sarvam: Story = { args: { provider: "sarvam", model: "bulbul:v4-flash", voice: "saved-private-voice" } };

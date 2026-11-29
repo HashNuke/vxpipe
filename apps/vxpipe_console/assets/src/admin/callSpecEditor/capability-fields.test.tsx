@@ -178,3 +178,12 @@ test("Cartesia recognition shows automatic detection or the six hints a call wil
   view.rerender(<CapabilityFields {...props} conversationLanguages={[]} value={{ provider: "cartesia", model: "ink-preview" }} />);
   expect(screen.getByText(/Automatic language detection/)).toBeInTheDocument();
 });
+
+test("Sarvam shows the resolved locale for bare preferences and the English synthesis fallback", () => {
+  const props = {kind: "text_to_speech" as const, path: ["voice"], value: {provider: "sarvam", model: "bulbul:v4-flash"},
+    catalog: modelCatalogFixture, onChange: vi.fn()};
+  const view = render(<CapabilityFields {...props} conversationLanguages={["en-US", "or"]} />);
+  expect(screen.getByText(/or-IN/)).toBeVisible();
+  view.rerender(<CapabilityFields {...props} conversationLanguages={["ur-PK"]} />);
+  expect(screen.getByText(/English \(India\).*en-IN/)).toBeVisible();
+});

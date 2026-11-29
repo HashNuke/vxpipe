@@ -192,7 +192,7 @@ export function ScopedServicesApp({
     const existing = directory.bindings.find(
       (binding) => binding.provider === draft.provider && binding.name === name,
     );
-    if (draft.provider === "inworld" && draft.name && !modal.bindingName && draft.name !== draft.provider && existing) {
+    if ((draft.provider === "inworld" || draft.provider === "sarvam") && draft.name && !modal.bindingName && draft.name !== draft.provider && existing) {
       setModal({ ...modal, status: "error", message: "A service with this name already exists. Open it to edit its credentials." });
       return;
     }

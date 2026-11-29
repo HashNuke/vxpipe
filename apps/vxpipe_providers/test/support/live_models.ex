@@ -3,6 +3,7 @@ defmodule Vxpipe.Providers.LiveModels do
 
   @models %{
     "inworld" => %{model: "openai/gpt-5", env: "INWORLD_API_KEY", specific: %{}},
+    "sarvam" => %{model: "sarvam-105b", env: "SARVAM_API_KEY", specific: %{}},
     "zenmux" => %{model: "openai/gpt-4o", env: "ZENMUX_API_KEY", specific: %{}},
     "google" => %{model: "gemini-3.5-flash-lite", env: "GEMINI_API_KEY", specific: %{}},
     "openai" => %{model: "gpt-6-luna", env: "OPENAI_API_KEY", specific: %{}},
@@ -25,6 +26,7 @@ defmodule Vxpipe.Providers.LiveModels do
 
   @speech %{
     "inworld" => %{stt: "inworld/inworld-stt-1", tts: "inworld-tts-2", tts_voice: "Ashley"},
+    "sarvam" => %{stt: "saaras:v4", tts: "bulbul:v4-flash", tts_voice: "simran_en_customer"},
     "google" => %{sts: "gemini-3.8-live"},
     "elevenlabs" => %{
       stt: "scribe_v2_realtime",

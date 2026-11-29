@@ -5,6 +5,7 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
 
   @providers %{
     "inworld" => {:inworld, "openai/gpt-5"},
+    "sarvam" => {:sarvam, "sarvam-105b"},
     "google" => {:google, "gemini-2.5-flash"},
     "openai" => {:openai, "gpt-5"},
     "zenmux" => {:zenmux, "openai/gpt-5"},
@@ -42,6 +43,7 @@ defmodule Vxpipe.AgentRuntime.ModelCatalog do
   end
 
   defp bundled_models(:inworld), do: []
+  defp bundled_models(:sarvam), do: []
   defp bundled_models(native), do: LLMDB.models(native)
 
   defp chat_model?(model) do

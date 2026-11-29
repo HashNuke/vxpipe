@@ -230,6 +230,7 @@ function providerLabel(provider: CredentialDraft["provider"]) {
     rime: "Rime",
     soniox: "Soniox",
     inworld: "Inworld",
+    sarvam: "Sarvam",
     cartesia: "Cartesia",
     elevenlabs: "ElevenLabs",
     morse_code_api: "MorseCode API",

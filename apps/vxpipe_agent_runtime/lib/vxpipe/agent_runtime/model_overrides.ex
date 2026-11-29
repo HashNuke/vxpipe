@@ -2,6 +2,26 @@ defmodule Vxpipe.AgentRuntime.ModelOverrides do
   @moduledoc "Runtime model declarations newer than the bundled LLMDB snapshot."
 
   @overrides %{
+    sarvam: [
+      %{
+        provider: :openai,
+        id: "sarvam-105b",
+        name: "Sarvam 105B",
+        limits: %{context: 131_072},
+        modalities: %{input: [:text], output: [:text]},
+        capabilities: %{
+          tools: %{enabled: true, streaming: true},
+          streaming: %{text: true, tool_calls: true}
+        },
+        extra: %{
+          "wire" => %{
+            "protocol" => "openai_chat",
+            "require_done" => true,
+            "redact_stream_errors" => true
+          }
+        }
+      }
+    ],
     inworld: [
       %{
         provider: :openai,

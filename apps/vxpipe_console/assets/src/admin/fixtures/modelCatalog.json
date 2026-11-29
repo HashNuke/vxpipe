@@ -95,6 +95,16 @@
         "context_limit": null,
         "tool_support": true
       }
+    ],
+    "sarvam": [
+      {
+        "default": true,
+        "id": "sarvam-105b",
+        "name": "Sarvam 105B",
+        "voices": null,
+        "context_limit": 131072,
+        "tool_support": true
+      }
     ]
   },
   "output_speech_to_text": {
@@ -351,6 +361,43 @@
           "multiple": false
         },
         "voices": null
+      }
+    ],
+    "sarvam": [
+      {
+        "default": true,
+        "id": "saaras:v4",
+        "name": "Saaras v4",
+        "voices": null,
+        "languages": {
+          "default": "automatic",
+          "values": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "or-IN",
+            "pa-IN",
+            "ta-IN",
+            "te-IN",
+            "gu-IN",
+            "ur-IN",
+            "ne-IN",
+            "kok-IN",
+            "ks-IN",
+            "sd-IN",
+            "sa-IN",
+            "sat-IN",
+            "mni-IN",
+            "brx-IN",
+            "mai-IN",
+            "doi-IN",
+            "as-IN"
+          ],
+          "multiple": false
+        }
       }
     ]
   },
@@ -665,6 +712,43 @@
         },
         "voices": null
       }
+    ],
+    "sarvam": [
+      {
+        "default": true,
+        "id": "saaras:v4",
+        "name": "Saaras v4",
+        "voices": null,
+        "languages": {
+          "default": "automatic",
+          "values": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "or-IN",
+            "pa-IN",
+            "ta-IN",
+            "te-IN",
+            "gu-IN",
+            "ur-IN",
+            "ne-IN",
+            "kok-IN",
+            "ks-IN",
+            "sd-IN",
+            "sa-IN",
+            "sat-IN",
+            "mni-IN",
+            "brx-IN",
+            "mai-IN",
+            "doi-IN",
+            "as-IN"
+          ],
+          "multiple": false
+        }
+      }
     ]
   },
   "text_to_speech": {
@@ -891,6 +975,35 @@
           "default": "Ashley",
           "type": "free_text",
           "parameter": "voice"
+        }
+      }
+    ],
+    "sarvam": [
+      {
+        "default": true,
+        "id": "bulbul:v4-flash",
+        "name": "Bulbul v4 Flash",
+        "voices": {
+          "default": "shubh_enhi_ads",
+          "type": "free_text",
+          "parameter": "voice"
+        },
+        "languages": {
+          "default": "en-IN",
+          "values": [
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "gu-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "pa-IN",
+            "or-IN",
+            "en-IN"
+          ],
+          "multiple": false
         }
       }
     ]

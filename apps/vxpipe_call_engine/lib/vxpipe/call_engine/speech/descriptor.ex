@@ -265,10 +265,15 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
 
   defp valid_identity?(%{provider: provider, model: model, provenance: provenance} = identity),
     do:
-      map_size(identity) == 3 and valid_label?(provider) and valid_label?(model) and
+      map_size(identity) == 3 and valid_label?(provider) and valid_model?(model) and
         provenance in [:locally_measured, :provider_reported]
 
   defp valid_identity?(_identity), do: false
+
+  defp valid_model?(model) when is_binary(model),
+    do: valid_label?(String.replace(model, ":", "-"))
+
+  defp valid_model?(model), do: valid_label?(model)
 
   defp valid_label?(value) when is_atom(value) and value not in [nil, true, false],
     do: valid_label?(Atom.to_string(value))

@@ -4,6 +4,8 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   alias Vxpipe.CallEngine.VoiceCatalog.Query
   alias Vxpipe.Providers.ElevenLabs.Voices
 
+  @preview_adapters [Vxpipe.Providers.Inworld.Voices, Vxpipe.Providers.Sarvam.Voices]
+
   def describe(scope) do
     with {:ok, model, adapter} <- resolve(scope) do
       {:ok,
@@ -13,9 +15,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
          search: adapter != Vxpipe.Providers.Soniox.Voices,
          filters: filters(adapter)
        }
-       |> Map.merge(
-         if(adapter == Vxpipe.Providers.Inworld.Voices, do: %{preview: true}, else: %{})
-       )}
+       |> Map.merge(if(adapter in @preview_adapters, do: %{preview: true}, else: %{}))}
     end
   end
 
@@ -55,9 +55,9 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   end
 
   def preview(scope, id, payload, options) do
-    with {:ok, _, Vxpipe.Providers.Inworld.Voices} <- resolve(scope),
+    with {:ok, _, adapter} when adapter in @preview_adapters <- resolve(scope),
          true <- Query.valid_id?(id) do
-      Vxpipe.Providers.Inworld.Voices.preview(scope, id, payload, options)
+      adapter.preview(scope, id, payload, options)
     else
       _ -> {:error, :invalid_voice_query}
     end
@@ -81,6 +81,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp adapter("cartesia", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Cartesia.Voices}
   defp adapter("soniox", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Soniox.Voices}
   defp adapter("inworld", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Inworld.Voices}
+  defp adapter("sarvam", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Sarvam.Voices}
   defp adapter("rime", "text_to_speech", _), do: {:ok, Vxpipe.Providers.Rime.Voices}
 
   defp adapter(provider, _, _) when provider in ["google", "openai", "deepgram"],
