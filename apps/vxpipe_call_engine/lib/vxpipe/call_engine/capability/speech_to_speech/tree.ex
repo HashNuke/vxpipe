@@ -56,13 +56,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
     scope_name = address(self(), :scope)
     output_scope_name = address(self(), :output_stt_scope)
     output_stt? = Keyword.has_key?(options, :output_stt)
-    output_tasks = address(self(), :output_tasks)
-    options = Keyword.put(options, :output_task_supervisor, output_tasks)
     remote_owner = if Keyword.get(options, :remote_mcp), do: address(self(), :remote_mcp_owner)
     options = Keyword.put(options, :remote_mcp_owner, remote_owner)
 
     children = [
-      {Task.Supervisor, name: output_tasks},
       {DynamicSupervisor, name: address(self(), :input_scope), strategy: :one_for_one},
       Supervisor.child_spec(
         {CapabilityTree, owner: Keyword.fetch!(options, :owner), name: scope_name},
@@ -89,7 +86,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
 
     children =
       children ++
-        guardrail_children(options, output_tasks) ++
+        guardrail_children(options) ++
         remote_mcp_children(options) ++
         invocation_children(options) ++
         [
@@ -104,12 +101,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
     Supervisor.init(children, strategy: :one_for_all, auto_shutdown: :any_significant)
   end
 
-  defp guardrail_children(options, tasks) do
+  defp guardrail_children(options) do
     case Keyword.get(options, :guardrails) do
       nil ->
         []
 
       settings ->
+        tasks = address(self(), :guardrail_tasks)
         activation_id = Keyword.fetch!(options, :activation_id)
 
         child =
@@ -119,7 +117,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
             settings
           )
 
-        [Supervisor.child_spec(child, restart: :temporary, significant: true)]
+        [
+          {Task.Supervisor, name: tasks},
+          Supervisor.child_spec(child, restart: :temporary, significant: true)
+        ]
     end
   end
 
