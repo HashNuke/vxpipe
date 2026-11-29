@@ -126,7 +126,10 @@ defmodule Vxpipe.Console.SarvamServiceActivationTest do
 
     refute inspect(overridden) =~ "synthetic-tenant-sarvam"
     assert stt_key(overridden) == "synthetic-tenant-sarvam"
-    assert_saved_chat(overridden.agent_activation)
+
+    assert Keyword.fetch!(overridden.text_to_speech.provider_private, :config).voice ==
+             "simran_en_customer"
+
     refute :erlang.term_to_binary(publication) =~ "synthetic-"
 
     assert {:ok, rotated} =
@@ -155,30 +158,6 @@ defmodule Vxpipe.Console.SarvamServiceActivationTest do
     assert stt_key(restored) == "synthetic-platform-sarvam"
   end
 
-  defp assert_saved_chat(activation) do
-    alias Vxpipe.AgentRuntime.{DialogueWireServer, Message, ModelRequest}
-    model = Keyword.fetch!(activation, :model)
-    provider = Keyword.fetch!(activation, :model_provider)
-    assert model.api_key == "synthetic-tenant-sarvam"
-    assert model.generation_options[:base_url] == "https://api.sarvam.ai/v2"
-
-    url =
-      DialogueWireServer.start(self(), fn body ->
-        assert body["model"] == "sarvam-105b"
-
-        chunk = %{
-          id: "fixture",
-          choices: [%{index: 0, delta: %{content: "Ready"}, finish_reason: "stop"}]
-        }
-
-        {"text/event-stream", "data: " <> JSON.encode!(chunk) <> "\n\ndata: [DONE]\n\n"}
-      end)
-
-    config = %{model | generation_options: Keyword.put(model.generation_options, :base_url, url)}
-    request = ModelRequest.new([Message.user("Status?", :caller)], [], [], %{})
-    assert {:ok, %{text: "Ready"}} = provider.stream(config, request, fn _ -> :ok end)
-  end
-
   defp stt_key(startup) do
     [runtime] = startup.speech_to_text_runtimes |> Map.values() |> Enum.reject(&is_nil/1)
     assert {Vxpipe.CallEngine.Speech.ConversationalSTT, composed} = runtime.provider
@@ -205,7 +184,7 @@ defmodule Vxpipe.Console.SarvamServiceActivationTest do
       wait_sounds: nil,
       defaults: %{
         capabilities: %{
-          model_inference: %{provider: "sarvam", model: "sarvam-105b", credential_name: "voice"},
+          model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{
             provider: "sarvam",
             model: "saaras:v4",

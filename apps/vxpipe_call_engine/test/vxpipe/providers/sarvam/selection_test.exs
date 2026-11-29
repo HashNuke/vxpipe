@@ -15,22 +15,18 @@ defmodule Vxpipe.Providers.Sarvam.SelectionTest do
     for {kind, model, languages, adapter} <- [
           {:speech_to_text, "saaras:v4", ["hi-IN"], Vxpipe.Providers.Sarvam.STTSession},
           {:output_speech_to_text, "saaras:v4", ["or-IN"], Vxpipe.Providers.Sarvam.STTSession},
-          {:text_to_speech, "bulbul:v4-flash", ["en-IN"], Vxpipe.Providers.Sarvam.TTSSession},
-          {:model_inference, "sarvam-105b", [], Vxpipe.AgentRuntime.Provider.ReqLLM}
+          {:text_to_speech, "bulbul:v4-flash", ["en-IN"], Vxpipe.Providers.Sarvam.TTSSession}
         ] do
       assert {:ok, [%{id: ^model}]} = ModelCatalog.models("sarvam", Atom.to_string(kind))
-      input = %{provider: "sarvam", model: model, credential_name: "studio"}
-      input = if languages == [], do: input, else: Map.put(input, :languages, languages)
+      input = %{provider: "sarvam", model: model, credential_name: "studio", languages: languages}
       assert {:ok, selection} = CapabilitySelection.new(input, kind, [])
       assert :ok = CapabilityCatalog.validate(selection)
       assert {:ok, ^adapter} = CapabilityCatalog.adapter(selection)
       assert CapabilityCatalog.credential_required?(selection)
 
-      if languages != [] do
-        assert {:ok, opts} = CapabilityCatalog.speech_options(selection)
-        assert opts[:language] == hd(languages)
-        assert {:ok, _} = SpeechRuntimeOptions.resolve(nil, adapter, kind)
-      end
+      assert {:ok, opts} = CapabilityCatalog.speech_options(selection)
+      assert opts[:language] == hd(languages)
+      assert {:ok, _} = SpeechRuntimeOptions.resolve(nil, adapter, kind)
     end
   end
 end

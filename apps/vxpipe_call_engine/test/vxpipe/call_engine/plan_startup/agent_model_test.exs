@@ -5,6 +5,26 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModelTest do
   alias Vxpipe.CallEngine.PlanStartup.AgentModel
   alias Vxpipe.CallEngine.TestTenantCredentialSource
 
+  test "a legacy inference selection for a speech-only service fails before credential lookup" do
+    legacy = %{selection() | provider: "sarvam", model: "sarvam-105b", options: %{}}
+
+    settings =
+      Keyword.put(options(), :credential_source, {TestTenantCredentialSource, {self(), %{}}})
+
+    assert {:error, _} = Vxpipe.CallEngine.CapabilityCatalog.validate(legacy)
+
+    assert {:error, _} =
+             Vxpipe.AgentRuntime.ProviderSelection.translate(
+               legacy.provider,
+               legacy.model,
+               %{},
+               %{}
+             )
+
+    assert {:error, _} = AgentModel.resolve(legacy, "tenant-model", settings)
+    refute_received {:tenant_credential_resolved, _, _, _}
+  end
+
   test "constructs the existing Zenmux adapter from only the selected tenant binding" do
     routing = %{"fallback" => "anthropic", "routing" => %{"providers" => ["openai", "anthropic"]}}
 

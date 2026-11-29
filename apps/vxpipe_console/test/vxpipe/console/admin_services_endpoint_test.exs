@@ -520,7 +520,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
 
     assert json_response(conn, 200)["provider_capabilities"] == %{
              "inworld" => ["credential", "credential_validation", "llm", "stt", "tts"],
-             "sarvam" => ["credential", "credential_validation", "llm", "stt", "tts"],
+             "sarvam" => ["credential", "credential_validation", "stt", "tts"],
              "assemblyai" => ["credential", "stt", "tts"],
              "minimax" => ["credential", "credential_validation", "tts"],
              "cartesia" => ["credential", "stt", "tts"],

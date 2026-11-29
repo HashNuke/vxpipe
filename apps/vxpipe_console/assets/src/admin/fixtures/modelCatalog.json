@@ -104,16 +104,6 @@
         "context_limit": null,
         "tool_support": true
       }
-    ],
-    "sarvam": [
-      {
-        "default": true,
-        "id": "sarvam-105b",
-        "name": "Sarvam 105B",
-        "voices": null,
-        "context_limit": 131072,
-        "tool_support": true
-      }
     ]
   },
   "output_speech_to_text": {

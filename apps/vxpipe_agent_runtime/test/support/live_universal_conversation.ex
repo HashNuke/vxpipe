@@ -24,7 +24,6 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
     [
       {"google", :live_gemini},
       {"inworld", :live_inworld},
-      {"sarvam", :live_sarvam},
       {"openai", :live_openai},
       {"deepseek", :live_deepseek},
       {"mistral", :live_mistral},

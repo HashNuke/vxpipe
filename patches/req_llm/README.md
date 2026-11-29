@@ -109,8 +109,6 @@ keeps reading after the usage frame. The separate OpenAI decoder patch uses
 the same pinned-source and checksum checks. The Inworld stream fixtures cover
 disconnects after content, finish and usage, tool continuation and cancellation.
 
-The Sarvam voice profile uses ReqLLM's OpenAI Chat Completions transport to
-serialize an explicit null reasoning effort on both request paths.
-The combined OpenAI stream patch waits for the stream terminator, drops private thinking
-chunks, preserves tool ID continuations by index, and redacts HTTP failures for
-marked requests. Its manifest accepts pristine sources and both independently patched provider states. Apply the existing cumulative patch first, then the combined stream patch, with `bin/patch-req-llm`.
+The combined OpenAI stream patch retains transport compatibility with earlier
+patched dependency states. Vxpipe exposes Sarvam for speech recognition and
+synthesis only. Inworld continues to use the terminal-event handling. Its manifest accepts pristine sources and both independently patched provider states. Apply the existing cumulative patch first, then the combined stream patch, with `bin/patch-req-llm`.
