@@ -90,6 +90,31 @@ defmodule Vxpipe.Providers.Sarvam.STTSessionTest do
     assert {:error, :invalid_configuration} = STT.new(api_key: "fixture", model: "saaras:v3")
   end
 
+  test "late manual finals retain both closed input turns" do
+    {session, peer} = start_session(turn_detection: :manual)
+
+    for _ <- 1..2 do
+      assert :ok = Session.push_audio(session, <<1, 0>>)
+      assert frame(peer)["event"] == "speech_start"
+      assert frame(peer)["event"] == "audio_input"
+      assert :ok = STTSession.input_activity(Session.provider(session), :ended)
+      assert frame(peer)["event"] == "speech_end"
+    end
+
+    for text <- ["First", "Second"] do
+      deliver(peer, %{event: "transcript.final", text: text})
+      assert %Event{kind: :speech_started} = event(session)
+      assert %Event{kind: :turn_ended, text: ^text} = event(session)
+    end
+  end
+
+  test "configuration close 4000 fails without replaying audio" do
+    {session, peer} = start_session([])
+    send(peer, {:close_with_status, 4000})
+    assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1000
+    refute_received {:speech_wire_connected, _other}
+  end
+
   defp start_session(options) do
     server = start_supervised!({TestSpeechWireServer, owner: self()})
     tree = start_supervised!({CapabilityTree, owner: self()})

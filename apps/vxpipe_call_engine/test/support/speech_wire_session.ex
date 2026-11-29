@@ -22,6 +22,7 @@ defmodule Vxpipe.CallEngine.TestSpeechWireSession do
 
   @impl true
   def handle_info({:send, frames}, owner), do: {:push, frames, owner}
+  def handle_info({:close_with_status, code}, owner), do: {:stop, :normal, code, owner}
   def handle_info(:close, owner), do: {:stop, :normal, owner}
 
   @impl true

@@ -19,7 +19,7 @@ defmodule Vxpipe.Providers.Sarvam.STTSession do
     :setup_timer,
     :drain_timer,
     turn: nil,
-    manual_final_pending?: false,
+    pending_manual_finals: 0,
     audio_since_boundary?: false,
     ready?: false,
     finishing?: false,
@@ -156,7 +156,8 @@ defmodule Vxpipe.Providers.Sarvam.STTSession do
          %{
            state
            | audio_since_boundary?: false,
-             manual_final_pending?: state.manual_final_pending? or state.audio_since_boundary?
+             pending_manual_finals:
+               state.pending_manual_finals + if(state.audio_since_boundary?, do: 1, else: 0)
          }}
 
       _ ->
@@ -240,7 +241,7 @@ defmodule Vxpipe.Providers.Sarvam.STTSession do
     end
   end
 
-  defp advance(%{finishing?: true, turn: nil, manual_final_pending?: false} = state, :ended) do
+  defp advance(%{finishing?: true, turn: nil, pending_manual_finals: 0} = state, :ended) do
     with :ok <- Event.emit(state.channel, :input_finished) do
       Process.cancel_timer(state.drain_timer)
       Process.demonitor(state.wire_monitor, [:flush])
@@ -270,7 +271,7 @@ defmodule Vxpipe.Providers.Sarvam.STTSession do
   defp advance(state, :start), do: {:ok, state}
 
   defp advance(
-         %{turn: nil, audio_since_boundary?: false, manual_final_pending?: false} = state,
+         %{turn: nil, audio_since_boundary?: false, pending_manual_finals: 0} = state,
          {:final, _}
        ),
        do: {:ok, state}
@@ -293,8 +294,9 @@ defmodule Vxpipe.Providers.Sarvam.STTSession do
                   %{
                     state
                     | turn: nil,
-                      audio_since_boundary?: false,
-                      manual_final_pending?: false
+                      audio_since_boundary?:
+                        state.pending_manual_finals > 0 and state.audio_since_boundary?,
+                      pending_manual_finals: max(state.pending_manual_finals - 1, 0)
                   }}
       end
     end
