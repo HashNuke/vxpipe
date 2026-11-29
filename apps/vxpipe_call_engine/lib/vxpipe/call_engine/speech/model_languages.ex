@@ -8,6 +8,15 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
   @flash ~w(en ja zh de hi fr ko pt it es id nl tr fil pl sv bg ro ar cs el fi hr ms sk da ta uk ru hu no vi)
   @sonic ~w(en de es fr ja pt zh hi ko it nl pl ru sv tr tl bg ro ar cs el fi hr ms sk da ta uk hu no vi bn th he ka id te gu kn ml mr pa)
 
+  # Inworld first-party STT and evaluated TTS-2 languages, November 2026.
+  @inworld_stt ~w(ar yue zh cs da nl en fil fi fr de el hi hu id it ja ko mk ms fa pl pt ro ru es sv th tr vi)
+  @inworld_tts ~w(ar ar-001 ar-EG de de-DE en en-AU en-CA en-GB en-IE en-IN en-NZ en-SG en-US en-ZA es es-419 es-ES es-MX fr fr-CA fr-FR he he-IL hi hi-IN it it-IT ja ja-JP ko ko-KR nl nl-BE nl-NL pl pl-PL pt pt-BR pt-PT ru ru-RU zh zh-CN)
+
+  def descriptor(:stt, "inworld", "inworld/inworld-stt-1"),
+    do: field(false, "automatic", @inworld_stt)
+
+  def descriptor(:tts, "inworld", "inworld-tts-2"), do: field(false, "automatic", @inworld_tts)
+
   def descriptor(:stt, "deepgram", "flux-general-en"), do: field(false, "en", ["en"])
 
   def descriptor(:stt, "deepgram", model) when model in ["flux", "flux-general-multi"],
