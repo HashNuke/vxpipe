@@ -39,9 +39,9 @@
     {
       "id": "inworld",
       "name": "Inworld",
-      "description": "Transcribe speech, generate voice replies, and route GPT-5 chat requests.",
-      "capabilities": ["stt", "llm", "tts"],
-      "sampleCapabilities": ["stt", "llm", "tts"]
+      "description": "Transcribe speech and generate voice replies.",
+      "capabilities": ["stt", "tts"],
+      "sampleCapabilities": ["stt", "tts"]
     },
     {
       "id": "minimax",

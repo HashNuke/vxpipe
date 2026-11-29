@@ -14,7 +14,7 @@ const providerDetails: Record<
   morse_code_api: { label: "MorseCode API", services: ["Speech to text", "Text to speech"] },
   soniox: { label: "Soniox", services: ["Speech to text", "Text to speech"] },
   cartesia: { label: "Cartesia", services: ["Speech to text", "Text to speech"] },
-  inworld: { label: "Inworld", services: ["Speech to text", "Language models", "Text to speech"] },
+  inworld: { label: "Inworld", services: ["Speech to text", "Text to speech"] },
   sarvam: { label: "Sarvam", services: ["Speech to text", "Text to speech"] },
   assemblyai: { label: "AssemblyAI", services: ["Speech to text", "Text to speech"] },
   minimax: { label: "MiniMax", services: ["Text to speech"] },

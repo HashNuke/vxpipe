@@ -117,7 +117,7 @@ defmodule Vxpipe.Providers.RegistryTest do
 
   test "catalog contains explicit capability metadata" do
     assert Registry.catalog() == %{
-             "inworld" => [:credential, :credential_validation, :llm, :stt, :tts],
+             "inworld" => [:credential, :credential_validation, :stt, :tts],
              "sarvam" => [:credential, :credential_validation, :stt, :tts],
              "assemblyai" => [:credential, :stt, :tts],
              "cartesia" => [:credential, :stt, :tts],

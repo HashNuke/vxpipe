@@ -1,5 +1,5 @@
 defmodule Vxpipe.Providers.Inworld do
-  @moduledoc "Inworld speech and routed inference."
+  @moduledoc "Inworld speech recognition and synthesis."
   @behaviour Vxpipe.Providers
 
   @impl true
@@ -10,7 +10,6 @@ defmodule Vxpipe.Providers.Inworld do
     %{
       credential: Vxpipe.Providers.APIKeyCredential,
       credential_validation: Vxpipe.Providers.Inworld.CredentialValidation,
-      llm: Vxpipe.AgentRuntime.Provider.ReqLLM,
       stt: Vxpipe.Providers.Inworld.STTSession,
       tts: Vxpipe.Providers.Inworld.TTSSession
     }

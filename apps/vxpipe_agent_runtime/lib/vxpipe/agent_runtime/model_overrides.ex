@@ -2,19 +2,6 @@ defmodule Vxpipe.AgentRuntime.ModelOverrides do
   @moduledoc "Runtime model declarations newer than the bundled LLMDB snapshot."
 
   @overrides %{
-    inworld: [
-      %{
-        provider: :openai,
-        id: "openai/gpt-5",
-        name: "GPT-5",
-        modalities: %{input: [:text], output: [:text]},
-        capabilities: %{
-          tools: %{enabled: true, streaming: true},
-          streaming: %{text: true, tool_calls: true}
-        },
-        extra: %{"wire" => %{"protocol" => "openai_chat", "require_done" => true}}
-      }
-    ],
     deepseek: [
       %{
         provider: :deepseek,

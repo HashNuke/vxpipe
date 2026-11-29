@@ -6,11 +6,10 @@ defmodule Vxpipe.CallEngine.Integration.MistralSpeechToTextTest do
   @moduletag timeout: 60_000
   alias Vxpipe.CallEngine.Speech.{CapabilityTree, Event, Session}
   alias Vxpipe.Providers.Mistral.{STT, STTSession}
-  alias Vxpipe.Providers.Deepgram.LiveFixture
+  alias Vxpipe.CallEngine.RecognitionFixture
 
-  test "two paced public phrases ends semantically and drains finite input" do
-    # Reuse committed public PCM; this test never generates another provider's sample.
-    pcm = File.read!(LiveFixture.pcm_path()) <> :binary.copy(<<0, 0>>, 16_000 * 4)
+  test "two paced sentences end semantically and drains finite input" do
+    pcm = RecognitionFixture.sentence_pcm() <> :binary.copy(<<0, 0>>, 16_000 * 4)
     assert byte_size(pcm) <= 16_000 * 2 * 10
     assert rem(byte_size(pcm), 640) == 0
 
@@ -37,10 +36,10 @@ defmodule Vxpipe.CallEngine.Integration.MistralSpeechToTextTest do
     send(self(), {:pace, pcm <> pcm})
     turns = collect(session, started_at + 45_000, [], [], started_at)
 
-    assert length(turns) == 2
+    assert length(turns) == 2, "expected two finalized fixture utterances, got #{inspect(turns)}"
 
-    assert Enum.all?(turns, &(String.downcase(&1) =~ "telescope")),
-           "recognition did not preserve the known public phrase's final word"
+    assert Enum.all?(turns, &RecognitionFixture.sentence_recognized?/1),
+           "recognition did not preserve the known phrases brown fox and lazy dog"
 
     assert :ok = Session.close(session)
   end

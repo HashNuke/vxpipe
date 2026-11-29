@@ -216,23 +216,9 @@ defmodule Vxpipe.Providers.Inworld.STTSession do
         {:vxpipe_stt_transport, wire, {:peer_closed, :normal_or_no_status}},
         %{wire: wire, finishing?: true} = state
       ) do
-    with nil <- state.turn,
-         false <- state.manual_final_pending?,
-         :ok <- Event.emit(state.channel, :input_finished) do
-      Process.cancel_timer(state.drain_timer)
-      Process.demonitor(state.wire_monitor, [:flush])
-
-      {:noreply,
-       %{
-         state
-         | wire: nil,
-           wire_monitor: nil,
-           drain_timer: nil,
-           finishing?: false,
-           finished?: true
-       }}
-    else
-      _failure -> {:stop, {:shutdown, :session_failed}, state}
+    case complete_input(state) do
+      {:ok, state} -> {:noreply, state}
+      :error -> {:stop, {:shutdown, :session_failed}, state}
     end
   end
 
@@ -261,6 +247,33 @@ defmodule Vxpipe.Providers.Inworld.STTSession do
     |> Map.put(:reason, :redacted)
     |> Map.put(:log, [])
   end
+
+  defp complete_input(%{turn: nil, manual_final_pending?: false} = state) do
+    with :ok <- Event.emit(state.channel, :input_finished) do
+      Process.cancel_timer(state.drain_timer)
+      Process.demonitor(state.wire_monitor, [:flush])
+      DynamicSupervisor.terminate_child(state.socket_supervisor, state.wire)
+
+      {:ok,
+       %{
+         state
+         | wire: nil,
+           wire_monitor: nil,
+           drain_timer: nil,
+           finishing?: false,
+           finished?: true
+       }}
+    else
+      _ -> :error
+    end
+  end
+
+  defp complete_input(_state), do: :error
+
+  defp advance(%{finishing?: true, config: %{model: model}} = state, {:usage, model}),
+    do: complete_input(state)
+
+  defp advance(state, {:usage, _model}), do: {:ok, state}
 
   defp advance(state, :ignore), do: {:ok, state}
 
