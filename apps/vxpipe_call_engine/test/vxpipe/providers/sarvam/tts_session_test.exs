@@ -72,6 +72,22 @@ defmodule Vxpipe.Providers.Sarvam.TTSSessionTest do
     event(session, :completed)
   end
 
+  test "long multilingual text travels once in ordered, bounded text messages and a final flush" do
+    {:ok, config} = TTS.new(api_key: "fixture")
+    text = String.duplicate("अ", 2501)
+    assert :ok = TTS.validate_text(text)
+
+    assert [
+             %{type: "config"},
+             %{type: "text", data: %{text: first}},
+             %{type: "text", data: %{text: second}},
+             %{type: "flush"}
+           ] = TTS.frames(config, text)
+
+    assert String.length(first) == 2500
+    assert first <> second == text
+  end
+
   test "a denied synthesis socket leaves an independent recognizer usable" do
     alias Vxpipe.Providers.Sarvam.{STT, STTSession, TTSRequest}
     reject = start_supervised!({TestSpeechWireServer, owner: self(), response: :reject})
