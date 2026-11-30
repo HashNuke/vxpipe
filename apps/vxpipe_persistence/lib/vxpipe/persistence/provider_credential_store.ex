@@ -421,19 +421,19 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
          %{"region" => _} = changes,
          _hints
        )
-       when provider in ["soniox", "assemblyai"] and map_size(changes) == 1 do
+       when provider in ["soniox", "assemblyai", "minimax"] and map_size(changes) == 1 do
     merge_replacement(context, stored, owner, changes, stored.secret_hints)
   end
 
-  # A key-only AssemblyAI rotation from an older client keeps the selected region.
+  # A key-only rotation from an older client keeps the selected region.
   defp replacement(
          context,
-         %{provider: "assemblyai", status: "active"} = stored,
+         %{provider: provider, status: "active"} = stored,
          owner,
          %{"api_key" => _} = changes,
          hints
        )
-       when map_size(changes) == 1 do
+       when provider in ["assemblyai", "minimax"] and map_size(changes) == 1 do
     merge_replacement(context, stored, owner, changes, hints)
   end
 

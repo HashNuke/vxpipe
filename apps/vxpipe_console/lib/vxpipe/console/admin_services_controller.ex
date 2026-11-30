@@ -255,7 +255,7 @@ defmodule Vxpipe.Console.AdminServicesController do
   end
 
   defp update_input(%{"provider" => provider, "values" => %{"region" => _} = changes})
-       when provider in ["soniox", "assemblyai"] and map_size(changes) == 1 do
+       when provider in ["soniox", "assemblyai", "minimax"] and map_size(changes) == 1 do
     with :ok <- Vxpipe.Calls.ProviderAuth.validate_update(provider, "api_key", changes),
          do: {:ok, provider, "api_key", changes}
   end

@@ -19,6 +19,11 @@ defmodule Vxpipe.Calls.ProviderAuth do
     with {:ok, _} <- Vxpipe.Providers.AssemblyAI.endpoints(region), do: :ok
   end
 
+  def validate_update("minimax", "api_key", %{"region" => region} = changes)
+      when map_size(changes) == 1 do
+    with {:ok, _} <- Vxpipe.Providers.MiniMax.endpoints(region), do: :ok
+  end
+
   def validate_update(provider, kind, payload), do: validate(provider, kind, payload)
 
   @spec binding(term(), term(), term()) :: :ok | {:error, atom()}
