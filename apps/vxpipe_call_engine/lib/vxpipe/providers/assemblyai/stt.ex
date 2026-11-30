@@ -4,7 +4,6 @@ defmodule Vxpipe.Providers.AssemblyAI.STT do
   alias Vxpipe.Providers.AssemblyAI.Connection
 
   @model "assemblyai-stt-3-7-realtime-agent"
-  @endpoint "wss://streaming.us.assemblyai.com/v3/ws"
   @defaults [
     model: @model,
     sample_rate: 16_000,
@@ -13,12 +12,13 @@ defmodule Vxpipe.Providers.AssemblyAI.STT do
     mode: :automatic
   ]
   @derive {Inspect, only: [:model, :sample_rate, :mode]}
-  defstruct [:api_key] ++ @defaults
+  defstruct [:api_key, :endpoint] ++ @defaults
 
-  def settings(config), do: config |> Map.from_struct() |> Map.delete(:api_key) |> Map.to_list()
+  def settings(config),
+    do: config |> Map.from_struct() |> Map.drop([:api_key, :endpoint]) |> Map.to_list()
 
   def models, do: [Model.new(@model, "AssemblyAI Realtime Agent", true)]
-  def new(options), do: Connection.new(__MODULE__, options)
+  def new(options), do: Connection.new(__MODULE__, :stt, options)
 
   def public_options(options) do
     with true <- Keyword.keyword?(options),
@@ -39,7 +39,7 @@ defmodule Vxpipe.Providers.AssemblyAI.STT do
     hints = if config.language_codes != [], do: JSON.encode!(config.language_codes)
 
     Connection.websocket(
-      @endpoint,
+      config.endpoint,
       ModelLanguages.put(query, :language_codes, hints),
       config.api_key
     )

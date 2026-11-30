@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./comp
 
 import { Button } from "./Button";
 import { CredentialTestButton } from "./CredentialTestButton";
+import { credentialRegions } from "./credentials/credentialRegions";
 import {
   ApiKeyCredentialFields,
   credentialInputClass,
@@ -94,6 +95,7 @@ export function ServiceCredentialForm({
   const supportedProvider =
     apiKeyProviders.has(provider) || provider === "telnyx" || provider === "twilio";
   const supportsCredentialTest = supportedProvider && !credentialTestUnavailableProviders.has(provider);
+  const regionOptions = credentialRegions[provider];
   const morse = provider === "morse_code_api";
   const connectionError = "Morse API could not be reached. Check the configured endpoint and try again.";
   const includePublicKey = provider === "telnyx" && showTelnyxPublicKey;
@@ -118,16 +120,17 @@ export function ServiceCredentialForm({
   }
 
   function draft(): CredentialDraft {
-    const name = provider === "zenmux" ? (bindingName ?? provider) : serviceName;
+    const name = provider === "fish_audio" ? serviceName.trim()
+      : provider === "zenmux" ? bindingName ?? provider : undefined;
     return {
       provider,
-      ...(provider === "zenmux" || provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio" ? { name: provider === "minimax" || provider === "fish_audio" ? name.trim() : name } : {}),
+      ...(name ? { name } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
           : {
               apiKey,
-              ...(provider === "soniox" ? {region} : {}),
+              ...(regionOptions ? { region } : {}),
               ...(includePublicKey && publicKey.trim()
                 ? { publicKey: publicKey.trim() }
                 : {}),
@@ -142,7 +145,7 @@ export function ServiceCredentialForm({
     }
     if (!supportedProvider) return null;
     const nextDraft = draft();
-    const retainKey = allowSavedKey && provider === "soniox" && !apiKey && savedFields.includes("apiKey");
+    const retainKey = allowSavedKey && regionOptions && !apiKey && savedFields.includes("apiKey");
     const nextValidationMessage = validateCredentialDraft(retainKey ? { ...nextDraft, values: { apiKey: "saved", region } } : nextDraft);
     setValidationMessage(nextValidationMessage);
     return nextValidationMessage ? null : nextDraft;
@@ -167,6 +170,7 @@ export function ServiceCredentialForm({
 
   useEffect(() => {
     setProvider(initialProvider);
+    setRegion("");
     clearSecrets();
     clearTestResult();
   }, [initialProvider]);
@@ -201,9 +205,9 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
-      {(provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio") && <label className="grid gap-1.5 text-sm font-semibold">
+      {provider === "fish_audio" && <label className="grid gap-1.5 text-sm font-semibold">
         Service name
-        <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending || (provider === "fish_audio" && !!bindingName)}
+        <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending || !!bindingName}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
       </label>}
       {showProvider ? (
@@ -215,6 +219,7 @@ export function ServiceCredentialForm({
             onChange={(event) => {
               setProvider(event.target.value as ServiceProvider);
               setServiceName(event.target.value);
+              setRegion("");
               clearSecrets();
               clearTestResult();
             }}
@@ -228,18 +233,24 @@ export function ServiceCredentialForm({
           </select>
         </label>
       ) : null}
-      {provider === "soniox" && <>
-        <label className="grid gap-1">Service name
-          <input className={credentialInputClass} required pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,127}" value={serviceName} disabled={pending || !!bindingName} onChange={event => setServiceName(event.target.value)} />
-        </label>
-        <label className="grid gap-1">Project region
-          <select className={credentialInputClass} required value={region} disabled={pending} onChange={event => {setRegion(event.target.value); clearTestResult();}}>
-            <option value="">Select project region</option>
-            <option value="us">United States</option><option value="eu">European Union</option>
-            <option value="jp">Japan</option><option value="in">India</option>
+      {regionOptions && (
+        <label className="grid gap-1.5 text-sm font-semibold">
+          {provider === "soniox" ? "Project region" : "Region"}
+          <select
+            className={credentialInputClass}
+            required
+            value={region}
+            disabled={pending}
+            onChange={(event) => {
+              setRegion(event.target.value);
+              clearTestResult();
+            }}
+          >
+            <option value="" disabled>Select a region</option>
+            {regionOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-      </>}
+      )}
       {!supportedProvider ? (
         <p className="text-sm text-[var(--admin-red)]" role="alert">
           Credential setup is unavailable for this provider.
@@ -279,7 +290,7 @@ export function ServiceCredentialForm({
         />
       ) : (
         <ApiKeyCredentialFields
-          label={provider === "inworld" ? "Base64 API credential" : provider === "sarvam" ? "API subscription key" : "API key"}
+          label={provider === "sarvam" ? "API subscription key" : undefined}
           value={apiKey}
           onChange={(value) => {
             setApiKey(value);
@@ -289,10 +300,7 @@ export function ServiceCredentialForm({
           placeholder={savedPlaceholder("apiKey")}
         />
       )}
-      {provider === "inworld" && <p className="text-sm text-[var(--admin-muted)]">Paste the complete Base64 credential copied from Inworld Portal.</p>}
-      {provider === "sarvam" && <p className="text-sm text-[var(--admin-muted)]">Use an API subscription key from the <a className="underline" href="https://dashboard.sarvam.ai/" target="_blank" rel="noreferrer">Sarvam dashboard</a>.</p>}
       {provider === "zenmux" && <p className="text-sm text-[var(--admin-muted)]">Use a key with access to your selected chat or speech model.</p>}
-      {provider === "assemblyai" && <p className="text-sm text-[var(--admin-muted)]">US region</p>}
       {provider === "minimax" && <p className="text-sm text-[var(--admin-muted)]">Use an international platform API key for api.minimax.io.</p>}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">

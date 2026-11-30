@@ -14,6 +14,7 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
 
   alias Vxpipe.Providers.AssemblyAI.TTSSession
   alias Vxpipe.Providers.AssemblyAI.STTSession
+  alias Vxpipe.Providers.AssemblyAI.{STT, TTS}
 
   setup do
     if Process.whereis(Repo) == nil, do: start_supervised!(Repo)
@@ -104,7 +105,13 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
 
     assert inherited.text_to_speech.asset_cache_identity["credential"]["id"] == platform.id
     assert Keyword.fetch!(inherited.text_to_speech.provider_private, :config).language == "es"
-    assert stt_key(inherited) == "synthetic-platform-assemblyai"
+    assert stt_config(inherited).api_key == "synthetic-platform-assemblyai"
+
+    assert URI.parse(STT.connection_options(stt_config(inherited)).url).host ==
+             "streaming.us.assemblyai.com"
+
+    assert URI.parse(TTS.connection_options(tts_config(inherited)).url).host ==
+             "tts.us.assemblyai.com"
 
     assert {:ok, own} =
              ProviderCredentials.provision(
@@ -112,7 +119,7 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
                "assemblyai",
                "voice",
                "api_key",
-               %{"api_key" => "synthetic-tenant-assemblyai"},
+               %{"api_key" => "synthetic-tenant-assemblyai", "region" => "eu"},
                options
              )
 
@@ -125,8 +132,51 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
              inherited.text_to_speech.asset_cache_identity
 
     refute inspect(overridden) =~ "synthetic-tenant-assemblyai"
-    assert stt_key(overridden) == "synthetic-tenant-assemblyai"
+    assert stt_config(overridden).api_key == "synthetic-tenant-assemblyai"
+
+    assert URI.parse(STT.connection_options(stt_config(overridden)).url).host ==
+             "streaming.eu.assemblyai.com"
+
+    assert URI.parse(TTS.connection_options(tts_config(overridden)).url).host ==
+             "tts.eu.assemblyai.com"
+
     refute :erlang.term_to_binary(publication) =~ "synthetic-"
+
+    operator = %Vxpipe.Calls.InstallationOperator{grant: :installation_operator}
+
+    assert {:ok, _rotated} =
+             Vxpipe.Calls.update_operator_credential(
+               operator,
+               tenant.key,
+               own.id,
+               "assemblyai",
+               "api_key",
+               %{"api_key" => "synthetic-rotated-assemblyai"},
+               options
+             )
+
+    assert {:ok, rotated} = PlanStartup.new(plan, runtime_options)
+    assert stt_config(rotated).api_key == "synthetic-rotated-assemblyai"
+
+    assert URI.parse(TTS.connection_options(tts_config(rotated)).url).host ==
+             "tts.eu.assemblyai.com"
+
+    assert {:ok, _updated} =
+             Vxpipe.Calls.update_operator_credential(
+               operator,
+               tenant.key,
+               own.id,
+               "assemblyai",
+               "api_key",
+               %{"region" => "us"},
+               options
+             )
+
+    assert {:ok, updated} = PlanStartup.new(plan, runtime_options)
+    assert stt_config(updated).api_key == "synthetic-rotated-assemblyai"
+
+    assert URI.parse(TTS.connection_options(tts_config(updated)).url).host ==
+             "tts.us.assemblyai.com"
 
     assert :ok = ProviderCredentials.delete(tenant.key, own.id, options)
     assert {:ok, restored} = PlanStartup.new(plan, runtime_options)
@@ -134,10 +184,12 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
     assert restored.text_to_speech.asset_cache_identity ==
              inherited.text_to_speech.asset_cache_identity
 
-    assert stt_key(restored) == "synthetic-platform-assemblyai"
+    assert stt_config(restored).api_key == "synthetic-platform-assemblyai"
   end
 
-  defp stt_key(startup) do
+  defp tts_config(startup), do: Keyword.fetch!(startup.text_to_speech.provider_private, :config)
+
+  defp stt_config(startup) do
     [runtime] = startup.speech_to_text_runtimes |> Map.values() |> Enum.reject(&is_nil/1)
     assert {Vxpipe.CallEngine.Speech.ConversationalSTT, composed} = runtime.provider
     assert Keyword.fetch!(composed, :vad) == false
@@ -150,7 +202,6 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
     runtime.provider_private
     |> Keyword.fetch!(:recognizer_private)
     |> Keyword.fetch!(:config)
-    |> Map.fetch!(:api_key)
   end
 
   defp source do

@@ -250,7 +250,7 @@ is covered in [Agent runtime and MCP](agents-and-mcp.md#tenant-catalog-cache).
 
 ### Mistral
 
-Connect Mistral under **Integrations → AI models** with an API key and a binding name. The connection test reads the account’s model list. Select that binding and **Mistral Small (latest alias)** for model inference in the call editor. The saved model ID is `mistral-small-latest`, so Mistral may change the underlying revision. The key stays on the server. Edit the connection to replace it.
+Connect Mistral under **Integrations → AI models** with an API key. The connection test reads the account’s model list. Select that binding and **Mistral Small (latest alias)** for model inference in the call editor. The saved model ID is `mistral-small-latest`, so Mistral may change the underlying revision. The key stays on the server. Edit the connection to replace it.
 
 For input or output transcription, select **Voxtral Mini Transcribe Realtime 3 (preview)**. The recognizer uses automatic language detection unless the conversation preferences contain English or French. It uses the first matching base language. At a provider turn boundary it allows 480 ms for trailing words, or closes the previous transcript when the next turn starts.
 

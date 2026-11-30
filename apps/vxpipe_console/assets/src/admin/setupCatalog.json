@@ -18,7 +18,7 @@
     {
       "id": "assemblyai",
       "name": "AssemblyAI",
-      "description": "Transcribe and synthesize speech in the US region.",
+      "description": "Transcribe and synthesize speech in the US or EU region.",
       "capabilities": ["stt", "tts"],
       "sampleCapabilities": ["stt", "tts"]
     },
