@@ -278,8 +278,8 @@ Use **Choose a voice** to browse or preview workspace voices. Native language de
 
 ### Sarvam speech
 
-Connect **Sarvam** under **Integrations → AI models**. Enter the API
-subscription key from the Sarvam dashboard. Testing the connection
+Connect **Sarvam** under **Integrations → AI models**. Enter the API key
+from the Sarvam dashboard. Testing the connection
 checks read access to the provider’s model catalog. Speech access depends on the account's endpoint
 permissions. Select the saved connection for the capability.
 
@@ -315,11 +315,12 @@ ID** for a library slug, UUID or account voice copied from the AssemblyAI
 dashboard. Vxpipe stores the exact ID. The account must have access to the voice
 when the call starts.
 
-### MiniMax international speech synthesis
+### MiniMax speech synthesis
 
-In **Integrations → AI models → MiniMax**, enter an international platform API
-key for `api.minimax.io`. **Test credentials** checks access to the
-account voice library. Synthesis also requires access to Speech 2.8 Turbo and
+In **Integrations → AI models → MiniMax**, select **International** or **Mainland China**
+and enter the API key for that region. **Test credentials** checks access to the
+selected region's account voice library. Existing connections without a saved region use
+International. Synthesis also requires access to Speech 2.8 Turbo and
 sufficient balance. Save the binding in the intended tenant or platform scope.
 Select the MiniMax connection under **Text to speech** for an opening message or agent.
 

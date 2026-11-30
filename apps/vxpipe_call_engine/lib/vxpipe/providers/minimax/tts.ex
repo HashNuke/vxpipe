@@ -1,10 +1,11 @@
 defmodule Vxpipe.Providers.MiniMax.TTS do
   @moduledoc false
   alias Vxpipe.CallEngine.Speech.{Model, ModelLanguages}
+  alias Vxpipe.Providers.MiniMax
   @voice "English_expressive_narrator"
-  @enforce_keys [:api_key, :model, :voice, :sample_rate]
+  @enforce_keys [:api_key, :endpoint, :model, :voice, :sample_rate]
   @derive {Inspect, only: [:model, :voice, :sample_rate]}
-  defstruct @enforce_keys ++ [endpoint: "wss://api.minimax.io/ws/v1/t2a_v2", language: nil]
+  defstruct @enforce_keys ++ [language: nil]
 
   @boost %{
     "af" => "Afrikaans",
@@ -69,10 +70,12 @@ defmodule Vxpipe.Providers.MiniMax.TTS do
     }
 
   def new(options) when is_list(options) do
-    with {:ok, public} <- public_options(Keyword.drop(options, [:api_key])),
+    with {:ok, public} <- public_options(Keyword.drop(options, [:api_key, :region])),
          key <- Keyword.get(options, :api_key),
-         :ok <- Vxpipe.Providers.APIKeyCredential.validate("api_key", %{"api_key" => key}) do
-      {:ok, struct(__MODULE__, Map.put(public, :api_key, key))}
+         :ok <- Vxpipe.Providers.APIKeyCredential.validate("api_key", %{"api_key" => key}),
+         {:ok, endpoints} <-
+           MiniMax.endpoints(Keyword.get(options, :region, MiniMax.default_region())) do
+      {:ok, struct!(__MODULE__, Map.merge(public, %{api_key: key, endpoint: endpoints.tts}))}
     else
       _invalid -> {:error, :invalid_configuration}
     end

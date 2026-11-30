@@ -15,4 +15,8 @@ defmodule Vxpipe.Calls.ProviderCredentialHintsTest do
     assert ProviderCredentialHints.from_payload("unknown", %{"api_key" => "private-1234"}) ==
              %{}
   end
+
+  test "omits a hint that would disclose the complete key" do
+    assert ProviderCredentialHints.from_payload("deepgram", %{"api_key" => "1234"}) == %{}
+  end
 end

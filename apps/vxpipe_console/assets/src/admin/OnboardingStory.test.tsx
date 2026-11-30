@@ -160,7 +160,7 @@ test("empty integrations open connected rows, and credentials return focus on di
   fireEvent.click(serviceTrigger());
   const providerTrigger = screen.getByRole("button", { name: "Connect Deepgram" });
   fireEvent.click(providerTrigger);
-  const dialog = screen.getByRole("dialog", { name: "Connect Deepgram" });
+  const dialog = screen.getByRole("dialog", { name: "Deepgram" });
   expect(within(dialog).getByLabelText("API key")).toHaveFocus();
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -179,9 +179,7 @@ test("one speech provider covers two capabilities and a model provider unlocks s
     target: { value: "storybook-example-key" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(screen.getByRole("dialog")).toHaveTextContent(
-    "Saving credentials",
-  );
+  expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(continueButton()).toBeDisabled();
@@ -289,6 +287,7 @@ test("updating a speech service preserves the sample model provider", () => {
   vi.useFakeTimers();
   renderConnectedScenario(<OnboardingStory scenario="multiple-providers" theme="dark" />);
   fireEvent.click(screen.getByRole("button", { name: "Manage Rime" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByLabelText("API key"), {
     target: { value: "storybook-example-key" },
   });
@@ -446,7 +445,7 @@ test("connected cards separate connection status from the Manage action", () => 
   fireEvent.click(
     within(card).getByRole("button", { name: "Manage Deepgram" }),
   );
-  expect(screen.getByRole("dialog", { name: "Manage Deepgram" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Deepgram" })).toBeVisible();
 });
 
 test("the service card groups Edit and the credential-removal menu", () => {
@@ -461,11 +460,11 @@ test("the service card groups Edit and the credential-removal menu", () => {
   fireEvent.click(screen.getByRole("button", { name: "Remove credentials" }));
 
   expect(screen.queryByRole("article", { name: "Deepgram" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("dialog", { name: "Manage Deepgram" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Deepgram" })).not.toBeInTheDocument();
 });
 
 test.each([["google", "Google AI Studio"]])(
-  "%s shows capabilities on listings without repeating them in the credential modal",
+  "%s shows matching capabilities in the listing and credential dialog header",
   (provider, name) => {
     vi.useFakeTimers();
     renderConnectedScenario(<OnboardingStory scenario="choose-services" theme="dark" />);
@@ -475,10 +474,10 @@ test.each([["google", "Google AI Studio"]])(
     expect(within(listing).getByText("Speech-to-text")).toBeVisible();
     expect(within(listing).getByText("Text-to-speech")).toBeVisible();
     chooseDirectoryService(provider);
-    const dialog = screen.getByRole("dialog", { name: `Connect ${name}` });
-    expect(within(dialog).queryByText("LLM")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("Speech-to-text")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("Text-to-speech")).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name });
+    expect(within(dialog).getByText("LLM")).toBeVisible();
+    expect(within(dialog).getByText("Speech-to-text")).toBeVisible();
+    expect(within(dialog).getByText("Text-to-speech")).toBeVisible();
     fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "storybook-example-key" },
     });
@@ -497,8 +496,8 @@ test("Rime connects with an API key in the shared service list", () => {
   renderConnectedScenario(<OnboardingStory scenario="choose-services" theme="dark" />);
   selectService("rime");
   expect(
-    screen.getByRole("dialog", { name: "Connect Rime" }),
-  ).not.toHaveTextContent("Text-to-speech");
+    screen.getByRole("dialog", { name: "Rime" }),
+  ).toHaveTextContent("Text-to-speech");
   expect(
     screen
       .getByRole("form", { name: "Credential setup" })

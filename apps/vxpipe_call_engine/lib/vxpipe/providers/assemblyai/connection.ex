@@ -6,7 +6,7 @@ defmodule Vxpipe.Providers.AssemblyAI.Connection do
     with true <- Keyword.keyword?(options),
          true <- length(options) == length(Enum.uniq_by(options, &elem(&1, 0))),
          {key, options} <- Keyword.pop(options, :api_key),
-         {region, public} <- Keyword.pop(options, :region, "us"),
+         {region, public} <- Keyword.pop(options, :region, AssemblyAI.default_region()),
          :ok <- APIKeyCredential.validate("api_key", %{"api_key" => key}),
          {:ok, endpoints} <- AssemblyAI.endpoints(region),
          {:ok, settings} <- protocol.public_options(public) do

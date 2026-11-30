@@ -349,7 +349,7 @@ test(`${provider} saves independently and does not offer an unsupported credenti
   expect(screen.queryByText("Credential testing is unavailable for this provider. You can save its API key and verify it with a call.")).not.toBeInTheDocument();
   expect(testButton.querySelector("svg")).toBeInTheDocument();
   fireEvent.focus(testButton);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Credential testing is unavailable for this provider.");
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("Testing credentials is not supported for this integration.");
   fireEvent.click(testButton);
   expect(probe).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));

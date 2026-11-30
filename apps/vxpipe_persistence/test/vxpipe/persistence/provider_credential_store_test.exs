@@ -79,6 +79,160 @@ defmodule Vxpipe.Persistence.ProviderCredentialStoreTest do
              )
   end
 
+  test "projects declared settings and hints only for the credential owner", data do
+    assert {:ok, saved} =
+             ProviderCredentials.provision(
+               :platform,
+               "assemblyai",
+               "speech",
+               "api_key",
+               %{"api_key" => "synthetic-key-4321", "region" => "eu"},
+               data.options
+             )
+
+    assert {:ok, %{bindings: [owned]}} =
+             ProviderCredentialStore.list_bindings(data.context, :platform)
+
+    assert owned.credential_id == saved.id
+    assert owned.settings == %{"region" => "eu"}
+    assert owned.secret_hints == %{"api_key" => "4321"}
+
+    assert {:ok, %{bindings: [inherited]}} =
+             ProviderCredentialStore.list_bindings(data.context, data.tenant.key)
+
+    assert %{credential_id: nil, saved_fields: []} = inherited
+    assert inherited.settings == %{}
+    assert inherited.secret_hints == %{}
+
+    assert {:ok, resolved} =
+             ProviderCredentialStore.resolve_owned(data.context, :platform, saved.id)
+
+    assert resolved.credential.id == saved.id
+
+    assert {:error, :provider_credential_not_found} =
+             ProviderCredentialStore.resolve_owned(data.context, data.tenant.key, saved.id)
+  end
+
+  test "projects the runtime default region for a credential saved without one", data do
+    for provider <- ["assemblyai", "minimax"] do
+      assert {:ok, _saved} =
+               ProviderCredentials.provision(
+                 data.tenant.key,
+                 provider,
+                 provider,
+                 "api_key",
+                 %{"api_key" => "synthetic-#{provider}-4321"},
+                 data.options
+               )
+    end
+
+    assert {:ok, %{bindings: bindings}} =
+             ProviderCredentialStore.list_bindings(data.context, data.tenant.key)
+
+    settings = Map.new(bindings, &{&1.provider, &1.settings})
+    assert settings["assemblyai"] == %{"region" => "us"}
+    assert settings["minimax"] == %{"region" => "global"}
+  end
+
+  test "reads one binding, decrypting only that credential", data do
+    for {owner, provider, region} <- [
+          {:platform, "assemblyai", "us"},
+          {data.tenant.key, "assemblyai", "eu"},
+          {:platform, "soniox", "jp"}
+        ] do
+      assert {:ok, _saved} =
+               ProviderCredentials.provision(
+                 owner,
+                 provider,
+                 provider,
+                 "api_key",
+                 %{"api_key" => "synthetic-#{provider}-4321", "region" => region},
+                 data.options
+               )
+    end
+
+    assert {:ok, %{tenant: %{key: key}, bindings: [own]}} =
+             ProviderCredentialStore.get_binding(
+               data.context,
+               data.tenant.key,
+               "assemblyai",
+               "assemblyai"
+             )
+
+    assert key == data.tenant.key
+    assert %{source: :tenant, platform_available: true, settings: %{"region" => "eu"}} = own
+
+    assert {:ok, %{bindings: [inherited]}} =
+             ProviderCredentialStore.get_binding(
+               data.context,
+               data.tenant.key,
+               "soniox",
+               "soniox"
+             )
+
+    assert %{source: :platform, credential_id: nil, settings: %{}} = inherited
+
+    assert {:ok, %{tenant: nil, bindings: [platform]}} =
+             ProviderCredentialStore.get_binding(
+               data.context,
+               :platform,
+               "assemblyai",
+               "assemblyai"
+             )
+
+    assert platform.settings == %{"region" => "us"}
+
+    assert {:ok, %{bindings: []}} =
+             ProviderCredentialStore.get_binding(
+               data.context,
+               data.tenant.key,
+               "deepgram",
+               "deepgram"
+             )
+  end
+
+  test "does not project an older hint that contains the full secret", data do
+    assert {:ok, saved} = provision(data.tenant.key, "1234", data.options)
+
+    from(c in ProviderCredential, where: c.public_id == ^saved.id)
+    |> Repo.update_all(set: [secret_hints: %{"api_key" => "1234"}])
+
+    assert {:ok, %{bindings: [owned]}} =
+             ProviderCredentialStore.list_bindings(data.context, data.tenant.key)
+
+    assert owned.saved_fields == ["api_key"]
+    assert owned.secret_hints == %{}
+  end
+
+  test "region-only updates recompute the stored API-key hint from the retained key", data do
+    assert {:ok, saved} =
+             ProviderCredentials.provision(
+               data.tenant.key,
+               "assemblyai",
+               "speech",
+               "api_key",
+               %{"api_key" => "synthetic-key-4321", "region" => "us"},
+               data.options
+             )
+
+    from(c in ProviderCredential, where: c.public_id == ^saved.id)
+    |> Repo.update_all(set: [secret_hints: %{}])
+
+    assert {:ok, updated} =
+             ProviderCredentialStore.replace(
+               data.context,
+               data.tenant.key,
+               saved.id,
+               "assemblyai",
+               "api_key",
+               %{"region" => "eu"},
+               %{},
+               nil
+             )
+
+    assert updated.secret_hints == %{"api_key" => "4321"}
+  end
+
   test "persists validation evidence with the exact credential version", data do
     first_validation = ~U[2026-09-18 04:00:00.000000Z]
     second_validation = ~U[2026-09-18 05:00:00.000000Z]

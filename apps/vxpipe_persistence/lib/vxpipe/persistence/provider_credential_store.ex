@@ -4,7 +4,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
 
   import Ecto.Query
 
-  alias Vxpipe.Calls.{ProviderAuth, ResolvedProviderCredential}
+  alias Vxpipe.Calls.{ProviderAuth, ProviderCredentialHints, ResolvedProviderCredential}
   alias Vxpipe.Calls.ProviderCredential, as: Credential
   alias Vxpipe.Persistence.{CredentialCipher, CredentialKeyring, ProviderCredentialScope}
   alias Vxpipe.Persistence.Schema.ProviderCredential
@@ -72,7 +72,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
         provider,
         auth_kind,
         payload,
-        secret_hints,
+        _secret_hints,
         last_validated_at
       ) do
     repo = Keyword.fetch!(context, :repo)
@@ -97,8 +97,8 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
                repo.one(query, @private_query_options) ||
                  repo.rollback(:provider_credential_not_found)
 
-             {payload, secret_hints} =
-               replacement(context, stored, owner.key, payload, secret_hints)
+             payload = replacement(context, stored, owner.key, auth_kind, payload)
+             secret_hints = ProviderCredentialHints.from_payload(provider, payload)
 
              next = %{
                metadata(stored, owner.key)
@@ -176,23 +176,62 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
       {:error, :provider_credentials_unavailable}
   end
 
+  @impl true
+  def get_binding(context, owner, provider, name)
+      when is_binary(provider) and is_binary(name) do
+    Vxpipe.Persistence.ProviderServiceDirectory.get(context, owner, provider, name)
+  rescue
+    error -> repository_error(error, __STACKTRACE__)
+  catch
+    :exit, {_reason, {DBConnection.Holder, :checkout, _arguments}} ->
+      {:error, :provider_credentials_unavailable}
+  end
+
   @doc false
   def setup_metadata(context, stored, tenant_key) do
-    case {stored.status, resolve_payload(context, stored, tenant_key)} do
-      {"active", {:ok, resolved}} ->
+    case resolve_payload(context, stored, tenant_key) do
+      {:ok, resolved} ->
         fields =
           Enum.filter(
             ~w(api_key public_key account_sid auth_token),
             &Map.has_key?(resolved.payload, &1)
           )
 
-        %{status: :connected, saved_fields: fields}
+        verified_hints = ProviderCredentialHints.from_payload(stored.provider, resolved.payload)
 
-      {"revoked", _result} ->
-        %{status: :invalid, saved_fields: []}
+        %{
+          status: if(stored.status == "revoked", do: :invalid, else: :connected),
+          saved_fields: fields,
+          settings: public_settings(stored.provider, resolved.payload),
+          secret_hints:
+            Map.filter(stored.secret_hints, fn {field, hint} ->
+              is_binary(hint) and Map.get(verified_hints, field) == hint
+            end)
+        }
 
-      _unreadable ->
-        %{status: :unavailable, saved_fields: []}
+      {:error, _reason} ->
+        %{
+          status: if(stored.status == "revoked", do: :invalid, else: :unavailable),
+          saved_fields: [],
+          settings: %{},
+          secret_hints: %{}
+        }
+    end
+  end
+
+  defp public_settings(provider, payload) do
+    case Vxpipe.Providers.Registry.resolve_capability(provider, :credential) do
+      {:ok, schema} ->
+        # A payload saved before a setting existed runs on the provider's default.
+        fields = Vxpipe.Providers.Credential.setting_fields(schema)
+
+        schema
+        |> Vxpipe.Providers.Credential.setting_defaults()
+        |> Map.take(fields)
+        |> Map.merge(Map.take(payload, fields))
+
+      {:error, _reason} ->
+        %{}
     end
   end
 
@@ -205,6 +244,28 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
            @private_query_options
          ) do
       {:ok, result} -> result
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    error -> repository_error(error, __STACKTRACE__)
+  catch
+    :exit, {_reason, {DBConnection.Holder, :checkout, _arguments}} ->
+      {:error, :provider_credentials_unavailable}
+  end
+
+  @impl true
+  def resolve_owned(context, scope, credential_id) do
+    repo = Keyword.fetch!(context, :repo)
+
+    with {:ok, id} <- Ecto.UUID.cast(credential_id),
+         {:ok, owner} <- ProviderCredentialScope.owner(repo, scope),
+         query = ProviderCredentialScope.owned(ProviderCredential, owner),
+         %ProviderCredential{} = stored <-
+           repo.one(from(c in query, where: c.public_id == ^id), @private_query_options) do
+      resolve_payload(context, stored, owner.key)
+    else
+      :error -> {:error, :invalid_provider_credential_id}
+      nil -> {:error, :provider_credential_not_found}
       {:error, reason} -> {:error, reason}
     end
   rescue
@@ -413,38 +474,24 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
 
   defp repository_error(error, trace), do: reraise(error, trace)
 
-  # Merge under the existing owner/credential row lock to retain the current key during rotation.
-  defp replacement(
-         context,
-         %{provider: provider, status: "active"} = stored,
-         owner,
-         %{"region" => _} = changes,
-         _hints
-       )
-       when provider in ["soniox", "assemblyai"] and map_size(changes) == 1 do
-    merge_replacement(context, stored, owner, changes, stored.secret_hints)
-  end
-
-  # A key-only AssemblyAI rotation from an older client keeps the selected region.
-  defp replacement(
-         context,
-         %{provider: "assemblyai", status: "active"} = stored,
-         owner,
-         %{"api_key" => _} = changes,
-         hints
-       )
-       when map_size(changes) == 1 do
-    merge_replacement(context, stored, owner, changes, hints)
-  end
-
-  defp replacement(_, _, _, payload, hints), do: {payload, hints}
-
-  defp merge_replacement(context, stored, owner, changes, hints) do
+  # Merge under the existing owner and credential locks to preserve concurrent changes.
+  defp replacement(context, stored, owner, auth_kind, changes)
+       when is_map(changes) and map_size(changes) > 0 do
     case resolve_payload(context, stored, owner) do
-      {:ok, resolved} -> {Map.merge(resolved.payload, changes), hints}
-      {:error, reason} -> Keyword.fetch!(context, :repo).rollback(reason)
+      {:ok, resolved} ->
+        Map.merge(resolved.payload, changes)
+
+      {:error, reason} ->
+        # Complete credentials can repair an unreadable record.
+        case ProviderAuth.validate(stored.provider, auth_kind, changes) do
+          :ok -> changes
+          {:error, _invalid} -> Keyword.fetch!(context, :repo).rollback(reason)
+        end
     end
   end
+
+  defp replacement(context, _stored, _owner, _kind, _changes),
+    do: Keyword.fetch!(context, :repo).rollback(:invalid_provider_auth)
 
   defp resolve_payload(context, stored, tenant_key) do
     credential = metadata(stored, tenant_key)

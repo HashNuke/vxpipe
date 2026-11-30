@@ -1,14 +1,18 @@
 defmodule Vxpipe.Providers.MiniMax.CredentialValidation do
-  @moduledoc "Read-only international account voice inventory probe."
+  @moduledoc "Read-only regional account voice inventory probe."
   @behaviour Vxpipe.Providers.CredentialValidation
+  alias Vxpipe.Providers.MiniMax
+  alias Vxpipe.Providers.MiniMax.Credential
 
   @impl true
-  def request("api_key", %{"api_key" => key} = payload) when map_size(payload) == 1 do
-    with :ok <- Vxpipe.Providers.APIKeyCredential.validate("api_key", payload) do
+  def request("api_key", %{"api_key" => key} = payload) do
+    with :ok <- Credential.validate("api_key", payload),
+         {:ok, endpoints} <-
+           MiniMax.endpoints(Map.get(payload, "region", MiniMax.default_region())) do
       {:ok,
        [
          method: :post,
-         url: "https://api.minimax.io/v1/get_voice",
+         url: endpoints.voices,
          json: %{voice_type: "all"},
          headers: [{"authorization", "Bearer " <> key}]
        ]}

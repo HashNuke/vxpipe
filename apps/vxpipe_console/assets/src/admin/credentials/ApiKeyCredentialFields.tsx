@@ -8,7 +8,6 @@ export type ApiKeyFieldProps = {
   onChange: (value: string) => void;
   disabled: boolean;
   placeholder?: string;
-  label?: string;
 };
 
 export function ApiKeyCredentialFields({
@@ -16,14 +15,13 @@ export function ApiKeyCredentialFields({
   onChange,
   disabled,
   placeholder,
-  label = "API key",
 }: ApiKeyFieldProps) {
   const id = useId();
 
   return (
     <div className="grid gap-1.5 text-sm">
       <label className="font-semibold" htmlFor={id}>
-        {label}
+        API key
       </label>
       <input
         id={id}

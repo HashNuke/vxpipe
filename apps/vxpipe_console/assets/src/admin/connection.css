@@ -1,0 +1,81 @@
+.setup-dialog-backdrop--anchored > .setup-dialog:has(.connection-title) {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 680px);
+  max-height: min(720px, calc(100dvh - var(--setup-dialog-top) - var(--setup-dialog-bottom)));
+  padding: 0;
+  overflow: hidden;
+}
+.setup-dialog:has(.connection-title) > .setup-dialog-header {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--admin-row-line);
+  align-items: flex-start;
+}
+/* The logo, the provider name and the close button share the first 28px line. */
+.setup-dialog:has(.connection-title) > .setup-dialog-header > button { flex: 0 0 auto; margin-block: -4px; }
+.connection-title { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.connection-title > .service-logo { width: 28px; height: 28px; flex: 0 0 28px; }
+.connection-title > .service-logo img { max-width: 100%; max-height: 100%; }
+.connection-title > div > span { display: block; line-height: 28px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.connection-title > div > p { margin-top: 0; font-size: 12px; color: var(--admin-muted); overflow-wrap: anywhere; }
+.connection-title .setup-tags { margin-top: 6px; }
+.connection-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.connection-body { display: flex; flex: 1; flex-direction: column; gap: 24px; overflow: auto; overscroll-behavior: contain; padding: 24px; }
+.connection-body > * { flex: 0 0 auto; }
+.connection-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 36px; margin-bottom: 16px; }
+.connection-heading h3 { font-size: 14px; font-weight: 600; }
+.connection-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.connection-actions [data-connection-edit] { min-inline-size: 7em; }
+.connection-fields { display: grid; gap: 16px; }
+.connection-fields > div, .connection-field { display: grid; grid-template-columns: 1fr; gap: 8px; font-size: 13px; font-weight: 500; }
+.connection-fields label { font-size: 13px; font-weight: 500; }
+.connection-field input, .connection-field select, .connection-fields input { min-width: 0; width: 100%; height: 40px; }
+.connection-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; font-size: 13px; }
+.connection-summary dt { font-weight: 500; }
+.connection-summary dd { display: flex; align-items: center; gap: 12px; min-height: 20px; margin-top: 8px; }
+.connection-success { color: var(--admin-green); }
+.connection-error { color: var(--admin-red); }
+.connection-muted, .connection-hint { color: var(--admin-muted); }
+.connection-masked-key { font-family: "Geist Mono", monospace; letter-spacing: 0.06em; }
+.connection-hint { font-size: 12px; line-height: 1.6; }
+section > .connection-hint { margin-top: 8px; }
+.connection-message { font-size: 13px; line-height: 1.6; }
+.connection-form > .connection-message { flex: 0 0 auto; padding: 0 24px 16px; }
+.connection-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid var(--admin-row-line); padding: 16px 24px; }
+.connection-footer > button { min-height: 40px; }
+@media (max-width: 620px) {
+  .setup-dialog:has(.connection-title) > .setup-dialog-header,
+  .connection-body, .connection-footer { padding: 16px; }
+  .connection-heading { margin-bottom: 12px; }
+  .connection-actions > button { padding-inline: 8px; white-space: nowrap; }
+  /* With Edit plus a secondary action, keep "Credentials … Edit" on one line and move the
+     secondary action to its own left-aligned line below the heading. */
+  .connection-heading:has(> .connection-actions > [data-connection-edit] ~ *, > .connection-actions > * ~ [data-connection-edit]) { flex-wrap: wrap; }
+  .connection-heading:has(> .connection-actions > [data-connection-edit] ~ *, > .connection-actions > * ~ [data-connection-edit]) > h3 { margin-right: auto; }
+  .connection-heading:has(> .connection-actions > [data-connection-edit] ~ *, > .connection-actions > * ~ [data-connection-edit]) > .connection-actions { display: contents; }
+  .connection-heading:has(> .connection-actions > [data-connection-edit] ~ *, > .connection-actions > * ~ [data-connection-edit])::after { content: ""; order: 1; flex-basis: 100%; }
+  .connection-actions:has(> [data-connection-edit]) > :not([data-connection-edit]) { order: 2; margin-left: -8px; }
+  .connection-form > .connection-message { padding-inline: 16px; }
+  .connection-summary { grid-template-columns: 1fr; gap: 12px; }
+  .connection-footer .setup-test-full { display: none; }
+  .connection-footer .setup-test-short { display: inline; }
+}
+
+.connection-title > img { flex: 0 0 auto; border-radius: 6px; }
+.connection-source { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--admin-muted); font-size: 12px; }
+.connection-application-value { font-family: "Geist Mono", monospace; }
+.connection-application-value[readonly] { background: var(--admin-soft); border-color: transparent; }
+.connection-field + .connection-hint { margin-top: 8px; }
+.connection-webhook { padding-top: 24px; }
+.connection-webhook .setup-webhook { padding: 0; border: 0; }
+.connection-webhook .setup-webhook label { font-size: 13px; font-weight: 500; }
+.connection-loading { justify-content: center; align-items: center; color: var(--admin-muted); }
+.connection-loading > p { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.connection-loading button { margin-top: 16px; }
+.connection-selection { gap: 8px; }
+
+.setup-dialog:has(.connection-removal) { width: min(100%, 440px); }
+.connection-removal > p { font-size: 14px; overflow-wrap: anywhere; }
+.connection-removal .connection-footer { margin-top: 24px; padding: 16px 0 0; }
