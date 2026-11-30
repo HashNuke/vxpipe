@@ -28,6 +28,8 @@ test.each(["text_to_speech", "speech_to_speech"] as const)("%s shows a loading l
 
   const trigger = screen.getByRole("button", { name: "Voice: Loading voice details…" });
   expect(trigger).not.toHaveTextContent(skylar.id);
+  expect(trigger).not.toHaveTextContent("Loading");
+  expect(trigger.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(2);
   fireEvent.click(trigger);
   expect(screen.getByText("Selected:").parentElement).toHaveTextContent("Loading voice details…");
   expect(screen.getByRole("button", { name: "Use voice" })).toBeDisabled();
@@ -195,30 +197,47 @@ test("unavailable preview preserves the saved voice and staged selection", async
   expect(screen.getByRole("button", {name: "Use voice"})).toBeEnabled();
 });
 
-test("AssemblyAI custom ID can be corrected and saved on an empty catalog result", async () => {
-  const changed = vi.fn();
-  const catalog = client({ get: async () => null, list: async () => ({voices: [], nextCursor: null}) });
-  render(<VoiceField client={catalog} provider="assemblyai" model="assemblyai-tts-1" capability="text_to_speech" value="old-custom" onChange={changed} path={["voice"]} />);
-  fireEvent.click(await screen.findByRole("button", {name: "Voice: old-custom"}));
-  await screen.findByText("No voices found");
-  const field = screen.getByLabelText("Enter voice ID");
-  expect(field).toHaveValue("old-custom");
-  fireEvent.change(field, {target: {value: "bad id"}});
-  expect(screen.getByRole("button", {name: "Use voice"})).toBeDisabled();
-  fireEvent.change(field, {target: {value: "account-Voice"}});
-  fireEvent.click(screen.getByRole("button", {name: "Use voice"}));
-  expect(changed).toHaveBeenCalledWith("account-Voice");
+test("AssemblyAI keeps a saved custom ID without offering a voice ID field", async () => {
+  const catalog = client({ get: async () => null });
+  render(<Harness catalog={catalog} provider="assemblyai" initial="account-Voice" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: account-Voice" }));
+  await screen.findByRole("radio", { name: /River/ });
+  expect(screen.queryByRole("textbox", { name: /voice ID/i })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: /River/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
+  expect(screen.getByTestId("value")).toHaveTextContent("voice-2");
 });
 
-test("a manually entered AssemblyAI preset resolves to its catalog name", async () => {
-  const catalog = client({ list: async () => ({ voices: [], nextCursor: null }) });
-  render(<Harness catalog={catalog} provider="assemblyai" initial="" />);
-  fireEvent.click(screen.getByRole("button", { name: "Voice: Choose voice" }));
-  fireEvent.change(await screen.findByLabelText("Enter voice ID"), { target: { value: skylar.id } });
-  fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
+test("language filters offer readable language names and send provider codes", async () => {
+  const catalog = client({ describe: vi.fn(async () => ({ ...descriptor, filters: [{ key: "language", label: "Native language", type: "language" as const, options: [{ value: "he", label: "he" }, { value: "en", label: "en" }] }] })) });
+  render(<Harness catalog={catalog} />); await open();
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Native language" }));
+  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Any", "English", "Hebrew"]);
+  fireEvent.click(screen.getByRole("option", { name: "Hebrew" }));
+  expect(screen.getByRole("combobox", { name: "Native language" })).toHaveTextContent("Hebrew");
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(catalog.list).toHaveBeenLastCalledWith(expect.anything(), { search: "", filters: { language: "he" }, cursor: null }, expect.any(AbortSignal)));
+});
 
-  expect(await screen.findByRole("button", { name: "Voice: Skylar" })).toHaveTextContent("English");
-  expect(screen.getByTestId("value")).toHaveTextContent(skylar.id);
+test("catalogs without filters offer search, not filter controls", async () => {
+  const catalog = client({ describe: vi.fn(async () => ({ ...descriptor, filters: [] })) });
+  render(<Harness catalog={catalog} />); await open();
+  expect(screen.queryByRole("button", { name: /Filters/ })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "riv" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await waitFor(() => expect(catalog.list).toHaveBeenLastCalledWith(expect.anything(), { search: "riv", filters: {}, cursor: null }, expect.any(AbortSignal)));
+});
+
+test("the chosen voice summary omits empty details and MiniMax voice types", async () => {
+  const { unmount } = render(<Harness catalog={client({ get: async () => river })} initial="voice-2" />);
+  const plain = await screen.findByRole("button", { name: "Voice: River" });
+  expect(plain.querySelectorAll("[data-voice-summary-details]")).toHaveLength(0);
+  unmount();
+  const minimax = { id: "narrator", name: "Narrator", attributes: [{ key: "type", label: "Voice type", value: "system" }] };
+  render(<Harness catalog={client({ get: async () => minimax })} provider="minimax" initial="narrator" />);
+  const trigger = await screen.findByRole("button", { name: "Voice: Narrator" });
+  expect(trigger).not.toHaveTextContent("system");
 });
 
 test("Mistral preserves a saved preset and suggests voices in the conversation language", async () => {

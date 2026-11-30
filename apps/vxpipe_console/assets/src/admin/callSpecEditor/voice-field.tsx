@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AudioLines, ChevronRight } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
+import { Skeleton } from "../components/ui/skeleton";
 import type { Voice, VoiceCatalogClient, VoiceScope } from "../voiceCatalog";
 import { useIssueField } from "./issue-context";
 import type { SourceIssue } from "./types";
@@ -30,15 +31,19 @@ export function VoiceField({ languages = [], client, provider, model, capability
   const locales = voice?.attributes.find(attribute => attribute.key === "language")?.value;
   const mismatch = preferred.length > 0 && locales && !locales.split(", ").some(locale => preferred.includes(locale.split("-")[0]!.toLowerCase()));
   const savedName = result?.failed ? "Saved voice" : value;
-  const name = value && !result ? "Loading voice details…" : voice?.name || savedName || "Choose voice";
+  const loading = !!value && !result;
+  const name = loading ? "Loading voice details…" : voice?.name || savedName || "Choose voice";
+  // Voice type is a catalog grouping, not a property of how the voice sounds.
+  const details = voice?.attributes.filter(attribute => attribute.key !== "type").slice(0, 3).map(attribute => attribute.value).join(" · ");
   return <div ref={ref} tabIndex={-1} data-field-path={JSON.stringify(path)} className="space-y-1.5 outline-none">
     <Label htmlFor={id} className="text-xs text-muted-foreground">Voice</Label>
-    <Button ref={trigger} id={id} variant="outline" className="h-auto min-h-14 w-full justify-start gap-3 py-2 text-left" disabled={disabled}
+    <Button ref={trigger} id={id} variant="outline" className="h-auto min-h-10 w-full justify-start gap-3 py-2 text-left" disabled={disabled}
       aria-label={`Voice: ${name}`} aria-haspopup="dialog" aria-invalid={errors.length > 0} aria-describedby={errors.length ? `${id}-errors` : undefined} onClick={() => setOpen(true)}>
       <AudioLines className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1"><span className="block truncate">{name}</span>
-        <span className="block min-h-4 truncate text-xs leading-4 font-normal text-muted-foreground">{voice?.attributes.slice(0, 3).map(attribute => attribute.value).join(" · ")}</span>
-      </span><span className="text-xs text-muted-foreground">Change</span><ChevronRight className="size-4" />
+      {loading ? <span aria-hidden="true" className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-4 w-32 max-w-full" /><Skeleton className="h-3 w-20 max-w-full" /></span>
+      : <span className="min-w-0 flex-1"><span className="block truncate">{name}</span>
+        {details && <span data-voice-summary-details className="block truncate text-xs leading-4 font-normal text-muted-foreground">{details}</span>}
+      </span>}<span className="text-xs text-muted-foreground">Change</span><ChevronRight className="size-4" />
     </Button>
     {mismatch && <p className="text-xs text-muted-foreground">Voice language ({locales}) differs from your conversation languages.</p>}
     {result?.failed && <p className="text-xs text-muted-foreground">Couldn’t load voice details. <button type="button" aria-label="Retry voice details" className="underline underline-offset-4" onClick={() => setResolved(undefined)}>Retry</button></p>}

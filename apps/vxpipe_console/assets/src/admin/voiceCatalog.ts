@@ -11,6 +11,8 @@ export type Voice = {
 type FilterBase = { key: string; label: string };
 export type VoiceFilter = FilterBase & (
   | { type: "select" | "multi_select"; options: { value: string; label: string }[] }
+  // Language options carry provider codes; the editor shows their English names.
+  | { type: "language"; options: { value: string; label: string }[] }
   | { type: "text"; placeholder?: string }
   | { type: "boolean" }
   | { type: "number"; min?: number; max?: number }

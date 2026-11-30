@@ -18,7 +18,7 @@ defmodule Vxpipe.Providers.ElevenLabs.Voices do
         options:
           Enum.map(["male", "female", "neutral"], &%{value: &1, label: String.capitalize(&1)})
       },
-      %{key: "language", label: "Language", type: "text"},
+      %{key: "language", label: "Language", type: "language"},
       %{key: "accent", label: "Accent", type: "text"}
     ]
   end

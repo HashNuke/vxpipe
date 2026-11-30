@@ -6,7 +6,7 @@ defmodule Vxpipe.Providers.FishAudio.Voices do
 
   def filters do
     [
-      %{key: "language", label: "Language", type: "text"},
+      %{key: "language", label: "Language", type: "language"},
       %{key: "self", label: "Workspace voices", type: "boolean"}
     ]
   end

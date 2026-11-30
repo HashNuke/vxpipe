@@ -27,8 +27,8 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
     { key: "age", label: "Age", type: "select", options: ["young", "middle_aged", "old"].map(value => ({value, label: value})) },
     ...["accent", "style", "use_case"].map(key => ({key, label: key, type: "text" as const})),
   ] },
-  inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "text"}] },
-  sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "text"}] },
+  inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "language", options: ["ar", "de", "en", "es", "fr", "he", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "zh"].map(value => ({value, label: value}))}] },
+  sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "select", options: ["ads", "customer", "conversational"].map(value => ({value, label: value.charAt(0).toUpperCase() + value.slice(1)}))}] },
   assemblyai: { providerName: "AssemblyAI", search: true, filters: [{key: "language", label: "Language", type: "select", options: ["English","Spanish"].map(value => ({value, label: value}))}] },
 
   mistral: { providerName: "Mistral", search: true, filters: [
@@ -39,16 +39,16 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
     { key: "type", label: "Voice type", type: "select", options: [{value: "system", label: "System"}, {value: "voice_cloning", label: "Cloned"}, {value: "voice_generation", label: "Generated"}] },
   ]},
   fish_audio: { providerName: "Fish Audio", search: true, filters: [
-    { key: "language", label: "Language", type: "text" }, { key: "self", label: "Workspace voices", type: "boolean" },
+    { key: "language", label: "Language", type: "language", options: ["en", "zh", "ja", "ko", "es", "fr", "de"].map(value => ({value, label: value})) }, { key: "self", label: "Workspace voices", type: "boolean" },
   ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
-    { key: "language", label: "Language", type: "text" },
+    { key: "language", label: "Language", type: "language", options: ["en", "de", "es", "fr", "hi", "ja", "pt", "zh"].map(value => ({value, label: value})) },
     { key: "gender", label: "Gender", type: "select", options: genders },
     { key: "is_owner", label: "My voices only", type: "boolean" },
   ] },
   elevenlabs: { providerName: "ElevenLabs", search: true, filters: [
     { key: "gender", label: "Gender", type: "select", options: ["male", "female", "neutral"].map(value => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) })) },
-    { key: "language", label: "Language", type: "text" },
+    { key: "language", label: "Language", type: "language", options: ["en", "es", "hi", "fr", "de", "ja"].map(value => ({value, label: value})) },
     { key: "accent", label: "Accent", type: "text" },
   ] },
   zenmux: { providerName: "ZenMux", search: true, filters: [] },
@@ -62,7 +62,7 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
 };
 const entries: Record<string, Entry[]> = {
   soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
-  inworld: [voice("Ashley", "Ashley", "Sample voice", {language: "en-US"}, ["en-US"])],
+  inworld: [{id: "Ashley", name: "Ashley", description: "Sample voice", facets: {language: "en"}, attributes: [{key: "language", label: "Native language", value: "en-US"}]}],
   sarvam: [voice("simran_en_customer", "Simran", "customer", {style: "customer"}, []), voice("shubh_enhi_ads", "Shubh", "ads", {style: "ads"}, [])],
   assemblyai: [voice("aai-kyla", "Kyla", "", {language: "English"}, ["English"]), voice("aai-antonioluis", "Antonio Luis", "", {language: "Spanish"}, ["Spanish"])],
 
@@ -70,8 +70,8 @@ const entries: Record<string, Entry[]> = {
     {id: "voice_447", name: "Margaret", facets: {language: "en", gender: "female"}, attributes: [{key: "language", label: "Language", value: "en-US"}]},
     {id: "voice_592", name: "Marie", facets: {language: "fr", gender: "female"}, attributes: [{key: "language", label: "Language", value: "fr"}]},
   ],
-  minimax: [voice("English_expressive_narrator", "Expressive narrator", "", {type: "system"}, ["System"]),
-    voice("Example (Cloned)", "Example (Cloned)", "", {type: "voice_cloning"}, ["Cloned"])],
+  minimax: [{id: "English_expressive_narrator", name: "Expressive narrator", description: "", facets: {type: "system"}, attributes: [{key: "type", label: "Voice type", value: "system"}]},
+    {id: "Example (Cloned)", name: "Example (Cloned)", description: "", facets: {type: "voice_cloning"}, attributes: [{key: "type", label: "Voice type", value: "voice_cloning"}]}],
   cartesia, elevenlabs,
   fish_audio: [
     voice("9a9cf47702da476aa4629e2506d4a857", "Public example", "", {language: "en", self: false}, ["English"]),

@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog.Query do
       %{type: "boolean"} ->
         is_boolean(value)
 
-      %{type: "select", options: options} ->
+      %{type: type, options: options} when type in ["select", "language"] ->
         is_binary(value) and Enum.any?(options, &(&1.value == value))
 
       _ ->
