@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-import { CircleAlert } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
 
 import { Button } from "./Button";
+import { CredentialTestButton } from "./CredentialTestButton";
 import {
   ApiKeyCredentialFields,
   credentialInputClass,
@@ -118,9 +118,10 @@ export function ServiceCredentialForm({
   }
 
   function draft(): CredentialDraft {
+    const name = provider === "zenmux" ? (bindingName ?? provider) : serviceName;
     return {
       provider,
-      ...(provider === "zenmux" || provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio" ? { name: provider === "minimax" || provider === "fish_audio" ? serviceName.trim() : serviceName } : {}),
+      ...(provider === "zenmux" || provider === "soniox" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio" ? { name: provider === "minimax" || provider === "fish_audio" ? name.trim() : name } : {}),
       values:
         provider === "twilio"
           ? { accountSid, authToken }
@@ -200,7 +201,7 @@ export function ServiceCredentialForm({
         if (nextDraft) onSubmit(nextDraft);
       }}
     >
-      {(provider === "zenmux" || provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio") && <label className="grid gap-1.5 text-sm font-semibold">
+      {(provider === "inworld" || provider === "sarvam" || provider === "mistral" || provider === "minimax" || provider === "fish_audio") && <label className="grid gap-1.5 text-sm font-semibold">
         Service name
         <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending || (provider === "fish_audio" && !!bindingName)}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
@@ -290,7 +291,7 @@ export function ServiceCredentialForm({
       )}
       {provider === "inworld" && <p className="text-sm text-[var(--admin-muted)]">Paste the complete Base64 credential copied from Inworld Portal.</p>}
       {provider === "sarvam" && <p className="text-sm text-[var(--admin-muted)]">Use an API subscription key from the <a className="underline" href="https://dashboard.sarvam.ai/" target="_blank" rel="noreferrer">Sarvam dashboard</a>.</p>}
-      {provider === "zenmux" && <p className="text-sm text-[var(--admin-muted)]">Use a key with access to your selected chat or speech model. ZenMux uses the language of the input text.</p>}
+      {provider === "zenmux" && <p className="text-sm text-[var(--admin-muted)]">Use a key with access to your selected chat or speech model.</p>}
       {provider === "assemblyai" && <p className="text-sm text-[var(--admin-muted)]">US region</p>}
       {provider === "minimax" && <p className="text-sm text-[var(--admin-muted)]">Use an international platform API key for api.minimax.io.</p>}
       {morse ? (
@@ -327,6 +328,29 @@ export function ServiceCredentialForm({
       ) : null}
       {beforeActions}
       <div className="setup-credential-actions" role="group" aria-label="Credential actions">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <CredentialTestButton
+                testing={testing}
+                connection={morse}
+                unavailable={testUnavailable}
+                disabled={pending || (!onTest && !testUnavailable)}
+                aria-disabled={testUnavailable || undefined}
+                className={testUnavailable ? "mr-auto cursor-not-allowed text-[var(--admin-muted)]" : "mr-auto"}
+                onClick={() => void testCredentials()}
+              />
+            </TooltipTrigger>
+            {testUnavailable ? (
+              <TooltipContent className="setup-service-tooltip" side="top" sideOffset={8}>
+                Credential testing is unavailable for this provider.
+              </TooltipContent>
+            ) : null}
+          </Tooltip>
+        </TooltipProvider>
+        <span className="sr-only" aria-live="polite">
+          {testing ? (morse ? "Testing connection…" : "Testing credentials…") : ""}
+        </span>
         {showCancel ? (
           <Button
             disabled={pending}
@@ -340,37 +364,7 @@ export function ServiceCredentialForm({
             Cancel
           </Button>
         ) : null}
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label={testing ? (morse ? "Testing connection" : "Testing credentials") : (morse ? "Test connection" : "Test credentials")}
-                disabled={pending || (!onTest && !testUnavailable)}
-                aria-disabled={testUnavailable || undefined}
-                className={testUnavailable ? "cursor-not-allowed text-[var(--admin-muted)]" : undefined}
-                onClick={() => void testCredentials()}
-                type="button"
-                variant="ghost"
-              >
-                {testUnavailable ? <CircleAlert aria-hidden="true" size={16} className="text-[var(--admin-red)]" /> : null}
-                {testing ? (
-                  "Testing…"
-                ) : (
-                  <>
-                    <span className="setup-test-full">{morse ? "Test connection" : "Test credentials"}</span>
-                    <span aria-hidden="true" className="setup-test-short">Test</span>
-                  </>
-                )}
-              </Button>
-            </TooltipTrigger>
-            {testUnavailable ? (
-              <TooltipContent className="setup-service-tooltip" side="top" sideOffset={8}>
-                Credential testing is unavailable for this provider.
-              </TooltipContent>
-            ) : null}
-          </Tooltip>
-        </TooltipProvider>
-        <Button disabled={pending || !supportedProvider} type="submit">
+        <Button variant="primary" disabled={pending || !supportedProvider} type="submit">
           {saving ? submittingLabel : submitLabel}
         </Button>
       </div>

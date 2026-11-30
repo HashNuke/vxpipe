@@ -5,6 +5,15 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
   alias Vxpipe.Console.Test.{FakeUserIdentity, OperatorCredentialRepository}
 
   @tenant "AAAAAAAAAAAAAAAA"
+  @supplemental_names [
+    "AssemblyAI",
+    "Inworld",
+    "MiniMax",
+    "Mistral",
+    "Sarvam",
+    "Soniox",
+    "TypeSafe"
+  ]
 
   test "joins effective local status while sending only public parameters" do
     owner = self()
@@ -27,6 +36,33 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
 
     assert [%{"connections" => [%{status: :invalid, can_edit: true}]}] = result.page["items"]
     refute inspect(result) =~ "private-payload"
+  end
+
+  test "lists existing MiniMax credentials as connected and uses the public card when present" do
+    minimax = put_in(provider_row(), ["connection", "provider_id"], "minimax")
+    page = %{"items" => [minimax]}
+    opts = options(fn _, _ -> {:ok, %{body: page}} end, ["google", "minimax"])
+
+    assert {:ok, %{page: %{"items" => [public]}, local_items: additions}} =
+             Inventory.list(FakeUserIdentity.principal(), @tenant, %{"category" => "ai"}, opts)
+
+    assert %{
+             "can_connect" => false,
+             "capabilities" => [:tts],
+             "connections" => [%{provider: "minimax"}]
+           } = public
+
+    refute Enum.any?(additions, &(&1["connection"]["provider_id"] == "minimax"))
+
+    assert {:ok, %{local_items: connected}} =
+             Inventory.list(
+               FakeUserIdentity.principal(),
+               @tenant,
+               %{"category" => "connected"},
+               opts
+             )
+
+    assert Enum.map(connected, & &1["connection"]["provider_id"]) == ["google", "minimax"]
   end
 
   test "TypeSafe lists its installed Decisions capability in the public directory and during outages" do
@@ -82,7 +118,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     end
   end
 
-  test "the 0.1.0 catalog can supplement matching public results with TypeSafe" do
+  test "the 0.1.0 catalog supplements public AI results with connectable installed providers" do
     remote = %{"items" => [provider_row()], "pagination" => %{"total_items" => 15}}
     opts = options(fn _, _ -> {:ok, %{body: remote}} end)
 
@@ -93,8 +129,16 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
       result.local_items
     end
 
-    for params <- [%{"q" => "Jev"}, %{"q" => "TypeSafe"}, %{"category" => "ai"}] do
+    for params <- [%{"q" => "Jev"}, %{"q" => "TypeSafe"}] do
       assert [%{"name" => "TypeSafe", "can_connect" => true}] = list.(params)
+    end
+
+    assert Enum.map(list.(%{"category" => "ai"}), fn %{"name" => name, "can_connect" => true} ->
+             name
+           end) == @supplemental_names
+
+    for name <- @supplemental_names do
+      assert [%{"name" => ^name, "can_connect" => true}] = list.(%{"q" => name})
     end
 
     for params <- [
@@ -114,7 +158,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
 
       opts = options(fn _, _ -> {:ok, %{body: page}} end)
 
-      assert {:ok, %{local_item_count: 1, local_items: rows}} =
+      assert {:ok, %{local_item_count: 7, local_items: rows}} =
                Inventory.list(
                  FakeUserIdentity.principal(),
                  @tenant,
@@ -122,14 +166,17 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
                  opts
                )
 
-      assert Enum.map(rows, & &1["name"]) == if(is_nil(previous), do: ["TypeSafe"], else: [])
+      assert Enum.map(rows, & &1["name"]) ==
+               if(is_nil(previous), do: @supplemental_names, else: [])
     end
 
     present = put_in(provider_row(), ["connection", "provider_id"], "jev")
     opts = options(fn _, _ -> {:ok, %{body: %{"items" => [present]}}} end)
 
-    assert {:ok, %{local_items: []}} =
+    assert {:ok, %{local_items: rows}} =
              Inventory.list(FakeUserIdentity.principal(), @tenant, %{"category" => "ai"}, opts)
+
+    assert Enum.map(rows, & &1["name"]) == List.delete(@supplemental_names, "TypeSafe")
   end
 
   test "unknown local status prevents fetching and never becomes an enabled Connect" do
@@ -437,7 +484,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     end
   end
 
-  defp options(fetcher) do
+  defp options(fetcher, providers \\ ["google"]) do
     binding = %{
       provider: "google",
       name: "google",
@@ -450,13 +497,15 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
       payload: "private-payload"
     }
 
+    bindings = Enum.map(providers, &%{binding | provider: &1, name: &1})
+
     [
       fetcher: fetcher,
       mcp_loader: fn _, _, _ -> {:ok, []} end,
       calls_options: [
         provider_credential_repository:
           {OperatorCredentialRepository,
-           {self(), {:ok, %{tenant: %{key: @tenant, name: "Tenant"}, bindings: [binding]}}}}
+           {self(), {:ok, %{tenant: %{key: @tenant, name: "Tenant"}, bindings: bindings}}}}
       ]
     ]
   end

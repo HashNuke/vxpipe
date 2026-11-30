@@ -115,8 +115,6 @@ export function SetupServiceCard({
           </div> : null}
         </div>
   );
-  const languageNote = provider.id === "zenmux" && provider.capabilities.includes("tts")
-    ? <p>ZenMux uses the language of the input text.</p> : null;
   const tags = (
         <div className="setup-tags">
           {provider.capabilities.map((capability) => (
@@ -142,7 +140,6 @@ export function SetupServiceCard({
       {source && <p>{source}</p>}
       {removing && <p role="status">Removing credentials…</p>}
       {tags}
-      {languageNote}
     </div>
     {actions}
   </article>;
@@ -161,7 +158,6 @@ export function SetupServiceCard({
       {removing ? <p role="status">Removing credentials…</p> : null}
       <div className="setup-service-card-footer">
         {tags}
-        {languageNote}
       </div>
     </article>
   );

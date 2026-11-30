@@ -4,6 +4,8 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
   alias Vxpipe.Calls.UserAuthorization
   alias Vxpipe.Console.IntegrationsDirectory.{Cache, Listing, NativeCatalog, Request}
 
+  @native_additions_0_1_0 ~w(assemblyai inworld jev minimax mistral sarvam soniox)
+
   @outages [
     :unavailable,
     :timeout,
@@ -122,20 +124,22 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
     end
   end
 
-  # The published 0.1.0 directory manifest predates Jev. Keep installed
+  # The published 0.1.0 directory manifest predates these providers. Keep installed
   # additions outside the public page so its cursors still describe the upstream data.
-  defp installed_additions(page, params, %{installation_version: "0.1.0"} = context) do
-    eligible? = params["category"] in [nil, "ai"]
-    published? = Enum.any?(page["items"], &(get_in(&1, ["connection", "provider_id"]) == "jev"))
+  defp installed_additions(_page, %{"category" => category}, _context)
+       when category != "ai",
+       do: []
 
-    if eligible? and not published? do
-      NativeCatalog.items()
-      |> Enum.filter(&(get_in(&1, ["connection", "provider_id"]) == "jev"))
-      |> filter_fallback(params)
-      |> join(context.connections, context.can_connect_native)
-    else
-      []
-    end
+  defp installed_additions(page, params, %{installation_version: "0.1.0"} = context) do
+    published = MapSet.new(page["items"], &get_in(&1, ["connection", "provider_id"]))
+
+    NativeCatalog.items()
+    |> Enum.filter(fn item ->
+      provider = get_in(item, ["connection", "provider_id"])
+      provider in @native_additions_0_1_0 and not MapSet.member?(published, provider)
+    end)
+    |> filter_fallback(params)
+    |> join(context.connections, context.can_connect_native)
   end
 
   defp installed_additions(_page, _params, _context), do: []

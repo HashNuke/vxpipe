@@ -260,7 +260,7 @@ The operator can exercise all three selections and a configured room with `bin/l
 
 ### ZenMux
 
-Connect an API key in **Integrations → AI models → ZenMux**. The connection check establishes access to the model list. The same named connection can serve model inference and text to speech. Your account needs access to the selected model for each operation.
+Connect an API key in **Integrations → AI models → ZenMux**. New connections use the name `zenmux` automatically. Existing connections keep their name when you replace the key. The connection check establishes access to the model list. The same connection can serve model inference and text to speech. Your account needs access to the selected model for each operation.
 
 For synthesis, select **Gemini 3.1 Flash TTS Preview** and choose a named voice. The default is **Kore**. A call spec saves the exact voice ID separately from `google/gemini-3.1-flash-tts-preview`. ZenMux uses the language of the input text. Other models in the same call still use their supported conversation language preferences. Vxpipe submits each completed phrase and receives streaming 24 kHz mono signed little-endian PCM. See the [speech API](https://docs.zenmux.ai/api/openai/create-audio-speech).
 

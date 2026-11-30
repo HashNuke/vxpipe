@@ -29,6 +29,16 @@ describe("production integrations directory", () => {
     expect(screen.getByText("1–3 of 3")).toBeVisible();
   });
 
+  it("shows ZenMux capabilities without speech language guidance", async () => {
+    const zenmux = { ...row, id: "provider-zenmux", name: "ZenMux", connection: { provider_id: "zenmux" }, capabilities: ["llm", "tts"] };
+    const inventory = { ...page, page: { ...page.page, items: [zenmux] } };
+    render(<MemoryRouter initialEntries={["/platform/services/ai"]}><IntegrationsDirectory tenantKey={null} fetchImpl={async () => response(inventory)} onManage={vi.fn()} /></MemoryRouter>);
+
+    const card = await screen.findByRole("article", { name: "ZenMux" });
+    expect(card).toHaveTextContent("Text-to-speech");
+    expect(card).not.toHaveTextContent("ZenMux uses the language of the input text.");
+  });
+
   it("replaces failed directory logos with a neutral icon and retries a new logo URL", async () => {
     let logo = "https://logos.example.test/missing.png";
     const fetcher = vi.fn(async (url: RequestInfo | URL) => response(String(url).endsWith("/categories") ? { categories: [] } : {
