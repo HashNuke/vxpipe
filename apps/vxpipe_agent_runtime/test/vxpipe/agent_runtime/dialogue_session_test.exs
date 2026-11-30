@@ -96,11 +96,18 @@ defmodule Vxpipe.AgentRuntime.DialogueSessionTest do
   end
 
   test "an unfinished object reaches the request deadline without producing speech" do
-    session = start_session(request_timeout_ms: 100)
+    session = start_session()
     task = Task.async(fn -> Session.request(session, "hello", %{request_id: "timeout"}) end)
     assert_receive {:model_stream_process, provider, _}
     monitor = Process.monitor(provider)
-    send(provider, {:test_stream_delta, ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker",)})
+    partial = ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker",)
+    send(provider, {:test_stream_delta, partial, self()})
+    assert_receive {:test_stream_delta_result, ^provider, _}
+
+    %{active_token: token, request_timer: timer} = :sys.get_state(session)
+    assert is_reference(token)
+    assert is_integer(Process.cancel_timer(timer))
+    send(session, {:agent_runtime_request_timeout, token})
     assert {:ok, %{status: :failed, reason: :request_timeout}} = Task.await(task)
     assert_receive {:DOWN, ^monitor, :process, ^provider, _}
     refute_received {:agent_runtime_event, %Event{kind: :text_delta}}

@@ -19,7 +19,7 @@ defmodule Vxpipe.Console.Integration.SonioxConfiguredRoomTest do
     Repo
   }
 
-  alias Vxpipe.Providers.Deepgram.LiveFixture
+  alias Vxpipe.CallEngine.RecognitionFixture
   alias Vxpipe.Providers.Soniox.STTSession
 
   setup do
@@ -77,7 +77,7 @@ defmodule Vxpipe.Console.Integration.SonioxConfiguredRoomTest do
 
   @tag :live_providers
   @tag :live_soniox
-  test "a configured room transcribes the short public answer", context do
+  test "a configured room transcribes the recorded sentence", context do
     configure(context.original, [])
 
     {plan, room} =
@@ -90,11 +90,11 @@ defmodule Vxpipe.Console.Integration.SonioxConfiguredRoomTest do
     caller = attach(plan, room, plan.entry_caller)
     receiver = attach(plan, room, plan.entry_receiver)
     await_ready(caller, receiver)
-    pcm = File.read!(LiveFixture.short_pcm_path()) <> :binary.copy(<<0>>, 128_000)
+    pcm = RecognitionFixture.sentence_pcm() <> :binary.copy(<<0>>, 128_000)
     events = stream(caller, pcm, [], 0)
     events = drain(caller, events, byte_size(pcm), System.monotonic_time(:millisecond) + 15_000)
     assert [ended] = finals(events)
-    assert Regex.match?(~r/\byes\b/i, ended.text)
+    assert RecognitionFixture.sentence_recognized?(ended.text)
     assert ended.participant_id == Map.fetch!(plan.participants, plan.entry_caller).participant_id
     retire_room(caller, receiver)
   end

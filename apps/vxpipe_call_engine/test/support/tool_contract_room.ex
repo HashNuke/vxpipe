@@ -264,18 +264,20 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
         :ok
 
       {:test_audio_output, ^sink, frame} ->
-        duration = div(byte_size(frame.payload) * 1_000, frame.sample_rate * frame.channels * 2)
-        durations = Map.update(durations, frame.correlation_id, duration, &(&1 + duration))
+        bytes_per_second = frame.sample_rate * frame.channels * 2
+        bytes = byte_size(frame.payload)
+
+        durations =
+          Map.update(durations, frame.correlation_id, {bytes, bytes_per_second}, fn
+            {total, ^bytes_per_second} -> {total + bytes, bytes_per_second}
+          end)
+
         await_reply(context, reply, durations, deadline)
 
       {:test_audio_output_finish, ^sink, turn} ->
-        # Ignore an older finish invalidated by subsequent caller input. The
-        # existing sink fixture reports playback against its current callback.
-        if match?(%{callback: {_, ^turn}}, :sys.get_state(sink)) do
-          duration = Map.fetch!(durations, turn)
-          assert :ok = TestAudioOutputSink.playback_progress(sink, duration, duration)
-          assert :ok = TestAudioOutputSink.playback_completed(sink)
-        end
+        {bytes, bytes_per_second} = Map.fetch!(durations, turn)
+        duration = div(bytes * 1_000, bytes_per_second)
+        TestAudioOutputSink.settle_playback(sink, turn, duration)
 
         await_reply(context, reply, Map.delete(durations, turn), deadline)
     after
