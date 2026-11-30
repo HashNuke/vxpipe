@@ -357,15 +357,20 @@ test(`${provider} saves independently and does not offer an unsupported credenti
 });
 }
 
-test("ZenMux connects a named key and scopes connection-test success to the model list", async () => {
+test.each([
+  { bindingName: undefined, name: "zenmux" },
+  { bindingName: "office", name: "office" },
+])("ZenMux tests and saves the $name binding without a name field", async ({ bindingName, name }) => {
   const onSubmit = vi.fn();
-  render(<ServiceCredentialForm initialProvider="zenmux" onCancel={vi.fn()} onSubmit={onSubmit}
-    onTest={async () => ({status: "valid"})} status="idle" />);
-  expect(screen.getByText(/ZenMux uses the language of the input text/)).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "office"}});
+  const onTest = vi.fn(async () => ({status: "valid" as const}));
+  render(<ServiceCredentialForm initialProvider="zenmux" bindingName={bindingName}
+    onCancel={vi.fn()} onSubmit={onSubmit} onTest={onTest} status="idle" />);
+  expect(screen.queryByLabelText("Service name")).not.toBeInTheDocument();
+  expect(screen.queryByText(/ZenMux uses the language of the input text/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic"}});
   fireEvent.click(screen.getByRole("button", {name: "Test credentials"}));
   expect(await screen.findByRole("status")).toHaveTextContent("Model catalog access verified.");
+  expect(onTest).toHaveBeenCalledWith({provider: "zenmux", name, values: {apiKey: "synthetic"}});
   fireEvent.submit(screen.getByRole("form", {name: "Credential setup"}));
-  expect(onSubmit).toHaveBeenCalledWith({provider: "zenmux", name: "office", values: {apiKey: "synthetic"}});
+  expect(onSubmit).toHaveBeenCalledWith({provider: "zenmux", name, values: {apiKey: "synthetic"}});
 });

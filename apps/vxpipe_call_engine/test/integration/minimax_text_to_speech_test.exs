@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.Integration.MiniMaxTextToSpeechTest do
   @behaviour Vxpipe.CallEngine.Speech.Socket
   alias Vxpipe.CallEngine.Speech.Socket
 
-  @moduletag :live_providers
+  @moduletag :integration
   @moduletag :live_minimax
   @moduletag :capture_log
   @moduletag timeout: 60_000
@@ -93,7 +93,17 @@ defmodule Vxpipe.CallEngine.Integration.MiniMaxTextToSpeechTest do
         {:text, JSON.encode!(%{event: "task_continue", text: "Hello from Vxpipe."})}
       )
 
-    assert_receive {:probe_pcm, bytes}, 20_000
+    bytes =
+      receive do
+        {:probe_pcm, bytes} ->
+          bytes
+
+        {:probe_failed, status} ->
+          flunk("MiniMax rejected synthesis before audio (status: #{status})")
+      after
+        20_000 -> flunk("MiniMax returned no PCM before the deadline")
+      end
+
     assert bytes > 0 and rem(bytes, 2) == 0
     elapsed = System.monotonic_time(:millisecond) - started
 
@@ -132,7 +142,13 @@ defmodule Vxpipe.CallEngine.Integration.MiniMaxTextToSpeechTest do
         send(state.owner, {:probe_event, event})
 
       _ ->
-        send(state.owner, :probe_failed)
+        status =
+          case message do
+            %{"base_resp" => %{"status_code" => code}} when is_integer(code) -> code
+            _ -> :unknown
+          end
+
+        send(state.owner, {:probe_failed, status})
     end
 
     {:ok, state}

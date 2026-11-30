@@ -75,7 +75,7 @@ function GenericProviderDialog({
     selected?.source === "platform" &&
     !state.overriding;
   const connected = Boolean(selected) && !state.overriding;
-  const lockBindingName = connected || ((provider?.id === "inworld" || provider?.id === "sarvam" || provider?.id === "mistral") && Boolean(selected));
+  const lockBindingName = connected;
   const hasPlatform = platformConnections.some(
     (item) => item.provider === provider?.id,
   );
@@ -122,18 +122,14 @@ function GenericProviderDialog({
       <div ref={contentRef} className="mcp-dialog-scroll story-provider-credentials">
         {provider ? (
           <>
-            {state.status === "submitting" || state.status === "testing" ? (
+            {state.status === "submitting" ? (
               <p className="setup-validation" role="status">
                 <LoaderCircle
                   aria-hidden="true"
                   className="animate-spin motion-reduce:animate-none"
                   size={16}
                 />
-                {state.status === "testing"
-                  ? `Testing credentials with ${provider.name}…`
-                  : state.operation === "removal"
-                  ? "Removing service…"
-                  : "Saving credentials…"}
+                {state.operation === "removal" ? "Removing service…" : "Saving credentials…"}
               </p>
             ) : null}
             {inherited ? (

@@ -250,7 +250,7 @@ is covered in [Agent runtime and MCP](agents-and-mcp.md#tenant-catalog-cache).
 
 ### Mistral
 
-Connect Mistral under **Integrations → AI models** with an API key and a binding name. The connection test reads the account’s model list. Select that binding and **Mistral Small (latest alias)** for model inference in the call editor. The saved model ID is `mistral-small-latest`, so Mistral may change the underlying revision. The key stays on the server. Edit the connection to replace it.
+Connect Mistral under **Integrations → AI models** with an API key. The connection test reads the account’s model list. Select that binding and **Mistral Small (latest alias)** for model inference in the call editor. The saved model ID is `mistral-small-latest`, so Mistral may change the underlying revision. The key stays on the server. Edit the connection to replace it.
 
 For input or output transcription, select **Voxtral Mini Transcribe Realtime 3 (preview)**. The recognizer uses automatic language detection unless the conversation preferences contain English or French. It uses the first matching base language. At a provider turn boundary it allows 480 ms for trailing words, or closes the previous transcript when the next turn starts.
 
@@ -260,7 +260,7 @@ The operator can exercise all three selections and a configured room with `bin/l
 
 ### ZenMux
 
-Connect an API key in **Integrations → AI models → ZenMux**. The connection check establishes access to the model list. The same named connection can serve model inference and text to speech. Your account needs access to the selected model for each operation.
+Connect an API key in **Integrations → AI models → ZenMux**. New connections use the name `zenmux` automatically. Existing connections keep their name when you replace the key. The connection check establishes access to the model list. The same connection can serve model inference and text to speech. Your account needs access to the selected model for each operation.
 
 For synthesis, select **Gemini 3.1 Flash TTS Preview** and choose a named voice. The default is **Kore**. A call spec saves the exact voice ID separately from `google/gemini-3.1-flash-tts-preview`. ZenMux uses the language of the input text. Other models in the same call still use their supported conversation language preferences. Vxpipe submits each completed phrase and receives streaming 24 kHz mono signed little-endian PCM. See the [speech API](https://docs.zenmux.ai/api/openai/create-audio-speech).
 

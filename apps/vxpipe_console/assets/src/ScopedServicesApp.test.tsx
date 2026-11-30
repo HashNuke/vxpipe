@@ -257,6 +257,48 @@ test("Telnyx saves the public key and shows backend URLs and saved-field metadat
   expect(screen.queryByText(/Leave blank to remove/)).not.toBeInTheDocument();
 });
 
+test.each([
+  { existing: false, action: "Connect Mistral", path: "/api/platform/credentials", method: "POST", name: {} },
+  { existing: true, action: "Edit Mistral", path: "/api/platform/credentials/mistral-id", method: "PATCH", name: { name: "office" } },
+])("Mistral uses the backend default or edits the saved binding ($method)", async ({ existing, action, path, method, name }) => {
+  window.history.replaceState({}, "", "/platform/services/ai");
+  const fetchImpl = vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+    if (String(url).endsWith("/credentials/test")) return response({ status: "valid" });
+    if (options?.method === method) return response({ credential: { id: "mistral-id" } }, existing ? 200 : 201);
+    return response({ tenant: null, bindings: existing ? [binding("mistral", "platform", "office")] : [],
+      model_catalog: modelCatalogFixture, provider_capabilities: { ...providerCapabilities, mistral: ["credential", "llm", "stt", "tts"] } });
+  });
+  render(<App csrfToken="csrf-example" fetchImpl={withAdminSession(fetchImpl)} />);
+  fireEvent.click(await screen.findByRole("button", { name: action }));
+  const key = await screen.findByLabelText("API key");
+  expect(screen.queryByLabelText("Service name")).not.toBeInTheDocument();
+  fireEvent.change(key, { target: { value: "synthetic-mistral" } });
+  fireEvent.click(screen.getByRole("button", { name: "Test credentials" }));
+  expect(await screen.findByText("Model catalog access verified.")).toBeVisible();
+  const body = JSON.stringify({ provider: "mistral", ...name, values: { api_key: "synthetic-mistral" } });
+  expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/test", expect.objectContaining({ method: "POST", body }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith(path, expect.objectContaining({ method, body })));
+});
+
+test("AssemblyAI can change regions without resubmitting its saved key", async () => {
+  window.history.replaceState({}, "", "/platform/services/ai");
+  const fetchImpl = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+    if (options?.method === "PATCH") return response({ credential: { id: "assemblyai-id" } });
+    return response({ tenant: null, bindings: [binding("assemblyai")], model_catalog: modelCatalogFixture,
+      provider_capabilities: { ...providerCapabilities, assemblyai: ["credential", "stt", "tts"] } });
+  });
+  render(<App csrfToken="csrf-example" fetchImpl={withAdminSession(fetchImpl)} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit AssemblyAI" }));
+  fireEvent.change(await screen.findByRole("combobox", { name: "Region" }), { target: { value: "eu" } });
+  expect(screen.getByLabelText("API key")).toHaveValue("");
+  expect(screen.getByLabelText("API key")).toHaveAttribute("placeholder", "••••••••");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/assemblyai-id", expect.objectContaining({
+    method: "PATCH", body: JSON.stringify({ provider: "assemblyai", name: "assemblyai", values: { region: "eu" } }),
+  })));
+});
+
 test("platform services test and save separately, then edit the exact persisted binding", async () => {
   window.history.replaceState({}, "", "/platform/services/ai");
   let bindings: ReturnType<typeof binding>[] = [];
