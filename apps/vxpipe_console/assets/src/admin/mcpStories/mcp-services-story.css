@@ -841,6 +841,10 @@
   padding: 18px 0;
   border-bottom: 1px solid var(--admin-row-line);
 }
+.service-directory-row > :first-child,
+.service-directory-row > .service-directory-name {
+  align-self: flex-start;
+}
 .service-directory-name {
   flex: 1;
   min-width: 0;
