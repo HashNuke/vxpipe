@@ -38,7 +38,8 @@ test("production integration browsing opens the existing native credential form"
   fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
   expect(await screen.findByLabelText(/API key/i)).toBeVisible();
   expect(screen.getByRole("dialog")).toBeVisible();
-  expect(fetchImpl.mock.calls.filter(([url]) => String(url) === "/api/platform/services")).toHaveLength(1);
+  expect(fetchImpl.mock.calls.filter(([url]) => String(url) === "/api/platform/services/google/google")).toHaveLength(1);
+  expect(fetchImpl.mock.calls.some(([url]) => String(url) === "/api/platform/services")).toBe(false);
 });
 
 
@@ -76,7 +77,7 @@ test.each([true, false])("saves and reopens a TypeSafe Decisions API key with a 
   fireEvent.change(key, { target: { value: "synthetic-typesafe-key" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(await screen.findByRole("button", { name: "Edit TypeSafe" }));
-  expect(await screen.findByText("•••• -key")).toBeVisible();
+  expect(await screen.findByText("••••-key")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   const savedKey = await screen.findByLabelText("API key");
   expect(savedKey).toHaveValue("");
@@ -237,4 +238,25 @@ test("the custom MCP action remains available while navigating integration categ
     await act(async () => complete(Response.json(inventory)));
     expect(screen.getByRole("button", { name: "Connect other MCP" })).toBe(action);
   }
+});
+
+test("the settings loading dialog already uses the connection dialog frame", async () => {
+  let release!: () => void;
+  const settings = new Promise<void>(resolve => { release = resolve; });
+  const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
+    if (String(url).includes("/integrations?")) return Response.json({
+      tenant: null, installation_version: "0.1.0", directory_status: "local", connections: [], page: null,
+      fallback_items: [], local_items: [{ id: "provider-google", kind: "provider", name: "Google AI Studio",
+        connection: { provider_id: "google" }, capabilities: ["llm"], can_connect: true, connections: [] }] });
+    await settings;
+    return Response.json({ tenant: null, bindings: [], model_catalog: modelCatalogFixture, provider_capabilities: { google: ["credential", "llm"] } });
+  });
+  render(<MemoryRouter initialEntries={["/platform/services"]}><IntegrationsApp scope={{ kind: "platform" }} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={vi.fn()} /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
+  const loading = await screen.findByRole("dialog");
+  expect(within(loading).getByRole("status")).toHaveTextContent("Loading integration settings");
+  expect(loading.querySelector(".connection-title")).not.toBeNull();
+  expect(within(loading).getByText("Platform connection")).toBeVisible();
+  await act(async () => release());
+  expect(await screen.findByLabelText(/API key/i)).toBeVisible();
 });

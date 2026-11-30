@@ -347,7 +347,7 @@ test(`${provider} saves independently and does not offer an unsupported credenti
   const testButton = screen.getByRole("button", { name: "Test credentials" });
   expect(testButton).toHaveAttribute("aria-disabled", "true");
   expect(screen.queryByText("Credential testing is unavailable for this provider. You can save its API key and verify it with a call.")).not.toBeInTheDocument();
-  expect(testButton.querySelector("svg")).not.toBeInTheDocument();
+  expect(testButton.querySelector("svg")).toBeInTheDocument();
   fireEvent.focus(testButton);
   expect(await screen.findByRole("tooltip")).toHaveTextContent("Testing credentials is not supported for this integration.");
   fireEvent.click(testButton);

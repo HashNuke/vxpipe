@@ -98,7 +98,7 @@ test("shows saved hints and tests the owned credential in read mode and with bla
   render(<TelnyxConnectionDialog {...base} applicationId="acme-app" onClose={onClose} onSave={onSave} onTest={onTest}
     connections={[{ ...base.connections[0], source: "tenant", credentialId: "owned-id", secretHints: { apiKey: "4321" } }]} />);
 
-  expect(screen.getByText("•••• 4321")).toBeVisible();
+  expect(screen.getByText("••••4321")).toBeVisible();
   expect(screen.queryByText(/Connected|Last verified|Reconnect/)).not.toBeInTheDocument();
   expect(screen.queryByRole("img", { name: /^Saved / })).not.toBeInTheDocument();
   const edit = screen.getByRole("button", { name: "Edit credentials" });

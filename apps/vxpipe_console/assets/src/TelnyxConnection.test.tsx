@@ -80,7 +80,8 @@ test("Telnyx opens one persistent dialog and loads its settings directly", async
   await act(async () => resolve(Response.json(connection())));
   expect(await screen.findByDisplayValue("shared-app")).toBeVisible();
   expect(within(dialog).getByText("Acme")).toBeVisible();
-  expect(within(dialog).getByText("Credentials belong to Acme.")).toBeVisible();
+  expect(within(dialog).queryByText(/Credentials belong to/)).not.toBeInTheDocument();
+  expect(within(dialog).getByText("Acme", { selector: "em" }).parentElement).toHaveTextContent(/^Acme tenant$/);
   expect(screen.getByRole("dialog")).toBe(dialog);
   expect(within(dialog).getByRole("heading", { name: "Telnyx" })).toBe(header);
   expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();

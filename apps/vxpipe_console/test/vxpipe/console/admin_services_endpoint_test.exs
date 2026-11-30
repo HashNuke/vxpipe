@@ -649,6 +649,78 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
     refute_received {:operator_bindings_requested, _}
   end
 
+  test "a connection modal reads only its own binding and provider catalog" do
+    binding = fn provider, source ->
+      %{
+        provider: provider,
+        name: provider,
+        source: source,
+        status: :connected,
+        credential_id: "#{provider}-id",
+        platform_available: source == :platform,
+        saved_fields: ["api_key"],
+        settings: %{"region" => "eu"},
+        secret_hints: %{"api_key" => "4321"},
+        last_validated_at: nil
+      }
+    end
+
+    tenant = %{key: @tenant_key, name: "Example tenant"}
+
+    for {path, scope, directory} <- [
+          {"tenants/#{@tenant_key}/service-bindings", @tenant_key,
+           %{
+             tenant: tenant,
+             bindings: [binding.("assemblyai", :tenant), binding.("google", :tenant)]
+           }},
+          {"platform/services", :platform,
+           %{
+             tenant: nil,
+             bindings: [binding.("assemblyai", :platform), binding.("google", :platform)]
+           }}
+        ],
+        prefix <- ["/api", "/admin/api"] do
+      configure_credential_repository({:ok, directory})
+
+      response =
+        authenticate()
+        |> recycle()
+        |> https_get("#{prefix}/#{path}/assemblyai/assemblyai")
+        |> json_response(200)
+
+      assert_received {:operator_binding_requested, ^scope, "assemblyai", "assemblyai"}
+      refute_received {:operator_bindings_requested, _}
+
+      assert [%{"provider" => "assemblyai", "settings" => %{"region" => "eu"}}] =
+               response["bindings"]
+
+      assert Map.keys(response["provider_capabilities"]) == ["assemblyai"]
+
+      assert response["model_catalog"]
+             |> Map.values()
+             |> Enum.flat_map(&Map.keys/1)
+             |> Enum.uniq()
+             |> Enum.all?(&(&1 == "assemblyai"))
+
+      assert Map.has_key?(response, "webhook_urls")
+      refute JSON.encode!(response) =~ "google"
+
+      missing =
+        authenticate()
+        |> recycle()
+        |> https_get("#{prefix}/#{path}/deepgram/deepgram")
+        |> json_response(200)
+
+      assert missing["bindings"] == []
+      assert Map.keys(missing["provider_capabilities"]) == ["deepgram"]
+
+      assert authenticate()
+             |> recycle()
+             |> https_get("#{prefix}/#{path}/not-a-provider/x")
+             |> json_response(404) == %{"error" => %{"code" => "provider_not_found"}}
+    end
+  end
+
   test "webhook copy addresses read the saved origin and preserve the explicit override" do
     previous = Application.get_env(:vxpipe_console, :service_public_url_provider)
     Application.put_env(:vxpipe_console, :service_public_url_provider, __MODULE__)

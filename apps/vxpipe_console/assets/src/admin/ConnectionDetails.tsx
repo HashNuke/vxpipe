@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
 import type { SetupConnection, SetupServiceScope } from "./setupCatalog";
 import type { CredentialField } from "./serviceTypes";
 
@@ -21,17 +21,29 @@ export function CredentialSummary({ fields, saved, hints }: {
       return <div key={field}>
         <dt>{label}</dt>
         <dd>{saved.includes(field)
-          ? <span className="connection-masked-key">{hint ? `•••• ${hint}` : "••••••••••••"}</span>
+          ? <span className="connection-masked-key">{hint ? `••••${hint}` : "••••••••••••"}</span>
           : <span className="connection-muted">Not configured</span>}</dd>
       </div>;
     })}
   </dl>;
 }
 
-export function ConnectionOwnership({ scope }: { scope?: SetupServiceScope }) {
-  return scope?.kind === "tenant" ? <p className="connection-hint connection-ownership">
-    <ShieldCheck size={16} aria-hidden="true" /> Credentials belong to {scope.tenantName}.
-  </p> : null;
+/** Logo, provider name, owner and capability tags, shared by every connection dialog and its loading state. */
+export function ConnectionHeader({ name, logo, scope, tags = [] }: {
+  name: string;
+  logo: ReactNode;
+  scope: SetupServiceScope;
+  tags?: string[];
+}) {
+  return <div className="connection-title">
+    {logo}
+    <div>
+      <span>{name}</span>
+      <p>{scope.kind === "platform" ? "Platform connection"
+        : scope.tenantName ? <><em>{scope.tenantName}</em> tenant</> : "Tenant connection"}</p>
+      {tags.length ? <div className="setup-tags">{tags.map(tag => <span key={tag}>{tag}</span>)}</div> : null}
+    </div>
+  </div>;
 }
 
 export function ConnectionMessage({ message }: { message?: { text: string; kind: "error" | "success" } | null }) {

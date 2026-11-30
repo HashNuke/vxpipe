@@ -15,11 +15,17 @@ defmodule Vxpipe.Calls.EffectiveServiceBindings do
     :last_validated_at
   ]
 
-  def list(scope, options) do
+  def list(scope, options), do: read(scope, options, :list_bindings, [scope])
+
+  @doc "One binding, own or inherited; `bindings` is empty when nothing is saved."
+  def get(scope, provider, name, options) when is_binary(provider) and is_binary(name),
+    do: read(scope, options, :get_binding, [scope, provider, name])
+
+  defp read(scope, options, function, arguments) do
     with :ok <- ProviderAuth.owner(scope),
          {:ok, repository} <- Repositories.fetch(options, :provider_credential_repository),
          {:ok, %{tenant: tenant, bindings: bindings}} <-
-           Repositories.call(repository, :list_bindings, [scope]),
+           Repositories.call(repository, function, arguments),
          true <- valid_tenant?(tenant, scope),
          true <- is_list(bindings) and length(bindings) <= 1_500,
          true <- Enum.all?(bindings, &valid_binding?(&1, scope)),

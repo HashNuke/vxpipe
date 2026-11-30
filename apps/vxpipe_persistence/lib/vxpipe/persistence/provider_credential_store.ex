@@ -176,6 +176,17 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
       {:error, :provider_credentials_unavailable}
   end
 
+  @impl true
+  def get_binding(context, owner, provider, name)
+      when is_binary(provider) and is_binary(name) do
+    Vxpipe.Persistence.ProviderServiceDirectory.get(context, owner, provider, name)
+  rescue
+    error -> repository_error(error, __STACKTRACE__)
+  catch
+    :exit, {_reason, {DBConnection.Holder, :checkout, _arguments}} ->
+      {:error, :provider_credentials_unavailable}
+  end
+
   @doc false
   def setup_metadata(context, stored, tenant_key) do
     case resolve_payload(context, stored, tenant_key) do
@@ -210,8 +221,17 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
 
   defp public_settings(provider, payload) do
     case Vxpipe.Providers.Registry.resolve_capability(provider, :credential) do
-      {:ok, schema} -> Map.take(payload, Vxpipe.Providers.Credential.setting_fields(schema))
-      {:error, _reason} -> %{}
+      {:ok, schema} ->
+        # A payload saved before a setting existed runs on the provider's default.
+        fields = Vxpipe.Providers.Credential.setting_fields(schema)
+
+        schema
+        |> Vxpipe.Providers.Credential.setting_defaults()
+        |> Map.take(fields)
+        |> Map.merge(Map.take(payload, fields))
+
+      {:error, _reason} ->
+        %{}
     end
   end
 
