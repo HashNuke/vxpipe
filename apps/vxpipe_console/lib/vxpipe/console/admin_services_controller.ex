@@ -9,6 +9,30 @@ defmodule Vxpipe.Console.AdminServicesController do
   def platform_index(conn, _params), do: bindings(conn, :platform)
   def tenant_bindings(conn, %{"tenant_key" => key}), do: bindings(conn, key)
 
+  def platform_binding(conn, %{"provider" => provider, "name" => name}),
+    do: binding(conn, :platform, provider, name)
+
+  def tenant_binding(conn, %{"tenant_key" => key, "provider" => provider, "name" => name}),
+    do: binding(conn, key, provider, name)
+
+  # A connection modal needs one binding and its provider, not the whole directory.
+  defp binding(conn, scope, provider, name) do
+    case Registry.catalog() do
+      %{^provider => capabilities} ->
+        principal = conn.assigns.user_principal
+
+        directory_response(
+          conn,
+          scope,
+          Vxpipe.Calls.get_operator_service_binding(principal, scope, provider, name),
+          %{provider => capabilities}
+        )
+
+      _unknown ->
+        conn |> put_status(404) |> json(%{error: %{code: "provider_not_found"}})
+    end
+  end
+
   def delete(conn, %{"tenant_key" => key, "credential_id" => id}),
     do: delete_credential(conn, key, id)
 
@@ -37,8 +61,16 @@ defmodule Vxpipe.Console.AdminServicesController do
   end
 
   defp bindings(conn, scope) do
-    with {:ok, directory} <-
-           Vxpipe.Calls.list_operator_service_bindings(conn.assigns.user_principal, scope),
+    directory_response(
+      conn,
+      scope,
+      Vxpipe.Calls.list_operator_service_bindings(conn.assigns.user_principal, scope),
+      Registry.catalog()
+    )
+  end
+
+  defp directory_response(conn, scope, result, provider_capabilities) do
+    with {:ok, directory} <- result,
          {:ok, origin} <-
            Vxpipe.Gateway.HTTP.PublicOrigin.current(
              Application.fetch_env!(:vxpipe_console, :service_public_origin),
@@ -54,7 +86,7 @@ defmodule Vxpipe.Console.AdminServicesController do
         conn,
         directory
         |> Map.put(:webhook_urls, urls)
-        |> Map.put(:provider_capabilities, Registry.catalog())
+        |> Map.put(:provider_capabilities, provider_capabilities)
       )
     else
       {:error, :tenant_not_found} ->

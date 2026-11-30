@@ -34,6 +34,18 @@ defmodule Vxpipe.Console.Test.OperatorCredentialRepository do
   end
 
   @impl true
+  def get_binding({owner, result}, scope, provider, name) do
+    send(owner, {:operator_binding_requested, scope, provider, name})
+
+    with {:ok, directory} <- result do
+      {:ok,
+       Map.update!(directory, :bindings, fn bindings ->
+         Enum.filter(bindings, &(&1.provider == provider and &1.name == name))
+       end)}
+    end
+  end
+
+  @impl true
   def delete({owner, result}, scope, id) do
     send(owner, {:operator_credential_deleted, scope, id})
     result

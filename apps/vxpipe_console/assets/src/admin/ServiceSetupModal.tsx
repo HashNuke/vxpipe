@@ -1,4 +1,4 @@
-import { ConnectionMessage } from "./ConnectionDetails";
+import { ConnectionHeader, ConnectionMessage } from "./ConnectionDetails";
 import { ServiceLogo } from "./ServiceLogo";
 import "./connection.css";
 import { useEffect, useRef, useState } from "react";
@@ -131,16 +131,9 @@ export function ServiceSetupModal({
       onClose={onClose}
       title={provider?.name ?? "Connect a service"}
       initialFocusSelector={connected ? inherited ? "[aria-label='Close dialog']" : "[data-connection-edit]" : undefined}
-      headerContent={provider ? <div className="connection-title">
-        <ServiceLogo provider={provider.id} name={provider.name} />
-        <div>
-          <span>{provider.name}</span>
-          <p>{scope.kind === "tenant" ? scope.tenantName : "Platform connection"}</p>
-          <div className="setup-tags">
-            {provider.capabilities.map(capability => <span key={capability}>{capabilityLabels[capability]}</span>)}
-          </div>
-        </div>
-      </div> : <div className="setup-service-header">
+      headerContent={provider ? <ConnectionHeader name={provider.name} scope={scope}
+        logo={<ServiceLogo provider={provider.id} name={provider.name} />}
+        tags={provider.capabilities.map(capability => capabilityLabels[capability])} /> : <div className="setup-service-header">
         <div className="setup-service-heading">
           <select aria-label="Service" disabled={pending} value={state.provider ?? ""}
             onChange={event => onSelect(event.target.value ? event.target.value as SetupProviderId : null)}>

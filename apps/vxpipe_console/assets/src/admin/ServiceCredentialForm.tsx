@@ -1,4 +1,4 @@
-import { ConnectionMessage, ConnectionOwnership, CredentialSummary, credentialLabels } from "./ConnectionDetails";
+import { ConnectionMessage, CredentialSummary, credentialLabels } from "./ConnectionDetails";
 import type { SetupConnection, SetupServiceScope } from "./setupCatalog";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -398,7 +398,6 @@ export function ServiceCredentialForm({
         </p>
       ) : null}
       {beforeActions}
-      <ConnectionOwnership scope={scope} />
       {!scope && <ConnectionMessage message={feedback} />}
       </div>
       {scope && <ConnectionMessage message={feedback} />}

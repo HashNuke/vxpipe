@@ -8,7 +8,7 @@ export function UnsupportedCredentialTestButton({ connection = false }: { connec
   return <TooltipProvider>
     <Tooltip>
       <TooltipTrigger asChild>
-        <CredentialTestButton testing={false} connection={connection} aria-disabled
+        <CredentialTestButton testing={false} unavailable connection={connection} aria-disabled
           className="mr-auto cursor-not-allowed text-[var(--admin-muted)]" onClick={event => event.preventDefault()} />
       </TooltipTrigger>
       <TooltipContent className="setup-service-tooltip" side="top" sideOffset={8}>

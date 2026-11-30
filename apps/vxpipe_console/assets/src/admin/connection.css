@@ -24,7 +24,6 @@
 .connection-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .connection-body { display: flex; flex: 1; flex-direction: column; gap: 24px; overflow: auto; overscroll-behavior: contain; padding: 24px; }
 .connection-body > * { flex: 0 0 auto; }
-.connection-ownership svg { flex: 0 0 16px; }
 .connection-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 36px; margin-bottom: 16px; }
 .connection-heading h3 { font-size: 14px; font-weight: 600; }
 .connection-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -42,7 +41,6 @@
 .connection-masked-key { font-family: "Geist Mono", monospace; letter-spacing: 0.06em; }
 .connection-hint { font-size: 12px; line-height: 1.6; }
 section > .connection-hint { margin-top: 8px; }
-.connection-ownership { display: flex; align-items: center; gap: 8px; }
 .connection-message { font-size: 13px; line-height: 1.6; }
 .connection-form > .connection-message { flex: 0 0 auto; padding: 0 24px 16px; }
 .connection-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid var(--admin-row-line); padding: 16px 24px; }

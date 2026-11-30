@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LoaderCircle } from "lucide-react";
+import { ConnectionLoadingDialog } from "./admin/ConnectionLoadingDialog";
 import { RemoveCredentialsDialog } from "./admin/RemoveCredentialsDialog";
-import { SetupDialog } from "./admin/SetupDialog";
 import { AdminShell } from "./admin/AdminShell";
 import { TelnyxConnectionModal } from "./admin/TelnyxConnectionModal";
 import { Button } from "./admin/Button";
@@ -36,7 +35,7 @@ type Fetch = (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => Promise<Response>;
-type NativeAction = { provider: SetupProviderId; operation: "manage" | "remove" };
+type NativeAction = { provider: SetupProviderId; bindingName?: string; operation: "manage" | "remove" };
 type Modal = ServiceModalState & { bindingName?: string };
 type CredentialRemoval = { provider: SetupProviderId; name: string; credentialId: string };
 const defaultFetch: Fetch = (input, init) => window.fetch(input, init);
@@ -160,7 +159,9 @@ export function ScopedServicesApp({
     setLoadingNative(target);
     setNotice(null);
     try {
-      const response = await fetchImpl(directoryUrl, {
+      // Only this connection's binding and provider catalog; the page already shows the rest.
+      const bindingName = target.bindingName ?? target.provider;
+      const response = await fetchImpl(`${directoryUrl}/${encodeURIComponent(target.provider)}/${encodeURIComponent(bindingName)}`, {
         credentials: "same-origin", headers: { accept: "application/json" }, signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -472,11 +473,11 @@ export function ScopedServicesApp({
         ) : Inventory ? (
           <>
             <InventoryPresentation render={Inventory} directory={directory} revision={retry} removingProvider={removingProvider ?? (loadingNative?.operation === "remove" ? loadingNative.provider : null)}
-              onRemove={(provider, name) => { void withNativeSettings({ provider, operation: "remove" }, settings => requestRemoval(provider, name, settings)); }}
+              onRemove={(provider, name) => { void withNativeSettings({ provider, bindingName: name, operation: "remove" }, settings => requestRemoval(provider, name, settings)); }}
               onManage={(provider, bindingName) => {
                 const next = { provider, bindingName, status: "idle" as const };
                 if (provider === "telnyx" && (!bindingName || bindingName === "telnyx")) open(next);
-                else void withNativeSettings({ provider, operation: "manage" }, () => open(next));
+                else void withNativeSettings({ provider, bindingName, operation: "manage" }, () => open(next));
               }} />
           </>
         ) : phase === "loading" ? (
@@ -617,17 +618,8 @@ export function ScopedServicesApp({
           onUsePlatform={tenantKey ? usePlatformService : undefined}
         />
       ) : loadingEditor && loadingNative ? (
-        <SetupDialog anchorTop title={setupProvider(loadingNative.provider)?.name ?? "Integration settings"} onClose={close}>
-          <div className="mcp-dialog-form">
-            <div className="mcp-dialog-scroll">
-              <p className="flex items-center gap-2 text-sm text-[var(--admin-muted)]" role="status">
-                <LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-                Loading integration settings…
-              </p>
-            </div>
-            <footer className="mcp-dialog-footer"><Button onClick={close}>Cancel</Button></footer>
-          </div>
-        </SetupDialog>
+        <ConnectionLoadingDialog provider={loadingNative.provider}
+          scope={tenantKey ? { kind: "tenant", tenantKey, tenantName: tenant.name } : scope} onClose={close} />
       ) : null}
     </AdminShell>
   );

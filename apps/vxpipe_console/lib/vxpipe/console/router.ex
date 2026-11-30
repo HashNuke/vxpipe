@@ -353,6 +353,10 @@ defmodule Vxpipe.Console.Router do
     get "/platform/services", Vxpipe.Console.AdminServicesController, :platform_index,
       metadata: %{console_product_api: true}
 
+    get "/platform/services/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :platform_binding, metadata: %{console_product_api: true}
+
     get "/platform/telnyx-connection", Vxpipe.Console.AdminTelnyxConnectionController, :show,
       metadata: %{console_product_api: true}
 
@@ -393,6 +397,10 @@ defmodule Vxpipe.Console.Router do
     get "/tenants/:tenant_key/service-bindings",
         Vxpipe.Console.AdminServicesController,
         :tenant_bindings, metadata: %{console_product_api: true}
+
+    get "/tenants/:tenant_key/service-bindings/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :tenant_binding, metadata: %{console_product_api: true}
 
     get "/tenants/:tenant_key/credentials",
         Vxpipe.Console.AdminServicesController,
@@ -470,6 +478,10 @@ defmodule Vxpipe.Console.Router do
 
     get "/platform/services", Vxpipe.Console.AdminServicesController, :platform_index
 
+    get "/platform/services/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :platform_binding
+
     patch "/platform/credentials/:credential_id",
           Vxpipe.Console.AdminServicesController,
           :update_platform
@@ -495,6 +507,10 @@ defmodule Vxpipe.Console.Router do
     get "/tenants/:tenant_key/service-bindings",
         Vxpipe.Console.AdminServicesController,
         :tenant_bindings
+
+    get "/tenants/:tenant_key/service-bindings/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :tenant_binding
 
     get "/tenants/:tenant_key/credentials",
         Vxpipe.Console.AdminServicesController,

@@ -255,8 +255,10 @@ test("reads saved settings, tests with only overrides, and discards unsaved secr
     onClose={onClose} onSelect={vi.fn()} onSubmit={onSubmit} onTest={onTest} />);
 
   expect(screen.queryByText(/Connected|Last verified|Reconnect/)).not.toBeInTheDocument();
-  expect(screen.getByText("Credentials belong to Demo.")).toBeVisible();
-  expect(screen.getByText("•••• 4f2a")).toBeVisible();
+  expect(screen.queryByText(/Credentials belong to/)).not.toBeInTheDocument();
+  expect(screen.getByText("Demo", { selector: "em" })).toBeVisible();
+  expect(screen.getByText("Demo", { selector: "em" }).parentElement).toHaveTextContent(/^Demo tenant$/);
+  expect(screen.getByText("••••4f2a")).toBeVisible();
   expect(screen.queryByRole("img", { name: "Saved API key" })).not.toBeInTheDocument();
   const edit = screen.getByRole("button", { name: "Edit" });
   expect(edit).toHaveFocus();
@@ -327,6 +329,8 @@ test("shows no credential status, a disabled unsupported test and one recent mes
   expect(screen.queryByText(/can't be tested|first call/)).not.toBeInTheDocument();
   const testButton = screen.getByRole("button", { name: "Test credentials" });
   expect(testButton).toHaveAttribute("aria-disabled", "true");
+  expect(testButton.querySelector("svg")).toBeInTheDocument();
+  expect(screen.getByText("Platform connection")).toBeVisible();
   fireEvent.focus(testButton);
   expect(await screen.findByRole("tooltip")).toHaveTextContent("Testing credentials is not supported for this integration.");
   expect(screen.getByRole("alert")).toHaveTextContent("Could not save.");

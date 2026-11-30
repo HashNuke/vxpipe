@@ -4,7 +4,7 @@ import { Button } from "./Button";
 import { CredentialTestButton } from "./CredentialTestButton";
 import { UnsupportedCredentialTestButton } from "./UnsupportedCredentialTestButton";
 import { credentialInputClass } from "./credentials/ApiKeyCredentialFields";
-import { ConnectionMessage, ConnectionOwnership, CredentialSummary } from "./ConnectionDetails";
+import { ConnectionHeader, ConnectionMessage, CredentialSummary } from "./ConnectionDetails";
 import { TelnyxCredentialFields } from "./credentials/TelnyxCredentialFields";
 import { SetupDialog } from "./SetupDialog";
 import { TelnyxWebhookField } from "./TelnyxWebhookField";
@@ -60,10 +60,8 @@ export function TelnyxConnectionDialog({ content, formKey, ...props }: TelnyxCon
   return <SetupDialog title="Telnyx" anchorTop busy={busy} onClose={props.onClose}
     initialFocusSelector={canEditSelected && !content ? "[data-connection-edit]"
       : content || selected ? "[aria-label='Close dialog']" : undefined}
-    headerContent={<div className="connection-title">
-      <img src={telnyxIcon} alt="" width={28} height={28} />
-      <div><span>Telnyx</span><p>{props.scope.kind === "tenant" ? props.scope.tenantName : "Platform connection"}</p></div>
-    </div>}>
+    headerContent={<ConnectionHeader name="Telnyx" scope={props.scope}
+      logo={<img src={telnyxIcon} alt="" width={28} height={28} />} />}>
     {content ?? <TelnyxConnectionForm key={formKey} {...props} onTest={testCredentials} />}
   </SetupDialog>;
 }
@@ -279,7 +277,6 @@ function TelnyxConnectionForm({
           </p>
           {webhookUrl ? <div className="connection-webhook"><TelnyxWebhookField key={webhookUrl} url={webhookUrl} /></div> : null}
         </section>
-        <ConnectionOwnership scope={scope} />
       </div>
       <ConnectionMessage message={feedback} />
       <footer className="connection-footer">

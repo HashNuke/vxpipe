@@ -295,7 +295,7 @@ test("AssemblyAI can change regions without resubmitting its saved key", async (
   fireEvent.click(await screen.findByRole("button", { name: "Edit AssemblyAI" }));
   const region = await screen.findByRole("combobox", { name: "Region" });
   expect(region).toHaveValue("us");
-  expect(screen.getByText("•••• 4321")).toBeVisible();
+  expect(screen.getByText("••••4321")).toBeVisible();
   fireEvent.change(region, { target: { value: "eu" } });
   expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));

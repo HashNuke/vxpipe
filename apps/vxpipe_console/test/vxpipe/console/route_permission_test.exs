@@ -112,4 +112,18 @@ defmodule Vxpipe.Console.RoutePermissionTest do
     assert RoutePermission.for_request("GET", ["admin", "api", "users"]) ==
              {:installation, "users.read"}
   end
+
+  test "maps single-connection reads to the same permissions as the full directory" do
+    for prefix <- [["admin", "api"], ["api"]] do
+      assert RoutePermission.for_request(
+               "GET",
+               prefix ++ ["tenants", "tenant-a", "service-bindings", "assemblyai", "assemblyai"]
+             ) == {:tenant, "tenant_services.read", "tenant-a"}
+
+      assert RoutePermission.for_request(
+               "GET",
+               prefix ++ ["platform", "services", "assemblyai", "assemblyai"]
+             ) == {:installation, "platform_services.read"}
+    end
+  end
 end

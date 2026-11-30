@@ -8,7 +8,13 @@ defmodule Vxpipe.Persistence.ProviderServiceDirectory do
   @private [log: false, telemetry_event: nil]
   @limit 500
 
-  def list(context, scope) do
+  def list(context, scope), do: directory(context, scope, & &1)
+
+  @doc "Reads one binding (own or inherited) without decrypting any other credential."
+  def get(context, scope, provider, name),
+    do: directory(context, scope, &where(&1, [c], c.provider == ^provider and c.name == ^name))
+
+  defp directory(context, scope, filter) do
     repo = Keyword.fetch!(context, :repo)
 
     repo.transaction(
@@ -20,10 +26,12 @@ defmodule Vxpipe.Persistence.ProviderServiceDirectory do
           end
 
         tenant = tenant(repo, owner)
-        own = credentials(repo, owner)
+        own = credentials(repo, owner, filter)
 
         platform =
-          if owner.scope == "platform", do: own, else: credentials(repo, %{scope: "platform"})
+          if owner.scope == "platform",
+            do: own,
+            else: credentials(repo, %{scope: "platform"}, filter)
 
         names =
           (Map.keys(own) ++ Map.keys(platform))
@@ -48,8 +56,8 @@ defmodule Vxpipe.Persistence.ProviderServiceDirectory do
     )
   end
 
-  defp credentials(repo, owner) do
-    query = ProviderCredentialScope.owned(ProviderCredential, owner)
+  defp credentials(repo, owner, filter) do
+    query = ProviderCredential |> ProviderCredentialScope.owned(owner) |> filter.()
 
     rows =
       repo.all(from(c in query, order_by: [c.provider, c.name], limit: ^(@limit + 1)), @private)
