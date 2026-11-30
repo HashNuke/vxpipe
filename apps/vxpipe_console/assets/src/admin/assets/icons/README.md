@@ -51,7 +51,9 @@ Soniox uses the 180×180 Apple touch icon declared by its landing page. [Officia
 
 Inworld uses the 180 × 180 PNG favicon declared by its [official site](https://inworld.ai/).
 
-Sarvam uses its [official favicon](https://www.sarvam.ai/favicon.svg).
+Sarvam uses the dark logomark from its [official logo pack](https://assets.sarvam.ai/Pages/brand/sarvam_logo_pack.zip) on the Console's white logo tile.
+
+Mistral uses its [official color favicon](https://mistral.ai/favicon.ico). The server returns a 256 × 256 PNG, which the Console bundles with its actual file extension.
 
 MiniMax declares the same 32 × 32 ICO for its shortcut, standard, and Apple touch
 icons on its international website. The Console bundles that file. [Official icon](https://www.minimax.io/favicon.ico)
