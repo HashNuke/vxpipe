@@ -234,7 +234,7 @@ Cartesia may update its preview model. [Cartesia language reference](https://doc
 
 ### Soniox regional speech models
 
-Connect Soniox in Console with a service name, project API key and the region of that project (United States, European Union, Japan or India). **Test credentials** lists STT models in the selected region. To change the region on an existing connection, select the new region and leave the masked key field empty to retain the stored key.
+Connect Soniox in Console with the project API key and region (United States, European Union, Japan or India). **Test credentials** lists STT models in the selected region. To change the region on an existing connection, select the new region and leave the masked key field empty to retain the stored key.
 
 Choose `stt-rt-v6` for caller transcription. It uses ordered, distinct supported conversation languages as non-strict recognition hints and detects languages automatically when there are no hints. Soniox's endpoint marker closes a provider-owned turn. With local VAD enabled, Vxpipe owns the boundary and waits briefly for final text.
 
@@ -262,7 +262,7 @@ turn handling, described in [the speech runtime](../development/speech-runtime.m
 
 ### Inworld service bindings
 
-Connect Inworld in Console with a service name and the complete Base64 API credential copied from Inworld Portal. Testing the credential checks access to the workspace voice catalog. Voice discovery and previews use the workspace associated with the selected service binding.
+Connect Inworld in Console with an API key from Inworld Portal. Testing the credential checks access to the workspace voice catalog. Voice discovery and previews use the workspace associated with the selected service binding.
 
 Select `inworld/inworld-stt-1` for recognition and `inworld-tts-2` for synthesis. Recognition sends the first supported base language as a hint. Cantonese uses `yue` and Mandarin uses `zh`. For English, Chinese, Cantonese, Japanese, Korean, Russian, and Hindi, the hint also constrains the output script. Synthesis preserves supported Tier 1 locales such as `es-MX` and `es-ES`. Both models use automatic detection when no preference matches.
 
@@ -270,10 +270,10 @@ Use **Choose a voice** to browse or preview workspace voices. Native language de
 
 ### Sarvam speech
 
-Connect **Sarvam** under **Integrations → AI models**. Enter a service name
-and the API subscription key from the Sarvam dashboard. Testing the connection
+Connect **Sarvam** under **Integrations → AI models**. Enter the API
+subscription key from the Sarvam dashboard. Testing the connection
 checks read access to the provider’s model catalog. Speech access depends on the account's endpoint
-permissions. Use the saved service name as the capability's `credential_name`.
+permissions. Select the saved connection for the capability.
 
 Select **Saaras v4** for transcription and **Bulbul v4 Flash** for synthesis.
 For agent reasoning, choose a separate model inference provider. In an older call
@@ -286,9 +286,12 @@ The speaker ID stays the same when the conversation language changes.
 
 ### AssemblyAI speech
 
-Connect AssemblyAI in **Integrations → AI models** with an API key. The connection
-uses the US region for transcription and synthesis. Select its binding separately
-for speech to text or text to speech. Credential save checks the local key shape.
+Connect AssemblyAI in **Integrations → AI models** with an API key and select
+**United States** or **European Union**. Transcription and synthesis use that
+region. Existing connections created without a region use the US. To change the
+region, edit the connection and leave the masked key field empty to retain the
+stored key. Select its binding separately for speech to text or text to speech.
+Credential save checks the local key shape.
 Account access is checked when the provider opens a session.
 
 Choose `assemblyai-stt-3-7-realtime-agent` for input or output transcription.
@@ -306,11 +309,11 @@ when the call starts.
 
 ### MiniMax international speech synthesis
 
-In **Integrations → AI models → MiniMax**, enter a service name and an international
-platform API key for `api.minimax.io`. **Test credentials** checks access to the
+In **Integrations → AI models → MiniMax**, enter an international platform API
+key for `api.minimax.io`. **Test credentials** checks access to the
 account voice library. Synthesis also requires access to Speech 2.8 Turbo and
 sufficient balance. Save the binding in the intended tenant or platform scope.
-Select that service name under **Text to speech** for an opening message or agent.
+Select the MiniMax connection under **Text to speech** for an opening message or agent.
 
 Select `speech-2.8-turbo` and choose a system, cloned, or generated voice. The
 default is `English_expressive_narrator`. The picker searches account voice IDs

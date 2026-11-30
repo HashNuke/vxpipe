@@ -39,6 +39,11 @@ type NativeAction = { provider: SetupProviderId; operation: "manage" | "remove" 
 type Modal = ServiceModalState & { bindingName?: string };
 const defaultFetch: Fetch = (input, init) => window.fetch(input, init);
 const sessionExpired = () => window.location.assign("/auth/login");
+const backendNamedProviders = new Set(["inworld", "sarvam", "mistral", "soniox", "minimax"]);
+
+function credentialName(draft: CredentialDraft, bindingName?: string) {
+  return bindingName ?? draft.name ?? (backendNamedProviders.has(draft.provider) ? undefined : draft.provider);
+}
 
 type InventoryProps = {
   directory: BindingDirectory | null;
@@ -188,15 +193,16 @@ export function ScopedServicesApp({
 
   async function save(draft: CredentialDraft) {
     if (!canEdit || !modal || saving.current || !directory) return;
-    const name = modal.bindingName ?? draft.name ?? draft.provider;
+    const name = credentialName(draft, modal.bindingName);
+    const bindingName = name ?? draft.provider;
     const existing = directory.bindings.find(
-      (binding) => binding.provider === draft.provider && binding.name === name,
+      (binding) => binding.provider === draft.provider && binding.name === bindingName,
     );
-    if ((draft.provider === "zenmux" || draft.provider === "inworld" || draft.provider === "sarvam" || draft.provider === "mistral" || draft.provider === "minimax" || draft.provider === "fish_audio") && draft.name && !modal.bindingName && draft.name !== draft.provider && existing) {
+    if (draft.provider === "fish_audio" && draft.name && !modal.bindingName && draft.name !== draft.provider && existing) {
       setModal({ ...modal, status: "error", message: "A service with this name already exists. Open it to edit its credentials." });
       return;
     }
-    const editingExisting = name === (modal.bindingName ?? draft.provider) ? existing : undefined;
+    const editingExisting = bindingName === (modal.bindingName ?? draft.provider) ? existing : undefined;
     if (tenantKey && editingExisting?.source === "platform" && !modal.overriding)
       return;
     const credentialId = tenantKey
@@ -223,7 +229,7 @@ export function ScopedServicesApp({
     }
 
     const controller = new AbortController();
-    const name = modal.bindingName ?? draft.name ?? draft.provider;
+    const name = credentialName(draft, modal.bindingName);
     saving.current = controller;
     setModal({ ...modal, status: "testing", message: undefined });
 

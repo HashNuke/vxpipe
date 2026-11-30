@@ -1,4 +1,5 @@
 import type { CredentialDraft, CredentialTestResult } from "./serviceTypes";
+import { credentialRegions } from "./credentials/credentialRegions";
 
 type Fetch = (
   input: RequestInfo | URL,
@@ -6,11 +7,12 @@ type Fetch = (
 ) => Promise<Response>;
 
 export function credentialRequest(draft: CredentialDraft, name: string | undefined = draft.name) {
+  const regional = Boolean(credentialRegions[draft.provider]);
   const values =
     "apiKey" in draft.values
       ? {
-          ...(draft.provider === "soniox" && !draft.values.apiKey ? {} : {api_key: draft.values.apiKey}),
-          ...(draft.provider === "soniox" ? {region: draft.values.region} : {}),
+          ...(regional && !draft.values.apiKey ? {} : {api_key: draft.values.apiKey}),
+          ...(regional ? {region: draft.values.region} : {}),
           ...(draft.provider === "telnyx" && draft.values.publicKey
             ? { public_key: draft.values.publicKey }
             : {}),

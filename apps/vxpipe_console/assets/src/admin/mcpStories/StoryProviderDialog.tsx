@@ -75,7 +75,7 @@ function GenericProviderDialog({
     selected?.source === "platform" &&
     !state.overriding;
   const connected = Boolean(selected) && !state.overriding;
-  const lockBindingName = connected || ((provider?.id === "inworld" || provider?.id === "sarvam" || provider?.id === "mistral") && Boolean(selected));
+  const lockBindingName = connected;
   const hasPlatform = platformConnections.some(
     (item) => item.provider === provider?.id,
   );

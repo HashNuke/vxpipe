@@ -107,6 +107,8 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
           {"rime", %{"api_key" => "rime-private"}, "api_key", %{"api_key" => "rime-private"}},
           {"assemblyai", %{"api_key" => "synthetic-assemblyai"}, "api_key",
            %{"api_key" => "synthetic-assemblyai"}},
+          {"assemblyai", %{"api_key" => "synthetic-assemblyai-eu", "region" => "eu"}, "api_key",
+           %{"api_key" => "synthetic-assemblyai-eu", "region" => "eu"}},
           {"cartesia", %{"api_key" => "synthetic-cartesia"}, "api_key",
            %{"api_key" => "synthetic-cartesia"}},
           {"elevenlabs", %{"api_key" => "synthetic-elevenlabs"}, "api_key",
@@ -155,6 +157,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
       authenticated = authenticate()
       csrf = admin_csrf(authenticated)
       returned_id = returned.id
+      secrets = values |> Map.delete("region") |> Map.values()
 
       log =
         capture_log([level: :debug], fn ->
@@ -178,10 +181,10 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
                    }
                  } = json_response(response, 201)
 
-          for secret <- Map.values(values), do: refute(response.resp_body =~ secret)
+          for secret <- secrets, do: refute(response.resp_body =~ secret)
         end)
 
-      for secret <- Map.values(values), do: refute(log =~ secret)
+      for secret <- secrets, do: refute(log =~ secret)
       assert_received {:operator_credential_created, created, ^expected_payload}
 
       refute_received {:operator_credential_validated, ^provider, ^expected_kind,

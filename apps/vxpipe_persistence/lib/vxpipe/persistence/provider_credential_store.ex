@@ -416,19 +416,35 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
   # Merge under the existing owner/credential row lock to retain the current key during rotation.
   defp replacement(
          context,
-         %{provider: "soniox", status: "active"} = stored,
+         %{provider: provider, status: "active"} = stored,
          owner,
          %{"region" => _} = changes,
          _hints
        )
+       when provider in ["soniox", "assemblyai"] and map_size(changes) == 1 do
+    merge_replacement(context, stored, owner, changes, stored.secret_hints)
+  end
+
+  # A key-only AssemblyAI rotation from an older client keeps the selected region.
+  defp replacement(
+         context,
+         %{provider: "assemblyai", status: "active"} = stored,
+         owner,
+         %{"api_key" => _} = changes,
+         hints
+       )
        when map_size(changes) == 1 do
-    case resolve_payload(context, stored, owner) do
-      {:ok, resolved} -> {Map.merge(resolved.payload, changes), stored.secret_hints}
-      {:error, reason} -> Keyword.fetch!(context, :repo).rollback(reason)
-    end
+    merge_replacement(context, stored, owner, changes, hints)
   end
 
   defp replacement(_, _, _, payload, hints), do: {payload, hints}
+
+  defp merge_replacement(context, stored, owner, changes, hints) do
+    case resolve_payload(context, stored, owner) do
+      {:ok, resolved} -> {Map.merge(resolved.payload, changes), hints}
+      {:error, reason} -> Keyword.fetch!(context, :repo).rollback(reason)
+    end
+  end
 
   defp resolve_payload(context, stored, tenant_key) do
     credential = metadata(stored, tenant_key)

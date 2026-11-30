@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../Button";
 import { CredentialTestButton } from "../CredentialTestButton";
+import { credentialRegions } from "../credentials/credentialRegions";
 import { SetupDialog } from "../SetupDialog";
 import {
   setupProvider,
@@ -10,7 +11,7 @@ import {
 import type { CredentialDraft } from "../serviceTypes";
 import { validateCredentialDraft } from "../validateCredentialDraft";
 import { telnyxWebhookUrl } from "../setupPublicOrigin";
-import { CopyField, TextField } from "./FormControls";
+import { CopyField, SelectField, TextField } from "./FormControls";
 import { installationUrl } from "./fixtures";
 
 /** Fixed-provider credentials preview. Testing/saving never sends a request. */
@@ -29,6 +30,7 @@ export function ProviderCredentialsDialog({
 }) {
   const provider = setupProvider(providerId);
   const [apiKey, setApiKey] = useState("");
+  const [region, setRegion] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [accountSid, setAccountSid] = useState("");
   const [authToken, setAuthToken] = useState("");
@@ -51,7 +53,8 @@ export function ProviderCredentialsDialog({
     }
   }, [error]);
   const pending = status === "testing" || status === "saving";
-  const canTest = !["fish_audio", "cartesia", "elevenlabs", "fireworks"].includes(providerId);
+  const canTest = !["fish_audio", "cartesia", "elevenlabs", "fireworks", "assemblyai"].includes(providerId);
+  const regionOptions = credentialRegions[providerId];
   function changed(set: (value: string) => void, value: string) {
     set(value);
     setError(null);
@@ -65,6 +68,7 @@ export function ProviderCredentialsDialog({
             provider: providerId,
             values: {
               apiKey,
+              ...(regionOptions ? { region } : {}),
               ...(providerId === "telnyx" && publicKey.trim()
                 ? { publicKey: publicKey.trim() }
                 : {}),
@@ -102,6 +106,13 @@ export function ProviderCredentialsDialog({
             <p className="provider-credentials-context">
               Enter new credentials to update this tenant’s connection.
             </p>
+          )}
+          {regionOptions && (
+            <SelectField label={providerId === "soniox" ? "Project region" : "Region"} value={region}
+              disabled={pending} onChange={(value) => changed(setRegion, value)}>
+              <option value="" disabled>Select a region</option>
+              {regionOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </SelectField>
           )}
           {providerId === "twilio" ? (
             <>

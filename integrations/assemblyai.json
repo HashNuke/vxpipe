@@ -2,7 +2,7 @@
   "$schema": "schema/schema.json",
   "schema_version": 1,
   "name": "AssemblyAI",
-  "summary": "Transcribe and synthesize speech in the US region.",
+  "summary": "Transcribe and synthesize speech in the US or EU region.",
   "website_url": "https://www.assemblyai.com/",
   "documentation_url": "https://www.assemblyai.com/docs",
   "categories": [
