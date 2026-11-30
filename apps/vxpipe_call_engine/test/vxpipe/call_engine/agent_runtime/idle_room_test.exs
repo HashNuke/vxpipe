@@ -90,9 +90,14 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
 
   test "early input waits for the genuine cancellation fact before one resumption request" do
     {plan, room, caller, voice, sink} = start_call()
+    await_idle = watch_idle_admission(plan, "receiver")
     submit(room, caller, "Wait a moment", "early-idle")
-    invoke_idle(1)
+    invoke_idle(300)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "early-idle"}}
+
+    await_idle.()
+    [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
+    assert %{phase: :quiet, token: token} = :sys.get_state(room_pid).idle_wait
 
     registry =
       CallEngine.AgentActivationSupervisor.child_ref(
@@ -130,7 +135,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     assert_receive {:test_tts_control, ^voice, speak}
     assert JSON.decode!(speak)["text"] == "Let's continue."
     settle(voice, sink, "early-followup", "early-resumption")
-    refute_receive {:test_agent_runtime_stream, _, _}, 1_100
+    send(room_pid, {:vxpipe_idle_wait_deadline, token, :quiet})
+    assert :sys.get_state(room_pid).idle_wait == nil
+    refute_receive {:test_agent_runtime_stream, _, _}, 100
   end
 
   test "a failed first attempt never arms the hold and emits no timeout generation" do
@@ -294,9 +301,14 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
 
   test "human resumption while idle runs prevents stale speech and timeout" do
     {plan, room, caller, voice, sink} = start_call()
+    await_idle = watch_idle_admission(plan, "receiver")
     submit(room, caller, "Give me a moment", "armed-idle")
-    provider = invoke_idle(1)
+    provider = invoke_idle(300)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "armed-idle"}}
+
+    await_idle.()
+    [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
+    assert %{phase: :quiet, token: token} = :sys.get_state(room_pid).idle_wait
 
     registry =
       CallEngine.AgentActivationSupervisor.child_ref(
@@ -334,7 +346,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     assert_receive {:test_tts_control, ^voice, speak}
     assert JSON.decode!(speak)["text"] == "Continuing now."
     settle(voice, sink, "armed-resumed", "armed-resumption")
-    refute_receive {:test_agent_runtime_stream, _, _}, 1_100
+    send(room_pid, {:vxpipe_idle_wait_deadline, token, :quiet})
+    assert :sys.get_state(room_pid).idle_wait == nil
+    refute_receive {:test_agent_runtime_stream, _, _}, 100
     refute_receive {:test_tts_control, ^voice, _}, 100
   end
 

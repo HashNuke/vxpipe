@@ -14,8 +14,8 @@ The file contains no credentials or user audio.
 ## Recognition sentence
 
 `quick-brown-fox.wav` is the original 24 kHz mono recording of “The quick
-brown fox jumped over the lazy dog.” The Inworld and Mistral standalone
-recognition checks and the Mistral configured-room check use
+brown fox jumped over the lazy dog.” The Inworld, Soniox and Mistral standalone
+recognition checks and the Soniox and Mistral configured-room checks use
 `quick-brown-fox_16k_mono_s16le.pcm`, a 3.3-second copy resampled to 16 kHz and
 saved as raw signed little-endian PCM.
 
