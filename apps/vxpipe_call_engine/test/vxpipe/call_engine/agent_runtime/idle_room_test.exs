@@ -4,7 +4,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Command.AttachConnection
-  alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, AgentTurnFailed, ToolCallCompleted}
+
+  alias Vxpipe.CallEngine.Event.{
+    AgentTurnCompleted,
+    AgentTurnFailed,
+    TextOutput,
+    ToolCallCompleted
+  }
 
   alias Vxpipe.CallEngine.{
     TestAudioOutputSink,
@@ -302,8 +308,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
   test "human resumption while idle runs prevents stale speech and timeout" do
     {plan, room, caller, voice, sink} = start_call()
     await_idle = watch_idle_admission(plan, "receiver")
-    submit(room, caller, "Give me a moment", "armed-idle")
-    provider = invoke_idle(300)
+    retired = submit(room, caller, "Give me a moment", "armed-idle")
+    invoke_idle(300)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "armed-idle"}}
 
     await_idle.()
@@ -341,11 +347,15 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
              )
 
     assert completion.content =~ ~s("status":"cancelled")
-    reply(provider, :speaker, "Stale acknowledgment")
+    capability = GenServer.whereis(:sys.get_state(room_pid).text_capability.pid)
+    assert is_pid(capability)
+    send(room_pid, {:vxpipe_capability_text, capability, retired, "Stale acknowledgment"})
+    _ = :sys.get_state(room_pid)
     reply(response, :speaker, "Continuing now.")
     assert_receive {:test_tts_control, ^voice, speak}
     assert JSON.decode!(speak)["text"] == "Continuing now."
     settle(voice, sink, "armed-resumed", "armed-resumption")
+    refute_received {:vxpipe_event, %TextOutput{correlation_id: "armed-idle"}}
     send(room_pid, {:vxpipe_idle_wait_deadline, token, :quiet})
     assert :sys.get_state(room_pid).idle_wait == nil
     refute_receive {:test_agent_runtime_stream, _, _}, 100
@@ -629,13 +639,15 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
   end
 
   test "connection replacement retires its old idle timer and accepts fresh input" do
-    {_plan, room, caller, _voice, sink} = start_call()
+    {plan, room, caller, _voice, sink} = start_call()
+    await_idle = watch_idle_admission(plan, "receiver")
     submit(room, caller, "Wait", "connection-idle")
-    invoke_idle(1)
+    invoke_idle(300)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "connection-idle"}}
+    await_idle.()
     [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
     state = :sys.get_state(room_pid)
-    token = state.idle_wait.token
+    assert %{phase: :quiet, token: token} = state.idle_wait
     old_connection = state.connections["idle-human"].pid
 
     {:ok, attach} =
@@ -661,7 +673,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     assert {:ok, _} = TestTransferConnection.attach(attach, sink)
     refute :sys.get_state(room_pid).connections["idle-human"].pid == old_connection
     send(room_pid, {:vxpipe_idle_wait_deadline, token, :quiet})
-    refute_receive {:test_agent_runtime_stream, _, _}, 1_100
+    assert :sys.get_state(room_pid).idle_wait == nil
+    refute_receive {:test_agent_runtime_stream, _, _}, 100
     submit(room, caller, "Continue on the new connection", "replacement-input")
     assert_receive {:test_agent_runtime_stream, model, request}
 
@@ -678,28 +691,35 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
   end
 
   test "a fresh idle operation ignores the retired wait's deadline" do
-    {_plan, room, caller, _voice, _sink} = start_call()
+    {plan, room, caller, _voice, _sink} = start_call()
+    await_idle = watch_idle_admission(plan, "receiver")
     submit(room, caller, "Wait", "first-idle")
-    invoke_idle(1)
+    invoke_idle(300)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "first-idle"}}
+    await_idle.()
     [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
-    retired_token = :sys.get_state(room_pid).idle_wait.token
-    submit(room, caller, "Wait one more second", "second-idle")
+    assert %{phase: :quiet, token: retired_token} = :sys.get_state(room_pid).idle_wait
+    await_idle = watch_idle_admission(plan, "receiver")
+    submit(room, caller, "Wait a bit longer", "second-idle")
     assert_receive {:test_agent_runtime_stream, model, _request}
 
     {:ok, call} =
       ToolCall.new(
         id: "second-idle-operation",
         name: "idle",
-        arguments: %{"duration_seconds" => 1}
+        arguments: %{"duration_seconds" => 300}
       )
 
     {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
     send(model, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "second-idle"}}
-    refute :sys.get_state(room_pid).idle_wait.token == retired_token
+    await_idle.()
+    assert %{phase: :quiet, token: current_token} = :sys.get_state(room_pid).idle_wait
+    refute current_token == retired_token
     send(room_pid, {:vxpipe_idle_wait_deadline, retired_token, :quiet})
-    refute_receive {:test_agent_runtime_stream, _, _}, 850
+    assert %{phase: :quiet, token: ^current_token} = :sys.get_state(room_pid).idle_wait
+    refute_receive {:test_agent_runtime_stream, _, _}, 100
+    send(room_pid, {:vxpipe_idle_wait_deadline, current_token, :quiet})
     assert_receive {:test_agent_runtime_stream, followup, request}, 1_000
     assert JSON.decode!(List.last(request.messages).content)["event"] == "idle_timeout"
 
