@@ -343,11 +343,19 @@ defmodule Vxpipe.Console.Router do
     post "/platform/credentials/test", Vxpipe.Console.AdminServicesController, :validate_platform,
       metadata: %{console_product_api: true}
 
+    post "/platform/credentials/:credential_id/test",
+         Vxpipe.Console.AdminServicesController,
+         :validate_saved_platform, metadata: %{console_product_api: true}
+
     post "/platform/credentials", Vxpipe.Console.AdminServicesController, :create_platform,
       metadata: %{console_product_api: true}
 
     get "/platform/services", Vxpipe.Console.AdminServicesController, :platform_index,
       metadata: %{console_product_api: true}
+
+    get "/platform/services/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :platform_binding, metadata: %{console_product_api: true}
 
     get "/platform/telnyx-connection", Vxpipe.Console.AdminTelnyxConnectionController, :show,
       metadata: %{console_product_api: true}
@@ -390,6 +398,10 @@ defmodule Vxpipe.Console.Router do
         Vxpipe.Console.AdminServicesController,
         :tenant_bindings, metadata: %{console_product_api: true}
 
+    get "/tenants/:tenant_key/service-bindings/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :tenant_binding, metadata: %{console_product_api: true}
+
     get "/tenants/:tenant_key/credentials",
         Vxpipe.Console.AdminServicesController,
         :index_credentials, metadata: %{console_product_api: true}
@@ -397,6 +409,10 @@ defmodule Vxpipe.Console.Router do
     post "/tenants/:tenant_key/credentials/test",
          Vxpipe.Console.AdminServicesController,
          :validate, metadata: %{console_product_api: true}
+
+    post "/tenants/:tenant_key/credentials/:credential_id/test",
+         Vxpipe.Console.AdminServicesController,
+         :validate_saved, metadata: %{console_product_api: true}
 
     post "/tenants/:tenant_key/credentials", Vxpipe.Console.AdminServicesController, :create,
       metadata: %{console_product_api: true}
@@ -454,9 +470,17 @@ defmodule Vxpipe.Console.Router do
 
     post "/platform/credentials/test", Vxpipe.Console.AdminServicesController, :validate_platform
 
+    post "/platform/credentials/:credential_id/test",
+         Vxpipe.Console.AdminServicesController,
+         :validate_saved_platform
+
     post "/platform/credentials", Vxpipe.Console.AdminServicesController, :create_platform
 
     get "/platform/services", Vxpipe.Console.AdminServicesController, :platform_index
+
+    get "/platform/services/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :platform_binding
 
     patch "/platform/credentials/:credential_id",
           Vxpipe.Console.AdminServicesController,
@@ -484,6 +508,10 @@ defmodule Vxpipe.Console.Router do
         Vxpipe.Console.AdminServicesController,
         :tenant_bindings
 
+    get "/tenants/:tenant_key/service-bindings/:provider/:name",
+        Vxpipe.Console.AdminServicesController,
+        :tenant_binding
+
     get "/tenants/:tenant_key/credentials",
         Vxpipe.Console.AdminServicesController,
         :index_credentials
@@ -491,6 +519,10 @@ defmodule Vxpipe.Console.Router do
     post "/tenants/:tenant_key/credentials/test",
          Vxpipe.Console.AdminServicesController,
          :validate
+
+    post "/tenants/:tenant_key/credentials/:credential_id/test",
+         Vxpipe.Console.AdminServicesController,
+         :validate_saved
 
     post "/tenants/:tenant_key/credentials", Vxpipe.Console.AdminServicesController, :create
 

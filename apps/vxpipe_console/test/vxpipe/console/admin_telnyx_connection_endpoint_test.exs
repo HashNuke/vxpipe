@@ -103,6 +103,11 @@ defmodule Vxpipe.Console.AdminTelnyxConnectionEndpointTest do
              "webhook_urls" => %{"platform" => platform_url, "tenant" => tenant_url}
            } = json_response(saved, 200)
 
+    assert json_response(saved, 200)["tenant"] == %{
+             "key" => data.tenant.key,
+             "name" => data.tenant.name
+           }
+
     assert platform_url =~ "/webhooks/platform/telnyx"
     assert tenant_url =~ data.tenant.key
 

@@ -8,6 +8,7 @@ import assemblyaiIcon from "./assets/icons/assemblyai.ico";
 import fishAudioIcon from "./assets/icons/fish-audio.png";
 import cartesiaIcon from "./assets/icons/cartesia.svg";
 import miniMaxIcon from "./assets/icons/minimax.ico";
+import mistralIcon from "./assets/icons/mistral.png";
 import deepgramIcon from "./assets/icons/deepgram.ico";
 import deepseekIcon from "./assets/icons/deepseek.ico";
 import elevenlabsIcon from "./assets/icons/elevenlabs.svg";
@@ -38,7 +39,7 @@ const serviceFavicons: Record<ServiceProvider, string | null> = {
   fireworks: fireworksIcon,
   google: googleIcon,
   jev: typesafeIcon,
-  mistral: null,
+  mistral: mistralIcon,
   morse_code_api: null,
   openai: openaiIcon,
   openrouter: openrouterIcon,

@@ -13,6 +13,9 @@ defmodule Vxpipe.Providers.AssemblyAI do
       tts: Vxpipe.Providers.AssemblyAI.TTSSession
     }
 
+  @doc "The region used when a saved credential does not name one."
+  def default_region, do: "us"
+
   def endpoints(region) when region in ["us", "eu"] do
     {:ok,
      %{

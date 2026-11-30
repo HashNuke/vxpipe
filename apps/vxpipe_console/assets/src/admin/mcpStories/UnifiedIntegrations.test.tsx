@@ -51,8 +51,8 @@ test("connecting an inherited provider from the directory creates a tenant overr
   render(<NavigationServices tenant={{ key: "demo", name: "Demo" }} canManagePlatform onNavigate={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "ai" } });
   fireEvent.click(screen.getByRole("button", { name: "Edit Google AI Studio" }));
-  fireEvent.click(screen.getByRole("button", { name: "Override for this tenant" }));
-  expect(screen.getByRole("dialog", { name: "Override Google AI Studio" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Override" }));
+  expect(screen.getByRole("dialog", { name: "Google AI Studio" })).toBeVisible();
   fireEvent.change(screen.getByLabelText("API key", { exact: true }), { target: { value: "storybook-example-key" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(screen.getByRole("button", { name: "Manage Google AI Studio" })).toBeVisible();

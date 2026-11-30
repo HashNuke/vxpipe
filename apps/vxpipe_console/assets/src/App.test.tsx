@@ -1077,8 +1077,9 @@ test("replaces the exact named credential and keeps saved secrets masked", async
   fireEvent.click(
     screen.getByRole("button", { name: "Edit Google AI Studio" }),
   );
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
   expect(await screen.findByLabelText("API key")).toHaveValue("");
-  expect(await screen.findByLabelText("API key")).toHaveAttribute("placeholder", "••••••••");
+  expect(screen.getByLabelText("API key")).toHaveAttribute("placeholder", "Leave blank to keep saved API key");
   fireEvent.change(await screen.findByLabelText("API key"), {
     target: { value: "replacement-7f2b" },
   });
@@ -1086,8 +1087,9 @@ test("replaces the exact named credential and keeps saved secrets masked", async
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(await screen.findByRole("button", { name: "Edit Google AI Studio" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
   expect(await screen.findByLabelText("API key")).toHaveValue("");
-  expect(await screen.findByLabelText("API key")).toHaveAttribute("placeholder", "••••••••");
+  expect(screen.getByLabelText("API key")).toHaveAttribute("placeholder", "Leave blank to keep saved API key");
   expect(screen.queryByDisplayValue("replacement-7f2b")).not.toBeInTheDocument();
 });
 
@@ -1251,7 +1253,8 @@ test("presents service load, duplicate, and expired-session outcomes truthfully"
     target: { value: "private-value" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByRole("alert", { name: "Notification" })).toHaveTextContent("already exists");
+  const dialog = screen.getByRole("dialog", { name: "Google AI Studio" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("already exists");
 
   cleanup();
   render(

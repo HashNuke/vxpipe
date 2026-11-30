@@ -172,6 +172,10 @@ body[data-admin-editor-theme="light"] {
   object-fit: contain;
 }
 
+.service-logo--sarvam .service-logo-image {
+  padding: 4px;
+}
+
 .service-logo[data-logo-source="placeholder"] {
   background: var(--admin-soft);
   color: var(--admin-muted);

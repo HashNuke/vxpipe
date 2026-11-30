@@ -81,3 +81,20 @@ it("rejects malformed listed recipes, unsafe setup links and detached saved bind
     } };
   expect(() => parseInventory({ ...inventoryFixture, mcp_connections: [saved] }, "tenant-a")).toThrow();
 });
+
+it("projects saved settings and hints and rejects malformed metadata", () => {
+  const saved = { provider: "assemblyai", name: "speech", source: "tenant", status: "connected",
+    credential_id: "saved", saved_fields: ["api_key"], settings: { region: "eu" },
+    secret_hints: { api_key: "4321" }, last_validated_at: "2026-11-28T10:00:00Z", can_edit: true };
+  const inventory = { ...inventoryFixture, connections: [saved] };
+  expect(parseInventory(inventory, "tenant-a").connections).toMatchObject([{
+    credentialId: "saved", savedFields: ["apiKey"], settings: { region: "eu" },
+    secretHints: { apiKey: "4321" }, lastValidatedAt: saved.last_validated_at,
+  }]);
+  for (const changes of [
+    { settings: { region: 1 } }, { secret_hints: { api_key: "full-key" } },
+    { secret_hints: { unknown: "4321" } }, { last_validated_at: "yesterday" },
+  ]) {
+    expect(() => parseInventory({ ...inventory, connections: [{ ...saved, ...changes }] }, "tenant-a")).toThrow();
+  }
+});

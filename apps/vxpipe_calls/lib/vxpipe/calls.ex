@@ -268,6 +268,9 @@ defmodule Vxpipe.Calls do
   def list_operator_service_bindings(authority, scope, options \\ []),
     do: Vxpipe.Calls.OperatorServiceBindings.list(authority, scope, options)
 
+  def get_operator_service_binding(authority, scope, provider, name, options \\ []),
+    do: Vxpipe.Calls.OperatorServiceBindings.get(authority, scope, provider, name, options)
+
   def delete_operator_credential(authority, owner, id, options \\ []),
     do: OperatorAdministration.delete_credential(authority, owner, id, options)
 
@@ -313,6 +316,9 @@ defmodule Vxpipe.Calls do
           payload,
           options
         )
+
+  def validate_saved_operator_credential(authority, owner, id, changes, options \\ []),
+    do: OperatorAdministration.validate_saved_credential(authority, owner, id, changes, options)
 
   def update_operator_credential(
         authority,

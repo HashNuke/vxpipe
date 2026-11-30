@@ -8,6 +8,9 @@ defmodule Vxpipe.Providers.Soniox.Credential do
   @impl true
   defdelegate preview_fields(), to: APIKeyCredential
   @impl true
+  def setting_fields, do: ["region"]
+
+  @impl true
   def validate("api_key", %{"region" => region} = payload) do
     with {:ok, _} <- Soniox.endpoints(region) do
       APIKeyCredential.validate("api_key", Map.delete(payload, "region"))

@@ -10,7 +10,7 @@ defmodule Vxpipe.Calls.ProviderCredentialHints do
         Enum.reduce(schema.preview_fields(), %{}, fn
           %{field: field, display: :last_four}, hints ->
             case Map.get(payload, field) do
-              value when is_binary(value) -> Map.put(hints, field, last_four(value))
+              value when is_binary(value) -> put_hint(hints, field, value)
               _missing -> hints
             end
 
@@ -23,5 +23,9 @@ defmodule Vxpipe.Calls.ProviderCredentialHints do
     end
   end
 
-  defp last_four(value) when is_binary(value), do: String.slice(value, -4, 4)
+  defp put_hint(hints, field, value) do
+    if String.length(value) > 4,
+      do: Map.put(hints, field, String.slice(value, -4, 4)),
+      else: hints
+  end
 end

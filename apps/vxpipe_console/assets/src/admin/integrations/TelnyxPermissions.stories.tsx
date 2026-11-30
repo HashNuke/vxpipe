@@ -7,16 +7,26 @@ import type { TelephonyApplication } from "../telephonyApplicationsApi";
 
 const tenant = { key: "Acme123456789012", name: "Acme" };
 
-function fixture(settingsDelay: number) {
+function fixture(settingsDelay: number, credentialWriter: boolean) {
   let application: TelephonyApplication = {
     id: "5eef6e68-11aa-434a-9a99-abc123def456", name: "support",
-    provider_connection_id: null, outbound_number: null, published_routes: [],
+    provider_connection_id: credentialWriter ? "acme-app" : null, outbound_number: null, published_routes: [],
   };
-  const credential = { provider: "telnyx", name: "telnyx", source: "platform", status: "connected",
-    credential_id: "fixture-platform-credential", platform_available: true,
-    saved_fields: ["api_key", "public_key"], last_validated_at: null, can_edit: false };
+  const credential = {
+    provider: "telnyx", name: "telnyx", status: "connected", platform_available: true,
+    ...(credentialWriter ? {
+      source: "tenant", credential_id: "fixture-telnyx", can_edit: true,
+      saved_fields: ["api_key", "public_key"], secret_hints: { api_key: "4f2a" },
+      last_validated_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    } : {
+      source: "platform", credential_id: null, can_edit: false,
+      saved_fields: [], secret_hints: {}, last_validated_at: null,
+    }),
+    settings: {},
+  };
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), "https://console.example.test").pathname;
+    if (path.endsWith("/credentials/fixture-telnyx/test")) return Response.json({ status: "valid" });
     if (path.endsWith("/categories")) return Response.json({ categories: [] });
     if (path.endsWith("/telnyx-connection")) {
       if (!init?.method && settingsDelay) await new Promise(resolve => setTimeout(resolve, settingsDelay));
@@ -38,11 +48,13 @@ function fixture(settingsDelay: number) {
   };
 }
 
-function Preview({ telephony = false, readOnly = false, settingsDelay = 0 }: { telephony?: boolean; readOnly?: boolean; settingsDelay?: number }) {
-  const fetchImpl = useMemo(() => fixture(settingsDelay), [settingsDelay]);
+function Preview({ telephony = false, readOnly = false, settingsDelay = 0, credentialWriter = false }: {
+  telephony?: boolean; readOnly?: boolean; settingsDelay?: number; credentialWriter?: boolean;
+}) {
+  const fetchImpl = useMemo(() => fixture(settingsDelay, credentialWriter), [settingsDelay, credentialWriter]);
   return <MemoryRouter initialEntries={[`/t/${tenant.key}/services${telephony ? "/telephony" : ""}`]}>
     <IntegrationsApp scope={{ kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }}
-      csrfToken="fixture" fetchImpl={fetchImpl} canEdit={false} canEditApplications={!readOnly} onNavigate={() => undefined} />
+      csrfToken="fixture" fetchImpl={fetchImpl} canEdit={credentialWriter} canEditApplications={!readOnly} onNavigate={() => undefined} />
   </MemoryRouter>;
 }
 
@@ -58,3 +70,5 @@ export const TelephonyCategory: Story = { args: { telephony: true } };
 export const ReadOnly: Story = { args: { readOnly: true } };
 
 export const SlowConnection: Story = { args: { telephony: true, settingsDelay: 3000 } };
+
+export const SavedCredentials: Story = { args: { credentialWriter: true } };

@@ -1,5 +1,7 @@
-import { LoaderCircle, ShieldCheck } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ConnectionHeader, ConnectionMessage } from "./ConnectionDetails";
+import { ServiceLogo } from "./ServiceLogo";
+import "./connection.css";
+import { useEffect, useRef, useState } from "react";
 import { ServiceCredentialForm } from "./ServiceCredentialForm";
 import { SetupDialog } from "./SetupDialog";
 import { Button } from "./Button";
@@ -16,7 +18,7 @@ import {
 } from "./setupCatalog";
 import type {
   CredentialDraft,
-  CredentialTestResult,
+  CredentialTest,
 } from "./serviceTypes";
 
 export type ServiceModalState = {
@@ -48,7 +50,7 @@ export function ServiceSetupModal({
   state: ServiceModalState;
   onClose: () => void;
   onSubmit: (draft: CredentialDraft) => void;
-  onTest?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
+  onTest?: CredentialTest;
   onSelect: (provider: SetupProviderId | null) => void;
   connections?: SetupConnection[];
   providers?: SetupProvider[];
@@ -62,7 +64,8 @@ export function ServiceSetupModal({
   onOverride?: () => void;
   onUsePlatform?: (provider: SetupProviderId) => void;
 }) {
-  const contentRef = useRef<HTMLDivElement>(null);
+  const [testing, setTesting] = useState(false);
+  const inheritedRef = useRef<HTMLDivElement>(null);
   const provider = state.provider
     ? setupProvider(state.provider, providers)
     : undefined;
@@ -71,7 +74,8 @@ export function ServiceSetupModal({
     scope.kind === "tenant" &&
     selected?.source === "platform" &&
     !state.overriding;
-  const connected = Boolean(selected) && !state.overriding;
+  const connection = state.overriding ? undefined : selected;
+  const connected = Boolean(connection);
   const lockBindingName = connected || (provider?.id === "fish_audio" && Boolean(selected));
   const hasPlatform = platformConnections.some(
     (item) => item.provider === provider?.id,
@@ -100,161 +104,87 @@ export function ServiceSetupModal({
       </>
     ) : null;
   useEffect(() => {
-    contentRef.current
-      ?.querySelector<HTMLInputElement>("input:not([disabled])")
-      ?.focus();
-  }, [state.provider, state.overriding]);
+    if (inherited) inheritedRef.current?.closest("[role=dialog]")
+      ?.querySelector<HTMLButtonElement>("[aria-label='Close dialog']")?.focus();
+  }, [inherited]);
+
+  const pending = state.status === "submitting" || state.status === "testing" || testing;
+  const testCredentials: CredentialTest | undefined = onTest ? async (draft, context) => {
+    setTesting(true);
+    try {
+      return context ? await onTest(draft, context) : await onTest(draft);
+    } finally {
+      setTesting(false);
+    }
+  } : undefined;
+  const savedFields = connection?.savedFields ?? (provider?.id === "twilio"
+    ? ["accountSid", "authToken"] as const
+    : connection?.telephonyPublicKeyConfigured ? ["apiKey", "publicKey"] as const
+      : ["apiKey"] as const);
+  const override = onOverride ? <Button type="button" variant="ghost" disabled={pending}
+    onClick={onOverride}>Override</Button> : null;
+
   return (
     <SetupDialog
       anchorTop
-      busy={state.status === "submitting" || state.status === "testing"}
+      busy={pending}
       onClose={onClose}
       title={provider?.name ?? "Connect a service"}
-      headerContent={provider ? undefined :
-        <div className="setup-service-header">
-          <div className="setup-service-heading">
-            <select
-              aria-label="Service"
-              disabled={
-                state.status === "submitting" || state.status === "testing"
-              }
-              value={state.provider ?? ""}
-              onChange={(event) =>
-                onSelect(
-                  event.target.value
-                    ? (event.target.value as SetupProviderId)
-                    : null,
-                )
-              }
-            >
-              <option value="">Select a service</option>
-              {providers.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </select>
-          </div>
+      initialFocusSelector={connected ? inherited ? "[aria-label='Close dialog']" : "[data-connection-edit]" : undefined}
+      headerContent={provider ? <ConnectionHeader name={provider.name} scope={scope}
+        logo={<ServiceLogo provider={provider.id} name={provider.name} />}
+        tags={provider.capabilities.map(capability => capabilityLabels[capability])} /> : <div className="setup-service-header">
+        <div className="setup-service-heading">
+          <select aria-label="Service" disabled={pending} value={state.provider ?? ""}
+            onChange={event => onSelect(event.target.value ? event.target.value as SetupProviderId : null)}>
+            <option value="">Select a service</option>
+            {providers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
         </div>
-      }
+      </div>}
     >
-      <div ref={contentRef}>
-        {provider ? (
-          <>
-            <div className="setup-tags setup-modal-capabilities">
-              {provider.capabilities.map((capability) => (
-                <span key={capability}>{capabilityLabels[capability]}</span>
-              ))}
-            </div>
-            {state.status === "submitting" ? (
-              <p className="setup-validation" role="status">
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="animate-spin motion-reduce:animate-none"
-                  size={16}
-                />
-                {state.operation === "removal" ? "Removing service…" : "Saving credentials…"}
-              </p>
-            ) : null}
-            {inherited ? (
-              <div className="setup-inherited-detail">
-                {state.message ? (
-                  <p className="text-sm text-[var(--admin-red)]" role="alert">
-                    {state.message}
-                  </p>
-                ) : null}
-                <p>
-                  This tenant uses the platform service. Platform credentials
-                  are managed in Platform services.
-                </p>
-                {webhook}
-                <div className="setup-scope-actions">
-                  {onOverride ? (
-                    <Button
-                      disabled={state.status === "submitting"}
-                      onClick={onOverride}
-                    >
-                      Override for this tenant
-                    </Button>
-                  ) : null}
-                  {inherited && onManagePlatform ? (
-                    <Button
-                      disabled={state.status === "submitting"}
-                      onClick={onManagePlatform}
-                    >
-                      Manage platform services
-                    </Button>
-                  ) : null}
-                </div>
+      {provider ? inherited ? (
+        <div className="connection-form" ref={inheritedRef}>
+          <div className="connection-body">
+            <section>
+              <div className="connection-heading">
+                <h3>Credentials</h3>
+                <div className="connection-actions">{override}</div>
               </div>
-            ) : (
-              <ServiceCredentialForm
-                key={provider.id}
-                initialProvider={provider.id}
-                bindingName={bindingName ?? (lockBindingName ? provider.id : undefined)}
-                savedFields={
-                  !connected
-                    ? []
-                    : (selected?.savedFields ??
-                      (provider.id === "twilio"
-                        ? ["accountSid", "authToken"]
-                        : selected?.telephonyPublicKeyConfigured
-                          ? ["apiKey", "publicKey"]
-                          : ["apiKey"]))
-                }
-                message={state.message}
-                onCancel={onClose}
-                onSubmit={onSubmit}
-                onTest={onTest}
-                showTelnyxPublicKey={telephonySetup}
-                providerLocked
-                showProvider={false}
-                status={state.status === "testing" ? "idle" : state.status}
-                submitLabel="Save"
-                submittingLabel={
-                  state.operation === "removal" ? "Updating…" : "Saving…"
-                }
-                beforeActions={webhook}
-              />
-            )}
-            {!inherited &&
-            connected &&
-            scope.kind === "tenant" &&
-            hasPlatform &&
-            onUsePlatform &&
-            !state.overriding ? (
-              <div className="setup-scope-actions setup-restore-platform">
-                <p>
-                  Switching to the platform service removes this tenant override
-                  {provider.id === "telnyx"
-                    ? " and changes its webhook URL"
-                    : ""}
-                  .
-                  {provider.id === "telnyx" && webhookUrl
-                    ? " Update your Telnyx Voice API application after switching."
-                    : ""}
-                </p>
-                <Button
-                  disabled={state.status === "submitting"}
-                  onClick={() => onUsePlatform(provider.id)}
-                >
-                  Use platform service
-                </Button>
-              </div>
-            ) : null}
-            {scope.kind === "tenant" && !inherited ? (
-              <p className="setup-secret-note">
-                <ShieldCheck aria-hidden="true" size={16} />
-                Credentials belong to the tenant. Saved secrets are never shown.
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <p className="setup-service-placeholder">
-            Select a service above to enter its connection details.
-          </p>
-        )}
-      </div>
+              <p>This tenant uses the platform service. Platform credentials are managed in Platform services.</p>
+            </section>
+            {webhook}
+          </div>
+          <ConnectionMessage message={state.message ? { kind: "error", text: state.message } : null} />
+          <footer className="connection-footer">
+            {onManagePlatform && <Button disabled={pending} onClick={onManagePlatform}>Manage platform services</Button>}
+            <Button variant="ghost" disabled={pending} onClick={onClose}>Cancel</Button>
+          </footer>
+        </div>
+      ) : (
+        <ServiceCredentialForm
+          key={`${provider.id}:${state.overriding ? "override" : "direct"}`}
+          initialProvider={provider.id}
+          bindingName={bindingName ?? (lockBindingName ? provider.id : undefined)}
+          scope={scope}
+          connection={connection}
+          savedFields={connection ? [...savedFields] : []}
+          message={state.message}
+          onCancel={onClose}
+          onSubmit={onSubmit}
+          onTest={testCredentials}
+          showTelnyxPublicKey={telephonySetup}
+          providerLocked
+          showProvider={false}
+          status={state.status === "testing" ? "idle" : state.status}
+          submittingLabel={state.operation === "removal" ? "Updating…" : "Saving…"}
+          beforeActions={webhook}
+          sectionActions={connected && scope.kind === "tenant" && hasPlatform && onUsePlatform
+            ? <Button type="button" variant="ghost" disabled={pending}
+                onClick={() => onUsePlatform(provider.id)}>Use platform default</Button>
+            : null}
+        />
+      ) : <p className="setup-service-placeholder">Select a service above to enter its connection details.</p>}
     </SetupDialog>
   );
 }

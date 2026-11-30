@@ -392,6 +392,29 @@ defmodule Vxpipe.Calls.OperatorAdministration do
   def validate_credential(_authority, _owner, _provider, _name, _kind, _payload, _options),
     do: {:error, :installation_operator_required}
 
+  def validate_saved_credential(%UserPrincipal{} = principal, owner, id, changes, options)
+      when is_binary(id) and byte_size(id) in 1..128 and is_map(changes) do
+    with :ok <- UserAuthorization.authorize_credential_write(principal, owner),
+         :ok <- ProviderAuth.owner(owner),
+         {:ok, repository} <- Repositories.fetch(options, :provider_credential_repository),
+         {:ok, resolved} <- resolve_owned_credential(repository, owner, id) do
+      credential = resolved.credential
+
+      validate_credential(
+        principal,
+        owner,
+        credential.provider,
+        credential.name,
+        credential.auth_kind,
+        Map.merge(resolved.payload, changes),
+        options
+      )
+    end
+  end
+
+  def validate_saved_credential(_principal, _owner, _id, _changes, _options),
+    do: {:error, :invalid_provider_auth}
+
   @spec create_credential(
           InstallationOperator.t() | UserPrincipal.t(),
           String.t() | :platform | {:tenant, String.t()},
@@ -489,7 +512,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       when is_binary(credential_id) and byte_size(credential_id) in 1..128 and is_list(options) do
     with :ok <- UserAuthorization.authorize_credential_write(principal, owner),
          :ok <- ProviderAuth.binding(owner, provider, provider),
-         :ok <- ProviderAuth.validate_update(provider, auth_kind, payload),
+         :ok <- nonempty_changes(payload),
          {:ok, repository} <- Repositories.fetch(options, :provider_credential_repository) do
       repository
       |> Repositories.call(:replace, [
@@ -574,7 +597,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
          options
        ) do
     with :ok <- ProviderAuth.binding(tenant_key, provider, provider),
-         :ok <- ProviderAuth.validate_update(provider, auth_kind, payload),
+         :ok <- nonempty_changes(payload),
          {:ok, repository} <- Repositories.fetch(options, :provider_credential_repository) do
       repository
       |> Repositories.call(:replace, [
@@ -589,6 +612,28 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       |> validate_updated_credential(tenant_key, credential_id, provider, auth_kind)
     end
   end
+
+  defp resolve_owned_credential({adapter, _context} = repository, owner, id) do
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :resolve_owned, 3) do
+      with {:ok, resolved} <- Repositories.call(repository, :resolve_owned, [owner, id]) do
+        case resolved do
+          %{credential: %ProviderCredential{id: ^id} = credential, payload: payload}
+          when is_map(payload) ->
+            if ProviderCredential.owner(credential) == ProviderCredential.owner_tag(owner),
+              do: {:ok, resolved},
+              else: {:error, :provider_credential_not_found}
+
+          _invalid ->
+            {:error, :provider_credential_not_found}
+        end
+      end
+    else
+      {:error, :repository_unavailable}
+    end
+  end
+
+  defp nonempty_changes(payload) when is_map(payload) and map_size(payload) > 0, do: :ok
+  defp nonempty_changes(_payload), do: {:error, :invalid_provider_auth}
 
   defp generate_uuid(options) do
     options

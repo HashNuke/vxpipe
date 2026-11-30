@@ -1,7 +1,8 @@
-import { setupProviders, type SetupProviderId, type SetupProvider } from "../setupCatalog";
+import { connectionMetadata } from "../connectionMetadata";
+import { setupProviders, type SetupProviderId, type SetupProvider, type SetupConnection } from "../setupCatalog";
 import { listedMethod, parseDirectoryEntry, parseListing, type McpDirectoryEntry, type McpListing } from "./listedMcp";
 
-export type IntegrationConnection = {
+export type IntegrationConnection = SetupConnection & {
   provider: SetupProviderId; name: string; source: "tenant" | "platform";
   status: "connected" | "invalid" | "unavailable"; credentialId: string | null; canEdit: boolean;
 };
@@ -37,7 +38,7 @@ function connection(value: unknown): IntegrationConnection {
     !["tenant", "platform"].includes(String(value.source)) ||
     !["connected", "invalid", "unavailable"].includes(String(value.status)) ||
     !(value.credential_id === null || text(value.credential_id, 128)) || typeof value.can_edit !== "boolean") throw invalid();
-  return { provider: value.provider, name: value.name, source: value.source as IntegrationConnection["source"],
+  return { ...connectionMetadata(value, invalid), provider: value.provider, name: value.name, source: value.source as IntegrationConnection["source"],
     status: value.status as IntegrationConnection["status"], credentialId: value.credential_id as string | null, canEdit: value.can_edit };
 }
 

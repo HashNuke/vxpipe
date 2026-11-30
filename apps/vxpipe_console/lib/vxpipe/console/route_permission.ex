@@ -143,10 +143,16 @@ defmodule Vxpipe.Console.RoutePermission do
   def for_request("GET", ["admin", "api", "platform", "services"]),
     do: {:installation, "platform_services.read"}
 
+  def for_request("GET", ["admin", "api", "platform", "services", _provider, _name]),
+    do: {:installation, "platform_services.read"}
+
   def for_request("POST", ["admin", "api", "platform", "credentials", "test"]),
     do: {:installation, "platform_services.write"}
 
   def for_request("POST", ["admin", "api", "platform", "credentials"]),
+    do: {:installation, "platform_services.write"}
+
+  def for_request("POST", ["admin", "api", "platform", "credentials", _id, "test"]),
     do: {:installation, "platform_services.write"}
 
   def for_request(method, ["admin", "api", "platform", "credentials", _id])
@@ -217,6 +223,9 @@ defmodule Vxpipe.Console.RoutePermission do
   defp tenant_requirement("GET", tenant, ["service-bindings"]),
     do: {:tenant, "tenant_services.read", tenant}
 
+  defp tenant_requirement("GET", tenant, ["service-bindings", _provider, _name]),
+    do: {:tenant, "tenant_services.read", tenant}
+
   defp tenant_requirement("GET", tenant, ["telephony-applications"]),
     do: {:tenant, "tenant_services.read", tenant}
 
@@ -233,6 +242,9 @@ defmodule Vxpipe.Console.RoutePermission do
     do: {:tenant, "tenant_api_keys.write", tenant}
 
   defp tenant_requirement("POST", tenant, ["credentials", "test"]),
+    do: {:tenant, "tenant_api_keys.write", tenant}
+
+  defp tenant_requirement("POST", tenant, ["credentials", _id, "test"]),
     do: {:tenant, "tenant_api_keys.write", tenant}
 
   defp tenant_requirement(method, tenant, ["credentials", _id])

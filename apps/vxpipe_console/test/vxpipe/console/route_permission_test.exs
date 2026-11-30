@@ -34,6 +34,20 @@ defmodule Vxpipe.Console.RoutePermissionTest do
              {:installation, "platform_services.read"}
   end
 
+  test "saved credential tests require write permissions in both API scopes" do
+    for prefix <- [["api"], ["admin", "api"]] do
+      assert RoutePermission.for_request(
+               "POST",
+               prefix ++ ~w(platform credentials credential-id test)
+             ) == {:installation, "platform_services.write"}
+
+      assert RoutePermission.for_request(
+               "POST",
+               prefix ++ ~w(tenants tenant-a credentials credential-id test)
+             ) == {:tenant, "tenant_api_keys.write", "tenant-a"}
+    end
+  end
+
   test "tenant credential inventory uses its own read permission" do
     assert RoutePermission.for_request("GET", [
              "admin",
@@ -97,5 +111,19 @@ defmodule Vxpipe.Console.RoutePermissionTest do
 
     assert RoutePermission.for_request("GET", ["admin", "api", "users"]) ==
              {:installation, "users.read"}
+  end
+
+  test "maps single-connection reads to the same permissions as the full directory" do
+    for prefix <- [["admin", "api"], ["api"]] do
+      assert RoutePermission.for_request(
+               "GET",
+               prefix ++ ["tenants", "tenant-a", "service-bindings", "assemblyai", "assemblyai"]
+             ) == {:tenant, "tenant_services.read", "tenant-a"}
+
+      assert RoutePermission.for_request(
+               "GET",
+               prefix ++ ["platform", "services", "assemblyai", "assemblyai"]
+             ) == {:installation, "platform_services.read"}
+    end
   end
 end

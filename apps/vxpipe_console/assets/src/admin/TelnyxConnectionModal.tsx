@@ -3,13 +3,13 @@ import { Button } from "./Button";
 import { LoaderCircle } from "lucide-react";
 import { TelnyxConnectionDialog, type TelnyxConnectionChanges } from "./TelnyxConnectionDialog";
 import { parseTelnyxConnection, telnyxSaveError, type TelnyxConnection } from "./telnyxConnectionApi";
-import type { CredentialDraft, CredentialTestResult } from "./serviceTypes";
+import type { CredentialTest } from "./serviceTypes";
 import type { SetupServiceScope } from "./setupCatalog";
 
 export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, onSaved, onSessionExpired, onTest, canEditCredentials = true, canEditApplication = true }: {
   scope: SetupServiceScope; csrfToken: string;
   fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  onTest?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
+  onTest?: CredentialTest;
   canEditCredentials?: boolean; canEditApplication?: boolean;
   onClose: () => void; onSaved: () => void; onSessionExpired: () => void;
 }) {
@@ -63,22 +63,24 @@ export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, on
   }
 
   let content: ReactNode;
-  if (!connection) content = <div className="mcp-dialog-form telnyx-connection-form">
-    <div className="mcp-dialog-scroll telnyx-connection-loading">
+  if (!connection) content = <div className="connection-form">
+    <div className="connection-body connection-loading">
       {message ? <div><p role="alert">{message}</p><Button onClick={() => setRetry(value => value + 1)}>Retry</Button></div>
         : <p role="status"><LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Loading Telnyx settings…</p>}
     </div>
-    <footer className="mcp-dialog-footer telnyx-connection-footer"><Button data-telnyx-close variant="ghost" onClick={onClose}>Cancel</Button></footer>
+    <footer className="connection-footer"><Button variant="ghost" onClick={onClose}>Cancel</Button></footer>
   </div>;
-  else if (connection.applications.length > 1 && !selection) content = <div className="mcp-dialog-form telnyx-connection-form">
-    <div className="mcp-dialog-scroll grid content-start gap-2">
+  else if (connection.applications.length > 1 && !selection) content = <div className="connection-form">
+    <div className="connection-body connection-selection">
       <h3>Choose voice application</h3>
       {connection.applications.map(application => <Button key={application.id} onClick={() => setSelection(application.id)}>{application.name}</Button>)}
     </div>
-    <footer className="mcp-dialog-footer telnyx-connection-footer"><Button data-telnyx-close variant="ghost" onClick={onClose}>Cancel</Button></footer>
+    <footer className="connection-footer"><Button variant="ghost" onClick={onClose}>Cancel</Button></footer>
   </div>;
   const application = connection?.applications.find(item => item.id === selection);
-  return <TelnyxConnectionDialog formKey={selection ?? "new"} content={content} scope={scope}
+  const displayScope = scope.kind === "tenant" && connection?.tenantName
+    ? { ...scope, tenantName: connection.tenantName } : scope;
+  return <TelnyxConnectionDialog formKey={selection ?? "new"} content={content} scope={displayScope}
     canEditCredentials={canEditCredentials} canEditApplication={canEditApplication}
     state={{ provider: "telnyx", status: pending ? "submitting" : message ? "error" : "idle", message }}
     connections={connection?.credential ? [connection.credential] : []}

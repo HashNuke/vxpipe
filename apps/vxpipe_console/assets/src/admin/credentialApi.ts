@@ -1,26 +1,18 @@
 import type { CredentialDraft, CredentialTestResult } from "./serviceTypes";
-import { credentialRegions } from "./credentials/credentialRegions";
-
 type Fetch = (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => Promise<Response>;
 
 export function credentialRequest(draft: CredentialDraft, name: string | undefined = draft.name) {
-  const regional = Boolean(credentialRegions[draft.provider]);
-  const values =
-    "apiKey" in draft.values
-      ? {
-          ...(regional && !draft.values.apiKey ? {} : {api_key: draft.values.apiKey}),
-          ...(regional ? {region: draft.values.region} : {}),
-          ...(draft.provider === "telnyx" && draft.values.publicKey
-            ? { public_key: draft.values.publicKey }
-            : {}),
-        }
-      : {
-          account_sid: draft.values.accountSid,
-          auth_token: draft.values.authToken,
-        };
+  const { apiKey, publicKey, accountSid, authToken, region } = draft.values;
+  const values = {
+    ...(apiKey !== undefined ? { api_key: apiKey } : {}),
+    ...(publicKey !== undefined ? { public_key: publicKey } : {}),
+    ...(accountSid !== undefined ? { account_sid: accountSid } : {}),
+    ...(authToken !== undefined ? { auth_token: authToken } : {}),
+    ...(region !== undefined ? { region } : {}),
+  };
 
   return {
     provider: draft.provider,
@@ -37,8 +29,10 @@ export async function testCredentialRequest(
   fetchImpl: Fetch,
   onSessionExpired: () => void,
   signal?: AbortSignal,
+  saved = false,
 ): Promise<CredentialTestResult> {
   try {
+    const request = credentialRequest(draft, name);
     const response = await fetchImpl(url, {
       method: "POST",
       credentials: "same-origin",
@@ -48,7 +42,7 @@ export async function testCredentialRequest(
         "content-type": "application/json",
         "x-csrf-token": csrfToken,
       },
-      body: JSON.stringify(credentialRequest(draft, name)),
+      body: JSON.stringify(saved ? { values: request.values } : request),
     });
 
     if (response.status === 401) {
