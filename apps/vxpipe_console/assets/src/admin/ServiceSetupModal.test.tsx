@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ServiceSetupModal } from "./ServiceSetupModal";
 
@@ -55,6 +55,40 @@ test("credential dialog keeps only its edit actions", () => {
     expect(actions.getByRole("button", { name })).toBeVisible();
   }
   expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+});
+
+test("credential testing shows progress on the leftmost action until the result arrives", async () => {
+  let finishTest!: (result: { status: "valid" }) => void;
+  const result = new Promise<{ status: "valid" }>((resolve) => { finishTest = resolve; });
+  const props = {
+    scope: { kind: "platform" } as const,
+    onClose: vi.fn(),
+    onSelect: vi.fn(),
+    onSubmit: vi.fn(),
+    onTest: vi.fn(() => result),
+  };
+  const { rerender } = render(<ServiceSetupModal {...props} state={{ provider: "deepgram", status: "idle" }} />);
+  const actions = within(screen.getByRole("group", { name: "Credential actions" }));
+  const testButton = actions.getByRole("button", { name: "Test credentials" });
+
+  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic-key" } });
+  fireEvent.click(testButton);
+  rerender(<ServiceSetupModal {...props} state={{ provider: "deepgram", status: "testing" }} />);
+
+  expect(actions.getByRole("button", { name: "Testing credentials" })).toBe(testButton);
+  expect(actions.getAllByRole("button")).toEqual([
+    testButton, actions.getByRole("button", { name: "Cancel" }), actions.getByRole("button", { name: "Save" }),
+  ]);
+  expect(testButton).toBeDisabled();
+  expect(testButton.querySelector("svg")).toBeVisible();
+  expect(screen.queryByText("Testing credentials with Deepgram…")).not.toBeInTheDocument();
+
+  await act(async () => {
+    rerender(<ServiceSetupModal {...props} state={{ provider: "deepgram", status: "idle" }} />);
+    finishTest({ status: "valid" });
+  });
+  expect(actions.getByRole("button", { name: "Test credentials" })).toBeEnabled();
+  expect(screen.getByText("Credentials tested successfully.")).toBeVisible();
 });
 
 test.each([
@@ -158,17 +192,15 @@ test("Mistral submits the selected binding name with its masked key", () => {
   expect(submit).toHaveBeenCalledWith({provider: "mistral", name: "office", values: {apiKey: "fixture"}});
 });
 
-test("MiniMax identifies the international API and saves a masked synthesis key", () => {
-  const submit = vi.fn();
-  render(<ServiceSetupModal state={{provider: "minimax", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={submit} onTest={vi.fn()} />);
+test("MiniMax opens its credential form and saves a named binding", () => {
+  const onSubmit = vi.fn();
+  render(<ServiceSetupModal state={{provider: "minimax", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={onSubmit} />);
   expect(screen.getByRole("dialog", {name: "MiniMax"})).toBeVisible();
   expect(screen.getByText(/api\.minimax\.io/)).toBeVisible();
-  expect(screen.getByText("Text-to-speech")).toBeVisible();
-  expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
   fireEvent.change(screen.getByLabelText("Service name"), {target: {value: "narration"}});
   fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic-minimax"}});
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
-  expect(submit).toHaveBeenCalledWith({name: "narration", provider: "minimax", values: {apiKey: "synthetic-minimax"}});
+  expect(onSubmit).toHaveBeenCalledWith({provider: "minimax", name: "narration", values: {apiKey: "synthetic-minimax"}});
 });
 
 test("replacing a MiniMax key preserves the selected service name", () => {

@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../Button";
+import { CredentialTestButton } from "../CredentialTestButton";
 import { SetupDialog } from "../SetupDialog";
 import {
   setupProvider,
@@ -173,30 +174,28 @@ export function ProviderCredentialsDialog({
               Credentials verified.
             </p>
           )}
-          {pending && (
+          {status === "saving" && (
             <p className="mcp-hint provider-credentials-progress" role="status">
               <LoaderCircle className="mcp-spinner" size={16} aria-hidden />
-              {status === "testing"
-                ? "Testing credentials…"
-                : "Saving connection…"}
+              Saving connection…
             </p>
           )}
 
         </div>
         <footer className="mcp-dialog-footer provider-credentials-footer">
+          {canTest && (
+            <CredentialTestButton
+              className="mr-auto"
+              testing={status === "testing"}
+              disabled={pending}
+              onClick={() => void submit(true)}
+            />
+          )}
+          <span className="sr-only" aria-live="polite">{status === "testing" ? "Testing credentials…" : ""}</span>
           <Button type="button" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          {canTest && (
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() => void submit(true)}
-            >
-              Test credentials
-            </Button>
-          )}
-          <Button className="mcp-primary" type="submit" disabled={pending}>
+          <Button variant="primary" type="submit" disabled={pending}>
             {status === "saving"
               ? "Saving…"
               : editing

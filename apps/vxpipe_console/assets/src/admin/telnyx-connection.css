@@ -43,7 +43,6 @@
 .telnyx-webhook-section { padding-top: 24px; }
 .telnyx-webhook-section .setup-webhook { padding: 0; border: 0; }
 .telnyx-webhook-section .setup-webhook label { color: var(--admin-ink); font-size: 13px; font-weight: 500; }
-.telnyx-connection-footer > button:first-child { margin-right: auto; }
 .telnyx-connection-error, .telnyx-connection-success, .telnyx-connection-progress { margin-top: 16px; font-size: 13px; line-height: 1.6; }
 .telnyx-connection-error { color: var(--admin-red); }
 .telnyx-connection-success { color: var(--admin-green); }
@@ -56,13 +55,4 @@
   .telnyx-credential-summary dd { flex-wrap: wrap; gap: 4px 8px; }
   .telnyx-connection-footer { gap: 8px; padding: 16px; }
   .telnyx-connection-footer > button { min-height: 40px; padding-inline: 10px; }
-}
-
-.telnyx-connection-footer .mcp-primary {
-  color: var(--admin-bg);
-  background: var(--admin-ink);
-  border-color: var(--admin-ink);
-}
-.telnyx-connection-footer .mcp-primary:hover {
-  background: color-mix(in oklch, var(--admin-ink) 90%, var(--admin-bg));
 }
