@@ -1,5 +1,5 @@
 defmodule Vxpipe.Providers.MiniMax.Voices do
-  @moduledoc "Authoring-time discovery for the effective international account."
+  @moduledoc "Authoring-time discovery for the effective regional account."
   alias Vxpipe.CallEngine.VoiceCatalog.{HTTP, Query}
   alias Vxpipe.Providers.MiniMax.{CredentialValidation, TTS}
 

@@ -290,7 +290,6 @@ export function ServiceCredentialForm({
         />
       ) : (
         <ApiKeyCredentialFields
-          label={provider === "sarvam" ? "API subscription key" : undefined}
           value={apiKey}
           onChange={(value) => {
             setApiKey(value);
@@ -301,7 +300,6 @@ export function ServiceCredentialForm({
         />
       )}
       {provider === "zenmux" && <p className="text-sm text-[var(--admin-muted)]">Use a key with access to your selected chat or speech model.</p>}
-      {provider === "minimax" && <p className="text-sm text-[var(--admin-muted)]">Use an international platform API key for api.minimax.io.</p>}
       {morse ? (
         <p className="text-sm text-[var(--admin-muted)]">
           Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;

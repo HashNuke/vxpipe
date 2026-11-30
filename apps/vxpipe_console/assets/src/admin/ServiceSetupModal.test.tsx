@@ -158,7 +158,7 @@ test("Sarvam sends the copied credential unchanged from its masked field", () =>
   expect(screen.queryByText("LLM")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Service name")).not.toBeInTheDocument();
   expect(screen.queryByText(/Use an API subscription key from the/)).not.toBeInTheDocument();
-  const input = screen.getByLabelText("API subscription key");
+  const input = screen.getByLabelText("API key");
   expect(input).toHaveAttribute("type", "password");
   fireEvent.change(input, {target: {value: "Zml4dHVyZQ=="}});
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
@@ -199,11 +199,11 @@ test("MiniMax saves its key without a service name", () => {
   const onSubmit = vi.fn();
   render(<ServiceSetupModal state={{provider: "minimax", status: "idle"}} scope={{kind: "platform"}} onClose={vi.fn()} onSelect={vi.fn()} onSubmit={onSubmit} />);
   expect(screen.getByRole("dialog", {name: "MiniMax"})).toBeVisible();
-  expect(screen.getByText(/api\.minimax\.io/)).toBeVisible();
+  fireEvent.change(screen.getByRole("combobox", {name: "Region"}), {target: {value: "global"}});
   expect(screen.queryByLabelText("Service name")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("API key"), {target: {value: "synthetic-minimax"}});
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
-  expect(onSubmit).toHaveBeenCalledWith({provider: "minimax", values: {apiKey: "synthetic-minimax"}});
+  expect(onSubmit).toHaveBeenCalledWith({provider: "minimax", values: {apiKey: "synthetic-minimax", region: "global"}});
 });
 
 test("replacing a MiniMax key keeps the name out of the credential form", () => {
@@ -219,9 +219,10 @@ test("replacing a MiniMax key keeps the name out of the credential form", () => 
   const key = screen.getByLabelText("API key");
   expect(key).toHaveValue("");
   expect(key).toHaveAttribute("placeholder", "••••••••");
+  fireEvent.change(screen.getByRole("combobox", {name: "Region"}), {target: {value: "cn"}});
   fireEvent.change(key, {target: {value: "synthetic-replacement"}});
   fireEvent.click(screen.getByRole("button", {name: "Save"}));
-  expect(submit).toHaveBeenCalledWith({provider: "minimax", values: {apiKey: "synthetic-replacement"}});
+  expect(submit).toHaveBeenCalledWith({provider: "minimax", values: {apiKey: "synthetic-replacement", region: "cn"}});
 });
 
 test("Fish Audio saves a named binding and locks the name during rotation", () => {
