@@ -1,6 +1,7 @@
 import { Building2, Check, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "./Button";
+import { CredentialTestButton } from "./CredentialTestButton";
 import { ApiKeyCredentialFields, credentialInputClass } from "./credentials/ApiKeyCredentialFields";
 import { SetupDialog } from "./SetupDialog";
 import { TelnyxWebhookField } from "./TelnyxWebhookField";
@@ -83,7 +84,8 @@ function TelnyxConnectionForm({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const applicationRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
-  const pending = state.status === "submitting" || state.status === "testing" || testResult?.status === "testing";
+  const testing = state.status === "testing" || testResult?.status === "testing";
+  const pending = state.status === "submitting" || testing;
   const credentialsChanged = canReplaceCredentials && editingCredentials && !inheritedCredentials;
   const effectiveScope = inheritedCredentials && inheritedApplication ? { kind: "platform" as const } : scope;
   const webhookUrl = webhookUrls
@@ -220,12 +222,15 @@ function TelnyxConnectionForm({
         {error || state.message ? <p className="telnyx-connection-error" role="alert" tabIndex={-1} ref={errorRef}>{error ?? state.message}</p> : null}
         {testResult?.status === "valid" ? <p className="telnyx-connection-success" role="status">Credentials tested successfully.</p> : null}
         {testResult?.status === "error" ? <p className="telnyx-connection-error" role="alert">{testResult.message}</p> : null}
-        {pending ? <p className="telnyx-connection-progress" role="status"><LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />{testResult?.status === "testing" || state.status === "testing" ? "Testing credentials…" : "Saving connection…"}</p> : null}
+        {state.status === "submitting" ? <p className="telnyx-connection-progress" role="status"><LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Saving connection…</p> : null}
       </div>
       <footer className="mcp-dialog-footer telnyx-connection-footer">
+        {credentialsChanged && onTest ? (
+          <CredentialTestButton className="mr-auto" testing={testing} disabled={pending} onClick={() => void testCredentials()} />
+        ) : null}
+        <span className="sr-only" aria-live="polite">{testing ? "Testing credentials…" : ""}</span>
         <Button type="button" ref={cancelRef} data-telnyx-close variant="ghost" disabled={pending} onClick={onClose}>Cancel</Button>
-        {credentialsChanged && onTest ? <Button type="button" variant="ghost" disabled={pending} onClick={() => void testCredentials()}>Test credentials</Button> : null}
-        <Button className="mcp-primary" type="submit" disabled={pending}>{state.status === "submitting" ? "Saving…" : "Save"}</Button>
+        <Button variant="primary" type="submit" disabled={pending}>{state.status === "submitting" ? "Saving…" : "Save"}</Button>
       </footer>
     </form>
   );

@@ -6,11 +6,10 @@ defmodule Vxpipe.CallEngine.Integration.SonioxSpeechToTextTest do
   @moduletag timeout: 60_000
   alias Vxpipe.CallEngine.Speech.{CapabilityTree, Event, Session}
   alias Vxpipe.Providers.Soniox.{STT, STTSession}
-  alias Vxpipe.Providers.Deepgram.LiveFixture
+  alias Vxpipe.CallEngine.RecognitionFixture
 
-  test "recognizes the paced short answer and stops cleanly" do
-    # Reuse committed public PCM; this test never generates another provider's sample.
-    pcm = File.read!(LiveFixture.short_pcm_path()) <> :binary.copy(<<0, 0>>, 16_000 * 4)
+  test "recognizes the paced sentence and stops cleanly" do
+    pcm = RecognitionFixture.sentence_pcm() <> :binary.copy(<<0, 0>>, 16_000 * 4)
     assert byte_size(pcm) <= 16_000 * 2 * 10
     assert rem(byte_size(pcm), 640) == 0
 
@@ -42,8 +41,8 @@ defmodule Vxpipe.CallEngine.Integration.SonioxSpeechToTextTest do
 
     turns = collect(session, System.monotonic_time(:millisecond) + 15_000, [])
 
-    assert Enum.any?(turns, &Regex.match?(~r/\byes\b/i, &1)),
-           "recognition did not preserve the known public phrase's answer"
+    assert Enum.any?(turns, &RecognitionFixture.sentence_recognized?/1),
+           "recognition did not preserve the known phrases brown fox and lazy dog"
 
     assert :ok = Session.close(session)
   end

@@ -3,6 +3,7 @@ import { useContext, type ReactNode } from "react";
 
 import { shouldInterceptNavigation } from "./shouldInterceptNavigation";
 import { AdminShell } from "./AdminShell";
+import { Button } from "./Button";
 import { CallSpecList } from "./CallSpecList";
 import { CallSpecListSkeleton } from "./CallSpecListSkeleton";
 import type { TenantCallSpecsPageState } from "./callSpecTypes";
@@ -59,7 +60,21 @@ export function TenantCallSpecsPage({
           tenant={state.tenant}
         />
         {onNewCallSpec ? (
-        <div className="flex justify-end py-4"><a className="rounded-md bg-[var(--admin-blue)] px-4 py-2 text-sm font-semibold text-white" href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/call-specs/new`} onClick={(event) => { if (onNewCallSpec && shouldInterceptNavigation(event)) { event.preventDefault(); onNewCallSpec(); } }}>New call spec</a></div>
+          <div className="flex justify-end py-4">
+            <Button asChild variant="primary">
+              <a
+                href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/call-specs/new`}
+                onClick={(event) => {
+                  if (shouldInterceptNavigation(event)) {
+                    event.preventDefault();
+                    onNewCallSpec();
+                  }
+                }}
+              >
+                New call spec
+              </a>
+            </Button>
+          </div>
         ) : null}
         <section
           aria-label="Call spec directory"

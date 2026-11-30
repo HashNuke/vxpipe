@@ -61,8 +61,8 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
   const languages = value?.provider === "sarvam" ? model?.languages : undefined;
   const preferences = conversationLanguages ?? value?.languages ?? [];
   const locale = languages && (preferences.map(tag => languages.values.find(code => code === tag || code === tag + "-IN")).find(Boolean) ?? languages.default);
-  return <fieldset disabled={disabled} className="grid min-w-0 gap-4 [&_[data-field-path]]:space-y-1.5 [&_[data-slot=label]]:text-xs [&_[data-slot=label]]:text-muted-foreground">
-    <div className="grid grid-cols-2 items-start gap-3">
+  return <fieldset disabled={disabled} className="@container grid min-w-0 grid-cols-1 gap-4 [&_[data-field-path]]:space-y-1.5 [&_[data-slot=label]]:text-xs [&_[data-slot=label]]:text-muted-foreground">
+    <div className="grid grid-cols-1 items-start gap-3 @sm:grid-cols-2">
       <ChoiceField label="Provider" path={[...path, "provider"]} issues={issues} disabled={disabled}
         value={value?.provider ?? ""} choices={[...(inherited ? [] : [{ value: "", label: defaultLabel, disabled: defaultDisabled }]), ...providerChoices]}
         onChange={(provider) => {

@@ -4,7 +4,6 @@ defmodule Vxpipe.Providers.AssemblyAI.TTS do
   alias Vxpipe.Providers.AssemblyAI.Connection
 
   @model "assemblyai-tts-1"
-  @endpoint "wss://tts.us.assemblyai.com/v1/ws"
   @languages Map.new(
                Enum.zip(
                  ~w(en es de it pt fr),
@@ -13,12 +12,13 @@ defmodule Vxpipe.Providers.AssemblyAI.TTS do
              )
   @defaults [model: @model, voice: "aai-kyla", sample_rate: 24_000, language: nil]
   @derive {Inspect, only: [:model, :sample_rate]}
-  defstruct [:api_key] ++ @defaults
+  defstruct [:api_key, :endpoint] ++ @defaults
 
-  def settings(config), do: config |> Map.from_struct() |> Map.delete(:api_key) |> Map.to_list()
+  def settings(config),
+    do: config |> Map.from_struct() |> Map.drop([:api_key, :endpoint]) |> Map.to_list()
 
   def models, do: [Model.new(@model, "AssemblyAI TTS 1", true, Model.free_voice("aai-kyla"))]
-  def new(options), do: Connection.new(__MODULE__, options)
+  def new(options), do: Connection.new(__MODULE__, :tts, options)
 
   def public_options(options) do
     with true <- Keyword.keyword?(options),
@@ -44,7 +44,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTS do
     }
 
     Connection.websocket(
-      @endpoint,
+      config.endpoint,
       ModelLanguages.put(query, :language, @languages[config.language]),
       config.api_key
     )

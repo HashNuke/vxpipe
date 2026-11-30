@@ -13,6 +13,9 @@ defmodule Vxpipe.CallEngine.TestAudioOutputSink do
 
   def playback_completed(sink), do: GenServer.call(sink, :playback_completed)
 
+  def settle_playback(sink, turn, duration_ms),
+    do: GenServer.call(sink, {:settle_playback, turn, duration_ms})
+
   def defer_interrupt(sink, deferred?), do: GenServer.call(sink, {:defer_interrupt, deferred?})
   def complete_interrupt(sink), do: GenServer.call(sink, :complete_interrupt)
 
@@ -182,6 +185,19 @@ defmodule Vxpipe.CallEngine.TestAudioOutputSink do
       do: {:noreply, %{state | pending_finish: from}},
       else: {:reply, :ok, state}
   end
+
+  def handle_call(
+        {:settle_playback, turn, duration_ms},
+        _from,
+        %{callback: {callback, turn}} = state
+      ) do
+    send(callback, {:vxpipe_audio_playback, self(), turn, {:progress, duration_ms, duration_ms}})
+    send(callback, {:vxpipe_audio_playback, self(), turn, {:completed, duration_ms}})
+    {:reply, :ok, %{state | callback: nil, played_ms: 0}}
+  end
+
+  def handle_call({:settle_playback, _turn, _duration_ms}, _from, state),
+    do: {:reply, :stale, state}
 
   def handle_call(:playback_started, _from, %{callback: {callback, turn}} = state) do
     send(callback, {:vxpipe_audio_playback, self(), turn, :started})

@@ -160,10 +160,11 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
   defp authenticate_speech(options, nil), do: {:ok, options}
 
   defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
-         provider: "soniox",
+         provider: provider,
          auth_kind: "api_key",
          payload: %{"api_key" => key, "region" => region}
-       }),
+       })
+       when provider in ["soniox", "assemblyai"],
        do: {:ok, [api_key: key, region: region] ++ options}
 
   defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{

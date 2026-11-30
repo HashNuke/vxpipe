@@ -109,18 +109,21 @@ export function SelectField({
   onChange,
   children,
   hint,
+  disabled,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
   hint?: string;
+  disabled?: boolean;
 }) {
   return (
     <Field label={label} hint={hint}>
       {(id, hintId) => (
         <select
           id={id}
+          disabled={disabled}
           aria-describedby={hintId}
           value={value}
           onChange={(event) => onChange(event.target.value)}

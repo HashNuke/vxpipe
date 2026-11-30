@@ -18,7 +18,7 @@
     {
       "id": "assemblyai",
       "name": "AssemblyAI",
-      "description": "Transcribe and synthesize speech in the US region.",
+      "description": "Transcribe and synthesize speech in the US or EU region.",
       "capabilities": ["stt", "tts"],
       "sampleCapabilities": ["stt", "tts"]
     },
@@ -102,7 +102,7 @@
     {
       "id": "zenmux",
       "name": "ZenMux",
-      "description": "Connect language models and Gemini speech synthesis. ZenMux uses the language of the input text.",
+      "description": "Connect language models and Gemini speech synthesis.",
       "capabilities": ["llm", "tts"],
       "sampleCapabilities": ["llm"]
     },

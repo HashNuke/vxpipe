@@ -72,7 +72,7 @@ export function ServiceSetupModal({
     selected?.source === "platform" &&
     !state.overriding;
   const connected = Boolean(selected) && !state.overriding;
-  const lockBindingName = connected || ((provider?.id === "zenmux" || provider?.id === "inworld" || provider?.id === "sarvam" || provider?.id === "mistral" || provider?.id === "minimax" || provider?.id === "fish_audio") && Boolean(selected));
+  const lockBindingName = connected || (provider?.id === "fish_audio" && Boolean(selected));
   const hasPlatform = platformConnections.some(
     (item) => item.provider === provider?.id,
   );
@@ -146,18 +146,14 @@ export function ServiceSetupModal({
                 <span key={capability}>{capabilityLabels[capability]}</span>
               ))}
             </div>
-            {state.status === "submitting" || state.status === "testing" ? (
+            {state.status === "submitting" ? (
               <p className="setup-validation" role="status">
                 <LoaderCircle
                   aria-hidden="true"
                   className="animate-spin motion-reduce:animate-none"
                   size={16}
                 />
-                {state.status === "testing"
-                  ? `Testing credentials with ${provider.name}…`
-                  : state.operation === "removal"
-                  ? "Removing service…"
-                  : "Saving credentials…"}
+                {state.operation === "removal" ? "Removing service…" : "Saving credentials…"}
               </p>
             ) : null}
             {inherited ? (

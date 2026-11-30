@@ -2,7 +2,7 @@
   "$schema": "schema/schema.json",
   "schema_version": 1,
   "name": "ZenMux",
-  "summary": "Connect language models and Gemini speech synthesis. ZenMux uses the language of the input text.",
+  "summary": "Connect language models and Gemini speech synthesis.",
   "website_url": "https://zenmux.ai/",
   "documentation_url": "https://docs.zenmux.ai/api/openai/create-audio-speech",
   "categories": [
