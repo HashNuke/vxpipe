@@ -13,7 +13,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
          providerName: ModelCatalog.provider_name(scope.provider),
          modelName: model.name,
          search: adapter != Vxpipe.Providers.Soniox.Voices,
-         filters: filters(adapter)
+         filters: filters(adapter, scope)
        }
        |> Map.merge(if(adapter in @preview_adapters, do: %{preview: true}, else: %{}))}
     end
@@ -21,7 +21,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
 
   def list(scope, query, payload, options \\ []) do
     with {:ok, model, adapter} <- resolve(scope),
-         {:ok, query} <- Query.parse(query, filters(adapter)) do
+         {:ok, query} <- Query.parse(query, filters(adapter, scope)) do
       case adapter do
         :finite ->
           Query.page(
@@ -99,6 +99,22 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
     do: Vxpipe.Providers.MiniMax.TTS.valid_voice?(id)
 
   defp valid_id?(_, id), do: Query.valid_id?(id)
-  defp filters(:finite), do: []
-  defp filters(adapter), do: adapter.filters()
+  defp filters(:finite, _scope), do: []
+  defp filters(adapter, scope), do: Enum.map(adapter.filters(), &language_filter(&1, scope))
+
+  # Language filters offer the model's documented languages as base codes.
+  defp language_filter(%{type: "language"} = filter, scope) do
+    kind = if scope.capability == "speech_to_speech", do: :sts, else: :tts
+
+    case Vxpipe.CallEngine.Speech.ModelLanguages.descriptor(kind, scope.provider, scope.model) do
+      %{values: [_ | _] = values} ->
+        codes = values |> Enum.map(&(&1 |> String.split("-", parts: 2) |> hd())) |> Enum.uniq()
+        Map.put(filter, :options, Enum.map(codes, &%{value: &1, label: &1}))
+
+      _ ->
+        %{filter | type: "text"}
+    end
+  end
+
+  defp language_filter(filter, _scope), do: filter
 end
