@@ -56,10 +56,13 @@ export type CredentialSetupStatus =
 export type CredentialDraft = {
   provider: ServiceProvider;
   name?: string;
-  values:
-    | { apiKey: string; publicKey?: string; region?: string }
-    | { accountSid: string; authToken: string };
+  values: Partial<Record<CredentialField | "region", string>>;
 };
+
+export type CredentialTest = (
+  draft: CredentialDraft,
+  context?: { credentialId: string },
+) => Promise<CredentialTestResult>;
 
 export type CredentialTestResult =
   | { status: "valid" }

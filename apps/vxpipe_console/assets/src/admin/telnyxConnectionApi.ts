@@ -1,3 +1,4 @@
+import { connectionMetadata } from "./connectionMetadata";
 import type { SetupConnection, SetupServiceScope } from "./setupCatalog";
 import { validWebhookUrl } from "./serviceBindingsApi";
 import { parseTelephonyApplications, type TelephonyApplication } from "./telephonyApplicationsApi";
@@ -5,6 +6,7 @@ import { parseTelephonyApplications, type TelephonyApplication } from "./telepho
 export type TelnyxConnection = {
   platformApplicationId: string | null;
   credential: SetupConnection | null;
+  tenantName?: string;
   platformAvailable: boolean;
   applications: TelephonyApplication[];
   webhookUrls: { platform: string; tenant: string | null };
@@ -17,6 +19,11 @@ export function parseTelnyxConnection(value: unknown, scope: SetupServiceScope):
   if (!record(value) || !applicationId(value.platform_application_id) || !record(value.webhook_urls) ||
       !validWebhookUrl(value.webhook_urls.platform) ||
       !(scope.kind === "platform" ? value.webhook_urls.tenant === null : validWebhookUrl(value.webhook_urls.tenant))) throw invalid();
+  const tenantMetadata = value.tenant;
+  if (tenantMetadata != null && (
+    scope.kind !== "tenant" || !record(tenantMetadata) || tenantMetadata.key !== scope.tenantKey
+    || typeof tenantMetadata.name !== "string" || !tenantMetadata.name.trim()
+  )) throw invalid();
   const tenant = scope.kind === "tenant" ? scope.tenantKey : "platform";
   const { applications } = parseTelephonyApplications({ tenant: { key: tenant }, applications: value.applications, truncated: false }, tenant);
   const credential = value.credential;
@@ -28,10 +35,11 @@ export function parseTelnyxConnection(value: unknown, scope: SetupServiceScope):
   const saved = credential as { source: "platform" | "tenant"; status: SetupConnection["status"]; platform_available: boolean; saved_fields: string[] } | null;
   return {
     platformApplicationId: value.platform_application_id,
+    tenantName: record(tenantMetadata) && typeof tenantMetadata.name === "string" ? tenantMetadata.name : undefined,
     applications,
-    credential: saved ? { provider: "telnyx", source: saved.source, status: saved.status,
-      telephonyPublicKeyConfigured: saved.saved_fields.includes("public_key"),
-      savedFields: saved.saved_fields.map(field => field === "api_key" ? "apiKey" : "publicKey") } : null,
+    credential: saved && record(credential) ? { provider: "telnyx", source: saved.source, status: saved.status,
+      ...connectionMetadata(credential, invalid),
+      telephonyPublicKeyConfigured: saved.saved_fields.includes("public_key") } : null,
     platformAvailable: saved?.platform_available ?? false,
     webhookUrls: value.webhook_urls as TelnyxConnection["webhookUrls"],
   };

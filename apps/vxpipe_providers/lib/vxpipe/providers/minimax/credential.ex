@@ -10,6 +10,9 @@ defmodule Vxpipe.Providers.MiniMax.Credential do
   defdelegate preview_fields(), to: APIKeyCredential
 
   @impl true
+  def setting_fields, do: ["region"]
+
+  @impl true
   def validate(kind, %{"region" => region} = payload) do
     with {:ok, _} <- MiniMax.endpoints(region) do
       APIKeyCredential.validate(kind, Map.delete(payload, "region"))

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { IntegrationsApp } from "./IntegrationsApp";
@@ -45,7 +45,7 @@ test("production integration browsing opens the existing native credential form"
 test.each([true, false])("saves and reopens a TypeSafe Decisions API key with a published integration row (%s)", async published => {
   let stored = false;
   const binding = { provider: "jev", name: "jev", source: "tenant", status: "connected", credential_id: "typesafe-credential",
-    saved_fields: ["api_key"], last_validated_at: null, platform_available: false };
+    saved_fields: ["api_key"], secret_hints: { api_key: "-key" }, last_validated_at: null, platform_available: false };
   const tenant = { key: "demo", name: "Demo" };
   const fetchImpl = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
@@ -76,9 +76,11 @@ test.each([true, false])("saves and reopens a TypeSafe Decisions API key with a 
   fireEvent.change(key, { target: { value: "synthetic-typesafe-key" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(await screen.findByRole("button", { name: "Edit TypeSafe" }));
+  expect(await screen.findByText("•••• -key")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   const savedKey = await screen.findByLabelText("API key");
   expect(savedKey).toHaveValue("");
-  expect(savedKey).toHaveAttribute("placeholder", "••••••••");
+  expect(savedKey).toHaveAttribute("placeholder", "Leave blank to keep saved API key");
   expect(fetchImpl).toHaveBeenCalledWith("/api/tenants/demo/credentials", expect.objectContaining({
     method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }),
     body: JSON.stringify({ provider: "jev", name: "jev", values: { api_key: "synthetic-typesafe-key" } }),
@@ -100,6 +102,9 @@ test("removes the exact named native connection from the production inventory", 
   });
   render(<MemoryRouter initialEntries={["/platform/services"]}><IntegrationsApp scope={{ kind: "platform" }} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={vi.fn()} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Remove Google AI Studio (secondary) credentials" }));
+  const confirmation = await screen.findByRole("dialog", { name: "Remove Google AI Studio credentials?" });
+  expect(within(confirmation).getByText(/Call specs that use secondary/)).toBeVisible();
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("No connected integrations")).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/secondary-id", expect.objectContaining({
     method: "DELETE", headers: expect.objectContaining({ "x-csrf-token": "csrf" }),
@@ -108,7 +113,7 @@ test("removes the exact named native connection from the production inventory", 
 
 test("inherited native integrations open tenant override controls without navigating away", async () => {
   const binding = { provider: "google", name: "google", source: "platform", status: "connected",
-    credential_id: "platform-google", platform_available: true, saved_fields: ["api_key"], last_validated_at: null };
+    credential_id: null, platform_available: true, saved_fields: [], last_validated_at: null };
   const onNavigate = vi.fn();
   const fetchImpl = vi.fn(async (url: RequestInfo | URL) => Response.json(String(url).includes("/integrations?") ? {
     tenant: { key: "demo", name: "Demo" }, installation_version: "0.1.0", directory_status: "local", page: null,
@@ -118,7 +123,7 @@ test("inherited native integrations open tenant override controls without naviga
     provider_capabilities: { google: ["credential", "llm"] } }));
   render(<MemoryRouter initialEntries={["/t/demo/services"]}><IntegrationsApp scope={{ kind: "tenant", tenantKey: "demo", tenantName: "Demo" }} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={onNavigate} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Edit Google AI Studio" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Override for this tenant" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Override" }));
   expect(screen.getByLabelText(/API key/i)).toBeVisible();
   expect(onNavigate).not.toHaveBeenCalled();
 });
@@ -128,7 +133,7 @@ test("restores a named tenant override without deleting platform credentials", a
   const fetchImpl = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "DELETE") { restored = true; return new Response(null, { status: 204 }); }
     const binding = { provider: "google", name: "secondary", source: restored ? "platform" : "tenant", status: "connected",
-      credential_id: restored ? "platform-google" : "tenant-google", platform_available: true, saved_fields: ["api_key"], last_validated_at: null };
+      credential_id: restored ? null : "tenant-google", platform_available: true, saved_fields: restored ? [] : ["api_key"], last_validated_at: null };
     return Response.json(String(url).includes("/integrations?") ? {
       tenant: { key: "demo", name: "Demo" }, installation_version: "0.1.0", directory_status: "local", page: null,
       connections: [{ ...binding, can_edit: !restored }], fallback_items: [], local_items: [{ id: "provider-google", kind: "provider", name: "Google AI Studio",
@@ -138,12 +143,12 @@ test("restores a named tenant override without deleting platform credentials", a
   });
   render(<MemoryRouter initialEntries={["/t/demo/services"]}><IntegrationsApp scope={{ kind: "tenant", tenantKey: "demo", tenantName: "Demo" }} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={vi.fn()} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Edit Google AI Studio" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Use platform service" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Use platform default" }));
   await screen.findByText("Credentials removed.");
   expect(fetchImpl).toHaveBeenCalledWith("/api/tenants/demo/credentials/tenant-google", expect.objectContaining({ method: "DELETE" }));
   expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);
   fireEvent.click(await screen.findByRole("button", { name: "Edit Google AI Studio" }));
-  expect(await screen.findByRole("button", { name: "Override for this tenant" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Override" })).toBeVisible();
 });
 
 

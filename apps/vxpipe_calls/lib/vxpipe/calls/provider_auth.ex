@@ -9,23 +9,6 @@ defmodule Vxpipe.Calls.ProviderAuth do
     end
   end
 
-  def validate_update("soniox", "api_key", %{"region" => region} = changes)
-      when map_size(changes) == 1 do
-    with {:ok, _} <- Vxpipe.Providers.Soniox.endpoints(region), do: :ok
-  end
-
-  def validate_update("assemblyai", "api_key", %{"region" => region} = changes)
-      when map_size(changes) == 1 do
-    with {:ok, _} <- Vxpipe.Providers.AssemblyAI.endpoints(region), do: :ok
-  end
-
-  def validate_update("minimax", "api_key", %{"region" => region} = changes)
-      when map_size(changes) == 1 do
-    with {:ok, _} <- Vxpipe.Providers.MiniMax.endpoints(region), do: :ok
-  end
-
-  def validate_update(provider, kind, payload), do: validate(provider, kind, payload)
-
   @spec binding(term(), term(), term()) :: :ok | {:error, atom()}
   def binding(owner, provider, name) do
     with {:ok, _schema} <- Vxpipe.Providers.Registry.resolve_capability(provider, :credential) do

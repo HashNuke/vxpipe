@@ -143,39 +143,77 @@ defmodule Vxpipe.Console.AdminServicesController do
     )
   end
 
-  defp validate_credential(conn, owner, params, name) do
-    with {:ok, provider, auth_kind, payload} <- credential_input(params),
-         :ok <-
-           Vxpipe.Calls.validate_operator_credential(
-             conn.assigns.user_principal,
-             owner,
-             provider,
-             name,
-             auth_kind,
-             payload
-           ) do
-      json(conn, %{status: "valid"})
-    else
-      {:error, reason}
-      when reason in [:invalid_provider_auth, :invalid_credential_name, :invalid_tenant_key] ->
-        conn |> put_status(422) |> json(%{error: %{code: "invalid_credential"}})
+  def validate_saved(conn, %{"tenant_key" => tenant_key, "credential_id" => id} = params),
+    do: validate_saved_credential(conn, tenant_key, id, params)
 
-      {:error, :provider_credential_rejected} ->
-        conn |> put_status(422) |> json(%{error: %{code: "credential_rejected"}})
+  def validate_saved_platform(conn, %{"credential_id" => id} = params),
+    do: validate_saved_credential(conn, :platform, id, params)
 
-      {:error, :provider_validation_unsupported} ->
-        conn
-        |> put_status(501)
-        |> json(%{error: %{code: "credential_validation_unsupported"}})
+  defp validate_saved_credential(conn, owner, id, %{"values" => changes}) when is_map(changes) do
+    result =
+      Vxpipe.Calls.validate_saved_operator_credential(
+        conn.assigns.user_principal,
+        owner,
+        id,
+        changes
+      )
 
-      {:error, :forbidden} ->
-        conn |> put_status(403) |> json(%{error: %{code: "forbidden"}})
+    case result do
+      {:error, reason} when reason in [:tenant_not_found, :provider_credential_not_found] ->
+        conn |> put_status(404) |> json(%{error: %{code: "credential_not_found"}})
 
-      {:error, _reason} ->
-        conn
-        |> put_status(503)
-        |> json(%{error: %{code: "credential_validation_unavailable"}})
+      result ->
+        validation_response(conn, result)
     end
+  end
+
+  defp validate_saved_credential(conn, _owner, _id, _params),
+    do: validation_response(conn, {:error, :invalid_provider_auth})
+
+  defp validate_credential(conn, owner, params, name) do
+    result =
+      with {:ok, provider, auth_kind, payload} <- credential_input(params) do
+        Vxpipe.Calls.validate_operator_credential(
+          conn.assigns.user_principal,
+          owner,
+          provider,
+          name,
+          auth_kind,
+          payload
+        )
+      end
+
+    validation_response(conn, result)
+  end
+
+  defp validation_response(conn, :ok), do: json(conn, %{status: "valid"})
+
+  defp validation_response(conn, {:error, reason}) do
+    {status, code} =
+      case reason do
+        reason
+        when reason in [
+               :invalid_provider_auth,
+               :invalid_credential_name,
+               :invalid_tenant_key,
+               :invalid_provider_credential_id
+             ] ->
+          {422, "invalid_credential"}
+
+        :provider_credential_rejected ->
+          {422, "credential_rejected"}
+
+        :provider_validation_unsupported ->
+          {501, "credential_validation_unsupported"}
+
+        :forbidden ->
+          {403, "forbidden"}
+
+        _reason ->
+          {503, "credential_validation_unavailable"}
+      end
+
+    conn |> put_status(status) |> json(%{error: %{code: code}})
   end
 
   defp create_credential(conn, owner, params, name) do
@@ -254,25 +292,25 @@ defmodule Vxpipe.Console.AdminServicesController do
     end
   end
 
-  defp update_input(%{"provider" => provider, "values" => %{"region" => _} = changes})
-       when provider in ["soniox", "assemblyai", "minimax"] and map_size(changes) == 1 do
-    with :ok <- Vxpipe.Calls.ProviderAuth.validate_update(provider, "api_key", changes),
-         do: {:ok, provider, "api_key", changes}
-  end
+  defp update_input(%{"values" => values} = params) when is_map(values) and map_size(values) > 0,
+    do: credential_input(params, false)
 
-  defp update_input(params), do: credential_input(params)
+  defp update_input(_params), do: {:error, :invalid_provider_auth}
 
-  defp credential_input(%{"provider" => provider, "values" => values}) when is_map(values) do
+  defp credential_input(params, validate? \\ true)
+
+  defp credential_input(%{"provider" => provider, "values" => values}, validate?)
+       when is_map(values) do
     with {:ok, schema} <- Registry.resolve_capability(provider, :credential),
          auth_kind <- schema.auth_kind(),
-         :ok <- schema.validate(auth_kind, values) do
+         :ok <- if(validate?, do: schema.validate(auth_kind, values), else: :ok) do
       {:ok, provider, auth_kind, values}
     else
       _invalid -> {:error, :invalid_provider_auth}
     end
   end
 
-  defp credential_input(_params), do: {:error, :invalid_provider_auth}
+  defp credential_input(_params, _validate?), do: {:error, :invalid_provider_auth}
 
   defp credential_json(credential) do
     %{

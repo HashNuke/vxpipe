@@ -1,3 +1,4 @@
+import { parseBindingDirectory } from "./admin/serviceBindingsApi";
 import { setupProviders } from "./admin/setupCatalog";
 import { modelCatalogFixture } from "./admin/modelCatalogFixtures";
 import {
@@ -252,7 +253,7 @@ test("Telnyx saves the public key and shows backend URLs and saved-field metadat
   expect(screen.getByLabelText("Public key")).toHaveValue("");
   expect(screen.getByLabelText("Public key")).toHaveAttribute(
     "placeholder",
-    "Leave blank to keep saved public key",
+    "Leave blank to keep saved Public key",
   );
   expect(screen.queryByText(/Leave blank to remove/)).not.toBeInTheDocument();
 });
@@ -263,20 +264,22 @@ test.each([
 ])("Mistral uses the backend default or edits the saved binding ($method)", async ({ existing, action, path, method, name }) => {
   window.history.replaceState({}, "", "/platform/services/ai");
   const fetchImpl = vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
-    if (String(url).endsWith("/credentials/test")) return response({ status: "valid" });
+    if (String(url).endsWith("/test")) return response({ status: "valid" });
     if (options?.method === method) return response({ credential: { id: "mistral-id" } }, existing ? 200 : 201);
     return response({ tenant: null, bindings: existing ? [binding("mistral", "platform", "office")] : [],
       model_catalog: modelCatalogFixture, provider_capabilities: { ...providerCapabilities, mistral: ["credential", "llm", "stt", "tts"] } });
   });
   render(<App csrfToken="csrf-example" fetchImpl={withAdminSession(fetchImpl)} />);
   fireEvent.click(await screen.findByRole("button", { name: action }));
+  if (existing) fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
   const key = await screen.findByLabelText("API key");
   expect(screen.queryByLabelText("Service name")).not.toBeInTheDocument();
   fireEvent.change(key, { target: { value: "synthetic-mistral" } });
   fireEvent.click(screen.getByRole("button", { name: "Test credentials" }));
   expect(await screen.findByText("Model catalog access verified.")).toBeVisible();
   const body = JSON.stringify({ provider: "mistral", ...name, values: { api_key: "synthetic-mistral" } });
-  expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/test", expect.objectContaining({ method: "POST", body }));
+  expect(fetchImpl).toHaveBeenCalledWith(existing ? `${path}/test` : "/api/platform/credentials/test",
+    expect.objectContaining({ method: "POST", body: existing ? JSON.stringify({ values: { api_key: "synthetic-mistral" } }) : body }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith(path, expect.objectContaining({ method, body })));
 });
@@ -285,14 +288,16 @@ test("AssemblyAI can change regions without resubmitting its saved key", async (
   window.history.replaceState({}, "", "/platform/services/ai");
   const fetchImpl = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
     if (options?.method === "PATCH") return response({ credential: { id: "assemblyai-id" } });
-    return response({ tenant: null, bindings: [binding("assemblyai")], model_catalog: modelCatalogFixture,
+    return response({ tenant: null, bindings: [{ ...binding("assemblyai"), settings: { region: "us" }, secret_hints: { api_key: "4321" } }], model_catalog: modelCatalogFixture,
       provider_capabilities: { ...providerCapabilities, assemblyai: ["credential", "stt", "tts"] } });
   });
   render(<App csrfToken="csrf-example" fetchImpl={withAdminSession(fetchImpl)} />);
   fireEvent.click(await screen.findByRole("button", { name: "Edit AssemblyAI" }));
-  fireEvent.change(await screen.findByRole("combobox", { name: "Region" }), { target: { value: "eu" } });
-  expect(screen.getByLabelText("API key")).toHaveValue("");
-  expect(screen.getByLabelText("API key")).toHaveAttribute("placeholder", "••••••••");
+  const region = await screen.findByRole("combobox", { name: "Region" });
+  expect(region).toHaveValue("us");
+  expect(screen.getByText("•••• 4321")).toBeVisible();
+  fireEvent.change(region, { target: { value: "eu" } });
+  expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/assemblyai-id", expect.objectContaining({
     method: "PATCH", body: JSON.stringify({ provider: "assemblyai", name: "assemblyai", values: { region: "eu" } }),
@@ -304,7 +309,7 @@ test("platform services test and save separately, then edit the exact persisted 
   let bindings: ReturnType<typeof binding>[] = [];
   const fetchImpl = vi.fn(
     async (_url: RequestInfo | URL, options?: RequestInit) => {
-      if (String(_url).endsWith("/credentials/test")) {
+      if (String(_url).endsWith("/test")) {
         return new Response(JSON.stringify({ status: "valid" }));
       }
       if (options?.method === "POST" || options?.method === "PATCH") {
@@ -361,10 +366,15 @@ test("platform services test and save separately, then edit the exact persisted 
     }),
   );
   fireEvent.click(await screen.findByRole("button", { name: "Edit Deepgram" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Test credentials" }));
+  expect(await screen.findByText("Credentials tested successfully.")).toBeVisible();
+  expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/deepgram-id/test",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ values: {} }) }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(await screen.findByLabelText("API key")).toHaveValue("");
   expect(screen.getByLabelText("API key")).toHaveAttribute(
     "placeholder",
-    "••••••••",
+    "Leave blank to keep saved API key",
   );
   fireEvent.change(screen.getByLabelText("API key"), {
     target: { value: "synthetic-replacement" },
@@ -384,9 +394,10 @@ test("platform services test and save separately, then edit the exact persisted 
     screen.queryByRole("button", { name: /Disable/ }),
   ).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Remove credentials" })).not.toBeInTheDocument();
-  await screen.findByLabelText("API key");
+  await screen.findByRole("button", { name: "Edit" });
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   fireEvent.click(await screen.findByRole("button", { name: "Remove Deepgram (deepgram) credentials" }));
+  fireEvent.click(await within(await screen.findByRole("dialog", { name: "Remove Deepgram credentials?" })).findByRole("button", { name: "Remove" }));
   await waitFor(() =>
     expect(
       screen.queryByRole("button", { name: "Edit Deepgram" }),
@@ -412,6 +423,7 @@ test("failed card removal keeps the credentials visible and reports the error", 
 
   render(<App csrfToken="csrf-example" fetchImpl={withAdminSession(fetchImpl)} />);
   fireEvent.click(await screen.findByRole("button", { name: "Remove Deepgram (deepgram) credentials" }));
+  fireEvent.click(await within(await screen.findByRole("dialog", { name: "Remove Deepgram credentials?" })).findByRole("button", { name: "Remove" }));
 
   expect(await screen.findByRole("alert", { name: "Notification" })).toHaveTextContent(
     /credential is used by a telephony service/,
@@ -419,7 +431,7 @@ test("failed card removal keeps the credentials visible and reports the error", 
   expect(screen.getByRole("article", { name: "Deepgram" })).toBeVisible();
 });
 
-test("platform save failure appears in a page notification while the form stays open", async () => {
+test("platform save failure appears once in the open credential form", async () => {
   window.history.replaceState({}, "", "/platform/services/ai");
   const fetchImpl = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) =>
     options?.method === "POST"
@@ -434,9 +446,9 @@ test("platform save failure appears in a page notification while the form stays 
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic-rime" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByRole("alert", { name: "Notification" })).toHaveTextContent(
-    "Credentials could not be saved",
-  );
+  expect(await within(screen.getByRole("dialog", { name: "Rime" })).findByRole("alert"))
+    .toHaveTextContent("Credentials could not be saved");
+  expect(screen.queryByRole("alert", { name: "Notification" })).not.toBeInTheDocument();
   expect(screen.getByRole("dialog", { name: "Rime" })).toBeVisible();
   expect(screen.getByLabelText("API key")).toBeEnabled();
 });
@@ -474,6 +486,7 @@ test("keeps Save usable when a platform credential cannot be tested", async () =
   fireEvent.click(screen.getByRole("button", { name: "Test credentials" }));
 
   await waitFor(() => expect(screen.getByRole("button", { name: "Test credentials" })).toHaveAttribute("aria-disabled", "true"));
+  expect(screen.queryByText(/can.t be tested|first call/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -515,4 +528,44 @@ test("directory outage is retryable and an expired session never looks like empt
   expect(
     screen.queryByRole("button", { name: "Connect a service" }),
   ).not.toBeInTheDocument();
+});
+
+test("requires confirmation before removing and disables the confirmation actions while deleting", async () => {
+  let finishDelete!: (response: Response) => void;
+  const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "DELETE" ? new Promise<Response>(resolve => { finishDelete = resolve; })
+      : response({ tenant: null, bindings: [binding("deepgram", "platform", "speech")],
+        model_catalog: modelCatalogFixture, provider_capabilities: providerCapabilities }));
+  render(<ScopedServicesApp scope={{ kind: "platform" }} csrfToken="csrf" fetchImpl={fetchImpl}
+    onNavigate={vi.fn()} renderInventory={({ onRemove }) =>
+      <button onClick={() => onRemove("deepgram", "speech")}>Remove Speech</button>} />);
+  const trigger = screen.getByRole("button", { name: "Remove Speech" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole("dialog", { name: "Remove Deepgram credentials?" });
+  expect(within(dialog).getByText("Call specs that use speech stop working until you connect it again.")).toBeVisible();
+  const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+  expect(cancel).toHaveFocus();
+  expect(fetchImpl.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+  fireEvent.click(cancel);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(trigger).toHaveFocus());
+
+  fireEvent.click(trigger);
+  const confirmation = await screen.findByRole("dialog", { name: "Remove Deepgram credentials?" });
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Remove" }));
+  expect(within(confirmation).getByRole("button", { name: "Removing…" })).toBeDisabled();
+  expect(within(confirmation).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/deepgram-id", expect.objectContaining({ method: "DELETE" }));
+  await act(async () => finishDelete(new Response(null, { status: 204 })));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("only an inherited connected binding may omit the credential ID", () => {
+  const inherited = { ...binding("deepgram"), credential_id: null, saved_fields: [], settings: {}, secret_hints: {} };
+  const tenant = { key: "demo", name: "Demo" };
+  const directory = { tenant, bindings: [inherited], provider_capabilities: providerCapabilities, model_catalog: modelCatalogFixture };
+  expect(parseBindingDirectory(directory, { kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }).bindings)
+    .toMatchObject([{ credentialId: null, settings: {}, secretHints: {} }]);
+  expect(() => parseBindingDirectory({ ...directory, tenant: null }, { kind: "platform" })).toThrow();
 });
