@@ -39,7 +39,8 @@ export function SetupServiceCard({
       : null;
   const connected = connection?.status === "connected";
   const needsPublicKey =
-    provider.id === "telnyx" && !connection?.telephonyPublicKeyConfigured;
+    provider.id === "telnyx" && !connection?.telephonyPublicKeyConfigured &&
+    (platform || connection?.source !== "platform" || connection.telephonyPublicKeyConfigured !== undefined);
   const source = !platform && overridesPlatform ? "Tenant override" : null;
   const actions = (
         <div className="setup-service-card-actions">

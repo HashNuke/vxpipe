@@ -400,6 +400,76 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
     refute_received {:operator_credential_created, _, _}
   end
 
+  test "tests an owned saved credential with partial overrides without writing" do
+    id = "11111111-1111-4111-8111-111111111111"
+    authenticated = authenticate()
+    csrf = admin_csrf(authenticated)
+
+    for {scope, owner_tag} <- [
+          {"platform", :platform},
+          {"tenants/#{@tenant_key}", {:tenant, @tenant_key}}
+        ],
+        prefix <- ["/api", "/admin/api"] do
+      saved = %ProviderCredential{
+        id: id,
+        tenant_key: ProviderCredential.owner_key(owner_tag),
+        owner: owner_tag,
+        provider: "assemblyai",
+        name: "speech",
+        auth_kind: "api_key",
+        last_validated_at: ~U[2026-11-28 10:00:00Z]
+      }
+
+      configure_credential_repository(
+        {:ok,
+         %Vxpipe.Calls.ResolvedProviderCredential{
+           credential: saved,
+           payload: %{"api_key" => "synthetic-saved-4321", "region" => "us"}
+         }}
+      )
+
+      post_test = fn path, values ->
+        authenticated
+        |> recycle()
+        |> put_req_header("x-csrf-token", csrf)
+        |> post("https://localhost#{prefix}/#{path}/credentials/#{id}/test", %{"values" => values})
+      end
+
+      assert json_response(post_test.(scope, %{"region" => "eu"}), 200) == %{"status" => "valid"}
+
+      assert_received {:operator_credential_validated, "assemblyai", "api_key",
+                       %{"api_key" => "synthetic-saved-4321", "region" => "eu"}}
+
+      assert json_response(post_test.(scope, %{}), 200) == %{"status" => "valid"}
+
+      assert_received {:operator_credential_validated, "assemblyai", "api_key",
+                       %{"api_key" => "synthetic-saved-4321", "region" => "us"}}
+
+      other = if scope == "platform", do: "tenants/#{@tenant_key}", else: "platform"
+
+      assert json_response(post_test.(other, %{}), 404) ==
+               %{"error" => %{"code" => "credential_not_found"}}
+
+      refute_received {:operator_credential_replaced, _, _, _, _, _, _}
+    end
+  end
+
+  test "rejects an empty credential patch without writing" do
+    authenticated = authenticate()
+
+    response =
+      authenticated
+      |> recycle()
+      |> put_req_header("x-csrf-token", admin_csrf(authenticated))
+      |> patch("https://localhost/api/platform/credentials/shared-id", %{
+        "provider" => "google",
+        "values" => %{}
+      })
+
+    assert json_response(response, 422) == %{"error" => %{"code" => "invalid_credential"}}
+    refute_received {:operator_credential_replaced, _, _, _, _, _, _}
+  end
+
   test "reports unsupported and temporarily unavailable credential tests separately" do
     authenticated = authenticate()
     csrf = admin_csrf(authenticated)

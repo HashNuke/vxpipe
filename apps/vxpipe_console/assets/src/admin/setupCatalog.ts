@@ -10,6 +10,10 @@ export type SetupConnection = {
   source?: "platform" | "tenant";
   telephonyPublicKeyConfigured?: boolean;
   savedFields?: CredentialField[];
+  credentialId?: string | null;
+  settings?: Record<string, string>;
+  secretHints?: Partial<Record<CredentialField, string>>;
+  lastValidatedAt?: string | null;
 };
 export type SetupServiceScope =
   | { kind: "platform" }

@@ -64,15 +64,19 @@ defmodule Vxpipe.Persistence.ProviderServiceDirectory do
     tenant_key = if source == :tenant, do: owner.key
     setup = ProviderCredentialStore.setup_metadata(context, selected, tenant_key)
 
+    inherited? = owner.scope == "tenant" and source == :platform
+
     %{
       provider: provider,
       name: name,
       source: source,
       status: setup.status,
-      credential_id: selected.public_id,
+      credential_id: if(inherited?, do: nil, else: selected.public_id),
       platform_available: Map.has_key?(platform, key),
       last_validated_at: selected.last_validated_at,
-      saved_fields: setup.saved_fields
+      saved_fields: if(inherited?, do: [], else: setup.saved_fields),
+      settings: if(inherited?, do: %{}, else: setup.settings),
+      secret_hints: if(inherited?, do: %{}, else: setup.secret_hints)
     }
   end
 end

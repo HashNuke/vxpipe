@@ -46,5 +46,14 @@ defmodule Vxpipe.Console.Test.OperatorCredentialRepository do
   def resolve(_context, _tenant_key, _provider, _name), do: {:error, :not_implemented}
 
   @impl true
+  def resolve_owned({_caller, {:ok, resolved}}, scope, id) do
+    if resolved.credential.id == id and
+         Vxpipe.Calls.ProviderCredential.owner(resolved.credential) ==
+           Vxpipe.Calls.ProviderCredential.owner_tag(scope),
+       do: {:ok, resolved},
+       else: {:error, :provider_credential_not_found}
+  end
+
+  @impl true
   def with_active(_context, _tenant_key, _requirements, operation), do: operation.()
 end

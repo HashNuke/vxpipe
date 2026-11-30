@@ -314,6 +314,9 @@ defmodule Vxpipe.Calls do
           options
         )
 
+  def validate_saved_operator_credential(authority, owner, id, changes, options \\ []),
+    do: OperatorAdministration.validate_saved_credential(authority, owner, id, changes, options)
+
   def update_operator_credential(
         authority,
         tenant_key,

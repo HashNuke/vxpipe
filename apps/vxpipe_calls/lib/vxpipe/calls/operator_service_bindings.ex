@@ -32,7 +32,7 @@ defmodule Vxpipe.Calls.OperatorServiceBindings do
           directory
         else
           Map.update!(directory, :bindings, fn bindings ->
-            Enum.map(bindings, &Map.merge(&1, %{credential_id: nil, saved_fields: []}))
+            Enum.map(bindings, &EffectiveServiceBindings.without_credential/1)
           end)
         end
 

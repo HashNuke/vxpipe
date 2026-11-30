@@ -289,6 +289,8 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
       :source,
       :credential_id,
       :saved_fields,
+      :settings,
+      :secret_hints,
       :last_validated_at
     ])
     |> Map.put(:can_edit, can_write_credentials?(principal, owner))

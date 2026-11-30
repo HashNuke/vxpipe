@@ -10,6 +10,8 @@ defmodule Vxpipe.Calls.EffectiveServiceBindings do
     :credential_id,
     :platform_available,
     :saved_fields,
+    :settings,
+    :secret_hints,
     :last_validated_at
   ]
 
@@ -25,12 +27,26 @@ defmodule Vxpipe.Calls.EffectiveServiceBindings do
       {:ok,
        %{
          tenant: if(tenant, do: Map.take(tenant, [:key, :name])),
-         bindings: Enum.map(bindings, &Map.take(&1, @fields))
+         bindings: Enum.map(bindings, &project_binding(&1, scope))
        }}
     else
       {:error, _reason} = error -> error
       _invalid -> {:error, :service_directory_unavailable}
     end
+  end
+
+  defp project_binding(binding, scope) do
+    projection =
+      %{settings: %{}, secret_hints: %{}}
+      |> Map.merge(Map.take(binding, @fields))
+
+    if scope != :platform and binding.source == :platform,
+      do: without_credential(projection),
+      else: projection
+  end
+
+  def without_credential(binding) do
+    Map.merge(binding, %{credential_id: nil, saved_fields: [], settings: %{}, secret_hints: %{}})
   end
 
   defp valid_tenant?(nil, :platform), do: true

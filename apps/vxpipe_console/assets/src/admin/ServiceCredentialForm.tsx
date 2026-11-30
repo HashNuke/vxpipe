@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { ConnectionMessage, ConnectionOwnership, CredentialSummary, credentialLabels } from "./ConnectionDetails";
+import type { SetupConnection, SetupServiceScope } from "./setupCatalog";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
 
 import { Button } from "./Button";
 import { CredentialTestButton } from "./CredentialTestButton";
+import { UnsupportedCredentialTestButton } from "./UnsupportedCredentialTestButton";
 import { credentialRegions } from "./credentials/credentialRegions";
 import {
   ApiKeyCredentialFields,
@@ -15,6 +17,7 @@ import type {
   CredentialDraft,
   CredentialField,
   CredentialSetupStatus,
+  CredentialTest,
   CredentialTestResult,
   ServiceProvider,
 } from "./serviceTypes";
@@ -70,6 +73,9 @@ export function ServiceCredentialForm({
   beforeActions,
   savedFields = [],
   bindingName,
+  scope,
+  connection,
+  sectionActions,
 }: {
   initialProvider?: ServiceProvider;
   providerLocked?: boolean;
@@ -82,13 +88,22 @@ export function ServiceCredentialForm({
   message?: string;
   onCancel: () => void;
   onSubmit: (draft: CredentialDraft) => void;
-  onTest?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
+  onTest?: CredentialTest;
   beforeActions?: ReactNode;
   bindingName?: string;
   savedFields?: CredentialField[];
+  scope?: SetupServiceScope;
+  connection?: SetupConnection;
+  sectionActions?: ReactNode;
 }) {
   const [provider, setProvider] = useState<ServiceProvider>(initialProvider);
-  const [region, setRegion] = useState("");
+  const sectionId = useId();
+  const editRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  const moveFocus = useRef(false);
+  const [editing, setEditing] = useState(false);
+  const [region, setRegion] = useState(connection?.settings?.region ?? "");
   const [serviceName, setServiceName] = useState(bindingName ?? initialProvider);
   const [apiKey, setApiKey] = useState("");
   const [publicKey, setPublicKey] = useState("");
@@ -99,7 +114,7 @@ export function ServiceCredentialForm({
   const morse = provider === "morse_code_api";
   const connectionError = "Morse API could not be reached. Check the configured endpoint and try again.";
   const includePublicKey = provider === "telnyx" && showTelnyxPublicKey;
-  const [accountSid, setAccountSid] = useState("");
+  const [accountSid, setAccountSid] = useState(connection?.settings?.account_sid ?? "");
   const [authToken, setAuthToken] = useState("");
   const [validationMessage, setValidationMessage] = useState<string | null>(
     null,
@@ -111,12 +126,14 @@ export function ServiceCredentialForm({
   function clearSecrets() {
     setApiKey("");
     setPublicKey("");
-    setAccountSid("");
+    if (!scope) setAccountSid("");
     setAuthToken("");
   }
 
   function clearTestResult() {
     setTestResult(null);
+    setValidationMessage(null);
+    setServerMessage(undefined);
   }
 
   function draft(): CredentialDraft {
@@ -138,27 +155,62 @@ export function ServiceCredentialForm({
     };
   }
 
-  function locallyValidDraft(allowSavedKey = false) {
+  function changes(next: CredentialDraft): CredentialDraft {
+    if (!connection) return next;
+    const { apiKey, publicKey, authToken } = next.values;
+    return { ...next, values: {
+      ...(apiKey ? { apiKey } : {}),
+      ...(publicKey ? { publicKey } : {}),
+      ...(authToken ? { authToken } : {}),
+      ...(region && region !== connection.settings?.region ? { region } : {}),
+      ...(provider === "twilio" && accountSid !== (connection.settings?.account_sid ?? "") ? { accountSid } : {}),
+    } };
+  }
+
+  function locallyValidDraft(forTest = false) {
+    setTestResult(null);
+    setServerMessage(undefined);
     if (provider === "fish_audio" && !serviceName.trim()) {
       setValidationMessage("Enter a service name.");
       return null;
     }
     if (!supportedProvider) return null;
     const nextDraft = draft();
-    const retainKey = allowSavedKey && regionOptions && !apiKey && savedFields.includes("apiKey");
-    const nextValidationMessage = validateCredentialDraft(retainKey ? { ...nextDraft, values: { apiKey: "saved", region } } : nextDraft);
+    const changedDraft = changes(nextDraft);
+    const unchanged = Object.keys(changedDraft.values).length === 0;
+    if (connection && unchanged && (!forTest || connection.credentialId)) {
+      setValidationMessage(null);
+      return changedDraft;
+    }
+    const keepApiKey = !apiKey && savedFields.includes("apiKey") && (connection || (!forTest && regionOptions));
+    const keepAuthToken = !authToken && connection && savedFields.includes("authToken");
+    const validationDraft = {
+      ...nextDraft,
+      values: {
+        ...nextDraft.values,
+        ...(keepApiKey ? { apiKey: "saved" } : {}),
+        ...(keepAuthToken ? { authToken: "saved" } : {}),
+      },
+    };
+    const keepRegion = connection?.status === "connected" && !region && Boolean(connection.credentialId);
+    const nextValidationMessage = validateCredentialDraft(validationDraft, keepRegion);
     setValidationMessage(nextValidationMessage);
-    return nextValidationMessage ? null : nextDraft;
+    if (nextValidationMessage) return null;
+    if (connection) return changedDraft;
+    if (keepApiKey) return { ...nextDraft, values: { region } };
+    return nextDraft;
   }
 
   async function testCredentials() {
     if (!onTest || !supportsCredentialTest || testResult?.status === "unsupported") return;
-    const nextDraft = locallyValidDraft();
+    const nextDraft = locallyValidDraft(true);
     if (!nextDraft) return;
 
     setTestResult({ status: "testing" });
     try {
-      const result = await onTest(nextDraft);
+      const result = connection?.credentialId
+        ? await onTest(nextDraft, { credentialId: connection.credentialId })
+        : await onTest(nextDraft);
       setTestResult(morse && result.status === "error" ? { ...result, message: connectionError } : result);
     } catch {
       setTestResult({
@@ -168,11 +220,44 @@ export function ServiceCredentialForm({
     }
   }
 
+  const [serverMessage, setServerMessage] = useState(message);
+  useEffect(() => {
+    if (message) {
+      setServerMessage(message);
+      setValidationMessage(null);
+      setTestResult(null);
+    }
+  }, [message]);
+
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (editing) fieldsRef.current?.querySelector("input")?.focus();
+    else editRef.current?.focus();
+  }, [editing]);
+
+  const dialog = Boolean(scope);
+  const savedConnection = Boolean(connection);
+  useEffect(() => {
+    if (!dialog) return;
+    if (savedConnection) editRef.current?.focus();
+    else formRef.current
+      ?.querySelector<HTMLElement>("input:not([disabled]):not([readonly]), select:not([disabled])")
+      ?.focus();
+  }, [dialog, savedConnection]);
+
+  function toggleEditing() {
+    if (editing) clearSecrets();
+    clearTestResult();
+    moveFocus.current = true;
+    setEditing(!editing);
+  }
+
   useEffect(() => {
     setProvider(initialProvider);
-    setRegion("");
+    setRegion(connection?.settings?.region ?? "");
     clearSecrets();
-    clearTestResult();
+    setTestResult(null);
   }, [initialProvider]);
 
   useEffect(() => {
@@ -183,7 +268,7 @@ export function ServiceCredentialForm({
       status === "error"
     ) {
       clearSecrets();
-      clearTestResult();
+      setTestResult(null);
     }
   }, [status]);
 
@@ -193,19 +278,69 @@ export function ServiceCredentialForm({
   const pending = saving || testing;
   const savedPlaceholder = (field: CredentialField) =>
     provider === initialProvider && savedFields.includes(field)
-      ? "••••••••"
+      ? scope ? `Leave blank to keep saved ${credentialLabels[field]}` : "••••••••"
       : undefined;
+  const secretFields: CredentialField[] = provider === "twilio"
+    ? ["authToken"] : includePublicKey ? ["apiKey", "publicKey"] : ["apiKey"];
+  const testSuccess = morse ? "Morse API is reachable."
+    : ["zenmux", "inworld", "sarvam", "mistral"].includes(provider)
+      ? "Model catalog access verified." : "Credentials tested successfully.";
+  const error = validationMessage ?? serverMessage
+    ?? (testResult?.status === "error" ? testResult.message : null);
+  const feedback = error ? { kind: "error" as const, text: error }
+    : testResult?.status === "valid" ? { kind: "success" as const, text: testSuccess }
+    : status === "success" ? { kind: "success" as const, text: "Credential stored." } : null;
+
+  const regionField = regionOptions && (
+    <label className="connection-field grid gap-1.5 text-sm font-semibold">
+      {provider === "soniox" ? "Project region" : "Region"}
+      <select className={credentialInputClass} value={region} disabled={pending}
+        onChange={event => { setRegion(event.target.value); clearTestResult(); }}>
+        <option value="" disabled>Select a region</option>
+        {regionOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>
+  );
+  const authTokenField = <label className="connection-field">
+    Auth token
+    <input className={credentialInputClass} disabled={pending} type="password"
+      placeholder={savedPlaceholder("authToken")} value={authToken}
+      onChange={event => { setAuthToken(event.target.value); clearTestResult(); }} />
+  </label>;
+  const credentials = !supportedProvider ? (
+    <p className="connection-error" role="alert">Credential setup is unavailable for this provider.</p>
+  ) : provider === "twilio" ? (
+    scope ? authTokenField : <TwilioCredentialFields
+      accountSid={accountSid} accountSidPlaceholder={savedPlaceholder("accountSid")}
+      onAccountSidChange={value => { setAccountSid(value); clearTestResult(); }}
+      authToken={authToken} authTokenPlaceholder={savedPlaceholder("authToken")}
+      onAuthTokenChange={value => { setAuthToken(value); clearTestResult(); }}
+      disabled={pending} />
+  ) : provider === "telnyx" ? (
+    <TelnyxCredentialFields value={apiKey} disabled={pending} placeholder={savedPlaceholder("apiKey")}
+      onChange={value => { setApiKey(value); clearTestResult(); }}
+      showPublicKey={includePublicKey} publicKey={publicKey} publicKeyPlaceholder={savedPlaceholder("publicKey")}
+      onPublicKeyChange={value => { setPublicKey(value); clearTestResult(); }} />
+  ) : (
+    <ApiKeyCredentialFields value={apiKey} disabled={pending} placeholder={savedPlaceholder("apiKey")}
+      onChange={value => { setApiKey(value); clearTestResult(); }} />
+  );
+
   return (
     <form
       aria-label="Credential setup"
-      className="grid gap-4"
+      ref={formRef}
+      className={scope ? "connection-form" : "grid gap-4"}
       onSubmit={(event) => {
         event.preventDefault();
-        const nextDraft = locallyValidDraft(true);
-        if (nextDraft) onSubmit(nextDraft);
+        const nextDraft = locallyValidDraft();
+        if (!nextDraft) return;
+        if (connection && !Object.keys(nextDraft.values).length) onCancel();
+        else onSubmit(nextDraft);
       }}
     >
-      {provider === "fish_audio" && <label className="grid gap-1.5 text-sm font-semibold">
+      <div className={scope ? "connection-body" : "grid gap-4"}>
+      {provider === "fish_audio" && <label className="connection-field grid gap-1.5 text-sm font-semibold">
         Service name
         <input className={credentialInputClass} value={serviceName} readOnly={!!bindingName} disabled={pending || !!bindingName}
           onChange={event => { setServiceName(event.target.value); clearTestResult(); }} />
@@ -233,127 +368,45 @@ export function ServiceCredentialForm({
           </select>
         </label>
       ) : null}
-      {regionOptions && (
-        <label className="grid gap-1.5 text-sm font-semibold">
-          {provider === "soniox" ? "Project region" : "Region"}
-          <select
-            className={credentialInputClass}
-            required
-            value={region}
-            disabled={pending}
-            onChange={(event) => {
-              setRegion(event.target.value);
-              clearTestResult();
-            }}
-          >
-            <option value="" disabled>Select a region</option>
-            {regionOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-      )}
-      {!supportedProvider ? (
-        <p className="text-sm text-[var(--admin-red)]" role="alert">
-          Credential setup is unavailable for this provider.
-        </p>
-      ) : provider === "twilio" ? (
-        <TwilioCredentialFields
-          accountSid={accountSid}
-          onAccountSidChange={(value) => {
-            setAccountSid(value);
-            clearTestResult();
-          }}
-          accountSidPlaceholder={savedPlaceholder("accountSid")}
-          authToken={authToken}
-          onAuthTokenChange={(value) => {
-            setAuthToken(value);
-            clearTestResult();
-          }}
-          authTokenPlaceholder={savedPlaceholder("authToken")}
-          disabled={pending}
-        />
-      ) : provider === "telnyx" ? (
-        <TelnyxCredentialFields
-          value={apiKey}
-          onChange={(value) => {
-            setApiKey(value);
-            clearTestResult();
-          }}
-          disabled={pending}
-          placeholder={savedPlaceholder("apiKey")}
-          showPublicKey={includePublicKey}
-          publicKey={publicKey}
-          onPublicKeyChange={(value) => {
-            setPublicKey(value);
-            clearTestResult();
-          }}
-          publicKeyPlaceholder={savedPlaceholder("publicKey")}
-        />
-      ) : (
-        <ApiKeyCredentialFields
-          value={apiKey}
-          onChange={(value) => {
-            setApiKey(value);
-            clearTestResult();
-          }}
-          disabled={pending}
-          placeholder={savedPlaceholder("apiKey")}
-        />
-      )}
-      {provider === "zenmux" && <p className="text-sm text-[var(--admin-muted)]">Use a key with access to your selected chat or speech model.</p>}
+      {scope ? <>
+        <section aria-labelledby={sectionId}>
+          <div className="connection-heading">
+            <h3 id={sectionId}>Credentials</h3>
+            <div className="connection-actions">
+              {sectionActions}
+              {connection && <Button type="button" variant="ghost" disabled={pending}
+                data-connection-edit ref={editRef} onClick={toggleEditing}>
+                {editing ? "Keep saved" : "Edit"}
+              </Button>}
+            </div>
+          </div>
+          {!connection || editing ? <div className="connection-fields" ref={fieldsRef}>{credentials}</div>
+            : <CredentialSummary fields={secretFields} saved={savedFields} hints={connection.secretHints} />}
+        </section>
+        {regionField}
+        {provider === "twilio" && <label className="connection-field">
+          Account SID
+          <input className={credentialInputClass} value={accountSid} type="text" spellCheck={false} disabled={pending}
+            onChange={event => { setAccountSid(event.target.value); clearTestResult(); }} />
+        </label>}
+      </> : <>{regionField}{credentials}</>}
       {morse ? (
-        <p className="text-sm text-[var(--admin-muted)]">
+        <p className={scope ? "connection-hint" : "text-sm text-[var(--admin-muted)]"}>
           Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;
           MorseCodeApiSTT recognizes Morse tones. Human speech is not supported.
           The connection test checks the configured server.
         </p>
       ) : null}
-      {validationMessage ? (
-        <p className="text-sm text-[var(--admin-red)]" role="alert">
-          {validationMessage}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="text-sm text-[var(--admin-red)]" role="alert">
-          {message}
-        </p>
-      ) : null}
-      {testResult?.status === "valid" ? (
-        <p className="text-sm text-[var(--admin-green)]" role="status">
-          {morse ? "Morse API is reachable." : (provider === "zenmux" || provider === "inworld" || provider === "sarvam" || provider === "mistral") ? "Model catalog access verified." : "Credentials tested successfully."}
-        </p>
-      ) : null}
-      {testResult?.status === "error" ? (
-        <p className="text-sm text-[var(--admin-red)]" role="alert">
-          {testResult.message}
-        </p>
-      ) : null}
-      {status === "success" ? (
-        <p className="text-sm text-[var(--admin-green)]" role="status">
-          Credential stored.
-        </p>
-      ) : null}
       {beforeActions}
-      <div className="setup-credential-actions" role="group" aria-label="Credential actions">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <CredentialTestButton
-                testing={testing}
-                connection={morse}
-                unavailable={testUnavailable}
-                disabled={pending || (!onTest && !testUnavailable)}
-                aria-disabled={testUnavailable || undefined}
-                className={testUnavailable ? "mr-auto cursor-not-allowed text-[var(--admin-muted)]" : "mr-auto"}
-                onClick={() => void testCredentials()}
-              />
-            </TooltipTrigger>
-            {testUnavailable ? (
-              <TooltipContent className="setup-service-tooltip" side="top" sideOffset={8}>
-                Credential testing is unavailable for this provider.
-              </TooltipContent>
-            ) : null}
-          </Tooltip>
-        </TooltipProvider>
+      <ConnectionOwnership scope={scope} />
+      {!scope && <ConnectionMessage message={feedback} />}
+      </div>
+      {scope && <ConnectionMessage message={feedback} />}
+      <div className={scope ? "connection-footer" : "setup-credential-actions"} role="group" aria-label="Credential actions">
+        {testUnavailable ? <UnsupportedCredentialTestButton connection={morse} />
+          : <CredentialTestButton testing={testing} connection={morse}
+            disabled={pending || !onTest || Boolean(scope && connection && !connection.credentialId && !editing)}
+            className="mr-auto" onClick={() => void testCredentials()} />}
         <span className="sr-only" aria-live="polite">
           {testing ? (morse ? "Testing connection…" : "Testing credentials…") : ""}
         </span>

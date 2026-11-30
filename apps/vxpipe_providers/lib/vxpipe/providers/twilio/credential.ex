@@ -16,6 +16,9 @@ defmodule Vxpipe.Providers.Twilio.Credential do
   alias Vxpipe.Providers.Twilio.Identifier
 
   @impl true
+  def setting_fields, do: ["account_sid"]
+
+  @impl true
   def validate(
         "account_sid_auth_token",
         %{"account_sid" => sid, "auth_token" => token} = payload

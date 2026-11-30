@@ -12,7 +12,7 @@ function browseAndChoose() {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Connect Deepgram" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByRole("heading", { name: "Connect Deepgram" })).toBeVisible();
+  expect(dialog.getByRole("heading", { name: "Deepgram" })).toBeVisible();
   expect(dialog.queryByRole("combobox", { name: "Service" })).not.toBeInTheDocument();
   expect(dialog.getByLabelText("API key", { exact: true })).toBeVisible();
 }
@@ -35,7 +35,7 @@ test("navigation Integrations opens saved credentials from the directory", () =>
   render(<NavigationServices tenant={{ key: "demo", name: "Demo" }} onNavigate={() => undefined} />);
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "ai" } });
   fireEvent.click(screen.getByRole("button", { name: "Edit Deepgram" }));
-  expect(screen.getByRole("dialog", { name: "Manage Deepgram" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Deepgram" })).toBeVisible();
 });
 
 test("legacy inventory stories share the directory workflow", () => {
@@ -47,7 +47,7 @@ test("legacy inventory opens the saved connection from its directory row", () =>
   render(<ServiceInventoryStory scenario="populated" theme="dark" />);
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "ai" } });
   fireEvent.click(screen.getByRole("button", { name: "Edit Deepgram" }));
-  expect(screen.getByRole("dialog", { name: "Manage Deepgram" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Deepgram" })).toBeVisible();
 });
 
 test("existing validation stories retain their errors in a fixed-provider dialog", () => {
@@ -55,7 +55,7 @@ test("existing validation stories retain their errors in a fixed-provider dialog
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("alert")).toHaveTextContent("Google rejected this API key");
   expect(dialog.queryByRole("combobox", { name: "Service" })).not.toBeInTheDocument();
-  expect(dialog.getByRole("heading", { name: "Connect Google AI Studio" })).toBeVisible();
+  expect(dialog.getByRole("heading", { name: "Google AI Studio" })).toBeVisible();
 });
 
 

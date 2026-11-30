@@ -1,3 +1,4 @@
+import { connectionMetadata } from "./connectionMetadata";
 import { parseModelCatalog, type ModelCatalog } from "./modelCatalog";
 import catalog from "./setupCatalog.json";
 import type { ProviderCapabilities, SetupConnection, SetupServiceScope } from "./setupCatalog";
@@ -18,15 +19,6 @@ export type BindingDirectory = {
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const optionalId = (value: unknown) =>
-  value === null ||
-  (typeof value === "string" && value.length > 0 && value.length <= 128);
-const credentialFields = {
-  api_key: "apiKey",
-  public_key: "publicKey",
-  account_sid: "accountSid",
-  auth_token: "authToken",
-} as const;
 const invalid = () =>
   new Error(
     "Service setup could not be loaded. Retry to load the saved services.",
@@ -70,18 +62,12 @@ export function parseBindingDirectory(
         ? item.source === "platform"
         : ["platform", "tenant"].includes(String(item.source))) ||
       !["connected", "invalid", "unavailable"].includes(String(item.status)) ||
-      !optionalId(item.credential_id) ||
-      (item.status === "connected" && item.credential_id === null) ||
+      (item.credential_id !== null && typeof item.credential_id !== "string") ||
+      (item.status === "connected" && item.credential_id === null &&
+        (scope.kind === "platform" || item.source !== "platform")) ||
       typeof item.platform_available !== "boolean" ||
       !Array.isArray(item.saved_fields) ||
-      !item.saved_fields.every((field) =>
-        Object.keys(credentialFields).includes(field),
-      ) ||
-      !(
-        item.last_validated_at === null ||
-        (typeof item.last_validated_at === "string" &&
-          !Number.isNaN(Date.parse(item.last_validated_at)))
-      )
+      (item.last_validated_at !== null && typeof item.last_validated_at !== "string")
     )
       throw invalid();
     const key = `${item.provider}:${item.name}`;
@@ -92,13 +78,13 @@ export function parseBindingDirectory(
       name: item.name,
       source: item.source as ServiceBinding["source"],
       status: item.status as ServiceBinding["status"],
+      ...connectionMetadata(item, invalid),
       credentialId: item.credential_id as string | null,
       platformAvailable: item.platform_available,
       lastValidatedAt: item.last_validated_at as string | null,
-      telephonyPublicKeyConfigured: item.saved_fields.includes("public_key"),
-      savedFields: item.saved_fields.map(
-        (field) => credentialFields[field as keyof typeof credentialFields],
-      ),
+      telephonyPublicKeyConfigured: scope.kind === "tenant" && item.source === "platform" && item.credential_id === null
+        ? undefined : item.saved_fields.includes("public_key"),
+
     };
   });
   let webhookUrls: BindingDirectory["webhookUrls"];

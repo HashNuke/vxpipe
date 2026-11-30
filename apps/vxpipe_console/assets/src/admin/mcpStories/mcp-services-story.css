@@ -981,38 +981,6 @@
   }
 }
 
-.story-provider-credentials .setup-credential-actions {
-  margin: 8px -24px -24px;
-  padding: 16px 24px;
-  border-top: 1px solid var(--admin-row-line);
-}
-.story-provider-credentials .setup-credential-actions > button:first-child {
-  margin-right: auto;
-}
-.story-provider-credentials .setup-credential-actions > button:last-child {
-  color: var(--admin-bg);
-  background: var(--admin-ink);
-}
-.story-provider-credentials .telnyx-application-form .setup-credential-actions {
-  margin-bottom: 0;
-}
-@media (min-width: 621px) {
-  .story-provider-credentials form > div:has(> label[for]) {
-    grid-template-columns: 160px minmax(0, 1fr);
-    column-gap: 16px;
-    align-items: center;
-  }
-  .story-provider-credentials form > div:has(> label[for]) > p {
-    grid-column: 2;
-  }
-}
-@media (max-width: 520px) {
-  .story-provider-credentials .setup-credential-actions {
-    margin: 8px -16px -20px;
-    padding: 16px;
-    flex-wrap: wrap;
-  }
-}
 .directory-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-shrink: 0; }
 .directory-attention { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .directory-message { display: flex; align-items: center; gap: 12px; padding: 16px 0; margin-bottom: 20px; border-bottom: 1px solid var(--admin-line); font-size: 14px; }

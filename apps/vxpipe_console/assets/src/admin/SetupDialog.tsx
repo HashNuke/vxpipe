@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent,
   type ReactNode,
@@ -32,7 +33,7 @@ export function SetupDialog({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropGesture = useRef<{ pointerId: number; released: boolean } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous =
       document.activeElement instanceof HTMLElement
         ? document.activeElement

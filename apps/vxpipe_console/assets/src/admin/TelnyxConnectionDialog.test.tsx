@@ -43,16 +43,15 @@ test("application-only override uses a tenant URL and leaves credentials untouch
   expect(onSave).toHaveBeenCalledWith({ application_id: "acme-app" });
 });
 
-test("editing saved tenant credentials clears the app and omits unchanged masked keys", () => {
+test("editing saved tenant credentials retains the app and omits unchanged masked keys", () => {
   const onSave = vi.fn();
   render(<TelnyxConnectionDialog {...base} applicationId="acme-app"
     connections={[{ ...base.connections[0], source: "tenant" }]} onSave={onSave} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit credentials" }));
-  expect(screen.getByLabelText("Voice API application ID")).toHaveValue("");
-  fireEvent.change(screen.getByLabelText("Voice API application ID"), { target: { value: "acme-new-app" } });
+  expect(screen.getByLabelText("Voice API application ID")).toHaveValue("acme-app");
   fireEvent.change(screen.getByLabelText("Public key"), { target: { value: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(onSave).toHaveBeenCalledWith({ application_id: "acme-new-app", credentials: {
+  expect(onSave).toHaveBeenCalledWith({ application_id: "acme-app", credentials: {
     public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
   } });
 });
@@ -90,4 +89,67 @@ test("credential-only writers can reset credentials while the application stays 
   expect(screen.queryByRole("button", { name: "Use platform default for voice application" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(onSave).toHaveBeenCalledWith({ credentials: null });
+});
+
+test("shows saved hints and tests the owned credential in read mode and with blank edits", async () => {
+  const onTest = vi.fn(async () => ({ status: "valid" as const }));
+  const onSave = vi.fn();
+  const onClose = vi.fn();
+  render(<TelnyxConnectionDialog {...base} applicationId="acme-app" onClose={onClose} onSave={onSave} onTest={onTest}
+    connections={[{ ...base.connections[0], source: "tenant", credentialId: "owned-id", secretHints: { apiKey: "4321" } }]} />);
+
+  expect(screen.getByText("•••• 4321")).toBeVisible();
+  expect(screen.queryByText(/Connected|Last verified|Reconnect/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("img", { name: /^Saved / })).not.toBeInTheDocument();
+  const edit = screen.getByRole("button", { name: "Edit credentials" });
+  expect(edit).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Test credentials" }));
+  expect(await screen.findByText("Credentials tested successfully.")).toBeVisible();
+  expect(onTest).toHaveBeenLastCalledWith({ provider: "telnyx", values: {} }, { credentialId: "owned-id" });
+
+  fireEvent.click(edit);
+  expect(screen.getByLabelText("API key")).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Test credentials" }));
+  expect(await screen.findByText("Credentials tested successfully.")).toBeVisible();
+  expect(onTest).toHaveBeenCalledTimes(2);
+  expect(onTest).toHaveBeenLastCalledWith({ provider: "telnyx", values: {} }, { credentialId: "owned-id" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Keep saved" }));
+  expect(screen.getByRole("button", { name: "Edit credentials" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test("application-only writers cannot test saved credentials", () => {
+  render(<TelnyxConnectionDialog {...base} applicationId="acme-app"
+    connections={[{ ...base.connections[0], source: "tenant", credentialId: "owned-id" }]}
+    canEditCredentials={false} onSave={vi.fn()} onTest={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "Test credentials" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Close dialog" })).toHaveFocus();
+});
+
+test("an unchanged saved connection with no application closes without a request", () => {
+  const onClose = vi.fn();
+  const onSave = vi.fn();
+  render(<TelnyxConnectionDialog {...base} applicationExists={false}
+    connections={[{ ...base.connections[0], source: "tenant", credentialId: "owned-id" }]}
+    onSave={onSave} onClose={onClose} />);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test("an unsupported Telnyx test leaves a disabled Test button with a tooltip", async () => {
+  const onTest = vi.fn(async () => ({ status: "unsupported" as const, message: "unsupported" }));
+  render(<TelnyxConnectionDialog {...base} applicationId="acme-app" onSave={vi.fn()} onTest={onTest}
+    connections={[{ ...base.connections[0], source: "tenant", credentialId: "owned-id" }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Test credentials" }));
+  await vi.waitFor(() => expect(screen.getByRole("button", { name: "Test credentials" })).toHaveAttribute("aria-disabled", "true"));
+  const testButton = screen.getByRole("button", { name: "Test credentials" });
+  expect(screen.queryByText(/can't be tested|first call/)).not.toBeInTheDocument();
+  fireEvent.focus(testButton);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("Testing credentials is not supported for this integration.");
+  fireEvent.click(testButton);
+  expect(onTest).toHaveBeenCalledOnce();
 });

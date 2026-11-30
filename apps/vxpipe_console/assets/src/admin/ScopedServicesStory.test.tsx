@@ -182,7 +182,7 @@ test("inherited services have no disable or remove control", () => {
     screen.queryByRole("button", { name: /Disable|Remove service/ }),
   ).not.toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Override for this tenant" }),
+    screen.getByRole("button", { name: "Override" }),
   ).toBeVisible();
 });
 

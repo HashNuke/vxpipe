@@ -49,7 +49,14 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     assert %{
              "can_connect" => false,
              "capabilities" => [:tts],
-             "connections" => [%{provider: "minimax"}]
+             "connections" => [
+               %{
+                 provider: "minimax",
+                 settings: %{"region" => "global"},
+                 secret_hints: %{"api_key" => "4321"},
+                 last_validated_at: ~U[2026-11-28 10:00:00Z]
+               }
+             ]
            } = public
 
     refute Enum.any?(additions, &(&1["connection"]["provider_id"] == "minimax"))
@@ -498,6 +505,19 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     }
 
     bindings = Enum.map(providers, &%{binding | provider: &1, name: &1})
+
+    bindings =
+      Enum.map(bindings, fn
+        %{provider: "minimax"} = binding ->
+          Map.merge(binding, %{
+            settings: %{"region" => "global"},
+            secret_hints: %{"api_key" => "4321"},
+            last_validated_at: ~U[2026-11-28 10:00:00Z]
+          })
+
+        binding ->
+          binding
+      end)
 
     [
       fetcher: fetcher,

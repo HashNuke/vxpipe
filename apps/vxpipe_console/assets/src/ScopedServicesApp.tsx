@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
+import { RemoveCredentialsDialog } from "./admin/RemoveCredentialsDialog";
 import { SetupDialog } from "./admin/SetupDialog";
 import { AdminShell } from "./admin/AdminShell";
 import { TelnyxConnectionModal } from "./admin/TelnyxConnectionModal";
@@ -37,6 +38,7 @@ type Fetch = (
 ) => Promise<Response>;
 type NativeAction = { provider: SetupProviderId; operation: "manage" | "remove" };
 type Modal = ServiceModalState & { bindingName?: string };
+type CredentialRemoval = { provider: SetupProviderId; name: string; credentialId: string };
 const defaultFetch: Fetch = (input, init) => window.fetch(input, init);
 const sessionExpired = () => window.location.assign("/auth/login");
 const backendNamedProviders = new Set(["inworld", "sarvam", "mistral", "soniox", "minimax"]);
@@ -95,12 +97,13 @@ export function ScopedServicesApp({
   const [modal, setModal] = useState<Modal | null>(null);
   const [retry, setRetry] = useState(0);
   const [notice, setNotice] = useState<{ message: string; kind: "success" | "error" } | null>(null);
+  const [removal, setRemoval] = useState<CredentialRemoval | null>(null);
   const [removingProvider, setRemovingProvider] = useState<SetupProviderId | null>(null);
   const saving = useRef<AbortController | null>(null);
   const nativeDetails = useRef<AbortController | null>(null);
   const [loadingNative, setLoadingNative] = useState<NativeAction | null>(null);
   const loadingEditor = loadingNative?.operation === "manage";
-  const dialogOpen = modal !== null || loadingEditor;
+  const dialogOpen = modal !== null || loadingEditor || removal !== null;
   const trigger = useRef<HTMLElement | null>(null);
   const main = useRef<HTMLElement | null>(null);
   const tenantKey = scope.kind === "tenant" ? scope.tenantKey : null;
@@ -150,10 +153,10 @@ export function ScopedServicesApp({
   }, [directoryUrl, tenantKey, fetchImpl, onSessionExpired, retry, hasInventory]);
 
   async function withNativeSettings(target: NativeAction, action: (settings: BindingDirectory) => void | Promise<void>) {
-    if ((!canEdit && !canEditApplications) || accessDenied || saving.current || nativeDetails.current) return;
+    if ((!canEdit && !canEditApplications) || accessDenied || modal || removal || saving.current || nativeDetails.current) return;
     const controller = new AbortController();
     nativeDetails.current = controller;
-    if (target.operation === "manage") trigger.current = document.activeElement as HTMLElement;
+    trigger.current = document.activeElement as HTMLElement;
     setLoadingNative(target);
     setNotice(null);
     try {
@@ -177,7 +180,7 @@ export function ScopedServicesApp({
 
   function open(next: Modal) {
     const applicationEditor = next.provider === "telnyx" && (!next.bindingName || next.bindingName === "telnyx");
-    if ((!canEdit && !(applicationEditor && canEditApplications)) || accessDenied || saving.current) return;
+    if ((!canEdit && !(applicationEditor && canEditApplications)) || accessDenied || removal || saving.current) return;
     if (!nativeDetails.current) trigger.current = document.activeElement as HTMLElement;
     setModal(next);
     setNotice(null);
@@ -188,6 +191,7 @@ export function ScopedServicesApp({
     nativeDetails.current = null;
     setLoadingNative(null);
     setModal(null);
+    setRemoval(null);
     requestAnimationFrame(() => trigger.current?.focus());
   }
 
@@ -220,6 +224,7 @@ export function ScopedServicesApp({
 
   async function testCredentials(
     draft: CredentialDraft,
+    context?: { credentialId: string },
   ): Promise<CredentialTestResult> {
     if (!modal || saving.current) {
       return {
@@ -235,13 +240,14 @@ export function ScopedServicesApp({
 
     try {
       return await testCredentialRequest(
-        `${prefix}/credentials/test`,
+        `${prefix}/credentials${context ? `/${encodeURIComponent(context.credentialId)}` : ""}/test`,
         draft,
         name,
         csrfToken,
         fetchImpl,
         onSessionExpired,
         controller.signal,
+        Boolean(context),
       );
     } finally {
       if (saving.current === controller) {
@@ -271,20 +277,26 @@ export function ScopedServicesApp({
     );
   }
 
-  async function removeCardCredentials(provider: SetupProviderId, bindingName: string = provider, settings = directory) {
-    if (!canEdit || modal || saving.current || !settings) return;
+  function requestRemoval(provider: SetupProviderId, bindingName: string = provider, settings = directory) {
+    if (!canEdit || accessDenied || modal || removal || saving.current || !settings) return;
     const selected = settings.bindings.find(
       (binding) => binding.provider === provider && binding.name === bindingName,
     );
     if (!selected?.credentialId || (tenantKey && selected.source !== "tenant"))
       return;
+    if (!nativeDetails.current) trigger.current = document.activeElement as HTMLElement;
     setNotice(null);
+    setRemoval({ provider, name: selected.name, credentialId: selected.credentialId });
+  }
+
+  async function confirmRemoval() {
+    if (!removal || !canEdit || accessDenied) return;
     await mutate(
-      `${prefix}/credentials/${encodeURIComponent(selected.credentialId)}`,
+      `${prefix}/credentials/${encodeURIComponent(removal.credentialId)}`,
       "DELETE",
       undefined,
       "removal",
-      provider,
+      removal.provider,
     );
   }
 
@@ -377,14 +389,15 @@ export function ScopedServicesApp({
             ? error.message
             : "Credentials could not be saved. Try again.";
         if (cardProvider) setNotice({ message, kind: "error" });
-        else if (activeModal) {
-          setNotice({ message, kind: "error" });
-          setModal({ ...activeModal, status: "error", message });
-        }
+        else if (activeModal) setModal({ ...activeModal, status: "error", message });
       }
     } finally {
       if (saving.current === controller) saving.current = null;
-      if (cardProvider && !controller.signal.aborted) setRemovingProvider(null);
+      if (cardProvider && !controller.signal.aborted) {
+        setRemovingProvider(null);
+        setRemoval(null);
+        if (!stored) requestAnimationFrame(() => trigger.current?.focus());
+      }
     }
   }
 
@@ -459,7 +472,7 @@ export function ScopedServicesApp({
         ) : Inventory ? (
           <>
             <InventoryPresentation render={Inventory} directory={directory} revision={retry} removingProvider={removingProvider ?? (loadingNative?.operation === "remove" ? loadingNative.provider : null)}
-              onRemove={(provider, name) => { void withNativeSettings({ provider, operation: "remove" }, settings => removeCardCredentials(provider, name, settings)); }}
+              onRemove={(provider, name) => { void withNativeSettings({ provider, operation: "remove" }, settings => requestRemoval(provider, name, settings)); }}
               onManage={(provider, bindingName) => {
                 const next = { provider, bindingName, status: "idle" as const };
                 if (provider === "telnyx" && (!bindingName || bindingName === "telnyx")) open(next);
@@ -482,7 +495,7 @@ export function ScopedServicesApp({
             unavailable={phase === "unavailable"}
             onRetry={() => setRetry((value) => value + 1)}
             removingProvider={removingProvider}
-            onRemoveCredentials={removeCardCredentials}
+            onRemoveCredentials={requestRemoval}
             onConnect={(provider) =>
               open({ provider, status: "idle" })
             }
@@ -547,7 +560,13 @@ export function ScopedServicesApp({
         ) : null}
       </main>
       {notice ? <PageToast message={notice.message} kind={notice.kind} onDismiss={() => setNotice(null)} /> : null}
-      {modal?.provider === "telnyx" && (!modal.bindingName || modal.bindingName === "telnyx") ? (
+      {removal ? <RemoveCredentialsDialog
+        providerName={setupProvider(removal.provider)?.name ?? removal.provider}
+        bindingName={removal.name}
+        removing={removingProvider !== null}
+        onClose={close}
+        onRemove={() => void confirmRemoval()}
+      /> : modal?.provider === "telnyx" && (!modal.bindingName || modal.bindingName === "telnyx") ? (
         <TelnyxConnectionModal scope={scope} csrfToken={csrfToken} fetchImpl={fetchImpl} onClose={close} onTest={testCredentials}
           canEditCredentials={canEdit} canEditApplication={canEditApplications}
           onSessionExpired={onSessionExpired} onSaved={() => {
@@ -558,7 +577,7 @@ export function ScopedServicesApp({
       ) : modal ? (
         <ServiceSetupModal
           state={modal}
-          scope={scope}
+          scope={tenantKey ? { kind: "tenant", tenantKey, tenantName: tenant.name } : scope}
           providers={providers}
           connections={selected ? [selected] : []}
           platformConnections={platformConnections.filter(

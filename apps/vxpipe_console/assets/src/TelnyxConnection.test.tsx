@@ -9,7 +9,7 @@ const credential = { provider: "telnyx", name: "telnyx", source: "platform", sta
   credential_id: "saved-credential", platform_available: true, saved_fields: ["api_key", "public_key"], last_validated_at: null };
 const application = { id: "11111111-1111-4111-8111-111111111111", name: "support", provider_connection_id: null,
   effective_application_id: "shared-app", source: "platform", outbound_number: null, published_routes: [] };
-const connection = () => ({ platform_application_id: "shared-app", credential, applications: [application],
+const connection = () => ({ tenant: { key: scope.tenantKey, name: scope.tenantName }, platform_application_id: "shared-app", credential, applications: [application],
   webhook_urls: { platform: "https://calls.test/platform", tenant: "https://calls.test/Acme123456789012" } });
 
 test("live modal reads saved configuration, saves one patch, and reloads it on reopen", async () => {
@@ -69,16 +69,18 @@ test("multiple named applications require selection and a failed save keeps the 
 test("Telnyx opens one persistent dialog and loads its settings directly", async () => {
   let resolve!: (response: Response) => void;
   const fetchImpl = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(() => new Promise(done => { resolve = done; }));
-  render(<ScopedServicesApp scope={scope} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={vi.fn()}
+  render(<ScopedServicesApp scope={{ ...scope, tenantName: "Tenant" }} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={vi.fn()}
     renderInventory={({ onManage }) => <button onClick={() => onManage("telnyx")}>Edit Telnyx</button>} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit Telnyx" }));
   const dialog = screen.getByRole("dialog", { name: "Telnyx" });
   const header = within(dialog).getByRole("heading", { name: "Telnyx" });
-  expect(within(dialog).getByText("Acme")).toBeVisible();
+  expect(within(dialog).getByText("Tenant")).toBeVisible();
   expect(within(dialog).getByRole("status")).toHaveTextContent("Loading Telnyx settings");
   expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([`/api/tenants/${scope.tenantKey}/telnyx-connection`]);
   await act(async () => resolve(Response.json(connection())));
   expect(await screen.findByDisplayValue("shared-app")).toBeVisible();
+  expect(within(dialog).getByText("Acme")).toBeVisible();
+  expect(within(dialog).getByText("Credentials belong to Acme.")).toBeVisible();
   expect(screen.getByRole("dialog")).toBe(dialog);
   expect(within(dialog).getByRole("heading", { name: "Telnyx" })).toBe(header);
   expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();

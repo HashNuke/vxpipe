@@ -27,6 +27,7 @@ defmodule Vxpipe.Calls.OperatorTelnyxConnection do
       {:ok,
        %{
          platform_application_id: application_id,
+         tenant: directory.tenant,
          credential:
            Enum.find(directory.bindings, &(&1.provider == "telnyx" and &1.name == "telnyx")),
          applications:
