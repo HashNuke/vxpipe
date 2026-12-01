@@ -17,7 +17,10 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
             content: %{
               role: "model",
               parts: [
-                %{text: ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})}
+                %{
+                  text:
+                    ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+                }
               ]
             },
             finishReason: "STOP"
@@ -69,7 +72,8 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
 
   @tag capture_log: true
   test "private thinking does not contaminate native dialogue text" do
-    text = ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+    text =
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
 
     for streaming <- [false, true] do
       url =
@@ -123,8 +127,10 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
   end
 
   test "SDK-unsupported schema plus tools stays portable without rejecting configuration" do
-    for id <- ["gemini-2.5-flash", "unfamiliar-google-model"] do
-      {:ok, model} = Vxpipe.AgentRuntime.ModelOverrides.resolve(:google, id)
+    {:ok, flash} = Vxpipe.AgentRuntime.ModelOverrides.resolve(:google, "gemini-2.5-flash")
+    {:ok, unfamiliar} = ReqLLM.model(%{provider: :google, id: "unfamiliar-google-model"})
+
+    for model <- [flash, unfamiliar] do
       assert {:ok, config} = Provider.new(api_key: "test-only", model: model)
       assert config.reply_strategy == :portable_json
       assert Provider.supports_protocol?(config, :mode_message_v1, [])
@@ -229,7 +235,8 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
 
   @tag capture_log: true
   test "Google native schema and complete tools share buffered and streaming wire contracts" do
-    text = ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+    text =
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
 
     response = fn _body ->
       payload = %{
