@@ -10,6 +10,10 @@ adapters to Vxpipe. An integration directory entry supplies public setup metadat
 for an installed provider or a compatible remote MCP. A JSON listing cannot
 install code or grant access to an external account.
 
+Start with [AI model integration setup](ai-model-integration-checklist.md),
+then follow the LLM, text-to-speech, speech-to-text, or speech-to-speech
+checklist for each capability the connection exposes.
+
 ## Native provider ownership
 
 [`Vxpipe.Providers.Registry`](../../../apps/vxpipe_providers/lib/vxpipe/providers/registry.ex)
