@@ -122,7 +122,7 @@ test("questions without a Decisions model are flagged on the call settings", () 
   delete (source.defaults as Record<string, unknown>).capabilities;
   const document = parseSource(JSON.stringify(source));
   expect(validateSource(document.source)).toEqual(
-    expect.arrayContaining([expect.objectContaining({ path: ["defaults", "capabilities", "decisions"] })]),
+    expect.arrayContaining([expect.objectContaining({ path: ["defaults", "capabilities", "decisions", "provider"] })]),
   );
 });
 

@@ -15,6 +15,7 @@ defmodule Vxpipe.Calls.CallSpecs do
     CallSpecCredentials,
     CallSpecGuardrailIds,
     CallSpecRevision,
+    CallSpecVoiceRequirements,
     CallSpecVoiceSummaries,
     ParticipantRoute,
     PrivateMaterial,
@@ -36,6 +37,7 @@ defmodule Vxpipe.Calls.CallSpecs do
          {:ok, call_spec_repository} <-
            Repositories.fetch(options, :call_spec_repository),
          {:ok, source} <- json_safe(source),
+         :ok <- validate_voice_requirements(source, options),
          {:ok, call_spec_id} <- call_spec_id(call_spec_repository, options),
          {:ok, next} <-
            Repositories.call(call_spec_repository, :next_revision, [tenant_key, call_spec_id]),
@@ -83,6 +85,7 @@ defmodule Vxpipe.Calls.CallSpecs do
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, call_spec_id, revision]),
          :ok <- publishable(stored),
+         :ok <- validate_voice_requirements(stored.source, options),
          {:ok, call_spec} <-
            CallSpec.new(stored.source, resource_id: call_spec_id, revision: revision) do
       warnings = recording_warnings(call_spec, options)
@@ -270,6 +273,12 @@ defmodule Vxpipe.Calls.CallSpecs do
           outcome
       end
     end
+  end
+
+  defp validate_voice_requirements(source, options) do
+    if Keyword.get(options, :require_explicit_tts_voice, false),
+      do: CallSpecVoiceRequirements.validate(source),
+      else: :ok
   end
 
   defp preserve_direction(_repository, _tenant_key, %CallSpec{revision: 1}), do: :ok
