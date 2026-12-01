@@ -116,7 +116,7 @@ test("late results from a previous search cannot replace the current results", a
 test("unavailable saved voices are kept, request errors can retry, and readonly fields cannot open", async () => {
   const catalog = client({ get: vi.fn(async () => null), list: vi.fn().mockRejectedValueOnce(new Error("private upstream details")).mockResolvedValue({ voices: [river], nextCursor: null }) });
   const view = render(<Harness catalog={catalog} initial="private-voice" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Voice: Saved voice" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: Voice name unavailable" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load voices");
   expect(screen.queryByText("private upstream details")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -152,7 +152,7 @@ test("a failed selected-voice lookup stays distinct from a missing voice and can
   const catalog = client({ get: vi.fn().mockRejectedValueOnce(new Error("private error")).mockResolvedValue(river) });
   render(<Harness catalog={catalog} initial="saved" />);
   expect(await screen.findByText("Couldn’t load voice details.")).toBeVisible();
-  expect(screen.queryByText(/details aren’t available/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Choose another voice from this catalog/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry voice details" }));
   await screen.findByRole("button", { name: /Voice: River/ });
   expect(screen.getByTestId("value")).toHaveTextContent("saved");
@@ -187,20 +187,52 @@ test("large catalogs have a bounded page count that resets with a new search", a
   expect(screen.queryByText("Refine your search to see more voices.")).not.toBeInTheDocument();
 });
 
+test("a row preview plays and pauses without staging a new selection", async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const previewUrl = vi.fn((_scope, id: string) => `/fixture/${id}.mp3`);
+  try {
+    render(<Harness catalog={client({ previewUrl, describe: async () => ({ ...descriptor, preview: true }) })} />);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Play preview for River" }));
+    expect(await screen.findByRole("button", { name: "Pause preview for River" })).toBeVisible();
+    expect(previewUrl).toHaveBeenCalledWith(expect.anything(), river.id);
+    expect(screen.getByRole("radio", { name: /Skylar/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Use voice" })).toBeDisabled();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("audio[controls]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pause preview for River" }));
+    expect(pause).toHaveBeenCalledTimes(1);
+    await screen.findByRole("button", { name: "Play preview for River" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  } finally {
+    play.mockRestore();
+    pause.mockRestore();
+  }
+});
+
 test("unavailable preview preserves the saved voice and staged selection", async () => {
-  render(<Harness catalog={client({ previewUrl: () => "/fixture/preview", describe: async () => ({...descriptor, preview: true}) })} />);
-  await open();
-  fireEvent.click(screen.getByRole("radio", {name: /River/}));
-  fireEvent.error(screen.getByLabelText("Preview River"));
-  expect(await screen.findByText("Preview unavailable for this voice.")).toBeVisible();
-  expect(screen.getByTestId("value")).toHaveTextContent("voice-1");
-  expect(screen.getByRole("button", {name: "Use voice"})).toBeEnabled();
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("Preview unavailable"));
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  try {
+    render(<Harness catalog={client({ previewUrl: () => "/fixture/preview", describe: async () => ({ ...descriptor, preview: true }) })} />);
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: /River/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Play preview for River" }));
+    expect(await screen.findByText("Preview unavailable for this voice.")).toBeVisible();
+    expect(screen.getByTestId("value")).toHaveTextContent("voice-1");
+    expect(screen.getByRole("button", { name: "Use voice" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  } finally {
+    play.mockRestore();
+    pause.mockRestore();
+  }
 });
 
 test("AssemblyAI keeps a saved custom ID without offering a voice ID field", async () => {
   const catalog = client({ get: async () => null });
   render(<Harness catalog={catalog} provider="assemblyai" initial="account-Voice" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Voice: Saved voice" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: Voice name unavailable" }));
   await screen.findByRole("radio", { name: /River/ });
   expect(screen.queryByRole("textbox", { name: /voice ID/i })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: /River/ }));

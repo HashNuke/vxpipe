@@ -20,10 +20,12 @@ test.each(["connected", "directory-ai", "directory-unavailable", "directory-expa
   }
 });
 
-test("platform writers can still manage an inherited integration", () => {
+test("platform writers can open the inherited integration and access its override", () => {
   render(<McpServicesStory scenario="connected" canManagePlatform />);
   fireEvent.click(screen.getByRole("button", { name: "Manage Deepgram" }));
-  expect(screen.getByRole("dialog", { name: "Manage Deepgram" })).toBeVisible();
+  const dialog = within(screen.getByRole("dialog", { name: "Deepgram" }));
+  expect(dialog.getByText(/This tenant uses the platform service/)).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Override" })).toBeEnabled();
 });
 
 test("the directory loading preview resolves to the requested category", () => {
