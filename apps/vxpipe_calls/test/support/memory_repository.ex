@@ -13,6 +13,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
         published_specs: %{},
         routes: %{},
         telephony_routes: [],
+        voice_summaries: %{},
         calls: %{},
         tokens: %{},
         admissions: %{},
@@ -127,7 +128,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end)
   end
 
-  def insert_revision(agent, tenant_key, revision, routes) do
+  def insert_revision(agent, tenant_key, revision, routes, renames \\ %{}) do
     Agent.get_and_update(agent, fn state ->
       key = {tenant_key, revision.call_spec_id}
       revisions = Map.get(state.call_specs, key, %{})
@@ -143,10 +144,25 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
             {route.key, route}
           end)
 
+        kept_keys =
+          Enum.map(
+            Vxpipe.Calls.CallSpecVoiceSummaries.voice_fields(revision.source),
+            & &1.field_key
+          )
+
+        summaries =
+          Vxpipe.Calls.TestMemoryVoiceSummaries.moved(
+            state.voice_summaries,
+            key,
+            renames,
+            kept_keys
+          )
+
         {{:ok, %{revision | routes: routes}},
          %{
            state
            | call_specs: call_specs,
+             voice_summaries: summaries,
              routes: Map.merge(state.routes, route_records),
              telephony_routes: state.telephony_routes ++ revision.telephony_routes
          }}
@@ -169,6 +185,19 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
       end
     end)
   end
+
+  def fetch_voice_summaries(agent, tenant_key, call_spec_id),
+    do: Vxpipe.Calls.TestMemoryVoiceSummaries.fetch(agent, tenant_key, call_spec_id)
+
+  def upsert_voice_summary(agent, tenant_key, call_spec_id, revision, entry),
+    do:
+      Vxpipe.Calls.TestMemoryVoiceSummaries.upsert(
+        agent,
+        tenant_key,
+        call_spec_id,
+        revision,
+        entry
+      )
 
   def fetch_published_revision(agent, tenant_key, call_spec_id) do
     selected =

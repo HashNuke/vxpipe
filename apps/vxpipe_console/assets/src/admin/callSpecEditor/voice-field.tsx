@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AudioLines, ChevronRight } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
@@ -7,32 +7,58 @@ import type { Voice, VoiceCatalogClient, VoiceScope } from "../voiceCatalog";
 import { useIssueField } from "./issue-context";
 import type { SourceIssue } from "./types";
 import { VoicePicker } from "./voice-picker";
+import { OpenedParticipantKeys, useVoiceSummary } from "./voice-summary-context";
+import { fieldKeyForVoicePath, summaryMatchesSelection } from "./voice-summaries";
 
 type Props = VoiceScope & { languages?: string[]; filterLanguages?: string[]; client: VoiceCatalogClient; value: string; onChange: (id: string) => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean };
+
+const voiceCaches = new WeakMap<VoiceCatalogClient, Map<string, Voice>>();
+function readCachedVoice(client: VoiceCatalogClient, identity: string): Voice | undefined {
+  return voiceCaches.get(client)?.get(identity);
+}
+function writeCachedVoice(client: VoiceCatalogClient, identity: string, voice: Voice): void {
+  let cache = voiceCaches.get(client);
+  if (!cache) {
+    cache = new Map();
+    voiceCaches.set(client, cache);
+  }
+  cache.set(identity, voice);
+}
+
 export function VoiceField({ languages = [], filterLanguages, client, provider, model, capability, credential_name = "default", value, onChange, path, issues, disabled }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const { ref, errors } = useIssueField(path, issues);
   const scope = useMemo(() => ({ provider, model, capability, credential_name }), [provider, model, capability, credential_name]);
-  const identity = JSON.stringify([provider, model, capability, credential_name, value]);
+  const openedKeys = useContext(OpenedParticipantKeys);
+  const fieldKey = fieldKeyForVoicePath(path, capability, openedKeys);
+  const identity = JSON.stringify([fieldKey ?? path, provider, credential_name, value]);
+  const { state: summaryState, summary, retry: batchRetry } = useVoiceSummary(fieldKey);
+  const summaryUsable = !!summary && !!value && summaryMatchesSelection(summary, { provider, credential_name, voiceId: value });
   const [resolved, setResolved] = useState<{ client: VoiceCatalogClient; identity: string; voice: Voice | null; failed?: boolean }>();
   const result = resolved?.client === client && resolved.identity === identity ? resolved : undefined;
+  const cached = !result && !!value ? readCachedVoice(client, identity) : undefined;
+  const effective = result ?? (cached ? { client, identity, voice: cached } : undefined);
+  const waitingForBatch = summaryState === "idle" || summaryState === "loading";
+  const batchFailed = summaryState === "error";
+  const shouldFetch = !!value && !effective && !summaryState;
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!value || result) return;
+    if (!shouldFetch) return;
     const controller = new AbortController();
     client.get(scope, value, controller.signal).then(voice => {
-      if (!controller.signal.aborted) setResolved({ client, identity, voice });
+      if (controller.signal.aborted) return;
+      setResolved({ client, identity, voice });
     }).catch(() => { if (!controller.signal.aborted) setResolved({ client, identity, voice: null, failed: true }); });
     return () => controller.abort();
-  }, [client, scope, value, identity, result]);
-  const voice = result?.voice;
+  }, [client, scope, value, identity, shouldFetch, summaryState]);
+  const voice = effective?.voice ?? (summaryUsable ? summary : undefined) ?? null;
   const preferred = provider === "mistral" ? languages.map(code => code.split("-")[0]!.toLowerCase()) : [];
   const locales = voice?.attributes.find(attribute => attribute.key === "language")?.value;
   const mismatch = preferred.length > 0 && locales && !locales.split(", ").some(locale => preferred.includes(locale.split("-")[0]!.toLowerCase()));
-  const savedName = result?.failed ? "Saved voice" : value;
-  const loading = !!value && !result;
-  const name = loading ? "Loading voice details…" : voice?.name || savedName || "Choose voice";
+  const loading = !!value && !effective && !summaryUsable && (waitingForBatch || shouldFetch);
+  const failed = effective?.failed ?? false;
+  const name = loading ? "Loading voice details…" : voice?.name || (value ? "Saved voice" : "Choose voice");
   // Voice type is a catalog grouping, not a property of how the voice sounds.
   const details = voice?.attributes.filter(attribute => attribute.key !== "type").slice(0, 3).map(attribute => attribute.value).join(" · ");
   return <div ref={ref} tabIndex={-1} data-field-path={JSON.stringify(path)} className="space-y-1.5 outline-none">
@@ -46,12 +72,17 @@ export function VoiceField({ languages = [], filterLanguages, client, provider, 
       </span>}<span className="text-xs text-muted-foreground">Change</span><ChevronRight className="size-4" />
     </Button>
     {mismatch && <p className="text-xs text-muted-foreground">Voice language ({locales}) differs from your conversation languages.</p>}
-    {result?.failed && <p className="text-xs text-muted-foreground">Couldn’t load voice details. <button type="button" aria-label="Retry voice details" className="underline underline-offset-4" onClick={() => setResolved(undefined)}>Retry</button></p>}
-    {!result?.failed && voice === null && value && <p className="text-xs text-muted-foreground">Saved voice. Its details aren’t available in this catalog.</p>}
+    {batchFailed && <p className="text-xs text-muted-foreground">Voice summaries are unavailable. <button type="button" aria-label="Retry voice summaries" className="underline underline-offset-4" onClick={() => batchRetry?.()}>Retry</button></p>}
+    {failed && <p className="text-xs text-muted-foreground">Couldn’t load voice details. <button type="button" aria-label="Retry voice details" className="underline underline-offset-4" onClick={() => setResolved(undefined)}>Retry</button></p>}
+    {!failed && !batchFailed && voice === null && value && !loading && <p className="text-xs text-muted-foreground">Saved voice. Its details aren’t available in this catalog.</p>}
     {!!errors.length && <div id={`${id}-errors`} className="text-xs text-destructive">{errors.map((issue, index) => <p key={index}>{issue.reason}</p>)}</div>}
     {open && <VoicePicker initialLanguage={preferred.find(code => !filterLanguages || filterLanguages.includes(code))} key={identity} client={client} scope={scope} current={voice ?? (value ? { id: value, name, attributes: [] } : undefined)}
       onReturnFocus={() => trigger.current?.focus()} onClose={() => setOpen(false)} onSelect={(voiceId, details) => {
-        if (details) setResolved({ client, identity: JSON.stringify([provider, model, capability, credential_name, voiceId]), voice: details });
+        if (details) {
+          const nextIdentity = JSON.stringify([fieldKey ?? path, provider, credential_name, voiceId]);
+          writeCachedVoice(client, nextIdentity, details);
+          setResolved({ client, identity: nextIdentity, voice: details });
+        }
         onChange(voiceId);
         setOpen(false);
       }} />}

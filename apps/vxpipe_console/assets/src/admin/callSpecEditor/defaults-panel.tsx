@@ -2,8 +2,8 @@ import { useContext } from "react";
 import { CredentialNamesContext } from "./credential-names";
 import type { ModelCatalog } from "../modelCatalog";
 import { CapabilityFields } from "./capability-fields";
-import { canSelectDefaultAgentModels, defaultAgentModelMode, setDefaultAgentModelMode } from "./default-agent-models";
-import { ChoiceField } from "./editor-fields";
+import { defaultAgentModelMode, setDefaultAgentModelMode } from "./default-agent-models";
+import { ModelTypeField } from "./model-type-field";
 import { DecisionsCallField } from "./decisions-field";
 import { setCapability } from "./edits";
 import type { InspectorProps } from "./inspectorTypes";
@@ -25,12 +25,9 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
     <p className="text-xs text-muted-foreground">Participants inherit these models unless they choose their own provider and model.</p>
     <section aria-label="AI agents" className="space-y-6 rounded-md border p-4">
       <h3 className="text-base font-semibold">AI agents</h3>
-      <ChoiceField label="Model type" layout="inline" path={["defaults", "capabilities"]} issues={issues} disabled={document.readOnly} value={mode}
-        choices={[
-          { value: "llm", label: "LLM + Text-to-Speech", disabled: !canSelectDefaultAgentModels(document.source, "llm", catalog) },
-          { value: "speech_to_speech", label: "Speech-to-Speech", disabled: !canSelectDefaultAgentModels(document.source, "speech_to_speech", catalog) },
-        ]}
-        onChange={(next) => { if (next === "llm" || next === "speech_to_speech") onChange(setDefaultAgentModelMode(document, next, catalog, credentialNames)); }} />
+      <ModelTypeField path={["defaults", "capabilities"]} issues={issues} disabled={document.readOnly} value={mode}
+        catalog={catalog} configured={kind => !!document.source.defaults?.capabilities?.[kind]}
+        onSelect={(next, loaded) => onChange(setDefaultAgentModelMode(document, next, loaded, credentialNames))} />
       {mode === "llm" ? <div className="space-y-6">
         <DefaultCapability {...props} kind="model_inference" />
         <DefaultCapability {...props} kind="text_to_speech" />

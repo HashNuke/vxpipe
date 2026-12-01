@@ -28,11 +28,6 @@ defmodule Vxpipe.Calls.CachedVoices do
 
   defp serve(:miss, _, :describe, _, fallback), do: descriptor(fallback, "miss")
 
-  defp serve(:miss, %{provider: provider}, {:get, id}, _, live)
-       when provider in ~w(inworld mistral soniox) do
-    with {:ok, page} <- live.(:list, %{}), do: {:ok, Enum.find(page.voices, &(&1.id == id))}
-  end
-
   defp serve(:miss, _, op, query, live), do: live.(op, query)
   defp serve({:ok, %{value: "null"}}, _, :describe, _, fallback), do: descriptor(fallback, "live")
   defp serve({:ok, %{value: "null"}}, _, op, query, live), do: live.(op, query)

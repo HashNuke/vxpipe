@@ -7,9 +7,10 @@ defmodule Vxpipe.Persistence.CallSpecStore do
 
   alias Vxpipe.Persistence.{CallSpecId, CallSpecPublications, TelnyxRouting}
   alias Ecto.Multi
-  alias Vxpipe.Calls.{CallSpecRevision, ParticipantRoute, TelephonyRoute}
+  alias Vxpipe.Calls.{CallSpecRevision, CallSpecVoiceSummaries, ParticipantRoute, TelephonyRoute}
   alias Vxpipe.Persistence.Schema.{CallSpec, Tenant}
   alias Vxpipe.Persistence.Schema.CallSpecRevision, as: StoredRevision
+  alias Vxpipe.Persistence.Schema.CallSpecVoiceSummary, as: StoredVoiceSummary
   alias Vxpipe.Persistence.Schema.ParticipantRoute, as: StoredRoute
   alias Vxpipe.Persistence.Schema.TelephonyRoute, as: StoredTelephonyRoute
 
@@ -77,12 +78,15 @@ defmodule Vxpipe.Persistence.CallSpecStore do
   end
 
   @impl true
-  def insert_revision(repo, tenant_key, revision, routes) do
+  def insert_revision(repo, tenant_key, revision, routes, renames \\ %{}) do
     multi =
       Multi.new()
       |> Multi.run(:tenant, fn repo, _changes -> fetch_tenant(repo, tenant_key) end)
       |> Multi.run(:call_spec, fn repo, %{tenant: tenant} ->
         fetch_or_insert_call_spec(repo, tenant, revision.call_spec_id)
+      end)
+      |> Multi.run(:spec_lock, fn repo, %{call_spec: call_spec} ->
+        {:ok, lock_call_spec(repo, call_spec.id)}
       end)
       |> Multi.insert(:revision, fn %{call_spec: call_spec} ->
         StoredRevision.changeset(%StoredRevision{}, %{
@@ -101,6 +105,14 @@ defmodule Vxpipe.Persistence.CallSpecStore do
       end)
       |> Multi.run(:telephony_routes, fn repo, %{tenant: tenant, revision: stored_revision} ->
         insert_telephony_routes(repo, tenant, stored_revision, revision.telephony_routes)
+      end)
+      |> Multi.run(:voice_summaries, fn repo, %{call_spec: spec} ->
+        if revision.revision > 1 do
+          keys = Enum.map(CallSpecVoiceSummaries.voice_fields(revision.source), & &1.field_key)
+          replace_voice_summaries(repo, spec.id, renames, keys)
+        end
+
+        {:ok, :maintained}
       end)
 
     case repo.transaction(multi) do
@@ -129,6 +141,8 @@ defmodule Vxpipe.Persistence.CallSpecStore do
       {:error, _operation, reason, _changes} ->
         {:error, reason}
     end
+  rescue
+    Postgrex.Error -> {:error, :revision_insert_failed}
   end
 
   @impl true
@@ -329,6 +343,140 @@ defmodule Vxpipe.Persistence.CallSpecStore do
       {route, key, call_spec_id, call_spec_revision} ->
         {:ok, to_route(route, key, call_spec_id, call_spec_revision)}
     end
+  end
+
+  @impl true
+  def fetch_voice_summaries(repo, tenant_key, call_spec_id) do
+    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, call_spec_id) do
+      rows =
+        repo.all(
+          from(summary in StoredVoiceSummary,
+            where: summary.call_spec_id == ^spec_id,
+            order_by: summary.field_key
+          )
+        )
+
+      {:ok, Enum.map(rows, &to_voice_summary/1)}
+    end
+  end
+
+  @impl true
+  def upsert_voice_summary(repo, tenant_key, call_spec_id, revision, entry) do
+    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, call_spec_id) do
+      case repo.transaction(fn -> guarded_voice_upsert(repo, spec_id, revision, entry) end) do
+        {:ok, :ok} -> :ok
+        {:ok, {:error, reason}} -> {:error, reason}
+        {:error, _reason} -> {:error, :voice_summary_unavailable}
+      end
+    end
+  rescue
+    _error -> {:error, :voice_summary_unavailable}
+  end
+
+  # Only the latest revision may write rows. Historical reads resolve without
+  # mutating current rows. The spec row lock serializes writers with saves.
+  defp guarded_voice_upsert(repo, spec_id, revision, entry) do
+    lock_call_spec(repo, spec_id)
+
+    latest =
+      repo.one(
+        from(revision in StoredRevision,
+          where: revision.call_spec_id == ^spec_id,
+          select: max(revision.revision)
+        )
+      ) || 0
+
+    if revision == latest do
+      changeset =
+        StoredVoiceSummary.changeset(
+          %StoredVoiceSummary{},
+          Map.put(entry, :call_spec_id, spec_id)
+        )
+
+      case repo.insert(changeset,
+             on_conflict:
+               {:replace, [:provider, :credential_name, :voice_id, :summary, :updated_at]},
+             conflict_target: [:call_spec_id, :field_key]
+           ) do
+        {:ok, _stored} -> :ok
+        {:error, _changeset} -> {:error, :voice_summary_unavailable}
+      end
+    else
+      :ok
+    end
+  end
+
+  defp lock_call_spec(repo, spec_id) do
+    repo.one(from(spec in CallSpec, where: spec.id == ^spec_id, lock: "FOR UPDATE"))
+  end
+
+  # The revision transaction holds the spec lock. Delete vacated keys before
+  # inserting moved rows, so chains and swaps operate on the original rows.
+  defp replace_voice_summaries(repo, spec_id, renames, keep_keys) when map_size(renames) == 0 do
+    repo.delete_all(
+      from(s in StoredVoiceSummary,
+        where: s.call_spec_id == ^spec_id and s.field_key not in ^keep_keys
+      )
+    )
+  end
+
+  defp replace_voice_summaries(repo, spec_id, renames, keep_keys) do
+    query = from(s in StoredVoiceSummary, where: s.call_spec_id == ^spec_id)
+    keep = MapSet.new(keep_keys)
+
+    {removed, moved} =
+      Enum.reduce(repo.all(query), {[], []}, fn row, {removed, moved} ->
+        key = CallSpecVoiceSummaries.moved_field_key(row.field_key, renames)
+
+        cond do
+          not MapSet.member?(keep, key) ->
+            {[row.field_key | removed], moved}
+
+          key == row.field_key ->
+            {removed, moved}
+
+          true ->
+            entry =
+              Map.take(row, [
+                :call_spec_id,
+                :provider,
+                :credential_name,
+                :voice_id,
+                :summary,
+                :updated_at
+              ])
+
+            {[row.field_key | removed], [Map.put(entry, :field_key, key) | moved]}
+        end
+      end)
+
+    repo.delete_all(from(s in query, where: s.field_key in ^removed))
+    repo.insert_all(StoredVoiceSummary, moved)
+  end
+
+  defp scoped_spec_id(repo, tenant_key, call_spec_id) do
+    query =
+      from(spec in CallSpec,
+        join: tenant in assoc(spec, :tenant),
+        where: tenant.key == ^tenant_key and spec.id == ^CallSpecId.database_id(call_spec_id),
+        select: spec.id
+      )
+
+    case repo.one(query) do
+      nil -> {:error, :not_found}
+      spec_id -> {:ok, spec_id}
+    end
+  end
+
+  defp to_voice_summary(row) do
+    %{
+      field_key: row.field_key,
+      provider: row.provider,
+      credential_name: row.credential_name,
+      voice_id: row.voice_id,
+      summary: row.summary,
+      updated_at: row.updated_at
+    }
   end
 
   @impl true

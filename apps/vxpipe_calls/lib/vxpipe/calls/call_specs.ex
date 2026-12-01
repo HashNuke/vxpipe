@@ -15,6 +15,7 @@ defmodule Vxpipe.Calls.CallSpecs do
     CallSpecCredentials,
     CallSpecGuardrailIds,
     CallSpecRevision,
+    CallSpecVoiceSummaries,
     ParticipantRoute,
     PrivateMaterial,
     PublicId,
@@ -232,9 +233,12 @@ defmodule Vxpipe.Calls.CallSpecs do
         inserted_at: now(options)
       }
 
+      renames =
+        CallSpecVoiceSummaries.normalize_renames(Keyword.get(options, :participant_renames))
+
       result =
         CallSpecCredentials.with_active(call_spec, tenant_key, options, fn ->
-          Repositories.call(repository, :insert_revision, [tenant_key, revision, routes])
+          Repositories.call(repository, :insert_revision, [tenant_key, revision, routes, renames])
         end)
 
       case result do
@@ -262,8 +266,8 @@ defmodule Vxpipe.Calls.CallSpecs do
             )
           end
 
-        result ->
-          result
+        outcome ->
+          outcome
       end
     end
   end

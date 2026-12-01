@@ -18,7 +18,15 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReads do
 
   def route(conn, %{enabled: false}, _tenant, _segments), do: send_resp(conn, 404, "not found")
 
-  def route(%{method: "GET"} = conn, options, tenant, segments) when length(segments) <= 1 do
+  def route(%{method: "GET"} = conn, options, tenant, segments) when length(segments) <= 1,
+    do: read(conn, options, tenant, segments)
+
+  def route(%{method: "GET"} = conn, options, tenant, [_, "voice-summaries"] = segments),
+    do: read(conn, options, tenant, segments)
+
+  def route(conn, _options, _tenant, _segments), do: send_resp(conn, 404, "not found")
+
+  defp read(conn, options, tenant, segments) do
     conn = fetch_query_params(conn)
 
     case authenticate(conn, options) do
@@ -36,7 +44,15 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReads do
     end
   end
 
-  def route(conn, _options, _tenant, _segments), do: send_resp(conn, 404, "not found")
+  defp perform(actor, tenant, [id, "voice-summaries"], params, options) do
+    safely(fn ->
+      with {:ok, revision} when is_integer(revision) <- revision(params) do
+        Calls.voice_summaries(actor, tenant, id, revision, options.calls_options)
+      else
+        _ -> {:error, :invalid_request}
+      end
+    end)
+  end
 
   defp perform(actor, tenant, [], params, options) do
     safely(fn ->

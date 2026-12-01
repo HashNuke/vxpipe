@@ -51,7 +51,7 @@ export function useEditor(snapshot: EditorSnapshot, execute: ExecuteEditorReques
     void run();
   }, [dispatch, execute, onSessionExpired]);
 
-  const edit = useCallback((document: SourceDocument) => { dispatch({ type: "edit", document }); }, [dispatch]);
+  const edit = useCallback((document: SourceDocument, rename?: { previous: string; next: string }) => { dispatch({ type: "edit", document, ...(rename ? { rename } : {}) }); }, [dispatch]);
   const save = useCallback(() => start("save"), [start]);
   const publish = useCallback(() => start("publish"), [start]);
   const retry = useCallback(() => {
