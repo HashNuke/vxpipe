@@ -45,7 +45,8 @@ test("choosing a provider selects its public recommended model and a separate vo
   render(<Harness />);
   expect(saved()).toBeNull();
   await choose("Provider", "Deepgram");
-  expect(saved()).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
+  expect(saved()).toEqual({ provider: "deepgram", model: "flux" });
+  expect(screen.getByRole("button", { name: "Voice: Choose a voice" })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("Flux");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Model" }), { key: "ArrowDown" });
   expect(await screen.findByRole("option", { name: "Flux (selected)" })).toHaveTextContent("Recommended");
@@ -58,11 +59,14 @@ test("choosing a provider selects its public recommended model and a separate vo
 test("switching providers resets model, voice and credentials using descriptor-owned options", async () => {
   render(<Harness initial={{ provider: "deepgram", model: "flux", credential_name: "production", options: { voice: "haley" }, provider_options: { old: true } }} />);
   await choose("Provider", "other");
-  expect(saved()).toEqual({ provider: "other", model: "recommended", options: { sample_rate: 24000, speaker: "b" } });
+  expect(saved()).toEqual({ provider: "other", model: "recommended", options: { sample_rate: 24000 } });
   await chooseVoice("Alpha");
   expect(saved()).toMatchObject({ options: { speaker: "a", sample_rate: 24000 } });
   await choose("Model", "First");
   expect(saved()).toEqual({ provider: "other", model: "first" });
+  await choose("Model", "Recommended model");
+  expect(screen.getByRole("button", { name: "Voice: Choose a voice" })).toBeVisible();
+  expect(saved().options).toEqual({ sample_rate: 24000 });
 });
 test("existing credential bindings stay in source without a credential control", async () => {
   const initial = { provider: "deepgram", model: "flux", credential_name: "production", options: { voice: "custom", sample_rate: 48000 }, provider_options: { nested: { keep: [1, null] } } };
@@ -78,7 +82,7 @@ test("legacy combined model IDs stay visible without migration and can be explic
   expect(saved()).toEqual(initial);
   expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("flux-haley-en (saved)");
   await choose("Model", "Flux");
-  expect(saved()).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
+  expect(saved()).toEqual({ provider: "deepgram", model: "flux" });
   await choose("Provider", "Not configured");
   expect(saved()).toBeNull();
 });
@@ -121,7 +125,7 @@ test("voice requests use explicit and inherited connection names", async () => {
 test("without a catalog client the manual voice input is unavailable", () => {
   render(<CapabilityFields kind="text_to_speech" path={["voice"]} value={{ provider: "deepgram", model: "flux", options: { voice: "saved" } }} catalog={catalog} onChange={vi.fn()} />);
   expect(screen.queryByRole("textbox", { name: "Voice" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Voice: Saved voice" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Voice: Voice name unavailable" })).toBeDisabled();
   expect(screen.queryByText("saved")).toBeNull();
 });
 
@@ -130,7 +134,8 @@ test("new provider selections bind to the configured connection while model chan
   render(<CredentialNamesContext value={{ deepgram: ["office"] }}><Harness /></CredentialNamesContext>);
   await choose("Provider", "Deepgram");
   expect(saved().credential_name).toBe("office");
-  expect(voiceClient.get).toHaveBeenLastCalledWith(expect.objectContaining({ credential_name: "office" }), "hannah", expect.any(AbortSignal));
+  await chooseVoice("Haley");
+  expect(saved()).toEqual({ provider: "deepgram", model: "flux", credential_name: "office", options: { voice: "haley" } });
 });
 
 test.each(["model_inference", "text_to_speech", "speech_to_text"] as const)("%s uses integration names and only the authorized catalog", async (kind) => {
@@ -197,21 +202,21 @@ test.each([{preferences: []}, {preferences: ["es-MX", "en-US"]}, {preferences: [
   expect(await screen.findByRole("button", {name: "Voice: Puck"})).toBeVisible();
 });
 
-test("opening an existing ZenMux selection without a voice shows its effective default", async () => {
+test("opening an existing ZenMux selection without a voice prompts for a choice", async () => {
   const onChange = vi.fn();
   render(<VoiceCatalogContext value={voiceClient}><CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
     value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} /></VoiceCatalogContext>);
-  expect(await screen.findByRole("button", {name: "Voice: Kore"})).toBeVisible();
+  expect(await screen.findByRole("button", {name: "Voice: Choose a voice"})).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test("a model using speaker displays its recommended voice when the selection omits the option", async () => {
+test("a model using speaker leaves the voice unselected when the selection omits the option", async () => {
   const get = vi.fn(async () => ({id: "b", name: "Beta", attributes: []}));
   render(<VoiceCatalogContext value={{...voiceClient, get}}><CapabilityFields kind="text_to_speech"
     path={["defaults", "capabilities", "text_to_speech"]} catalog={catalog}
     value={{provider:"other",model:"recommended"}} onChange={vi.fn()} /></VoiceCatalogContext>);
-  expect(await screen.findByRole("button", {name: "Voice: Beta"})).toBeVisible();
-  expect(get).toHaveBeenCalledWith(expect.anything(), "b", expect.any(AbortSignal));
+  expect(await screen.findByRole("button", {name: "Voice: Choose a voice"})).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
 });
 
 test("searching models by id supports keyboard selection", async () => {

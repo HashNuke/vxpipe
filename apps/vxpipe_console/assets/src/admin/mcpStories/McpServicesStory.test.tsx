@@ -112,9 +112,11 @@ test("directory categories filter services and mobile category selection shares 
 test("an inherited service offers a tenant override from Edit", () => {
   render(<McpServicesStory scenario="picker" />);
   fireEvent.click(screen.getByRole("button", { name: "Edit Deepgram" }));
-  fireEvent.click(screen.getByRole("button", { name: "Override for this tenant" }));
-  expect(screen.getByRole("dialog", { name: "Connect Deepgram" })).toBeVisible();
-  expect(screen.getByLabelText("API key")).toBeVisible();
+  const inherited = within(screen.getByRole("dialog", { name: "Deepgram" }));
+  expect(inherited.queryByLabelText("API key", { exact: true })).not.toBeInTheDocument();
+  fireEvent.click(inherited.getByRole("button", { name: "Override" }));
+  const override = within(screen.getByRole("dialog", { name: "Connect Deepgram" }));
+  expect(override.getByLabelText("API key", { exact: true })).toBeEnabled();
 });
 
 test.each(["OpenAI", "Google AI Studio"])(

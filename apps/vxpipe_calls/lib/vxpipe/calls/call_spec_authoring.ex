@@ -30,6 +30,8 @@ defmodule Vxpipe.Calls.CallSpecAuthoring do
 
   defp authorize(authority, tenant_key, options) do
     with :ok <- CallSpecAuthorization.authorize(authority, :write, tenant_key) do
+      options = Keyword.put(options, :require_explicit_tts_voice, true)
+
       if tenant_services_only?(authority),
         do: {:ok, Keyword.put(options, :service_authoring_owner, {:tenant, tenant_key})},
         else: {:ok, Keyword.delete(options, :service_authoring_owner)}

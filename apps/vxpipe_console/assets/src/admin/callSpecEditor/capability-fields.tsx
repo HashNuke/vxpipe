@@ -202,7 +202,8 @@ function CapabilityEditor({ kind, path, value, onChange, catalog, modelClient: m
   const summary = languageSummary(model?.languages, conversationLanguages ?? value?.languages ?? [], value?.provider);
   const voices = model?.voices;
   const savedVoice = voices && value?.options?.[voices.parameter];
-  const voice = savedVoice ?? (voices?.type === "free_text" ? voices.default : voices?.values.find(item => item.default)?.id);
+  const defaultVoice = voices?.type === "free_text" ? voices.default : voices?.values.find(item => item.default)?.id;
+  const voice = savedVoice ?? (kind === "text_to_speech" ? undefined : defaultVoice);
   const languages = value?.provider === "sarvam" ? model?.languages : undefined;
   const preferences = conversationLanguages ?? value?.languages ?? [];
   const locale = languages && (preferences.map(tag => languages.values.find(code => code === tag || code === tag + "-IN")).find(Boolean) ?? languages.default);
@@ -219,12 +220,12 @@ function CapabilityEditor({ kind, path, value, onChange, catalog, modelClient: m
       <ModelField path={[...path, "model"]} issues={issues} disabled={disabled || !activeProvider} loading={modelsLoading} value={pendingProvider ? "" : value?.model ?? ""} models={models}
         onChange={(id) => {
           const selected = models.find((model) => model.id === id);
-          if (selected && value) {
-            if (value.provider === inherited?.provider && id === inherited.model) { onChange(undefined); return; }
+          if (selected && value && id !== value.model) {
+            if (kind !== "text_to_speech" && value.provider === inherited?.provider && id === inherited.model) { onChange(undefined); return; }
             const next = { ...value };
             delete next.options;
             delete next.languages;
-            onChange({ ...next, ...selectionForModel(value.provider, selected) });
+            onChange({ ...next, ...selectionForModel(value.provider, selected, kind) });
           }
         }} />
     </div>
@@ -241,8 +242,8 @@ function CapabilityEditor({ kind, path, value, onChange, catalog, modelClient: m
     {value && !pendingProvider && <>
       {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
         ? <VoiceField languages={preferences} filterLanguages={model?.languages?.values} client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
-          value={typeof voice === "string" ? voice : ""} onChange={voice => onChange({ ...value, options: { ...value.options, [voices.parameter]: voice } })} />
-        : <Button variant="outline" disabled aria-label={`Voice: ${typeof voice === "string" && voice ? "Saved voice" : "Choose voice"}`}>{typeof voice === "string" && voice ? "Saved voice" : "Choose voice"}</Button>)}
+          defaultVoice={kind === "speech_to_speech" ? defaultVoice : undefined} value={typeof voice === "string" ? voice : ""} onChange={voice => onChange({ ...value, options: { ...value.options, [voices.parameter]: voice } })} />
+        : <Button variant="outline" disabled aria-label={`Voice: ${typeof voice === "string" && voice ? "Voice name unavailable" : "Choose a voice"}`}>{typeof voice === "string" && voice ? "Voice name unavailable" : "Choose a voice"}</Button>)}
     </>}
   </fieldset>;
 }

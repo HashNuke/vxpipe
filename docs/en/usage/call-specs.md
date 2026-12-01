@@ -99,7 +99,7 @@ participant keys when describing when to transfer.
 
 To connect TypeSafe, open **Integrations → AI models → TypeSafe**, enter the API key from the TypeSafe console and choose **Save**. Existing OpenAI and Google AI Studio connections also support Decisions. [TypeSafe console](https://console.typesafe.ai/)
 
-In **Call settings → Models**, choose the Decisions provider and model. The editor uses the configured connection. TypeSafe provides the Jev models and uses the provider ID `jev` in the call spec. Open an agent’s **Guardrails** tab to add questions. Each agent has its own lists and shares the call’s Decisions selection. An empty list makes zero provider requests for that event.
+In **Call settings → Models**, choose the Decisions provider and model. A call spec with guardrail questions requires a Decisions model before it can be saved or published. The editor uses the configured connection. TypeSafe provides the Jev models and uses the provider ID `jev` in the call spec. Open an agent’s **Guardrails** tab to add questions. Each agent has its own lists and shares the call’s Decisions selection. An empty list makes zero provider requests for that event.
 
 | Event | When the questions run |
 | --- | --- |
@@ -252,7 +252,9 @@ Choose `tts-rt-v2` for speech synthesis. Synthesis uses the first supported conv
 
 Search the **Model** field by name or provider model ID. The recommended model appears first when available. LLM choices refresh daily from models.dev. If a saved model disappears, the editor marks it **(saved)**. Choose an available model and publish the revised spec before starting another call.
 
-For Rime, ElevenLabs, Inworld, Mistral, Soniox, and MiniMax, the voice picker can show saved catalog data while a background job checks the provider. **Refresh voices** requests another check. Account catalogs follow the selected credential, and reconnecting loads voices for its new version. Rime shares its public catalog across connections.
+For Rime, ElevenLabs, Inworld, Mistral, Soniox, and MiniMax, the voice picker can show saved catalog data while a background job checks the provider. When the cache is empty, the picker can show live results from the provider. **Refresh voices** requests another check. Account catalogs follow the selected credential, and reconnecting loads voices for its new version. Rime shares its public catalog across connections.
+
+The voice field shows the selected voice's catalog name. After switching the text-to-speech provider or model, select **Choose a voice** to open its catalog. When a provider supports in-app audio previews, use the play button beside a voice to hear it. **Use voice** applies the selection. Models with a voice picker require an explicit voice before the call spec can be saved or published.
 
 Deepgram supplies public model-language metadata. To enable authenticated language discovery, configure a platform connection named `catalog` for ElevenLabs or Soniox. The editor uses the adapter's language list while provider metadata is unavailable.
 

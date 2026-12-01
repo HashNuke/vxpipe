@@ -7,6 +7,8 @@ import type { CallSpecSource, SourceDocument, SourceIssue } from "./types";
 import { validateSource } from "./validation";
 import { editedKeys, participantRenames, snapshotKeys, type ParticipantKeys, type ParticipantRenames } from "./participant-renames";
 import type { OpenedVoiceSummaries, VoiceSummaries } from "./voice-summaries";
+import type { ModelCatalog } from "../modelCatalog";
+import { voiceSelectionIssues } from "./voice-validation";
 
 export type SavedRevision = { callSpecId: string; revision: number; publishedRevision: number | null; publication?: CallSpecPublication };
 export type EditorSnapshot = { document: SourceDocument; saved?: SavedRevision; voiceSummaries?: VoiceSummaries };
@@ -42,8 +44,9 @@ export type EditorEvent =
 export function createEditorState(snapshot: EditorSnapshot): EditorState {
   const { voiceSummaries, ...copy } = structuredClone(snapshot);
   const keys = snapshotKeys(copy.saved ? copy.document.source : undefined);
-  const openedVoiceSummaries = copy.saved && { callSpecId: copy.saved.callSpecId, revision: copy.saved.revision, summaries: voiceSummaries };
-  return { ...copy, savedSource: copy.saved ? structuredClone(copy.document.source) : undefined,
+  const savedSource = copy.saved ? structuredClone(copy.document.source) : undefined;
+  const openedVoiceSummaries = copy.saved && { callSpecId: copy.saved.callSpecId, revision: copy.saved.revision, summaries: voiceSummaries, source: savedSource };
+  return { ...copy, savedSource,
     savedKeys: keys, openedKeys: keys, openedVoiceSummaries,
     clientIssues: validateSource(copy.document.source), feedback: emptyActionFeedback(), nextRequestId: 1 };
 }
@@ -53,7 +56,7 @@ export function isDirty(state: EditorState): boolean {
     stringifySourceJson(state.document.source) !== stringifySourceJson(state.savedSource);
 }
 
-export function editorReducer(state: EditorState, event: EditorEvent): EditorState {
+export function editorReducer(state: EditorState, event: EditorEvent, catalog: ModelCatalog = {}): EditorState {
   switch (event.type) {
     case "load":
       // A confirmed reload invalidates pending work without recycling its ID.
@@ -71,17 +74,18 @@ export function editorReducer(state: EditorState, event: EditorEvent): EditorSta
     case "feedback":
       return { ...state, feedback: { ...state.feedback, toast: event.feedback } };
     case "start":
-      return startAction(state, event.action);
+      return startAction(state, event.action, catalog);
     case "complete":
       return completeAction(state, event.id, event.result);
   }
 }
 
-function startAction(state: EditorState, action: EditorRequest["action"]): EditorState {
+function startAction(state: EditorState, action: EditorRequest["action"], catalog: ModelCatalog): EditorState {
   const publishAfterSave = action === "publish" && (!state.saved || isDirty(state));
   if (state.pending || state.document.readOnly || state.feedback.authoringDisabled || state.feedback.sessionExpired ||
     ((action === "save" || publishAfterSave) && state.feedback.saveDisabled)) return state;
-  const blocking = action === "save" ? state.clientIssues.filter(issue => issue.code !== "opening_model_conflict") : state.clientIssues;
+  const issues = [...state.clientIssues, ...voiceSelectionIssues(state.document.source, catalog)];
+  const blocking = action === "save" ? issues.filter(issue => issue.code !== "opening_model_conflict") : issues;
   if (blocking.length) return { ...state,
     feedback: applyActionResult(state.feedback, state.document.source, action, { clientIssues: blocking }) };
   const saving = publishAfterSave || action === "save";
