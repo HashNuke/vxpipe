@@ -32,7 +32,7 @@ defmodule Vxpipe.CallEngine.MixProject do
     [
       {:bandit, "~> 1.12", only: :test},
       {:decimal, "~> 2.0"},
-      {:jsv, "~> 0.22"},
+      {:jsv, "~> 0.26 and >= 0.26.2"},
       {:membrane_audio_mix_plugin, "~> 0.16.5"},
       {:membrane_core, "~> 1.0"},
       {:membrane_raw_audio_format, "~> 0.12.3"},
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.MixProject do
        git: "https://github.com/elixir-nx/ortex.git",
        ref: "450dbe6ec6cc96e4e5509a746937ccde25de0144"},
       {:req, "~> 0.7.4"},
-      {:req_llm, "~> 1.29"},
+      {:req_llm, "1.31.0"},
       {:telemetry, "~> 1.3"},
       {:vxpipe_agent_runtime, in_umbrella: true},
       {:vxpipe_mcp, in_umbrella: true},

@@ -9,14 +9,14 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
     for streaming <- [false, true],
         strategy <- [:google_object, :portable_json],
         {usage, remaining} <- [
-          {%{promptTokenCount: 20, candidatesTokenCount: 10, totalTokenCount: 30}, 90},
+          {%{promptTokenCount: 20, candidatesTokenCount: 10, totalTokenCount: 30}, 290},
           {%{
              promptTokenCount: 20,
              candidatesTokenCount: 10,
              thoughtsTokenCount: 3,
              totalTokenCount: 33
-           }, 87},
-          {%{promptTokenCount: 20, candidatesTokenCount: 0, totalTokenCount: 20}, 100}
+           }, 287},
+          {%{promptTokenCount: 20, candidatesTokenCount: 0, totalTokenCount: 20}, 300}
         ] do
       session = session(streaming, strategy, usage)
 
@@ -26,8 +26,33 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
 
       assert_receive {:encoded_request, first}
       assert_receive {:encoded_request, second}
-      assert first["generationConfig"]["maxOutputTokens"] == 100
+      assert first["generationConfig"]["maxOutputTokens"] == 300
       assert second["generationConfig"]["maxOutputTokens"] == remaining
+      refute_receive {:encoded_request, _}
+    end
+  end
+
+  @tag capture_log: true
+  test "a Google object correction must have room for the SDK's 200-token minimum" do
+    for streaming <- [false, true],
+        {strategy, used, expected_cap} <- [
+          {:google_object, 101, nil},
+          {:google_object, 100, 200},
+          {:portable_json, 101, 199}
+        ] do
+      usage = %{promptTokenCount: 20, candidatesTokenCount: used, totalTokenCount: 20 + used}
+      session = session(streaming, strategy, usage)
+      result = Session.request(session, "Hello", %{})
+      assert_receive {:encoded_request, _first}
+
+      if expected_cap do
+        assert {:ok, %{status: :completed}} = result
+        assert_receive {:encoded_request, second}
+        assert second["generationConfig"]["maxOutputTokens"] == expected_cap
+      else
+        assert {:ok, %{status: :failed, reason: :invalid_dialogue}} = result
+      end
+
       refute_receive {:encoded_request, _}
     end
   end
@@ -81,7 +106,7 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
       assert {:ok, %{status: :completed}} = Session.request(session, "Hello", %{})
       assert_receive {:encoded_request, _}
       assert_receive {:encoded_request, second}
-      assert second["generationConfig"]["maxOutputTokens"] == 90
+      assert second["generationConfig"]["maxOutputTokens"] == 290
       refute_receive {:encoded_request, _}
     end
   end
@@ -111,7 +136,7 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
       assert {:ok, %{status: :completed}} = Session.request(session, "Hello", %{})
       assert_receive {:encoded_request, _}
       assert_receive {:encoded_request, second}
-      assert second["generationConfig"]["maxOutputTokens"] == 73
+      assert second["generationConfig"]["maxOutputTokens"] == 273
       refute_receive {:encoded_request, _}
     end
   end
@@ -147,7 +172,7 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
         api_key: "test-only",
         model: "google:gemini-3.5-flash-lite",
         streaming: streaming,
-        generation_options: [base_url: url, max_tokens: 100]
+        generation_options: [base_url: url, max_tokens: 300]
       )
 
     config = %{config | reply_strategy: strategy}

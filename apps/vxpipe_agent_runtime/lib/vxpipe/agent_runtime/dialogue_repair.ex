@@ -41,14 +41,19 @@ defmodule Vxpipe.AgentRuntime.DialogueRepair do
 
   def bound(request, _policy), do: request
 
-  def prepare(%__MODULE__{} = policy, %ModelRequest{} = request, response) do
+  def prepare(
+        %{reply_repair_policy: %__MODULE__{} = policy} = config,
+        %ModelRequest{} = request,
+        response
+      ) do
     maximum = request.maximum_output_tokens
     window = policy.context_window_tokens
+    minimum = limit(config.model_provider, config.model, :minimum_repair_output_tokens) || 1
 
     with true <- is_integer(maximum) and maximum > 0,
          true <- is_integer(window) and window > 0,
          {:ok, used} <- output_tokens(response.usage),
-         remaining when remaining > 0 <- maximum - used,
+         remaining when remaining >= minimum <- maximum - used,
          messages <-
            request.messages ++
              [

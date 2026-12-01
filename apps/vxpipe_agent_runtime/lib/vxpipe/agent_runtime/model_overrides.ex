@@ -1,5 +1,5 @@
 defmodule Vxpipe.AgentRuntime.ModelOverrides do
-  @moduledoc "Runtime model declarations newer than the bundled LLMDB snapshot."
+  @moduledoc "Runtime model declarations and execution hints for the bundled LLMDB snapshot."
 
   @overrides %{
     deepseek: [
@@ -12,6 +12,26 @@ defmodule Vxpipe.AgentRuntime.ModelOverrides do
         capabilities: %{
           tools: %{enabled: true, streaming: true},
           streaming: %{text: true, tool_calls: true}
+        }
+      }
+    ],
+    fireworks_ai: [
+      %{
+        provider: :fireworks_ai,
+        id: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+        name: "Nemotron 3.5 Lightning 30B A3B",
+        limits: %{context: 262_144, output: 262_144},
+        modalities: %{input: [:text], output: [:text]},
+        capabilities: %{
+          reasoning: %{enabled: true},
+          streaming: %{tool_calls: true},
+          tools: %{enabled: true}
+        },
+        cost: %{input: 0.05, output: 0.2, cache_read: 0.01},
+        extra: %{
+          "reasoning_options" => [%{"type" => "toggle"}],
+          "structured_output" => true,
+          "temperature" => true
         }
       }
     ],

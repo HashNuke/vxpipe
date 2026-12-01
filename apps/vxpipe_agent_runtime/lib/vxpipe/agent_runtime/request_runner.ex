@@ -377,7 +377,7 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     case Dialogue.decode(response.text, config.maximum_output_bytes) do
       {:error, :invalid_dialogue} ->
         with {:ok, repair} <-
-               DialogueRepair.prepare(config.reply_repair_policy, model_request, response),
+               DialogueRepair.prepare(config, model_request, response),
              :ok <- config.emit_model_attempt.(:model_attempt_started),
              {:ok, corrected} <- generate_observed_response(config, repair, []),
              true <- corrected.tool_calls == [],

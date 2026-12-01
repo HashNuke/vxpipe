@@ -71,7 +71,7 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
   end
 
   @tag capture_log: true
-  test "private thinking does not contaminate native dialogue text" do
+  test "a private summary never becomes public dialogue text" do
     text =
       ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
 
@@ -121,8 +121,12 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
           do: Provider.stream(config, request, fn _ -> :ok end),
           else: Provider.generate(config, request)
 
-      assert {:ok, response} = result
-      assert response.text == text
+      if streaming do
+        assert {:ok, response} = result
+        assert response.text == text
+      else
+        assert {:error, :invalid_provider_response} = result
+      end
     end
   end
 
@@ -290,10 +294,11 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
       assert {:ok, actual} = result
       assert actual.text == text
       assert actual.tool_calls == []
+      assert actual.provider_metadata.finish_reason == :stop
       assert_receive {:encoded_request, body}
       assert body["generationConfig"]["responseMimeType"] == "application/json"
       assert body["generationConfig"]["responseJsonSchema"] == Dialogue.schema()
-      assert body["generationConfig"]["maxOutputTokens"] == 100
+      assert body["generationConfig"]["maxOutputTokens"] == 200
       assert body["toolConfig"] in [nil, %{"functionCallingConfig" => %{"mode" => "AUTO"}}]
       [%{"functionDeclarations" => declared}] = body["tools"]
       assert Enum.map(declared, & &1["name"]) == ["hangup", "lookup"]

@@ -30,6 +30,18 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
     for parts <- layouts,
         streaming <- [false, true],
         strategy <- [:google_object, :portable_json] do
+      # Buffered object requests suppress thought summaries. Keep the signed
+      # parts in this fixture while omitting their optional summary text.
+      parts =
+        if strategy == :google_object and not streaming do
+          Enum.map(parts, fn
+            %{"thought" => true} = part -> Map.put(part, "text", "")
+            part -> part
+          end)
+        else
+          parts
+        end
+
       url =
         DialogueWireServer.start(self(), fn _ ->
           if streaming do
@@ -91,7 +103,7 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
     parts = [
       %{"text" => preamble},
       %{
-        "functionCall" => %{"name" => "lookup", "args" => %{}},
+        "functionCall" => %{"name" => "structured_output", "args" => JSON.decode!(preamble)},
         "thoughtSignature" => "call-signature"
       }
     ]
@@ -130,7 +142,7 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
       config = %{config | reply_strategy: strategy}
 
       tool = %ModelTool{
-        name: "lookup",
+        name: "structured_output",
         description: "Lookup",
         input_schema: %{"type" => "object", "properties" => %{}}
       }
@@ -143,6 +155,9 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
       assert {:ok, response} = generate(config, request, streaming)
       assert response.text == preamble
       assert [call] = response.tool_calls
+      assert call.name == "structured_output"
+      assert call.arguments == JSON.decode!(preamble)
+      assert response.provider_metadata.finish_reason == :tool_calls
       assert is_binary(call.id) and call.id != ""
       assert_receive {:encoded_request, _}
       assistant = Message.assistant(response.text, response.tool_calls, response.provider_replay)
@@ -184,7 +199,11 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
     text =
       ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
 
-    for streaming <- [false, true], strategy <- [:google_object, :portable_json] do
+    for {streaming, strategy} <- [
+          {true, :google_object},
+          {false, :portable_json},
+          {true, :portable_json}
+        ] do
       url =
         DialogueWireServer.start(self(), fn _ ->
           payload =
