@@ -7,7 +7,7 @@ export type NewCallDirection = { direction: "incoming" } | { direction: "outgoin
 export function recommendedSelection(catalog: ModelCatalog, capability: CatalogCapability, provider: string, credentialNames: Record<string, string[]> = {}): CapabilitySelection {
   const providers = catalog[capability];
   const models = providers && Object.hasOwn(providers, provider) ? providers[provider] : undefined;
-  const model = models?.find((model) => model.default);
+  const model = models?.find((model) => model.default) ?? (capability === "model_inference" ? models?.at(0) : undefined);
   if (!model) throw new Error("No recommended model is available for this provider. Reload the model catalog.");
   return withConfiguredCredential(selectionForModel(provider, model), credentialNames);
 }
@@ -25,7 +25,7 @@ export function selectionForModel(provider: string, model: ModelDescriptor): Cap
 
 /** Start a text-capable draft; the author must supply its agent's prompt. */
 export function newCallSpec(catalog: ModelCatalog, choice: NewCallDirection): SourceDocument {
-  const providers = Object.keys(catalog.model_inference ?? {}).sort();
+  const providers = Object.keys(catalog.model_inference ?? {}).filter(provider => catalog.model_inference![provider]!.length).sort();
   const provider = providers.includes("google") ? "google" : providers[0];
   if (!provider) throw new Error("No runnable language model is available. Reload the model catalog.");
   if (choice.direction === "outgoing") {

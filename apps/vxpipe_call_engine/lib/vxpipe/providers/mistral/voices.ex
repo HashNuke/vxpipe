@@ -3,9 +3,11 @@ defmodule Vxpipe.Providers.Mistral.Voices do
   alias Vxpipe.CallEngine.VoiceCatalog.{HTTP, Query}
   alias Vxpipe.Providers.Mistral.TTS
 
+  def catalog_policy, do: {:cached, :credential}
+
   def filters,
     do: [
-      %{key: "language", label: "Language", type: "text"},
+      %{key: "language", label: "Language", type: "language"},
       %{
         key: "gender",
         label: "Gender",

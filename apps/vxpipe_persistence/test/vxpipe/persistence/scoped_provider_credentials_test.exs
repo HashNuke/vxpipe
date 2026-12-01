@@ -175,7 +175,7 @@ defmodule Vxpipe.Persistence.ScopedProviderCredentialsTest do
 
     assert {:ok, inherited} = ProviderCredentialStore.list_bindings(data.context, tenant.key)
     assert [binding] = inherited.bindings
-    assert binding.credential_id == platform.id
+    assert is_nil(binding.credential_id)
     assert binding.source == :platform
 
     assert {:ok, platform_directory} =
@@ -212,7 +212,11 @@ defmodule Vxpipe.Persistence.ScopedProviderCredentialsTest do
              )
 
     assert {:ok, inherited} = ProviderCredentialStore.list_bindings(data.context, tenant.key)
-    assert [%{saved_fields: ["api_key", "public_key"], source: :platform}] = inherited.bindings
+    assert [binding] = inherited.bindings
+    assert binding.source == :platform
+    assert binding.saved_fields == []
+    assert binding.settings == %{}
+    assert binding.secret_hints == %{}
     refute inspect(inherited) =~ public_key
     refute inspect(inherited) =~ "directory-api-private"
 

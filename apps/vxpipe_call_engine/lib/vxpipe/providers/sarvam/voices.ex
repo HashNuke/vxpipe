@@ -14,7 +14,13 @@ defmodule Vxpipe.Providers.Sarvam.Voices do
            end)
   @by_id Map.new(@voices, &{&1.id, &1})
 
-  def filters, do: [%{key: "style", label: "Use case", type: "text"}]
+  @styles @voices
+          |> Enum.map(& &1.description)
+          |> Enum.uniq()
+          |> Enum.sort()
+          |> Enum.map(&%{value: &1, label: String.capitalize(&1)})
+
+  def filters, do: [%{key: "style", label: "Use case", type: "select", options: @styles}]
   def valid?(id), do: Map.has_key?(@by_id, id)
   def list(%{model: "bulbul:v4-flash"}, query, _, _), do: Query.page(@voices, query)
   def get(%{model: "bulbul:v4-flash"}, id, _, _), do: {:ok, Map.get(@by_id, id)}

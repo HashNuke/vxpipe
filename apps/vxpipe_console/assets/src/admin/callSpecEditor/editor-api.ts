@@ -1,7 +1,6 @@
 import { hasUnsavedQuestions, savedIdsMatch } from "./saved-question-ids";
 import { parseCallSpecPublication } from "../callSpecPublication";
 import { parseSourceJson, stringifySourceJson } from "./source-json";
-import { catalogCapabilities, parseModelCatalog, type ModelCatalog } from "../modelCatalog";
 import type { EditorSnapshot } from "./editor-state";
 import type { AuthoringError } from "./errorPresentation";
 import type { AvailableTool, EditorLookups, PhoneNumberPage } from "./inspectorTypes";
@@ -52,7 +51,9 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       : target;
     const response = await fetch(path, { ...options(signal), method: request.action === "save" && request.callSpecId ? "PUT" : "POST",
       headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": csrf },
-      body: stringifySourceJson(request.action === "publish" ? {} : { source: request.source }) });
+      body: stringifySourceJson(request.action === "publish" ? {} : request.action === "save" && request.participantRenames && Object.keys(request.participantRenames).length
+        ? { source: request.source, participant_renames: request.participantRenames }
+        : { source: request.source }) });
     // A gateway may return an HTML login/error page. Preserve the HTTP outcome.
     const body: unknown = await response.text().then(parseSourceJson).catch(() => undefined);
     if (!response.ok) {
@@ -86,20 +87,6 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     }
     return { status: response.status, callSpecId: saved.call_spec_id, revision: saved.revision, ...(savedSource ? { savedSource } : {}), ...(questionIdsUnavailable ? { questionIdsUnavailable } : {}), ...(publication ? { publication } : {}), ...(validationWarnings ? { validationWarnings } : {}) };
   };
-  async function catalog(signal: AbortSignal): Promise<ModelCatalog> {
-    const entries = await Promise.all(catalogCapabilities.map(async (capability) => {
-      const query = `?capability=${capability}`;
-      const { providers } = await get(`${base}/providers${query}`, signal);
-      if (!Array.isArray(providers) || providers.length > 32 || !providers.every((provider) => record(provider) && typeof provider.id === "string")) throw new Error("Invalid providers");
-      const available = providers.filter((provider) => provider.credential_available === true);
-      const models = await Promise.all(available.map(async (provider: { id: string }) => {
-        const body = await get(`${base}/providers/${encodeURIComponent(provider.id)}/models${query}`, signal);
-        return [provider.id, body.models];
-      }));
-      return [capability, Object.fromEntries(models)];
-    }));
-    return parseModelCatalog(Object.fromEntries(entries));
-  }
   async function lookups(signal: AbortSignal): Promise<EditorLookups> {
     const value = await get(`${browserBase}/call-spec-editor-lookups`, signal);
     if (!record(value.credential_names) || !Object.values(value.credential_names).every(names) || !names(value.mcp_integrations) ||
@@ -117,5 +104,5 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     if (!Array.isArray(value.numbers) || value.numbers.length > 50 || !value.numbers.every((item) => record(item) && typeof item.id === "string" && typeof item.number === "string" && typeof item.name === "string" && typeof item.available === "boolean" && names(item.assigned_to)) || !(value.next_page === null || typeof value.next_page === "string")) throw new Error("Invalid phone number inventory");
     return { numbers: value.numbers.map((item) => ({ id: item.id, number: item.number, name: item.name, available: item.available, assignedTo: item.assigned_to })), nextPage: value.next_page };
   }
-  return { read, execute, catalog, lookups, phoneNumbers };
+  return { read, execute, lookups, phoneNumbers };
 }

@@ -1,4 +1,5 @@
 import { CredentialNamesContext } from "./credential-names";
+import { OpenedParticipantKeys } from "./voice-summary-context";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelCatalog } from "../modelCatalog";
 import { ActionFailureContext } from "./action-failure-context";
@@ -134,9 +135,9 @@ export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, 
       else setIssuesOpen(true);
     }
   }
-  const inspector = <CredentialNamesContext value={lookups.credentialNames}><Inspector key={inspectorRequest} document={document} onChange={editor.edit} catalog={catalog} lookups={lookups} issues={issues} focusRequest={focusRequest}
+  const inspector = <OpenedParticipantKeys value={state.openedKeys}><CredentialNamesContext value={lookups.credentialNames}><Inspector key={inspectorRequest} document={document} onChange={editor.edit} catalog={catalog} lookups={lookups} issues={issues} focusRequest={focusRequest}
     selectedNodeId={selectedNodeId} tab={tab} onTabChange={(tab) => { setTab(tab); setFocusRequest(undefined); }}
-    onRenamed={selectNode} onRemoved={() => selectNode(null)} /></CredentialNamesContext>;
+    onRenamed={selectNode} onRemoved={() => selectNode(null)} /></CredentialNamesContext></OpenedParticipantKeys>;
   return <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.source) }}><ActionFailureContext value={reportFailure}>
     <FlowEditorLayout noticeAction={noticeAction} document={document} selectedNodeId={selectedNodeId} issues={counts.nodes} onSelectNode={selectNode}
       onSelectEdge={selectEdge} onAddNode={add}

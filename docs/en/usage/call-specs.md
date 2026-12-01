@@ -248,6 +248,14 @@ Choose `stt-rt-v6` for caller transcription. It uses ordered, distinct supported
 
 Choose `tts-rt-v2` for speech synthesis. Synthesis uses the first supported conversation language and defaults to English. Simplified Chinese, Latin-script Serbian and Bosnian, and Cyrillic Kazakh are supported for synthesis. The initial voice is Adrian. Browse shared voices from the selected connection and model by gender, age, accent, use case or style. Select **Use voice** to store its exact ID. Listen to samples under **Text-to-speech → Voices** in the [Soniox Console](https://console.soniox.com/).
 
+### Model and voice catalogs
+
+Search the **Model** field by name or provider model ID. The recommended model appears first when available. LLM choices refresh daily from models.dev. If a saved model disappears, the editor marks it **(saved)**. Choose an available model and publish the revised spec before starting another call.
+
+For Rime, ElevenLabs, Inworld, Mistral, Soniox, and MiniMax, the voice picker can show saved catalog data while a background job checks the provider. **Refresh voices** requests another check. Account catalogs follow the selected credential, and reconnecting loads voices for its new version. Rime shares its public catalog across connections.
+
+Deepgram supplies public model-language metadata. To enable authenticated language discovery, configure a platform connection named `catalog` for ElevenLabs or Soniox. The editor uses the adapter's language list while provider metadata is unavailable.
+
 ### ElevenLabs Scribe models
 
 An ElevenLabs connection supports both `scribe_v2_realtime` (Scribe v2 Realtime)

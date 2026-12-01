@@ -592,6 +592,10 @@ defmodule Vxpipe.Console.Router do
         Vxpipe.Console.AdminProviderCatalogController,
         :models
 
+    post "/tenants/:tenant_key/providers/:provider/voices/refresh",
+         Vxpipe.Console.VoiceCatalogController,
+         :refresh
+
     get "/tenants/:tenant_key/providers/:provider/voices/descriptor",
         Vxpipe.Console.VoiceCatalogController,
         :describe

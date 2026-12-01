@@ -3,7 +3,9 @@ defmodule Vxpipe.Providers.Inworld.Voices do
   alias Vxpipe.CallEngine.VoiceCatalog.{HTTP, Query}
   @origin "https://api.inworld.ai"
 
-  def filters, do: [%{key: "language", label: "Native language", type: "text"}]
+  def catalog_policy, do: {:cached, :credential}
+
+  def filters, do: [%{key: "language", label: "Native language", type: "language"}]
 
   def list(_scope, query, payload, options) do
     params = %{pageSize: Query.page_size()}

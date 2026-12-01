@@ -3,6 +3,8 @@ defmodule Vxpipe.Providers.Soniox.Voices do
   alias Vxpipe.CallEngine.VoiceCatalog.{HTTP, Query}
   alias Vxpipe.Providers.Soniox
 
+  def catalog_policy, do: {:cached, :credential}
+
   def filters do
     [
       select("gender", ~w(male female neutral)),

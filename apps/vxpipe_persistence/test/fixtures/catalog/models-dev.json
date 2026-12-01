@@ -1,0 +1,220 @@
+{
+  "google": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  },
+  "openai": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      },
+      "chatgpt-image-latest": {
+        "id": "chatgpt-image-latest",
+        "name": "ChatGPT Image Latest",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "image"
+          ]
+        },
+        "limit": {
+          "context": 0,
+          "output": 0
+        },
+        "tool_call": false
+      }
+    }
+  },
+  "zenmux": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  },
+  "mistral": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  },
+  "deepseek": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  },
+  "openrouter": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  },
+  "fireworks-ai": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  },
+  "other": {
+    "models": {
+      "latest": {
+        "id": "latest",
+        "name": "Latest",
+        "limit": {
+          "context": 16384,
+          "output": 512
+        },
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "tool_call": true,
+        "reasoning": true,
+        "cost": {
+          "input": 100
+        }
+      }
+    }
+  }
+}

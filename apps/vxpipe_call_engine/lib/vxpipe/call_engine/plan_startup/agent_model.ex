@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.AgentModel do
   @moduledoc false
 
-  alias Vxpipe.AgentRuntime.{ProviderSelection, Provider.ReqLLM}
+  alias Vxpipe.AgentRuntime.{ModelCatalog, ProviderSelection, Provider.ReqLLM}
   alias Vxpipe.CallEngine.{CredentialSource, ProviderCredential}
   alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
 
@@ -23,10 +23,16 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModel do
            ] do
     with {:ok, %ProviderCredential{auth_kind: "api_key", payload: %{"api_key" => api_key}}} <-
            CredentialSource.resolve(tenant_id, selection, options),
+         {:ok, record} <-
+           ModelCatalog.resolve(
+             provider,
+             selection.model,
+             Keyword.get(options, :provider_catalog_repository, ModelCatalog.repository())
+           ),
          {:ok, provider_options} <-
            ProviderSelection.translate(
              selection.provider,
-             selection.model,
+             record,
              selection.options,
              selection.provider_options
            ),
@@ -39,6 +45,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModel do
          configuration: configuration
        }}
     else
+      {:error, :model_not_found} = error -> error
       _unavailable -> {:error, :unsupported_provider_options}
     end
   end

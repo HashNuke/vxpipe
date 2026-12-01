@@ -59,10 +59,12 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWrites do
   end
 
   defp input({:save, id}, %{"source" => source} = body)
-       when map_size(body) == 1 and is_map(source) do
-    if is_nil(id) or valid_id?(id),
-      do: {:ok, :save, [source, id], 201},
-      else: {:error, :invalid_request}
+       when is_map(source) do
+    if (is_nil(id) or valid_id?(id)) and valid_save_body?(body) do
+      {:ok, :save, [source, id, Map.get(body, "participant_renames", %{})], 201}
+    else
+      {:error, :invalid_request}
+    end
   end
 
   defp input({:publish, id, version}, body) when is_map(body) and map_size(body) == 0 do
@@ -75,6 +77,28 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWrites do
   end
 
   defp input(_operation, _body), do: {:error, :invalid_request}
+
+  defp valid_save_body?(%{"source" => source} = body) when is_map(source) do
+    keys = Map.keys(body) -- ["source", "participant_renames"]
+
+    keys == [] and
+      (not is_map_key(body, "participant_renames") or
+         valid_renames_input?(body["participant_renames"]))
+  end
+
+  defp valid_save_body?(_body), do: false
+
+  defp valid_renames_input?(renames) when is_map(renames) do
+    MapSet.size(MapSet.new(Map.values(renames))) == map_size(renames) and
+      Enum.all?(renames, fn {old, new} -> identifier?(old) and identifier?(new) end)
+  end
+
+  defp valid_renames_input?(_renames), do: false
+
+  defp identifier?(value),
+    do:
+      is_binary(value) and byte_size(value) in 1..128 and String.valid?(value) and
+        Regex.match?(~r/\A[A-Za-z0-9_-]+\z/, value)
 
   defp valid_id?(id),
     do:

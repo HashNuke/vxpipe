@@ -191,10 +191,15 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
   defdelegate publish_revision(repository, tenant, id, revision, published_at),
     to: TestMemoryRepository
 
-  def insert_revision(repository, tenant, revision, routes) do
+  def insert_revision(repository, tenant, revision, routes, renames) do
     send(self(), {:revision_inserted, revision.revision})
-    TestMemoryRepository.insert_revision(repository, tenant, revision, routes)
+    TestMemoryRepository.insert_revision(repository, tenant, revision, routes, renames)
   end
+
+  defdelegate fetch_voice_summaries(repository, tenant, id), to: TestMemoryRepository
+
+  defdelegate upsert_voice_summary(repository, tenant, id, revision, entry),
+    to: TestMemoryRepository
 
   defp request_publish(_ctx, endpoint, path) do
     conn(:post, path, JSON.encode!(%{}))

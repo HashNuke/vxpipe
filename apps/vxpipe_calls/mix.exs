@@ -25,6 +25,8 @@ defmodule Vxpipe.Calls.MixProject do
 
   defp deps do
     [
+      {:jason, "~> 1.4"},
+      {:vxpipe_agent_runtime, in_umbrella: true},
       {:vxpipe_call_engine, in_umbrella: true},
       {:vxpipe_mcp, in_umbrella: true},
       {:vxpipe_providers, in_umbrella: true},

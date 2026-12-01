@@ -48,7 +48,7 @@ test("choosing a provider selects its public recommended model and a separate vo
   expect(saved()).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
   expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("Flux");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Model" }), { key: "ArrowDown" });
-  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Flux"]);
+  expect(await screen.findByRole("option", { name: "Flux (selected)" })).toHaveTextContent("Recommended");
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   expect(screen.queryByRole("combobox", { name: "Credential" })).not.toBeInTheDocument();
   await chooseVoice("Haley");
@@ -121,7 +121,8 @@ test("voice requests use explicit and inherited connection names", async () => {
 test("without a catalog client the manual voice input is unavailable", () => {
   render(<CapabilityFields kind="text_to_speech" path={["voice"]} value={{ provider: "deepgram", model: "flux", options: { voice: "saved" } }} catalog={catalog} onChange={vi.fn()} />);
   expect(screen.queryByRole("textbox", { name: "Voice" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Voice: saved" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Voice: Saved voice" })).toBeDisabled();
+  expect(screen.queryByText("saved")).toBeNull();
 });
 
 
@@ -188,18 +189,67 @@ test("Sarvam shows the resolved locale for bare preferences and the English synt
   expect(screen.getByText(/English \(India\).*en-IN/)).toBeVisible();
 });
 
-test.each([{preferences: []}, {preferences: ["es-MX", "en-US"]}, {preferences: ["zu-ZA"]}])("ZenMux explains text-driven synthesis for $preferences", ({preferences}) => {
-  render(<CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
+test.each([{preferences: []}, {preferences: ["es-MX", "en-US"]}, {preferences: ["zu-ZA"]}])("ZenMux explains text-driven synthesis for $preferences", async ({preferences}) => {
+  render(<VoiceCatalogContext value={voiceClient}><CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
     value={{ provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview", options: { voice: "Puck" } }}
-    onChange={vi.fn()} conversationLanguages={preferences} />);
+    onChange={vi.fn()} conversationLanguages={preferences} /></VoiceCatalogContext>);
   expect(screen.getByText("ZenMux uses the language of the input text.")).toBeVisible();
-  expect(screen.getByRole("button", {name: "Voice: Puck"})).toBeVisible();
+  expect(await screen.findByRole("button", {name: "Voice: Puck"})).toBeVisible();
 });
 
-test("opening an existing ZenMux selection without a voice shows its effective default", () => {
+test("opening an existing ZenMux selection without a voice shows its effective default", async () => {
   const onChange = vi.fn();
-  render(<CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
-    value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} />);
-  expect(screen.getByRole("button", {name: "Voice: Kore"})).toBeVisible();
+  render(<VoiceCatalogContext value={voiceClient}><CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
+    value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} /></VoiceCatalogContext>);
+  expect(await screen.findByRole("button", {name: "Voice: Kore"})).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
+});
+
+test("a model using speaker displays its recommended voice when the selection omits the option", async () => {
+  const get = vi.fn(async () => ({id: "b", name: "Beta", attributes: []}));
+  render(<VoiceCatalogContext value={{...voiceClient, get}}><CapabilityFields kind="text_to_speech"
+    path={["defaults", "capabilities", "text_to_speech"]} catalog={catalog}
+    value={{provider:"other",model:"recommended"}} onChange={vi.fn()} /></VoiceCatalogContext>);
+  expect(await screen.findByRole("button", {name: "Voice: Beta"})).toBeVisible();
+  expect(get).toHaveBeenCalledWith(expect.anything(), "b", expect.any(AbortSignal));
+});
+
+test("searching models by id supports keyboard selection", async () => {
+  render(<Harness kind="speech_to_text" initial={{ provider: "deepgram", model: "retired" }} />);
+  fireEvent.click(screen.getByRole("combobox", { name: "Model" }));
+  const search = await screen.findByPlaceholderText("Search models…");
+  fireEvent.change(search, { target: { value: "general-en" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(saved().model).toBe("flux-general-en");
+});
+
+test("Mistral opens without an unavailable conversation-language filter", async () => {
+  const list = vi.fn(voiceClient.list);
+  render(<VoiceCatalogContext value={{...voiceClient, list}}>
+    <CapabilityFields kind="text_to_speech" path={["tts"]} catalog={{text_to_speech: {mistral: [{
+      id: "voxtral", name: "Voxtral", default: true, voices: {type: "free_text", parameter: "voice", default: "voice_447"},
+      languages: {default: "input_text", multiple: false, values: ["en", "fr"]},
+    }]}}} value={{provider: "mistral", model: "voxtral", options: {voice: "voice_447"}}} conversationLanguages={["zu-ZA"]} onChange={vi.fn()} />
+  </VoiceCatalogContext>);
+  fireEvent.click(await screen.findByRole("button", {name: "Voice: voice_447"}));
+  await screen.findByRole("radio", {name: /Haley/});
+  expect(list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({filters: {}}), expect.anything());
+});
+
+test("reopening the model picker marks and highlights the current model", async () => {
+  render(<Harness kind="speech_to_text" initial={{ provider: "google", model: "live" }} />);
+  await choose("Model", "Next");
+  fireEvent.click(screen.getByRole("combobox", { name: "Model" }));
+  const current = await screen.findByRole("option", { name: /Next/ });
+  const other = screen.getByRole("option", { name: "Live" });
+  expect(current).toHaveAttribute("aria-selected", "true");
+  expect(other).toHaveAttribute("aria-selected", "false");
+  expect(current).toHaveAccessibleName("Next (selected)");
+  expect(current.querySelector(".sr-only")).toHaveTextContent("(selected)");
+  expect(current.querySelector("svg")).toBeVisible();
+  expect(current.querySelector("svg")).not.toHaveClass("invisible");
+  expect(other.querySelector("svg")).toHaveClass("invisible");
+  fireEvent.keyDown(screen.getByPlaceholderText("Search models…"), { key: "Enter" });
+  expect(saved().model).toBe("next");
 });

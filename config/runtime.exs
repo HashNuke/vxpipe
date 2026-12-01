@@ -221,6 +221,18 @@ if database_enabled? do
         ]
     end
 
+  config :vxpipe_call_engine,
+         :language_catalog_scheduler,
+         Vxpipe.Persistence.LanguageCatalogWorker
+
+  config :vxpipe_calls,
+         :voice_catalog_scheduler,
+         Vxpipe.Persistence.VoiceCatalogWorker
+
+  config :vxpipe_agent_runtime,
+         :provider_catalog_repository,
+         {Vxpipe.Persistence.ProviderCatalogStore, Vxpipe.Persistence.Repo}
+
   config :vxpipe_persistence, Vxpipe.Persistence.Repo, development_repo
 
   config :vxpipe_call_engine, Vxpipe.CallEngine.Application,
