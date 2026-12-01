@@ -9,14 +9,16 @@ import type { EditorFetch } from "./editor-api";
 import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
 
 /** The production route and HTTP client, with offline responses at the fetch boundary. */
-function Editor({ mistral = false, slowCatalog = false }: {mistral?: boolean; slowCatalog?: boolean}) {
+function Editor({ mistral = false, slowCatalog = false, retrySummary = false }: {
+  mistral?: boolean; slowCatalog?: boolean; retrySummary?: boolean;
+}) {
   const router = useMemo(() => {
-    const fetch = createPreviewFetch(mistral, slowCatalog);
+    const fetch = createPreviewFetch(mistral, slowCatalog, retrySummary);
     return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/call-specs/:callSpecId", element: <CallSpecEditorRoute csrfToken="storybook" fetchImpl={fetch} /> }], { initialEntries: ["/admin/tenants/demo/call-specs/reception"] });
-  }, [mistral, slowCatalog]);
+  }, [mistral, slowCatalog, retrySummary]);
   return <StoryNavigationContext value={storyNavigation("/t/demo/editor", () => {}, { key: "demo", name: "Demo" })}><RouterProvider router={router} /></StoryNavigationContext>;
 }
-function createPreviewFetch(mistral: boolean, slowCatalog: boolean): EditorFetch {
+function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary: boolean): EditorFetch {
   const source = newCallSpec(modelCatalogFixture, { direction: "incoming" }).source;
   source.name = "Reception voice settings";
   if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Help callers book an appointment.";
@@ -32,21 +34,32 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean): EditorFetch
   const previous = mistral && sessionStorage.getItem(storageKey);
   if (previous) saved = JSON.parse(previous);
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  let attempts = 0;
+  let participantCached = !slowCatalog && !retrySummary;
+  function selectedVoice() {
+    const current = saved.source.defaults?.capabilities?.text_to_speech;
+    const id = current?.options?.voice;
+    const names: Record<string, string> = {
+      "saved-private-voice": "Private reception voice", voice_447: "Margaret", voice_592: "Marie",
+      river: "River", brian: "Brian",
+    };
+    return typeof id === "string" && current ? {
+      id, provider: current.provider, credential_name: current.credential_name ?? "default",
+      name: names[id] ?? "Selected voice",
+      attributes: [{key: "language", label: "Language", value: id === "voice_592" ? "fr" : "en-US"}],
+    } : null;
+  }
   const fetch: EditorFetch = async (input, init) => {
     const url = new URL(String(input), "https://console.example.test");
     if (url.pathname.endsWith("/voice-summaries")) {
+      performance.mark("storybook:voice-summary-request");
       if (slowCatalog) await new Promise(resolve => setTimeout(resolve, 9000));
-      const current = saved.source.defaults?.capabilities?.text_to_speech;
-      const id = current?.options?.voice;
-      const names: Record<string, string> = {
-        "saved-private-voice": "Private reception voice", voice_447: "Margaret", voice_592: "Marie",
-        river: "River", brian: "Brian",
-      };
-      const voice = typeof id === "string" && current ? {
-        id, provider: current.provider, credential_name: current.credential_name ?? "default",
-        name: names[id] ?? "Selected voice",
-        attributes: [{key: "language", label: "Language", value: id === "voice_592" ? "fr" : "en-US"}],
-      } : null;
+      if (retrySummary && ++attempts === 1) {
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        return reply({}, 503);
+      }
+      participantCached = true;
+      const voice = selectedVoice();
       return reply({summaries: {
         [JSON.stringify(["text_to_speech"])]: voice,
         [JSON.stringify(["assistant", "text_to_speech"])]: voice,
@@ -88,7 +101,13 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean): EditorFetch
     if (init?.method === "PUT") saved = { ...saved, source: JSON.parse(String(init.body)).source, revision: saved.revision + 1, latest_revision: saved.revision + 1 };
     if (init?.method === "POST") saved = { ...saved, published_revision: saved.revision };
     if (mistral && init?.method === "PUT") sessionStorage.setItem(storageKey, JSON.stringify(saved));
-    return reply({ call_spec: saved });
+    if (init?.method === "PUT" || init?.method === "POST") return reply({ call_spec: saved });
+    const voice = selectedVoice();
+    return reply({ call_spec: { ...saved, voice_summaries: {
+      defaults: { text_to_speech: voice },
+      participants: { assistant: { text_to_speech: participantCached ? voice : null } },
+      opening_audio: voice,
+    } } });
   };
   return fetch;
 }
@@ -97,5 +116,7 @@ const meta = { title: "Vxpipe/Console/Call spec editor/Voice catalog API", compo
 export default meta;
 export const ProductionClient: StoryObj<typeof meta> = {};
 export const SlowCatalog: StoryObj<typeof meta> = { args: {slowCatalog: true} };
+
+export const PartialSummaryRetry: StoryObj<typeof meta> = { args: {retrySummary: true} };
 
 export const Mistral: StoryObj<typeof meta> = { args: {mistral: true} };

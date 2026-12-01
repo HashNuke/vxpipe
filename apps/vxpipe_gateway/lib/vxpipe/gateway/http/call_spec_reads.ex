@@ -76,7 +76,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReads do
                actor,
                tenant,
                id,
-               [revision: revision] ++ options.calls_options
+               [revision: revision, include_voice_summaries: true] ++ options.calls_options
              ) do
         {:ok, CallSpecJSON.read(result)}
       end

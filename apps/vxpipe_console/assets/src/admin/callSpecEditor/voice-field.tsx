@@ -12,15 +12,15 @@ import { fieldKeyForVoicePath, summaryMatchesSelection } from "./voice-summaries
 
 type Props = VoiceScope & { languages?: string[]; filterLanguages?: string[]; client: VoiceCatalogClient; value: string; onChange: (id: string) => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean };
 
-const voiceCaches = new WeakMap<VoiceCatalogClient, Map<string, Voice>>();
-function readCachedVoice(client: VoiceCatalogClient, identity: string): Voice | undefined {
-  return voiceCaches.get(client)?.get(identity);
+const voiceCaches = new WeakMap<object, Map<string, Voice>>();
+function readCachedVoice(owner: object, identity: string): Voice | undefined {
+  return voiceCaches.get(owner)?.get(identity);
 }
-function writeCachedVoice(client: VoiceCatalogClient, identity: string, voice: Voice): void {
-  let cache = voiceCaches.get(client);
+function writeCachedVoice(owner: object, identity: string, voice: Voice): void {
+  let cache = voiceCaches.get(owner);
   if (!cache) {
     cache = new Map();
-    voiceCaches.set(client, cache);
+    voiceCaches.set(owner, cache);
   }
   cache.set(identity, voice);
 }
@@ -33,14 +33,15 @@ export function VoiceField({ languages = [], filterLanguages, client, provider, 
   const openedKeys = useContext(OpenedParticipantKeys);
   const fieldKey = fieldKeyForVoicePath(path, capability, openedKeys);
   const identity = JSON.stringify([fieldKey ?? path, provider, credential_name, value]);
-  const { state: summaryState, summary, retry: batchRetry } = useVoiceSummary(fieldKey);
+  const { state: summaryState, summary, retry: batchRetry, opened } = useVoiceSummary(fieldKey);
+  const cacheOwner = opened ?? client;
   const summaryUsable = !!summary && !!value && summaryMatchesSelection(summary, { provider, credential_name, voiceId: value });
-  const [resolved, setResolved] = useState<{ client: VoiceCatalogClient; identity: string; voice: Voice | null; failed?: boolean }>();
-  const result = resolved?.client === client && resolved.identity === identity ? resolved : undefined;
-  const cached = !result && !!value ? readCachedVoice(client, identity) : undefined;
-  const effective = result ?? (cached ? { client, identity, voice: cached } : undefined);
+  const [resolved, setResolved] = useState<{ client: VoiceCatalogClient; owner: object; identity: string; voice: Voice | null; failed?: boolean }>();
+  const result = resolved?.client === client && resolved.owner === cacheOwner && resolved.identity === identity ? resolved : undefined;
+  const cached = !result && !!value ? readCachedVoice(cacheOwner, identity) : undefined;
+  const effective = result ?? (cached ? { voice: cached, failed: false } : undefined);
   const waitingForBatch = summaryState === "idle" || summaryState === "loading";
-  const batchFailed = summaryState === "error";
+  const batchFailed = summaryState === "error" && !!value && !effective && !summaryUsable;
   const shouldFetch = !!value && !effective && !summaryState;
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -48,10 +49,10 @@ export function VoiceField({ languages = [], filterLanguages, client, provider, 
     const controller = new AbortController();
     client.get(scope, value, controller.signal).then(voice => {
       if (controller.signal.aborted) return;
-      setResolved({ client, identity, voice });
-    }).catch(() => { if (!controller.signal.aborted) setResolved({ client, identity, voice: null, failed: true }); });
+      setResolved({ client, owner: cacheOwner, identity, voice });
+    }).catch(() => { if (!controller.signal.aborted) setResolved({ client, owner: cacheOwner, identity, voice: null, failed: true }); });
     return () => controller.abort();
-  }, [client, scope, value, identity, shouldFetch, summaryState]);
+  }, [client, cacheOwner, scope, value, identity, shouldFetch, summaryState]);
   const voice = effective?.voice ?? (summaryUsable ? summary : undefined) ?? null;
   const preferred = provider === "mistral" ? languages.map(code => code.split("-")[0]!.toLowerCase()) : [];
   const locales = voice?.attributes.find(attribute => attribute.key === "language")?.value;
@@ -80,8 +81,8 @@ export function VoiceField({ languages = [], filterLanguages, client, provider, 
       onReturnFocus={() => trigger.current?.focus()} onClose={() => setOpen(false)} onSelect={(voiceId, details) => {
         if (details) {
           const nextIdentity = JSON.stringify([fieldKey ?? path, provider, credential_name, voiceId]);
-          writeCachedVoice(client, nextIdentity, details);
-          setResolved({ client, identity: nextIdentity, voice: details });
+          writeCachedVoice(cacheOwner, nextIdentity, details);
+          setResolved({ client, owner: cacheOwner, identity: nextIdentity, voice: details });
         }
         onChange(voiceId);
         setOpen(false);

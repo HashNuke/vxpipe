@@ -58,6 +58,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWritesTest do
 
   test "participant renames ride with the save and malformed renames are rejected" do
     for body <- [
+          %{"source" => %{}, "voice_summaries" => %{}},
           %{"source" => %{}, "participant_renames" => []},
           %{"source" => %{}, "participant_renames" => %{"a b" => "c"}},
           %{"source" => %{}, "participant_renames" => %{"a" => "b", "c" => 1}},

@@ -16,10 +16,13 @@ defmodule Vxpipe.Gateway.CallSpecJSON do
     }
   end
 
-  def read(%{call_spec: stored, latest_revision: latest, published_revision: published}) do
+  def read(%{call_spec: stored, latest_revision: latest, published_revision: published} = result) do
     %{
       call_spec:
-        Map.merge(revision(stored), %{latest_revision: latest, published_revision: published})
+        stored
+        |> revision()
+        |> Map.merge(%{latest_revision: latest, published_revision: published})
+        |> Map.merge(Map.take(result, [:voice_summaries]))
     }
   end
 
