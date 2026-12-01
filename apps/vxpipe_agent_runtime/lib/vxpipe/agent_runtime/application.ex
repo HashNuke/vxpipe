@@ -6,6 +6,7 @@ defmodule Vxpipe.AgentRuntime.Application do
   @impl true
   def start(_type, _args) do
     children = [
+      Vxpipe.AgentRuntime.ModelDecodeCache,
       {Task.Supervisor, name: Vxpipe.AgentRuntime.RequestSupervisor}
     ]
 

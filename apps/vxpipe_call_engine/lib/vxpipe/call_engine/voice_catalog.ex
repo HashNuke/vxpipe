@@ -6,6 +6,15 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
 
   @preview_adapters [Vxpipe.Providers.Inworld.Voices, Vxpipe.Providers.Sarvam.Voices]
 
+  def validate(scope, operation) do
+    with {:ok, _, adapter} <- resolve(scope) do
+      case operation do
+        {:get, id} -> if valid_id?(adapter, id), do: :ok, else: {:error, :invalid_voice_query}
+        _ -> :ok
+      end
+    end
+  end
+
   def describe(scope) do
     with {:ok, model, adapter} <- resolve(scope) do
       {:ok,
@@ -66,8 +75,10 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp resolve(%{provider: provider, capability: capability, model: id})
        when is_binary(provider) and is_binary(id) and
               capability in ["text_to_speech", "speech_to_speech"] do
-    with {:ok, models} <- ModelCatalog.models(provider, capability),
-         %{} = model <- Enum.find(models, &(&1.id == id)),
+    kind = if capability == "speech_to_speech", do: :sts, else: :tts
+
+    with {:ok, speech} <- Vxpipe.Providers.Registry.resolve_capability(provider, kind),
+         %{} = model <- Enum.find(speech.models(), &(&1.id == id)),
          {:ok, adapter} <- adapter(provider, capability, model) do
       {:ok, model, adapter}
     else
@@ -106,13 +117,13 @@ defmodule Vxpipe.CallEngine.VoiceCatalog do
   defp language_filter(%{type: "language"} = filter, scope) do
     kind = if scope.capability == "speech_to_speech", do: :sts, else: :tts
 
-    case Vxpipe.CallEngine.Speech.ModelLanguages.descriptor(kind, scope.provider, scope.model) do
+    case Vxpipe.CallEngine.Speech.CatalogLanguages.descriptor(kind, scope.provider, scope.model) do
       %{values: [_ | _] = values} ->
         codes = values |> Enum.map(&(&1 |> String.split("-", parts: 2) |> hd())) |> Enum.uniq()
         Map.put(filter, :options, Enum.map(codes, &%{value: &1, label: &1}))
 
       _ ->
-        %{filter | type: "text"}
+        Map.put(filter, :options, [])
     end
   end
 

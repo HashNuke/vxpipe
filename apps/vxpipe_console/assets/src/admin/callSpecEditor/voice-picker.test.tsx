@@ -247,3 +247,14 @@ test("Mistral preserves a saved preset and suggests voices in the conversation l
   fireEvent.click(screen.getByRole("button", {name: "Voice: Margaret"}));
   await waitFor(() => expect(catalog.list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({filters: {language: "fr"}}), expect.anything()));
 });
+
+test("refreshes the selected cached catalog without changing the saved voice", async () => {
+  const refresh = vi.fn(async () => "queued" as const);
+  const catalog = client({refresh, describe: async () => ({ ...descriptor, cached: true })});
+  render(<Harness catalog={catalog} />);
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh voices" }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("Voice refresh queued")).toBeVisible();
+  expect(screen.getByTestId("value")).toHaveTextContent("voice-1");
+});

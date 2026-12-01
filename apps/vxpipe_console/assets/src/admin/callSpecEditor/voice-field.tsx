@@ -8,8 +8,8 @@ import { useIssueField } from "./issue-context";
 import type { SourceIssue } from "./types";
 import { VoicePicker } from "./voice-picker";
 
-type Props = VoiceScope & { languages?: string[]; client: VoiceCatalogClient; value: string; onChange: (id: string) => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean };
-export function VoiceField({ languages = [], client, provider, model, capability, credential_name = "default", value, onChange, path, issues, disabled }: Props) {
+type Props = VoiceScope & { languages?: string[]; filterLanguages?: string[]; client: VoiceCatalogClient; value: string; onChange: (id: string) => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean };
+export function VoiceField({ languages = [], filterLanguages, client, provider, model, capability, credential_name = "default", value, onChange, path, issues, disabled }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const { ref, errors } = useIssueField(path, issues);
@@ -49,7 +49,7 @@ export function VoiceField({ languages = [], client, provider, model, capability
     {result?.failed && <p className="text-xs text-muted-foreground">Couldn’t load voice details. <button type="button" aria-label="Retry voice details" className="underline underline-offset-4" onClick={() => setResolved(undefined)}>Retry</button></p>}
     {!result?.failed && voice === null && value && <p className="text-xs text-muted-foreground">Saved voice. Its details aren’t available in this catalog.</p>}
     {!!errors.length && <div id={`${id}-errors`} className="text-xs text-destructive">{errors.map((issue, index) => <p key={index}>{issue.reason}</p>)}</div>}
-    {open && <VoicePicker initialLanguage={preferred[0]} key={identity} client={client} scope={scope} current={voice ?? (value ? { id: value, name, attributes: [] } : undefined)}
+    {open && <VoicePicker initialLanguage={preferred.find(code => !filterLanguages || filterLanguages.includes(code))} key={identity} client={client} scope={scope} current={voice ?? (value ? { id: value, name, attributes: [] } : undefined)}
       onReturnFocus={() => trigger.current?.focus()} onClose={() => setOpen(false)} onSelect={(voiceId, details) => {
         if (details) setResolved({ client, identity: JSON.stringify([provider, model, capability, credential_name, voiceId]), voice: details });
         onChange(voiceId);

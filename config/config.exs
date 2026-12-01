@@ -51,7 +51,12 @@ config :vxpipe_persistence, Oban,
   name: Vxpipe.Persistence.Jobs,
   repo: Vxpipe.Persistence.Repo,
   queues: [maintenance: 1, mcp_catalog: 4],
-  cron: [crontab: [{"* * * * *", Vxpipe.Persistence.MCP.CatalogSweepWorker}]],
+  cron: [
+    crontab: [
+      {"0 2 * * *", Vxpipe.Persistence.ModelsDevWorker},
+      {"* * * * *", Vxpipe.Persistence.MCP.CatalogSweepWorker}
+    ]
+  ],
   lifeline: [rescue_after: {5, :minutes}],
   pruner: [max_age: {7, :days}]
 

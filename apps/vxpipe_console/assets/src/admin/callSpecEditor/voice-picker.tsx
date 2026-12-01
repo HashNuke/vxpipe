@@ -19,6 +19,8 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
   const [applied, setApplied] = useState(false);
   const [result, setResult] = useState<{ query: VoiceCatalogQuery; page: VoiceCatalogPage; cursors: string[]; limited: boolean }>();
   const [error, setError] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [retry, setRetry] = useState(0);
   const [failedPreview, setFailedPreview] = useState<string>();
   const [draftSelection, setDraftSelection] = useState<Voice>();
@@ -44,7 +46,8 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
   const changeQuery = (next: VoiceCatalogQuery) => { setError(false); setQuery(next); };
   const count = Object.keys(draft.filters).length;
   const dirty = draft.search !== query.search || JSON.stringify(draft.filters) !== JSON.stringify(query.filters);
-  const status = dirty ? "Unapplied changes" : loading ? (result ? "Updating voices…" : "Loading voices…") : error ? "Couldn’t update results" : applied ? "Results updated" : "";
+  const catalogStatus = descriptor?.freshness === "stale" ? "Showing saved voices while refreshing" : descriptor?.freshness === "miss" ? "Showing live voices while the catalog loads" : "";
+  const status = dirty ? "Unapplied changes" : loading ? (result ? "Updating voices…" : "Loading voices…") : error ? "Couldn’t update results" : applied ? "Results updated" : refreshMessage || catalogStatus;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent onCloseAutoFocus={event => { event.preventDefault(); onReturnFocus(); }} className="flex h-[min(42rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
       <DialogHeader className="shrink-0 flex-row flex-wrap items-baseline gap-x-4 gap-y-1 py-4 pr-12 pl-5 text-left sm:pl-6">
@@ -58,6 +61,15 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
           <div className="flex flex-wrap gap-2">
             {descriptor?.search !== false && <div className="relative min-w-0 flex-1 basis-full sm:basis-0"><Search aria-hidden="true" className="absolute top-2 left-3 size-4 text-muted-foreground" />
               <Input aria-label="Search voices" type="search" className="h-8 pl-9 text-xs md:text-xs" placeholder="Search voices" value={draft.search} onChange={event => setDraft({ ...draft, search: event.target.value })} /></div>}
+            {descriptor?.cached && client.refresh && <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={async () => {
+              setRefreshing(true);
+              try {
+                const status = await client.refresh!(scope);
+                setRefreshMessage(status === "fresh" ? "Voices checked recently" : "Voice refresh queued");
+                setQuery({ ...query, cursor: null });
+              } catch { setRefreshMessage("Couldn’t refresh voices"); }
+              finally { setRefreshing(false); }
+            }}>Refresh voices</Button>}
             {!!descriptor?.filters.length && <Button type="button" size="sm" className="text-xs" variant="outline" aria-expanded={showFilters} aria-controls={`${id}-filters`} onClick={() => setShowFilters(!showFilters)}>
               <SlidersHorizontal className="size-4" />Filters{count ? ` (${count})` : ""}</Button>}
             {descriptor && (descriptor.search || descriptor.filters.length > 0) && <Button type="submit" size="sm" className="text-xs" variant="outline" disabled={!dirty}>{descriptor.filters.length ? "Apply filters" : "Search"}</Button>}

@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.ModelCatalog do
   @moduledoc "Installed provider and public model listings for call-spec capabilities."
 
+  alias Vxpipe.CallEngine.Speech.CatalogLanguages
   alias Vxpipe.Providers.Registry
 
   @capabilities %{
@@ -86,14 +87,17 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
   def models(provider, capability) do
     with {:ok, kind} <- kind(capability),
          {:ok, adapter} <- Registry.resolve_capability(provider, kind) do
-      if kind == :llm,
-        do: Vxpipe.AgentRuntime.ModelCatalog.models(provider),
-        else: {:ok, Enum.map(adapter.models(), &language_descriptor(&1, kind, provider))}
+      if kind == :llm do
+        Vxpipe.AgentRuntime.ModelCatalog.models(provider)
+      else
+        source = CatalogLanguages.source(kind, provider)
+        {:ok, Enum.map(adapter.models(), &language_descriptor(&1, kind, provider, source))}
+      end
     end
   end
 
-  defp language_descriptor(model, kind, provider) do
-    case Vxpipe.CallEngine.Speech.ModelLanguages.descriptor(kind, provider, model.id) do
+  defp language_descriptor(model, kind, provider, source) do
+    case CatalogLanguages.describe(kind, provider, model.id, source) do
       nil -> model
       descriptor -> Map.put(model, :languages, descriptor)
     end

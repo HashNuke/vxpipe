@@ -9,6 +9,8 @@ defmodule Vxpipe.Providers.ElevenLabs.Voices do
     {"language", "Language"},
     {"use_case", "Use case"}
   ]
+  def catalog_policy, do: {:cached, :credential}
+
   def filters do
     [
       %{
@@ -77,7 +79,7 @@ defmodule Vxpipe.Providers.ElevenLabs.Voices do
     Enum.reduce_while(voices, {:ok, []}, fn voice, {:ok, acc} ->
       case entry(voice) do
         {:ok, value} ->
-          {:cont, {:ok, if(compatible?(voice, model), do: [value | acc], else: acc)}}
+          {:cont, {:ok, catalog_entry(value, voice, model, acc)}}
 
         error ->
           {:halt, error}
@@ -88,6 +90,19 @@ defmodule Vxpipe.Providers.ElevenLabs.Voices do
       error -> error
     end
   end
+
+  defp catalog_entry(
+         value,
+         %{"category" => "professional", "fine_tuning" => %{"state" => states}},
+         :catalog,
+         acc
+       )
+       when is_map(states) do
+    [Map.put(value, :models, for({model, "fine_tuned"} <- states, do: model)) | acc]
+  end
+
+  defp catalog_entry(value, voice, model, acc),
+    do: if(compatible?(voice, model), do: [value | acc], else: acc)
 
   defp entry(%{"voice_id" => id} = voice) do
     name = Map.get(voice, "name") || id

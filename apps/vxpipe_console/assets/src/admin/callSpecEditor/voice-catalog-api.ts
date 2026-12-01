@@ -7,12 +7,12 @@ const voice = (value: unknown): value is Voice => record(value) && text(value.id
   (value.description === undefined || text(value.description, 4096)) && Array.isArray(value.attributes) && value.attributes.length <= 20 &&
   value.attributes.every(attribute => record(attribute) && text(attribute.key, 128) && text(attribute.label, 128) && text(attribute.value, 128));
 const filter = (value: unknown): value is VoiceFilter => record(value) && text(value.key, 128) && text(value.label, 128) &&
-  (["text", "boolean"].includes(String(value.type)) || (value.type === "select" || value.type === "multi_select") &&
-    Array.isArray(value.options) && value.options.length <= 200 && value.options.every(option => record(option) && text(option.value, 128) && text(option.label, 128)));
+  (["text", "boolean"].includes(String(value.type)) || (value.type === "select" || value.type === "multi_select" || value.type === "language") &&
+    Array.isArray(value.options) && value.options.length <= 2000 && value.options.every(option => record(option) && text(option.value, 128) && text(option.label, 128)));
 const invalid = () => new Error("Invalid voice catalog response");
 
 /** Tenant-scoped client; every request reauthorizes the selected effective connection. */
-export function createVoiceCatalogClient(tenant: string, fetch: EditorFetch): VoiceCatalogClient {
+export function createVoiceCatalogClient(tenant: string, fetch: EditorFetch, csrf = ""): VoiceCatalogClient {
   function pathFor(scope: VoiceScope, suffix: string, query: Record<string, string>) {
     const params = new URLSearchParams({ capability: scope.capability, model: scope.model, credential_name: scope.credential_name ?? "default", ...query });
     return `/admin/api/tenants/${encodeURIComponent(tenant)}/providers/${encodeURIComponent(scope.provider)}/voices${suffix}?${params}`;
@@ -25,6 +25,14 @@ export function createVoiceCatalogClient(tenant: string, fetch: EditorFetch): Vo
     return body;
   }
   return {
+    async refresh(scope) {
+      const response = await fetch(pathFor(scope, "/refresh", {}), { method: "POST", credentials: "same-origin",
+        headers: { accept: "application/json", "x-csrf-token": csrf } });
+      if (!response.ok) throw new Error("Voice refresh unavailable");
+      const body: unknown = await response.json();
+      if (!record(body) || (body.status !== "fresh" && body.status !== "queued")) throw invalid();
+      return body.status;
+    },
     previewUrl: (scope, id) => pathFor(scope, `/${encodeURIComponent(id)}/preview`, {}),
     async describe(scope, signal) {
       const body = await get(scope, "/descriptor", {}, signal);

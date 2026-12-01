@@ -35,3 +35,10 @@ test("speech-only providers stay out of model inference", () => {
   expect(modelCatalogFixture.model_inference).not.toHaveProperty("sarvam");
   expect(modelCatalogFixture.model_inference).not.toHaveProperty("inworld");
 });
+
+test("retiring an LLM recommendation keeps the remaining catalog readable", () => {
+  for (const models of [[], [{id: "new", name: "New", default: false, voices: null}]]) {
+    const catalog = {model_inference: {google: models}};
+    expect(parseModelCatalog(catalog)).toEqual(catalog);
+  }
+});

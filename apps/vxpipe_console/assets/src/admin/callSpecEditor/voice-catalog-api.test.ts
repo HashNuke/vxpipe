@@ -29,3 +29,11 @@ test("rejects malformed and oversized pages and sanitizes upstream failures", as
   fetch.mockResolvedValueOnce(new Response(JSON.stringify({ voice: null })));
   expect(await client.get(scope, "saved", signal)).toBeNull();
 });
+
+test("accepts language descriptors from the server", async () => {
+  const descriptor = {providerName: "Mistral", modelName: "Voxtral", search: true, filters: [
+    {key: "language", label: "Language", type: "language", options: [{value: "fr", label: "fr"}]}
+  ]};
+  const client = createVoiceCatalogClient("tenant", async () => new Response(JSON.stringify(descriptor)));
+  expect(await client.describe({provider: "mistral", model: "voxtral", capability: "text_to_speech"}, new AbortController().signal)).toEqual(descriptor);
+});

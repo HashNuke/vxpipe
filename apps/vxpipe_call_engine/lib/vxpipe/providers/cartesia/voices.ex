@@ -3,6 +3,8 @@ defmodule Vxpipe.Providers.Cartesia.Voices do
   alias Vxpipe.CallEngine.VoiceCatalog.{HTTP, Query}
   alias Vxpipe.Providers.Cartesia.TTS
 
+  def catalog_policy, do: :live
+
   def filters do
     [
       %{key: "language", label: "Language", type: "language"},

@@ -37,7 +37,7 @@ defmodule Vxpipe.AgentRuntime.ProviderSelectionTest do
                %{"provider" => @routing}
              )
 
-    assert Keyword.fetch!(options, :model) == "zenmux:openai/gpt-5"
+    assert %LLMDB.Model{provider: :zenmux, id: "openai/gpt-5"} = Keyword.fetch!(options, :model)
     assert Keyword.fetch!(options, :streaming)
     generation = Keyword.fetch!(options, :generation_options)
     assert Keyword.fetch!(generation, :base_url) == "https://zenmux.ai/api/v1"
@@ -159,7 +159,7 @@ defmodule Vxpipe.AgentRuntime.ProviderSelectionTest do
     assert {:ok, options} =
              ProviderSelection.translate("openai", "gpt-5", %{"max_tokens" => 256}, %{})
 
-    assert Keyword.fetch!(options, :model) == "openai:gpt-5"
+    assert %LLMDB.Model{provider: :openai, id: "gpt-5"} = Keyword.fetch!(options, :model)
     assert Keyword.fetch!(options, :streaming)
 
     assert Keyword.fetch!(Keyword.fetch!(options, :generation_options), :max_completion_tokens) ==
@@ -182,7 +182,9 @@ defmodule Vxpipe.AgentRuntime.ProviderSelectionTest do
                %{"google_thinking_budget" => 1024}
              )
 
-    assert Keyword.fetch!(options, :model) == "google:gemini-2.5-flash"
+    assert %LLMDB.Model{provider: :google, id: "gemini-2.5-flash"} =
+             Keyword.fetch!(options, :model)
+
     assert Keyword.fetch!(options, :streaming) == true
     generation = Keyword.fetch!(options, :generation_options)
     assert Keyword.fetch!(generation, :temperature) == 0.2

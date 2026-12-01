@@ -78,7 +78,7 @@ defmodule Vxpipe.CallEngine.ProviderVoiceCatalogTest do
                scope,
                %{
                  "search" => " Marg ",
-                 "filters" => %{"language" => " EN ", "gender" => "female"},
+                 "filters" => %{"language" => "en", "gender" => "female"},
                  "cursor" => "opaque"
                },
                @payload,
@@ -318,6 +318,37 @@ defmodule Vxpipe.CallEngine.ProviderVoiceCatalogTest do
 
     assert {:ok, %{voices: [%{id: "unnamedVoice", name: "unnamedVoice"}]}} =
              VoiceCatalog.list(scope("elevenlabs", "eleven_flash_v2_5"), %{}, @payload, @plug)
+  end
+
+  test "Rime snapshots keep model membership, and ElevenLabs collects all pages before filtering by model" do
+    Req.Test.expect(__MODULE__, fn conn ->
+      Req.Test.json(conn, [%{modelId: "coda", lang: "eng", speaker: "astra"}])
+    end)
+
+    assert {:ok, [%{id: "astra", models: ["coda"]}]} =
+             VoiceCatalog.Snapshot.fetch("rime", %{}, @plug)
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      Req.Test.json(conn, %{
+        voices: [
+          %{
+            voice_id: "studio",
+            category: "professional",
+            fine_tuning: %{state: %{"flash" => "fine_tuned", "other" => "queued"}}
+          }
+        ],
+        has_more: true,
+        next_page_token: "next"
+      })
+    end)
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      assert Plug.Conn.fetch_query_params(conn).params["next_page_token"] == "next"
+      Req.Test.json(conn, %{voices: [%{voice_id: "public"}], has_more: false})
+    end)
+
+    assert {:ok, [%{id: "studio", models: ["flash"]}, %{id: "public"}]} =
+             VoiceCatalog.Snapshot.fetch("elevenlabs", @payload, @plug)
   end
 
   defp assert_wire_voice(Google.TTS, model, id) do

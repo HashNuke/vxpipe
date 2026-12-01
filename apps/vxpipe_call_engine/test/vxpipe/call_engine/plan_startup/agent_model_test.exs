@@ -160,6 +160,19 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentModelTest do
     end
   end
 
+  test "a retired model fails after one catalog read even if it is still in the snapshot" do
+    settings = Keyword.put(options(), :provider_catalog_repository, {__MODULE__, self()})
+    assert {:error, :model_not_found} = AgentModel.resolve(selection(), "tenant-model", settings)
+    assert_received :catalog_read
+    refute_received :catalog_read
+  end
+
+  def fetch(pid, "llm_models:google", 1, :public) do
+    send(pid, :catalog_read)
+    value = ~s({"models":[]})
+    {:ok, %{digest: :crypto.hash(:sha256, value), value: value}}
+  end
+
   defp selection do
     %CapabilitySelection{
       kind: :model_inference,
