@@ -1,4 +1,7 @@
-# Fish Audio speech
+---
+title: Fish Audio speech
+description: Connect Fish Audio and configure its voices, synthesis, and transcription.
+---
 
 Open **Integrations → AI models → Fish Audio → Connect**, name the connection and enter the Fish API key. Use the same connection name for synthesis and transcription. A tenant connection takes precedence over a platform connection with the same name. Saving the masked key checks its local format. Account access to each model requires separate verification.
 

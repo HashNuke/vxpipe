@@ -15,7 +15,7 @@ test("available built-in favicons are bundled and missing favicons use a neutral
   );
   for (const provider of setupProviders) {
     const mark = screen.getByRole("img", { name: `${provider.name} service logo` });
-    if (provider.id === "morse_code_api" || provider.id === "mistral") {
+    if (provider.id === "morse_code_api") {
       expect(mark.querySelector("svg")).not.toBeNull();
       expect(mark.textContent).toBe("");
       continue;
