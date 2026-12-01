@@ -3,6 +3,7 @@ defmodule Vxpipe.Console.VoiceCatalogController do
   use Phoenix.Controller, formats: [:json]
   alias Vxpipe.Calls.ProviderCatalogErrors
 
+  def refresh(conn, params), do: request(conn, params, :refresh)
   def describe(conn, params), do: request(conn, params, :describe)
   def index(conn, params), do: request(conn, params, :list)
   def preview(conn, %{"voice_id" => id} = params), do: request(conn, params, {:preview, id})

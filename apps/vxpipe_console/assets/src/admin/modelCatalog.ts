@@ -68,7 +68,9 @@ export function parseModelCatalog(value: unknown): ModelCatalog {
   if (!record(value) || !Object.entries(value).every(([capability, providers]) =>
     catalogCapabilities.some((known) => known === capability) && record(providers) &&
     Object.keys(providers).length <= 32 && Object.values(providers).every((models) =>
-      Array.isArray(models) && models.length <= 10000 && models.every(model) && oneDefault(models)),
+      Array.isArray(models) && models.length <= 10000 && models.every(model) && (capability === "model_inference"
+        ? models.filter(item => item.default).length <= 1 && new Set(models.map(item => item.id)).size === models.length
+        : oneDefault(models))),
   )) throw new Error("Model catalog could not be loaded. Retry to load the available models.");
   return value as ModelCatalog;
 }

@@ -16,14 +16,23 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWritesTest do
         ] do
       created = request(:post, path, key, %{"source" => %{"name" => "Example"}})
       assert created.status == 201
-      assert_receive {:save, author, @tenant, %{"name" => "Example"}, nil}
+      assert_receive {:save, author, @tenant, %{"name" => "Example"}, nil, %{}}
       assert is_struct(author, kind)
       assert JSON.decode!(created.resp_body)["call_spec"]["revision"] == 1
       refute created.resp_body =~ "must-not-echo"
       assert get_resp_header(created, "cache-control") == ["no-store"]
 
       assert request(:put, path <> "/existing", key, %{"source" => %{}}).status == 201
-      assert_receive {:save, ^author, @tenant, %{}, "existing"}
+      assert_receive {:save, ^author, @tenant, %{}, "existing", %{}}
+
+      renamed =
+        request(:put, path <> "/existing", key, %{
+          "source" => %{},
+          "participant_renames" => %{"helper" => "aide"}
+        })
+
+      assert renamed.status == 201
+      assert_receive {:save, ^author, @tenant, %{}, "existing", %{"helper" => "aide"}}
 
       published = request(:post, path <> "/existing/revisions/2/publish", key, %{})
       assert published.status == 200
@@ -43,8 +52,31 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWritesTest do
       assert request(:post, path, key, %{"source" => %{}}).status == status
     end
 
-    refute_received {:save, _, _, _, _}
+    refute_received {:save, _, _, _, _, _}
     refute_received {:publish, _, _, _, _}
+  end
+
+  test "participant renames ride with the save and malformed renames are rejected" do
+    for body <- [
+          %{"source" => %{}, "participant_renames" => []},
+          %{"source" => %{}, "participant_renames" => %{"a b" => "c"}},
+          %{"source" => %{}, "participant_renames" => %{"a" => "b", "c" => 1}},
+          %{"source" => %{}, "participant_renames" => %{"a" => "x", "b" => "x"}},
+          %{"source" => %{}, "participant_renames" => %{"a" => "b"}, "extra" => true}
+        ] do
+      assert request(:post, @tenant_path, "tenant-key", body).status == 400
+    end
+
+    refute_received {:save, _, _, _, _, _}
+
+    big = Map.new(1..51, fn index -> {"from#{index}", "to#{index}"} end)
+
+    assert request(:put, @tenant_path <> "/existing", "tenant-key", %{
+             "source" => %{},
+             "participant_renames" => big
+           }).status == 201
+
+    assert_received {:save, _, _, _, "existing", ^big}
   end
 
   test "input cannot inject authority or options, and publication needs a positive revision" do
@@ -73,7 +105,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWritesTest do
              "source" => %{}
            }).status == 400
 
-    refute_received {:save, _, _, _, _}
+    refute_received {:save, _, _, _, _, _}
     refute_received {:publish, _, _, _, _}
   end
 

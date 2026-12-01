@@ -5,6 +5,7 @@ import { applyActionResult, emptyActionFeedback, feedbackAfterEdit, type EditorA
 import type { ActionFeedback, ActionResult } from "./errorPresentation";
 import type { CallSpecSource, SourceDocument, SourceIssue } from "./types";
 import { validateSource } from "./validation";
+import { editedKeys, participantRenames, snapshotKeys, type ParticipantKeys, type ParticipantRenames } from "./participant-renames";
 
 export type SavedRevision = { callSpecId: string; revision: number; publishedRevision: number | null; publication?: CallSpecPublication };
 export type EditorSnapshot = { document: SourceDocument; saved?: SavedRevision };
@@ -15,9 +16,13 @@ export type EditorRequest = {
   callSpecId?: string;
   revision?: number;
   publishAfterSave?: boolean;
+  participantRenames?: ParticipantRenames;
 };
 export type EditorState = EditorSnapshot & {
   savedSource?: CallSpecSource;
+  savedKeys: ParticipantKeys;
+  openedKeys: ParticipantKeys;
+  submittedKeys?: ParticipantKeys;
   clientIssues: SourceIssue[];
   feedback: EditorActionFeedback;
   pending?: EditorRequest;
@@ -25,7 +30,7 @@ export type EditorState = EditorSnapshot & {
 };
 export type EditorResult = ActionResult & { callSpecId?: string; savedSource?: CallSpecSource; questionIdsUnavailable?: boolean };
 export type EditorEvent =
-  | { type: "edit"; document: SourceDocument }
+  | { type: "edit"; document: SourceDocument; rename?: { previous: string; next: string } }
   | { type: "start"; action: "save" | "publish" }
   | { type: "complete"; id: number; result: EditorResult }
   | { type: "load"; snapshot: EditorSnapshot }
@@ -34,12 +39,15 @@ export type EditorEvent =
 
 export function createEditorState(snapshot: EditorSnapshot): EditorState {
   const copy = structuredClone(snapshot);
+  const keys = snapshotKeys(copy.saved ? copy.document.source : undefined);
   return { ...copy, savedSource: copy.saved ? structuredClone(copy.document.source) : undefined,
+    savedKeys: keys, openedKeys: keys,
     clientIssues: validateSource(copy.document.source), feedback: emptyActionFeedback(), nextRequestId: 1 };
 }
 
 export function isDirty(state: EditorState): boolean {
-  return !state.savedSource || stringifySourceJson(state.document.source) !== stringifySourceJson(state.savedSource);
+  return !state.savedSource || !!participantRenames(state.savedKeys) ||
+    stringifySourceJson(state.document.source) !== stringifySourceJson(state.savedSource);
 }
 
 export function editorReducer(state: EditorState, event: EditorEvent): EditorState {
@@ -49,7 +57,11 @@ export function editorReducer(state: EditorState, event: EditorEvent): EditorSta
       return { ...createEditorState(event.snapshot), nextRequestId: state.nextRequestId };
     case "edit":
       if (state.document.readOnly) return state;
-      return { ...state, document: event.document, clientIssues: validateSource(event.document.source),
+      return { ...state, document: event.document,
+        savedKeys: editedKeys(state.savedKeys, event.document.source, event.rename),
+        openedKeys: editedKeys(state.openedKeys, event.document.source, event.rename),
+        submittedKeys: state.submittedKeys && editedKeys(state.submittedKeys, event.document.source, event.rename),
+        clientIssues: validateSource(event.document.source),
         feedback: feedbackAfterEdit(state.feedback, state.document.source, event.document.source) };
     case "dismiss-toast":
       return { ...state, feedback: { ...state.feedback, toast: null } };
@@ -69,10 +81,13 @@ function startAction(state: EditorState, action: EditorRequest["action"]): Edito
   const blocking = action === "save" ? state.clientIssues.filter(issue => issue.code !== "opening_model_conflict") : state.clientIssues;
   if (blocking.length) return { ...state,
     feedback: applyActionResult(state.feedback, state.document.source, action, { clientIssues: blocking }) };
-  return { ...state, nextRequestId: state.nextRequestId + 1,
+  const saving = publishAfterSave || action === "save";
+  const renames = saving && participantRenames(state.savedKeys);
+  return { ...state, nextRequestId: state.nextRequestId + 1, submittedKeys: saving ? snapshotKeys(state.document.source) : undefined,
     pending: { id: state.nextRequestId, action: publishAfterSave ? "save" : action,
       ...(publishAfterSave ? { publishAfterSave: true } : {}), source: copyEditableSource(state.document.source, true),
-      callSpecId: state.saved?.callSpecId, revision: state.saved?.revision } };
+      callSpecId: state.saved?.callSpecId, revision: state.saved?.revision,
+      ...(renames ? {participantRenames: renames} : {}) } };
 }
 
 function completeAction(state: EditorState, id: number, received: EditorResult): EditorState {
@@ -86,15 +101,16 @@ function completeAction(state: EditorState, id: number, received: EditorResult):
   // Malformed success must not clear an unsaved draft or claim a revision was saved.
   const result = success && !(validRevision && validIdentity && validPublication) ? {} : received;
   const feedback = applyActionResult(state.feedback, state.document.source, request.action, result, request.source);
-  const next = { ...state, pending: undefined, feedback };
+  const next = { ...state, pending: undefined, submittedKeys: undefined, feedback };
   if (feedback.toast?.tone !== "success") return next;
   if (request.action === "save") {
     const saved = { callSpecId: callSpecId!, revision: received.revision!,
       publishedRevision: received.publication ? received.publication.revision : state.saved?.publishedRevision ?? null,
       ...(received.publication ? { publication: received.publication } : {}),
     };
+    const savedKeys = state.submittedKeys ?? snapshotKeys(request.source);
     if (received.questionIdsUnavailable) {
-      return { ...next, saved, savedSource: request.source, feedback: { ...feedback, authoringDisabled: true,
+      return { ...next, saved, savedKeys, savedSource: request.source, feedback: { ...feedback, authoringDisabled: true,
         toast: { tone: "error", persistent: true, action: "reload",
           message: "Draft saved. Reload to get the assigned guardrail question IDs before saving or publishing again." } } };
     }
@@ -103,7 +119,7 @@ function completeAction(state: EditorState, id: number, received: EditorResult):
     const document = received.savedSource
       ? { ...state.document, source: applySavedIds(request.source, savedSource, state.document.source) }
       : state.document;
-    return { ...next, document, savedSource, saved,
+    return { ...next, document, savedKeys, savedSource, saved,
       ...(request.publishAfterSave ? {
         nextRequestId: state.nextRequestId + 1,
         feedback: { ...feedback, toast: null },

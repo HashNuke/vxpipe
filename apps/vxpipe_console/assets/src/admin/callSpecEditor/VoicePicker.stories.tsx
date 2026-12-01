@@ -5,10 +5,10 @@ import { VoiceField } from "./voice-field";
 import { fixtureVoiceCatalog } from "../voiceCatalogFixtures";
 import "../admin.css";
 
-type Props = { provider: string; model: string; voice: string; capability?: "text_to_speech" | "speech_to_speech"; theme: "dark" | "light"; fail?: boolean; loading?: boolean };
-function VoicePickerStory({ provider, model, voice, capability = "text_to_speech", theme, fail, loading }: Props) {
+type Props = { provider: string; model: string; voice: string; capability?: "text_to_speech" | "speech_to_speech"; theme: "dark" | "light"; fail?: boolean; loading?: boolean; freshness?: "stale" | "miss" };
+function VoicePickerStory({ provider, model, voice, capability = "text_to_speech", theme, fail, loading, freshness }: Props) {
   const [value, onChange] = useState(voice);
-  const client = useMemo(() => fixtureVoiceCatalog({ fail, loading }), [fail, loading]);
+  const client = useMemo(() => fixtureVoiceCatalog({ fail, loading, freshness }), [fail, loading, freshness]);
   return <EditorTheme theme={theme}><main className="min-h-dvh bg-background p-6 text-foreground sm:p-10">
     <div className="mx-auto max-w-md space-y-6">
       <div className="space-y-2"><h1 className="text-lg font-semibold">{capability === "speech_to_speech" ? "Speech to speech" : "Text to speech"}</h1><p className="text-sm text-muted-foreground">{provider} · {model}</p></div>
@@ -50,3 +50,6 @@ export const MistralLoading: Story = { args: { ...Mistral.args, loading: true } 
 export const MiniMax: Story = { args: { provider: "minimax", model: "speech-2.8-turbo", voice: "English_expressive_narrator" } };
 export const FishAudioLoading: Story = { args: { ...FishAudio.args, loading: true } };
 export const FishAudioError: Story = { args: { ...FishAudio.args, fail: true } };
+
+export const StaleCatalog: Story = { args: { ...Rime.args, freshness: "stale" } };
+export const CatalogMiss: Story = { args: { ...Rime.args, freshness: "miss" } };

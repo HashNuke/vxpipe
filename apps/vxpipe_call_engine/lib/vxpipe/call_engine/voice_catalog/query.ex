@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.VoiceCatalog.Query do
       %{type: "boolean"} ->
         is_boolean(value)
 
-      %{type: "select", options: options} ->
+      %{type: type, options: options} when type in ["select", "language"] ->
         is_binary(value) and Enum.any?(options, &(&1.value == value))
 
       _ ->
@@ -79,7 +79,18 @@ defmodule Vxpipe.CallEngine.VoiceCatalog.Query do
 
     String.contains?(String.downcase(text), String.downcase(query.search)) and
       Enum.all?(query.filters, fn {key, value} ->
-        Enum.any?(voice.attributes, &(&1.key == key and &1.value == value))
+        Enum.any?(voice.attributes, &attribute_matches?(&1, key, value))
       end)
   end
+
+  defp attribute_matches?(%{key: key, value: attr}, key, value) when is_binary(value) do
+    attr == value or value in String.split(attr, ", ") or
+      (key == "language" and
+         Enum.any?(
+           String.split(attr, ", "),
+           &String.starts_with?(String.downcase(&1), String.downcase(value) <> "-")
+         ))
+  end
+
+  defp attribute_matches?(_, _, _), do: false
 end

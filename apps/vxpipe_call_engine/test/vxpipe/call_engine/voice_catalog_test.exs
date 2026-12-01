@@ -59,6 +59,33 @@ defmodule Vxpipe.CallEngine.VoiceCatalogTest do
              VoiceCatalog.get(@scope, "voice-1", @payload, plug: {Req.Test, __MODULE__})
   end
 
+  test "finite filter values are described as choices and validated before HTTP" do
+    inworld = %{provider: "inworld", capability: "text_to_speech", model: "inworld-tts-2"}
+    assert {:ok, %{filters: [language]}} = VoiceCatalog.describe(inworld)
+    assert %{key: "language", type: "language", options: options} = language
+    codes = Enum.map(options, & &1.value)
+    assert "en" in codes and "he" in codes
+    assert codes == Enum.uniq(codes) and not Enum.any?(codes, &String.contains?(&1, "-"))
+
+    assert {:error, :invalid_voice_query} =
+             VoiceCatalog.list(
+               inworld,
+               %{"filters" => %{"language" => "xx"}},
+               %{"api_key" => "a"},
+               plug: fn _ -> flunk("invalid language reached the provider") end
+             )
+
+    sarvam = %{provider: "sarvam", capability: "text_to_speech", model: "bulbul:v4-flash"}
+    assert {:ok, %{filters: [style]}} = VoiceCatalog.describe(sarvam)
+    assert %{type: "select", options: styles} = style
+    assert %{value: "conversational", label: "Conversational"} in styles
+
+    assert {:ok, %{voices: [_ | _] = voices}} =
+             VoiceCatalog.list(sarvam, %{"filters" => %{"style" => "banking"}}, %{})
+
+    assert Enum.all?(voices, &match?(%{attributes: [%{value: "banking"}]}, &1))
+  end
+
   test "rejects unsupported filters, oversized queries and unsafe IDs before HTTP" do
     Req.Test.stub(__MODULE__, fn _ -> flunk("invalid input reached the provider") end)
 

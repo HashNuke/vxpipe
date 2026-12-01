@@ -34,6 +34,8 @@ defmodule Vxpipe.Persistence.MixProject do
        git: "https://github.com/HashNuke/ex_mcp.git",
        ref: "5fa760207bb09fc3b19b3049bc481b5e55106095"},
       {:oban, "~> 2.24.2"},
+      {:req, "~> 0.7.4"},
+      {:jason, "~> 1.4"},
       {:plug, "~> 1.20"},
       {:postgrex, "~> 0.21.1"},
       {:vxpipe_artifacts, in_umbrella: true, runtime: false},

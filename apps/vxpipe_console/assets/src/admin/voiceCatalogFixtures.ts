@@ -25,31 +25,31 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   soniox: { providerName: "Soniox", search: false, filters: [
     { key: "gender", label: "Gender", type: "select", options: ["male", "female", "neutral"].map(value => ({value, label: value})) },
     { key: "age", label: "Age", type: "select", options: ["young", "middle_aged", "old"].map(value => ({value, label: value})) },
-    ...["accent", "style", "use_case"].map(key => ({key, label: key, type: "text" as const})),
+    ...["accent", "style", "use_case"].map(key => ({key, label: key, type: "select" as const, options: key === "accent" ? [{value: "british", label: "British"}] : []})),
   ] },
-  inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "text"}] },
-  sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "text"}] },
+  inworld: { providerName: "Inworld", search: true, preview: true, filters: [{key: "language", label: "Native language", type: "language", options: ["ar", "de", "en", "es", "fr", "he", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "zh"].map(value => ({value, label: value}))}] },
+  sarvam: { providerName: "Sarvam", search: true, preview: true, filters: [{key: "style", label: "Use case", type: "select", options: ["ads", "customer", "conversational"].map(value => ({value, label: value.charAt(0).toUpperCase() + value.slice(1)}))}] },
   assemblyai: { providerName: "AssemblyAI", search: true, filters: [{key: "language", label: "Language", type: "select", options: ["English","Spanish"].map(value => ({value, label: value}))}] },
 
   mistral: { providerName: "Mistral", search: true, filters: [
-    { key: "language", label: "Language", type: "text" },
+    { key: "language", label: "Language", type: "language", options: ["en","fr"].map(value => ({value, label: value})) },
     { key: "gender", label: "Gender", type: "select", options: ["female","male","neutral"].map(value => ({value, label: value})) },
   ]},
   minimax: { providerName: "MiniMax", search: true, filters: [
     { key: "type", label: "Voice type", type: "select", options: [{value: "system", label: "System"}, {value: "voice_cloning", label: "Cloned"}, {value: "voice_generation", label: "Generated"}] },
   ]},
   fish_audio: { providerName: "Fish Audio", search: true, filters: [
-    { key: "language", label: "Language", type: "text" }, { key: "self", label: "Workspace voices", type: "boolean" },
+    { key: "language", label: "Language", type: "language", options: ["en", "zh", "ja", "ko", "es", "fr", "de"].map(value => ({value, label: value})) }, { key: "self", label: "Workspace voices", type: "boolean" },
   ] },
   cartesia: { providerName: "Cartesia", search: true, filters: [
-    { key: "language", label: "Language", type: "text" },
+    { key: "language", label: "Language", type: "language", options: ["en", "de", "es", "fr", "hi", "ja", "pt", "zh"].map(value => ({value, label: value})) },
     { key: "gender", label: "Gender", type: "select", options: genders },
     { key: "is_owner", label: "My voices only", type: "boolean" },
   ] },
   elevenlabs: { providerName: "ElevenLabs", search: true, filters: [
     { key: "gender", label: "Gender", type: "select", options: ["male", "female", "neutral"].map(value => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) })) },
-    { key: "language", label: "Language", type: "text" },
-    { key: "accent", label: "Accent", type: "text" },
+    { key: "language", label: "Language", type: "language", options: ["en", "es", "hi", "fr", "de", "ja"].map(value => ({value, label: value})) },
+    { key: "accent", label: "Accent", type: "select", options: ["american","british","indian"].map(value => ({value, label: value})) },
   ] },
   zenmux: { providerName: "ZenMux", search: true, filters: [] },
   google: { providerName: "Google", search: true, filters: [] },
@@ -57,12 +57,12 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   deepgram: { providerName: "Deepgram", search: true, filters: [] },
   rime: { providerName: "Rime", search: true, filters: [
     { key: "gender", label: "Gender", type: "select", options: [{ value: "Female", label: "Female" }, { value: "Male", label: "Male" }] },
-    { key: "country", label: "Country", type: "text" },
+    { key: "country", label: "Country", type: "select", options: [{value: "US", label: "US"}] },
   ] },
 };
 const entries: Record<string, Entry[]> = {
   soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
-  inworld: [voice("Ashley", "Ashley", "Sample voice", {language: "en-US"}, ["en-US"])],
+  inworld: [{id: "Ashley", name: "Ashley", description: "Sample voice", facets: {language: "en"}, attributes: [{key: "language", label: "Native language", value: "en-US"}]}],
   sarvam: [voice("simran_en_customer", "Simran", "customer", {style: "customer"}, []), voice("shubh_enhi_ads", "Shubh", "ads", {style: "ads"}, [])],
   assemblyai: [voice("aai-kyla", "Kyla", "", {language: "English"}, ["English"]), voice("aai-antonioluis", "Antonio Luis", "", {language: "Spanish"}, ["Spanish"])],
 
@@ -70,8 +70,8 @@ const entries: Record<string, Entry[]> = {
     {id: "voice_447", name: "Margaret", facets: {language: "en", gender: "female"}, attributes: [{key: "language", label: "Language", value: "en-US"}]},
     {id: "voice_592", name: "Marie", facets: {language: "fr", gender: "female"}, attributes: [{key: "language", label: "Language", value: "fr"}]},
   ],
-  minimax: [voice("English_expressive_narrator", "Expressive narrator", "", {type: "system"}, ["System"]),
-    voice("Example (Cloned)", "Example (Cloned)", "", {type: "voice_cloning"}, ["Cloned"])],
+  minimax: [{id: "English_expressive_narrator", name: "Expressive narrator", description: "", facets: {type: "system"}, attributes: [{key: "type", label: "Voice type", value: "system"}]},
+    {id: "Example (Cloned)", name: "Example (Cloned)", description: "", facets: {type: "voice_cloning"}, attributes: [{key: "type", label: "Voice type", value: "voice_cloning"}]}],
   cartesia, elevenlabs,
   fish_audio: [
     voice("9a9cf47702da476aa4629e2506d4a857", "Public example", "", {language: "en", self: false}, ["English"]),
@@ -93,10 +93,11 @@ function matches(item: Entry, filters: VoiceFilters) {
   });
 }
 const modelName = (scope: VoiceScope) => ({ "google/gemini-3.1-flash-tts-preview": "Gemini 3.1 Flash TTS Preview", "sonic-3.6": "Sonic 3.6", eleven_flash_v2_5: "Eleven Flash v2.5", flux: "Flux", "gemini-3.1-flash-tts-preview": "Gemini 3.1 Flash TTS", coda: "Coda", "gpt-live-1": "GPT-Live 1", "gemini-3.8-live": "Gemini 3.8 Live", eleven_realtime_v1_mini: "Eleven Realtime Mini", eleven_realtime_v1_max: "Eleven Realtime Max" })[scope.model] ?? scope.model;
-export function fixtureVoiceCatalog({ fail = false, loading = false }: { fail?: boolean; loading?: boolean } = {}): VoiceCatalogClient {
+export function fixtureVoiceCatalog({ fail = false, loading = false, freshness }: { fail?: boolean; loading?: boolean; freshness?: "stale" | "miss" } = {}): VoiceCatalogClient {
   return {
+    refresh: async () => "queued",
     previewUrl: () => "/unavailable-fixture-preview.mp3",
-    describe: async scope => ({ ...(descriptors[scope.provider] ?? { providerName: scope.provider, search: true, filters: [] }), modelName: modelName(scope) }),
+    describe: async scope => ({ cached: ["rime","elevenlabs","inworld","mistral","minimax","soniox"].includes(scope.provider), freshness, ...(descriptors[scope.provider] ?? { providerName: scope.provider, search: true, filters: [] }), modelName: modelName(scope) }),
     get: async (scope, id) => { if (scope.provider === "elevenlabs" && scope.capability === "speech_to_speech" && id === "brian") return { id, name: "Brian", attributes: [] }; const item = entries[scope.provider]?.find(voice => voice.id === id); return item ? publicVoice(item) : null; },
     list: async (scope, query, signal) => {
       if (loading) await new Promise<never>((_resolve, reject) => { if (signal.aborted) reject(new DOMException("Aborted", "AbortError")); else signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true }); });

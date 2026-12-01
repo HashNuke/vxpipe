@@ -54,6 +54,63 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
     end
   end
 
+  test "voice summaries require read access to the tenant and an explicit revision" do
+    path = @path <> "/example/voice-summaries"
+    response = request(path <> "?revision=1", nil, browser_auth: {__MODULE__, self()})
+    assert response.status == 200
+    assert JSON.decode!(response.resp_body) == %{"summaries" => %{}}
+    assert_received {:fetch_revision, @tenant, "example", 1}
+    assert request(path, "full-key").status == 400
+    assert request(path <> "?revision=bad", "full-key").status == 400
+
+    assert request(String.replace(path, @tenant, @other) <> "?revision=1", "full-key").status ==
+             403
+
+    refute_received {:fetch_revision, _, _, _}
+  end
+
+  test "voice summaries resolve missing rows and echo their identity" do
+    key = ~s(["assistant","text_to_speech"])
+
+    resolver = fn _authority, _tenant, scope, voice_id, _options ->
+      send(self(), {:voice_resolved, scope, voice_id})
+      {:ok, %{"id" => voice_id, "name" => "Morse", "attributes" => []}}
+    end
+
+    response =
+      request(@path <> "/voice-spec/voice-summaries?revision=3", "full-key",
+        voice_resolver: resolver
+      )
+
+    assert response.status == 200
+
+    assert JSON.decode!(response.resp_body) == %{
+             "summaries" => %{
+               key => %{
+                 "id" => "morse",
+                 "name" => "Morse",
+                 "attributes" => [],
+                 "provider" => "morse_code_api",
+                 "credential_name" => "default"
+               }
+             }
+           }
+
+    assert_received {:voice_resolved, %{provider: "morse_code_api", model: "morse_v1"}, "morse"}
+    assert_received {:fetch_voice_summaries, @tenant, "voice-spec"}
+    assert_received {:voice_summary_upserted, @tenant, "voice-spec", 3, entry}
+    assert entry.field_key == key
+    assert entry.provider == "morse_code_api"
+    assert entry.voice_id == "morse"
+  end
+
+  defp voice_resolver_options(options) do
+    case Keyword.fetch(options, :voice_resolver) do
+      {:ok, resolver} -> [voice_resolver: resolver]
+      :error -> []
+    end
+  end
+
   test "auth precedence and scope reject unauthorized reads before repository access" do
     for secret <- [nil, "invalid", "revoked", "vxop_legacy"] do
       assert request(@path, secret).status == 401
@@ -185,6 +242,42 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
   def next_revision(_context, _tenant, "missing"), do: {:ok, 1}
   def next_revision(_context, _tenant, _id), do: {:ok, 4}
 
+  def fetch_revision(context, tenant, "voice-spec", version) do
+    send(context.observer, {:fetch_revision, tenant, "voice-spec", version})
+
+    {:ok,
+     %CallSpecRevision{
+       tenant_key: tenant,
+       call_spec_id: "voice-spec",
+       revision: version,
+       schema_version: "20261004.01",
+       source: %{
+         "schema_version" => "20261004.01",
+         "name" => "Portable",
+         "participants" => %{
+           "assistant" => %{
+             "type" => "agent",
+             "capabilities" => %{
+               "text_to_speech" => %{
+                 "provider" => "morse_code_api",
+                 "model" => "morse_v1",
+                 "credential_name" => "default",
+                 "options" => %{"voice" => "morse"}
+               }
+             }
+           }
+         }
+       },
+       source_digest: "digest",
+       compiled_metadata: %{private: "private-compiled-sentinel"},
+       validation_errors: [],
+       routes: [],
+       telephony_routes: [],
+       published_at: nil,
+       inserted_at: ~U[2026-10-15 00:00:00Z]
+     }}
+  end
+
   def fetch_revision(context, tenant, id, version) do
     send(context.observer, {:fetch_revision, tenant, id, version})
 
@@ -207,6 +300,16 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
 
   def fetch_published_revision(_context, _tenant, _id), do: {:ok, %{revision: 2}}
 
+  def fetch_voice_summaries(context, tenant, id) do
+    send(context.observer, {:fetch_voice_summaries, tenant, id})
+    {:ok, []}
+  end
+
+  def upsert_voice_summary(context, tenant, id, revision, entry) do
+    send(context.observer, {:voice_summary_upserted, tenant, id, revision, entry})
+    :ok
+  end
+
   defp request(path, secret, options \\ []) do
     context = %{
       observer: self(),
@@ -228,7 +331,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
                 :call_spec_repository
               ],
               &{&1, {__MODULE__, context}}
-            )
+            ) ++ voice_resolver_options(options)
         ]
       )
 

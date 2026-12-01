@@ -76,6 +76,14 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguages do
     |> Map.put(:max_hints, 6)
   end
 
+  def descriptor(:tts, "mistral", "voxtral-mini-tts-3-0"),
+    do:
+      field(
+        false,
+        "input_text",
+        ~w(ar ca de en es fr hi hu it ja ko nl no pl pt ro ru tr uk vi zh)
+      )
+
   def descriptor(:stt, "mistral", "voxtral-mini-transcribe-realtime-3-0"),
     do: field(false, "automatic", ~w(en fr))
 

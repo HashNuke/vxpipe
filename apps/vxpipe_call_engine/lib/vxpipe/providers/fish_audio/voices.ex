@@ -4,9 +4,11 @@ defmodule Vxpipe.Providers.FishAudio.Voices do
   alias Vxpipe.Providers.FishAudio.TTS
   @endpoint "https://api.fish.audio/model"
 
+  def catalog_policy, do: :live
+
   def filters do
     [
-      %{key: "language", label: "Language", type: "text"},
+      %{key: "language", label: "Language", type: "language"},
       %{key: "self", label: "Workspace voices", type: "boolean"}
     ]
   end

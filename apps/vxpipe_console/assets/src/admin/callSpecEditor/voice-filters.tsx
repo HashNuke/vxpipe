@@ -5,8 +5,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import type { VoiceFilter, VoiceFilters } from "../voiceCatalog";
 import { VoiceFilterSelect } from "./voice-filter-select";
 
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+const languageName = (code: string) => { try { return languageNames.of(code) ?? code; } catch { return code; } };
+
 export function VoiceFilterControl({ filter, value, onChange }: { filter: VoiceFilter; value: VoiceFilters[string] | undefined; onChange: (value: VoiceFilters[string] | undefined) => void }) {
   const id = useId();
+  if (filter.type === "language") return <div className="min-w-0 space-y-1.5">
+    <Label htmlFor={id} className="text-xs text-muted-foreground">{filter.label}</Label>
+    <VoiceFilterSelect id={id} label={filter.label} multiple={false} value={typeof value === "string" ? value : undefined} onChange={onChange}
+      options={filter.options.map(option => ({ value: option.value, label: languageName(option.value) })).sort((a, b) => a.label.localeCompare(b.label))} />
+  </div>;
   if (filter.type === "select" || filter.type === "multi_select") return <div className="min-w-0 space-y-1.5">
     <Label htmlFor={id} className="text-xs text-muted-foreground">{filter.label}</Label>
     <VoiceFilterSelect id={id} label={filter.label} options={filter.options} multiple={filter.type === "multi_select"}

@@ -21,12 +21,22 @@ defmodule Vxpipe.Calls.CallSpecRepository do
               context(),
               String.t(),
               CallSpecRevision.t(),
-              [ParticipantRoute.t()]
+              [ParticipantRoute.t()],
+              %{String.t() => String.t()}
             ) :: {:ok, CallSpecRevision.t()} | {:error, term()}
   @callback fetch_revision(context(), String.t(), String.t(), pos_integer()) ::
               {:ok, CallSpecRevision.t()} | {:error, :not_found}
   @callback fetch_published_revision(context(), String.t(), String.t()) ::
               {:ok, CallSpecRevision.t()} | {:error, :not_found | :call_spec_not_published}
+  @doc """
+  Voice summary rows for one call spec. Entries are maps with atom keys
+  `:field_key`, `:provider`, `:credential_name`, `:voice_id`, `:summary` and
+  `:updated_at`.
+  """
+  @callback fetch_voice_summaries(context(), String.t(), String.t()) ::
+              {:ok, [map()]} | {:error, term()}
+  @callback upsert_voice_summary(context(), String.t(), String.t(), pos_integer(), map()) ::
+              :ok | {:error, term()}
   @callback publish_revision(context(), String.t(), String.t(), pos_integer(), DateTime.t()) ::
               {:ok, CallSpecRevision.t()} | {:error, term()}
   @callback resolve_route(context(), String.t(), String.t()) ::

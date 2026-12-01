@@ -16,11 +16,17 @@ defmodule Vxpipe.Calls.TestGuardrailRevisionRepository do
     snapshot
   end
 
-  def insert_revision(state, tenant, revision, routes) do
+  def insert_revision(state, tenant, revision, routes, renames) do
     if state[:conflict?] && state.conflict?.() do
       {:error, :revision_conflict}
     else
-      TestMemoryRepository.insert_revision(state.agent, tenant, revision, routes)
+      TestMemoryRepository.insert_revision(state.agent, tenant, revision, routes, renames)
     end
   end
+
+  def fetch_voice_summaries(state, tenant, id),
+    do: TestMemoryRepository.fetch_voice_summaries(state.agent, tenant, id)
+
+  def upsert_voice_summary(state, tenant, id, revision, entry),
+    do: TestMemoryRepository.upsert_voice_summary(state.agent, tenant, id, revision, entry)
 end

@@ -8,7 +8,14 @@ defmodule Vxpipe.Persistence.MCP.CatalogJobsConfigurationTest do
     assert Keyword.fetch!(settings, :repo) == Vxpipe.Persistence.Repo
     assert Keyword.fetch!(settings, :name) == Vxpipe.Persistence.Jobs
     assert Keyword.fetch!(settings, :queues) == [maintenance: 1, mcp_catalog: 4]
-    assert Keyword.fetch!(settings, :cron) == [crontab: [{"* * * * *", CatalogSweepWorker}]]
+
+    assert Keyword.fetch!(settings, :cron) == [
+             crontab: [
+               {"0 2 * * *", Vxpipe.Persistence.ModelsDevWorker},
+               {"* * * * *", CatalogSweepWorker}
+             ]
+           ]
+
     assert Keyword.fetch!(settings, :lifeline) == [rescue_after: {5, :minutes}]
     assert Keyword.fetch!(settings, :pruner) == [max_age: {7, :days}]
     assert {:ok, policy} = Application.fetch_env(:vxpipe_calls, :mcp_catalog_refresh)
