@@ -5,6 +5,7 @@ import { useContext } from "react";
 import { VoiceCatalogContext } from "../voiceCatalog";
 import { VoiceField } from "./voice-field";
 import { Button } from "../components/ui/button";
+import { ModelField } from "./model-field";
 import { ChoiceField } from "./editor-fields";
 import { recommendedSelection, selectionForModel } from "./seed";
 import type { CapabilitySelection, SourceIssue } from "./types";
@@ -48,7 +49,7 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
   const credentialNames = useContext(CredentialNamesContext);
   const voiceCatalog = useContext(VoiceCatalogContext);
   const providers = catalog[kind] ?? {};
-  const providerChoices = Object.keys(providers).sort().map(provider => ({ value: provider, label: capabilityProviderName(provider) }));
+  const providerChoices = Object.keys(providers).filter(provider => providers[provider]!.length > 0 || provider === value?.provider).sort().map(provider => ({ value: provider, label: capabilityProviderName(provider) }));
   if (value && !Object.hasOwn(providers, value.provider)) {
     providerChoices.push({ value: value.provider, label: `${capabilityProviderName(value.provider)} (saved)` });
   }
@@ -71,8 +72,7 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
           onChange(selected && kind === "speech_to_text" && typeof value?.vad === "boolean"
             ? { ...selected, vad: value.vad } : selected);
         }} />
-      <ChoiceField label="Model" path={[...path, "model"]} issues={issues} disabled={disabled || !value} value={value?.model ?? ""}
-        choices={value ? models.map((model) => ({ value: model.id, label: model.name })) : [{ value: "", label: "Choose provider first", disabled: true }]}
+      <ModelField path={[...path, "model"]} issues={issues} disabled={disabled || !value} value={value?.model ?? ""} models={models}
         onChange={(id) => {
           const selected = models.find((model) => model.id === id);
           if (selected && value) {
@@ -90,7 +90,7 @@ export function CapabilityFields({ kind, path, value, onChange, catalog, disable
     </p>}
     {value && <>
       {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
-        ? <VoiceField languages={preferences} client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
+        ? <VoiceField languages={preferences} filterLanguages={model?.languages?.values} client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
           value={typeof voice === "string" ? voice : ""} onChange={voice => onChange({ ...value, options: { ...value.options, [voices.parameter]: voice } })} />
         : <Button variant="outline" disabled aria-label={`Voice: ${voice || "Choose voice"}`}>{typeof voice === "string" ? voice : "Choose voice"}</Button>)}
     </>}

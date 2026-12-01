@@ -26,6 +26,7 @@ defmodule Vxpipe.AgentRuntime.MixProject do
   defp deps do
     [
       {:vxpipe_providers, in_umbrella: true, only: :test},
+      {:jason, "~> 1.4"},
       {:jsv, "~> 0.22"},
       {:plug, "~> 1.20", only: :test},
       {:bandit, "~> 1.12", only: :test},

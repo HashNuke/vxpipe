@@ -23,7 +23,7 @@ export function CallSpecEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { c
   const revisionQuery = query.get("revision");
   const navigate = useNavigate();
   const api = useMemo(() => createEditorApi(tenantKey, csrfToken, fetchImpl), [tenantKey, csrfToken, fetchImpl]);
-  const voices = useMemo(() => createVoiceCatalogClient(tenantKey, fetchImpl), [tenantKey, fetchImpl]);
+  const voices = useMemo(() => createVoiceCatalogClient(tenantKey, fetchImpl, csrfToken), [tenantKey, fetchImpl, csrfToken]);
   const base = `/admin/tenants/${encodeURIComponent(tenantKey)}`;
   const backHref = `${base}/call-specs`;
   const [page, setPage] = useState<Page>({ status: "loading" });

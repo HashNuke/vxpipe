@@ -22,7 +22,9 @@ defmodule Vxpipe.Persistence.Application do
         {:ok, recovery_children} ->
           [
             Vxpipe.Persistence.Repo,
-            {Oban, Application.fetch_env!(:vxpipe_persistence, Oban)}
+            Vxpipe.Persistence.ModelsDevWorker.validator_child_spec(),
+            {Oban, Application.fetch_env!(:vxpipe_persistence, Oban)},
+            {Task, &Vxpipe.Persistence.ModelsDevWorker.enqueue_missing/0}
           ] ++ installation_cache_children() ++ recovery_children
 
         {:error, reason} ->

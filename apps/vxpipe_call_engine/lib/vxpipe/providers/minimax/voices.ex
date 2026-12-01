@@ -9,6 +9,8 @@ defmodule Vxpipe.Providers.MiniMax.Voices do
     {"voice_generation", "voice_generation", "Generated"}
   ]
 
+  def catalog_policy, do: {:cached, :credential}
+
   def filters do
     [
       %{
@@ -28,7 +30,7 @@ defmodule Vxpipe.Providers.MiniMax.Voices do
     with {:ok, voices} <- catalog(payload, options), do: {:ok, Enum.find(voices, &(&1.id == id))}
   end
 
-  defp catalog(payload, options) do
+  def catalog(payload, options) do
     with {:ok, request} <- CredentialValidation.request("api_key", payload),
          {:ok, body} <- HTTP.post(request[:url], request[:headers], request[:json], options),
          :ok <- status(body) do

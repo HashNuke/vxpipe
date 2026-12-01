@@ -48,7 +48,7 @@ test("choosing a provider selects its public recommended model and a separate vo
   expect(saved()).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
   expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("Flux");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Model" }), { key: "ArrowDown" });
-  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Flux"]);
+  expect(await screen.findByRole("option", { name: "Flux (selected)" })).toHaveTextContent("Recommended");
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   expect(screen.queryByRole("combobox", { name: "Credential" })).not.toBeInTheDocument();
   await chooseVoice("Haley");
@@ -202,4 +202,44 @@ test("opening an existing ZenMux selection without a voice shows its effective d
     value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} />);
   expect(screen.getByRole("button", {name: "Voice: Kore"})).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
+});
+
+test("searching models by id supports keyboard selection", async () => {
+  render(<Harness kind="speech_to_text" initial={{ provider: "deepgram", model: "retired" }} />);
+  fireEvent.click(screen.getByRole("combobox", { name: "Model" }));
+  const search = await screen.findByPlaceholderText("Search models…");
+  fireEvent.change(search, { target: { value: "general-en" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(saved().model).toBe("flux-general-en");
+});
+
+test("Mistral opens without an unavailable conversation-language filter", async () => {
+  const list = vi.fn(voiceClient.list);
+  render(<VoiceCatalogContext value={{...voiceClient, list}}>
+    <CapabilityFields kind="text_to_speech" path={["tts"]} catalog={{text_to_speech: {mistral: [{
+      id: "voxtral", name: "Voxtral", default: true, voices: {type: "free_text", parameter: "voice", default: "voice_447"},
+      languages: {default: "input_text", multiple: false, values: ["en", "fr"]},
+    }]}}} value={{provider: "mistral", model: "voxtral", options: {voice: "voice_447"}}} conversationLanguages={["zu-ZA"]} onChange={vi.fn()} />
+  </VoiceCatalogContext>);
+  fireEvent.click(await screen.findByRole("button", {name: "Voice: voice_447"}));
+  await screen.findByRole("radio", {name: /Haley/});
+  expect(list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({filters: {}}), expect.anything());
+});
+
+test("reopening the model picker marks and highlights the current model", async () => {
+  render(<Harness kind="speech_to_text" initial={{ provider: "google", model: "live" }} />);
+  await choose("Model", "Next");
+  fireEvent.click(screen.getByRole("combobox", { name: "Model" }));
+  const current = await screen.findByRole("option", { name: /Next/ });
+  const other = screen.getByRole("option", { name: "Live" });
+  expect(current).toHaveAttribute("aria-selected", "true");
+  expect(other).toHaveAttribute("aria-selected", "false");
+  expect(current).toHaveAccessibleName("Next (selected)");
+  expect(current.querySelector(".sr-only")).toHaveTextContent("(selected)");
+  expect(current.querySelector("svg")).toBeVisible();
+  expect(current.querySelector("svg")).not.toHaveClass("invisible");
+  expect(other.querySelector("svg")).toHaveClass("invisible");
+  fireEvent.keyDown(screen.getByPlaceholderText("Search models…"), { key: "Enter" });
+  expect(saved().model).toBe("next");
 });

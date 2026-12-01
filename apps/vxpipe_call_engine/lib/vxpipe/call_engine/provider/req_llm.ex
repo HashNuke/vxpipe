@@ -21,15 +21,14 @@ defmodule Vxpipe.CallEngine.Provider.ReqLLM do
            ),
          api_key when is_binary(api_key) <- Keyword.fetch!(options, :api_key),
          true <- String.trim(api_key) != "",
-         model_spec when is_binary(model_spec) <- Keyword.fetch!(options, :model),
-         true <- String.trim(model_spec) != "",
+         model_spec = Keyword.fetch!(options, :model),
          generation_options when is_list(generation_options) <-
            Keyword.fetch!(options, :generation_options),
          true <- Keyword.keyword?(generation_options),
          streaming when streaming in [:auto, true, false] <- Keyword.fetch!(options, :streaming),
          false <- Keyword.has_key?(generation_options, :api_key),
          false <- Keyword.has_key?(generation_options, :tools),
-         {:ok, model} <- Elixir.ReqLLM.model(model_spec) do
+         {:ok, model} <- Vxpipe.AgentRuntime.ModelCatalog.configured_model(model_spec) do
       {:ok,
        %Config{
          api_key: api_key,

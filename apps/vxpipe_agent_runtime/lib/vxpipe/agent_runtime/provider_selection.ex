@@ -6,12 +6,23 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
   @common [:temperature, :top_p, :top_k, :max_tokens, :seed, :stop]
   @google [:google_thinking_budget, :google_thinking_level]
 
-  def translate("openai", model, common, specific) when is_binary(model) do
-    with true <- local_model?(model),
+  alias Vxpipe.AgentRuntime.ModelCatalog
+
+  @spec translate(String.t(), String.t() | LLMDB.Model.t(), map(), map()) ::
+          {:ok, keyword()} | {:error, :invalid_provider_selection}
+  def translate(provider, id, common, specific) when is_binary(id) do
+    with {:ok, model} <- ModelCatalog.resolve(provider, id) do
+      translate(provider, model, common, specific)
+    else
+      _ -> {:error, :invalid_provider_selection}
+    end
+  end
+
+  def translate("openai", %LLMDB.Model{} = resolved, common, specific) do
+    with true <- local_model?(resolved.id),
          {:ok, common} <- options(common, @common),
          true <- Enum.all?(common, &valid_common?/1),
          {:ok, []} <- options(specific, []),
-         {:ok, resolved} <- openai_model(model),
          true <- resolved.provider == :openai,
          generation <- openai_generation_options(common, resolved),
          {:ok, provider} <- ReqLLM.provider(:openai),
@@ -24,7 +35,7 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
            ) do
       {:ok,
        [
-         model: openai_model_spec(model, resolved),
+         model: resolved,
          generation_options: generation,
          streaming: true
        ]}
@@ -35,15 +46,12 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
     _exception -> {:error, :invalid_provider_selection}
   end
 
-  @spec translate(String.t(), String.t(), map(), map()) ::
-          {:ok, keyword()} | {:error, :invalid_provider_selection}
-  def translate("google", model, common, specific) when is_binary(model) do
-    with true <- local_model?(model),
+  def translate("google", %LLMDB.Model{} = resolved, common, specific) do
+    with true <- local_model?(resolved.id),
          {:ok, common} <- options(common, @common),
          true <- Enum.all?(common, &valid_common?/1),
          {:ok, specific} <- options(specific, @google),
          true <- valid_google?(specific),
-         {:ok, resolved} <- ReqLLM.model("google:" <> model),
          true <- resolved.provider == :google,
          generation <-
            common ++
@@ -59,7 +67,7 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
              resolved,
              Keyword.put(generation, :on_unsupported, :error)
            ) do
-      {:ok, [model: "google:" <> model, generation_options: generation, streaming: true]}
+      {:ok, [model: resolved, generation_options: generation, streaming: true]}
     else
       _invalid -> {:error, :invalid_provider_selection}
     end
@@ -67,14 +75,13 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
     _exception -> {:error, :invalid_provider_selection}
   end
 
-  def translate("zenmux", model, common, specific) when is_binary(model) do
-    with true <- local_model?(model),
+  def translate("zenmux", %LLMDB.Model{} = resolved, common, specific) do
+    with true <- local_model?(resolved.id),
          {:ok, common} <- options(common, @common),
          true <- Enum.all?(common, &valid_common?/1),
          {:ok, specific} <- options(specific, [:provider]),
          true <- Enum.all?(specific, fn {:provider, value} -> valid_native_routing?(value) end),
          specific <- native_options(specific),
-         {:ok, resolved} <- ReqLLM.model("zenmux:" <> model),
          true <- resolved.provider == :zenmux,
          generation <- common ++ [base_url: @zenmux_endpoint, provider_options: specific],
          {:ok, provider} <- ReqLLM.provider(:zenmux),
@@ -85,7 +92,7 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
              resolved,
              Keyword.put(generation, :on_unsupported, :error)
            ) do
-      {:ok, [model: "zenmux:" <> model, generation_options: generation, streaming: true]}
+      {:ok, [model: resolved, generation_options: generation, streaming: true]}
     else
       _invalid -> {:error, :invalid_provider_selection}
     end
@@ -93,15 +100,17 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
     _exception -> {:error, :invalid_provider_selection}
   end
 
-  def translate(provider, model, common, specific)
-      when provider in ["deepseek", "openrouter", "fireworks", "mistral"] and is_binary(model) do
+  def translate(provider, %LLMDB.Model{} = resolved, common, specific)
+      when provider in ["deepseek", "openrouter", "fireworks", "mistral"] do
     {native, endpoint} = direct_provider(provider)
 
-    with true <- local_model?(model),
+    with true <- local_model?(resolved.id),
          {:ok, common} <- options(common, @common),
          true <- Enum.all?(common, &valid_common?/1),
          {:ok, specific} <- direct_options(provider, specific),
-         {:ok, resolved} <- direct_model(native, model),
+         true <-
+           native != :mistral or
+             resolved.id in ~w(mistral-small-latest mistral-small-2506 mistral-small-2603),
          true <- resolved.provider == native,
          generation =
            Keyword.put_new(common, :max_tokens, 4096) ++
@@ -130,15 +139,6 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
   defp direct_provider("openrouter"), do: {:openrouter, "https://openrouter.ai/api/v1"}
   defp direct_provider("fireworks"), do: {:fireworks_ai, "https://api.fireworks.ai/inference/v1"}
 
-  defp direct_model(:mistral, id)
-       when id in ~w(mistral-small-latest mistral-small-2506 mistral-small-2603),
-       do: ReqLLM.model("mistral:" <> id)
-
-  defp direct_model(:mistral, _id), do: {:error, :unsupported_model}
-
-  defp direct_model(provider, model),
-    do: Vxpipe.AgentRuntime.ModelOverrides.resolve(provider, model)
-
   defp direct_options("deepseek", input) do
     with {:ok, options} <- options(input, [:thinking]),
          true <- Enum.all?(options, fn {:thinking, value} -> value in ["enabled", "disabled"] end) do
@@ -153,10 +153,6 @@ defmodule Vxpipe.AgentRuntime.ProviderSelection do
   defp local_model?(model) do
     byte_size(model) in 1..256 and Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9._\/-]*\z/, model)
   end
-
-  defp openai_model(model), do: Vxpipe.AgentRuntime.ModelOverrides.resolve(:openai, model)
-  defp openai_model_spec("gpt-6-luna", resolved), do: resolved
-  defp openai_model_spec(model, _resolved), do: "openai:" <> model
 
   defp openai_generation_options(common, resolved) do
     case {get_in(resolved.extra, ["constraints", "token_limit_key"]),

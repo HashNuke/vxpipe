@@ -3,6 +3,8 @@ defmodule Vxpipe.Providers.Rime.Voices do
   alias Vxpipe.CallEngine.VoiceCatalog.{HTTP, Query}
   alias Vxpipe.Providers.Rime.TTS
 
+  def catalog_policy, do: {:cached, :public}
+
   def filters do
     [
       %{
@@ -24,21 +26,30 @@ defmodule Vxpipe.Providers.Rime.Voices do
          do: {:ok, Enum.find(voices, &(&1.id == id))}
   end
 
-  defp catalog(model, options) do
+  def catalog(model, options) do
+    supported = if model == :all, do: Enum.map(TTS.models(), & &1.id), else: [model]
+
     with {:ok, rows} <-
            HTTP.get("https://users.rime.ai/data/voices/voice_details.json", [], %{}, options),
          true <- is_list(rows) and length(rows) <= 5_000 and Enum.all?(rows, &valid_row?/1) do
       rows
-      |> Enum.filter(&match?(%{"modelId" => ^model, "lang" => "eng"}, &1))
+      |> Enum.filter(&(&1["modelId"] in supported and &1["lang"] == "eng"))
       |> Enum.reduce_while({:ok, []}, fn row, {:ok, voices} ->
-        case entry(row, model) do
-          {:ok, voice} -> {:cont, {:ok, [voice | voices]}}
-          error -> {:halt, error}
+        case entry(row, row["modelId"]) do
+          {:ok, voice} ->
+            record = if model == :all, do: Map.put(voice, :models, [row["modelId"]]), else: voice
+            {:cont, {:ok, [record | voices]}}
+
+          error ->
+            {:halt, error}
         end
       end)
       |> case do
-        {:ok, voices} -> {:ok, voices |> Enum.reverse() |> Enum.uniq_by(& &1.id)}
-        error -> error
+        {:ok, voices} ->
+          {:ok, voices |> Enum.reverse() |> Enum.uniq_by(&{&1.id, Map.get(&1, :models)})}
+
+        error ->
+          error
       end
     else
       {:error, _} = error -> error

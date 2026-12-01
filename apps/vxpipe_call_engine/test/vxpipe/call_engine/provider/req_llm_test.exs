@@ -6,6 +6,12 @@ defmodule Vxpipe.CallEngine.Provider.ReqLLMTest do
   alias Vxpipe.CallEngine.Provider.ReqLLM, as: ReqLLMProvider
   alias Vxpipe.CallEngine.Tool.{Call, CurrentTime}
 
+  test "accepts the model record resolved at call start" do
+    {:ok, record} = Vxpipe.AgentRuntime.ModelCatalog.resolve("google", "gemini-2.5-flash")
+    assert {:ok, config} = ReqLLMProvider.new(api_key: "fixture", model: record)
+    assert config.model.id == record.id
+  end
+
   test "resolves the configured model and translates the neutral request" do
     assert {:ok, config} =
              ReqLLMProvider.new(

@@ -37,10 +37,44 @@ defmodule Vxpipe.AgentRuntime.ModelOverrides do
     end)
   end
 
-  def resolve(provider, id) do
-    case Enum.find(Map.get(@overrides, provider, []), &(&1.id == id)) do
-      nil -> ReqLLM.model(Atom.to_string(provider) <> ":" <> id)
-      spec -> ReqLLM.model(spec)
+  defdelegate resolve(provider, id), to: Vxpipe.AgentRuntime.ModelCatalog, as: :resolve_native
+
+  @doc "Restores execution options omitted by models.dev before caching a decoded record."
+  def catalog_execution_hints(%LLMDB.Model{id: id, provider: provider} = model) do
+    hints =
+      case LLMDB.model({provider, id}) do
+        {:ok, %{id: ^id} = bundled} ->
+          Map.take(bundled.extra || %{}, ~w(constraints wire reasoning_options temperature))
+
+        _ ->
+          %{}
+      end
+
+    extra = Map.merge(model.extra || %{}, hints)
+    %{model | extra: token_constraint(model, extra)}
+  end
+
+  # ReqLLM's OpenAI reasoning profile renames max_tokens. Supply the completion
+  # key up front for strict validation when the bundled metadata has no key.
+  defp token_constraint(%{provider: :openai, capabilities: %{reasoning: %{enabled: true}}}, extra) do
+    Map.update(
+      extra,
+      "constraints",
+      %{"token_limit_key" => "max_completion_tokens"},
+      fn constraints ->
+        Map.put_new(constraints, "token_limit_key", "max_completion_tokens")
+      end
+    )
+  end
+
+  defp token_constraint(_model, extra), do: extra
+
+  def execution_hints(model) do
+    override = Enum.find(Map.get(@overrides, model.provider, []), &(&1.id == model.id))
+
+    case override do
+      %{extra: extra} -> %{model | extra: Map.merge(model.extra || %{}, extra)}
+      _ -> model
     end
   end
 end

@@ -45,12 +45,12 @@ function createPreviewFetch(mistral: boolean): EditorFetch {
           {id: "voice_447", name: "Margaret", attributes: [{key: "language", label: "Language", value: "en-US"}]},
           {id: "voice_592", name: "Marie", attributes: [{key: "language", label: "Language", value: "fr"}]},
         ];
-        if (url.pathname.endsWith("/descriptor")) return reply({providerName: "Mistral", modelName: "Voxtral Mini TTS 3 (preview)", search: true, filters: [{key: "language", label: "Language", type: "text"}]});
+        if (url.pathname.endsWith("/descriptor")) return reply({providerName: "Mistral", modelName: "Voxtral Mini TTS 3 (preview)", search: true, filters: [{key: "language", label: "Language", type: "language", options: ["en","fr"].map(value => ({value, label: value}))}]});
         if (url.pathname.endsWith("/voices")) return reply({voices: voices.filter(voice => voice.name.toLowerCase().includes((url.searchParams.get("search") ?? "").toLowerCase())), nextCursor: null});
         return reply({voice: voices.find(voice => url.pathname.endsWith("/" + voice.id)) ?? null});
       }
       const voice = { id: "river", name: "River", attributes: [{ key: "language", label: "Language", value: "English" }] };
-      if (url.pathname.endsWith("/descriptor")) return reply({ providerName: "ElevenLabs", modelName: url.searchParams.get("capability") === "speech_to_speech" ? "Eleven Realtime v1 Mini" : "Eleven Flash v2.5", search: true, filters: [{ key: "language", label: "Language", type: "text" }] });
+      if (url.pathname.endsWith("/descriptor")) return reply({ providerName: "ElevenLabs", modelName: url.searchParams.get("capability") === "speech_to_speech" ? "Eleven Realtime v1 Mini" : "Eleven Flash v2.5", search: true, filters: [{ key: "language", label: "Language", type: "language", options: ["en","fr"].map(value => ({value, label: value})) }] });
       if (url.pathname.endsWith("/voices")) {
         const page = url.searchParams.has("cursor") ? [{ ...voice, id: "long-name", name: "A very long friendly voice name for reception and customer care conversations" }] : [voice];
         return reply({ voices: url.searchParams.get("search") === "missing" ? [] : page, nextCursor: url.searchParams.has("cursor") || url.searchParams.get("search") ? null : "second" });
