@@ -7,6 +7,7 @@ import type { AvailableTool, EditorLookups, PhoneNumberPage } from "./inspectorT
 import { parseSource } from "./source";
 import type { ExecuteEditorRequest } from "./use-editor";
 import { record } from "./validationFields";
+import { parseInlineVoiceSummaries } from "./voice-summaries";
 
 export type EditorFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export class EditorReadError extends Error {
@@ -41,7 +42,8 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       document.notice = `Viewing revision ${saved.revision}. This saved revision is read-only.`;
     }
     const publication = parseCallSpecPublication(saved.publication);
-    return { document, saved: { callSpecId: id, revision: saved.revision, publishedRevision: saved.published_revision, ...(publication ? { publication } : {}) } };
+    return { document, voiceSummaries: parseInlineVoiceSummaries(saved.voice_summaries),
+      saved: { callSpecId: id, revision: saved.revision, publishedRevision: saved.published_revision, ...(publication ? { publication } : {}) } };
   }
   const execute: ExecuteEditorRequest = async (request, signal) => {
     const writes = `/api/tenants/${encodeURIComponent(tenant)}/call-specs`;

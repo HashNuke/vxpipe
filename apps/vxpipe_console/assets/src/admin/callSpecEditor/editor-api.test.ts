@@ -138,3 +138,17 @@ test("keeps the committed revision when its returned source lost an unassigned q
   const api = createEditorApi("tenant", "csrf", () => reply({ call_spec: stored }, 201));
   expect(await api.execute({ id: 1, action: "save", source: draft.source }, new AbortController().signal)).toMatchObject({ status: 201, callSpecId: "hello", revision: 2, questionIdsUnavailable: true });
 });
+
+test("reads a literal __proto__ participant and its missing summary with exact integer source", async () => {
+  const participant = { ...editorFixture.source.participants.intake, exact_integer: "EXACT_INTEGER" };
+  const source = { ...editorFixture.source, participants: { ["__proto__"]: participant } };
+  const response = JSON.stringify({ call_spec: { ...stored, source, voice_summaries: {
+    defaults: {}, participants: { ["__proto__"]: { text_to_speech: null } },
+  } } }).replaceAll('"__proto__"', '"__pr\\u006fto__"').replace('"EXACT_INTEGER"', "9007199254740993");
+
+  const api = createEditorApi("tenant", "csrf", vi.fn(async () => new Response(response)));
+  const snapshot = await api.read("hello", new AbortController().signal);
+  expect(Object.hasOwn(snapshot.document.source.participants, "__proto__")).toBe(true);
+  expect(snapshot.document.source.participants.__proto__).toMatchObject({ exact_integer: 9007199254740993n });
+  expect(snapshot.voiceSummaries).toEqual({ '["__proto__","text_to_speech"]': null });
+});

@@ -16,7 +16,7 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
   isolation follows the call spec's tenant.
   """
 
-  alias Vxpipe.Calls.{CallSpecAuthorization, Repositories}
+  alias Vxpipe.Calls.{CallSpecAuthorization, CallSpecRevision, Repositories}
 
   @capabilities ["text_to_speech", "speech_to_speech"]
 
@@ -73,6 +73,25 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
   end
 
   def voice_fields(_), do: []
+
+  @doc "Projects cached voice summaries for an already authorized revision."
+  def cached(%CallSpecRevision{} = stored, repository) do
+    empty = %{participants: %{}, defaults: %{}}
+
+    case voice_fields(stored.source) do
+      [] ->
+        {:ok, empty}
+
+      fields ->
+        with {:ok, by_key} <- rows_by_field(repository, stored) do
+          {:ok, Enum.reduce(fields, empty, &put_cached_field(&1, &2, by_key))}
+        end
+    end
+  rescue
+    _error -> {:error, :voice_summary_unavailable}
+  catch
+    :exit, _reason -> {:error, :voice_summary_unavailable}
+  end
 
   @doc """
   Returns the display summary for every voice field of one call spec revision.
@@ -143,9 +162,7 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
   end
 
   defp summaries(authority, tenant, stored, repository, latest?, options) do
-    with {:ok, rows} <-
-           Repositories.call(repository, :fetch_voice_summaries, [tenant, stored.call_spec_id]) do
-      by_key = Map.new(rows, &{&1.field_key, &1})
+    with {:ok, by_key} <- rows_by_field(repository, stored) do
       resolve = Keyword.get(options, :voice_resolver, &default_resolver/5)
 
       lookup = fn field ->
@@ -170,6 +187,36 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
             do: {field.field_key, response}
 
       {:ok, result}
+    end
+  end
+
+  defp rows_by_field(repository, stored) do
+    with {:ok, rows} <-
+           Repositories.call(repository, :fetch_voice_summaries, [
+             stored.tenant_key,
+             stored.call_spec_id
+           ]) do
+      {:ok, Map.new(rows, &{&1.field_key, &1})}
+    end
+  end
+
+  defp put_cached_field(field, projection, by_key) do
+    summary = cached_response(by_key[field.field_key], field)
+    capability = field.capability
+
+    cond do
+      field.participant == nil ->
+        Map.put(projection, :opening_audio, summary)
+
+      field.field_key == defaults_field_key(capability) ->
+        put_in(projection.defaults[capability], summary)
+
+      true ->
+        update_in(projection.participants, fn participants ->
+          Map.update(participants, field.participant, %{capability => summary}, fn voices ->
+            Map.put(voices, capability, summary)
+          end)
+        end)
     end
   end
 
