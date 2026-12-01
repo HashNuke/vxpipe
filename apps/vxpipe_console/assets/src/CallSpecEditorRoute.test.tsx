@@ -334,3 +334,186 @@ test.each([
   expect(await screen.findByRole("button", { name: "Voice: " + chosenName })).toBeVisible();
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(2);
 });
+
+const inlineVoice = { id: "inline-voice", name: "Inline voice", provider: "elevenlabs", credential_name: "office", attributes: [] };
+const inlineVoiceSource = structuredClone(source);
+inlineVoiceSource.defaults!.capabilities!.text_to_speech = {
+  provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: inlineVoice.id, sample_rate: 24000 },
+};
+
+function openModels() {
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0, ctrlKey: false });
+}
+
+test.each([true, false])("a complete inline projection skips the summary batch (selected voice = %s)", async (selected) => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  fetch.mockImplementation((input, init) => {
+    if (String(input).endsWith(`/${stored.call_spec_id}`) && init?.method !== "PUT") {
+      const voices = selected ? { text_to_speech: inlineVoice } : {};
+      return reply({ call_spec: { ...stored, source: selected ? inlineVoiceSource : source,
+        voice_summaries: { defaults: voices, participants: selected ? { assistant: voices } : {} } } });
+    }
+    return standard(input, init);
+  });
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  if (selected) {
+    openModels();
+    expect(await screen.findByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
+    rename("Renamed spec");
+    saveDraft();
+    await screen.findByText("Draft saved");
+    const save = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1];
+    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed spec" } });
+  }
+  expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(0);
+});
+
+test("a partial inline projection renders hits during fallback and retries only unresolved fields", async () => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}?revision=2`);
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
+  const batches: string[] = [];
+  fetch.mockImplementation((input, init) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/voice-summaries")) {
+      batches.push(url.search);
+      return new Promise((resolve) => { settle = resolve; });
+    }
+    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
+      return reply({ call_spec: { ...stored, source: inlineVoiceSource,
+        voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { assistant: { text_to_speech: null } } } } });
+    }
+    return standard(input, init);
+  });
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  openModels();
+  expect(await screen.findByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
+  expect(batches).toEqual(["?revision=2"]);
+  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  openModels();
+  expect(await screen.findByRole("button", { name: "Voice: Loading voice details…" })).toBeVisible();
+  await act(async () => settle(new Response(null, { status: 503 })));
+  expect(screen.getByRole("button", { name: "Retry voice summaries" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Call settings" }));
+  openModels();
+  expect(screen.getByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retry voice summaries" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  openModels();
+  fireEvent.click(screen.getByRole("button", { name: "Retry voice summaries" }));
+  expect(batches).toEqual(["?revision=2", "?revision=2"]);
+  await act(async () => settle(new Response(JSON.stringify({ summaries: {
+    '["assistant","text_to_speech"]': { ...inlineVoice, name: "Resolved voice" },
+    '["text_to_speech"]': { ...inlineVoice, name: "Unexpected replacement" },
+  } }))));
+  expect(await screen.findByRole("button", { name: "Voice: Resolved voice" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Call settings" }));
+  openModels();
+  expect(screen.getByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
+});
+
+test("renaming a participant while its summary is pending preserves its opened field identity", async () => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
+  fetch.mockImplementation((input, init) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/voice-summaries")) return new Promise((resolve) => { settle = resolve; });
+    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
+      return reply({ call_spec: { ...stored, source: inlineVoiceSource,
+        voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { assistant: { text_to_speech: null } } } } });
+    }
+    return standard(input, init);
+  });
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  const key = screen.getByRole("textbox", { name: "Participant key" });
+  fireEvent.change(key, { target: { value: "receptionist" } });
+  fireEvent.blur(key);
+  expect(screen.getByRole("textbox", { name: "Participant key" })).toHaveValue("receptionist");
+  openModels();
+  expect(await screen.findByRole("button", { name: "Voice: Loading voice details…" })).toBeVisible();
+  await act(async () => settle(new Response(JSON.stringify({ summaries: {
+    '["assistant","text_to_speech"]': { ...inlineVoice, name: "Original participant voice" },
+  } }))));
+  expect(await screen.findByRole("button", { name: "Voice: Original participant voice" })).toBeVisible();
+  expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(1);
+});
+
+test("confirmed reload replaces the opened projection and aborts its pending fallback", async () => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
+  const picked = { ...inlineVoice, id: "picked-voice", name: "Picked voice from discarded draft" };
+  const reloadedSource = structuredClone(inlineVoiceSource);
+  reloadedSource.defaults!.capabilities!.text_to_speech!.options!.voice = picked.id;
+  let reads = 0;
+  let batchSignal: AbortSignal | undefined;
+  fetch.mockImplementation((input, init) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/voice-summaries")) {
+      batchSignal = init?.signal ?? undefined;
+      return new Promise((resolve) => { settle = resolve; });
+    }
+    if (url.pathname.endsWith("/voices/descriptor")) return reply({
+      providerName: "ElevenLabs", modelName: "Flash", search: true, filters: [],
+    });
+    if (url.pathname.endsWith("/voices")) return reply({
+      voices: [picked], nextCursor: null,
+    });
+    if (init?.method === "PUT") return reply({ error: { code: "revision_conflict" } }, 409);
+    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
+      const current = ++reads === 2;
+      const voice = current ? { ...picked, name: "Reloaded voice" } : null;
+      return reply({ call_spec: { ...stored, revision: current ? 3 : 2, latest_revision: current ? 3 : 2, source: current ? reloadedSource : inlineVoiceSource,
+        voice_summaries: { defaults: { text_to_speech: voice }, participants: { assistant: { text_to_speech: voice } } } } });
+    }
+    return standard(input, init);
+  });
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  openModels();
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: Loading voice details…" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Picked voice from discarded draft/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
+  expect(await screen.findByRole("button", { name: "Voice: Picked voice from discarded draft" })).toBeVisible();
+  rename("Stale draft");
+  saveDraft();
+  fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reload latest revision" }));
+  await waitFor(() => expect(batchSignal?.aborted).toBe(true));
+  openModels();
+  expect(await screen.findByRole("button", { name: "Voice: Reloaded voice" })).toBeVisible();
+  await act(async () => settle(new Response(JSON.stringify({ summaries: {
+    '["text_to_speech"]': { ...inlineVoice, name: "Previous revision voice" },
+  } }))));
+  expect(screen.getByRole("button", { name: "Voice: Reloaded voice" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Voice: Previous revision voice" })).not.toBeInTheDocument();
+  expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(1);
+});
+
+test("an invalid inline projection falls back once and a null batch result ends loading", async () => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  fetch.mockImplementation((input, init) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/voice-summaries")) return reply({ summaries: { '["text_to_speech"]': null } });
+    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
+      return reply({ call_spec: { ...stored, source: inlineVoiceSource, voice_summaries: {
+        defaults: { text_to_speech: { id: inlineVoice.id } }, participants: {},
+      } } });
+    }
+    return standard(input, init);
+  });
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  openModels();
+  expect(await screen.findByRole("button", { name: "Voice: Saved voice" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retry voice summaries" })).not.toBeInTheDocument();
+  expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(1);
+  expect(fetch.mock.calls.some(([url]) => String(url).includes("/voices/"))).toBe(false);
+});

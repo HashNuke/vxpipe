@@ -2,6 +2,7 @@ defmodule Vxpipe.Calls.OperatorCallSpecs do
   @moduledoc "Authorized source reads with current revision and publication metadata."
   alias Vxpipe.Calls.{
     CallSpecAuthorization,
+    CallSpecVoiceSummaries,
     CallSpecs,
     Repositories
   }
@@ -17,7 +18,8 @@ defmodule Vxpipe.Calls.OperatorCallSpecs do
          {:ok, stored} <- CallSpecs.fetch(tenant, id, requested || next - 1, options),
          true <- stored.tenant_key == tenant and stored.call_spec_id == id,
          {:ok, published} <- published_revision(repository, tenant, id) do
-      {:ok, %{call_spec: stored, latest_revision: next - 1, published_revision: published}}
+      result = %{call_spec: stored, latest_revision: next - 1, published_revision: published}
+      {:ok, maybe_include_voice_summaries(result, repository, options)}
     else
       false ->
         if valid_id?(id) and valid_revision?(requested),
@@ -31,6 +33,15 @@ defmodule Vxpipe.Calls.OperatorCallSpecs do
 
   def fetch(_authority, _tenant, _id, _options),
     do: {:error, :installation_operator_required}
+
+  defp maybe_include_voice_summaries(result, repository, options) do
+    with true <- Keyword.get(options, :include_voice_summaries, false),
+         {:ok, summaries} <- CallSpecVoiceSummaries.cached(result.call_spec, repository) do
+      Map.put(result, :voice_summaries, summaries)
+    else
+      _unavailable -> result
+    end
+  end
 
   defp authorize(authority, tenant) do
     case CallSpecAuthorization.authorize(authority, :read, tenant) do

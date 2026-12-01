@@ -54,6 +54,112 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
     end
   end
 
+  test "detail embeds cached effective voices for the selected revision without resolving misses" do
+    selection = %{
+      "provider" => "elevenlabs",
+      "credential_name" => "office",
+      "model" => "eleven_flash_v2_5",
+      "options" => %{"voice" => "saved-voice"}
+    }
+
+    source = %{
+      "name" => "Portable",
+      "defaults" => %{"capabilities" => %{"text_to_speech" => selection}},
+      "participants" => %{
+        "historical" => %{"type" => "agent"},
+        "inherited" => %{"type" => "agent"}
+      },
+      "opening_audio" => %{"type" => "text", "text" => "Welcome"}
+    }
+
+    row = %{
+      provider: "elevenlabs",
+      credential_name: "office",
+      voice_id: "saved-voice",
+      summary: JSON.encode!(%{name: "Cached voice", attributes: []})
+    }
+
+    rows = [
+      Map.put(row, :field_key, ~s(["inherited","text_to_speech"])),
+      Map.put(row, :field_key, ~s(["renamed","text_to_speech"])),
+      row |> Map.put(:field_key, ~s(["text_to_speech"])) |> Map.put(:voice_id, "stale"),
+      row |> Map.put(:field_key, ~s(["opening_audio"])) |> Map.put(:summary, "invalid JSON")
+    ]
+
+    response =
+      request(@path <> "/example?revision=1", nil,
+        browser_auth: {__MODULE__, self()},
+        revision_source: source,
+        summary_rows: rows,
+        voice_resolver: fn _, _, _, _, _ -> flunk("detail reached the voice resolver") end
+      )
+
+    assert response.status == 200
+    spec = JSON.decode!(response.resp_body)["call_spec"]
+    assert spec["source"] == source
+    assert spec["source_digest"] == "digest"
+    assert spec["revision"] == 1
+
+    assert spec["voice_summaries"] == %{
+             "participants" => %{
+               "historical" => %{"text_to_speech" => nil},
+               "inherited" => %{
+                 "text_to_speech" => %{
+                   "id" => "saved-voice",
+                   "name" => "Cached voice",
+                   "provider" => "elevenlabs",
+                   "credential_name" => "office",
+                   "attributes" => []
+                 }
+               }
+             },
+             "defaults" => %{"text_to_speech" => nil},
+             "opening_audio" => nil
+           }
+
+    assert_received {:fetch_revision, @tenant, "example", 1}
+    refute_received {:fetch_revision, _, _, _}
+    assert_received {:fetch_voice_summaries, @tenant, "example"}
+    refute_received {:voice_summary_upserted, _, _, _, _}
+  end
+
+  test "detail distinguishes empty enrichment from an unavailable summary store" do
+    path = @path <> "/example"
+    result = request(path, "full-key") |> detail()
+    assert result["voice_summaries"] == %{"participants" => %{}, "defaults" => %{}}
+    refute_received {:fetch_voice_summaries, _, _}
+
+    source = %{
+      "defaults" => %{
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "elevenlabs",
+            "model" => "eleven_flash_v2_5",
+            "options" => %{"voice" => "saved-voice"}
+          }
+        }
+      }
+    }
+
+    result = request(path, "full-key", revision_source: source) |> detail()
+
+    assert result["voice_summaries"] == %{
+             "participants" => %{},
+             "defaults" => %{"text_to_speech" => nil}
+           }
+
+    for error <- [{:error, :unavailable}, :raise, :exit] do
+      result = request(path, "full-key", revision_source: source, summary_rows: error) |> detail()
+      assert result["source"] == source
+      refute Map.has_key?(result, "voice_summaries")
+    end
+  end
+
+  defp detail(conn) do
+    assert conn.status == 200
+    JSON.decode!(conn.resp_body)["call_spec"]
+  end
+
   test "voice summaries require read access to the tenant and an explicit revision" do
     path = @path <> "/example/voice-summaries"
     response = request(path <> "?revision=1", nil, browser_auth: {__MODULE__, self()})
@@ -121,6 +227,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
     assert request(@path <> "/example", "calls-key").status == 403
     refute_received {:list_call_specs, _, _, _}
     refute_received {:fetch_revision, _, _, _}
+    refute_received {:fetch_voice_summaries, _, _}
 
     browser = {__MODULE__, self()}
     assert request(@path, nil, browser_auth: browser).status == 200
@@ -287,7 +394,8 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
        call_spec_id: id,
        revision: version,
        schema_version: "20261004.01",
-       source: %{"schema_version" => "20261004.01", "name" => "Portable"},
+       source:
+         context.revision_source || %{"schema_version" => "20261004.01", "name" => "Portable"},
        source_digest: "digest",
        compiled_metadata: %{private: "private-compiled-sentinel"},
        validation_errors: [],
@@ -302,7 +410,13 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
 
   def fetch_voice_summaries(context, tenant, id) do
     send(context.observer, {:fetch_voice_summaries, tenant, id})
-    {:ok, []}
+
+    case context.summary_rows do
+      :raise -> raise "summary store unavailable"
+      :exit -> exit(:summary_store_unavailable)
+      {:error, _} = error -> error
+      rows -> {:ok, rows}
+    end
   end
 
   def upsert_voice_summary(context, tenant, id, revision, entry) do
@@ -314,7 +428,9 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
     context = %{
       observer: self(),
       empty: Keyword.get(options, :empty, false),
-      failure: Keyword.get(options, :failure)
+      failure: Keyword.get(options, :failure),
+      revision_source: Keyword.get(options, :revision_source),
+      summary_rows: Keyword.get(options, :summary_rows, [])
     }
 
     endpoint =
