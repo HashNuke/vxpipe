@@ -1,8 +1,103 @@
 defmodule Vxpipe.Calls.CallSpecsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.Calls.{Administration, CallSpecs}
+  alias Vxpipe.Calls.{Administration, CallSpecAuthoring, CallSpecs, InstallationOperator}
   alias Vxpipe.Calls.TestMemoryRepository
+
+  test "authorized saves and publishes require an explicit voice for a voice-capable TTS model",
+       %{tenant: tenant, options: options} do
+    options =
+      Keyword.put(options, :provider_credential_repository, {__MODULE__, :speech_languages})
+
+    authority = InstallationOperator.authority()
+
+    source =
+      put_in(call_spec_input(), [:defaults, :capabilities, :text_to_speech], %{
+        provider: "google",
+        model: "gemini-3.1-flash-tts-preview"
+      })
+
+    path = ["defaults", "capabilities", "text_to_speech", "options", "voice"]
+
+    assert {:error,
+            %Vxpipe.CallEngine.Error{code: :invalid_call_spec, details: %{"path" => ^path}}} =
+             CallSpecAuthoring.save(authority, tenant.key, source, options)
+
+    assert {:ok, draft} = CallSpecs.save(tenant.key, source, options)
+
+    assert {:error,
+            %Vxpipe.CallEngine.Error{code: :invalid_call_spec, details: %{"path" => ^path}}} =
+             CallSpecAuthoring.publish(authority, tenant.key, draft.call_spec_id, 1, options)
+
+    picked =
+      put_in(source, [:defaults, :capabilities, :text_to_speech, :options], %{
+        voice: "Kore"
+      })
+
+    assert {:ok, saved} = CallSpecAuthoring.save(authority, tenant.key, picked, options)
+
+    assert {:ok, _} =
+             CallSpecAuthoring.publish(authority, tenant.key, saved.call_spec_id, 1, options)
+  end
+
+  test "an agent's TTS override requires its model's own voice option", %{
+    tenant: tenant,
+    options: options
+  } do
+    source =
+      put_in(call_spec_input(), [:participants, "assistant", :capabilities], %{
+        text_to_speech: %{provider: "rime", model: "coda", options: %{voice: "astra"}}
+      })
+
+    path = ["participants", "assistant", "capabilities", "text_to_speech", "options", "speaker"]
+
+    assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
+             CallSpecAuthoring.save(InstallationOperator.authority(), tenant.key, source, options)
+  end
+
+  test "authorized saves and publishes reject guardrails without call-wide Decisions",
+       %{tenant: tenant, options: options} do
+    authority = InstallationOperator.authority()
+
+    source =
+      call_spec_input()
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.merge(%{
+        schema_version: "20261128.01",
+        incoming_call: %{caller: "caller", handled_by: "assistant"}
+      })
+
+    guardrails = %{
+      "before_turn" => [
+        %{
+          "question" => "May the agent respond?",
+          "required_answer" => "yes"
+        }
+      ]
+    }
+
+    assert {:ok, valid} = CallSpecAuthoring.save(authority, tenant.key, source, options)
+    invalid_source = put_in(valid.source, ["participants", "assistant", "guardrails"], guardrails)
+    path = ["defaults", "capabilities", "decisions"]
+
+    assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
+             CallSpecAuthoring.save(authority, tenant.key, invalid_source, options)
+
+    {TestMemoryRepository, repository} = options[:call_spec_repository]
+
+    stored_source =
+      update_in(invalid_source, ["participants", "assistant", "guardrails", "before_turn"], fn
+        [question] -> [Map.put(question, "id", "may_respond")]
+      end)
+
+    invalid_revision = %{valid | source: stored_source, revision: 2, routes: []}
+
+    assert {:ok, _} =
+             TestMemoryRepository.insert_revision(repository, tenant.key, invalid_revision, [])
+
+    assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
+             CallSpecAuthoring.publish(authority, tenant.key, valid.call_spec_id, 2, options)
+  end
 
   test "published sources retain distinct default and participant recognition languages", %{
     tenant: tenant,
@@ -43,13 +138,14 @@ defmodule Vxpipe.Calls.CallSpecsTest do
            ]) == ["fr"]
   end
 
-  def resolve(:speech_languages, tenant_key, "elevenlabs", "default") do
+  def resolve(:speech_languages, tenant_key, provider, "default")
+      when provider in ["elevenlabs", "google"] do
     {:ok,
      %Vxpipe.Calls.ResolvedProviderCredential{
        credential: %Vxpipe.Calls.ProviderCredential{
          id: "test-scribe",
          tenant_key: tenant_key,
-         provider: "elevenlabs",
+         provider: provider,
          name: "default",
          auth_kind: "api_key"
        },

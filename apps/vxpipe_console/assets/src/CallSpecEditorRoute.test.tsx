@@ -346,6 +346,67 @@ function openModels() {
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0, ctrlKey: false });
 }
 
+function expectAuthoringBlocked() {
+  expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
+  expect(screen.getByRole("menuitem", { name: "Save as draft" })).toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+}
+
+test("guardrails block Save and Publish until a call-level Decisions model is selected", async () => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  const savedSource = structuredClone(source);
+  const agent = savedSource.participants.assistant!;
+  if (agent.type !== "agent") throw new Error("Missing agent fixture");
+  agent.guardrails = { before_turn: [{ question: "Can the agent respond?", required_answer: "yes" }] };
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  fetch.mockImplementation((input, init) => String(input).endsWith(`/${stored.call_spec_id}`)
+    ? reply({ call_spec: { ...stored, source: savedSource } }) : standard(input, init));
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  expectAuthoringBlocked();
+  openModels();
+  const decisions = within(screen.getByRole("region", { name: "Decisions" }));
+  expect(await decisions.findByText("Choose a Decisions model for guardrails before saving or publishing.")).toBeVisible();
+  fireEvent.keyDown(decisions.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "TypeSafe" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled());
+});
+
+test("switching TTS models clears the selected voice and blocks both write actions", async () => {
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
+  const original = modelCatalogFixture.text_to_speech!.elevenlabs![0]!;
+  const other = { ...original, id: "another-tts-model", name: "Another TTS model", default: false };
+  fetch.mockImplementation((input, init) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/providers/elevenlabs/models") && url.searchParams.get("capability") === "text_to_speech") {
+      return reply({ models: [original, other] });
+    }
+    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
+      return reply({ call_spec: { ...stored, source: inlineVoiceSource, voice_summaries: {
+        defaults: { text_to_speech: inlineVoice }, participants: {},
+      } } });
+    }
+    return standard(input, init);
+  });
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  await screen.findByRole("button", { name: "Edit call spec name" });
+  openModels();
+  const voice = await screen.findByRole("button", { name: "Voice: Inline voice" });
+  const model = within(voice.closest("fieldset")!).getByRole("combobox", { name: "Model" });
+  fireEvent.keyDown(model, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: `${original.name} (selected)` }));
+  expect(screen.getByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
+  fireEvent.keyDown(model, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: other.name }));
+  expect(await screen.findByRole("button", { name: "Voice: Choose a voice" })).toBeVisible();
+  expectAuthoringBlocked();
+  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  expectAuthoringBlocked();
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT" || init?.method === "POST")).toBe(false);
+});
+
 const ttsProviders = Object.entries(modelCatalogFixture.text_to_speech ?? {}).map(([provider, models]) => ({
   provider, label: capabilityProviderName(provider), model: models.find(model => model.default)!,
 }));
@@ -393,6 +454,7 @@ test.each(ttsProviders)("switching a saved spec to $label respects that model’
     return;
   }
   const choose = await screen.findByRole("button", { name: "Voice: Choose a voice" });
+  expectAuthoringBlocked();
   expect(fetch.mock.calls.some(([url]) => /\/voices(?:[/?]|$)/.test(String(url)))).toBe(false);
   fireEvent.click(choose);
   const row = await screen.findByRole("radio", { name: `${name} · ${voiceId}` });
@@ -400,6 +462,7 @@ test.each(ttsProviders)("switching a saved spec to $label respects that model’
   fireEvent.click(row);
   fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
   expect(await screen.findByRole("button", { name: `Voice: ${name}` })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
   expect(fetch.mock.calls.some(([url]) => String(url).includes(`/voices/${voiceId}?`))).toBe(false);
 });
 

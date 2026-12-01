@@ -41,7 +41,7 @@ export type CallSpecEditorProps = {
 type Departure = { kind: "leave"; href: string } | { kind: "reload" };
 
 export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, servicesHref, onNavigate, onReload, voiceSummaryTransport, onSessionExpired, onGuardChange, onSaved, noticeAction }: CallSpecEditorProps) {
-  const editor = useEditor(snapshot, execute, onSessionExpired);
+  const editor = useEditor(snapshot, execute, onSessionExpired, catalog);
   const { state, reportFeedback } = editor;
   const [selectedNodeId, setSelectedNode] = useState<string | null>(null);
   const [tab, setTab] = useState<string>();
@@ -58,7 +58,8 @@ export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, 
   const reloadController = useRef<AbortController | undefined>(undefined);
   const dirty = (editor.dirty || hasJsonDrafts) && !state.document.readOnly;
   const guarded = dirty || !!state.pending;
-  const issues = mergeIssues(state.clientIssues, state.feedback.backend);
+  const issues = mergeIssues(editor.issues, state.feedback.backend);
+  const missingSelection = editor.issues.some(issue => issue.code === "tts_voice_required" || issue.code === "decisions_required");
   const counts = issueCounts(state.document.source, issues);
   const document = reloading ? { ...state.document, readOnly: true } : state.document;
 
@@ -146,8 +147,8 @@ export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, 
       inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" ? `Participant ${selectedNodeId}` : "Call settings"} inspectorRequest={inspectorRequest}
       onBreadcrumbNavigate={href => depart({ kind: "leave", href })}
       backHref={backHref} onBack={() => depart({ kind: "leave", href: backHref })} revision={state.saved?.revision} publishedRevision={state.saved?.publishedRevision ?? undefined} publication={state.saved?.publication}
-      dirty={dirty} issueCount={state.clientIssues.length} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
-      saveDisabled={state.feedback.saveDisabled || hasJsonDrafts} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
+      dirty={dirty} issueCount={editor.issues.length} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
+      saveDisabled={state.feedback.saveDisabled || hasJsonDrafts || missingSelection} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
       authoringDisabled={state.feedback.authoringDisabled || state.feedback.sessionExpired}
       onEditFlowName={() => setNameDraft(state.document.source.name ?? "")} onSaveDraft={editor.save} onPublish={editor.publish} onShowIssues={() => setIssuesOpen(true)} onShowSource={() => setSourceOpen(true)} />
     <FlowNameDialog open={nameDraft !== null} value={nameDraft ?? ""} issues={nameDraft === (state.document.source.name ?? "") ? issues : []} onValueChange={setNameDraft} onCancel={() => setNameDraft(null)} onSubmit={(event) => {

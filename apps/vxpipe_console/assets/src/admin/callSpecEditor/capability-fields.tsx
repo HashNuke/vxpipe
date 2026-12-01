@@ -220,8 +220,8 @@ function CapabilityEditor({ kind, path, value, onChange, catalog, modelClient: m
       <ModelField path={[...path, "model"]} issues={issues} disabled={disabled || !activeProvider} loading={modelsLoading} value={pendingProvider ? "" : value?.model ?? ""} models={models}
         onChange={(id) => {
           const selected = models.find((model) => model.id === id);
-          if (selected && value) {
-            if (value.provider === inherited?.provider && id === inherited.model) { onChange(undefined); return; }
+          if (selected && value && id !== value.model) {
+            if (kind !== "text_to_speech" && value.provider === inherited?.provider && id === inherited.model) { onChange(undefined); return; }
             const next = { ...value };
             delete next.options;
             delete next.languages;

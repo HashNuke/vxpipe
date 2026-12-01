@@ -88,6 +88,11 @@ Clients can resolve missing summaries asynchronously through
 JSON-encoded field paths. It may make provider requests for uncached voices.
 Send the editable `source` when saving a revision.
 
+Saving or publishing requires a voice for each text-to-speech model that offers
+voice choices. Set the voice ID under the model's `voices.parameter` key in
+`options`. Guardrail questions require a call-wide Decisions selection under
+`defaults.capabilities.decisions`.
+
 With the PostgreSQL adapter, reads and writes also return `publication`:
 `version` (visible live version, or null), `revision` (the internal live source ID,
 or null), `unpublished_changes`, `draft_saved_at` (ISO-8601 UTC), and `history`

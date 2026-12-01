@@ -126,7 +126,7 @@ function guardrailDecisions(fields: Fields, source: ObjectValue, participants: O
   const defaults = record(source.defaults) ? source.defaults : {};
   const capabilities = record(defaults.capabilities) ? defaults.capabilities as ObjectValue : {};
   if (!record(capabilities.decisions)) {
-    fields.issue(["defaults", "capabilities", "decisions"], "Select a Decisions model for these guardrail checks.");
+    fields.issue(["defaults", "capabilities", "decisions", "provider"], "Choose a Decisions model for guardrails before saving or publishing.", "decisions_required");
   }
 }
 

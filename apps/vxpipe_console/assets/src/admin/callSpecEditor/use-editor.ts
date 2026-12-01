@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createEditorState, editorReducer, isDirty, type EditorEvent, type EditorRequest, type EditorResult, type EditorSnapshot } from "./editor-state";
 import type { SourceDocument } from "./types";
 import type { ActionFeedback } from "./errorPresentation";
+import type { ModelCatalog } from "../modelCatalog";
+import { voiceSelectionIssues } from "./voice-validation";
 
 export type ExecuteEditorRequest = (request: EditorRequest, signal: AbortSignal) => Promise<EditorResult>;
 
 // Transport is injected so the complete editor can run in Storybook before API wiring.
-export function useEditor(snapshot: EditorSnapshot, execute: ExecuteEditorRequest, onSessionExpired?: () => void) {
+export function useEditor(snapshot: EditorSnapshot, execute: ExecuteEditorRequest, onSessionExpired?: () => void, catalog?: ModelCatalog) {
   const [state, setState] = useState(() => createEditorState(snapshot));
   const current = useRef(state);
   const mounted = useRef(true);
@@ -20,11 +22,11 @@ export function useEditor(snapshot: EditorSnapshot, execute: ExecuteEditorReques
 
   const dispatch = useCallback((event: EditorEvent) => {
     // Keep event handlers synchronous: two clicks in one render cannot start two writes.
-    const next = editorReducer(current.current, event);
+    const next = editorReducer(current.current, event, catalog);
     current.current = next;
     setState(next);
     return next;
-  }, []);
+  }, [catalog]);
 
   const start = useCallback((action: EditorRequest["action"]) => {
     if (!mounted.current || current.current.pending) return;
@@ -65,5 +67,6 @@ export function useEditor(snapshot: EditorSnapshot, execute: ExecuteEditorReques
   }, [dispatch]);
   const dismissToast = useCallback(() => { dispatch({ type: "dismiss-toast" }); }, [dispatch]);
   const reportFeedback = useCallback((feedback: ActionFeedback) => { dispatch({ type: "feedback", feedback }); }, [dispatch]);
-  return { state, dirty: isDirty(state), edit, save, publish, retry, load, dismissToast, reportFeedback };
+  const issues = catalog ? [...state.clientIssues, ...voiceSelectionIssues(state.document.source, catalog)] : state.clientIssues;
+  return { state, issues, dirty: isDirty(state), edit, save, publish, retry, load, dismissToast, reportFeedback };
 }
