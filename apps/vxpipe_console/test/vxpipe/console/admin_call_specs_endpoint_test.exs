@@ -379,7 +379,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       assert json_response(denied, 403)["error"]["code"] == "authoring_forbidden"
     end
 
-    test "canonical source reads agree with the editor for session and full tenant credentials",
+    test "canonical reads add voice summaries for session and full tenant credentials",
          %{
            tenant: tenant,
            authenticated: auth
@@ -402,8 +402,15 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
         |> Plug.Conn.put_req_header("authorization", "Bearer " <> key.secret)
         |> https_get("/api" <> suffix)
 
-      assert json_response(browser, 200) == legacy
-      assert json_response(machine, 200) == legacy
+      expected =
+        put_in(legacy, ["call_spec", "voice_summaries"], %{
+          "participants" => %{},
+          "defaults" => %{}
+        })
+
+      assert json_response(browser, 200) == expected
+      assert json_response(machine, 200) == expected
+      refute Map.has_key?(legacy["call_spec"], "voice_summaries")
       assert legacy["call_spec"]["source"] == source
       assert legacy["call_spec"]["latest_revision"] == 1
       assert legacy["call_spec"]["published_revision"] == nil

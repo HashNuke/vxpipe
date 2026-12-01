@@ -1,5 +1,5 @@
 import { CredentialNamesContext } from "./credential-names";
-import { OpenedParticipantKeys } from "./voice-summary-context";
+import { OpenedParticipantKeys, VoiceSummariesProvider, type VoiceSummaryTransport } from "./voice-summary-context";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelCatalog } from "../modelCatalog";
 import { ActionFailureContext } from "./action-failure-context";
@@ -33,13 +33,14 @@ export type CallSpecEditorProps = {
   servicesHref: string;
   onNavigate: (href: string) => void;
   onReload: (signal: AbortSignal) => Promise<EditorSnapshot>;
+  voiceSummaryTransport?: VoiceSummaryTransport;
   onSessionExpired?: () => void;
   onGuardChange?: (guarded: boolean) => void;
   onSaved?: (saved: SavedRevision) => void;
 };
 type Departure = { kind: "leave"; href: string } | { kind: "reload" };
 
-export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, servicesHref, onNavigate, onReload, onSessionExpired, onGuardChange, onSaved, noticeAction }: CallSpecEditorProps) {
+export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, servicesHref, onNavigate, onReload, voiceSummaryTransport, onSessionExpired, onGuardChange, onSaved, noticeAction }: CallSpecEditorProps) {
   const editor = useEditor(snapshot, execute, onSessionExpired);
   const { state, reportFeedback } = editor;
   const [selectedNodeId, setSelectedNode] = useState<string | null>(null);
@@ -138,7 +139,7 @@ export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, 
   const inspector = <OpenedParticipantKeys value={state.openedKeys}><CredentialNamesContext value={lookups.credentialNames}><Inspector key={inspectorRequest} document={document} onChange={editor.edit} catalog={catalog} lookups={lookups} issues={issues} focusRequest={focusRequest}
     selectedNodeId={selectedNodeId} tab={tab} onTabChange={(tab) => { setTab(tab); setFocusRequest(undefined); }}
     onRenamed={selectNode} onRemoved={() => selectNode(null)} /></CredentialNamesContext></OpenedParticipantKeys>;
-  return <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.source) }}><ActionFailureContext value={reportFailure}>
+  const content = <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.source) }}><ActionFailureContext value={reportFailure}>
     <FlowEditorLayout noticeAction={noticeAction} document={document} selectedNodeId={selectedNodeId} issues={counts.nodes} onSelectNode={selectNode}
       onSelectEdge={selectEdge} onAddNode={add}
       onConnect={(from, to) => { change((document) => setTransfer(document, from, to, true), "Couldn't connect these participants. Choose an agent and a transfer destination."); }}
@@ -159,4 +160,7 @@ export function CallSpecEditor({ snapshot, catalog, lookups, execute, backHref, 
       const next = departure; setDeparture(null); if (next?.kind === "leave") onNavigate(next.href); else if (next) void reload();
     }} />
   </ActionFailureContext></JsonDraftContext>;
+  return voiceSummaryTransport
+    ? <VoiceSummariesProvider {...voiceSummaryTransport} opened={state.openedVoiceSummaries}>{content}</VoiceSummariesProvider>
+    : content;
 }

@@ -28,7 +28,7 @@ function summariesFetch(summaries: Record<string, unknown> | null): EditorFetch 
 function Field({ fetchImpl, get }: { fetchImpl: EditorFetch; get: VoiceCatalogClient["get"] }) {
   const [value, onChange] = useState("river");
   return <EditorTheme theme="dark"><main className="min-h-dvh bg-background p-6 text-foreground">
-    <div className="max-w-sm"><VoiceSummariesProvider tenant="demo" callSpecId="reception" revision={3} fetchImpl={fetchImpl}>
+    <div className="max-w-sm"><VoiceSummariesProvider tenant="demo" opened={{ callSpecId: "reception", revision: 3 }} fetchImpl={fetchImpl}>
       <VoiceField client={catalog(get)} provider="elevenlabs" model="eleven_flash_v2_5" capability="text_to_speech" credential_name="office"
         path={["participants", "assistant", "capabilities", "text_to_speech", "options", "voice"]} value={value} onChange={onChange} />
     </VoiceSummariesProvider></div>

@@ -6,9 +6,10 @@ import type { ActionFeedback, ActionResult } from "./errorPresentation";
 import type { CallSpecSource, SourceDocument, SourceIssue } from "./types";
 import { validateSource } from "./validation";
 import { editedKeys, participantRenames, snapshotKeys, type ParticipantKeys, type ParticipantRenames } from "./participant-renames";
+import type { OpenedVoiceSummaries, VoiceSummaries } from "./voice-summaries";
 
 export type SavedRevision = { callSpecId: string; revision: number; publishedRevision: number | null; publication?: CallSpecPublication };
-export type EditorSnapshot = { document: SourceDocument; saved?: SavedRevision };
+export type EditorSnapshot = { document: SourceDocument; saved?: SavedRevision; voiceSummaries?: VoiceSummaries };
 export type EditorRequest = {
   id: number;
   action: "save" | "publish";
@@ -18,8 +19,9 @@ export type EditorRequest = {
   publishAfterSave?: boolean;
   participantRenames?: ParticipantRenames;
 };
-export type EditorState = EditorSnapshot & {
+export type EditorState = Omit<EditorSnapshot, "voiceSummaries"> & {
   savedSource?: CallSpecSource;
+  openedVoiceSummaries?: OpenedVoiceSummaries;
   savedKeys: ParticipantKeys;
   openedKeys: ParticipantKeys;
   submittedKeys?: ParticipantKeys;
@@ -38,10 +40,11 @@ export type EditorEvent =
   | { type: "dismiss-toast" };
 
 export function createEditorState(snapshot: EditorSnapshot): EditorState {
-  const copy = structuredClone(snapshot);
+  const { voiceSummaries, ...copy } = structuredClone(snapshot);
   const keys = snapshotKeys(copy.saved ? copy.document.source : undefined);
+  const openedVoiceSummaries = copy.saved && { callSpecId: copy.saved.callSpecId, revision: copy.saved.revision, summaries: voiceSummaries };
   return { ...copy, savedSource: copy.saved ? structuredClone(copy.document.source) : undefined,
-    savedKeys: keys, openedKeys: keys,
+    savedKeys: keys, openedKeys: keys, openedVoiceSummaries,
     clientIssues: validateSource(copy.document.source), feedback: emptyActionFeedback(), nextRequestId: 1 };
 }
 

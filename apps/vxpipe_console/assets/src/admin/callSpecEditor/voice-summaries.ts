@@ -1,17 +1,6 @@
 import type { EditorFetch } from "./editor-api";
 import { record } from "./validationFields";
 
-/** One selected-voice summary for a single voice field of one call spec revision.
- *
- * Backend contract: `GET /api/tenants/:tenant/call-specs/:id/voice-summaries?revision=N`
- * returns `{ summaries: { [fieldKey]: voice | null } }` where each voice is
- * `{ provider, credential_name, id, name, attributes }`. Field keys are
- * `JSON.stringify([participantId, capability])` for participant voices,
- * `JSON.stringify([capability])` for default capability voices and
- * `JSON.stringify(["opening_audio"])` for the call-level opening-audio voice.
- * Missing and null entries mean unresolved and never affect other fields.
- * A summary matches only on full provider, credential and voice identity.
- */
 export type VoiceCapability = "text_to_speech" | "speech_to_speech";
 export type VoiceSummaryAttribute = { key: string; label: string; value: string };
 export type VoiceSummary = {
@@ -22,6 +11,7 @@ export type VoiceSummary = {
   credential_name: string;
 };
 export type VoiceSummaries = Record<string, VoiceSummary | null>;
+export type OpenedVoiceSummaries = { callSpecId: string; revision: number; summaries?: VoiceSummaries };
 
 export function participantVoiceFieldKey(participantId: string, capability: VoiceCapability): string {
   return JSON.stringify([participantId, capability]);
@@ -61,6 +51,32 @@ function voiceSummary(value: unknown): value is VoiceSummary {
     record(attribute) && text(attribute.key, 128) && text(attribute.label, 128) && typeof attribute.value === "string" && attribute.value.length <= 128);
 }
 
+/** Normalize the nested HTTP projection to the editor's existing field keys. */
+export function parseInlineVoiceSummaries(value: unknown): VoiceSummaries | undefined {
+  if (!record(value) || !record(value.participants)) return undefined;
+  const summaries: VoiceSummaries = Object.create(null);
+  const addSummary = (key: string, summary: unknown) => {
+    if (summary !== null && !voiceSummary(summary)) return false;
+    summaries[key] = summary;
+    return true;
+  };
+  const addCapabilities = (capabilities: unknown, keyForCapability: (capability: VoiceCapability) => string) => {
+    if (!record(capabilities)) return false;
+    for (const [capability, summary] of Object.entries(capabilities)) {
+      if (capability !== "text_to_speech" && capability !== "speech_to_speech") return false;
+      if (!addSummary(keyForCapability(capability), summary)) return false;
+    }
+    return true;
+  };
+  if (!addCapabilities(value.defaults, defaultsVoiceFieldKey)) return undefined;
+  for (const [participant, capabilities] of Object.entries(value.participants)) {
+    if (!addCapabilities(capabilities, (capability) => participantVoiceFieldKey(participant, capability))) return undefined;
+  }
+  if (Object.hasOwn(value, "opening_audio") && !addSummary(openingAudioFieldKey(), value.opening_audio)) return undefined;
+  return summaries;
+}
+
+/** The revision-scoped fallback retains the existing flat wire format. */
 export function parseVoiceSummaries(body: unknown): VoiceSummaries {
   if (!record(body) || !record(body.summaries)) throw new Error("Invalid voice summaries response");
   const summaries: VoiceSummaries = Object.create(null);
