@@ -48,7 +48,7 @@ test("default capability edits preserve participant overrides and untouched sour
   fireEvent.keyDown(tts.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Deepgram" }));
   const saved = JSON.parse(screen.getByTestId("source").textContent!);
-  expect(saved.defaults.capabilities.text_to_speech).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
+  expect(saved.defaults.capabilities.text_to_speech).toEqual({ provider: "deepgram", model: "flux" });
   expect(saved.defaults.capabilities.output_speech_to_text).toEqual(initial.source.defaults.capabilities?.output_speech_to_text);
   expect(saved.participants).toEqual(initial.source.participants);
   expect(saved.incoming_call).toEqual(initial.source.incoming_call);

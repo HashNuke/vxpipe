@@ -60,7 +60,7 @@ test("a matching summary is used directly with no per-field lookup", async () =>
 test("a summary mismatch never triggers a per-field lookup", async () => {
   const catalog = client({ get: vi.fn(async () => river) });
   render(<Harness catalog={catalog} summaries={state({ summaries: { [fieldKey]: { ...river, id: "stale", name: "Stale" } } })} />);
-  expect(await screen.findByRole("button", { name: "Voice: Saved voice" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Voice: Voice name unavailable" })).toBeVisible();
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(catalog.get).not.toHaveBeenCalled();
 });
@@ -68,7 +68,7 @@ test("a summary mismatch never triggers a per-field lookup", async () => {
 test("a provider or credential mismatch never triggers a per-field lookup", async () => {
   const catalog = client({ get: vi.fn(async () => river) });
   render(<Harness catalog={catalog} summaries={state({ summaries: { [fieldKey]: { ...river, provider: "rime" } } })} />);
-  expect(await screen.findByRole("button", { name: "Voice: Saved voice" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Voice: Voice name unavailable" })).toBeVisible();
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(catalog.get).not.toHaveBeenCalled();
 });
@@ -76,7 +76,7 @@ test("a provider or credential mismatch never triggers a per-field lookup", asyn
 test("a null entry never triggers a per-field lookup and never shows the raw id", async () => {
   const catalog = client({ get: vi.fn(async () => river) });
   render(<Harness catalog={catalog} summaries={state({ summaries: { [fieldKey]: null } })} initial="voice-9" />);
-  expect(await screen.findByRole("button", { name: "Voice: Saved voice" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Voice: Voice name unavailable" })).toBeVisible();
   expect(screen.getByRole("button")).not.toHaveTextContent("voice-9");
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(catalog.get).not.toHaveBeenCalled();
@@ -97,8 +97,8 @@ test("a picked voice is used directly with no lookup", async () => {
 test("an unavailable saved voice never shows its raw id", async () => {
   const catalog = client({ get: vi.fn(async () => null) });
   render(<Harness catalog={catalog} summaries={state()} initial="private-voice" />);
-  expect(await screen.findByText("Saved voice. Its details aren’t available in this catalog.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Voice: Saved voice" })).toBeVisible();
+  expect(await screen.findByText("Choose another voice from this catalog.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Voice: Voice name unavailable" })).toBeVisible();
   expect(screen.getByRole("button")).not.toHaveTextContent("private-voice");
   expect(catalog.get).not.toHaveBeenCalled();
 });
@@ -129,7 +129,7 @@ test("a batch error never triggers per-field lookups and offers a safe batch ret
   const retry = vi.fn();
   const catalog = client({ get });
   render(<Harness catalog={catalog} summaries={{ status: "error", summaries: {}, retry }} initial="river" />);
-  expect(await screen.findByRole("button", { name: "Voice: Saved voice" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Voice: Voice name unavailable" })).toBeVisible();
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(get).not.toHaveBeenCalled();
   const retryButton = await screen.findByRole("button", { name: "Retry voice summaries" });

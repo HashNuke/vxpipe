@@ -42,8 +42,9 @@ export type EditorEvent =
 export function createEditorState(snapshot: EditorSnapshot): EditorState {
   const { voiceSummaries, ...copy } = structuredClone(snapshot);
   const keys = snapshotKeys(copy.saved ? copy.document.source : undefined);
-  const openedVoiceSummaries = copy.saved && { callSpecId: copy.saved.callSpecId, revision: copy.saved.revision, summaries: voiceSummaries };
-  return { ...copy, savedSource: copy.saved ? structuredClone(copy.document.source) : undefined,
+  const savedSource = copy.saved ? structuredClone(copy.document.source) : undefined;
+  const openedVoiceSummaries = copy.saved && { callSpecId: copy.saved.callSpecId, revision: copy.saved.revision, summaries: voiceSummaries, source: savedSource };
+  return { ...copy, savedSource,
     savedKeys: keys, openedKeys: keys, openedVoiceSummaries,
     clientIssues: validateSource(copy.document.source), feedback: emptyActionFeedback(), nextRequestId: 1 };
 }
