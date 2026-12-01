@@ -1,15 +1,16 @@
 ---
 title: AI model integration setup
-description: Connection, registration and release checks shared by speech and LLM providers.
+description: Connection, registration and release checks for AI model providers.
 ---
 
-Use the checklist for each capability the connection exposes. Google AI
-Studio and Mistral can share one connection across capabilities.
+One provider connection can serve multiple capabilities. Check the installed
+provider manifest and use the checklist for each capability the connection exposes.
 
 - [LLM](llm-integration-checklist.md)
 - [Text-to-speech](text-to-speech-integration-checklist.md)
 - [Speech-to-text](speech-to-text-integration-checklist.md)
 - [Speech-to-speech](speech-model-integration-checklist.md#speech-to-speech)
+- [Decisions](decisions-integration-checklist.md)
 
 ## Connection and release
 
