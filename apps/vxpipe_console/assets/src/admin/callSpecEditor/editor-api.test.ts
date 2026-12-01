@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
-import { catalogCapabilities } from "../modelCatalog";
+import { createModelCatalogClient } from "./model-catalog-client";
 import { editorFixture } from "./editorFixtures";
 import { createEditorApi } from "./editor-api";
 import { validateSource } from "./validation";
@@ -39,19 +39,10 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
   await expect(api.execute(request, signal)).rejects.toThrow();
 });
 
-test("loads configured provider/model listings and safe named lookups without live discovery", async () => {
-  const fetch = vi.fn((input: RequestInfo | URL) => {
-    const url = new URL(String(input), "https://console.test");
-    const capability = url.searchParams.get("capability") as typeof catalogCapabilities[number];
-    const providers = modelCatalogFixture[capability] ?? {};
-    if (url.pathname.endsWith("/call-spec-editor-lookups")) return reply({ credential_names: { google: ["primary"] }, telephony_services: [{ key: "phone", name: "phone" }], mcp_integrations: ["help"], tool_catalog: { mcp_available: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } });
-    if (url.pathname.endsWith("/models")) return reply({ models: providers[url.pathname.split("/").at(-2)!] });
-    return reply({ providers: Object.keys(providers).map((id) => ({ id, credential_available: true })) });
-  });
+test("loads safe named lookups without live discovery", async () => {
+  const fetch = vi.fn(() => reply({ credential_names: { google: ["primary"] }, telephony_services: [{ key: "phone", name: "phone" }], mcp_integrations: ["help"], tool_catalog: { mcp_available: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } }));
   const api = createEditorApi("tenant", "csrf", fetch);
   const signal = new AbortController().signal;
-  expect(await api.catalog(signal)).toEqual(Object.fromEntries(catalogCapabilities.map((capability) => [capability, modelCatalogFixture[capability] ?? {}])));
-  expect(fetch.mock.calls.every(([url]) => String(url).startsWith("/api/tenants/tenant/providers"))).toBe(true);
   expect(await api.lookups(signal)).toEqual({ credentialNames: { google: ["primary"] }, telephonyServices: [{ key: "phone", name: "phone" }], mcpIntegrations: ["help"], toolCatalog: { mcpAvailable: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } });
 });
 
@@ -93,8 +84,9 @@ test("model choices exclude unconfigured or unavailable providers before fetchin
       { id: "elevenlabs", credential_available: true }, { id: "cartesia", credential_available: false }, { id: "deepgram" },
     ] : [] });
   });
-  const catalog = await createEditorApi("tenant", "csrf", fetch).catalog(new AbortController().signal);
-  expect(Object.keys(catalog.text_to_speech!)).toEqual(["elevenlabs"]);
+  const client = createModelCatalogClient("tenant", fetch);
+  expect(await client.providers("text_to_speech")).toEqual([{id: "elevenlabs"}]);
+  expect(await client.models("elevenlabs", "text_to_speech")).toEqual(modelCatalogFixture.text_to_speech!.elevenlabs);
   expect(fetch.mock.calls.filter(([path]) => String(path).includes("/models"))).toHaveLength(1);
 });
 

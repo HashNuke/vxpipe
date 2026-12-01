@@ -46,18 +46,42 @@ defmodule Vxpipe.Persistence.VoiceCatalogCacheTest do
     refute_received {:queued, _}
   end
 
-  test "a cold saved-voice lookup on a paginated adapter only asks for the first live page" do
+  test "a cold saved-voice lookup finds an Inworld voice on the second live page" do
     scope = %{provider: "inworld", model: "inworld-tts-2", capability: "text_to_speech"}
     id = Ecto.UUID.generate()
-    live = fn :list, %{} -> {:ok, %{voices: [], nextCursor: "more"}} end
 
-    assert {:ok, nil} =
+    plug = fn conn ->
+      case Plug.Conn.fetch_query_params(conn).query_params["pageToken"] do
+        nil ->
+          Req.Test.json(conn, %{voices: [], nextPageToken: "more"})
+
+        "more" ->
+          Req.Test.json(conn, %{voices: [%{voiceId: "saved", displayName: "Saved Voice"}]})
+      end
+    end
+
+    live = fn
+      {:get, voice_id}, _ ->
+        Vxpipe.Providers.Inworld.Voices.get(scope, voice_id, %{"api_key" => "fixture"},
+          plug: plug
+        )
+
+      :list, _ ->
+        Vxpipe.Providers.Inworld.Voices.list(
+          scope,
+          %{cursor: nil, search: "", filters: %{}},
+          %{"api_key" => "fixture"},
+          plug: plug
+        )
+    end
+
+    assert {:ok, %{id: "saved", name: "Saved Voice"}} =
              CachedVoices.request(
                @repository,
                scope,
                "voices:cred:" <> id,
                {"tenant", id, 1},
-               {:get, "unknown"},
+               {:get, "saved"},
                %{},
                fn _ -> :ok end,
                live

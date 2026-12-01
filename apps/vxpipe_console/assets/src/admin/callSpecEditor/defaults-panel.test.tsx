@@ -6,6 +6,8 @@ import { editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import type { SourceDocument } from "./types";
 import { recommendedSelection } from "./seed";
+import { createModelCatalogClient } from "./model-catalog-client";
+import { ModelCatalogClientContext } from "./model-catalog-context";
 
 function Harness({ initial = editorFixture, catalog = modelCatalogFixture }: { initial?: SourceDocument; catalog?: typeof modelCatalogFixture }) {
   const [document, onChange] = useState(initial);
@@ -18,6 +20,21 @@ async function chooseMode(name: string) {
 }
 
 afterEach(cleanup);
+test("choosing an unloaded model type fetches its recommended provider on demand", async () => {
+  const requests: string[] = [];
+  const client = createModelCatalogClient("tenant", async input => {
+    const url = String(input);
+    requests.push(url);
+    return Response.json(url.includes("/models?") ? {models: modelCatalogFixture.speech_to_speech!.google} :
+      {providers: [{id: "google", credential_available: true}]});
+  });
+  render(<ModelCatalogClientContext value={client}><Harness catalog={{}} /></ModelCatalogClientContext>);
+  const modelPath = "/providers/google/models?capability=speech_to_speech";
+  expect(requests.some(url => url.includes(modelPath))).toBe(false);
+  await chooseMode("Speech-to-Speech");
+  expect(await screen.findByRole("region", {name: "Speech to speech"})).toBeVisible();
+  expect(requests.filter(url => url.includes(modelPath))).toHaveLength(1);
+});
 test("default capability edits preserve participant overrides and untouched source", async () => {
   const initial = structuredClone(editorFixture);
   initial.source.defaults = { capabilities: { output_speech_to_text: { provider: "deepgram", model: "flux-general-en" } } };

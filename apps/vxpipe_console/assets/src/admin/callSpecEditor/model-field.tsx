@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { Skeleton } from "../components/ui/skeleton";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import type { ModelDescriptor } from "../modelCatalog";
@@ -8,12 +9,21 @@ import type { SourceIssue } from "./types";
 import { Field } from "./editor-fields";
 
 type Props = { models: ModelDescriptor[]; value: string; path: string[]; issues?: SourceIssue[];
-  disabled?: boolean; onChange: (id: string) => void };
+  disabled?: boolean; loading?: boolean; onChange: (id: string) => void };
 
-export function ModelField({ models, value, onChange, ...field }: Props) {
+export function ModelField({ models, value, loading, onChange, ...field }: Props) {
   const [open, setOpen] = useState(false);
   const selected = models.find(model => model.id === value);
   const ordered = [...models].sort((a, b) => Number(b.default) - Number(a.default));
+  if (loading) return <Field label="Model" {...field}>{control =>
+    <span>
+      <Button {...control} type="button" variant="outline" role="combobox" disabled
+        aria-label="Model" aria-busy="true" className="w-full min-w-0 justify-between font-normal">
+        <Skeleton aria-hidden="true" className="h-4 w-32 max-w-full motion-reduce:animate-none" />
+        <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+      </Button>
+      <span role="status" aria-label="Loading models" className="sr-only">Loading models</span>
+    </span>}</Field>;
   return <Field label="Model" {...field}>{control =>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild><Button {...control} type="button" variant="outline" role="combobox"

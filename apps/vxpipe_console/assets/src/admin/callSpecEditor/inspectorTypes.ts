@@ -2,7 +2,7 @@ import type { IssueRequest } from "./issue-context";
 import type { SourceDocument, SourceIssue, ToolSelection } from "./types";
 export type InspectorProps = {
   document: SourceDocument;
-  onChange: (document: SourceDocument) => void;
+  onChange: (document: SourceDocument, rename?: { previous: string; next: string }) => void;
   issues?: SourceIssue[];
   focusRequest?: IssueRequest;
 };

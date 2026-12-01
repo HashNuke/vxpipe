@@ -116,7 +116,7 @@ test("late results from a previous search cannot replace the current results", a
 test("unavailable saved voices are kept, request errors can retry, and readonly fields cannot open", async () => {
   const catalog = client({ get: vi.fn(async () => null), list: vi.fn().mockRejectedValueOnce(new Error("private upstream details")).mockResolvedValue({ voices: [river], nextCursor: null }) });
   const view = render(<Harness catalog={catalog} initial="private-voice" />);
-  fireEvent.click(await screen.findByRole("button", { name: /Voice: private-voice/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: Saved voice" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load voices");
   expect(screen.queryByText("private upstream details")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -200,7 +200,7 @@ test("unavailable preview preserves the saved voice and staged selection", async
 test("AssemblyAI keeps a saved custom ID without offering a voice ID field", async () => {
   const catalog = client({ get: async () => null });
   render(<Harness catalog={catalog} provider="assemblyai" initial="account-Voice" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Voice: account-Voice" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: Saved voice" }));
   await screen.findByRole("radio", { name: /River/ });
   expect(screen.queryByRole("textbox", { name: /voice ID/i })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: /River/ }));

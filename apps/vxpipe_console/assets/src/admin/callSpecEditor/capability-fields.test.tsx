@@ -121,7 +121,8 @@ test("voice requests use explicit and inherited connection names", async () => {
 test("without a catalog client the manual voice input is unavailable", () => {
   render(<CapabilityFields kind="text_to_speech" path={["voice"]} value={{ provider: "deepgram", model: "flux", options: { voice: "saved" } }} catalog={catalog} onChange={vi.fn()} />);
   expect(screen.queryByRole("textbox", { name: "Voice" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Voice: saved" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Voice: Saved voice" })).toBeDisabled();
+  expect(screen.queryByText("saved")).toBeNull();
 });
 
 
@@ -188,20 +189,29 @@ test("Sarvam shows the resolved locale for bare preferences and the English synt
   expect(screen.getByText(/English \(India\).*en-IN/)).toBeVisible();
 });
 
-test.each([{preferences: []}, {preferences: ["es-MX", "en-US"]}, {preferences: ["zu-ZA"]}])("ZenMux explains text-driven synthesis for $preferences", ({preferences}) => {
-  render(<CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
+test.each([{preferences: []}, {preferences: ["es-MX", "en-US"]}, {preferences: ["zu-ZA"]}])("ZenMux explains text-driven synthesis for $preferences", async ({preferences}) => {
+  render(<VoiceCatalogContext value={voiceClient}><CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
     value={{ provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview", options: { voice: "Puck" } }}
-    onChange={vi.fn()} conversationLanguages={preferences} />);
+    onChange={vi.fn()} conversationLanguages={preferences} /></VoiceCatalogContext>);
   expect(screen.getByText("ZenMux uses the language of the input text.")).toBeVisible();
-  expect(screen.getByRole("button", {name: "Voice: Puck"})).toBeVisible();
+  expect(await screen.findByRole("button", {name: "Voice: Puck"})).toBeVisible();
 });
 
-test("opening an existing ZenMux selection without a voice shows its effective default", () => {
+test("opening an existing ZenMux selection without a voice shows its effective default", async () => {
   const onChange = vi.fn();
-  render(<CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
-    value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} />);
-  expect(screen.getByRole("button", {name: "Voice: Kore"})).toBeVisible();
+  render(<VoiceCatalogContext value={voiceClient}><CapabilityFields kind="text_to_speech" path={["tts"]} catalog={modelCatalogFixture}
+    value={{provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview"}} onChange={onChange} /></VoiceCatalogContext>);
+  expect(await screen.findByRole("button", {name: "Voice: Kore"})).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
+});
+
+test("a model using speaker displays its recommended voice when the selection omits the option", async () => {
+  const get = vi.fn(async () => ({id: "b", name: "Beta", attributes: []}));
+  render(<VoiceCatalogContext value={{...voiceClient, get}}><CapabilityFields kind="text_to_speech"
+    path={["defaults", "capabilities", "text_to_speech"]} catalog={catalog}
+    value={{provider:"other",model:"recommended"}} onChange={vi.fn()} /></VoiceCatalogContext>);
+  expect(await screen.findByRole("button", {name: "Voice: Beta"})).toBeVisible();
+  expect(get).toHaveBeenCalledWith(expect.anything(), "b", expect.any(AbortSignal));
 });
 
 test("searching models by id supports keyboard selection", async () => {

@@ -24,6 +24,7 @@ function transport() {
       const models = modelCatalogFixture[url.searchParams.get("capability") as CatalogCapability] ?? {};
       return url.pathname.endsWith("/models") ? reply({ models: models[url.pathname.split("/").at(-2)!] }) : reply({ providers: Object.keys(models).map((id) => ({ id, credential_available: true })) });
     }
+    if (url.pathname.endsWith("/voice-summaries")) return reply({ summaries: {} });
     if (init?.method === "POST" || init?.method === "PUT") return reply({ call_spec: stored }, 201);
     if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: stored });
     if (url.pathname.endsWith("/call-specs")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
@@ -267,6 +268,22 @@ test.each([
       user: { id: "author", email: "author@example.test", roleId: "author", enabled: true, memberships: [{ tenantId: "AAAAAAAAAAAAAAAA", access: "read_write" }] },
       role: { id: "author", name: "Author", kind: null, grants: ["call_specs.read", "call_specs.write"].map(permission => ({ permission, scope: "assigned_tenants" })) },
     });
+    if (url.pathname.endsWith("/voice-summaries")) {
+      expect(url.searchParams.get("revision")).toBe(String(persisted.revision));
+      const current = persisted.source.defaults!.capabilities![capability]!;
+      const participant = persisted.source.participants.assistant!.capabilities?.[capability] ?? current;
+      function summary(value: typeof current) {
+        const id = value.options?.voice;
+        if (zenmux && id !== chosenId) return null;
+        return {id, provider: value.provider, credential_name: value.credential_name,
+          name: id === chosenId ? chosenName : "Saved voice", attributes: []};
+      }
+      return reply({summaries: {
+        [JSON.stringify([capability])]: summary(current),
+        [JSON.stringify(["assistant", capability])]: summary(participant),
+        ...(sts ? {} : {[JSON.stringify(["opening_audio"])]: summary(current)}),
+      }});
+    }
     if (url.pathname.includes("/voices")) {
       if (zenmux) {
         expect(url.pathname).toContain("/providers/zenmux/voices");
@@ -278,7 +295,7 @@ test.each([
       if (url.pathname.endsWith("/descriptor")) return reply({ providerName: zenmux ? "ZenMux" : "ElevenLabs", modelName: zenmux ? "Gemini 3.1 Flash TTS Preview" : "Flash", search: true, filters: [] });
       const voice = { id: chosenId, name: chosenName, attributes: [] };
       if (url.pathname.endsWith("/voices")) return reply({ voices: [voice], nextCursor: null });
-      return reply({ voice: url.pathname.endsWith("/" + chosenId) ? voice : zenmux ? null : { ...voice, id: "saved-voice", name: "Saved voice" } });
+      throw new Error("Saved fields use the call-spec summary endpoint");
     }
     if (init?.method === "PUT") {
       persisted = { ...persisted, revision: 3, latest_revision: 3, source: JSON.parse(String(init.body)).source };
@@ -302,7 +319,7 @@ test.each([
   const view = render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
   expect(fetch.mock.calls.some(([path]) => /\/voices\?/.test(String(path)))).toBe(false);
   if (zenmux) expect(await screen.findByText(/details aren’t available/)).toBeVisible();
-  fireEvent.click(await screen.findByRole("button", { name: zenmux ? "Voice: stale-preset" : "Voice: Saved voice" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Voice: Saved voice" }));
   fireEvent.click(await screen.findByRole("radio", { name: zenmux ? "Puck" : /Chosen voice/ }));
   fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
   expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
@@ -315,4 +332,5 @@ test.each([
   expect(fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path)))).toHaveLength(catalogsBeforePublish);
   view.unmount(); render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
   expect(await screen.findByRole("button", { name: "Voice: " + chosenName })).toBeVisible();
+  expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(2);
 });

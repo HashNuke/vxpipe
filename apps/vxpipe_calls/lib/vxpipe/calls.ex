@@ -226,6 +226,16 @@ defmodule Vxpipe.Calls do
   def voice_catalog(authority, tenant_key, scope, operation, query, options \\ []),
     do: Vxpipe.Calls.VoiceCatalog.request(authority, tenant_key, scope, operation, query, options)
 
+  def voice_summaries(authority, tenant_key, call_spec_id, revision, options \\ []),
+    do:
+      Vxpipe.Calls.CallSpecVoiceSummaries.list(
+        authority,
+        tenant_key,
+        call_spec_id,
+        revision,
+        options
+      )
+
   def list_operator_tenants(authority, options \\ []),
     do: OperatorAdministration.list_tenants(authority, options)
 

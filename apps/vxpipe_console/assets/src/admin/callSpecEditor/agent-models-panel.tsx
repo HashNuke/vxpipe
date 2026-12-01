@@ -1,9 +1,9 @@
 import { useContext } from "react";
 import { CredentialNamesContext } from "./credential-names";
 import type { ModelCatalog } from "../modelCatalog";
-import { agentModelKinds, agentModelMode, canSelectAgentModels, setAgentModelMode } from "./agent-models";
+import { agentModelKinds, agentModelMode, setAgentModelMode } from "./agent-models";
 import { DecisionsAgentField } from "./decisions-field";
-import { ChoiceField } from "./editor-fields";
+import { ModelTypeField } from "./model-type-field";
 import type { InspectorProps } from "./inspectorTypes";
 import { ParticipantCapabilities } from "./participant-capabilities";
 
@@ -12,13 +12,10 @@ export function AgentModelsPanel(props: InspectorProps & { participantKey: strin
   const credentialNames = useContext(CredentialNamesContext);
   const mode = agentModelMode(document.source, participantKey);
   return <div className="space-y-5">
-    <ChoiceField label="Model type" layout="inline" path={["participants", participantKey, "capabilities"]} issues={issues} disabled={document.readOnly} value={mode}
-      choices={[
-        { value: "speech_to_speech", label: "Speech-to-Speech", disabled: !canSelectAgentModels(document.source, participantKey, "speech_to_speech", catalog) },
-        { value: "llm", label: "LLM + Text-to-Speech", disabled: !canSelectAgentModels(document.source, participantKey, "llm", catalog) },
-      ]}
+    <ModelTypeField path={["participants", participantKey, "capabilities"]} issues={issues} disabled={document.readOnly} value={mode}
+      catalog={catalog} configured={kind => !!(document.source.participants[participantKey]?.capabilities?.[kind] || document.source.defaults?.capabilities?.[kind])}
       hint={mode === "speech_to_speech" ? "One model handles speech input and speech output." : "Choose an LLM for responses and Text-to-Speech for this agent's voice."}
-      onChange={(next) => { if (next === "llm" || next === "speech_to_speech") onChange(setAgentModelMode(document, participantKey, next, catalog, credentialNames)); }} />
+      onSelect={(next, loaded) => onChange(setAgentModelMode(document, participantKey, next, loaded, credentialNames))} />
     <ParticipantCapabilities {...props} kinds={agentModelKinds[mode]} required />
     <DecisionsAgentField {...props} participantKey={participantKey} />
   </div>;
