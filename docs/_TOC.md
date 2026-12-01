@@ -32,6 +32,11 @@ acceptance progress live in the [handbook milestone](https://github.com/HashNuke
 - [Agent runtime, tools and outbound MCP](en/development/agents-and-mcp.md)
 - [Identity, persistence and security boundaries](en/development/security-and-persistence.md)
 - [Adding providers and integrations](en/development/providers-and-integrations.md)
+- [AI model integration setup](en/development/ai-model-integration-checklist.md)
+- [LLM integration checklist](en/development/llm-integration-checklist.md)
+- [Text-to-speech integration checklist](en/development/text-to-speech-integration-checklist.md)
+- [Speech-to-text integration checklist](en/development/speech-to-text-integration-checklist.md)
+- [Speech-to-speech integration checklist](en/development/speech-model-integration-checklist.md)
 - [Console and client development](en/development/console-and-clients.md)
 - [Testing and verification](en/development/testing.md)
 
