@@ -3,7 +3,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
 
   @behaviour Vxpipe.AgentRuntime.ModelProvider
 
-  alias Elixir.ReqLLM.{Response, StreamResponse}
+  alias Elixir.ReqLLM.{Response, StreamChunk, StreamResponse}
 
   alias Vxpipe.AgentRuntime.Provider.ReqLLM.{
     Config,
@@ -32,6 +32,10 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
 
   @impl true
   def maximum_output_tokens(%Config{} = config), do: config.maximum_output_tokens
+
+  @impl true
+  def minimum_repair_output_tokens(%Config{reply_strategy: :google_object}), do: 200
+  def minimum_repair_output_tokens(%Config{}), do: 1
 
   @doc false
   @spec prepare_request(Config.t(), Vxpipe.AgentRuntime.ModelRequest.t()) ::
@@ -92,7 +96,9 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
         replay_source \\ nil
       )
       when is_function(emit, 1) do
-    case StreamResponse.process_stream(stream_response, on_result: &emit_chunk(&1, emit)) do
+    stream = native_tool_stream(stream_response)
+
+    case StreamResponse.process_stream(stream, on_result: &emit_chunk(&1, emit)) do
       {:ok, %Response{} = response} ->
         {model, context} = replay_source || {stream_response.model, %{}}
         ResponseNormalizer.normalize(response, protocol, model, context)
@@ -108,6 +114,25 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
   after
     close_stream(stream_response)
   end
+
+  # ReqLLM 1.31 adds an untagged structured_output chunk after Google JSON text.
+  # Its Google decoder gives every native functionCall an :id, including calls
+  # without a wire ID. Filter before the SDK derives tool calls and finish reason.
+  defp native_tool_stream(%StreamResponse{model: %LLMDB.Model{provider: :google}} = response) do
+    chunks =
+      Stream.reject(response.stream, fn
+        %StreamChunk{type: :tool_call, name: "structured_output", metadata: meta}
+        when meta == %{} ->
+          true
+
+        _chunk ->
+          false
+      end)
+
+    %{response | stream: chunks}
+  end
+
+  defp native_tool_stream(response), do: response
 
   defp emit_chunk(text, emit) do
     case emit.(text) do

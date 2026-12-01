@@ -1,111 +1,31 @@
-# ReqLLM wire patches
+# ReqLLM provider wire patch
 
-ReqLLM 1.29.0's Google buffered chat decoder converts a `functionCall` into the
-common tool shape without attaching its `thoughtSignature`. Its object decoder
-already calls the correct attachment helper. Consequently a normal Session tool
-continuation sent ReqLLM's dummy signature instead of the upstream opaque value.
+`provider-wire.patch` adapts the Hex release of ReqLLM 1.31.0 to Vxpipe's
+agent-session contracts. `bin/patch-req-llm` verifies the version, patch hash,
+and original or already patched source hashes. Setup, CI, and
+[QA release preparation](../../scripts/qa/README.md) apply it before compiling
+ReqLLM.
 
-`google-native-signatures.patch` reuses that existing helper in the buffered chat
-path. It changes neither the output schema nor tool dispatch. The manifest pins
-original and patched source hashes and the patch hash. `bin/patch-req-llm` refuses
-unknown source states and verifies repeat application. No dependency-directory
-edit is the delivered artifact.
+ReqLLM 1.31.0 attaches buffered Google function-call signatures upstream.
+It also preserves signed text parts and stores native tool history in its
+own context. Vxpipe reconstructs provider history from its own session messages
+and retains the wire behavior below.
 
-`bin/setup` and CI apply the patch before compiling ReqLLM. Release preparation
-must do the same for the production environment, as documented in
-[scripts/qa/README.md](../../scripts/qa/README.md).
+| Provider | Behavior | Automated coverage |
+| --- | --- | --- |
+| Google | Send raw JSON to the runtime validator. The Vxpipe adapter filters the SDK-generated `structured_output` stream chunk before response assembly and preserves native calls. | `google_dialogue_wire_test.exs` |
+| Google | Capture ordered parts and native function call IDs for Vxpipe replay, including signed public and empty parts. Reconstruct the original part sequence and correlate native call/result IDs. | `dialogue_repair_wire_test.exs`, `google_replay_wire_test.exs`, `google_replay_bounds_test.exs` |
+| Google | Retain whether output counts were explicitly reported. Use the final streamed usage snapshot and check for decreasing components before allowing bounded dialogue correction. | `google_usage_repair_test.exs` |
+| Fireworks | Keep `reasoning_content` in outgoing assistant history when continuing after a tool call. | `chat_reasoning_replay_test.exs` |
+| OpenRouter and ZenMux | Preserve opaque reasoning maps, validate their shape, and retain the actual response model for replay. The SDK-only `vxpipe_native_tool_calls_only` option prevents private reasoning syntax from inventing or overwriting native tool calls. | `router_replay_wire_test.exs`, `router_native_call_test.exs` |
+| Shared Chat Completions | Retain reported-usage facts for buffered replies and native refusal fields in both buffered and streamed replies. The Session uses these facts to bound corrections and reject refused dialogue or tools. | `chat_usage_repair_test.exs`, `chat_refusal_wire_test.exs` |
 
-Evidence: the real-adapter Google Session tool conversation in
-`dialogue_repair_wire_test.exs` failed because its second encoded request contained
-the dummy signature. It now retains the original signature and native result,
-with all authorized tools still declared. The patch preparation test exercises
-fresh application, repeatability and preservation of unknown local edits.
+The ExUnit tests live under
+`apps/vxpipe_agent_runtime/test/vxpipe/agent_runtime/provider/`.
+`test/shell/req_llm_patch_test.py` checks installation on pristine sources,
+repeat application, and preservation of unknown local edits.
 
-Remove this patch only after upgrading to a dependency version that passes this
-wire regression without it; update the pinned source evidence at that time.
-
-The Google native object wire regression also proves two SDK mismatches:
-`prepare_request(:object)` raised an explicit 100-token cap to 200, and streaming
-JSON synthesized a `structured_output` call absent from the provider response.
-The patch preserves explicit caps and disables that synthesis for Google, whose
-stream response builder already extracts objects from raw text. Actual native
-calls (including a real tool named `structured_output`) remain untouched. Raw
-fenced/duplicate JSON remains available to the runtime's shared strict decoder.
-
-The manifest includes an exact-state upgrade from the preceding signature-only
-patch. Fresh installs and already prepared checkouts converge on the same hashes.
-
-The buffered object decoder also concatenated `thought: true` text into public
-JSON. Its text filter now excludes thinking parts, matching streaming behavior.
-The native wire test reproduces private thinking followed by valid dialogue and
-asserts only the original dialogue reaches the runtime text boundary.
-
-Google continuation regressions extend the patch to retain private reasoning
-in buffered object JSON responses and native function call/result IDs in encoded
-history. The runtime owns strict replay binding and bounds; the dependency patch
-only preserves existing provider protocol fields. The manifest supports both
-previous committed patch states, each tested against the same final hashes.
-
-Signatures are not limited to thinking chunks. The patch captures ordered raw
-Google Parts in typed private SDK records, including public and empty signed
-Parts, and prevents the Google streaming builder from overwriting them. Runtime
-replay stores canonical text/call references instead of duplicate public data.
-Outbound reconstructed Parts preserve order and attributes; native ID provenance
-controls whether calls/results carry IDs, leaving originally ID-less calls intact.
-The permanent Google replay wire/bounds tests cover these contracts in both modes.
-
-The live acceptance investigation also exposed inconsistent Google usage
-provenance. Buffered decoding retained token counters but lost whether output was
-reported; streamed normalization could mark synthesized zero counters as reported.
-The patch carries reporting facts from raw `usageMetadata` through both paths.
-Explicit nonnegative candidate counts (including explicit zero), with absent or
-valid reasoning counts, permit the runtime's bounded correction policy; inferred,
-missing or malformed output counts do not. Reasoning tokens still consume the cap.
-`google_usage_repair_test.exs` exercises native and portable encoding in both modes,
-including known, zero, reasoning, missing, inferred and malformed counts.
-The ordered-Part source-state upgrade is also checksum-verified by the installer.
-For streams, reporting facts come from the last model/usage event rather than
-ReqLLM's generic OR merge. A final absent or malformed count revokes correction;
-an intermediate missing count followed by complete final usage remains eligible.
-The private per-event marker does not change the shared counter merge behavior.
-
-The cumulative patch also retains Fireworks `reasoning_content` in outgoing
-assistant messages. ReqLLM 1.29.0 strips it even though Fireworks documents its
-use for interleaved thinking. Other rejected fields remain stripped. The direct
-DeepSeek/Fireworks wire regression demonstrates the lost field and its restoration
-in buffered and streamed tool continuations. See the
-[transport investigation](https://github.com/HashNuke/notes/blob/main/vxpipe/docs/design/universal-replies-chat-replay.md).
-The historical patch filenames remain stable; the manifest now covers Fireworks
-as well as Google and upgrades all four previously prepared source states.
-
-Router continuation extends the same manifest to generic chat decoding/building,
-OpenRouter and Zenmux. Exact raw reasoning maps survive both modes, explicit
-reported-model provenance survives streaming, and malformed private fields remain
-invalid instead of disappearing. Raw Zenmux details are now re-encoded. The modern
-runtime-owned `vxpipe_native_tool_calls_only` option disables SDK parsing of tool
-syntax quoted in private reasoning; the default retains legacy behavior. No flag
-is sent in provider JSON. All five preceding prepared source states upgrade to
-the same final hashes. See `router_replay_wire_test.exs` and
-`router_native_call_test.exs` for real HTTP regressions.
-
-Buffered Chat Completions responses retain normalized `usage_reported` and
-`billing_usage_complete` facts, matching streaming validation without replacing
-provider-specific usage fields. This permits bounded correction with explicitly
-reported output (including zero), while missing or malformed usage remains
-ineligible. Public Session HTTP regressions cover all four compatible transports.
-
-Native Chat Completions refusal fields now survive buffered decoding and early
-stream deltas even when later chunks contain valid dialogue and a normal stop.
-The response builder exposes these fields through ReqLLM's refusal metadata;
-the shared runtime rejects them before dialogue or tool admission. Null and empty
-markers remain compatible. `chat_refusal_wire_test.exs` exercises all four
-compatible transports in both modes, including exactly-one-request controls.
-The manifest upgrades the preceding usage-provenance state as well as every
-older reviewed source state. This is a decoder fix, not a retry or model policy.
-
-The combined OpenAI stream patch retains the opt-in `wire.require_done` flag
-and transport compatibility with earlier patched dependency states. Vxpipe
-exposes Inworld and Sarvam for speech recognition and synthesis only. The
-manifest accepts pristine sources and both independently patched provider
-states. Apply the existing cumulative patch first, then the combined stream
-patch, with `bin/patch-req-llm`.
+Inworld and Sarvam are speech integrations. Their former chat stream
+compatibility patch and the upgrade diffs for ReqLLM 1.29.0 were retired with
+the 1.31.0 baseline. On future upgrades, use the wire tests to identify which
+behaviors are covered by pristine upstream sources before rebasing the patch.
