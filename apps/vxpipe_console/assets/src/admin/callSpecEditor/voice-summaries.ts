@@ -1,4 +1,5 @@
 import type { EditorFetch } from "./editor-api";
+import type { CallSpecSource } from "./types";
 import { record } from "./validationFields";
 
 export type VoiceCapability = "text_to_speech" | "speech_to_speech";
@@ -11,7 +12,7 @@ export type VoiceSummary = {
   credential_name: string;
 };
 export type VoiceSummaries = Record<string, VoiceSummary | null>;
-export type OpenedVoiceSummaries = { callSpecId: string; revision: number; summaries?: VoiceSummaries };
+export type OpenedVoiceSummaries = { callSpecId: string; revision: number; summaries?: VoiceSummaries; source?: CallSpecSource };
 
 export function participantVoiceFieldKey(participantId: string, capability: VoiceCapability): string {
   return JSON.stringify([participantId, capability]);
@@ -25,20 +26,38 @@ export function openingAudioFieldKey(): string {
   return JSON.stringify(["opening_audio"]);
 }
 
+function originalParticipantKey(current: string, openedKeys?: ReadonlyMap<string, string>): string | undefined {
+  if (!openedKeys) return current;
+  for (const [original, key] of openedKeys) {
+    if (key === current) return original;
+  }
+}
+
 /** Derives the summaries field key from a voice field path. Participant paths look
  * like `["participants", id, "capabilities", kind, ...]`; defaults paths like
  * `["defaults", "capabilities", kind, ...]`. Returns undefined for other paths. */
 export function fieldKeyForVoicePath(path: string[], capability: VoiceCapability, openedKeys?: ReadonlyMap<string, string>): string | undefined {
   if (path[0] === "participants" && typeof path[1] === "string" && path[1]) {
-    if (!openedKeys) return participantVoiceFieldKey(path[1], capability);
-    for (const [original, current] of openedKeys) {
-      if (current === path[1]) return participantVoiceFieldKey(original, capability);
-    }
-    return undefined;
+    const original = originalParticipantKey(path[1], openedKeys);
+    return original === undefined ? undefined : participantVoiceFieldKey(original, capability);
   }
   if (path[0] === "defaults") return defaultsVoiceFieldKey(capability);
   if (path[0] === "opening_audio") return openingAudioFieldKey();
   return undefined;
+}
+
+export function openedVoiceSelection(source: CallSpecSource, path: string[], capability: VoiceCapability, openedKeys?: ReadonlyMap<string, string>) {
+  const fallback = source.defaults?.capabilities?.[capability];
+  if (path[0] === "defaults") return fallback;
+  if (path[0] === "opening_audio" && source.opening_audio?.type === "text") {
+    return source.opening_audio.text_to_speech ?? fallback;
+  }
+  if (path[0] === "participants" && path[1]) {
+    const original = originalParticipantKey(path[1], openedKeys);
+    const participant = original === undefined || !Object.hasOwn(source.participants, original)
+      ? undefined : source.participants[original];
+    if (participant?.type === "agent") return participant.capabilities?.[capability] ?? fallback;
+  }
 }
 
 const text = (value: unknown, limit: number): value is string => typeof value === "string" && value.length > 0 && value.length <= limit;

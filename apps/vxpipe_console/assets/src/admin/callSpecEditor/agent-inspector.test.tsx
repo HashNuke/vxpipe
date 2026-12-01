@@ -127,7 +127,7 @@ test("agent renaming rewrites the entry handler and deletion leaves a required h
   expect(saved().incoming_call.handled_by).toBe("");
   expect(saved().participants).not.toHaveProperty("reception");
 });
-test("agent voice choices preserve saved values and reset to the newly selected provider's recommendation", async () => {
+test("agent voice choices preserve saved values and clear when switching providers", async () => {
   const initial = structuredClone(editorFixture);
   initial.source.participants.intake!.capabilities = { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "custom" } } };
   render(<Harness initial={initial} initialTab="voice" />);
@@ -138,7 +138,7 @@ test("agent voice choices preserve saved values and reset to the newly selected 
   expect(saved().participants.intake.capabilities.text_to_speech).toEqual(recommendedSelection(modelCatalogFixture, "text_to_speech", "cartesia"));
   fireEvent.keyDown(tts.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Deepgram" }));
-  expect(saved().participants.intake.capabilities.text_to_speech).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
+  expect(saved().participants.intake.capabilities.text_to_speech).toEqual({ provider: "deepgram", model: "flux" });
 });
 test("agent permissions and presence edit the selected participant only", async () => {
   render(<Harness initialTab="variables" />);

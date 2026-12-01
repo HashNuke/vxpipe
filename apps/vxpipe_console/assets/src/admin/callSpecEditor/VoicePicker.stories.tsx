@@ -31,6 +31,7 @@ export const ElevenLabs: Story = { args: { provider: "elevenlabs", model: "eleve
 export const Google: Story = { args: { provider: "google", model: "gemini-3.1-flash-tts-preview", voice: "Kore" } };
 export const NamesOnly: Story = { args: { provider: "openai", model: "gpt-live-1", voice: "marin", capability: "speech_to_speech" } };
 export const Deepgram: Story = { args: { provider: "deepgram", model: "flux", voice: "hannah" } };
+export const Unselected: Story = { args: { ...Deepgram.args, voice: "" } };
 export const Rime: Story = { args: { provider: "rime", model: "coda", voice: "astra" } };
 export const UnavailableSavedVoice: Story = { args: { voice: "saved-private-voice" } };
 export const CatalogError: Story = { args: { fail: true } };

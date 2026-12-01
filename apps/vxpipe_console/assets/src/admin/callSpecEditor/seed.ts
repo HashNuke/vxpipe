@@ -9,12 +9,16 @@ export function recommendedSelection(catalog: ModelCatalog, capability: CatalogC
   const models = providers && Object.hasOwn(providers, provider) ? providers[provider] : undefined;
   const model = models?.find((model) => model.default) ?? (capability === "model_inference" ? models?.at(0) : undefined);
   if (!model) throw new Error("No recommended model is available for this provider. Reload the model catalog.");
-  return withConfiguredCredential(selectionForModel(provider, model), credentialNames);
+  return withConfiguredCredential(selectionForModel(provider, model, capability), credentialNames);
 }
 
-export function selectionForModel(provider: string, model: ModelDescriptor): CapabilitySelection {
+export function selectionForModel(provider: string, model: ModelDescriptor, capability: CatalogCapability): CapabilitySelection {
   const selection: CapabilitySelection = { provider, model: model.id };
   if (model.options) selection.options = structuredClone(model.options);
+  if (capability === "text_to_speech") {
+    if (model.voices && selection.options) delete selection.options[model.voices.parameter];
+    return selection;
+  }
   if (model.voices) {
     const voice = model.voices.type === "free_text" ? model.voices.default : model.voices.values.find((voice) => voice.default)?.id;
     if (!voice) throw new Error("No recommended voice is available. Reload the model catalog.");

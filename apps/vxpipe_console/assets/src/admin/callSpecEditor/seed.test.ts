@@ -32,11 +32,10 @@ test("a new spec starts with an incoming web caller and agent using the catalog 
   expect(newCallSpec(catalog, { direction: "incoming" }).source.participants.assistant?.description).toBeUndefined();
 });
 
-test("voice recommendations use descriptor-owned parameters and never combine the public model ID", () => {
-  expect(recommendedSelection(modelCatalogFixture, "text_to_speech", "deepgram")).toEqual({ provider: "deepgram", model: "flux", options: { voice: "hannah" } });
+test("TTS recommendations keep the public model ID and leave the voice unselected", () => {
+  expect(recommendedSelection(modelCatalogFixture, "text_to_speech", "deepgram")).toEqual({ provider: "deepgram", model: "flux" });
   const rime = recommendedSelection(modelCatalogFixture, "text_to_speech", "rime");
-  expect(rime.options).toHaveProperty("speaker");
-  expect(rime.options).not.toHaveProperty("voice");
+  expect(rime).toEqual({ provider: "rime", model: "coda" });
   expect(recommendedSelection(modelCatalogFixture, "speech_to_speech", "openai").options).toHaveProperty("voice");
 });
 
