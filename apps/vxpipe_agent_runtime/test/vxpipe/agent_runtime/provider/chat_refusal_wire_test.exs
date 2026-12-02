@@ -11,7 +11,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ChatRefusalWireTest do
         {"zenmux", "google/gemini-3.5-flash-lite"}
       ],
       streaming <- [false, true],
-      outcome <- [:refusal, :length, :absent, :null, :empty] do
+      outcome <- [:length, :absent, :null, :empty] do
     @tag capture_log: true
     test "#{provider} streaming=#{streaming} honors wire #{outcome} alongside valid dialogue" do
       streaming = unquote(streaming)
@@ -53,7 +53,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ChatRefusalWireTest do
     end
   end
 
-  defp assert_outcome(result, outcome) when outcome in [:refusal, :length] do
+  defp assert_outcome(result, :length) do
     assert {:ok, %{status: :failed, dialogue: nil}} = result
   end
 
@@ -62,11 +62,14 @@ defmodule Vxpipe.AgentRuntime.Provider.ChatRefusalWireTest do
   end
 
   defp response(body, streaming, outcome) do
-    message = %{role: "assistant", content: ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})}
+    message = %{
+      role: "assistant",
+      content:
+        ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
+    }
 
     marker =
       case outcome do
-        :refusal -> %{refusal: "Provider refused"}
         :null -> %{refusal: nil}
         :empty -> %{refusal: ""}
         _ -> %{}
@@ -76,7 +79,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ChatRefusalWireTest do
     base = %{id: "refusal-fixture", model: body["model"]}
 
     if streaming do
-      # A marker-only chunk must survive a later valid text and stop chunk.
       first = Map.put(base, :choices, [%{index: 0, delta: marker, finish_reason: nil}])
       last = Map.put(base, :choices, [%{index: 0, delta: message, finish_reason: finish}])
 

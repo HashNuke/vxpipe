@@ -55,33 +55,3 @@
 +          [%ReqLLM.Message.ReasoningDetails{format: "google-generate-content-parts-v1"} | _] = details -> details
 +          _ -> extract_google_reasoning_details(chunks)
 +        end
---- a/lib/req_llm/provider/defaults.ex
-+++ b/lib/req_llm/provider/defaults.ex
-@@ -1451 +1451,3 @@
--    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
-+
-+    content_chunks ++
-+      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(message)
-@@ -1455,0 +1458,6 @@
-+  defp decode_openai_refusal(%{"refusal" => refusal}) when refusal not in [nil, ""] do
-+    [ReqLLM.StreamChunk.meta(%{native_refusal: refusal})]
-+  end
-+
-+  defp decode_openai_refusal(_), do: []
-+
-@@ -1636 +1644,2 @@
--    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
-+    content_chunks ++
-+      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(delta)
---- a/lib/req_llm/provider/defaults/response_builder.ex
-+++ b/lib/req_llm/provider/defaults/response_builder.ex
-@@ -99,0 +100 @@
-+      |> put_native_refusals(chunks)
-@@ -119,0 +121,7 @@
-+  end
-+
-+  defp put_native_refusals(meta, chunks) do
-+    refusals =
-+      for %StreamChunk{type: :meta, metadata: %{native_refusal: value}} <- chunks, do: value
-+
-+    if refusals == [], do: meta, else: Map.put(meta, :refusals, refusals)
