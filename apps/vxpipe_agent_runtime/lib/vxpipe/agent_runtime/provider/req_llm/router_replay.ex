@@ -4,7 +4,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
   alias Elixir.ReqLLM.Message.{ContentPart, ReasoningDetails}
   alias Vxpipe.AgentRuntime.{Message, ProviderReplay}
 
-  @keys ~w(format provider model wire_model source_digest options_digest response_model reasoning details)
+  @keys ~w(format provider model wire_model source_digest options_digest reasoning details)
 
   def native_tools(options, %{provider: provider}, :mode_message_v1)
       when provider in [:openrouter, :zenmux] do
@@ -18,31 +18,13 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
 
   def native_tools(options, _model, _protocol), do: options
 
-  def context(config, request) do
-    %{
-      generation_options: config.generation_options,
-      required_model: required_model(request.messages)
-    }
-  end
-
-  def project(model, options, messages) do
-    case required_model(messages) do
-      nil ->
-        {model, options}
-
-      target ->
-        {%{model | id: target, provider_model_id: target}, constrain(options, model.provider)}
-    end
-  end
-
   def capture(model, response, text, calls, context) do
     message = response.message
 
     reasoning =
       message.content |> Enum.filter(&(&1.type == :thinking)) |> Enum.map_join("", & &1.text)
 
-    with true <- compatible_response?(response, context),
-         true <- Enum.all?(message.content, &valid_part?/1),
+    with true <- Enum.all?(message.content, &valid_part?/1),
          {:ok, details} <- details(message.reasoning_details, model.provider, reasoning) do
       if reasoning == "" and details == [] do
         {:ok, %{}}
@@ -54,7 +36,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
             _ -> details
           end
 
-        capture_private(model, response, text, calls, context, reasoning, retained)
+        capture_private(model, text, calls, context, reasoning, retained)
       end
     else
       _invalid -> {:error, :invalid_provider_replay}
@@ -62,18 +44,18 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
   end
 
   def restore(projected, %Message{} = source, model, options) do
+    # Older saved histories also contain the router-reported identifier.
     replay = source.provider_replay
 
     with true <- model.provider in [:openrouter, :zenmux],
          :ok <- ProviderReplay.validate(replay),
-         true <- Enum.sort(Map.keys(replay)) == Enum.sort(@keys),
+         true <- Enum.sort(Map.keys(Map.delete(replay, "response_model"))) == Enum.sort(@keys),
          true <- replay["format"] == "router_chat_v1",
          true <- replay["provider"] == Atom.to_string(model.provider),
          true <- replay["model"] == model.id,
          true <- replay["wire_model"] == (model.provider_model_id || model.id),
          true <- replay["source_digest"] == digest_source(source.content, source.tool_calls),
          true <- replay["options_digest"] == digest(options),
-         true <- valid_model?(replay["response_model"]),
          reasoning when is_binary(reasoning) <- replay["reasoning"],
          details when is_list(details) <- replay["details"],
          true <- Enum.all?(details, &valid_detail?/1) do
@@ -88,82 +70,20 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
     end
   end
 
-  defp capture_private(model, response, text, calls, context, reasoning, details) do
-    reported = Map.get(response.provider_meta, :router_response_model)
-    required = Map.get(context, :required_model)
+  defp capture_private(model, text, calls, context, reasoning, details) do
+    replay = %{
+      "format" => "router_chat_v1",
+      "provider" => Atom.to_string(model.provider),
+      "model" => model.id,
+      "wire_model" => model.provider_model_id || model.id,
+      "source_digest" => digest_source(text, calls),
+      "options_digest" => digest(Map.get(context, :generation_options, [])),
+      "reasoning" => reasoning,
+      "details" => details
+    }
 
-    with true <- valid_model?(reported),
-         true <- is_nil(required) or reported == required do
-      replay = %{
-        "format" => "router_chat_v1",
-        "provider" => Atom.to_string(model.provider),
-        "model" => model.id,
-        "wire_model" => model.provider_model_id || model.id,
-        "source_digest" => digest_source(text, calls),
-        "options_digest" => digest(Map.get(context, :generation_options, [])),
-        "response_model" => reported,
-        "reasoning" => reasoning,
-        "details" => details
-      }
-
-      with :ok <- ProviderReplay.validate(replay), do: {:ok, replay}
-    else
-      _invalid -> {:error, :invalid_provider_replay}
-    end
+    with :ok <- ProviderReplay.validate(replay), do: {:ok, replay}
   end
-
-  defp compatible_response?(response, %{required_model: required}) when is_binary(required),
-    do: Map.get(response.provider_meta, :router_response_model) == required
-
-  defp compatible_response?(_response, _context), do: true
-
-  defp required_model(messages) do
-    origins =
-      for %Message{provider_replay: %{"format" => "router_chat_v1", "response_model" => target}} <-
-            messages,
-          do: target
-
-    case Enum.uniq(origins) do
-      [] ->
-        nil
-
-      [target] ->
-        if valid_model?(target), do: target, else: raise(ArgumentError, "invalid replay origin")
-
-      _conflict ->
-        raise ArgumentError, "incompatible replay origins"
-    end
-  end
-
-  defp constrain(options, :openrouter) do
-    options
-    |> Keyword.drop([:openrouter_models, :openrouter_route])
-    |> Keyword.update(
-      :provider_options,
-      [],
-      &Keyword.drop(&1, [:openrouter_models, :openrouter_route])
-    )
-  end
-
-  defp constrain(options, :zenmux) do
-    options
-    |> Keyword.delete(:model_routing_config)
-    |> Keyword.update(
-      :provider_options,
-      [provider: %{fallback: "false"}],
-      fn provider_options ->
-        provider_options
-        |> Keyword.delete(:model_routing_config)
-        |> Keyword.update(
-          :provider,
-          %{fallback: "false"},
-          &(&1 |> Map.delete("fallback") |> Map.put(:fallback, "false"))
-        )
-      end
-    )
-  end
-
-  defp constrain(_options, _provider), do: raise(ArgumentError, "incompatible replay provider")
 
   defp details(value, _provider, _reasoning) when value in [nil, []], do: {:ok, []}
 
@@ -249,11 +169,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
 
     common? and index? and encrypted? and payload?
   end
-
-  defp valid_model?(value),
-    do:
-      is_binary(value) and byte_size(value) in 1..256 and String.valid?(value) and
-        String.trim(value) != ""
 
   defp digest_source(text, calls),
     do: digest({text, Enum.map(calls, &{&1.id, &1.name, &1.arguments, &1.provider_metadata})})

@@ -65,38 +65,19 @@
 +      |> Map.take([:usage_reported, :billing_usage_complete])
 +
 +    usage = Map.merge(usage, usage_facts)
-@@ -1269 +1276,3 @@
--    chunks = content_chunks ++ openai_reasoning_details_chunks(raw_message, model.provider)
-+    chunks =
-+      router_model_chunks(data, model.provider) ++
-+        content_chunks ++ openai_reasoning_details_chunks(raw_message, model.provider)
-@@ -1399 +1408 @@
--    choices_chunks ++ usage_chunks
-+    router_model_chunks(data, model.provider) ++ choices_chunks ++ usage_chunks
-@@ -1451 +1460,3 @@
+@@ -1451 +1458,3 @@
 -    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
 +
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(message)
-@@ -1455,0 +1467,6 @@
+@@ -1455,0 +1465,6 @@
 +  defp decode_openai_refusal(%{"refusal" => refusal}) when refusal not in [nil, ""] do
 +    [ReqLLM.StreamChunk.meta(%{native_refusal: refusal})]
 +  end
 +
 +  defp decode_openai_refusal(_), do: []
 +
-@@ -1509,0 +1527,10 @@
-+  defp router_model_chunks(data, provider) when provider in [:openrouter, :zenmux] do
-+    if Map.has_key?(data, "model") do
-+      [ReqLLM.StreamChunk.meta(%{router_response_model: Map.get(data, "model")})]
-+    else
-+      []
-+    end
-+  end
-+
-+  defp router_model_chunks(_data, _provider), do: []
-+
-@@ -1636 +1663,2 @@
+@@ -1636 +1651,2 @@
 -    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(delta)
@@ -121,41 +102,16 @@
 +            end
 --- a/lib/req_llm/provider/defaults/response_builder.ex
 +++ b/lib/req_llm/provider/defaults/response_builder.ex
-@@ -99,0 +100,2 @@
-+      |> put_router_model(chunks, model.provider)
+@@ -99,0 +100 @@
 +      |> put_native_refusals(chunks)
-@@ -103 +105 @@
--      model: materialize_model(profile, metadata, model),
-+      model: provider_meta[:router_response_model] || materialize_model(profile, metadata, model),
-@@ -120,0 +123,28 @@
+@@ -119,0 +121,7 @@
++  end
 +
 +  defp put_native_refusals(meta, chunks) do
 +    refusals =
 +      for %StreamChunk{type: :meta, metadata: %{native_refusal: value}} <- chunks, do: value
 +
 +    if refusals == [], do: meta, else: Map.put(meta, :refusals, refusals)
-+  end
-+
-+  defp put_router_model(provider_meta, chunks, provider)
-+       when provider in [:openrouter, :zenmux] do
-+    models =
-+      chunks
-+      |> Enum.flat_map(fn
-+        %StreamChunk{type: :meta, metadata: %{router_response_model: model}} -> [model]
-+        _chunk -> []
-+      end)
-+      |> Enum.uniq()
-+
-+    reported =
-+      case models do
-+        [model] when is_binary(model) and model != "" -> model
-+        _unknown_or_inconsistent -> nil
-+      end
-+
-+    Map.put(provider_meta, :router_response_model, reported)
-+  end
-+
-+  defp put_router_model(provider_meta, _chunks, _provider), do: provider_meta
 --- a/lib/req_llm/providers/zenmux.ex
 +++ b/lib/req_llm/providers/zenmux.ex
 @@ -50,0 +51,5 @@

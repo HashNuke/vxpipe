@@ -31,8 +31,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RequestProjection do
       |> ReplyStrategy.options(request.reply_protocol, config.reply_strategy)
       |> RouterReplay.native_tools(config.model, request.reply_protocol)
 
-    {model, options} = RouterReplay.project(config.model, options, request.messages)
-    {model, context, options}
+    {config.model, context, options}
   end
 
   defp add_runtime_context(messages, model_context) when map_size(model_context) == 0,

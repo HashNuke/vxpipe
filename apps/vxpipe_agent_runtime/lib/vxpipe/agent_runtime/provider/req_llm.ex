@@ -9,8 +9,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
     Config,
     DialogueOptions,
     RequestProjection,
-    ResponseNormalizer,
-    RouterReplay
+    ResponseNormalizer
   }
 
   @spec new(keyword()) :: {:ok, Config.t()} | {:error, :invalid_configuration}
@@ -52,7 +51,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
           response,
           request.reply_protocol,
           config.model,
-          RouterReplay.context(config, request)
+          %{generation_options: config.generation_options}
         )
 
       {:error, _reason} ->
@@ -74,7 +73,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
           response,
           emit,
           request.reply_protocol,
-          {config.model, RouterReplay.context(config, request)}
+          {config.model, %{generation_options: config.generation_options}}
         )
 
       {:error, _reason} ->
