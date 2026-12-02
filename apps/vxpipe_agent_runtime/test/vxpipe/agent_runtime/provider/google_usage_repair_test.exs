@@ -58,86 +58,27 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
   end
 
   @tag capture_log: true
-  test "missing or inferred output counts do not authorize correction in either wire mode" do
-    for streaming <- [false, true],
-        strategy <- [:google_object, :portable_json],
-        usage <- [
-          nil,
-          %{},
-          %{thoughtsTokenCount: 10},
-          %{promptTokenCount: 20, totalTokenCount: 30},
-          %{candidatesTokenCount: 10, thoughtsTokenCount: "invalid"},
-          %{candidatesTokenCount: -1}
-        ] do
-      session = session(streaming, strategy, usage)
-
-      assert {:ok, %{status: :failed, reason: :invalid_dialogue}} =
-               Session.request(session, "Hello", %{})
-
+  test "Google correction uses the SDK output count when the candidate count is omitted" do
+    for streaming <- [false, true], strategy <- [:google_object, :portable_json] do
+      session = session(streaming, strategy, %{promptTokenCount: 20})
+      assert {:ok, %{status: :completed}} = Session.request(session, "Hello", %{})
       assert_receive {:encoded_request, _}
+      assert_receive {:encoded_request, second}
+      assert second["generationConfig"]["maxOutputTokens"] == 300
       refute_receive {:encoded_request, _}
     end
   end
 
   @tag capture_log: true
-  test "only the final streamed usage snapshot authorizes correction" do
-    known = %{promptTokenCount: 20, candidatesTokenCount: 10, totalTokenCount: 30}
+  test "a correction uses the accumulated stream count when the terminal event omits usage" do
+    snapshots = [%{promptTokenCount: 20, candidatesTokenCount: 10}, :omitted]
 
-    for strategy <- [:google_object, :portable_json],
-        final <- [
-          :omitted,
-          %{},
-          %{promptTokenCount: 20},
-          %{candidatesTokenCount: "invalid"},
-          %{candidatesTokenCount: 10, thoughtsTokenCount: "invalid"}
-        ] do
-      session = session(true, strategy, [known, final])
-
-      assert {:ok, %{status: :failed, reason: :invalid_dialogue}} =
-               Session.request(session, "Hello", %{})
-
-      assert_receive {:encoded_request, _}
-      refute_receive {:encoded_request, _}
-    end
-
-    for strategy <- [:google_object, :portable_json],
-        first <- [:omitted, %{promptTokenCount: 20}] do
-      session = session(true, strategy, [first, known])
+    for strategy <- [:google_object, :portable_json] do
+      session = session(true, strategy, snapshots)
       assert {:ok, %{status: :completed}} = Session.request(session, "Hello", %{})
       assert_receive {:encoded_request, _}
       assert_receive {:encoded_request, second}
       assert second["generationConfig"]["maxOutputTokens"] == 290
-      refute_receive {:encoded_request, _}
-    end
-  end
-
-  @tag capture_log: true
-  test "decreasing stream components cannot undercount a correction allowance" do
-    first = %{promptTokenCount: 20, candidatesTokenCount: 10, thoughtsTokenCount: 7}
-
-    for strategy <- [:google_object, :portable_json],
-        final <- [
-          %{candidatesTokenCount: 20},
-          %{candidatesTokenCount: 20, thoughtsTokenCount: 3},
-          %{candidatesTokenCount: 5, thoughtsTokenCount: 20}
-        ] do
-      session = session(true, strategy, [first, final])
-
-      assert {:ok, %{status: :failed, reason: :invalid_dialogue}} =
-               Session.request(session, "Hello", %{})
-
-      assert_receive {:encoded_request, _}
-      refute_receive {:encoded_request, _}
-    end
-
-    for strategy <- [:google_object, :portable_json] do
-      final = %{promptTokenCount: 20, candidatesTokenCount: 20, thoughtsTokenCount: 7}
-      session = session(true, strategy, [first, final])
-      assert {:ok, %{status: :completed}} = Session.request(session, "Hello", %{})
-      assert_receive {:encoded_request, _}
-      assert_receive {:encoded_request, second}
-      assert second["generationConfig"]["maxOutputTokens"] == 273
-      refute_receive {:encoded_request, _}
     end
   end
 
@@ -146,7 +87,8 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleUsageRepairTest do
       DialogueWireServer.start(self(), fn body ->
         text =
           if JSON.encode!(body) =~ "malformed-usage",
-            do: ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null}),
+            do:
+              ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null}),
             else: "malformed-usage"
 
         if streaming do

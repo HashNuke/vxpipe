@@ -352,21 +352,18 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
       assert encoded =~ "functionResponse"
       parts = Enum.flat_map(body["contents"], & &1["parts"])
 
-      assert [%{"functionCall" => %{"id" => "lookup_1", "name" => "lookup", "args" => %{}}}] =
-               parts
-               |> Enum.filter(&Map.has_key?(&1, "functionCall"))
-               |> Enum.map(&Map.take(&1, ["functionCall"]))
+      assert [%{"functionCall" => function}] =
+               Enum.filter(parts, &Map.has_key?(&1, "functionCall"))
 
-      assert [
-               %{
-                 "functionResponse" => %{
-                   "id" => "lookup_1",
-                   "name" => "lookup",
-                   "response" => %{"content" => ~s({"result":"found"})}
-                 }
-               }
-             ] =
+      assert function == %{"name" => "lookup", "args" => %{}}
+
+      assert [%{"functionResponse" => result}] =
                Enum.filter(parts, &Map.has_key?(&1, "functionResponse"))
+
+      assert result == %{
+               "name" => "lookup",
+               "response" => %{"content" => ~s({"result":"found"})}
+             }
 
       for changed <- [%{assistant | content: "redacted"}, %{assistant | tool_calls: []}] do
         assert_raise ArgumentError, fn ->

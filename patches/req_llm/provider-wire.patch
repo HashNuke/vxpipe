@@ -1,104 +1,40 @@
 --- a/lib/req_llm/providers/google.ex
 +++ b/lib/req_llm/providers/google.ex
-@@ -784,0 +785 @@
-+      usage_reported: google_usage_reported(usage_metadata),
-@@ -795,0 +797,17 @@
-+  # Preserve reporting facts before normalization introduces fallback counters.
-+  defp google_usage_reported(metadata) when is_map(metadata) do
-+    reasoning_known? = not Map.has_key?(metadata, "thoughtsTokenCount") or
-+      not is_nil(google_metadata_count(metadata, "thoughtsTokenCount"))
-+    %{
-+      input: not is_nil(google_metadata_count(metadata, "promptTokenCount")),
-+      output: reasoning_known? and not is_nil(google_metadata_count(metadata, "candidatesTokenCount"))
-+    }
-+  end
-+
-+  defp google_usage_reported(_metadata), do: %{input: false, output: false}
-+
-+  defp put_google_usage_provenance(response, body) do
-+    reported = google_usage_reported(Map.get(body, "usageMetadata"))
-+    %{response | usage: Map.put(response.usage || %{}, :usage_reported, reported)}
-+  end
-+
-@@ -838,0 +857 @@
-+      usage_reported: %{input: false, output: false},
-@@ -1771 +1790 @@
--                response
-+                put_google_usage_provenance(response, body)
-@@ -1831 +1850,3 @@
--              put_raw_finish_provider_meta(response_with_grounding, body)
-+              response_with_grounding
-+              |> put_raw_finish_provider_meta(body)
-+              |> put_google_usage_provenance(body)
-@@ -2222 +2243,2 @@
+@@ -2222 +2222,2 @@
 -              "content" => json_text
 +              "content" => json_text,
 +              "reasoning_details" => extract_reasoning_details_from_parts(parts)
-@@ -2329,3 +2351,5 @@
--  defp put_part_thought_signature(%ReqLLM.ToolCall{} = call, %{"thoughtSignature" => signature})
--       when is_binary(signature) and signature != "" do
--    ReqLLM.ToolCall.put_metadata(call, %{thought_signature: signature})
-+  defp put_part_thought_signature(%ReqLLM.ToolCall{} = call, %{"functionCall" => function} = part) do
-+    metadata = %{}
-+      |> maybe_put(:thought_signature, Map.get(part, "thoughtSignature"))
-+      |> maybe_put(:google_call_id, Map.get(function, "id"))
-+    ReqLLM.ToolCall.put_metadata(call, metadata)
-@@ -2412 +2435,0 @@
+@@ -2412 +2412,0 @@
 -    |> Enum.filter(&(Map.get(&1, "thought", false) == true))
-@@ -2416,3 +2439,3 @@
+@@ -2416,3 +2416,3 @@
 -        text: part["text"],
 -        signature: part["thoughtSignature"],
 -        encrypted?: part["thoughtSignature"] != nil,
 +        text: nil,
 +        signature: nil,
 +        encrypted?: false,
-@@ -2420 +2443 @@
+@@ -2420 +2420 @@
 -        format: "google-gemini-v1",
 +        format: "google-generate-content-parts-v1",
-@@ -2422 +2445 @@
+@@ -2422 +2422 @@
 -        provider_data: %{"thought" => true}
 +        provider_data: %{"part" => part}
-@@ -2722,2 +2745,2 @@
+@@ -2722,2 +2722,2 @@
 -      %{data: data} when is_map(data) -> decode_google_event(data, model)
 -      data when is_map(data) -> decode_google_event(data, model)
 +      %{data: data} when is_map(data) -> decode_google_event_with_parts(data, model)
 +      data when is_map(data) -> decode_google_event_with_parts(data, model)
-@@ -2725,0 +2749,20 @@
-+  end
-+
+@@ -2727,0 +2728,6 @@
 +  defp decode_google_event_with_parts(data, model) do
 +    chunks = decode_google_event(data, model)
 +    details = data |> first_candidate_parts() |> extract_reasoning_details_from_parts()
-+    metadata = if details == [], do: %{}, else: %{reasoning_details: details}
-+    metadata =
-+      if Map.has_key?(data, "candidates") or Map.has_key?(data, "usageMetadata") do
-+        raw_usage = Map.get(data, "usageMetadata")
-+        raw_usage = if is_map(raw_usage), do: raw_usage, else: %{}
-+        metadata
-+        |> Map.put(:google_usage_reported, google_usage_reported(raw_usage))
-+        |> Map.put(:google_output_components, %{
-+          candidates: google_metadata_count(raw_usage, "candidatesTokenCount") || 0,
-+          reasoning: google_metadata_count(raw_usage, "thoughtsTokenCount") || 0
-+        })
-+      else
-+        metadata
-+      end
-+    if metadata == %{}, do: chunks, else: [ReqLLM.StreamChunk.meta(metadata)] ++ chunks
-@@ -2871,0 +2915,10 @@
++    if details == [], do: chunks, else: [ReqLLM.StreamChunk.meta(%{reasoning_details: details}) | chunks]
 +  end
 +
-+  defp preserve_message_tool_call_metadata(%{tool_call_id: id} = message, metadata_by_id) do
-+    metadata = Map.get(metadata_by_id, id, %{})
-+    Map.put(message, :req_llm_google_call_id, Map.get(metadata, :google_call_id) || Map.get(metadata, "google_call_id"))
-+  end
-+
-+  defp preserve_message_tool_call_metadata(%{"tool_call_id" => id} = message, metadata_by_id) do
-+    metadata = Map.get(metadata_by_id, id, %{})
-+    Map.put(message, :req_llm_google_call_id, Map.get(metadata, :google_call_id) || Map.get(metadata, "google_call_id"))
-@@ -3054 +3107 @@
+@@ -3054 +3060 @@
 -    parts = thought_parts ++ content_parts ++ tool_call_parts ++ tool_result_parts
 +    parts = google_replay_parts(message) || (thought_parts ++ content_parts ++ tool_call_parts ++ tool_result_parts)
-@@ -3056,0 +3110,11 @@
+@@ -3056,0 +3063,11 @@
 +  end
 +
 +  defp google_replay_parts(message) do
@@ -110,42 +46,6 @@
 +        } -> part end)
 +      _ -> nil
 +    end
-@@ -3158 +3222 @@
--      functionCall: %{name: name, args: Jason.decode!(args)},
-+      functionCall: %{name: name, args: Jason.decode!(args)} |> maybe_put(:id, google_native_call_id(tool_call)),
-@@ -3170 +3234 @@
--      functionCall: %{name: name, args: Jason.decode!(args)},
-+      functionCall: %{name: name, args: Jason.decode!(args)} |> maybe_put(:id, google_native_call_id(tool_call)),
-@@ -3182 +3246 @@
--      functionCall: %{name: name, args: Jason.decode!(args)},
-+      functionCall: %{name: name, args: Jason.decode!(args)} |> maybe_put(:id, google_native_call_id(tool_call)),
-@@ -3187,0 +3252,5 @@
-+
-+  defp google_native_call_id(tool_call) do
-+    metadata = ReqLLM.ToolCall.metadata(tool_call)
-+    Map.get(metadata, :google_call_id) || Map.get(metadata, "google_call_id")
-+  end
-@@ -3224 +3293 @@
--      |> maybe_put(:id, native_id)
-+      |> maybe_put(:id, native_id || tool_result_call_id(message))
-@@ -3228,0 +3298,3 @@
-+
-+  defp tool_result_call_id(%{req_llm_google_call_id: id}), do: id
-+  defp tool_result_call_id(_), do: nil
-@@ -3814 +3886 @@
--          meta = %{id: call_id}
-+          meta = %{id: call_id} |> maybe_put(:google_call_id, Map.get(call, "id"))
-@@ -3831,9 +3903 @@
--  defp convert_google_usage_for_streaming(nil),
--    do: %{
--      input_tokens: 0,
--      output_tokens: 0,
--      total_tokens: 0,
--      cached_tokens: 0,
--      reasoning_tokens: 0,
--      tool_use_input_tokens: 0
--    }
-+  defp convert_google_usage_for_streaming(nil), do: google_zero_usage()
 --- a/lib/req_llm/providers/google/response_builder.ex
 +++ b/lib/req_llm/providers/google/response_builder.ex
 @@ -36 +36,5 @@
@@ -155,47 +55,6 @@
 +          [%ReqLLM.Message.ReasoningDetails{format: "google-generate-content-parts-v1"} | _] = details -> details
 +          _ -> extract_google_reasoning_details(chunks)
 +        end
-@@ -39 +43,17 @@
--      {:ok, put_raw_finish(response, metadata)}
-+      # Reporting facts describe the final provider event, not an OR over earlier
-+      # partial snapshots. A final missing count cannot authorize a correction.
-+      reported = Enum.reduce(chunks, %{input: false, output: false}, fn
-+        %StreamChunk{metadata: %{google_usage_reported: reported}}, _previous -> reported
-+        _chunk, previous -> previous
-+      end)
-+      {last, maximum} = Enum.reduce(chunks, {%{candidates: 0, reasoning: 0}, %{candidates: 0, reasoning: 0}}, fn
-+        %StreamChunk{metadata: %{google_output_components: counts}}, {_last, maximum} ->
-+          {counts, Map.merge(maximum, counts, fn _key, old, new -> max(old, new) end)}
-+        _chunk, previous -> previous
-+      end)
-+      # Combined-counter max merging cannot account for decreasing/missing
-+      # components. Keep the reported counters, but do not grant repair credit.
-+      consistent? = last.candidates == maximum.candidates and last.reasoning == maximum.reasoning
-+      reported = Map.update!(reported, :output, &(&1 and consistent?))
-+      usage = Map.put(response.usage || %{}, :usage_reported, reported)
-+      {:ok, put_raw_finish(%{response | usage: usage}, metadata)}
---- a/lib/req_llm/providers/fireworks_ai.ex
-+++ b/lib/req_llm/providers/fireworks_ai.ex
-@@ -322 +322 @@
--  `reasoning_details`, `reasoning_content`), renders `reasoning_effort`
-+  `reasoning_details`), renders `reasoning_effort`
-@@ -371 +371 @@
--  # documented message shape. Three fields commonly survive round-tripping
-+  # documented message shape. Two fields commonly survive round-tripping
-@@ -378,2 +377,0 @@
--  #   * `reasoning_content` — the OpenAI-compat reasoning string that
--  #     thinking-content parts encode for OpenAI-style providers
-@@ -381,2 +379,3 @@
--  # Strip all three from outbound messages so multi-turn conversations
--  # don't blow up the second the model emits a reasoning preamble.
-+  # Keep reasoning_content: Fireworks documents it as necessary for
-+  # interleaved thinking across native tool calls. Strip only the unsupported
-+  # metadata and OpenRouter-shaped reasoning_details fields.
-@@ -387,3 +386 @@
--    "reasoning_details",
--    :reasoning_content,
--    "reasoning_content"
-+    "reasoning_details"
 --- a/lib/req_llm/provider/defaults.ex
 +++ b/lib/req_llm/provider/defaults.ex
 @@ -1030,0 +1031,4 @@
@@ -234,13 +93,13 @@
 +
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(message)
-@@ -1454,0 +1463,6 @@
-+
+@@ -1455,0 +1464,6 @@
 +  defp decode_openai_refusal(%{"refusal" => refusal}) when refusal not in [nil, ""] do
 +    [ReqLLM.StreamChunk.meta(%{native_refusal: refusal})]
 +  end
 +
 +  defp decode_openai_refusal(_), do: []
++
 @@ -1499,0 +1514,10 @@
 +  defp openai_reasoning_details_chunks(%{"reasoning" => value}, provider)
 +       when provider in [:openrouter, :zenmux] and not is_nil(value) and not is_binary(value) do
@@ -258,8 +117,8 @@
 +    [ReqLLM.StreamChunk.meta(%{reasoning_details: [%{"invalid_reasoning_details" => true}]})]
 +  end
 +
-@@ -1508,0 +1538,14 @@
-+
+@@ -1510 +1539,25 @@
+-  defp decode_openai_reasoning_details(details, provider) when is_list(details) do
 +  defp router_model_chunks(data, provider) when provider in [:openrouter, :zenmux] do
 +    if Map.has_key?(data, "model") do
 +      [ReqLLM.StreamChunk.meta(%{router_response_model: Map.get(data, "model")})]
@@ -270,10 +129,22 @@
 +
 +  defp router_model_chunks(_data, _provider), do: []
 +
-+  defp decode_openai_reasoning_details(details, provider)
-+       when is_list(details) and provider in [:openrouter, :zenmux],
++  defp decode_openai_reasoning_details(details, :zenmux) when is_list(details),
 +       do: details
-@@ -1636 +1679,2 @@
++
++  defp decode_openai_reasoning_details(details, :openrouter) when is_list(details) do
++    if Enum.all?(details, &is_map/1) do
++      normalize_openai_reasoning_details(details, :openrouter)
++    else
++      [%{"invalid_reasoning_details" => true}]
++    end
++  end
++
++  defp decode_openai_reasoning_details(details, provider) when is_list(details),
++    do: normalize_openai_reasoning_details(details, provider)
++
++  defp normalize_openai_reasoning_details(details, provider) do
+@@ -1636 +1689,2 @@
 -    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(delta)
@@ -285,10 +156,7 @@
 +      default: false,
 +      doc: "Preserve native tool calls without interpreting quoted reasoning as tool syntax"
 +    ],
-@@ -978,2 +982,0 @@
--        reasoning_details = extract_reasoning_details(body)
--
-@@ -981,3 +984,7 @@
+@@ -981,3 +986,7 @@
 -          case extract_deepseek_tool_calls(body) do
 -            {:ok, updated_body} -> updated_body
 -            :no_tool_calls -> body
@@ -299,78 +167,16 @@
 +              {:ok, updated_body} -> updated_body
 +              :no_tool_calls -> body
 +            end
-@@ -986,8 +993,3 @@
--        {req, resp_with_decoded} =
--          ReqLLM.Provider.Defaults.default_decode_response(
--            {req, %{resp | body: body_with_tool_calls}}
--          )
--
+@@ -991 +1000,8 @@
 -        updated_resp = attach_reasoning_details_to_response(resp_with_decoded, reasoning_details)
--
--        {req, updated_resp}
-+        ReqLLM.Provider.Defaults.default_decode_response(
-+          {req, %{resp | body: body_with_tool_calls}}
-+        )
-@@ -1050,24 +1051,0 @@
--  defp extract_reasoning_details(body) when is_map(body) do
--    with %{"choices" => [first_choice | _]} <- body,
--         %{"message" => %{"reasoning_details" => details}} when is_list(details) <- first_choice do
--      if Enum.all?(details, &is_map/1) do
--        details
--        |> Enum.with_index()
--        |> Enum.map(&normalize_reasoning_detail/1)
--      end
--    else
--      _ -> nil
--    end
--  end
--
--  defp extract_reasoning_details(_), do: nil
--
--  defp normalize_reasoning_detail({raw, fallback_index}) do
--    ReqLLM.Message.ReasoningDetails.from_openai_compatible(
--      raw,
--      :openrouter,
--      fallback_index,
--      "openrouter-v1"
--    )
--  end
--
-@@ -1199,34 +1176,0 @@
--  defp attach_reasoning_details_to_response(resp, nil), do: resp
--
--  defp attach_reasoning_details_to_response(%Req.Response{body: body} = resp, details)
--       when is_struct(body, ReqLLM.Response) do
--    case body.message do
--      nil ->
--        resp
--
--      message ->
--        updated_message = Map.put(message, :reasoning_details, details)
--
--        updated_context =
--          case body.context.messages do
--            [] ->
--              %{body.context | messages: [updated_message]}
--
--            msgs ->
--              {init, [last]} = Enum.split(msgs, -1)
--
--              if is_struct(last, ReqLLM.Message) and last.role == message.role do
--                updated_last = Map.put(last, :reasoning_details, details)
--                %{body.context | messages: init ++ [updated_last]}
--              else
--                %{body.context | messages: msgs}
--              end
--          end
--
--        updated_body = %{body | message: updated_message, context: updated_context}
--        %{resp | body: updated_body}
--    end
--  end
--
--  defp attach_reasoning_details_to_response(resp, _details), do: resp
--
++        updated_resp =
++          case resp_with_decoded.body do
++            %{message: %{reasoning_details: [%{"invalid_reasoning_details" => true} | _]}} ->
++              resp_with_decoded
++
++            _ ->
++              attach_reasoning_details_to_response(resp_with_decoded, reasoning_details)
++          end
 --- a/lib/req_llm/provider/defaults/response_builder.ex
 +++ b/lib/req_llm/provider/defaults/response_builder.ex
 @@ -99,0 +100,2 @@
@@ -442,7 +248,8 @@
 +        ReqLLM.Provider.Defaults.default_decode_response(
 +          {req, %{resp | body: body_with_tool_calls}}
 +        )
-@@ -302,47 +303,0 @@
+@@ -301,47 +302,0 @@
+-
 -  defp extract_reasoning_details(body) when is_map(body) do
 -    with %{"choices" => [first_choice | _]} <- body,
 -         %{"message" => %{"reasoning_details" => details}} when is_list(details) <- first_choice do
@@ -489,4 +296,3 @@
 -  end
 -
 -  defp attach_reasoning_details_to_response(resp, _details), do: resp
--
