@@ -51,7 +51,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ReplyStrategy do
     end
   end
 
-  def instruct(messages, :legacy), do: messages
+  def instruct(messages, :conversation_summary), do: messages
 
   def instruct(messages, :mode_message_v1) do
     instructions = Dialogue.instructions()
@@ -65,7 +65,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ReplyStrategy do
     end
   end
 
-  def options(options, :legacy, _strategy), do: options
+  def options(options, :conversation_summary, _strategy), do: options
 
   def options(options, :mode_message_v1, strategy) do
     options =

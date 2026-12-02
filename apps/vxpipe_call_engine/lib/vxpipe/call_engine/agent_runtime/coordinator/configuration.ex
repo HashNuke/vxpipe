@@ -54,8 +54,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.Configuration do
   defp validate_values(options) do
     with history_mode when history_mode in [:generated, :host_settled] <-
            Keyword.get(options, :history_mode, :generated),
-         protocol when protocol in [:legacy, :mode_message_v1] <-
-           Keyword.get(options, :reply_protocol, :legacy),
+         protocol when protocol == :mode_message_v1 <-
+           Keyword.get(options, :reply_protocol, :mode_message_v1),
          activation_id when is_binary(activation_id) and activation_id != "" <-
            Keyword.get(options, :activation_id),
          agent_participant_id when is_binary(agent_participant_id) and agent_participant_id != "" <-

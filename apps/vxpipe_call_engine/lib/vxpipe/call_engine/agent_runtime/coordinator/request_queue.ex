@@ -16,15 +16,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.RequestQueue do
   alias Vxpipe.CallEngine.Tool.ConversationAdmission
 
   defp start_request(%SendText{} = command, %State{} = state) do
-    if state.reply_protocol == :mode_message_v1 do
-      :ok =
-        Vxpipe.CallEngine.Tool.InvocationRegistry.update_source(
-          state.invocation_registry,
-          command.participant_id,
-          command.connection_id,
-          :resume
-        )
-    end
+    :ok =
+      Vxpipe.CallEngine.Tool.InvocationRegistry.update_source(
+        state.invocation_registry,
+        command.participant_id,
+        command.connection_id,
+        :resume
+      )
 
     case ActiveRequest.start_caller(command, State.request_options(state)) do
       {:ok, current} -> {:ok, put_current(state, current)}
@@ -50,7 +48,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.RequestQueue do
 
   def start_next(
         %State{
-          reply_protocol: :mode_message_v1,
           awaiting_output: pending,
           current: nil,
           held_output: nil

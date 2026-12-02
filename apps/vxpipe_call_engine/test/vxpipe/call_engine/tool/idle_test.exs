@@ -190,12 +190,12 @@ defmodule Vxpipe.CallEngine.Tool.IdleTest do
 
     assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
     assert {:ok, modern} = AgentProtocol.capture()
-    assert {:ok, legacy} = AgentProtocol.capture(:legacy)
+    legacy = Map.put(modern, "version", "legacy")
     assert {:ok, _} = AgentProtocol.pin(plan, modern)
 
     for protocol <- [nil, legacy] do
-      assert {:error, %Error{code: :unsupported_agent_protocol}} =
-               AgentProtocol.pin(plan, protocol)
+      assert {:ok, pinned} = AgentProtocol.pin(plan, protocol)
+      assert pinned.agent_protocol == modern
     end
 
     agent = Map.fetch!(plan.participants, "receiver")

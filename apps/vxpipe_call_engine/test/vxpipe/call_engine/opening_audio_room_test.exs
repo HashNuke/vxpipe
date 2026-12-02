@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   @startup_progress [:vxpipe, :call_engine, :startup, :progress]
@@ -1100,7 +1101,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
       if @protected_opening_mode == "generated" do
         assert_receive {:test_agent_runtime_stream, model, _}
-        assert {:ok, response} = ModelResponse.new(text: "Welcome.")
+        assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Welcome."))
         send(model, {:test_agent_runtime_response, {:ok, response}})
       end
 
@@ -1179,7 +1180,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                &(&1.role == :assistant and JSON.decode!(&1.content)["message"] == "Welcome.")
              )
 
-      assert {:ok, response} = ModelResponse.new(text: "I can help.")
+      assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("I can help."))
       send(model, {:test_agent_runtime_response, {:ok, response}})
     end
   end
@@ -1236,10 +1237,17 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     assert_receive {:test_agent_runtime_stream, provider, request}
 
-    {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
+    agent = Map.fetch!(plan.participants, plan.entry_receiver)
+
+    {:ok, instructions} =
+      Vxpipe.AgentRuntime.Protocol.instructions(plan.agent_protocol, agent.prompt, :llm)
+
+    expected =
+      instructions <>
+        "\n\nCurrent agent participant_id: " <> JSON.encode!(agent.participant_id) <> "."
 
     assert Enum.map(request.messages, &{&1.role, &1.content}) == [
-             {:system, shared.text <> "\n\nAnswer clearly."},
+             {:system, expected},
              {:assistant,
               JSON.encode!(%{
                 "type" => "participant_message",
@@ -1257,7 +1265,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
               })}
            ]
 
-    assert {:ok, response} = ModelResponse.new(text: "Hello back.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Hello back."))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 
@@ -1320,7 +1328,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert_receive {:test_agent_runtime_stream, model, request}
       assert Enum.map(request.messages, & &1.role) == [:system, :user]
       assert JSON.decode!(List.last(request.messages).content)["agent_mode"] == "listener"
-      {:ok, response} = ModelResponse.new(text: "Hello.")
+      {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Hello."))
       send(model, {:test_agent_runtime_response, {:ok, response}})
       end_room(plan, room)
     end
@@ -1355,7 +1363,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
              )
 
     assert_receive {:test_agent_runtime_stream, provider, _}
-    {:ok, response} = ModelResponse.new(text: "First. Second.")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("First. Second."))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_tts_control, ^voice, first_speak}
     assert JSON.decode!(first_speak)["text"] == "First."
@@ -1420,7 +1428,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                JSON.decode!(message.content)["message"] == "Tell me two things"
            end)
 
-    {:ok, response} = ModelResponse.new(text: "Okay.")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Okay."))
     send(next_provider, {:test_agent_runtime_response, {:ok, response}})
     end_room(plan, room)
   end
@@ -1459,7 +1467,9 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
              "agent_mode" => "listener"
            }
 
-    assert {:ok, response} = ModelResponse.new(text: "Welcome from the model.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Welcome from the model."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event, %TextOutput{text: "Welcome from the model."}}

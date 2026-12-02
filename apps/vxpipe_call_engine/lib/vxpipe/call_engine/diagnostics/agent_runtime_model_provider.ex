@@ -62,7 +62,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.AgentRuntimeModelProvider do
             message: text
           })
 
-        :legacy ->
+        :conversation_summary ->
           text
       end
 

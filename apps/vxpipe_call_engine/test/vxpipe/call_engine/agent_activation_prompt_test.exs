@@ -17,6 +17,7 @@ defmodule Vxpipe.CallEngine.AgentActivationPromptTest do
     File.mkdir_p!(prompts)
     summary = Path.join(prompts, "conversation-summary-system.md")
     shared = Path.join(prompts, "agent-system.md")
+    File.write!(Path.join(prompts, "llm-dialogue-system.md"), "Dialogue instructions")
     File.write!(summary, "Original summary instructions")
     File.write!(shared, "Original shared instructions")
     assert true = :code.replace_path(:vxpipe_agent_runtime, String.to_charlist(ebin))
@@ -56,7 +57,10 @@ defmodule Vxpipe.CallEngine.AgentActivationPromptTest do
     activation = start_supervised!({AgentActivationSupervisor, options})
     first = AgentActivationSupervisor.children(activation)
     initial = :sys.get_state(first.session).configuration
-    assert initial.instructions == "Original shared instructions\n\nAuthored instructions"
+
+    assert initial.instructions ==
+             "Original shared instructions\n\nDialogue instructions\n\nAuthored instructions\n\nCurrent agent participant_id: \"agent-test\"."
+
     {_, initial_compactor} = initial.context_preparation.compactor
     assert initial_compactor.summary_prompt.text == "Original summary instructions"
 
@@ -87,7 +91,7 @@ defmodule Vxpipe.CallEngine.AgentActivationPromptTest do
     next_session = AgentActivationSupervisor.children(next).session
 
     assert :sys.get_state(next_session).configuration.instructions ==
-             "Edited shared instructions\n\nAuthored instructions"
+             "Edited shared instructions\n\nDialogue instructions\n\nAuthored instructions\n\nCurrent agent participant_id: \"agent-test\"."
 
     File.rm!(shared)
 

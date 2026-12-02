@@ -24,7 +24,7 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
   @tool_result_retry_delay_ms 100
 
   @spec run(Conversation.t(), Request.t(), map()) ::
-          {:ok, String.t() | Dialogue.t(), Conversation.t()}
+          {:ok, Dialogue.t(), Conversation.t()}
           | {:ok, Dialogue.t(), Conversation.t(), PendingReplyReplay.t()}
           | {:error, atom()}
   def run(%Conversation{} = conversation, %Request{} = request, config) when is_map(config) do
@@ -38,7 +38,7 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
       end
 
     config = Map.update(config, :on_feedback_dispatch, nil, &once/1)
-    generate(conversation, staged_messages, [], 1, true, request, config)
+    generate(conversation, staged_messages, 1, true, request, config)
   end
 
   defp transient_messages(%{transient_messages: messages}) when is_list(messages), do: messages
@@ -47,7 +47,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
   defp generate(
          conversation,
          staged_messages,
-         output,
          round,
          tools_enabled?,
          request,
@@ -72,8 +71,8 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
          {:ok, prepared_conversation, model_request} <-
            prepare_context(conversation, model_request, config),
          :ok <- config.emit_model_attempt.(:model_attempt_started),
-         {:ok, response, buffered_deltas} <-
-           admitted_model_response(config, model_request, output, round),
+         {:ok, response} <- generate_round(config, model_request, round),
+         {:ok, response} <- maybe_correct(response, model_request, round, config),
          :ok <- validate_feedback_response(response, admission_state, config),
          :ok <-
            ToolSubmission.validate_batch(response.tool_calls, config.maximum_tool_calls_per_round),
@@ -81,28 +80,24 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
            admit_candidate(config, response, request, admission_state, conversation) do
       case verdict do
         {:accept} ->
-          accept_round(
-            config,
+          handle_response(
             response,
-            buffered_deltas,
             prepared_conversation,
             staged_messages,
-            output,
             round,
             request,
+            config,
             admission_state
           )
 
         {:accept, %{binds: _binds}} ->
-          accept_round(
-            config,
+          handle_response(
             response,
-            buffered_deltas,
             prepared_conversation,
             staged_messages,
-            output,
             round,
             request,
+            config,
             admission_state
           )
 
@@ -111,7 +106,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
             repair,
             conversation,
             staged_messages,
-            output,
             round,
             request,
             config,
@@ -127,67 +121,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     end
   end
 
-  defp admitted_model_response(config, model_request, output, round) do
-    if config_round_admission(config) == nil do
-      case generate_round(config, model_request, output, round) do
-        {:ok, response} ->
-          with {:ok, response} <- maybe_correct(response, model_request, round, config) do
-            {:ok, response, []}
-          end
-
-        {:error, _reason} = error ->
-          error
-      end
-    else
-      Process.put(:vxpipe_admission_deltas, [])
-      buffered = %{config | emit_text_delta: &buffer_admission_delta/1}
-
-      result =
-        with {:ok, response} <- generate_round(buffered, model_request, output, round),
-             {:ok, response} <- maybe_correct(response, model_request, round, buffered) do
-          {:ok, response}
-        end
-
-      deltas = Process.delete(:vxpipe_admission_deltas) || []
-
-      case result do
-        {:ok, response} -> {:ok, response, Enum.reverse(deltas)}
-        {:error, _reason} = error -> error
-      end
-    end
-  end
-
-  defp buffer_admission_delta(text) when is_binary(text) do
-    current = Process.get(:vxpipe_admission_deltas, [])
-    Process.put(:vxpipe_admission_deltas, [text | current])
-    :ok
-  end
-
-  defp accept_round(
-         config,
-         response,
-         buffered_deltas,
-         prepared_conversation,
-         staged_messages,
-         output,
-         round,
-         request,
-         admission_state
-       ) do
-    with :ok <- flush_admitted_deltas(config, buffered_deltas, response) do
-      handle_response(
-        response,
-        prepared_conversation,
-        staged_messages,
-        output,
-        round,
-        request,
-        config,
-        admission_state
-      )
-    end
-  end
-
   defp validate_feedback_response(%ModelResponse{tool_calls: []}, _admission_state, _config),
     do: :ok
 
@@ -195,48 +128,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     if admission_state.repairs_used > 0 or transient_messages(config) != [],
       do: {:error, :guardrail_blocked},
       else: :ok
-  end
-
-  defp flush_admitted_deltas(_config, [], _response), do: :ok
-
-  defp flush_admitted_deltas(config, deltas, response) do
-    if deltas_match_response?(deltas, response) do
-      flush_deltas(config, deltas)
-    else
-      # Mismatched streamed deltas are never released; only final admitted
-      # speech goes out, once, when it carries caller-facing text.
-      case admitted_speech(response) do
-        nil -> :ok
-        text -> flush_deltas(config, [text])
-      end
-    end
-  end
-
-  defp deltas_match_response?(deltas, %{text: text}) when is_binary(text) do
-    try do
-      IO.iodata_to_binary(deltas) == text
-    rescue
-      _error -> false
-    end
-  end
-
-  defp deltas_match_response?(_deltas, _response), do: false
-
-  defp admitted_speech(%{text: text}) when is_binary(text) do
-    if String.trim(text) != "", do: text, else: nil
-  end
-
-  defp admitted_speech(_response), do: nil
-
-  defp flush_deltas(_config, []), do: :ok
-
-  defp flush_deltas(config, deltas) do
-    Enum.reduce_while(deltas, :ok, fn text, :ok ->
-      case config.emit_text_delta.(text) do
-        :ok -> {:cont, :ok}
-        _unavailable -> {:halt, {:error, :event_unavailable}}
-      end
-    end)
   end
 
   defp config_round_admission(%{round_admission: admission}), do: admission
@@ -289,7 +180,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
          repair,
          conversation,
          staged_messages,
-         output,
          round,
          request,
          config,
@@ -313,7 +203,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
         generate(
           conversation,
           staged_messages,
-          output,
           round,
           false,
           request,
@@ -335,43 +224,30 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
   defp admission_failure_reason(:stale), do: :guardrail_cancelled
   defp admission_failure_reason(_reason), do: :guardrail_error
 
-  defp generate_round(%{retry_tool_result?: true} = config, request, output, 1) do
-    emitted = :atomics.new(1, signed: false)
-
-    buffered? = not is_nil(config_round_admission(config))
-
-    observe = fn text ->
-      result = config.emit_text_delta.(text)
-      if result == :ok and not buffered?, do: :atomics.put(emitted, 1, 1)
-      result
-    end
-
-    result = generate_observed_response(%{config | emit_text_delta: observe}, request, output)
-
-    case {result, :atomics.get(emitted, 1)} do
-      {{:error, :provider_unavailable}, 0} ->
+  defp generate_round(%{retry_tool_result?: true} = config, request, 1) do
+    case generate_observed_response(config, request) do
+      {:error, :provider_unavailable} ->
         # The session owns this worker and its original deadline. Barge-in
         # cancels the backoff and any retry together with the request.
         with :ok <- config.emit_model_attempt.(:model_attempt_failed),
              :ok <- Process.sleep(@tool_result_retry_delay_ms),
              :ok <- config.emit_model_attempt.(:model_attempt_started) do
-          if buffered?, do: Process.put(:vxpipe_admission_deltas, [])
-          generate_observed_response(config, request, output)
+          generate_observed_response(config, request)
         end
 
-      _finished ->
+      result ->
         result
     end
   end
 
-  defp generate_round(config, request, output, _round),
-    do: generate_observed_response(config, request, output)
+  defp generate_round(config, request, _round),
+    do: generate_observed_response(config, request)
 
   defp maybe_correct(
          %ModelResponse{tool_calls: []} = response,
          model_request,
          1,
-         %{reply_protocol: :mode_message_v1, maximum_model_rounds: rounds} = config
+         %{maximum_model_rounds: rounds} = config
        )
        when rounds > 1 do
     case Dialogue.decode(response.text, config.maximum_output_bytes) do
@@ -379,7 +255,7 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
         with {:ok, repair} <-
                DialogueRepair.prepare(config, model_request, response),
              :ok <- config.emit_model_attempt.(:model_attempt_started),
-             {:ok, corrected} <- generate_observed_response(config, repair, []),
+             {:ok, corrected} <- generate_observed_response(config, repair),
              true <- corrected.tool_calls == [],
              {:ok, _dialogue} <- Dialogue.decode(corrected.text, config.maximum_output_bytes) do
           {:ok, corrected}
@@ -399,13 +275,12 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
          %ModelResponse{tool_calls: []} = response,
          conversation,
          staged_messages,
-         output,
          _round,
          request,
          config,
          _admission_state
        ) do
-    with {:ok, complete_output} <- final_output(response.text, output, config) do
+    with {:ok, complete_output} <- Dialogue.decode(response.text, config.maximum_output_bytes) do
       conversation =
         commit_final_exchange(
           response,
@@ -426,7 +301,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
          response,
          conversation,
          staged_messages,
-         output,
          round,
          request,
          config,
@@ -435,9 +309,7 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     if round >= config.maximum_model_rounds do
       {:error, :model_round_limit}
     else
-      with {:ok, next_output} <-
-             tool_output(response.text, output, config),
-           {:ok, submissions, mode} <- ToolSubmission.submit(response.tool_calls, request, config),
+      with {:ok, submissions, mode} <- ToolSubmission.submit(response.tool_calls, request, config),
            conversation <-
              commit_tool_exchange(response, submissions, conversation, staged_messages, request),
            :ok <- config.commit.(conversation) do
@@ -449,9 +321,8 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
             generate(
               conversation,
               [],
-              next_output,
               round + 1,
-              config.reply_protocol == :mode_message_v1 or mode != :blocking,
+              true,
               request,
               config,
               %{admission_state | repairs: [], attempt: admission_state.attempt + 1}
@@ -464,30 +335,25 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     end
   end
 
-  defp submission_output(text, submissions, mode, %{reply_protocol: :mode_message_v1} = config) do
+  defp submission_output(_text, _submissions, :await_completion, _config),
+    do: {:done, silent_output()}
+
+  defp submission_output(text, submissions, _mode, config) do
     if Enum.all?(submissions, fn {_call, result} -> result["status"] == "running" end) do
-      {:done, accepted_dialogue(mode, text, config.maximum_output_bytes)}
+      {:done, accepted_dialogue(text, config.maximum_output_bytes)}
     else
       :continue
     end
   end
 
-  defp submission_output(_text, _submissions, :await_completion, config),
-    do: {:done, silent_output(config.reply_protocol)}
-
-  defp submission_output(_text, _submissions, _mode, _config), do: :continue
-
-  defp accepted_dialogue(:await_completion, _text, _maximum), do: silent_output(:mode_message_v1)
-
-  defp accepted_dialogue(_mode, text, maximum) do
+  defp accepted_dialogue(text, maximum) do
     case Dialogue.decode(text, maximum) do
       {:ok, %Dialogue{agent_mode: :speaker} = preamble} -> preamble
-      _ -> silent_output(:mode_message_v1)
+      _ -> silent_output()
     end
   end
 
-  defp silent_output(:mode_message_v1), do: %Dialogue{agent_mode: :listener, message: nil}
-  defp silent_output(_protocol), do: ""
+  defp silent_output(), do: %Dialogue{agent_mode: :listener, message: nil}
 
   defp commit_tool_exchange(response, submissions, conversation, staged_messages, request) do
     result_messages = Enum.map(submissions, fn {call, result} -> Message.tool(call, result) end)
@@ -582,9 +448,9 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     )
   end
 
-  defp generate_response(config, model_request, output) do
+  defp generate_response(config, model_request) do
     try do
-      case provider_response(config, model_request, output) do
+      case provider_response(config, model_request) do
         {:runtime_error, reason} ->
           {:error, reason}
 
@@ -618,8 +484,8 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     end
   end
 
-  defp generate_observed_response(config, model_request, output) do
-    case generate_response(config, model_request, output) do
+  defp generate_observed_response(config, model_request) do
+    case generate_response(config, model_request) do
       {:ok, %ModelResponse{} = response} ->
         confirm_feedback_dispatch(config)
         with :ok <- emit_model_usage(response, config, :succeeded), do: {:ok, response}
@@ -633,9 +499,9 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
     end
   end
 
-  defp provider_response(config, model_request, output) do
+  defp provider_response(config, model_request) do
     if streaming_provider?(config) do
-      stream_response(config, model_request, output)
+      stream_response(config, model_request)
     else
       config.model_provider.generate(config.model, model_request)
     end
@@ -660,14 +526,12 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
          config.model_provider.streaming?(config.model))
   end
 
-  defp stream_response(config, model_request, output) do
-    remaining_output_bytes = config.maximum_output_bytes - IO.iodata_length(output)
-
+  defp stream_response(config, model_request) do
     budget =
       StreamBudget.new(
-        remaining_output_bytes,
+        config.maximum_output_bytes,
         config.maximum_stream_events_per_round,
-        stream_emitter(config)
+        fn _delta -> :ok end
       )
 
     emit = fn delta ->
@@ -691,37 +555,5 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
 
   defp emit_model_usage(%ModelResponse{} = response, config, outcome) do
     config.emit_model_usage.(response.usage, response.provider_metadata, outcome)
-  end
-
-  defp stream_emitter(%{reply_protocol: :mode_message_v1}), do: fn _text -> :ok end
-  defp stream_emitter(config), do: config.emit_text_delta
-
-  defp final_output(text, _output, %{reply_protocol: :mode_message_v1} = config),
-    do: Dialogue.decode(text, config.maximum_output_bytes)
-
-  defp final_output(text, output, config),
-    do: complete_output(text, output, config.maximum_output_bytes)
-
-  defp tool_output(_text, _output, %{reply_protocol: :mode_message_v1}), do: {:ok, []}
-
-  defp tool_output(text, output, config),
-    do: append_output(text, output, config.maximum_output_bytes)
-
-  defp append_output("", output, _maximum_bytes), do: {:ok, output}
-
-  defp append_output(text, output, maximum_bytes) do
-    next_output = [text | output]
-
-    if IO.iodata_length(next_output) <= maximum_bytes do
-      {:ok, next_output}
-    else
-      {:error, :output_too_large}
-    end
-  end
-
-  defp complete_output(text, output, maximum_bytes) do
-    with {:ok, complete_output} <- append_output(text, output, maximum_bytes) do
-      {:ok, complete_output |> Enum.reverse() |> IO.iodata_to_binary()}
-    end
   end
 end

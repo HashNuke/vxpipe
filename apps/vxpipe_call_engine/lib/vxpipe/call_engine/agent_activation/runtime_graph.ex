@@ -35,9 +35,9 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
     request_supervisor = child_ref(activation_id, :request_supervisor)
     session = child_ref(activation_id, :session)
 
-    with {:ok, instructions} <- instructions(options),
-         {:ok, reply_protocol} <- Protocol.reply_protocol(Keyword.get(options, :agent_protocol)),
-         true <- idle_protocol_supported?(Keyword.fetch!(options, :tools), reply_protocol),
+    with {:ok, snapshot} <- Protocol.resolve(Keyword.get(options, :agent_protocol)),
+         options = Keyword.put(options, :agent_protocol, snapshot),
+         {:ok, instructions} <- instructions(options),
          {:ok, tools} <-
            ToolDescriptors.compile(
              Keyword.fetch!(options, :tools),
@@ -56,7 +56,7 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
              invocation_registry,
              request_supervisor,
              session,
-             Keyword.put(options, :reply_protocol, reply_protocol)
+             options
            ),
            invocation_supervisor_child(activation_id, invocation_supervisor, options),
            invocation_registry_child(
@@ -72,7 +72,7 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
              session,
              tools,
              instructions,
-             Keyword.put(options, :reply_protocol, reply_protocol)
+             options
            )
          ]}
     else
@@ -80,14 +80,6 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
     end
   rescue
     _exception -> {:error, :invalid_configuration}
-  end
-
-  defp idle_protocol_supported?(tools, reply_protocol) do
-    reply_protocol == :mode_message_v1 or
-      not Enum.any?(tools, fn
-        {_name, %{type: :platform, action: Vxpipe.CallEngine.Tool.Idle}} -> true
-        _other -> false
-      end)
   end
 
   defp request_supervisor_child(request_supervisor) do
@@ -163,7 +155,7 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
        call_id: Keyword.fetch!(options, :call_id),
        session: session,
        history_mode: Keyword.get(options, :history_mode, :generated),
-       reply_protocol: Keyword.fetch!(options, :reply_protocol),
+       reply_protocol: :mode_message_v1,
        invocation_registry: invocation_registry,
        request_supervisor: request_supervisor,
        remote_mcp_owner: remote_mcp_owner(activation_id, options),
@@ -230,12 +222,8 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
     snapshot = Keyword.get(options, :agent_protocol)
 
     with {:ok, instructions} <- Protocol.instructions(snapshot, authored, :llm) do
-      if match?(%{"version" => "mode_message_v1"}, snapshot) do
-        identity = JSON.encode!(Keyword.fetch!(options, :agent_participant_id))
-        {:ok, instructions <> "\n\nCurrent agent participant_id: " <> identity <> "."}
-      else
-        {:ok, instructions}
-      end
+      identity = JSON.encode!(Keyword.fetch!(options, :agent_participant_id))
+      {:ok, instructions <> "\n\nCurrent agent participant_id: " <> identity <> "."}
     end
   end
 
@@ -245,7 +233,7 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
     session_options = [
       instructions: instructions,
       history_mode: Keyword.get(options, :history_mode, :generated),
-      reply_protocol: Keyword.fetch!(options, :reply_protocol),
+      reply_protocol: :mode_message_v1,
       model_provider: Keyword.fetch!(options, :model_provider),
       model: Keyword.get(options, :model),
       tools: tools,

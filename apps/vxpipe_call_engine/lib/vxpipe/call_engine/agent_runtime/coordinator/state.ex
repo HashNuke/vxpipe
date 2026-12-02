@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.State do
                 current: nil,
                 pending_literal: nil,
                 history_mode: :generated,
-                reply_protocol: :legacy,
+                reply_protocol: :mode_message_v1,
                 awaiting_output: nil,
                 held_output: nil,
                 readiness_resource: nil,

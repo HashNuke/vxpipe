@@ -6,19 +6,15 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
   alias Vxpipe.Console.Test.SavedMCPRepository
   alias Vxpipe.Persistence.MCP.ConnectionStore
 
-  test "foreign saved selections fail publication while that tenant's own connection executes",
+  test "foreign saved selections fail validation while that tenant's own connection executes",
        c do
     foreign = %{c | tenant: c.other, secret: c.other_secret}
-    assert {:ok, draft} = Calls.save_call_spec(foreign.tenant, source(c.connection.id), c.options)
-    refute draft.validation_errors == []
 
-    assert {:error, _} =
-             Calls.publish_call_spec(
-               foreign.tenant,
-               draft.call_spec_id,
-               draft.revision,
-               c.options
-             )
+    assert {:error,
+            %Vxpipe.CallEngine.Error{code: :call_spec_resolution_failed, details: details}} =
+             Calls.save_call_spec(foreign.tenant, source(c.connection.id), c.options)
+
+    assert details["path"] == ["participants", "assistant", "tools", "records__lookup_customer"]
 
     refute_received {:remote_mcp_wire_request, _, _, _}
 
@@ -69,11 +65,12 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
     assert {:ok, [id]} = SavedMCPCatalog.names(c.tenant, c.options)
     assert id == c.connection.id
     refute Enum.any?(EditorToolCatalog.list(c.tenant, c.options).tools, &(&1.type == "mcp"))
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant, source(id), c.options)
-    refute draft.validation_errors == []
 
-    assert {:error, _} =
-             Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, c.options)
+    assert {:error,
+            %Vxpipe.CallEngine.Error{code: :call_spec_resolution_failed, details: details}} =
+             Calls.save_call_spec(c.tenant, source(id), c.options)
+
+    assert details["path"] == ["participants", "assistant", "tools", "records__lookup_customer"]
 
     refute_received {:remote_mcp_wire_request, _, _, _}
 

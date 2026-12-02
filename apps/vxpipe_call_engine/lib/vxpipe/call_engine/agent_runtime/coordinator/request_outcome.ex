@@ -20,7 +20,18 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.RequestOutcome do
         options
       )
       when is_binary(text) do
-    finish(request, {:ok, Result.completed(text, %{})}, options)
+    request = observe_final_output(request, text, options)
+
+    case ActiveRequest.finish(request, text) do
+      {:ok, segments} ->
+        Enum.each(segments, &emit_text(request, &1, options))
+        stop_telemetry(request, :ok, request.first_output_observed?, options)
+
+        complete_request(request, options)
+
+      {:error, :invalid_response} ->
+        fail_committed(request, :invalid_response, options)
+    end
   end
 
   def finish(
@@ -32,26 +43,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.RequestOutcome do
     # voice milestone supplies cue windows. It never acquires the speaker floor.
     stop_telemetry(request, :ok, false, options)
     complete_request(request, options)
-  end
-
-  def finish(
-        %ActiveRequest{} = request,
-        {:ok, %Result{status: :completed, output: output}},
-        options
-      )
-      when is_binary(output) do
-    request = observe_final_output(request, output, options)
-
-    case ActiveRequest.finish(request, output) do
-      {:ok, segments} ->
-        Enum.each(segments, &emit_text(request, &1, options))
-        stop_telemetry(request, :ok, request.first_output_observed?, options)
-
-        complete_request(request, options)
-
-      {:error, :invalid_response} ->
-        fail_committed(request, :invalid_response, options)
-    end
   end
 
   def finish(%ActiveRequest{} = request, {:ok, %Result{status: :cancelled}}, options) do

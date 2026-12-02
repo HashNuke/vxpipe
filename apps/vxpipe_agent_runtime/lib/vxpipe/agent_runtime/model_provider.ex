@@ -39,6 +39,5 @@ defmodule Vxpipe.AgentRuntime.ModelProvider do
                       streaming?: 1,
                       context_window_tokens: 1,
                       maximum_output_tokens: 1,
-                      minimum_repair_output_tokens: 1,
-                      supports_protocol?: 3
+                      minimum_repair_output_tokens: 1
 end

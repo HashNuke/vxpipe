@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
@@ -477,8 +478,6 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
 
     assert_receive {:test_blocking_tool_started, execution}
     assert_receive {:vxpipe_event, %ToolCallStarted{tool_call_id: "idle-tool-call"}}
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, _request}
-    reply(acknowledgement_provider, "I am checking.")
     assert_receive {:vxpipe_event, %AgentTurnCompleted{}}
     refute_receive {:test_call_lifecycle_timer_scheduled, _idle_timer, 15_000}
 
@@ -637,7 +636,7 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
   end
 
   defp reply(provider, text) do
-    assert {:ok, response} = ModelResponse.new(text: text)
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 

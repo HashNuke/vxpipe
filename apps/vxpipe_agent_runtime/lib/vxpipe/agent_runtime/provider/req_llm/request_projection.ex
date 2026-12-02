@@ -8,7 +8,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RequestProjection do
 
   @spec prepare(Config.t(), ModelRequest.t()) :: {term(), Context.t(), keyword()}
   def prepare(%Config{} = config, %ModelRequest{} = request) do
-    if request.reply_protocol != :legacy and
+    if request.reply_protocol != :conversation_summary and
          not Vxpipe.AgentRuntime.Provider.ReqLLM.supports_protocol?(
            config,
            request.reply_protocol,

@@ -98,7 +98,6 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
 
       assert {:ok, result} = Session.request(session, "Hello", %{})
       assert result.status == expected
-      assert result.output == nil
       assert_reason(result, kind)
       assert_dialogue(result, kind)
       refute_received {:agent_runtime_event, %Event{kind: :text_delta}}

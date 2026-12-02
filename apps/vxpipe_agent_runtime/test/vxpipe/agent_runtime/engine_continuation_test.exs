@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.EngineContinuationTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{ModelResponse, Result, Session}
@@ -25,7 +26,7 @@ defmodule Vxpipe.AgentRuntime.EngineContinuationTest do
 
     reply_with_text(provider, "Your balance is 23 dollars.")
 
-    assert {:ok, %Result{status: :completed, output: "Your balance is 23 dollars."}} =
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "Your balance is 23 dollars."}}} =
              Task.await(continuation)
 
     caller =
@@ -117,7 +118,7 @@ defmodule Vxpipe.AgentRuntime.EngineContinuationTest do
   end
 
   defp reply_with_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 

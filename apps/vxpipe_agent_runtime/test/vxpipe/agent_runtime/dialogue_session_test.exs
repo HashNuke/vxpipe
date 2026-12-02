@@ -44,7 +44,6 @@ defmodule Vxpipe.AgentRuntime.DialogueSessionTest do
       assert {:ok,
               %{
                 status: :completed,
-                output: nil,
                 dialogue: %{agent_mode: :speaker, message: "Hello"}
               }} = Task.await(task)
 

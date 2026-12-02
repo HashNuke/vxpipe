@@ -439,7 +439,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:trace, ^room_pid, :receive, {:"$gen_call", _, {:idle, _}}}
     :erlang.trace(room_pid, false, [:receive])
-    assert %{phase: :armed} = :sys.get_state(room_pid).idle_wait
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "expiry-origin"}}
 
     registry =

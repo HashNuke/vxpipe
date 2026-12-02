@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{
@@ -105,7 +106,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
              ]
            }
 
-    assert {:ok, response} = ModelResponse.new(text: "Which product are you using?")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Which product are you using?"))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, _, ^first}
 
@@ -202,7 +205,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
       assert_receive {:test_agent_runtime_stream, model, _}
       assert {:accepted, :blocking} = submit_invocation(runtime, :blocking, "overlap")
       assert_receive {:submitted_host_tool_started, _, "overlap"}
-      {:ok, response} = ModelResponse.new(text: "Checking now.")
+      {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Checking now."))
 
       if @hold_timing == :during_generation do
         assert :ok = Coordinator.respond(runtime.coordinator, later)
@@ -279,7 +282,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     second = command("settled-second", "Second question")
     assert :ok = Coordinator.respond(runtime.coordinator, first)
     assert_receive {:test_agent_runtime_stream, provider, _request}
-    assert {:ok, response} = ModelResponse.new(text: "generated full answer")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("generated full answer"))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, _coordinator, ^first}
 
@@ -291,7 +297,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert JSON.decode!(spoken.content)["message"] == "confirmed prefix"
     assert JSON.decode!(spoken.content)["participant_id"] == "participant-agent"
     assert :ignored = Coordinator.settle_output(runtime.coordinator, first, "late correction")
-    assert {:ok, response} = ModelResponse.new(text: "second reply")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("second reply"))
     send(second_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, _, ^second}
     assert :ok = Coordinator.settle_output(runtime.coordinator, second, nil)
@@ -310,12 +316,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert :ok = Coordinator.respond(runtime.coordinator, first)
     assert_receive {:test_agent_runtime_stream, first_provider, _request}
     assert :ok = Coordinator.respond(runtime.coordinator, queued)
-    assert {:ok, response} = ModelResponse.new(text: "First finished.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("First finished."))
     send(first_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:test_agent_runtime_stream, queued_provider, request}
     assert JSON.decode!(List.last(request.messages).content)["agent_mode"] == "speaker"
-    assert {:ok, response} = ModelResponse.new(text: "Second finished.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Second finished."))
     send(queued_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, _coordinator, ^queued}
   end
@@ -331,13 +337,17 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
     send(provider, {:test_agent_runtime_delta, "I am well. Still "})
 
-    assert_receive {:vxpipe_capability_text, coordinator, ^command, "I am well."}
-    assert coordinator == runtime.coordinator
+    refute_received {:vxpipe_capability_text, _, ^command, _}
 
     send(provider, {:test_agent_runtime_delta, "working!"})
-    assert {:ok, response} = ModelResponse.new(text: "I am well. Still working!")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("I am well. Still working!"))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
+    assert_receive {:vxpipe_capability_text, coordinator, ^command, "I am well."}
+    assert coordinator == runtime.coordinator
     assert_receive {:vxpipe_capability_text, ^coordinator, ^command, "Still working!"}
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^command}
     refute_receive {:vxpipe_capability_text, ^coordinator, ^command, _duplicate}
@@ -352,7 +362,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
     assert {:ok, response} =
              ModelResponse.new(
-               text: "Counted.",
+               text: TestDialogue.speaker("Counted."),
                usage: %{input_tokens: 9, output_tokens: 3, total_tokens: 12},
                provider_metadata: %{
                  model: "fixture:usage-model",
@@ -427,7 +437,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
            end)
 
     assert {:ok, response} =
-             ModelResponse.new(text: "Ready.", usage: %{total_tokens: 11})
+             ModelResponse.new(text: TestDialogue.speaker("Ready."), usage: %{total_tokens: 11})
 
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
@@ -454,7 +464,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
     assert {:ok, first_response} =
              ModelResponse.new(
-               text: "I am starting it.",
+               text: TestDialogue.speaker("I am starting it."),
                tool_calls: [tool_call],
                usage: %{input_tokens: 10, output_tokens: 2, total_tokens: 12},
                provider_metadata: %{request_id: "provider-round-1"}
@@ -464,11 +474,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
     assert_receive {:vxpipe_usage_observations, coordinator, first_observations}
     assert_receive {:submitted_host_tool_started, execution, "usage-tool"}
+    assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^command}
+    send(execution, :release_submitted_host_tool)
     assert_receive {:test_agent_runtime_stream, second_provider, _request}
 
     assert {:ok, second_response} =
              ModelResponse.new(
-               text: "It is running.",
+               text: TestDialogue.speaker("It is running."),
                usage: %{input_tokens: 20, output_tokens: 3, total_tokens: 23},
                provider_metadata: %{request_id: "provider-round-2"}
              )
@@ -476,15 +488,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     send(second_provider, {:test_agent_runtime_response, {:ok, second_response}})
 
     assert_receive {:vxpipe_usage_observations, ^coordinator, second_observations}
-    assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^command}
+    assert_receive {:vxpipe_capability_text_complete, ^coordinator, %ContinueAgent{}}
 
     assert [first_attempt] = first_observations |> Enum.map(& &1.attempt_id) |> Enum.uniq()
     assert [second_attempt] = second_observations |> Enum.map(& &1.attempt_id) |> Enum.uniq()
     refute first_attempt == second_attempt
     assert hd(first_observations).provider.request_id == "provider-round-1"
     assert hd(second_observations).provider.request_id == "provider-round-2"
-
-    send(execution, :release_submitted_host_tool)
   end
 
   test "retains a failed provider attempt without inventing usage" do
@@ -541,6 +551,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert :ok = Coordinator.respond(runtime.coordinator, command)
     assert_receive {:test_agent_runtime_stream, provider, _request}
     send(provider, {:test_agent_runtime_delta, sentinel})
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(sentinel))
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:telemetry_event, @model_first_token_event, %{duration: first_duration},
                     %{provider: :req_llm} = first_metadata}
@@ -548,9 +560,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert is_integer(first_duration)
     assert first_duration >= 0
     refute inspect(first_metadata) =~ sentinel
-
-    assert {:ok, response} = ModelResponse.new(text: sentinel)
-    send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:telemetry_event, @model_request_stop_event, %{duration: total_duration},
                     %{provider: :req_llm, outcome: :ok, first_output: :observed} = stop_metadata}
@@ -595,7 +604,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:test_agent_runtime_stream, replacement_provider, replacement_request}
     assert List.last(replacement_request.messages).content == replacement.content
 
-    assert {:ok, response} = ModelResponse.new(text: "Recovered.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Recovered."))
     send(replacement_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^replacement}
   end
@@ -609,14 +618,17 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:test_agent_runtime_stream, first_provider, _request}
     assert :ok = Coordinator.respond(runtime.coordinator, queued)
 
-    send(first_provider, {:test_agent_runtime_delta, "overflow"})
+    send(
+      first_provider,
+      {:test_agent_runtime_response, ModelResponse.new(text: TestDialogue.speaker("overflow"))}
+    )
 
     assert_receive {:vxpipe_capability_failed, coordinator, ^rejected, :invalid_response}
     assert coordinator == runtime.coordinator
     assert_receive {:test_agent_runtime_stream, second_provider, second_request}
     assert List.last(second_request.messages).content == "Second"
 
-    assert {:ok, response} = ModelResponse.new(text: "Done.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Done."))
     send(second_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_capability_text, ^coordinator, ^queued, "Done."}
@@ -631,7 +643,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
     assert :ok = Coordinator.respond(coordinator, first)
     assert_receive {:test_agent_runtime_stream, provider, _}
-    send(provider, {:test_agent_runtime_response, ModelResponse.new(text: "Pending approval.")})
+
+    send(
+      provider,
+      {:test_agent_runtime_response,
+       ModelResponse.new(text: TestDialogue.speaker("Pending approval."))}
+    )
+
     assert_receive {:after_turn_check, checker, "Pending approval."}
     assert :ok = Coordinator.respond(coordinator, waiting)
     assert {:error, :queue_full} = Coordinator.respond(coordinator, overflow)
@@ -640,7 +658,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^first}
     assert_receive {:test_agent_runtime_stream, second, request}
     assert List.last(request.messages).content == "Second"
-    send(second, {:test_agent_runtime_response, ModelResponse.new(text: "Second reply.")})
+
+    send(
+      second,
+      {:test_agent_runtime_response,
+       ModelResponse.new(text: TestDialogue.speaker("Second reply."))}
+    )
+
     assert_receive {:after_turn_check, checker, "Second reply."}
     send(checker, :allow)
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^waiting}
@@ -669,7 +693,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:test_agent_runtime_stream, queued_provider, queued_request}, 1_000
     assert List.last(queued_request.messages).content == queued.content
 
-    assert {:ok, response} = ModelResponse.new(text: "Continued.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Continued."))
     send(queued_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^queued}
   end
@@ -709,7 +733,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert List.last(request.messages).origin == :engine
     refute List.last(request.messages).content =~ terminal_command.content
 
-    assert {:ok, response} = ModelResponse.new(text: "The request completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The request completed."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^continuation}
     assert {:ok, []} = InvocationRegistry.snapshot(runtime.registry)
@@ -735,7 +761,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
              }
            ] = request.pending_invocations
 
-    assert {:ok, response} = ModelResponse.new(text: "The usual rules apply.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The usual rules apply."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_capability_text, coordinator, ^command, "The usual rules apply."}
@@ -763,7 +791,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert coordinator == runtime.coordinator
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^later}
 
-    assert {:ok, response} = ModelResponse.new(text: "I am checking now.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("I am checking now."))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^acknowledgement}
   end
@@ -786,7 +814,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:vxpipe_tool_completion_available, registry, "completion-call"}
     send(runtime.coordinator, {:vxpipe_tool_completion_available, registry, "completion-call"})
 
-    assert {:ok, response} = ModelResponse.new(text: "I started it.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("I started it."))
     send(current_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_capability_text_complete, coordinator, ^current}
@@ -805,7 +833,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert continuation_message.content =~ ~s("type":"tool_invocation_completion")
     refute continuation_message.content =~ queued.content
 
-    assert {:ok, response} = ModelResponse.new(text: "The request completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The request completed."))
+
     send(continuation_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_capability_text, ^coordinator, ^continuation,
@@ -817,7 +847,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert List.last(queued_request.messages).content == queued.content
     assert {:ok, []} = InvocationRegistry.snapshot(runtime.registry)
 
-    assert {:ok, response} = ModelResponse.new(text: "Everything completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Everything completed."))
+
     send(queued_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^queued}
   end
@@ -841,14 +873,14 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert continuation.tool_call_id == "completion-race-call"
     assert_receive {:test_agent_runtime_stream, continuation_provider, _request}
 
-    assert {:ok, response} = ModelResponse.new(text: "The tool finished.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("The tool finished."))
     send(continuation_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^continuation}
 
     assert_receive {:test_agent_runtime_stream, caller_provider, caller_request}
     assert List.last(caller_request.messages).content == caller.content
 
-    assert {:ok, response} = ModelResponse.new(text: "Yes.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Yes."))
     send(caller_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^caller}
   end
@@ -879,7 +911,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     send(first_execution, :release_submitted_host_tool)
     refute_receive {:vxpipe_capability_continuation_started, ^coordinator, _while_busy}
 
-    assert {:ok, response} = ModelResponse.new(text: "The second request completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The second request completed."))
+
     send(second_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^second_continuation}
 
@@ -890,7 +924,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:test_agent_runtime_stream, first_provider, first_request}
     assert List.last(first_request.messages).content =~ ~s("invocation_id":"completion-first")
 
-    assert {:ok, response} = ModelResponse.new(text: "The first request completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The first request completed."))
+
     send(first_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^first_continuation}
     assert {:ok, []} = InvocationRegistry.snapshot(runtime.registry)
@@ -913,7 +949,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
       assert observation.content =~ ~s("status":"completed")
 
       {:ok, partial} =
-        ModelResponse.new(text: "Uncommitted provider data", usage: %{total_tokens: 3})
+        ModelResponse.new(
+          text: TestDialogue.speaker("Uncommitted provider data"),
+          usage: %{total_tokens: 3}
+        )
 
       send(
         first,
@@ -929,7 +968,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
       case unquote(outcome) do
         :recovers ->
-          {:ok, answer} = ModelResponse.new(text: "The tool finished.")
+          {:ok, answer} = ModelResponse.new(text: TestDialogue.speaker("The tool finished."))
           send(retry, {:test_agent_runtime_response, {:ok, answer}})
           assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^continuation}
 
@@ -950,7 +989,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
       assert_receive {:test_agent_runtime_stream, next, next_request}
       assert List.last(next_request.messages).content == caller.content
       assert Enum.count(next_request.messages, &(&1 == observation)) == 1
-      {:ok, answer} = ModelResponse.new(text: "Thank you for the location.")
+      {:ok, answer} = ModelResponse.new(text: TestDialogue.speaker("Thank you for the location."))
       send(next, {:test_agent_runtime_response, {:ok, answer}})
       assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^caller}
       refute_receive {:submitted_host_tool_started, _, _}
@@ -964,7 +1003,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
     assert :ok = Coordinator.respond(runtime.coordinator, completed)
     assert_receive {:test_agent_runtime_stream, completed_provider, _request}
-    assert {:ok, response} = ModelResponse.new(text: "old answer")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("old answer"))
     send(completed_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, coordinator, ^completed}
     assert coordinator == runtime.coordinator
@@ -989,7 +1028,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     refute Enum.any?(replacement_request.messages, &(&1.content == completed.content))
     refute Enum.any?(replacement_request.messages, &(&1.content == "old answer"))
 
-    assert {:ok, response} = ModelResponse.new(text: "new answer")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("new answer"))
     send(replacement_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^replacement}
   end
@@ -1079,7 +1118,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert_receive {:test_agent_runtime_stream, replacement_provider, replacement_request}
     assert List.last(replacement_request.messages).content == replacement.content
 
-    assert {:ok, response} = ModelResponse.new(text: "Go ahead.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Go ahead."))
     send(replacement_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^replacement}
 
@@ -1089,7 +1128,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert retried_continuation.tool_call_id == interrupted_continuation.tool_call_id
     assert_receive {:test_agent_runtime_stream, retried_provider, _request}
 
-    assert {:ok, response} = ModelResponse.new(text: "The request completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The request completed."))
+
     send(retried_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^retried_continuation}
     assert {:ok, []} = InvocationRegistry.snapshot(runtime.registry)
@@ -1130,7 +1171,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert retried_continuation.tool_call_id == interrupted_continuation.tool_call_id
     assert_receive {:test_agent_runtime_stream, retried_provider, _request}
 
-    assert {:ok, response} = ModelResponse.new(text: "The request completed.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The request completed."))
+
     send(retried_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^retried_continuation}
     assert {:ok, []} = InvocationRegistry.snapshot(runtime.registry)
@@ -1160,7 +1203,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     send(completion_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:submitted_host_tool_started, nested_execution, "nested"}
-    assert_receive {:test_agent_runtime_stream, _acknowledgement_provider, _request}
+    assert_receive {:vxpipe_capability_text_complete, ^coordinator, %ContinueAgent{}}
 
     assert {:ok, []} = Coordinator.interrupt(coordinator, [])
 
@@ -1178,7 +1221,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
                     %ContinueAgent{} = nested_continuation}
 
     assert_receive {:test_agent_runtime_stream, nested_provider, _request}
-    assert {:ok, response} = ModelResponse.new(text: "The nested request completed.")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The nested request completed."))
+
     send(nested_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, ^nested_continuation}
     assert {:ok, []} = InvocationRegistry.snapshot(runtime.registry)

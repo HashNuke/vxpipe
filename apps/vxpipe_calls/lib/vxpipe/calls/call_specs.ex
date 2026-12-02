@@ -207,10 +207,7 @@ defmodule Vxpipe.Calls.CallSpecs do
            CallSpec.new(source, resource_id: call_spec_id, revision: revision_number),
          :ok <- preserve_direction(repository, tenant_key, call_spec),
          :ok <- CallSpecCredentials.check(call_spec, tenant_key, options),
-         {:ok, protocol} <-
-           Vxpipe.CallEngine.AgentProtocol.capture(
-             Keyword.get(options, :agent_protocol_version, :mode_message_v1)
-           ),
+         {:ok, protocol} <- Vxpipe.CallEngine.AgentProtocol.capture(),
          {:ok, validation_errors, validation_warnings} <-
            validate_draft(
              call_spec,

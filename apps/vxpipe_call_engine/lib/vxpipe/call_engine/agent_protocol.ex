@@ -4,19 +4,17 @@ defmodule Vxpipe.CallEngine.AgentProtocol do
   alias Vxpipe.AgentRuntime.Protocol
   alias Vxpipe.CallEngine.{Error, ResolvedCallPlan}
 
-  @spec capture(:legacy | :mode_message_v1) :: {:ok, map()} | {:error, atom()}
-  def capture(version \\ :mode_message_v1),
-    do: Protocol.capture(Application.app_dir(:vxpipe_agent_runtime, "priv/prompts"), version)
+  defdelegate capture(), to: Protocol
 
   @spec pin(ResolvedCallPlan.t(), map() | nil) :: {:ok, ResolvedCallPlan.t()} | {:error, term()}
   def pin(%ResolvedCallPlan{} = plan, snapshot) do
-    with :ok <- Protocol.validate(snapshot),
-         :ok <- idle_profiles(plan, snapshot) do
-      {:ok, %{plan | agent_protocol: snapshot}}
+    with {:ok, snapshot} <- Protocol.resolve(snapshot),
+         :ok <- idle_profiles(plan) do
+      {:ok, Map.put(plan, :agent_protocol, snapshot)}
     end
   end
 
-  defp idle_profiles(plan, snapshot) do
+  defp idle_profiles(plan) do
     Enum.reduce_while(plan.participants, :ok, fn {_key, participant}, :ok ->
       idle? =
         Enum.any?(participant.tools, fn
@@ -25,8 +23,7 @@ defmodule Vxpipe.CallEngine.AgentProtocol do
         end)
 
       supported? =
-        match?(%{"version" => "mode_message_v1"}, snapshot) and
-          participant.kind == :agent and participant.capabilities.model_inference != nil and
+        participant.kind == :agent and participant.capabilities.model_inference != nil and
           participant.capabilities.speech_to_speech == nil
 
       if idle? and not supported? do

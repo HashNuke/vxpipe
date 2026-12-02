@@ -66,9 +66,9 @@ that neither startup stage reads them.
 
 ## LLM reply contract
 
-Ordinary editor/API authoring uses the shared `mode_message_v1` contract across
-every installed LLM integration. Explicit legacy sample and embedding fixtures
-retain their compatibility path. Provider and model identities do not grant
+Every LLM dialogue activation uses `mode_message_v1`. New revisions pin dialogue
+and summary prompts. Starting an older plan with a valid legacy bundle or a missing
+bundle resolves the current prompts in memory. Malformed bundles fail validation. Provider and model identities do not grant
 structured-reply eligibility. Normal model resolution, public option validation,
 credentials and tool permissions still apply; authoring does not call the model.
 
