@@ -47,7 +47,14 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
       if reasoning == "" and details == [] do
         {:ok, %{}}
       else
-        capture_private(model, response, text, calls, context, reasoning, details)
+        # ReqLLM omits raw ZenMux buffered details and replays typed stream details.
+        retained =
+          case {model.provider, message.reasoning_details} do
+            {:zenmux, [%{} = first | _]} when not is_struct(first) -> []
+            _ -> details
+          end
+
+        capture_private(model, response, text, calls, context, reasoning, retained)
       end
     else
       _invalid -> {:error, :invalid_provider_replay}
@@ -75,7 +82,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
           do: projected.content,
           else: [ContentPart.thinking(reasoning) | projected.content]
 
-      %{projected | content: content, reasoning_details: details}
+      %{projected | content: content, reasoning_details: restore_details(details, model.provider)}
     else
       _invalid -> raise ArgumentError, "invalid or incompatible provider replay"
     end
@@ -174,7 +181,17 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
 
   defp details(_value, _provider, _reasoning), do: {:error, :invalid_provider_replay}
 
-  defp wire_detail(%ReasoningDetails{provider: :openrouter} = detail, :openrouter),
+  defp restore_details(details, :zenmux) do
+    details
+    |> Enum.with_index()
+    |> Enum.map(fn {detail, index} ->
+      ReasoningDetails.from_openai_compatible(detail, :zenmux, index)
+    end)
+  end
+
+  defp restore_details(details, :openrouter), do: details
+
+  defp wire_detail(%ReasoningDetails{provider: provider} = detail, provider),
     do: ReasoningDetails.to_openai_compatible(detail)
 
   defp wire_detail(detail, _provider), do: detail
