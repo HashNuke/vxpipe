@@ -17,7 +17,11 @@ and retains the wire behavior below.
 | --- | --- | --- |
 | Google | Send raw JSON to the runtime validator. The Vxpipe adapter filters the SDK-generated `structured_output` stream chunk before response assembly and preserves native calls. | `google_dialogue_wire_test.exs` |
 | Google | Capture ordered parts for Vxpipe replay, including signed public and empty parts. The runtime keeps dispatch IDs locally and replays ordinary function calls and results by name. | `dialogue_repair_wire_test.exs`, `google_replay_wire_test.exs`, `google_replay_bounds_test.exs` |
-| Shared Chat Completions | Retain reported-usage facts for buffered replies and native refusal fields in both buffered and streamed replies. The Session uses these facts to bound corrections and reject refused dialogue or tools. | `chat_usage_repair_test.exs`, `chat_refusal_wire_test.exs` |
+| Shared Chat Completions | Retain native refusal fields in buffered and streamed replies so the Session can reject refused dialogue or tools. | `chat_refusal_wire_test.exs` |
+
+Vxpipe’s Chat Completions adapter uses `ReqLLM.Usage.normalize/1` to distinguish
+a reported zero from an omitted output count when budgeting a correction.
+`chat_usage_repair_test.exs` exercises this behavior.
 
 The ExUnit tests live under
 `apps/vxpipe_agent_runtime/test/vxpipe/agent_runtime/provider/`.
