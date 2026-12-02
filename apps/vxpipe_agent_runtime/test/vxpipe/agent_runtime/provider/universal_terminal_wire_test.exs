@@ -202,8 +202,14 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
 
   defp response(_provider, streaming, body, kind, text) do
     message = %{role: "assistant", content: text}
-    message = if kind == :refusal, do: Map.put(message, :refusal, "Declined"), else: message
     field = if streaming, do: :delta, else: :message
+
+    finish =
+      case kind do
+        :refusal -> "content_filter"
+        :truncation -> "length"
+        _ -> "stop"
+      end
 
     payload = %{
       id: "chat_fixture",
@@ -212,7 +218,7 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
         %{
           field => message,
           :index => 0,
-          :finish_reason => if(kind == :truncation, do: "length", else: "stop")
+          :finish_reason => finish
         }
       ]
     }
