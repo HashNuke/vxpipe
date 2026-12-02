@@ -6,6 +6,7 @@ image=${1:?supply a Docker image tag}
 mkdir -p _build
 stage=$(mktemp -d "$PWD/_build/.cloud-bench-XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
+MIX_ENV=prod mix deps.compile ortex --include-children
 MIX_ENV=prod mix release vxpipe --overwrite --path "$stage/app"
 test_build=$(MIX_ENV=test mix run --no-start -e 'IO.puts(Mix.Project.build_path())' | tail -1)
 harness="$stage/app/bench"

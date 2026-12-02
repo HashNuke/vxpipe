@@ -368,9 +368,9 @@ host CPUs and memory and records the observed scheduler and Silero worker counts
 ### Isolated Silero performance
 
 Caller-local VAD and manual Scribe share a supervised worker pool. The pool
-chooses workers from CPU affinity, container CPU bandwidth and online BEAM dirty
-CPU schedulers when it starts. Each caller keeps its own recurrent state. A
-worker can run up to 16 ready windows from separate streams in one inference.
+chooses workers from CPU affinity, container CPU bandwidth and available BEAM dirty
+I/O schedulers when it starts. Each caller keeps its own recurrent state. A
+worker can run up to 16 ready windows from separate streams in one call to the standard Ortex inference API.
 The startup log and `Vxpipe.CallEngine.Speech.Silero.Pool.status/0` report the
 selected worker count. Model loading starts on demand.
 
@@ -384,7 +384,7 @@ directory. For example, with the QA release at `/app`:
 SILERO_VARIANT=cap16 SILERO_WORKLOAD=sync SILERO_STREAMS=100 \
 SILERO_PCM=/fixtures/short_answer_16k_mono_s16le.pcm \
 SILERO_TRACE=/results/sync-cap16.f32 \
-ERL_FLAGS='+S 2:2 +SDcpu 2:2' \
+ERL_FLAGS='+S 2:2 +SDio 2' \
 /app/bin/vxpipe eval 'Code.require_file("/bench/silero.exs")'
 ```
 
