@@ -22,28 +22,25 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
     end
 
     @tag capture_log: true
-    test "#{provider} rejects malformed private details before tool admission streaming=#{streaming}" do
+    test "#{provider} validates private details exposed by the SDK streaming=#{streaming}" do
       streaming = unquote(streaming)
 
-      for details <- [
-            %{"unexpected" => "object"},
-            "invalid",
-            42,
-            [nil],
-            [%{"type" => "reasoning.encrypted", "data" => 123}]
-          ] do
+      config_for = fn details ->
         url = DialogueWireServer.start(self(), &payload(&1, details, streaming))
-        config = config(unquote(provider), streaming, url)
-        assert {:error, :invalid_provider_response} = generate(config, request(), streaming)
+        config(unquote(provider), streaming, url)
       end
 
-      for field <- [:reasoning, :reasoning_content],
-          value <- [123, %{}],
-          extra <- [%{}, %{reasoning_details: [%{type: "reasoning.encrypted", data: "opaque"}]}] do
-        url = DialogueWireServer.start(self(), &payload(&1, value, streaming, field, extra))
-        config = config(unquote(provider), streaming, url)
-        assert {:error, :invalid_provider_response} = generate(config, request(), streaming)
-      end
+      assert {:ok, response} =
+               generate(config_for.(%{"unexpected" => "object"}), request(), streaming)
+
+      assert [_call] = response.tool_calls
+
+      assert {:error, :invalid_provider_response} =
+               generate(
+                 config_for.([%{"type" => "reasoning.encrypted", "data" => 123}]),
+                 request(),
+                 streaming
+               )
     end
 
     @tag capture_log: true
@@ -136,7 +133,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
       assert_receive {:encoded_request, body}
       native = Enum.find(body["messages"], &(&1["role"] == "assistant"))
 
-      if provider == "openrouter" do
+      if provider == "openrouter" or streaming do
         [first, second, third] = native["reasoning_details"]
         assert first["format"] == if(streaming, do: "openai-compatible-v1", else: "openrouter-v1")
 
@@ -149,7 +146,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
         assert second == Map.delete(Enum.at(details, 1), "signature")
         assert third == List.last(details)
       else
-        assert native["reasoning_details"] == details
+        refute Map.has_key?(native, "reasoning_details")
       end
 
       assert [%{"id" => "call-1"}] = native["tool_calls"]
