@@ -4,7 +4,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RequestProjection do
   alias Elixir.ReqLLM.Context
 
   alias Vxpipe.AgentRuntime.{Message, ModelRequest, ModelTool}
-  alias Vxpipe.AgentRuntime.Provider.ReqLLM.{Config, Replay, ReplyStrategy, RouterReplay}
+  alias Vxpipe.AgentRuntime.Provider.ReqLLM.{Config, Replay, ReplyStrategy}
 
   @spec prepare(Config.t(), ModelRequest.t()) :: {term(), Context.t(), keyword()}
   def prepare(%Config{} = config, %ModelRequest{} = request) do
@@ -29,7 +29,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RequestProjection do
       |> Keyword.put(:api_key, config.api_key)
       |> put_tools(request.tools)
       |> ReplyStrategy.options(request.reply_protocol, config.reply_strategy)
-      |> RouterReplay.native_tools(config.model, request.reply_protocol)
 
     {config.model, context, options}
   end

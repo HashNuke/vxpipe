@@ -81,25 +81,6 @@
 -    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(delta)
---- a/lib/req_llm/providers/openrouter.ex
-+++ b/lib/req_llm/providers/openrouter.ex
-@@ -60,0 +61,5 @@
-+    vxpipe_native_tool_calls_only: [
-+      type: :boolean,
-+      default: false,
-+      doc: "Preserve native tool calls without interpreting quoted reasoning as tool syntax"
-+    ],
-@@ -981,3 +986,7 @@
--          case extract_deepseek_tool_calls(body) do
--            {:ok, updated_body} -> updated_body
--            :no_tool_calls -> body
-+          if req.options[:vxpipe_native_tool_calls_only] do
-+            body
-+          else
-+            case extract_deepseek_tool_calls(body) do
-+              {:ok, updated_body} -> updated_body
-+              :no_tool_calls -> body
-+            end
 --- a/lib/req_llm/provider/defaults/response_builder.ex
 +++ b/lib/req_llm/provider/defaults/response_builder.ex
 @@ -99,0 +100 @@
@@ -112,22 +93,3 @@
 +      for %StreamChunk{type: :meta, metadata: %{native_refusal: value}} <- chunks, do: value
 +
 +    if refusals == [], do: meta, else: Map.put(meta, :refusals, refusals)
---- a/lib/req_llm/providers/zenmux.ex
-+++ b/lib/req_llm/providers/zenmux.ex
-@@ -50,0 +51,5 @@
-+    vxpipe_native_tool_calls_only: [
-+      type: :boolean,
-+      default: false,
-+      doc: "Preserve native tool calls without interpreting quoted reasoning as tool syntax"
-+    ],
-@@ -233,3 +238,7 @@
--          case extract_deepseek_tool_calls(body) do
--            {:ok, updated_body} -> updated_body
--            :no_tool_calls -> body
-+          if req.options[:vxpipe_native_tool_calls_only] do
-+            body
-+          else
-+            case extract_deepseek_tool_calls(body) do
-+              {:ok, updated_body} -> updated_body
-+              :no_tool_calls -> body
-+            end
