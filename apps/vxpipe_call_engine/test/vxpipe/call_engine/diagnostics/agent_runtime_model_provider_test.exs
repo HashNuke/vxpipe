@@ -33,13 +33,14 @@ defmodule Vxpipe.CallEngine.Diagnostics.AgentRuntimeModelProviderTest do
 
     request = request("Hello fixture")
 
-    assert {:ok, %ModelResponse{text: "Fixture answer."}} =
+    assert {:ok, %ModelResponse{text: envelope}} =
              AgentRuntimeModelProvider.stream(config, request, fn text ->
                send(self(), {:fixture_delta, text})
                :ok
              end)
 
-    assert_receive {:fixture_delta, "Fixture answer."}
+    assert_receive {:fixture_delta, ^envelope}
+    assert {:ok, %{message: "Fixture answer."}} = Vxpipe.AgentRuntime.Dialogue.decode(envelope)
     status = ModelFixture.status(fixture)
     assert status.next_scenario == :success
   end

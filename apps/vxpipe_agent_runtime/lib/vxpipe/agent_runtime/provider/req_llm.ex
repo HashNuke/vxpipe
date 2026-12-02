@@ -92,7 +92,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
   def consume_stream(
         %StreamResponse{} = stream_response,
         emit,
-        protocol \\ :legacy,
+        protocol \\ :mode_message_v1,
         replay_source \\ nil
       )
       when is_function(emit, 1) do

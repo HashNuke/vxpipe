@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.LiveTelephonyTransferModelTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.AgentRuntime.{Message, ModelRequest}
+  alias Vxpipe.AgentRuntime.{Dialogue, Message, ModelRequest}
   alias Vxpipe.Console.Test.LiveTelephonyTransferModel
 
   test "destination speech waits for the bridge gate before emitting its marker" do
@@ -28,7 +28,7 @@ defmodule Vxpipe.Console.LiveTelephonyTransferModelTest do
        fn ->
          result =
            LiveTelephonyTransferModel.stream(model, request, fn text ->
-             send(observer, {:spoken, text})
+             send(observer, {:spoken, speaker_message(text)})
              :ok
            end)
 
@@ -41,15 +41,15 @@ defmodule Vxpipe.Console.LiveTelephonyTransferModelTest do
     assert :ok = LiveTelephonyTransferModel.open_destination(gate)
     assert_receive {:spoken, "Bravo."}
     assert_receive {:destination_result, {:ok, response}}
-    assert response.text == "Bravo."
+    assert speaker_message(response.text) == "Bravo."
 
     assert {:ok, following} =
              LiveTelephonyTransferModel.stream(model, request, fn text ->
-               assert text == "Bravo."
+               assert speaker_message(text) == "Bravo."
                :ok
              end)
 
-    assert following.text == "Bravo."
+    assert speaker_message(following.text) == "Bravo."
   end
 
   test "reception requests one protected destination transfer across all turns" do
@@ -72,12 +72,12 @@ defmodule Vxpipe.Console.LiveTelephonyTransferModelTest do
 
     assert {:ok, following} =
              LiveTelephonyTransferModel.stream(model, request, fn text ->
-               assert text == "Charlie."
+               assert speaker_message(text) == "Charlie."
                :ok
              end)
 
     assert following.tool_calls == []
-    assert following.text == "Charlie."
+    assert speaker_message(following.text) == "Charlie."
   end
 
   test "caller and destination emit opposing acoustic markers without tools" do
@@ -92,13 +92,18 @@ defmodule Vxpipe.Console.LiveTelephonyTransferModelTest do
 
       assert {:ok, response} =
                LiveTelephonyTransferModel.stream(model, request, fn text ->
-                 send(observer, {:spoken, text})
+                 send(observer, {:spoken, speaker_message(text)})
                  :ok
                end)
 
       assert_receive {:spoken, ^phrase}
-      assert response.text == phrase
+      assert speaker_message(response.text) == phrase
       assert response.tool_calls == []
     end
+  end
+
+  defp speaker_message(text) do
+    assert {:ok, %Dialogue{agent_mode: :speaker, message: message}} = Dialogue.decode(text)
+    message
   end
 end

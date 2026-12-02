@@ -60,7 +60,7 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
       {:ok,
        Keyword.put_new_lazy(options, :reply_repair_policy, fn ->
          DialogueRepair.pin(
-           Keyword.get(options, :reply_protocol, :legacy),
+           Keyword.get(options, :reply_protocol, :mode_message_v1),
            Keyword.get(options, :model_provider),
            Keyword.get(options, :model),
            preparation
@@ -83,7 +83,7 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
          {:ok, model_provider} <- validate_provider(Keyword.get(options, :model_provider)),
          {:ok, tool_registry} <- ToolRegistry.new(Keyword.get(options, :tools, [])),
          {:ok, reply_protocol} <-
-           validate_reply_protocol(options, model_provider, tool_registry, history_mode),
+           validate_reply_protocol(options, model_provider, tool_registry),
          {:ok, executor} <- validate_executor(Keyword.get(options, :executor), tool_registry),
          {:ok, maximum_model_rounds} <-
            positive(Keyword.get(options, :maximum_model_rounds, 8)),
@@ -176,14 +176,12 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
           commit: commit,
           emit_context_compaction_usage: emit_context_compaction_usage,
           emit_model_attempt: emit_model_attempt,
-          emit_model_usage: emit_model_usage,
-          emit_text_delta: emit_text_delta
+          emit_model_usage: emit_model_usage
         }
       )
       when is_function(begin_submission, 0) and is_function(commit, 1) and
              is_function(emit_context_compaction_usage, 3) and
-             is_function(emit_model_attempt, 1) and is_function(emit_model_usage, 3) and
-             is_function(emit_text_delta, 1) do
+             is_function(emit_model_attempt, 1) and is_function(emit_model_usage, 3) do
     %{
       model_provider: config.model_provider,
       history_mode: config.history_mode,
@@ -208,7 +206,6 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
       emit_context_compaction_usage: emit_context_compaction_usage,
       emit_model_attempt: emit_model_attempt,
       emit_model_usage: emit_model_usage,
-      emit_text_delta: emit_text_delta,
       round_admission: config.round_admission,
       maximum_admission_repairs: config.maximum_admission_repairs
     }
@@ -262,12 +259,9 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
 
   defp validate_provider(_model_provider), do: {:error, :invalid_provider}
 
-  defp validate_reply_protocol(options, provider, registry, history_mode) do
-    case Keyword.get(options, :reply_protocol, :legacy) do
-      :legacy ->
-        {:ok, :legacy}
-
-      :mode_message_v1 when history_mode == :host_settled ->
+  defp validate_reply_protocol(options, provider, registry) do
+    case Keyword.get(options, :reply_protocol, :mode_message_v1) do
+      :mode_message_v1 ->
         if function_exported?(provider, :supports_protocol?, 3) and
              provider.supports_protocol?(
                Keyword.get(options, :model),

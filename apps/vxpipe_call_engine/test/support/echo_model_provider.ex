@@ -1,10 +1,14 @@
 defmodule Vxpipe.CallEngine.TestEchoModelProvider do
+  alias Vxpipe.AgentRuntime.TestDialogue
   @moduledoc "Credential-free model fixture for speech and transport contract tests."
   @behaviour Vxpipe.AgentRuntime.ModelProvider
 
   alias Vxpipe.AgentRuntime.{Message, ModelResponse}
 
   def new(options), do: {:ok, Map.new(options)}
+
+  @impl true
+  def supports_protocol?(_model, :mode_message_v1, _tools), do: true
 
   @impl true
   def readiness(_model), do: :ready
@@ -15,7 +19,7 @@ defmodule Vxpipe.CallEngine.TestEchoModelProvider do
       do: send(observer, {:test_echo_model_request, request})
 
     %Message{content: content} = Enum.find(Enum.reverse(request.messages), &(&1.role == :user))
-    ModelResponse.new(text: "Echo: " <> participant_text(content))
+    ModelResponse.new(text: TestDialogue.speaker("Echo: " <> participant_text(content)))
   end
 
   @impl true

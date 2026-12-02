@@ -96,8 +96,7 @@ the server to maintain the tenant catalog; they do not reuse a call's session.
 
 ## LLM replies
 
-LLM agents saved through ordinary editor/API authoring share one reply contract
-across configured integrations.
+All LLM agents use the same dialogue contract, including demo and configured samples.
 You do not need to choose an OpenAI model or a model with native JSON Schema to
 save and publish an agent. The model must still resolve normally, its options
 must be valid, and a usable configured credential is required. Saving or
@@ -105,9 +104,8 @@ publishing validates configuration without making a live model request.
 
 Vxpipe separates speech from conversation control. A speaker reply contains text;
 a listener reply may contain a brief cue or remain silent. Only validated speech
-text reaches audio and the transcript. Existing historical legacy publications
-keep their captured behavior until explicitly replaced. Compatibility sample
-installers can also create explicitly legacy publications.
+text reaches audio and the transcript. A new activation of an older publication or prepared call uses the current dialogue
+contract. Starting a call leaves its stored publication and plan intact.
 
 A configured model can still refuse, time out, truncate its output, or return an
 invalid reply. These are request failures, not successful silence. Vxpipe may

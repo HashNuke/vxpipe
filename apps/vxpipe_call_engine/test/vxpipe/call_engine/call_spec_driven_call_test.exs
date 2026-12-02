@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
@@ -136,17 +137,20 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                arguments: %{}
              )
 
-    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
-    send(provider, {:test_agent_runtime_response, {:ok, response}})
+    assert {:ok, response} =
+             ModelResponse.new(
+               text: TestDialogue.speaker("The host action started."),
+               tool_calls: [call]
+             )
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement_request}
-    assert acknowledgement_request.tools == []
-    assert {:ok, response} = ModelResponse.new(text: "The host action started.")
-    send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, response}})
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
     assert List.last(completion_request.messages).origin == :engine
-    assert {:ok, response} = ModelResponse.new(text: "The host action completed.")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The host action completed."))
+
     send(completion_provider, {:test_agent_runtime_response, {:ok, response}})
 
     facts = collect_archive_facts_through(:agent_turn_completed, 2)
@@ -243,7 +247,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
     assert %Fact{
              kind: :tool_call_completed,
              tool_call_id: "tool-private-history",
-             public_sequence: 4,
+             public_sequence: tool_completed_sequence,
              payload: %{
                "name" => "get_current_time",
                "result" => %{"timezone" => "UTC"}
@@ -286,7 +290,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
 
     assert %Fact{
              kind: :agent_output_generated,
-             public_sequence: 5,
+             public_sequence: output_sequence,
              payload: %{
                "aggregated_by" => "sentence",
                "content_format" => "structured_agent_message_v1",
@@ -299,8 +303,16 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
              }
            } = fact!(facts, :agent_output_generated)
 
-    assert %Fact{kind: :agent_turn_completed, public_sequence: 6} =
+    assert %Fact{kind: :agent_turn_completed, public_sequence: turn_completed_sequence} =
              fact!(facts, :agent_turn_completed)
+
+    assert Enum.sort([tool_completed_sequence, output_sequence, turn_completed_sequence]) == [
+             4,
+             5,
+             6
+           ]
+
+    assert output_sequence < turn_completed_sequence
 
     assert Enum.any?(facts, fn
              %Fact{
@@ -364,7 +376,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
 
     assert_receive {:test_agent_runtime_stream, provider, request}
     assert JSON.decode!(List.last(request.messages).content)["message"] == "Hello there"
-    assert {:ok, response} = ModelResponse.new(text: "Hello back.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Hello back."))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:test_tts_control, ^tts_transport, speak}, 2_000
@@ -567,7 +579,10 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
 
     assert :ok = Vxpipe.CallEngine.TestTransferConnection.send_text(command)
     assert_receive {:test_agent_runtime_stream, provider, _request}
-    assert {:ok, response} = ModelResponse.new(text: "This output is private.")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("This output is private."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     refute_receive {:vxpipe_event, %TextOutput{text: "This output is private."}}
@@ -721,21 +736,24 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                arguments: %{}
              )
 
-    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
+    assert {:ok, response} =
+             ModelResponse.new(
+               text: TestDialogue.speaker("The tool is running."),
+               tool_calls: [call]
+             )
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event,
                     %ToolCallCompleted{tool_call_id: "tool-during-archive-outage"}},
                    2_000
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement_request}
-    assert acknowledgement_request.tools == []
-    assert {:ok, response} = ModelResponse.new(text: "The tool is running.")
-    send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, response}})
-
     assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
     assert List.last(completion_request.messages).origin == :engine
-    assert {:ok, response} = ModelResponse.new(text: "The tool still completed.")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The tool still completed."))
+
     send(completion_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event, %TextOutput{text: "The tool still completed."}}, 2_000
@@ -874,7 +892,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
 
     assert {:ok, response} =
              ModelResponse.new(
-               text: "Measured answer.",
+               text: TestDialogue.speaker("Measured answer."),
                usage: %{input_tokens: 8, output_tokens: 2, total_tokens: 10},
                provider_metadata: %{
                  request_id: "provider-request-room-1",
@@ -1019,7 +1037,13 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
     assert_receive {:test_agent_runtime_stream, provider, request}
     assert JSON.decode!(List.last(request.messages).content)["message"] == "What time is it?"
     assert {:ok, call} = ToolCall.new(id: "tool-clock", name: "get_current_time", arguments: %{})
-    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
+
+    assert {:ok, response} =
+             ModelResponse.new(
+               text: TestDialogue.speaker("The host action started."),
+               tool_calls: [call]
+             )
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
@@ -1038,23 +1062,30 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
 
     assert_receive {:vxpipe_event,
                     %ToolCallCompleted{
-                      sequence: 4,
+                      sequence: tool_completed_sequence,
                       tool_call_id: "tool-clock",
                       result: %{"timezone" => "UTC"}
                     }}
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement_request}
-    assert acknowledgement_request.tools == []
-    assert {:ok, response} = ModelResponse.new(text: "The host action started.")
-    send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, response}})
+    assert_receive {:vxpipe_event,
+                    %TextOutput{sequence: output_sequence, text: "The host action started."}}
 
-    assert_receive {:vxpipe_event, %TextOutput{sequence: 5, text: "The host action started."}}
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{sequence: turn_completed_sequence}}
 
-    assert_receive {:vxpipe_event, %AgentTurnCompleted{sequence: 6}}
+    assert Enum.sort([tool_completed_sequence, output_sequence, turn_completed_sequence]) == [
+             4,
+             5,
+             6
+           ]
+
+    assert output_sequence < turn_completed_sequence
 
     assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
     assert List.last(completion_request.messages).origin == :engine
-    assert {:ok, response} = ModelResponse.new(text: "The host action completed.")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The host action completed."))
+
     send(completion_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event, %TextOutput{sequence: 7, text: "The host action completed."}}
@@ -1293,7 +1324,12 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                arguments: %{"sections" => ["order"]}
              )
 
-    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [read_call])
+    assert {:ok, response} =
+             ModelResponse.new(
+               text: TestDialogue.speaker("I am reading the order details."),
+               tool_calls: [read_call]
+             )
+
     send(read_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event,
@@ -1307,11 +1343,6 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                       }
                     }},
                    2_000
-
-    assert_receive {:test_agent_runtime_stream, read_ack_provider, read_ack_request}
-    assert read_ack_request.tools == []
-    assert {:ok, response} = ModelResponse.new(text: "I am reading the order details.")
-    send(read_ack_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:test_agent_runtime_stream, update_provider, update_request}
     assert List.last(update_request.messages).origin == :engine
@@ -1348,9 +1379,6 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
     assert {:ok, _} =
              JSV.validate(%{arguments | "variable_value" => "Asked for assistance"}, validator)
 
-    assert_receive {:test_agent_runtime_stream, ack, _}
-    assert {:ok, response} = ModelResponse.new(text: "I will check that field.")
-    send(ack, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_agent_runtime_stream, correction_provider, correction}
     assert List.last(correction.messages).content =~ "expected_schema"
 
@@ -1378,11 +1406,6 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                       }
                     }},
                    2_000
-
-    assert_receive {:test_agent_runtime_stream, update_ack_provider, update_ack_request}
-    assert update_ack_request.tools == []
-    assert {:ok, response} = ModelResponse.new(text: "I am saving the intake details.")
-    send(update_ack_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:test_archive_write, update_writer,
                     %UpdateSnapshot{
@@ -1415,7 +1438,9 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
              }
            }
 
-    assert {:ok, response} = ModelResponse.new(text: "The intake details are saved.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("The intake details are saved."))
+
     send(completion_provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event, %TextOutput{text: "The intake details are saved."}},
@@ -1457,7 +1482,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
     assert :ok = Vxpipe.CallEngine.TestTransferConnection.send_text(command)
     assert_receive {:test_agent_runtime_stream, provider, request}
     assert JSON.decode!(List.last(request.messages).content)["message"] == "Are you ready?"
-    assert {:ok, response} = ModelResponse.new(text: "Ready after restart.")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Ready after restart."))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 2}}
@@ -1718,11 +1743,15 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
              request.messages
 
     {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    assert instructions == shared.text <> "\n\nUse the available host action."
+    assert String.starts_with?(instructions, shared.text)
+    assert instructions =~ "Use the available host action."
+    assert instructions =~ "Current agent participant_id:"
 
     assert receiver.capabilities.model_inference.model == "test:scripted"
 
-    assert {:ok, response} = ModelResponse.new(text: "Pinned configuration retained.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Pinned configuration retained."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 
@@ -1802,11 +1831,15 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
              request.messages
 
     {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    assert instructions == shared.text <> "\n\nUse the available host action."
+    assert String.starts_with?(instructions, shared.text)
+    assert instructions =~ "Use the available host action."
+    assert instructions =~ "Current agent participant_id:"
 
     assert Enum.map(request.tools, & &1.name) == ["get_current_time"]
 
-    assert {:ok, response} = ModelResponse.new(text: "Hello through Agent Runtime.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Hello through Agent Runtime."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_event, %TextOutput{text: "Hello through Agent Runtime."}}

@@ -67,6 +67,7 @@ defmodule Vxpipe.AgentRuntime.ModelContextCompactor do
       request.messages
       |> CompactionProjection.messages(prompt.text)
       |> ModelRequest.new([], [], %{}, request.correlation)
+      |> Map.put(:reply_protocol, :conversation_summary)
       |> ModelRequest.with_maximum_output_tokens(request.maximum_summary_tokens)
 
     with true <- Code.ensure_loaded?(model_provider),

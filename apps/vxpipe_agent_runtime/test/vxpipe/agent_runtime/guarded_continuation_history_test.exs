@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.GuardedContinuationHistoryTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   @behaviour Vxpipe.AgentRuntime.RoundAdmission
@@ -28,6 +29,9 @@ defmodule Vxpipe.AgentRuntime.GuardedContinuationHistoryTest do
     verdict({:accept})
     assert_receive {:tool_submitted, _, :lookup, %{}, ^correlation, "case-lookup"}
 
+    assert {:ok, %Result{status: :completed}} = Task.await(task)
+    correlation = %{request_id: "rewrite"}
+    task = Task.async(fn -> Session.continue(session, "Lookup completed.", correlation) end)
     {model, continuation} = next_model()
     assert_exchange(continuation, accepted)
     send(model, {:test_stream_delta, @rejected_draft})
@@ -211,6 +215,13 @@ defmodule Vxpipe.AgentRuntime.GuardedContinuationHistoryTest do
   end
 
   defp respond(worker, text, calls \\ []) do
-    send(worker, {:test_stream_response, ModelResponse.new(text: text, tool_calls: calls)})
+    send(
+      worker,
+      {:test_stream_response,
+       ModelResponse.new(
+         text: if(text == "", do: "", else: TestDialogue.speaker(text)),
+         tool_calls: calls
+       )}
+    )
   end
 end

@@ -1,4 +1,6 @@
 defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
+  alias Vxpipe.AgentRuntime.TestDialogue
+
   @moduledoc "Compiled conversational and native call scenarios shared by fixture and configured provider checks."
   import ExUnit.Assertions
   import ExUnit.Callbacks
@@ -268,7 +270,12 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
   end
 
   defp respond(worker, text, calls \\ []) do
-    {:ok, response} = ModelResponse.new(text: text, tool_calls: calls)
+    {:ok, response} =
+      ModelResponse.new(
+        text: if(text == "", do: "", else: TestDialogue.speaker(text)),
+        tool_calls: calls
+      )
+
     send(worker, {:test_agent_runtime_response, {:ok, response}})
   end
 

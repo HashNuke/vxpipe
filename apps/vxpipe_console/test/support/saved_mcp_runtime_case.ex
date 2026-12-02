@@ -188,7 +188,13 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
 
     assert_receive {:test_agent_runtime_stream, provider, request}, 5_000
     assert_private_absent(c, request)
-    assert Enum.any?(request.messages, &(&1.role == :user and &1.content == text))
+
+    assert Enum.any?(
+             request.messages,
+             &(&1.role == :user and &1.origin == :caller and
+                 JSON.decode!(&1.content)["message"] == text)
+           )
+
     {provider, request}
   end
 
@@ -328,29 +334,31 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
         arguments: %{"customer_id" => customer}
       )
 
-    {:ok, response} = ModelResponse.new(text: "", tool_calls: [tool])
+    {:ok, response} =
+      ModelResponse.new(
+        text: Vxpipe.AgentRuntime.TestDialogue.speaker("Checking records."),
+        tool_calls: [tool]
+      )
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 
   def await_tool_result(c, id, peer, channel) do
-    assert_receive {:test_agent_runtime_stream, acknowledgement, pending}, 5_000
-    assert_private_absent(c, pending)
-    assert pending.tools == []
+    assert await_web(c, peer, channel, "bot-output")["data"]["text"] == "Checking records."
+    await_web(c, peer, channel, "bot-stopped-speaking")
+    assert_receive {:test_agent_runtime_stream, provider, result}, 5_000
+    assert_private_absent(c, result)
 
-    assert Enum.any?(pending.messages, fn message ->
+    assert Enum.any?(result.messages, fn message ->
              message.role == :tool and message.tool_call_id == id and
                JSON.decode!(message.content) == %{"invocation_id" => id, "status" => "running"}
            end)
 
-    reply_text(acknowledgement, "Checking records.")
-    assert await_web(c, peer, channel, "bot-output")["data"]["text"] == "Checking records."
-    await_web(c, peer, channel, "bot-stopped-speaking")
-    assert_receive {:test_agent_runtime_stream, provider, result}, 5_000
     {provider, result}
   end
 
   def reply_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: Vxpipe.AgentRuntime.TestDialogue.speaker(text))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 

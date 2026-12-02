@@ -129,7 +129,10 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMTest do
 
       refute Provider.supports_protocol?(config, :mode_message_v1, [tool])
       assert_raise ArgumentError, fn -> Provider.prepare_request(config, request) end
-      assert {_, _, _} = Provider.prepare_request(config, %{request | reply_protocol: :legacy})
+
+      assert_raise ArgumentError, fn ->
+        Provider.prepare_request(config, %{request | reply_protocol: :legacy})
+      end
     end
   end
 
@@ -287,7 +290,10 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMTest do
       id: "reply",
       model: "google:gemini-3.5-flash-lite",
       context: Context.new(),
-      message: Context.assistant(~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})),
+      message:
+        Context.assistant(
+          ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
+        ),
       finish_reason: :stop
     }
 
@@ -305,7 +311,9 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMTest do
   end
 
   test "modern replies preserve native calls regardless of names or accompanying prose" do
-    text = ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
+    text =
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
+
     artifact = Elixir.ReqLLM.ToolCall.new("native-json-tool", "structured_output", text)
 
     response = %Response{

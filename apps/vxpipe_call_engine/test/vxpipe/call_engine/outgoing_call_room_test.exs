@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
@@ -118,7 +119,11 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
              "agent_mode" => "listener"
            }
 
-    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "Still a good time to talk?")
+    {:ok, response} =
+      Vxpipe.AgentRuntime.ModelResponse.new(
+        text: TestDialogue.speaker("Still a good time to talk?")
+      )
+
     send(model, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_event, %CallEngine.Event.AgentTurnCompleted{}}, 1_000
     refute_receive {:test_call_lifecycle_timer_scheduled, _, 15_000}, 0

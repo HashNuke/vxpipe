@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.RequestDeadlineTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{ModelResponse, Result, Session, ToolCall, ToolDescriptor}
@@ -91,12 +92,14 @@ defmodule Vxpipe.AgentRuntime.RequestDeadlineTest do
         arguments: %{"account_id" => "account_1"}
       )
 
-    {:ok, response} = ModelResponse.new(text: "I will check.", tool_calls: [call])
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("I will check."), tool_calls: [call])
+
     send(provider, {:test_model_response, {:ok, response}})
   end
 
   defp reply_with_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 

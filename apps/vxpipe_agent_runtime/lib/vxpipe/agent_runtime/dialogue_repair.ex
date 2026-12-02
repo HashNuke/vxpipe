@@ -13,8 +13,6 @@ defmodule Vxpipe.AgentRuntime.DialogueRepair do
                  "Do not use fences, extra fields " <>
                  "or tools. speaker requires nonempty text; listener permits null or nonempty text."
 
-  def pin(:legacy, _provider, _model, _preparation), do: nil
-
   def pin(:mode_message_v1, provider, model, preparation) do
     %__MODULE__{
       maximum_output_tokens:
@@ -25,8 +23,6 @@ defmodule Vxpipe.AgentRuntime.DialogueRepair do
   end
 
   def pin(_protocol, _provider, _model, _preparation), do: nil
-
-  def valid?(nil, :legacy), do: true
 
   def valid?(%__MODULE__{version: :bounded_once_v1} = policy, :mode_message_v1),
     do:

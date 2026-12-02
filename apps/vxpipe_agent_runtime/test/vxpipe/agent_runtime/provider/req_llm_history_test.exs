@@ -48,7 +48,9 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMHistoryTest do
 
   test "structured dialogue uses one native strict schema with or without native tools" do
     owner = self()
-    text = ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
+
+    text =
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
 
     Req.Test.expect(__MODULE__, 2, fn connection ->
       body = connection |> Req.Test.raw_body() |> JSON.decode!()
@@ -107,7 +109,9 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMHistoryTest do
   test "portable Google dialogue runs through Session with real encoded HTTP and host settlement" do
     alias Vxpipe.AgentRuntime.{Event, Session}
     owner = self()
-    text = ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
+
+    text =
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Hello."})
 
     Req.Test.expect(__MODULE__, fn connection ->
       send(owner, {:portable_wire, connection |> Req.Test.raw_body() |> JSON.decode!()})
@@ -143,7 +147,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMHistoryTest do
     assert {:ok,
             %{
               status: :completed,
-              output: nil,
               dialogue: %{agent_mode: :speaker, message: "Hello."}
             }} =
              Session.request(session, "Hello", %{request_id: "portable"})
@@ -174,10 +177,13 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMHistoryTest do
 
     assert {_, _, options} = Provider.prepare_request(config, request)
     assert [%{name: "structured_output"}] = options[:tools]
-    assert {_, _, _} = Provider.prepare_request(config, %{request | reply_protocol: :legacy})
+
+    assert_raise ArgumentError, fn ->
+      Provider.prepare_request(config, %{request | reply_protocol: :legacy})
+    end
   end
 
-  test "legacy Google preserves serialized content-part prefixes of structured history" do
+  test "Google preserves serialized content-part prefixes of structured history" do
     owner = self()
 
     Req.Test.expect(__MODULE__, 4, fn connection ->
@@ -188,7 +194,12 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMHistoryTest do
           %{
             content: %{
               role: "model",
-              parts: [%{text: ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})}]
+              parts: [
+                %{
+                  text:
+                    ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+                }
+              ]
             },
             finishReason: "STOP"
           }

@@ -21,6 +21,38 @@ defmodule Vxpipe.AgentRuntime.ProtocolTest do
     assert {:error, :prompt_unavailable} = Protocol.capture(directory)
   end
 
+  test "resolution verifies stored pins before upgrading historical bundles" do
+    {:ok, current} = Protocol.capture()
+
+    for shape <- [:runtime_shared, :pinned_shared] do
+      prompts = Map.new(current["prompts"], fn {name, _} -> {name, pin("Old " <> name)} end)
+      modern = %{current | "prompts" => prompts}
+
+      modern =
+        if shape == :pinned_shared do
+          modern
+          |> Map.delete("shared_source")
+          |> put_in(["prompts", "shared"], pin("Old policy"))
+        else
+          modern
+        end
+
+      assert {:ok, ^modern} = Protocol.resolve(modern)
+      legacy = Map.put(modern, "version", "legacy")
+      assert {:ok, ^current} = Protocol.resolve(legacy)
+
+      assert {:error, :invalid_protocol} =
+               Protocol.resolve(
+                 put_in(legacy, ["prompts", "conversation_summary", "text"], "Tampered")
+               )
+    end
+
+    assert {:ok, ^current} = Protocol.resolve(nil)
+  end
+
+  defp pin(text),
+    do: %{"text" => text, "revision" => Base.encode16(:crypto.hash(:sha256, text), case: :lower)}
+
   test "both agent types use today's shared prompt exactly once for new and historical revisions" do
     assert {:ok, shared} = Prompt.load(:shared)
     stale = "Retired shared instructions"
@@ -31,11 +63,8 @@ defmodule Vxpipe.AgentRuntime.ProtocolTest do
     }
 
     for version <- [:legacy, :mode_message_v1] do
-      assert {:ok, current} =
-               Protocol.capture(
-                 Application.app_dir(:vxpipe_agent_runtime, "priv/prompts"),
-                 version
-               )
+      assert {:ok, modern} = Protocol.capture()
+      current = Map.put(modern, "version", Atom.to_string(version))
 
       historical =
         current |> Map.delete("shared_source") |> put_in(["prompts", "shared"], historical_shared)
@@ -44,7 +73,7 @@ defmodule Vxpipe.AgentRuntime.ProtocolTest do
 
       for snapshot <- [historical, current, nil], kind <- [:llm, :speech_to_speech] do
         dialogue =
-          if snapshot != nil and version == :mode_message_v1 and kind == :llm,
+          if kind == :llm,
             do: [current["prompts"]["llm_dialogue"]["text"]],
             else: []
 
@@ -55,7 +84,5 @@ defmodule Vxpipe.AgentRuntime.ProtocolTest do
 
     assert {:error, :invalid_protocol} =
              Protocol.instructions(%{"version" => "future"}, "Authored", :llm)
-
-    assert {:error, :invalid_protocol} = Protocol.capture(".", :unknown)
   end
 end

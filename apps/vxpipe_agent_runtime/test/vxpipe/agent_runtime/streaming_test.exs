@@ -1,9 +1,10 @@
 defmodule Vxpipe.AgentRuntime.StreamingTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{Event, ModelResponse, Result, Session, ToolDescriptor}
 
-  test "emits ordered provisional text and commits only the final response" do
+  test "withholds provisional text and commits only validated dialogue" do
     session = start_session([])
     caller = request(session, "Hello", "req_stream_1")
     release_pending_context("req_stream_1")
@@ -11,17 +12,15 @@ defmodule Vxpipe.AgentRuntime.StreamingTest do
 
     send(provider, {:test_stream_delta, "Hel"})
 
-    assert_receive {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "Hel"}} = event}
-
-    refute inspect(event) =~ "Hel"
+    refute_received {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "Hel"}}}
 
     send(provider, {:test_stream_delta, "lo"})
 
-    assert_receive {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "lo"}}}
+    refute_received {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "lo"}}}
 
     reply_with_text(provider, "Hello")
 
-    assert {:ok, %Result{status: :completed, output: "Hello"}} = Task.await(caller)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "Hello"}}} = Task.await(caller)
     refute_receive {:unexpected_buffered_generation, _provider, _request}
   end
 
@@ -34,7 +33,7 @@ defmodule Vxpipe.AgentRuntime.StreamingTest do
 
     send(provider, {:test_stream_delta, "Once"})
 
-    assert_receive {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "Once"}}}
+    refute_received {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "Once"}}}
 
     assert :ok = Session.cancel(session)
     assert {:ok, %Result{status: :cancelled}} = Task.await(caller)
@@ -58,7 +57,7 @@ defmodule Vxpipe.AgentRuntime.StreamingTest do
 
     {:ok, response} =
       ModelResponse.new(
-        text: "hello",
+        text: TestDialogue.speaker("hello"),
         usage: %{input_tokens: 5, output_tokens: 2},
         provider_metadata: %{request_id: "provider-oversized-output"}
       )
@@ -84,7 +83,7 @@ defmodule Vxpipe.AgentRuntime.StreamingTest do
     assert_receive {:model_stream_process, provider, _request}
 
     send(provider, {:test_stream_delta, "a"})
-    assert_receive {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "a"}}}
+    refute_received {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "a"}}}
 
     send(provider, {:test_stream_delta, "b"})
     refute_receive {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "b"}}}
@@ -109,7 +108,7 @@ defmodule Vxpipe.AgentRuntime.StreamingTest do
 
     send(provider, {:test_stream_delta, "I found"})
 
-    assert_receive {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "I found"}}}
+    refute_received {:agent_runtime_event, %Event{kind: :text_delta, data: %{text: "I found"}}}
 
     send(provider, {:test_stream_response, {:error, :upstream_failed}})
 
@@ -143,7 +142,7 @@ defmodule Vxpipe.AgentRuntime.StreamingTest do
   end
 
   defp reply_with_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_stream_response, {:ok, response}})
   end
 

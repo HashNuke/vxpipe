@@ -25,7 +25,7 @@ defmodule Vxpipe.AgentRuntime.DialogueRepairTest do
       }
     )
 
-    assert {:ok, %{status: :completed, dialogue: %{message: "Hello."}, output: nil}} =
+    assert {:ok, %{status: :completed, dialogue: %{message: "Hello."}}} =
              Task.await(task)
 
     for usage <- [%{input_tokens: 8, output_tokens: 30}, %{input_tokens: 15, output_tokens: 20}] do

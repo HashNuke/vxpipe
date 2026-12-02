@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.ToolContractRoom do
+  alias Vxpipe.AgentRuntime.TestDialogue
   @moduledoc "Compiled-call fixtures for the common tool contract; only model input differs."
 
   import ExUnit.Assertions
@@ -414,7 +415,12 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
             {_calls, _message} -> ""
           end
 
-        {:ok, response} = ModelResponse.new(text: text, tool_calls: calls)
+        {:ok, response} =
+          ModelResponse.new(
+            text: if(text == "", do: "", else: TestDialogue.speaker(text)),
+            tool_calls: calls
+          )
+
         send(provider, {:test_agent_runtime_response, {:ok, response}})
         model_loop(observer)
     end

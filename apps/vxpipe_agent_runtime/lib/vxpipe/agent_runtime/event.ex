@@ -10,7 +10,6 @@ defmodule Vxpipe.AgentRuntime.Event do
           | :context_compaction_usage
           | :model_attempt_failed
           | :model_attempt_started
-          | :text_delta
           | :model_usage
           | :response_completed
           | :request_failed
@@ -24,7 +23,6 @@ defmodule Vxpipe.AgentRuntime.Event do
              :context_compaction_usage,
              :model_attempt_started,
              :model_attempt_failed,
-             :text_delta,
              :model_usage,
              :response_completed,
              :request_failed,

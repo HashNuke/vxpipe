@@ -56,6 +56,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     assert Repo.aggregate(Vxpipe.Persistence.Schema.ApiKey, :count) == c.key_count
     assert {:ok, call} = Calls.fetch_call(c.config.tenant_key, first.call_id, c.options)
     assert call.initial_variables == c.config.initial_variables
+    assert call.plan.agent_protocol["version"] == "mode_message_v1"
     assert call.state == :prepared
   end
 

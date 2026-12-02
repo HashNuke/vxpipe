@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.Guardrails.RuntimeAdmissionTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{RoundCandidate, ToolCall}
@@ -56,12 +57,12 @@ defmodule Vxpipe.CallEngine.Guardrails.RuntimeAdmissionTest do
   end
 
   defp candidate(tool_calls, text \\ "I will transfer you now.", attempt \\ 1) do
-    RoundCandidate.new(text,
+    RoundCandidate.new(TestDialogue.speaker(text),
       tool_calls: tool_calls,
       correlation: %{request_id: "req-1", correlation_id: "turn-1"},
       attempt: attempt,
       maximum_bytes: 4_096,
-      reply_protocol: :legacy
+      reply_protocol: :mode_message_v1
     )
   end
 
@@ -92,7 +93,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RuntimeAdmissionTest do
       tool_registry: Vxpipe.CallEngine.TestGuardrailToolRegistry.new(),
       correlation: %{request_id: "req-1", correlation_id: "turn-1"},
       history_mode: :generated,
-      reply_protocol: :legacy
+      reply_protocol: :mode_message_v1
     }
   end
 

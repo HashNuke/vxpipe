@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{
@@ -92,7 +93,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     assert_receive {:model_stream_process, worker, request}
     assert List.last(request.messages).content == "private guardrail feedback"
     refute_received :dispatch_confirmed
-    send(worker, {:test_stream_response, ModelResponse.new(text: "Hello")})
+    send(worker, {:test_stream_response, ModelResponse.new(text: TestDialogue.speaker("Hello"))})
     assert {:ok, %Result{status: :completed}} = Task.await(task)
     assert_receive :dispatch_confirmed
     refute_received :dispatch_confirmed
@@ -112,7 +113,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     send(worker, {:test_stream_delta, "d"})
     assert_receive :dispatch_confirmed
     send(worker, {:test_stream_delta, "raft"})
-    send(worker, {:test_stream_response, ModelResponse.new(text: "draft")})
+    send(worker, {:test_stream_response, ModelResponse.new(text: TestDialogue.speaker("draft"))})
     assert_receive {:round_admission_requested, _, _, admission}
     refute_received {:agent_runtime_event, %{kind: :text_delta}}
     send(admission, {:admission_verdict, {:failure, :blocked}})
@@ -140,13 +141,21 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     assert_receive {:model_stream_process, retry, _}, 1_000
     send(retry, {:test_stream_delta, "safe "})
     send(retry, {:test_stream_delta, "replacement"})
-    send(retry, {:test_stream_response, ModelResponse.new(text: "safe replacement")})
+
+    send(
+      retry,
+      {:test_stream_response, ModelResponse.new(text: TestDialogue.speaker("safe replacement"))}
+    )
+
     assert_receive {:round_admission_requested, _, _, admission}
     refute_received {:agent_runtime_event, %{kind: :text_delta}}
     send(admission, {:admission_verdict, {:accept}})
-    assert {:ok, %Result{status: :completed, output: "safe replacement"}} = Task.await(task)
-    assert_receive {:agent_runtime_event, %{kind: :text_delta, data: %{text: "safe "}}}
-    assert_receive {:agent_runtime_event, %{kind: :text_delta, data: %{text: "replacement"}}}
+
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "safe replacement"}}} =
+             Task.await(task)
+
+    refute_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "safe "}}}
+    refute_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "replacement"}}}
     refute_received {:agent_runtime_event, %{kind: :text_delta}}
     refute_received {:tool_submitted, _, _, _, _, _}
   end
@@ -182,7 +191,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     release_pending_context("envelope_repair", [])
 
     assert_receive {:model_provider_process, provider, _}, 1_000
-    {:ok, draft} = ModelResponse.new(text: "rejected draft")
+    {:ok, draft} = ModelResponse.new(text: TestDialogue.speaker("rejected draft"))
     send(provider, {:test_model_response, {:ok, draft}})
 
     assert_receive {:round_admission_requested, _candidate, _context, admission_pid}, 1_000
@@ -227,7 +236,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     release_pending_context("disobedient_tool", [])
 
     assert_receive {:model_provider_process, provider, _}, 1_000
-    {:ok, draft} = ModelResponse.new(text: "draft")
+    {:ok, draft} = ModelResponse.new(text: TestDialogue.speaker("draft"))
     send(provider, {:test_model_response, {:ok, draft}})
 
     assert_receive {:round_admission_requested, _candidate, _context, admission_pid}, 1_000
@@ -240,7 +249,10 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     assert retry_request.tools == []
 
     {:ok, disobedient} =
-      ModelResponse.new(text: "still tool", tool_calls: [tool_call("d1", "check_balance")])
+      ModelResponse.new(
+        text: TestDialogue.speaker("still tool"),
+        tool_calls: [tool_call("d1", "check_balance")]
+      )
 
     send(provider2, {:test_model_response, {:ok, disobedient}})
 
@@ -258,7 +270,13 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
 
     task = private_request(session, "private-tool")
     assert_receive {:model_provider_process, provider, %{tools: []}}
-    {:ok, response} = ModelResponse.new(text: "Wait.", tool_calls: [tool_call("d2", "transfer")])
+
+    {:ok, response} =
+      ModelResponse.new(
+        text: TestDialogue.speaker("Wait."),
+        tool_calls: [tool_call("d2", "transfer")]
+      )
+
     send(provider, {:test_model_response, {:ok, response}})
     assert {:ok, %Result{status: :failed, reason: :guardrail_blocked}} = Task.await(task)
     refute_received {:round_admission_requested, _, _, _}
@@ -279,7 +297,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
 
     # First attempt streams mismatched deltas, then gets repaired.
     send(provider, {:test_stream_delta, "bad-bad-bad"})
-    {:ok, draft} = ModelResponse.new(text: "bad draft")
+    {:ok, draft} = ModelResponse.new(text: TestDialogue.speaker("bad draft"))
     send(provider, {:test_stream_response, {:ok, draft}})
 
     assert_receive {:round_admission_requested, _candidate, _context, admission_pid}, 1_000
@@ -289,17 +307,18 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     assert_receive {:model_stream_process, provider2, _}, 1_000
 
     send(provider2, {:test_stream_delta, "good"})
-    {:ok, accepted} = ModelResponse.new(text: "good")
+    {:ok, accepted} = ModelResponse.new(text: TestDialogue.speaker("good"))
     send(provider2, {:test_stream_response, {:ok, accepted}})
 
     assert_receive {:round_admission_requested, _candidate2, _context2, admission_pid2}, 1_000
     send(admission_pid2, {:admission_verdict, {:accept}})
 
-    assert {:ok, %Result{status: :completed, output: "good"}} = Task.await(task, 2_000)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "good"}}} =
+             Task.await(task, 2_000)
 
     # Rejected deltas never leak; only final admitted speech deltas emit.
     refute_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "bad-bad-bad"}}}
-    assert_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "good"}}}
+    refute_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "good"}}}
   end
 
   test "host accept with binds is admitted and validation runs before guard checks" do
@@ -313,10 +332,11 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     release_pending_context("binds_accept", [])
 
     assert_receive {:model_provider_process, provider, _}, 1_000
-    {:ok, response} = ModelResponse.new(text: "hello")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("hello"))
     send(provider, {:test_model_response, {:ok, response}})
 
-    assert {:ok, %Result{status: :completed, output: "hello"}} = Task.await(task, 2_000)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "hello"}}} =
+             Task.await(task, 2_000)
   end
 
   defmodule ControllableAdmission do

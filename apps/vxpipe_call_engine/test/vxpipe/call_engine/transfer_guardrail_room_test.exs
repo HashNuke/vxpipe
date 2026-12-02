@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{Message, ModelResponse, ToolCall}
@@ -237,7 +238,10 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
              )
 
     assert {:ok, response} =
-             ModelResponse.new(text: "I will transfer you now.", tool_calls: [transfer_call])
+             ModelResponse.new(
+               text: TestDialogue.speaker("I will transfer you now."),
+               tool_calls: [transfer_call]
+             )
 
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
@@ -260,7 +264,9 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
     # The blocked transfer never submits: the rewrite is checked, delivered,
     # and the source stays active with no handoff.
-    assert {:ok, repair_response} = ModelResponse.new(text: "Which department do you need?")
+    assert {:ok, repair_response} =
+             ModelResponse.new(text: TestDialogue.speaker("Which department do you need?"))
+
     send(repair_provider, {:test_agent_runtime_response, {:ok, repair_response}})
 
     answer_decisions(%{"polite" => 0.9})
@@ -306,7 +312,10 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
              )
 
     assert {:ok, response} =
-             ModelResponse.new(text: "I will transfer you now.", tool_calls: [transfer_call])
+             ModelResponse.new(
+               text: TestDialogue.speaker("I will transfer you now."),
+               tool_calls: [transfer_call]
+             )
 
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
@@ -355,7 +364,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     propose_silent_transfer(plan, room, caller, first, target, "declined", 0.9)
     assert_receive {:test_agent_runtime_stream, repair, %{tools: []}}, 2_000
     refute_received {:test_archive_fact, %Fact{kind: :participant_transfer_started}}
-    {:ok, reply} = ModelResponse.new(text: "Which department do you need?")
+    {:ok, reply} = ModelResponse.new(text: TestDialogue.speaker("Which department do you need?"))
     send(repair, {:test_agent_runtime_response, {:ok, reply}})
     answer_decisions(%{"polite" => 0.9})
     assert_receive {:vxpipe_event, %AgentTurnCompleted{}}, 2_000
@@ -424,7 +433,10 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
              )
 
     assert {:ok, response} =
-             ModelResponse.new(text: "Moving you now.", tool_calls: [transfer_call])
+             ModelResponse.new(
+               text: TestDialogue.speaker("Moving you now."),
+               tool_calls: [transfer_call]
+             )
 
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 

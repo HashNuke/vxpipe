@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.ConversationRecoveryTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{
@@ -10,7 +11,7 @@ defmodule Vxpipe.AgentRuntime.ConversationRecoveryTest do
     ToolDescriptor
   }
 
-  test "retains an accepted running exchange when its acknowledgement request fails" do
+  test "retains an accepted running exchange across a subsequent request" do
     session = start_session()
     first_caller = request(session, "Check my balance", "req_1")
     release_pending_context("req_1", [])
@@ -21,18 +22,7 @@ defmodule Vxpipe.AgentRuntime.ConversationRecoveryTest do
     assert_receive {:tool_submitted, _executor, :balance, _arguments, _context, "tool_call_1"}
 
     pending_invocation = pending_invocation()
-    release_pending_context("req_1", [pending_invocation])
-
-    assert_receive {:model_provider_process, acknowledgement_provider, acknowledgement_request}
-    assert running_messages(acknowledgement_request) == ["tool_call_1"]
-
-    send(
-      acknowledgement_provider,
-      {:test_model_response, {:error, :raw_provider_failure_that_must_not_escape}}
-    )
-
-    assert {:ok, %Result{status: :failed, reason: :provider_unavailable}} =
-             Task.await(first_caller)
+    assert {:ok, %Result{status: :completed}} = Task.await(first_caller)
 
     second_caller = request(session, "What are the card rules?", "req_2")
     release_pending_context("req_2", [pending_invocation])
@@ -50,10 +40,13 @@ defmodule Vxpipe.AgentRuntime.ConversationRecoveryTest do
     assert running_messages(second_request) == ["tool_call_1"]
     assert second_request.pending_invocations == [pending_invocation]
 
-    {:ok, final_response} = ModelResponse.new(text: "The card rules are available.")
+    {:ok, final_response} =
+      ModelResponse.new(text: TestDialogue.speaker("The card rules are available."))
+
     send(second_provider, {:test_model_response, {:ok, final_response}})
 
-    assert {:ok, %Result{status: :completed, output: "The card rules are available."}} =
+    assert {:ok,
+            %Result{status: :completed, dialogue: %{message: "The card rules are available."}}} =
              Task.await(second_caller)
   end
 
@@ -89,7 +82,9 @@ defmodule Vxpipe.AgentRuntime.ConversationRecoveryTest do
         arguments: %{"account_id" => "account_1"}
       )
 
-    {:ok, response} = ModelResponse.new(text: "I will check.", tool_calls: [call])
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("I will check."), tool_calls: [call])
+
     send(provider, {:test_model_response, {:ok, response}})
   end
 

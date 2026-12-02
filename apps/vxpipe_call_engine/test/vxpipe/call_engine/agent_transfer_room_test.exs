@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{Message, ModelResponse, Protocol, ToolCall}
@@ -56,6 +57,19 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     :ok
   end
 
+  test "a corrupt stored plan fails before room allocation" do
+    plan = compile_plan()
+    invalid = %{plan | agent_protocol: %{"version" => "legacy", "prompts" => %{}}}
+
+    assert {:error,
+            %CallEngine.Error{
+              code: :unsupported_call_plan,
+              details: %{"path" => ["agent_protocol"]}
+            }} = CallEngine.start_call(invalid)
+
+    assert [] == Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+  end
+
   test "an allowlisted tool call commits control to the destination agent" do
     plan = compile_plan()
     caller = Map.fetch!(plan.participants, "caller")
@@ -88,7 +102,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert [%Message{role: :system, content: instructions} | _history] =
              source_request.messages
 
-    assert instructions == system_prompt("Route callers safely.")
+    assert instructions == system_prompt(plan, "reception")
 
     assert Enum.map(source_request.tools, & &1.name) == ["transfer"]
 
@@ -172,9 +186,15 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
              CallEngine.send_text(send_command(plan, room, caller, "Can you help with billing?"))
 
     {destination_provider, _destination_request} =
-      receive_request_for_prompt("Handle billing requests.")
+      receive_request_for_prompt(
+        "Handle billing requests.",
+        plan.agent_protocol,
+        Map.fetch!(plan.participants, "billing").participant_id
+      )
 
-    assert {:ok, destination_response} = ModelResponse.new(text: "I can help with billing.")
+    assert {:ok, destination_response} =
+             ModelResponse.new(text: TestDialogue.speaker("I can help with billing."))
+
     send(destination_provider, {:test_agent_runtime_response, {:ok, destination_response}})
   end
 
@@ -399,10 +419,14 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert :ok = CallEngine.send_text(current)
 
     {_destination_provider, destination_request} =
-      receive_request_for_prompt("Handle billing requests.")
+      receive_request_for_prompt(
+        "Handle billing requests.",
+        plan.agent_protocol,
+        Map.fetch!(plan.participants, "billing").participant_id
+      )
 
     assert Enum.map(destination_request.messages, &{&1.role, &1.content}) == [
-             {:system, system_prompt("Handle billing requests.")},
+             {:system, system_prompt(plan, "billing")},
              {:user,
               JSON.encode!(%{
                 "type" => "participant_message",
@@ -437,8 +461,11 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     CallEngine.TestCallStartup.await_ready(room.room_id)
     first = send_command(plan, room, caller, "Please confirm invoice 17.")
     assert :ok = CallEngine.TestTransferConnection.send_text(first)
-    {source, _} = receive_request_for_prompt(reception.prompt)
-    {:ok, response} = ModelResponse.new(text: "Invoice 17 is confirmed.")
+
+    {source, _} =
+      receive_request_for_prompt(reception.prompt, plan.agent_protocol, reception.participant_id)
+
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Invoice 17 is confirmed."))
     send(source, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_tts_control, ^voice, speak}
     assert JSON.decode!(speak)["text"] == "Invoice 17 is confirmed."
@@ -468,7 +495,8 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                send_command(plan, room, caller, "Transfer me to billing.")
              )
 
-    {source, _} = receive_request_for_prompt(reception.prompt)
+    {source, _} =
+      receive_request_for_prompt(reception.prompt, plan.agent_protocol, reception.participant_id)
 
     {:ok, call} =
       ToolCall.new(
@@ -488,14 +516,22 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                send_command(plan, room, caller, "What did reception confirm?")
              )
 
-    {destination, request} = receive_request_for_prompt("Handle billing requests.")
+    {destination, request} =
+      receive_request_for_prompt(
+        "Handle billing requests.",
+        plan.agent_protocol,
+        Map.fetch!(plan.participants, "billing").participant_id
+      )
 
     assert Enum.map(request.messages, & &1.role) == [:system, :user]
 
     latest = JSON.decode!(List.last(request.messages).content)
     assert latest["participant_id"] == caller.participant_id
     assert latest["agent_mode"] == "listener"
-    {:ok, response} = ModelResponse.new(text: "Reception confirmed invoice 17.")
+
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("Reception confirmed invoice 17."))
+
     send(destination, {:test_agent_runtime_response, {:ok, response}})
   end
 
@@ -527,7 +563,14 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       assert :ok = GenServer.call(sink, {:defer_drain, true})
       command = send_command(plan, room, caller, "Please transfer me.")
       assert :ok = CallEngine.TestTransferConnection.send_text(command)
-      {source, _} = receive_request_for_prompt(reception.prompt)
+
+      {source, _} =
+        receive_request_for_prompt(
+          reception.prompt,
+          plan.agent_protocol,
+          reception.participant_id
+        )
+
       announcement = "I’ll connect you to billing."
 
       {:ok, call} =
@@ -556,7 +599,13 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "announce-transfer"}}, 2_000
       command = send_command(plan, room, caller, "Can you help?")
       assert :ok = CallEngine.TestTransferConnection.send_text(command)
-      {_provider, request} = receive_request_for_prompt("Handle billing requests.")
+
+      {_provider, request} =
+        receive_request_for_prompt(
+          "Handle billing requests.",
+          plan.agent_protocol,
+          Map.fetch!(plan.participants, "billing").participant_id
+        )
 
       assert Enum.map(request.messages, & &1.role) == [:system, :user]
       assert_receive {:test_archive_fact, %Fact{kind: :participant_transfer_completed}}, 2_000
@@ -651,10 +700,14 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert :ok = CallEngine.send_text(current)
 
     {_destination_provider, destination_request} =
-      receive_request_for_prompt("Handle billing requests.")
+      receive_request_for_prompt(
+        "Handle billing requests.",
+        plan.agent_protocol,
+        Map.fetch!(plan.participants, "billing").participant_id
+      )
 
     assert Enum.map(destination_request.messages, &{&1.role, &1.content}) == [
-             {:system, system_prompt("Handle billing requests.")},
+             {:system, system_prompt(plan, "billing")},
              {:user,
               JSON.encode!(%{
                 "type" => "participant_message",
@@ -761,9 +814,10 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     )
 
     reply_to_next_request("The transfer could not be completed.")
-    reply_to_next_request("I am still available to help.")
 
-    assert_receive {:vxpipe_event, %TextOutput{text: "I am still available to help."}}, 2_000
+    assert_receive {:vxpipe_event, %TextOutput{text: "The transfer could not be completed."}},
+                   2_000
+
     assert_receive {:vxpipe_event, %AgentTurnCompleted{}}, 2_000
 
     assert is_pid(AgentActivationSupervisor.whereis_child(reception.activation_id, :session))
@@ -780,12 +834,12 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert [%Message{role: :system, content: instructions} | _history] =
              next_request.messages
 
-    assert instructions == system_prompt("Route callers safely.")
+    assert instructions == system_prompt(plan, "reception")
 
     assert JSON.decode!(List.last(next_request.messages).content)["message"] ==
              "Are you still there?"
 
-    assert {:ok, next_response} = ModelResponse.new(text: "Yes.")
+    assert {:ok, next_response} = ModelResponse.new(text: TestDialogue.speaker("Yes."))
     send(next_provider, {:test_agent_runtime_response, {:ok, next_response}})
   end
 
@@ -830,8 +884,6 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
     duplicate = transfer_request(plan, room, caller, reception, "duplicate-transfer")
     assert {:error, :rejected} = RoomAuthority.transfer(duplicate)
-
-    reply_to_next_request("I am trying that transfer now.")
 
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: initial_correlation}},
                    2_000
@@ -900,11 +952,11 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert [%Message{role: :system, content: instructions} | _history] =
              next_request.messages
 
-    assert instructions == system_prompt("Route callers safely.")
+    assert instructions == system_prompt(plan, "reception")
 
     refute Enum.any?(next_request.messages, &(&1.content == held.content))
 
-    assert {:ok, next_response} = ModelResponse.new(text: "Yes.")
+    assert {:ok, next_response} = ModelResponse.new(text: TestDialogue.speaker("Yes."))
     send(next_provider, {:test_agent_runtime_response, {:ok, next_response}})
   end
 
@@ -1328,10 +1380,11 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     current = send_command(plan, room, caller, "Can reception continue helping me?")
     assert :ok = CallEngine.send_text(current)
 
-    {provider, request} = receive_request_for_prompt("Route callers safely.")
+    {provider, request} =
+      receive_request_for_prompt(reception.prompt, plan.agent_protocol, reception.participant_id)
 
     assert Enum.map(request.messages, &{&1.role, &1.content}) == [
-             {:system, system_prompt("Route callers safely.")},
+             {:system, system_prompt(plan, "reception")},
              {:user,
               JSON.encode!(%{
                 "type" => "participant_message",
@@ -1381,10 +1434,6 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     {:ok, read} = ToolCall.new(id: "read-before-transfer", name: "read_variables", arguments: %{})
     {:ok, response} = ModelResponse.new(text: "", tool_calls: [read])
     send(first, {:test_agent_runtime_response, {:ok, response}})
-    assert_receive {:test_agent_runtime_stream, acknowledgement, _request}
-    {:ok, response} = ModelResponse.new(text: "Checking.")
-    send(acknowledgement, {:test_agent_runtime_response, {:ok, response}})
-
     assert_receive {:test_agent_runtime_stream, followup, request}
     assert List.last(request.messages).content =~ "read-before-transfer"
     send(followup, {:test_agent_runtime_response, {:error, :provider_unavailable}})
@@ -1411,9 +1460,9 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert_receive {:DOWN, ^monitor, :process, ^retry, _}, 2_000
     assert :ok = CallEngine.send_text(send_command(plan, room, caller, "Florida"))
     assert_receive {:test_agent_runtime_stream, destination, request}
-    assert hd(request.messages).content == system_prompt("Handle billing requests.")
+    assert hd(request.messages).content == system_prompt(plan, "billing")
     assert JSON.decode!(List.last(request.messages).content)["message"] == "Florida"
-    {:ok, response} = ModelResponse.new(text: "Billing has your location.")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Billing has your location."))
     send(destination, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_event, %TextOutput{text: "Billing has your location."}}
   end
@@ -1736,23 +1785,20 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     }
   end
 
-  defp system_prompt(authored) do
-    {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    shared.text <> "\n\n" <> authored
+  defp system_prompt(plan, key) do
+    agent = Map.fetch!(plan.participants, key)
+    expected_prompt(agent.prompt, plan.agent_protocol, agent.participant_id)
   end
 
   defp future_deadline, do: DateTime.add(DateTime.utc_now(), 5, :second)
 
-  defp receive_request_for_prompt(prompt, protocol \\ nil, participant_id \\ nil) do
-    expected =
-      if is_nil(protocol) do
-        system_prompt(prompt)
-      else
-        {:ok, instructions} = Protocol.instructions(protocol, prompt, :llm)
+  defp expected_prompt(prompt, protocol, participant_id) do
+    {:ok, instructions} = Protocol.instructions(protocol, prompt, :llm)
+    instructions <> "\n\nCurrent agent participant_id: " <> JSON.encode!(participant_id) <> "."
+  end
 
-        instructions <>
-          "\n\nCurrent agent participant_id: " <> JSON.encode!(participant_id) <> "."
-      end
+  defp receive_request_for_prompt(prompt, protocol, participant_id) do
+    expected = expected_prompt(prompt, protocol, participant_id)
 
     receive do
       {:test_agent_runtime_stream, provider,
@@ -1761,10 +1807,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
       {:test_agent_runtime_stream, provider, _stale_source_request} ->
         text =
-          if is_nil(protocol),
-            do: "Transfer in progress.",
-            else:
-              ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+          ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
 
         assert {:ok, response} = ModelResponse.new(text: text)
         send(provider, {:test_agent_runtime_response, {:ok, response}})
@@ -1787,7 +1830,9 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     source_monitor = monitor_active_participant(plan, source.participant_id)
 
     assert :ok = CallEngine.send_text(send_command(plan, room, caller, input))
-    {provider, _request} = receive_request_for_prompt(source.prompt)
+
+    {provider, _request} =
+      receive_request_for_prompt(source.prompt, plan.agent_protocol, source.participant_id)
 
     assert {:ok, transfer_call} =
              ToolCall.new(
@@ -1922,7 +1967,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
   defp reply_to_next_request(text) do
     assert_receive {:test_agent_runtime_stream, provider, _request}, 2_000
-    assert {:ok, response} = ModelResponse.new(text: text)
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 

@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{
@@ -47,7 +48,10 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
     assert_receive {:model_provider_process, provider, first_request}, 1_000
 
     {:ok, response} =
-      ModelResponse.new(text: "rejected draft", tool_calls: [tool_call("t1", "check_balance")])
+      ModelResponse.new(
+        text: TestDialogue.speaker("rejected draft"),
+        tool_calls: [tool_call("t1", "check_balance")]
+      )
 
     send(provider, {:test_model_response, {:ok, response}})
 
@@ -74,7 +78,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
 
     refute_received {:tool_submitted, _, _, _, _, _}
 
-    {:ok, accepted} = ModelResponse.new(text: "accepted replacement")
+    {:ok, accepted} = ModelResponse.new(text: TestDialogue.speaker("accepted replacement"))
     send(provider2, {:test_model_response, {:ok, accepted}})
 
     assert_receive {:round_admission_requested, candidate2, _context, admission_pid2}, 1_000
@@ -83,7 +87,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
 
     send(admission_pid2, {:admission_verdict, {:accept}})
 
-    assert {:ok, %Result{status: :completed, output: "accepted replacement"}} =
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "accepted replacement"}}} =
              Task.await(task, 2_000)
 
     refute_received {:tool_submitted, _, _, _, _, _}
@@ -104,7 +108,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
 
     {:ok, response} =
       ModelResponse.new(
-        text: "moving",
+        text: TestDialogue.speaker("moving"),
         tool_calls: [tool_call("term-1", "transfer"), tool_call("ord-1", "check_balance")]
       )
 
@@ -178,7 +182,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
              message.role == :tool and message.content =~ "ordinary_failed"
            end)
 
-    {:ok, final} = ModelResponse.new(text: "I could not transfer.")
+    {:ok, final} = ModelResponse.new(text: TestDialogue.speaker("I could not transfer."))
     send(continuation, {:test_model_response, {:ok, final}})
     assert {:ok, %Result{status: :completed}} = Task.await(task)
   end
@@ -197,7 +201,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
 
     send(provider, {:test_stream_delta, "hel"})
     send(provider, {:test_stream_delta, "lo"})
-    {:ok, response} = ModelResponse.new(text: "hello")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("hello"))
     send(provider, {:test_stream_response, {:ok, response}})
 
     assert_receive {:round_admission_requested, candidate, _context, admission_pid}, 1_000
@@ -208,13 +212,14 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
 
     send(admission_pid, {:admission_verdict, {:accept}})
 
-    assert_receive {:agent_runtime_event, %{kind: :text_delta, data: %{text: "hel"}}}, 1_000
-    assert_receive {:agent_runtime_event, %{kind: :text_delta, data: %{text: "lo"}}}, 1_000
+    refute_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "hel"}}}
+    refute_received {:agent_runtime_event, %{kind: :text_delta, data: %{text: "lo"}}}
 
-    assert {:ok, %Result{status: :completed, output: "hello"}} = Task.await(task, 2_000)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "hello"}}} =
+             Task.await(task, 2_000)
   end
 
-  test "an approved speech delta queued before expiry cannot escape after the response deadline" do
+  test "a pending guardrail decision cannot release speech after the response deadline" do
     session =
       start_session([],
         model_provider: Vxpipe.AgentRuntime.TestStreamingModelProvider,
@@ -227,20 +232,13 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
     release_pending_context("late_release", [])
     assert_receive {:model_stream_process, provider, _}
     send(provider, {:test_stream_delta, "late speech"})
-    {:ok, response} = ModelResponse.new(text: "late speech")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("late speech"))
     send(provider, {:test_stream_response, {:ok, response}})
 
     assert_receive {:round_admission_requested, _, _, worker}
-    :erlang.trace(worker, true, [:send])
-    :ok = :sys.suspend(session)
-    try do
-      send(worker, {:admission_verdict, {:accept}})
-      assert_receive {:trace, ^worker, :send, {:agent_runtime_request_event, _, _, _, :text_delta, _}, ^session}
-      Process.send_after(self(), :deadline_reached, deadline, abs: true)
-      assert_receive :deadline_reached, 1_000
-    after
-      :sys.resume(session)
-    end
+    Process.send_after(self(), :deadline_reached, deadline, abs: true)
+    assert_receive :deadline_reached, 1_000
+    send(worker, {:admission_verdict, {:accept}})
 
     assert {:ok, %Result{status: :failed, reason: :request_timeout}} = Task.await(task)
     refute_received {:agent_runtime_event, %{kind: :text_delta}}
@@ -259,7 +257,10 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
     assert_receive {:model_provider_process, provider, _}, 1_000
 
     {:ok, response} =
-      ModelResponse.new(text: "draft", tool_calls: [tool_call("c1", "check_balance")])
+      ModelResponse.new(
+        text: TestDialogue.speaker("draft"),
+        tool_calls: [tool_call("c1", "check_balance")]
+      )
 
     send(provider, {:test_model_response, {:ok, response}})
 
@@ -284,7 +285,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
     release_pending_context("admit_exhaust", [])
 
     assert_receive {:model_provider_process, provider1, _}, 1_000
-    {:ok, draft1} = ModelResponse.new(text: "draft one")
+    {:ok, draft1} = ModelResponse.new(text: TestDialogue.speaker("draft one"))
     send(provider1, {:test_model_response, {:ok, draft1}})
 
     release_pending_context("admit_exhaust", [])
@@ -297,7 +298,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionTest do
              message.role == :user and message.content =~ "Failed guardrail"
            end)
 
-    {:ok, draft2} = ModelResponse.new(text: "draft two")
+    {:ok, draft2} = ModelResponse.new(text: TestDialogue.speaker("draft two"))
     send(provider2, {:test_model_response, {:ok, draft2}})
     assert_receive {:feedback_dispatched, 1}
 

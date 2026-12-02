@@ -22,6 +22,9 @@ defmodule Vxpipe.Console.Test.LiveTelephonyTransferModel do
   end
 
   @impl true
+  def supports_protocol?(_model, :mode_message_v1, _tools), do: true
+
+  @impl true
   def readiness(%{role: role, once: once})
       when role in [:caller, :reception, :destination] and is_pid(once),
       do: :ready
@@ -90,6 +93,7 @@ defmodule Vxpipe.Console.Test.LiveTelephonyTransferModel do
   end
 
   defp reply(text, emit) do
+    text = Vxpipe.AgentRuntime.TestDialogue.speaker(text)
     with :ok <- emit.(text), do: ModelResponse.new(text: text)
   end
 end

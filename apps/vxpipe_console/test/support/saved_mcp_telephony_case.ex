@@ -88,6 +88,7 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
 
     runtime =
       options
+      |> Keyword.put(:speech_runtime, CallEngine.TestCallStartup.speech_runtime())
       |> Keyword.put(:managed_cleanup, true)
       |> Keyword.put(:archive,
         enabled: true,
@@ -244,28 +245,35 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
 
     assert_receive {:test_agent_runtime_stream, provider, request}, 5_000
     assert_private_absent(c, request)
-    assert Enum.any?(request.messages, &(&1.role == :user and &1.content == text))
+
+    assert Enum.any?(
+             request.messages,
+             &(&1.role == :user and &1.origin == :caller and
+                 JSON.decode!(&1.content)["message"] == text)
+           )
+
     {provider, request}
   end
 
   def tool_result(c, active, id) do
-    assert_receive {:test_agent_runtime_stream, acknowledgement, pending}, 5_000
-    assert_private_absent(c, pending)
-    assert pending.tools == []
+    settle_speech(c, active, "Checking records.")
+    assert_receive {:test_agent_runtime_stream, provider, result}, 5_000
+    assert_private_absent(c, result)
 
-    assert Enum.any?(pending.messages, fn message ->
+    assert Enum.any?(result.messages, fn message ->
              message.role == :tool and message.tool_call_id == id and
                JSON.decode!(message.content) == %{"invocation_id" => id, "status" => "running"}
            end)
 
-    finish_speech(c, active, acknowledgement, "Checking records.")
-    assert_receive {:test_agent_runtime_stream, provider, result}, 5_000
-    assert_private_absent(c, result)
     {provider, result}
   end
 
   def finish_speech(c, active, provider, text) do
     reply_text(provider, text)
+    settle_speech(c, active, text)
+  end
+
+  defp settle_speech(c, active, text) do
     tts = active.tts
     assert_receive {:test_tts_control, ^tts, speak}, 5_000
     assert JSON.decode!(speak) == %{"type" => "Speak", "text" => text}

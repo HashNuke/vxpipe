@@ -7,20 +7,10 @@ defmodule Vxpipe.AgentRuntime.Session.OutstandingOutputs do
     outstanding = state.outstanding
 
     map_size(outstanding) >= @maximum_outstanding or Map.has_key?(outstanding, correlation) or
-      (map_size(outstanding) > 0 and not overlap_allowed?(state, origin))
+      (map_size(outstanding) > 0 and origin != :tool_result)
   end
 
   def busy?(_state, _origin, _correlation), do: false
-
-  # Only modern structured completions may overlap earlier audio. Unrelated
-  # ordinary requests and legacy sessions keep the original single-outstanding gate.
-  defp overlap_allowed?(
-         %{configuration: %{history_mode: :host_settled, reply_protocol: :mode_message_v1}},
-         :tool_result
-       ),
-       do: true
-
-  defp overlap_allowed?(_state, _origin), do: false
 
   def open(state, correlation, replay) when is_map(correlation) do
     cond do
