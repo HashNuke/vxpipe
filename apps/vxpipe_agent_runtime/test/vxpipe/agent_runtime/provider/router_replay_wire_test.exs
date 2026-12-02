@@ -6,7 +6,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
 
   for provider <- ["openrouter", "zenmux"], streaming <- [false, true] do
     @tag capture_log: true
-    test "#{provider} requires a nonblank reported replay origin streaming=#{streaming}" do
+    test "#{provider} accepts private replay without a reported model streaming=#{streaming}" do
       streaming = unquote(streaming)
       details = [%{"type" => "reasoning.encrypted", "data" => "synthetic-opaque"}]
 
@@ -17,7 +17,9 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
           end)
 
         config = config(unquote(provider), streaming, url)
-        assert {:error, :invalid_provider_response} = generate(config, request(), streaming)
+        assert {:ok, response} = generate(config, request(), streaming)
+        assert response.provider_replay["model"] == config.model.id
+        refute Map.has_key?(response.provider_replay, "response_model")
       end
     end
 
@@ -44,7 +46,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
     end
 
     @tag capture_log: true
-    test "#{provider} rejects a changed origin before another tool dispatch streaming=#{streaming}" do
+    test "#{provider} accepts a changed reported model during tool continuation streaming=#{streaming}" do
       streaming = unquote(streaming)
       details = [%{"type" => "reasoning.encrypted", "data" => "synthetic-opaque", "index" => 0}]
 
@@ -67,11 +69,12 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
         | messages: [Message.user("Lookup"), assistant, Message.tool(call, %{"ok" => true})]
       }
 
-      assert {:error, :invalid_provider_response} = generate(config, continuation, streaming)
+      assert {:ok, next} = generate(config, continuation, streaming)
+      assert next.provider_metadata.model == config.model.id
     end
 
     @tag capture_log: true
-    test "#{provider} reports the actual routed model without private replay streaming=#{streaming}" do
+    test "#{provider} stores the requested model without private replay streaming=#{streaming}" do
       streaming = unquote(streaming)
 
       url =
@@ -81,7 +84,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
 
       config = config(unquote(provider), streaming, url)
       assert {:ok, response} = generate(config, request(), streaming)
-      assert response.provider_metadata.model == "other/model"
+      assert response.provider_metadata.model == config.model.id
     end
 
     @tag capture_log: true
@@ -165,7 +168,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
     end
 
     @tag capture_log: true
-    test "#{provider} pins a routed origin while private history remains streaming=#{streaming}" do
+    test "#{provider} reuses requested model and routing options with saved private history streaming=#{streaming}" do
       streaming = unquote(streaming)
       details = [%{"type" => "reasoning.encrypted", "data" => "synthetic-opaque", "index" => 0}]
 
@@ -193,29 +196,25 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
 
       assert {:ok, _} = generate(config, continuation, streaming)
       assert_receive {:encoded_request, body}
-      assert body["model"] == "other/model"
+      assert body["model"] == first["model"]
 
-      if unquote(provider) == "openrouter" do
-        assert first["models"] == ["google/gemini-3.5-flash-lite", "other/model"]
-        refute Map.has_key?(body, "models")
-        refute Map.has_key?(body, "route")
-      else
-        assert first["provider"]["fallback"] == "alternate/model"
-        assert body["provider"]["fallback"] == "false"
-        refute Map.has_key?(body, "model_routing_config")
-      end
+      assert Map.take(body, ~w(models route provider model_routing_config)) ==
+               Map.take(first, ~w(models route provider model_routing_config))
 
-      conflict = %{
+      old_message = %{
         assistant
         | provider_replay: Map.put(assistant.provider_replay, "response_model", "third/model")
       }
 
-      assert_raise ArgumentError, fn ->
-        Provider.prepare_request(config, %{
-          continuation
-          | messages: continuation.messages ++ [conflict]
-        })
-      end
+      old_history = %{
+        continuation
+        | messages: [Message.user("Lookup"), old_message, Message.tool(call, %{"ok" => true})]
+      }
+
+      assert {:ok, _} = generate(config, old_history, streaming)
+      assert_receive {:encoded_request, replayed}
+      assert replayed["model"] == first["model"]
+      assert replayed["messages"] == body["messages"] |> Enum.drop(-1)
     end
   end
 

@@ -251,6 +251,24 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMTest do
            }
   end
 
+  test "call metadata records the requested wire model for direct providers too" do
+    {:ok, model} =
+      Elixir.ReqLLM.model(%{provider: :openai, id: "local-alias", provider_model_id: "gpt-5"})
+
+    response = %Response{
+      id: "r",
+      model: "returned-version",
+      context: Context.new(),
+      message: Context.assistant("Summary"),
+      finish_reason: :stop
+    }
+
+    assert {:ok, normalized} =
+             ResponseNormalizer.normalize(response, :conversation_summary, model)
+
+    assert normalized.provider_metadata.model == "gpt-5"
+  end
+
   test "normalizes mixed ReqLLM responses with usage and safe provider metadata" do
     req_call =
       "tool_call_1"

@@ -19,7 +19,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
          {:ok, calls} <- normalize_tool_calls(classified.tool_calls),
          {:ok, replay} <-
            capture_replay(protocol, model, response, classified.text, calls, replay_context) do
-      metadata = Response.call_metadata(response)
+      metadata = call_metadata(response, model)
       usage = Map.get(metadata, :usage) || %{}
 
       ModelResponse.new(
@@ -37,6 +37,12 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
   catch
     _kind, _reason -> {:error, :invalid_provider_response}
   end
+
+  defp call_metadata(response, %LLMDB.Model{} = model) do
+    response |> Response.call_metadata() |> Map.put(:model, model.provider_model_id || model.id)
+  end
+
+  defp call_metadata(response, _model), do: Response.call_metadata(response)
 
   defp capture_replay(:mode_message_v1, model, response, text, calls, context),
     do: Replay.capture(model, response, text, calls, context)

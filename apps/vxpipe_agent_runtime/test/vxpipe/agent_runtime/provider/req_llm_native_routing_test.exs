@@ -145,6 +145,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMNativeRoutingTest do
     assert usage[:input_tokens] == 12
     assert usage[:output_tokens] == 5
     assert usage[:total_tokens] == 17
-    assert provider_metadata[:model] == "anthropic/claude-sonnet-4-5"
+    assert provider_metadata[:model] == body["model"]
   end
 end

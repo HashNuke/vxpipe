@@ -1,6 +1,6 @@
 {
   "hex_version": "1.31.0",
-  "patch_sha256": "cf71cb3b2c4f090c66650fd53c17c8058f4a1772cdba6b1dad9061b94ab73cd3",
+  "patch_sha256": "cc016030631127ab512693a83a008f00b80d57ea4d4b12eeaa695be8fd45cb03",
   "files": {
     "lib/req_llm/providers/google.ex": {
       "original": "3c9bf91eb6c8b6eb1d7cb67c7c76996b05885a902b456fd98790a1404f03a1ba",
@@ -26,10 +26,11 @@
     },
     "lib/req_llm/provider/defaults.ex": {
       "original": "26d9e383896d8324df64ef5a7ebe348aeec7f2b559e7a8d4aacb683a33cc239c",
-      "patched": "89af0d8239ee41c8ad078680ce2d281e344dfc7c5515100609d99bc6ebc9f7f7",
+      "patched": "0be3e7841964fc7d96b722dd7a489c3aabab43f5c16ce46d4b19573999ae5df5",
       "previous": [
         "c138d9cbc9a0eddd72db895ed4e6d99419332c7091f69c87f81e700440f5c611",
-        "3470371d902dc59e58822787a486b9424aee0823a8416aeff6ff03a4f76cbbfe"
+        "3470371d902dc59e58822787a486b9424aee0823a8416aeff6ff03a4f76cbbfe",
+        "89af0d8239ee41c8ad078680ce2d281e344dfc7c5515100609d99bc6ebc9f7f7"
       ]
     },
     "lib/req_llm/providers/openrouter.ex": {
@@ -42,7 +43,10 @@
     },
     "lib/req_llm/provider/defaults/response_builder.ex": {
       "original": "3a796dc10c990e104aa2f82e0ad8677f1457d02c986454ada0123cd1490ec309",
-      "patched": "5d067aa0c9c37ce5304e535bca263b772c0a927b87fba4989314253ae9d83628"
+      "patched": "887b7cad708f48132987387e83a1cddddb914b39a9e4f4b54dbe808972abdaa9",
+      "previous": [
+        "5d067aa0c9c37ce5304e535bca263b772c0a927b87fba4989314253ae9d83628"
+      ]
     },
     "lib/req_llm/providers/zenmux.ex": {
       "original": "c3f2e77144fbce03272b7777c2ae6859a96cac2751de76f10ae69c78fcf86120",
