@@ -121,12 +121,9 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleDialogueWireTest do
           do: Provider.stream(config, request, fn _ -> :ok end),
           else: Provider.generate(config, request)
 
-      if streaming do
-        assert {:ok, response} = result
-        assert response.text == text
-      else
-        assert {:error, :invalid_provider_response} = result
-      end
+      assert {:ok, response} = result
+      assert response.text == text
+      refute inspect(response.provider_metadata) =~ "private reasoning"
     end
   end
 

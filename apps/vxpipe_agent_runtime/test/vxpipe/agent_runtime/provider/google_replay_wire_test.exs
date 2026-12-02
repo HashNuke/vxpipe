@@ -5,24 +5,109 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
   alias Vxpipe.AgentRuntime.Provider.ReqLLM, as: Provider
 
   @tag capture_log: true
-  test "signed public parts and empty streaming carriers retain their exact layout" do
+  test "a mixed server tool history cannot dispatch a call with an incomplete replay" do
+    for streaming <- [false, true] do
+      url =
+        DialogueWireServer.start(self(), fn _ ->
+          parts = [
+            %{toolCall: %{id: "search_1", toolType: "GOOGLE_SEARCH", args: %{query: "weather"}}},
+            %{toolResponse: %{id: "search_1", toolType: "GOOGLE_SEARCH", response: %{}}},
+            %{functionCall: %{id: "lookup_1", name: "lookup", args: %{}}, thoughtSignature: "sig"}
+          ]
+
+          data =
+            JSON.encode!(%{
+              candidates: [%{content: %{role: "model", parts: parts}, finishReason: "STOP"}]
+            })
+
+          if streaming,
+            do: {"text/event-stream", "data: " <> data <> "\n\n"},
+            else: {"application/json", data}
+        end)
+
+      {:ok, config} =
+        Provider.new(
+          api_key: "test-only",
+          model: "google:gemini-3.5-flash-lite",
+          streaming: streaming,
+          generation_options: [base_url: url, google_grounding: %{enable: true}]
+        )
+
+      tool = %ModelTool{
+        name: "lookup",
+        description: "Lookup",
+        input_schema: %{"type" => "object", "properties" => %{}}
+      }
+
+      request = ModelRequest.new([Message.user("Lookup")], [tool], [], %{})
+      assert {:error, :invalid_provider_response} = generate(config, request, streaming)
+    end
+  end
+
+  @tag capture_log: true
+  test "a saved v1 record restores signed text, an empty carrier and private thinking" do
+    # The former decoder recorded explicit thought:false and signature-only parts.
+    replay = %{
+      "format" => "google_generate_content_v1",
+      "provider" => "google",
+      "model" => "gemini-3.5-flash-lite",
+      "wire_model" => "gemini-3.5-flash-lite",
+      "source_digest" => "87cac505b535b1146d189df91393cbff293f21f3df75d3f0185959ef0ad54038",
+      "parts" => [
+        %{
+          "kind" => "public",
+          "offset" => 0,
+          "bytes" => 2,
+          "attributes" => %{"thought" => false, "thoughtSignature" => "public"}
+        },
+        %{
+          "kind" => "thinking",
+          "text" => "private",
+          "attributes" => %{"thought" => true, "thoughtSignature" => "thinking"}
+        },
+        %{"kind" => "empty", "attributes" => %{"thoughtSignature" => "tail"}}
+      ]
+    }
+
+    url =
+      DialogueWireServer.start(self(), fn _ ->
+        {"application/json",
+         JSON.encode!(%{
+           candidates: [
+             %{content: %{role: "model", parts: [%{text: "next"}]}, finishReason: "STOP"}
+           ]
+         })}
+      end)
+
+    {:ok, config} =
+      Provider.new(
+        api_key: "test-only",
+        model: "google:gemini-3.5-flash-lite",
+        streaming: false,
+        generation_options: [base_url: url]
+      )
+
+    history = [Message.user("Hello"), Message.assistant("Hi", [], replay), Message.user("Again")]
+    assert {:ok, _response} = Provider.generate(config, ModelRequest.new(history, [], [], %{}))
+    assert_receive {:encoded_request, %{"contents" => [_, %{"parts" => parts}, _]}}
+
+    assert parts == [
+             %{"text" => "private", "thought" => true, "thoughtSignature" => "thinking"},
+             %{"text" => "Hi", "thoughtSignature" => "public"},
+             %{"text" => "", "thoughtSignature" => "tail"}
+           ]
+  end
+
+  @tag capture_log: true
+  test "public signatures stay on the matching text, including an empty final part" do
     text =
       ~s({"type":"participant_message","participant_id":"agent","agent_mode":"speaker","message":"Café"})
 
     layouts = [
       [%{"text" => text, "thoughtSignature" => "public-signature"}],
+      [%{"text" => text}, %{"text" => "", "thoughtSignature" => "tail-signature"}],
       [
-        %{"text" => "private", "thought" => true},
-        %{"text" => "", "thought" => true, "thoughtSignature" => "trailing-signature"},
-        %{"text" => text}
-      ],
-      [
-        %{"text" => "{", "thought" => false, "thoughtSignature" => "first-signature"},
-        %{
-          "text" => "middle thought",
-          "thought" => true,
-          "thoughtSignature" => "middle-signature"
-        },
+        %{"text" => "{", "thoughtSignature" => "first-signature"},
         %{"text" => binary_part(text, 1, byte_size(text) - 1)}
       ]
     ]
@@ -30,18 +115,6 @@ defmodule Vxpipe.AgentRuntime.Provider.GoogleReplayWireTest do
     for parts <- layouts,
         streaming <- [false, true],
         strategy <- [:google_object, :portable_json] do
-      # Buffered object requests suppress thought summaries. Keep the signed
-      # parts in this fixture while omitting their optional summary text.
-      parts =
-        if strategy == :google_object and not streaming do
-          Enum.map(parts, fn
-            %{"thought" => true} = part -> Map.put(part, "text", "")
-            part -> part
-          end)
-        else
-          parts
-        end
-
       url =
         DialogueWireServer.start(self(), fn _ ->
           if streaming do

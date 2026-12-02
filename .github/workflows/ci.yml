@@ -85,14 +85,11 @@ jobs:
           mix deps.compile ortex --include-children
           bin/patch-ex-mcp
           mix deps.compile ex_mcp --include-children
-          bin/patch-req-llm
-          mix deps.compile req_llm --include-children
 
       - name: Test dependency preparation
         run: |
           python3 test/shell/ortex_patch_test.py
           python3 test/shell/ex_mcp_patch_test.py
-          python3 test/shell/req_llm_patch_test.py
           python3 test/shell/setup_test.py
 
       - name: Check formatting

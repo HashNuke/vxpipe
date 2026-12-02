@@ -31,6 +31,7 @@ defmodule Vxpipe.AgentRuntime.MixProject do
       {:plug, "~> 1.20", only: :test},
       {:bandit, "~> 1.12", only: :test},
       {:llm_db, "~> 2026.11.4"},
+      {:req, "~> 0.7.4"},
       {:req_llm, "1.31.0"}
     ]
   end

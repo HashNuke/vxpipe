@@ -16,6 +16,42 @@ defmodule Vxpipe.AgentRuntime.Integration.ReqLLMProviderTest do
   @moduletag :live_providers
   @moduletag :live_gemini
 
+  @tag :tmp_dir
+  test "Gemini completes a signed tool turn from saved Vxpipe history", %{tmp_dir: directory} do
+    tool = %ModelTool{
+      name: "get_reference",
+      description: "Return the current reference code.",
+      input_schema: %{"type" => "object", "properties" => %{}}
+    }
+
+    messages = [
+      Message.user("Call get_reference once, then tell me the exact reference code it returned.")
+    ]
+
+    first = ModelRequest.new(messages, [tool], [], %{})
+    assert {:ok, response} = Provider.stream(provider_config(), first, fn _ -> :ok end)
+    assert [call] = response.tool_calls
+    assert call.name == tool.name
+    assert is_binary(call.provider_metadata[:thought_signature])
+    reference = "VX-" <> Base.encode16(:crypto.strong_rand_bytes(4))
+
+    history =
+      messages ++
+        [
+          Message.assistant(response.text, [call], response.provider_replay),
+          Message.tool(call, %{"reference" => reference})
+        ]
+
+    path = Path.join(directory, "history.etf")
+    on_exit(fn -> File.rm(path) end)
+    File.write!(path, :erlang.term_to_binary(history))
+    saved = path |> File.read!() |> :erlang.binary_to_term([:safe])
+    continuation = ModelRequest.new(saved, [tool], [], %{})
+    assert {:ok, final} = Provider.stream(provider_config(), continuation, fn _ -> :ok end)
+    assert final.tool_calls == []
+    assert final.text =~ reference
+  end
+
   test "Gemini accepts native running history, unrelated input and a later completion" do
     config = provider_config()
 

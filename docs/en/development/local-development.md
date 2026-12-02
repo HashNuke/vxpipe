@@ -27,6 +27,8 @@ Setup prints Console and Storybook URLs. `bin/dev` loads the checkout's `.env` a
 starts the umbrella with frontend rebuilds. Restart after backend/runtime config
 changes. Direct Mix commands use worktree database defaults but do not load `.env`.
 
+Checkouts that previously applied the Google replay patch need a one-time dependency refresh before their next setup or QA deployment. From the umbrella root, run `mix deps.clean req_llm` followed by `bin/setup`. This replaces the old ReqLLM sources and compiled artifacts with the release pinned in `mix.lock`.
+
 ## Isolation and HTTPS
 
 Ignored `.vxpipe/worktree.json` records checkout identity, databases and ports.
