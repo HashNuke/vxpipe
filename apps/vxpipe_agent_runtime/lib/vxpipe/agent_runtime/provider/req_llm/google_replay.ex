@@ -1,7 +1,7 @@
 defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleReplay do
   @moduledoc false
 
-  alias Elixir.ReqLLM.Message.ReasoningDetails
+  alias Elixir.ReqLLM.Message.{ContentPart, ReasoningDetails}
   alias Vxpipe.AgentRuntime.ProviderReplay
   alias Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts
 
@@ -9,7 +9,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleReplay do
 
   def capture(model, response, text, calls) do
     with true <- Enum.all?(response.message.content, &(&1.type in [:text, :thinking])),
-         {:ok, parts} <- capture_parts(response.message.reasoning_details || [], text, calls) do
+         {:ok, parts} <- GoogleParts.capture(response.message, text, calls) do
       replay =
         if parts == [] and calls == [] do
           %{}
@@ -40,22 +40,32 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleReplay do
          true <- replay["wire_model"] == (model.provider_model_id || model.id),
          true <- replay["source_digest"] == digest(source.content, source.tool_calls),
          {:ok, parts} <- GoogleParts.restore(replay["parts"], source.content, source.tool_calls) do
-      details =
-        parts
-        |> Enum.with_index()
-        |> Enum.map(fn {part, index} ->
+      # Tool signatures are already on projected.tool_calls. Signed public text
+      # and private thoughts have separate representations in ReqLLM.
+      thoughts =
+        for %{"thought" => true} = part <- parts, not Map.has_key?(part, "functionCall") do
           %ReasoningDetails{
             provider: :google,
-            format: "google-generate-content-parts-v1",
-            index: index,
-            text: nil,
-            signature: nil,
-            encrypted?: false,
-            provider_data: %{"part" => part}
+            format: "google-gemini-v1",
+            text: Map.get(part, "text", ""),
+            signature: part["thoughtSignature"],
+            encrypted?: is_binary(part["thoughtSignature"])
           }
-        end)
+        end
+        |> Enum.with_index(fn detail, index -> %{detail | index: index} end)
 
-      %{projected | reasoning_details: details}
+      content =
+        for part <- parts, part["thought"] != true, not Map.has_key?(part, "functionCall") do
+          metadata =
+            case part["thoughtSignature"] do
+              nil -> %{}
+              signature -> %{thought_signature: signature}
+            end
+
+          ContentPart.text(Map.get(part, "text", ""), metadata)
+        end
+
+      %{projected | content: content, reasoning_details: thoughts}
     else
       _invalid -> raise ArgumentError, "invalid or incompatible provider replay"
     end
@@ -63,9 +73,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleReplay do
 
   def restore(_projected, _source, _model),
     do: raise(ArgumentError, "invalid or incompatible provider replay")
-
-  defp capture_parts([], _text, []), do: {:ok, []}
-  defp capture_parts(details, text, calls), do: GoogleParts.capture(details, text, calls)
 
   defp validate_bound(replay, calls) do
     signatures =

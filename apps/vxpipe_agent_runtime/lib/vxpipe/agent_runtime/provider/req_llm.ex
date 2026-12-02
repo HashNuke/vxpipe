@@ -8,6 +8,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
   alias Vxpipe.AgentRuntime.Provider.ReqLLM.{
     Config,
     DialogueOptions,
+    GoogleObjectResponse,
     RequestProjection,
     ResponseNormalizer
   }
@@ -44,6 +45,11 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM do
   @impl true
   def generate(%Config{} = config, request) do
     {model, context, options} = prepare_request(config, request)
+
+    options =
+      if config.reply_strategy == :google_object and request.reply_protocol == :mode_message_v1,
+        do: GoogleObjectResponse.options(options),
+        else: options
 
     case Elixir.ReqLLM.generate_text(model, context, options) do
       {:ok, %Response{} = response} ->
