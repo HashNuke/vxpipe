@@ -59,6 +59,11 @@ refresh use explicit temporary operation owners outside calls.
 
 ## Startup, retirement and failure
 
+Saved OAuth connections resolve their headers at session startup and refresh tokens with
+five minutes or less remaining. POSTs and SSE reconnects reuse those headers for the
+activation. A running session can therefore present a token that has since expired or
+been revoked. Cleanup checks the current grant without refreshing it.
+
 Initialization and current credential checks complete before bindings become
 ready. Failure opening a later integration must close every partially opened
 child and lease. Network work stays off RoomAuthority and shared supervisor

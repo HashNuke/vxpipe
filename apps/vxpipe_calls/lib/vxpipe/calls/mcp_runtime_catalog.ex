@@ -77,7 +77,7 @@ defmodule Vxpipe.Calls.MCPRuntimeCatalog do
   end
 
   defp configuration(%ResolvedMCPConnection{connection: %{auth_method: "oauth"}} = saved) do
-    # Resolve OAuth tokens only at submission, after validating the selected schema.
+    # Resolve OAuth tokens at session startup, after validating the selected schema.
     # Extra MCP headers must not shadow the runtime provider's Authorization header.
     headers = Map.get(saved.secrets, "headers", [])
 

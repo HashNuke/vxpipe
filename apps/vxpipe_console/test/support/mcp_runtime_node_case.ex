@@ -218,7 +218,7 @@ defmodule Vxpipe.Console.Test.MCPRuntimeNodeCase do
           "issuer" => OutboundMCPOAuthServer.issuer(),
           "resource" => OutboundMCPOAuthServer.resource(),
           "access_token" => access,
-          "expires_at" => DateTime.utc_now() |> DateTime.add(300) |> DateTime.to_iso8601(),
+          "expires_at" => DateTime.utc_now() |> DateTime.add(600) |> DateTime.to_iso8601(),
           "headers" => [%{"name" => "X-Workspace", "value" => "node-workspace"}]
         }
         |> grant_configuration(grant, refresh)

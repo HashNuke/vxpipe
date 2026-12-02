@@ -70,7 +70,13 @@ defmodule Vxpipe.MCP.ClientOptions do
       {:ok, %Vxpipe.MCP.RuntimeAuthProvider{} = state} ->
         with true <- not bind_endpoint? or state.endpoint == Keyword.get(config, :endpoint),
              {:ok, validated} <- Vxpipe.MCP.RuntimeAuthProvider.init(state) do
-          {:ok, [auth_provider: {Vxpipe.MCP.RuntimeAuthProvider, validated}]}
+          provider = [auth_provider: {Vxpipe.MCP.RuntimeAuthProvider, validated}]
+
+          {:ok,
+           if(validated.auth_method == "oauth",
+             do: [{:auth_header_scope, :session} | provider],
+             else: provider
+           )}
         else
           _ -> {:error, :invalid_authentication}
         end
