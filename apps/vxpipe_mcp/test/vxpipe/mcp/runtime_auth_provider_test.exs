@@ -50,6 +50,42 @@ defmodule Vxpipe.MCP.RuntimeAuthProviderTest do
     end
   end
 
+  test "the configured OAuth provider captures all request headers once and checks cleanup separately" do
+    request_headers = [{"authorization", "Bearer activation-token"}, {"x-workspace", "team"}]
+
+    configuration =
+      config(%{
+        request:
+          {:ok, %{auth_method: "oauth", token: "activation-token", headers: request_headers}},
+        cleanup: {:ok, %{auth_method: "oauth", token: "cleanup-token"}}
+      })
+
+    {:ok, descriptor} = RuntimeAuthProvider.init(configuration)
+
+    {:ok, options} =
+      Vxpipe.MCP.ClientOptions.build(
+        endpoint: descriptor.endpoint,
+        runtime_authentication: descriptor
+      )
+
+    {provider, initial} = Keyword.fetch!(options, :auth_provider)
+    refute_received {:resolved, _, _, _}
+
+    assert {:ok, state} = provider.init(initial)
+    assert_receive {:resolved, "tenant", "connection", 1}
+
+    for _ <- 1..2 do
+      assert {:ok, ^request_headers, ^state} = provider.get_headers(state)
+    end
+
+    refute_received {:resolved, _, _, _}
+
+    assert {:ok, [{"authorization", "Bearer cleanup-token"}], _} =
+             provider.get_cleanup_headers(state)
+
+    assert_received {:cleanup_resolved, "tenant", "connection", 1}
+  end
+
   test "current OAuth token is resolved for each request with pinned identity" do
     assert {:ok, state} =
              RuntimeAuthProvider.init(

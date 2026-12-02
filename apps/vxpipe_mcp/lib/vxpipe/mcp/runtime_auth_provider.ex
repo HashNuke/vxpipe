@@ -63,8 +63,8 @@ defmodule Vxpipe.MCP.RuntimeAuthProvider do
   @doc false
   def with_session(options, integration) when is_pid(integration) do
     case Keyword.fetch(options, :auth_provider) do
-      {:ok, {__MODULE__, state}} ->
-        Keyword.put(options, :auth_provider, {__MODULE__, %{state | session: integration}})
+      {:ok, {provider, %__MODULE__{} = state}} ->
+        Keyword.put(options, :auth_provider, {provider, %{state | session: integration}})
 
       :error ->
         options

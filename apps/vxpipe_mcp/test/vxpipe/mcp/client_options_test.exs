@@ -20,7 +20,7 @@ defmodule Vxpipe.MCP.ClientOptionsTest do
                runtime_authentication: state
              )
 
-    assert options[:auth_provider] == {Vxpipe.MCP.RuntimeAuthProvider, state}
+    assert options[:auth_provider] == {Vxpipe.MCP.OAuthSessionHeaders, state}
     assert {:ok, ^state} = Vxpipe.MCP.RuntimeAuthProvider.init(state)
     refute_received {:resolved, _, _, _}
 
