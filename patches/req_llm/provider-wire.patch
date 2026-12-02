@@ -57,27 +57,19 @@
 +        end
 --- a/lib/req_llm/provider/defaults.ex
 +++ b/lib/req_llm/provider/defaults.ex
-@@ -1257,0 +1258,7 @@
-+
-+    usage_facts =
-+      usage
-+      |> ReqLLM.Usage.normalize()
-+      |> Map.take([:usage_reported, :billing_usage_complete])
-+
-+    usage = Map.merge(usage, usage_facts)
-@@ -1451 +1458,3 @@
+@@ -1451 +1451,3 @@
 -    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
 +
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(message)
-@@ -1455,0 +1465,6 @@
+@@ -1455,0 +1458,6 @@
 +  defp decode_openai_refusal(%{"refusal" => refusal}) when refusal not in [nil, ""] do
 +    [ReqLLM.StreamChunk.meta(%{native_refusal: refusal})]
 +  end
 +
 +  defp decode_openai_refusal(_), do: []
 +
-@@ -1636 +1651,2 @@
+@@ -1636 +1644,2 @@
 -    content_chunks ++ reasoning_chunks ++ image_chunks ++ tool_call_chunks
 +    content_chunks ++
 +      reasoning_chunks ++ image_chunks ++ tool_call_chunks ++ decode_openai_refusal(delta)

@@ -25,7 +25,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
       ModelResponse.new(
         text: classified.text,
         tool_calls: calls,
-        usage: usage,
+        usage: response_usage(usage, model),
         provider_metadata: Map.delete(metadata, :usage),
         provider_replay: replay
       )
@@ -43,6 +43,29 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.ResponseNormalizer do
   end
 
   defp call_metadata(response, _model), do: Response.call_metadata(response)
+
+  # ReqLLM also converts buffered Google replies through its Chat Completions decoder.
+  defp response_usage(usage, %LLMDB.Model{provider: provider})
+       when provider in [:deepseek, :fireworks_ai, :google, :mistral, :openrouter, :zenmux],
+       do: chat_usage(usage)
+
+  defp response_usage(usage, %LLMDB.Model{provider: :openai} = model) do
+    case Elixir.ReqLLM.RequestPlan.openai_surface(model) do
+      {:ok, :openai_chat_completions, _, _} -> chat_usage(usage)
+      _ -> usage
+    end
+  end
+
+  defp response_usage(usage, _model), do: usage
+
+  defp chat_usage(usage) do
+    facts =
+      usage
+      |> Elixir.ReqLLM.Usage.normalize()
+      |> Map.take([:usage_reported, :billing_usage_complete])
+
+    Map.merge(usage, facts)
+  end
 
   defp capture_replay(:mode_message_v1, model, response, text, calls, context),
     do: Replay.capture(model, response, text, calls, context)
