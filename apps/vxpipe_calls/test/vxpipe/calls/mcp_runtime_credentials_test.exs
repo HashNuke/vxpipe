@@ -16,7 +16,7 @@ defmodule Vxpipe.Calls.MCPRuntimeCredentialsTest do
       secrets: %{
         "access_token" => "old",
         "refresh_token" => "private-refresh",
-        "expires_at" => "2026-11-06T12:05:00Z"
+        "expires_at" => "2026-11-06T12:05:01Z"
       }
     }
 
@@ -42,9 +42,14 @@ defmodule Vxpipe.Calls.MCPRuntimeCredentialsTest do
     refute_received :refreshed
   end
 
-  test "expired token refreshes once then resolves the persisted token", data do
+  test "token with exactly five minutes left refreshes once then resolves the persisted token",
+       data do
     Agent.update(data.agent, fn saved ->
-      %{saved | secrets: Map.put(saved.secrets, "expires_at", DateTime.to_iso8601(@now))}
+      %{
+        saved
+        | secrets:
+            Map.put(saved.secrets, "expires_at", DateTime.to_iso8601(DateTime.add(@now, 300)))
+      }
     end)
 
     assert {:ok, resolved} =

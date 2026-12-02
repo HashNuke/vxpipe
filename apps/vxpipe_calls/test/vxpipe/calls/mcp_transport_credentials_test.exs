@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.MCPTransportCredentialsTest do
       secrets: %{
         "access_token" => "old",
         "refresh_token" => "private-refresh",
-        "expires_at" => "2026-11-06T12:05:00Z"
+        "expires_at" => "2026-11-06T12:05:01Z"
       }
     }
 
