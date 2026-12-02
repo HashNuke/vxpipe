@@ -161,14 +161,23 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
   defp details(value, _provider, _reasoning) when value in [nil, []], do: {:ok, []}
 
   defp details(value, provider, reasoning) when is_list(value) do
-    cond do
-      Enum.all?(value, &valid_detail?/1) -> {:ok, value}
-      equivalent_thinking?(value, provider, reasoning) -> {:ok, []}
-      true -> {:error, :invalid_provider_replay}
+    if equivalent_thinking?(value, provider, reasoning) do
+      {:ok, []}
+    else
+      wire = Enum.map(value, &wire_detail(&1, provider))
+
+      if Enum.all?(wire, &valid_detail?/1),
+        do: {:ok, wire},
+        else: {:error, :invalid_provider_replay}
     end
   end
 
   defp details(_value, _provider, _reasoning), do: {:error, :invalid_provider_replay}
+
+  defp wire_detail(%ReasoningDetails{provider: :openrouter} = detail, :openrouter),
+    do: ReasoningDetails.to_openai_compatible(detail)
+
+  defp wire_detail(detail, _provider), do: detail
 
   defp equivalent_thinking?(details, provider, reasoning) do
     valid? =

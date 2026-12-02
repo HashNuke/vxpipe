@@ -96,6 +96,7 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
         %{
           "type" => "reasoning.text",
           "text" => nil,
+          "format" => nil,
           "signature" => nil,
           "id" => nil,
           "index" => 0
@@ -134,7 +135,23 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterReplayWireTest do
       assert {:ok, _} = generate(config, continuation, streaming)
       assert_receive {:encoded_request, body}
       native = Enum.find(body["messages"], &(&1["role"] == "assistant"))
-      assert native["reasoning_details"] == details
+
+      if provider == "openrouter" do
+        [first, second, third] = native["reasoning_details"]
+        assert first["format"] == if(streaming, do: "openai-compatible-v1", else: "openrouter-v1")
+
+        assert Map.delete(first, "format") == %{
+                 "id" => nil,
+                 "type" => "reasoning.text",
+                 "index" => 0
+               }
+
+        assert second == Map.delete(Enum.at(details, 1), "signature")
+        assert third == List.last(details)
+      else
+        assert native["reasoning_details"] == details
+      end
+
       assert [%{"id" => "call-1"}] = native["tool_calls"]
       assert [%{"function" => %{"name" => "lookup"}}] = body["tools"]
       refute inspect(response.provider_metadata) =~ "synthetic-opaque"

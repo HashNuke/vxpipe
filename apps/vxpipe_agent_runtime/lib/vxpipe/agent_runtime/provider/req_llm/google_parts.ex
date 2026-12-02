@@ -150,7 +150,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts do
     require!(has_args or call.arguments == %{})
     function = %{"name" => call.name}
     function = if has_args, do: Map.put(function, "args", call.arguments), else: function
-    function = if has_id, do: Map.put(function, "id", call.id), else: function
     {Map.put(attributes, "functionCall", function), offset, count + 1}
   end
 
@@ -186,7 +185,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts do
     signature = Map.get(metadata, :thought_signature) || Map.get(metadata, "thought_signature")
     native_id = Map.get(metadata, :google_call_id) || Map.get(metadata, "google_call_id")
     require!(attributes["thoughtSignature"] == signature)
-    require!(if(has_id, do: native_id == call.id, else: is_nil(native_id)))
+    require!(is_nil(native_id) or (has_id and native_id == call.id))
   end
 
   defp slice!(text, offset, bytes)

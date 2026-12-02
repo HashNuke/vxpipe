@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 def digest(path):
@@ -24,14 +25,29 @@ def apply_patch(root):
     if all(actual[name] == hashes["patched"] for name, hashes in manifest["files"].items()):
         print(f"ReqLLM {filename} verified")
         return
-    if not all(actual[name] == hashes["original"] for name, hashes in manifest["files"].items()):
+    if all(actual[name] == hashes["patched"] or actual[name] in hashes.get("previous", [])
+           for name, hashes in manifest["files"].items()):
+        with tempfile.TemporaryDirectory(dir=dependency.parent) as stage:
+            pristine = Path(stage) / "req_llm"
+            subprocess.run(["mix", "hex.package", "fetch", "req_llm", manifest["hex_version"],
+                            "--unpack", "--output", str(pristine)], cwd=stage, check=True)
+            apply_to_original(pristine, patch, manifest["files"])
+            for name, hashes in manifest["files"].items():
+                if actual[name] != hashes["patched"]:
+                    (pristine / name).replace(dependency / name)
+    else:
+        apply_to_original(dependency, patch, manifest["files"])
+    print(f"ReqLLM {filename} applied and verified")
+
+
+def apply_to_original(dependency, patch, files):
+    if not all(digest(dependency / name) == hashes["original"] for name, hashes in files.items()):
         raise ValueError("ReqLLM sources differ from reviewed states; preserve changes and review the patch")
     command = ["patch", "--batch", "--forward", "-p1", "-i", str(patch)]
     subprocess.run(command + ["--dry-run"], cwd=dependency, check=True)
     subprocess.run(command, cwd=dependency, check=True)
-    if not all(digest(dependency / name) == hashes["patched"] for name, hashes in manifest["files"].items()):
+    if not all(digest(dependency / name) == hashes["patched"] for name, hashes in files.items()):
         raise ValueError("ReqLLM patch result failed checksum verification")
-    print(f"ReqLLM {filename} applied and verified")
 
 
 if __name__ == "__main__":
