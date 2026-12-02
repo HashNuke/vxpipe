@@ -226,7 +226,7 @@ defmodule Vxpipe.MCP.Connections do
     options = RuntimeAuthProvider.with_session(client_options, integration)
 
     case Keyword.get(options, :auth_provider) do
-      {RuntimeAuthProvider, state} ->
+      {_provider, %RuntimeAuthProvider{} = state} ->
         {:ok, _headers, ^state} = RuntimeAuthProvider.get_headers(state)
         :ok
 

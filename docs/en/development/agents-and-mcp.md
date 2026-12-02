@@ -59,7 +59,8 @@ refresh use explicit temporary operation owners outside calls.
 
 ## Startup, retirement and failure
 
-Saved OAuth connections resolve their headers at session startup and refresh tokens with
+Vxpipe resolves the complete saved OAuth header set when ExMCP initializes its
+authorization provider. It refreshes tokens with
 five minutes or less remaining. POSTs and SSE reconnects reuse those headers for the
 activation. A running session can therefore present a token that has since expired or
 been revoked. Cleanup checks the current grant without refreshing it.
