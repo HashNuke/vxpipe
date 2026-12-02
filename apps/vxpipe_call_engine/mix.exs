@@ -40,9 +40,8 @@ defmodule Vxpipe.CallEngine.MixProject do
       {:mint_web_socket, "~> 1.0.6"},
       {:msgpax, "~> 2.4"},
       {:nx, "== 0.11.0"},
-      {:ortex,
-       git: "https://github.com/elixir-nx/ortex.git",
-       ref: "450dbe6ec6cc96e4e5509a746937ccde25de0144"},
+      # Switch back to upstream after elixir-nx/ortex#58 lands.
+      {:ortex, github: "HashNuke/ortex", branch: "feat/onnx-intra-op-threads"},
       {:req, "~> 0.7.4"},
       {:req_llm, "1.31.0"},
       {:telemetry, "~> 1.3"},

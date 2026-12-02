@@ -30,7 +30,6 @@ echo "Deploying $(git log -1 --format='%h %s' "$revision")"
 
 npm run build
 bin/patch-hex-diagnostics
-bin/patch-ortex
 MIX_ENV=prod mix deps.compile ortex --include-children
 MIX_ENV=prod mix assets.deploy
 MIX_ENV=prod mix release vxpipe --overwrite

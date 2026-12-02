@@ -24,7 +24,6 @@ class SetupTest(unittest.TestCase):
         # Dependencies are faked here; the real patch has its own clean-checkout tests.
         (self.root / "bin/patch-hex-diagnostics").write_text("#!/bin/bash\nexit 0\n")
         (self.root / "bin/patch-ex-mcp").write_text("#!/bin/bash\nexit 0\n")
-        (self.root / "bin/patch-ortex").write_text("#!/bin/bash\nexit 0\n")
         self.fake = self.base / "tools"
         self.fake.mkdir()
         for tool in ("python3", "git", "bash", "dirname"):
@@ -358,15 +357,6 @@ assert not list((root / '.vxpipe').glob('.worktree.json.*'))
         log = self.base / "commands"
         result = self.setup(SETUP_COMMAND_LOG=str(log))
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(log.read_text().splitlines(), ["deps.get"])
-
-    def test_ortex_patch_failure_stops_before_dependency_compilation(self):
-        (self.root / "bin/patch-ortex").write_text("#!/bin/bash\nexit 1\n")
-        self.tool("mix", 'printf "%s\\n" "$*" >> "$SETUP_COMMAND_LOG"')
-        log = self.base / "commands"
-        result = self.setup(SETUP_COMMAND_LOG=str(log))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Ortex session-thread patch failed", result.stdout)
         self.assertEqual(log.read_text().splitlines(), ["deps.get"])
 
     def test_shared_build_overrides_fail_before_writing_metadata(self):
