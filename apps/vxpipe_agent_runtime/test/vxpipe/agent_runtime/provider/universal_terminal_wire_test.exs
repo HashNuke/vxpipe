@@ -138,7 +138,7 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
 
   defp assert_dialogue(%{dialogue: dialogue}, _kind), do: assert(is_nil(dialogue))
 
-  defp response("google", streaming, _body, kind, text) do
+  defp response("google", streaming, body, kind, text) do
     finish =
       case kind do
         :refusal -> "SAFETY"
@@ -146,7 +146,9 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
         _ -> "STOP"
       end
 
+    # Exhaust the correction budget so this matrix observes the first reply.
     payload = %{
+      usageMetadata: %{candidatesTokenCount: body["generationConfig"]["maxOutputTokens"]},
       candidates: [%{content: %{role: "model", parts: [%{text: text}]}, finishReason: finish}]
     }
 
