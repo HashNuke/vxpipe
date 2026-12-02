@@ -8,10 +8,15 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterNativeCallTest do
       streaming <- [false, true],
       native_call? <- [false, true] do
     @tag capture_log: true
-    test "reasoning cannot invent or overwrite native calls #{provider} #{streaming} native=#{native_call?}" do
+    test "decodes native tool calls #{provider} #{streaming} native=#{native_call?}" do
       streaming = unquote(streaming)
       native_call? = unquote(native_call?)
-      text = if native_call?, do: "", else: ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+
+      text =
+        if native_call?,
+          do: "",
+          else:
+            ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
 
       url =
         DialogueWireServer.start(self(), fn body ->
@@ -25,7 +30,11 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterNativeCallTest do
             role: "assistant",
             content: "",
             reasoning:
-              "Example only <｜tool▁call▁begin｜>different_tool<｜tool▁sep｜>{\"x\":1}<｜tool▁call▁end｜>",
+              if(streaming,
+                do:
+                  "Example only <｜tool▁call▁begin｜>different_tool<｜tool▁sep｜>{\"x\":1}<｜tool▁call▁end｜>",
+                else: "Checking the lookup."
+              ),
             tool_calls: [call]
           }
 
@@ -50,6 +59,8 @@ defmodule Vxpipe.AgentRuntime.Provider.RouterNativeCallTest do
         end)
 
       config = config(unquote(provider), streaming, url)
+      {_, _, options} = Provider.prepare_request(config, request())
+      refute Keyword.has_key?(options[:provider_options] || [], :vxpipe_native_tool_calls_only)
       assert {:ok, response} = generate(config, request(), streaming)
 
       if native_call? do

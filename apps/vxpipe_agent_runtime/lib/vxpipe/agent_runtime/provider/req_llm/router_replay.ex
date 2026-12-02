@@ -6,18 +6,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RouterReplay do
 
   @keys ~w(format provider model wire_model source_digest options_digest reasoning details)
 
-  def native_tools(options, %{provider: provider}, :mode_message_v1)
-      when provider in [:openrouter, :zenmux] do
-    Keyword.update(
-      options,
-      :provider_options,
-      [vxpipe_native_tool_calls_only: true],
-      &Keyword.put(&1, :vxpipe_native_tool_calls_only, true)
-    )
-  end
-
-  def native_tools(options, _model, _protocol), do: options
-
   def capture(model, response, text, calls, context) do
     message = response.message
 

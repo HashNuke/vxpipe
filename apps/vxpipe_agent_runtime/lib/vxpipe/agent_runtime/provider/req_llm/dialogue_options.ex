@@ -20,8 +20,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.DialogueOptions do
       :previous_response_id,
       :conversation,
       :context_management,
-      :tool_outputs,
-      :vxpipe_native_tool_calls_only
+      :tool_outputs
     ]
 
     absent?(options, owned) and
