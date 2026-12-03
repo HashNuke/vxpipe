@@ -152,14 +152,16 @@ defmodule Vxpipe.Gateway.MCP.SensitiveFailuresTest do
   defp initialize(options) do
     response =
       request(options, nil, "initialize", %{
-        protocolVersion: ExMCP.protocol_version(),
+        protocolVersion: "2025-11-25",
         capabilities: %{},
         clientInfo: %{name: "sensitive-boundary", version: "1"}
       })
 
     assert response.status == 200
     [session] = get_resp_header(response, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(response)
+
     session
   end
 
@@ -180,7 +182,7 @@ defmodule Vxpipe.Gateway.MCP.SensitiveFailuresTest do
       )
       |> put_req_header("authorization", "Bearer synthetic-key")
       |> put_req_header("content-type", "application/json")
-      |> put_req_header("mcp-protocol-version", ExMCP.protocol_version())
+      |> put_req_header("mcp-protocol-version", "2025-11-25")
 
     conn = if session, do: put_req_header(conn, "mcp-session-id", session), else: conn
     Endpoint.call(conn, options)

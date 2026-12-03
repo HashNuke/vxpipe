@@ -632,6 +632,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       allowed_hosts: ["localhost"],
       admission: admission,
       authentication: {__MODULE__, {:mcp, c.tenant.key}},
+      handler_call_timeout: 25,
       call_creation_timeout: Keyword.fetch!(options, :call_creation_timeout)
     ]
 
@@ -651,11 +652,9 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
     assert initialized.status == 200
     [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
-    # Initialization is not the slow operation under test. Accelerate ordinary
-    # callback deadlines after that handshake while retaining the configured
-    # creation deadline.
-    configured = put_in(configured, [:mcp, :protocol, :handler_call_timeout], 25)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
     {configured, session}
   end
 

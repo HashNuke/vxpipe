@@ -397,7 +397,9 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
 
     assert response.status == 200
     [session] = get_resp_header(response, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(response)
+
     session
   end
 

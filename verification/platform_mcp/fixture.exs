@@ -16,12 +16,13 @@ defmodule Vxpipe.PlatformMCPFixture do
     Process.put(:acceptance_stage, "configure")
     ports = reserve_ports(String.to_integer(port))
     options = configure(ports.console)
+    clock_offset = :atomics.new(1, [])
+    configure_expiry(String.to_integer(ttl), clock_offset)
     Process.put(:acceptance_stage, "applications")
     {:ok, _started} = Application.ensure_all_started(:vxpipe_console)
     owner = Ecto.Adapters.SQL.Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 600_000)
 
     try do
-      configure_expiry(String.to_integer(ttl))
       Process.put(:acceptance_stage, "bootstrap")
       actor = bootstrap()
       Process.put(:acceptance_stage, "tenants")
@@ -94,7 +95,7 @@ defmodule Vxpipe.PlatformMCPFixture do
       })
 
       Process.put(:acceptance_stage, "commands")
-      commands(%{actors: actors, addresses: addresses})
+      commands(%{actors: actors, addresses: addresses, clock_offset: clock_offset})
       Supervisor.stop(supervisor)
     after
       Ecto.Adapters.SQL.Sandbox.stop_owner(owner)
@@ -125,6 +126,8 @@ defmodule Vxpipe.PlatformMCPFixture do
         call_repository: {Vxpipe.Persistence.CallStore, Repo},
         provider_credential_repository:
           {Vxpipe.Persistence.ProviderCredentialStore, [repo: Repo, keyring: keyring]},
+        mcp_connection_repository:
+          {Vxpipe.Persistence.MCP.ConnectionStore, [repo: Repo, keyring: keyring]},
         registries: %{host_tools: %{}}
       )
     )
@@ -205,15 +208,15 @@ defmodule Vxpipe.PlatformMCPFixture do
     }
   end
 
-  defp configure_expiry(ttl) do
-    :ok = Supervisor.terminate_child(ExMCP.Supervisor, ExMCP.SessionManager)
-    :ok = Supervisor.delete_child(ExMCP.Supervisor, ExMCP.SessionManager)
+  defp configure_expiry(ttl, offset) do
+    settings = Application.fetch_env!(:vxpipe_gateway, Vxpipe.Gateway.Application)
+    clock = fn -> System.monotonic_time(:millisecond) + :atomics.get(offset, 1) end
 
-    {:ok, _} =
-      Supervisor.start_child(
-        ExMCP.Supervisor,
-        {ExMCP.SessionManager, session_ttl_seconds: ttl, cleanup_interval_ms: 25}
-      )
+    Application.put_env(
+      :vxpipe_gateway,
+      Vxpipe.Gateway.Application,
+      Keyword.put(settings, :mcp_sessions, idle_timeout: ttl * 1000, now_ms: clock)
+    )
   end
 
   defp listener(id, plug, port),
@@ -306,12 +309,13 @@ defmodule Vxpipe.PlatformMCPFixture do
         )
 
       {:ok, room} =
-        Vxpipe.CallEngine.TestCallStartup.start_call(plan,
+        Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
           mcp_catalog_store: store,
           remote_mcp_connection_provider: Vxpipe.CallEngine.RemoteMCPWireConnectionProvider
         )
 
       try do
+        :ok = Vxpipe.CallEngine.TestCallStartup.await_prepared(plan)
         activation = Map.fetch!(plan.participants, "assistant").activation_id
 
         sessions =
@@ -381,11 +385,10 @@ defmodule Vxpipe.PlatformMCPFixture do
     response
   end
 
-  defp command(%{"action" => "session_exists", "session" => session}, _context),
-    do: %{exists: match?({:ok, _}, ExMCP.SessionManager.get_session(session))}
-
-  defp command(%{"action" => "await_expiry", "session" => session}, _context),
-    do: await_expiry(session, System.monotonic_time(:millisecond) + 5_000)
+  defp command(%{"action" => "advance_idle_clock"}, context) do
+    :ok = :atomics.add(context.clock_offset, 1, 2000)
+    %{advanced: true}
+  end
 
   defp outbound_source do
     %{
@@ -503,21 +506,6 @@ defmodule Vxpipe.PlatformMCPFixture do
 
     for {_name, socket, _port} <- sockets, do: :gen_tcp.close(socket)
     Map.new(sockets, fn {name, _socket, port} -> {name, port} end)
-  end
-
-  defp await_expiry(session, deadline) do
-    case ExMCP.SessionManager.get_session(session) do
-      {:ok, %{status: :terminated}} ->
-        %{expired: true}
-
-      _active ->
-        if System.monotonic_time(:millisecond) >= deadline, do: fail()
-
-        receive do
-        after
-          25 -> await_expiry(session, deadline)
-        end
-    end
   end
 
   defp reply(value), do: IO.puts("PLATFORM_MCP " <> JSON.encode!(value))

@@ -21,6 +21,7 @@ defmodule Vxpipe.Gateway.Application do
   @doc false
   def child_specs(settings) do
     children = [
+      {Vxpipe.Gateway.MCP.SessionStore, Keyword.get(settings, :mcp_sessions, [])},
       {Vxpipe.Gateway.MCP.Admission, Keyword.get(settings, :mcp_admission, [])},
       {Task.Supervisor, name: Vxpipe.Gateway.AdmissionTaskSupervisor},
       {Registry, keys: :unique, name: Vxpipe.Gateway.CallCleanupRegistry},

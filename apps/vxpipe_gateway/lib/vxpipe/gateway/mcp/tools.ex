@@ -5,6 +5,8 @@ defmodule Vxpipe.Gateway.MCP.Tools do
 
   @groups [TenantTools, CallSpecTools, CallTools, AccountTools]
 
+  def definitions, do: Enum.flat_map(@groups, & &1.definitions())
+
   def list(actor), do: Enum.flat_map(@groups, & &1.list(actor))
 
   def authorize(actor, name, arguments) do

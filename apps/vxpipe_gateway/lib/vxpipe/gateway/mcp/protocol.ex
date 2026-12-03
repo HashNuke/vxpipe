@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.MCP.Protocol do
-  @moduledoc "Application request limits and exposed methods; ExMCP owns version negotiation."
+  @moduledoc "Application request limits and exposed MCP methods."
 
   @methods ["initialize", "notifications/initialized", "ping", "tools/list", "tools/call"]
 
@@ -28,10 +28,12 @@ defmodule Vxpipe.Gateway.MCP.Protocol do
 
   defp validate_method(_request), do: :ok
 
-  def response_id(request) do
+  def response_id(request) when is_map(request) do
     id = Map.get(request, "id")
     if valid_id?(id), do: id, else: nil
   end
+
+  def response_id(_), do: nil
 
   def notification?(%{"jsonrpc" => "2.0", "method" => method} = request)
       when is_binary(method) do
