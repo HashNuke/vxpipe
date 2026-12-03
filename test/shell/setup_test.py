@@ -29,7 +29,7 @@ class SetupTest(unittest.TestCase):
             (self.fake / tool).symlink_to(shutil.which(tool))
         for tool in ("mix", "elixir", "erl", "node", "npm", "cargo", "cc", "c++", "make", "pkg-config", "psql"):
             self.tool(tool, "exit 0")
-        self.tool("elixir", "printf '1.19.5|28\\n'")
+        self.tool("elixir", "printf '1.20.5|29\\n'")
         self.tool("node", "printf 'v24.0.0\\n'")
         self.tool("psql", "printf 't\\n'")
         self.environment = {key: os.environ[key] for key in ("HOME", "USER", "LANG") if key in os.environ}
@@ -50,6 +50,12 @@ class SetupTest(unittest.TestCase):
         return subprocess.run([str(self.root / "bin" / name)], cwd=self.base,
                               env=self.environment | environment, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True)
+
+    def test_setup_rejects_toolchain_without_post_quantum_tls_default(self):
+        self.tool("elixir", "printf '1.19.5|28\\n'")
+        result = self.setup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Elixir 1.20 / Erlang OTP 29 are required", result.stdout)
 
     def test_launchers_use_assigned_ports_and_explicit_overrides(self):
         self.assertEqual(self.setup().returncode, 0)

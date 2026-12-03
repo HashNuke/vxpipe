@@ -529,7 +529,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTSession do
     cond do
       head.audio != "" ->
         size = min(byte_size(head.audio), 32_000)
-        <<audio::binary-size(size), pending::binary>> = head.audio
+        <<audio::binary-size(^size), pending::binary>> = head.audio
 
         with {:ok, turn, actions} <- ScribeTurn.push_audio(head.turn, audio),
              {:ok, state} <-
@@ -682,7 +682,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTSession do
 
   defp chunk_binary(binary, acc) do
     size = min(byte_size(binary), 32_000)
-    <<chunk::binary-size(size), rest::binary>> = binary
+    <<chunk::binary-size(^size), rest::binary>> = binary
     chunk_binary(rest, [chunk | acc])
   end
 

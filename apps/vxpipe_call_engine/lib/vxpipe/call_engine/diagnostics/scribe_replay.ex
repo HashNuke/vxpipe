@@ -135,7 +135,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ScribeReplay do
   defp audio(session, pcm)
        when is_binary(pcm) and rem(byte_size(pcm), 2) == 0 and byte_size(pcm) <= 9_600_000 do
     size = min(byte_size(pcm), 32_000)
-    <<chunk::binary-size(size), rest::binary>> = pcm
+    <<chunk::binary-size(^size), rest::binary>> = pcm
     with :ok <- Session.push_audio(session, chunk), do: audio(session, rest)
   end
 

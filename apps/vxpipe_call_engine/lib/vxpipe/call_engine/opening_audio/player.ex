@@ -107,7 +107,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
 
   defp push_frames(payload, asset, request) do
     frame_size = min(byte_size(payload), @frame_bytes)
-    <<frame_payload::binary-size(frame_size), remainder::binary>> = payload
+    <<frame_payload::binary-size(^frame_size), remainder::binary>> = payload
 
     case OutputSink.push(request.output_sink, output_frame(frame_payload, asset, request)) do
       :ok -> push_frames(remainder, asset, request)

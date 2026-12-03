@@ -56,7 +56,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveFixedOpening do
 
   defp feed(opening, pcm) do
     size = min(byte_size(pcm), opening.segmenter.config.frame_bytes)
-    <<piece::binary-size(size), rest::binary>> = pcm
+    <<piece::binary-size(^size), rest::binary>> = pcm
 
     case OutputSegmenter.push_pcm(opening.segmenter, piece) do
       {segmenter, events} ->

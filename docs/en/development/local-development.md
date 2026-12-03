@@ -7,8 +7,8 @@ sidebar:
 
 ## Prepare a checkout
 
-Use the versions in [`.tool-versions`](../../../.tool-versions): Erlang/OTP 28,
-Elixir 1.19, Node.js and Python. Also install PostgreSQL, Rust, C/C++ build tools,
+Use the versions in [`.tool-versions`](../../../.tool-versions): Erlang/OTP 29,
+Elixir 1.20, Node.js and Python. Also install PostgreSQL, Rust, C/C++ build tools,
 `pkg-config` and OpenSSL development headers. Start PostgreSQL before setup.
 
 ```shell

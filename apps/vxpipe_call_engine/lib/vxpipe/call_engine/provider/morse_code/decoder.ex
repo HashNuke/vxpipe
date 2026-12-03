@@ -103,7 +103,8 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.Decoder do
   end
 
   defp process_windows(binary, decoder, events) do
-    <<window::binary-size(decoder.window_bytes), rest::binary>> = binary
+    window_bytes = decoder.window_bytes
+    <<window::binary-size(^window_bytes), rest::binary>> = binary
 
     with :ok <- within_duration?(decoder),
          {:ok, kind} <- classify(window, decoder.config),

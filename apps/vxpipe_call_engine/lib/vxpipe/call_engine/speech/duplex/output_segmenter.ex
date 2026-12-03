@@ -225,7 +225,7 @@ defmodule Vxpipe.CallEngine.Speech.Duplex.OutputSegmenter do
   defp split_frames(pending, frame_bytes) when byte_size(pending) < frame_bytes, do: {[], pending}
 
   defp split_frames(pending, frame_bytes) do
-    <<frame::binary-size(frame_bytes), rest::binary>> = pending
+    <<frame::binary-size(^frame_bytes), rest::binary>> = pending
     {frames, rest} = split_frames(rest, frame_bytes)
     {[frame | frames], rest}
   end

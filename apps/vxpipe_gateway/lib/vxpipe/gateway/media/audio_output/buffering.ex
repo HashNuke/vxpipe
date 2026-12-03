@@ -12,7 +12,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Buffering do
     frame_count = div(byte_size(pcm), @frame_bytes)
     accepted_count = min(frame_count, available_capacity(state))
     accepted_bytes = accepted_count * @frame_bytes
-    <<accepted::binary-size(accepted_bytes), pending::binary>> = pcm
+    <<accepted::binary-size(^accepted_bytes), pending::binary>> = pcm
     state = enqueue(accepted, accepted_count, state)
 
     if div(byte_size(pending), @frame_bytes) == 0 do

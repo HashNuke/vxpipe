@@ -237,7 +237,7 @@ defmodule Vxpipe.Providers.MorseCodeApi.STTSession do
 
   defp forward(state, audio) do
     size = min(byte_size(audio), 32_000)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     with :ok <- state.wire_module.send_audio(state.wire, chunk), do: forward(state, rest)
   catch
     :exit, _reason -> {:error, :connection_lost}

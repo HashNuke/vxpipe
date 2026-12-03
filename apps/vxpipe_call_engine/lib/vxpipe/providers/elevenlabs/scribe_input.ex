@@ -57,7 +57,7 @@ defmodule Vxpipe.Providers.ElevenLabs.ScribeInput do
       {%{state | pre_roll: audio}, []}
     else
       evicted_size = byte_size(audio) - @pre_roll_bytes
-      <<evicted::binary-size(evicted_size), pre_roll::binary>> = audio
+      <<evicted::binary-size(^evicted_size), pre_roll::binary>> = audio
       {%{state | pre_roll: pre_roll}, [{:idle, evicted}]}
     end
   end

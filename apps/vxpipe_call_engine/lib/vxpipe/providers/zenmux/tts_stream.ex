@@ -28,7 +28,7 @@ defmodule Vxpipe.Providers.Zenmux.TTSStream do
          Enum.reverse(chunks)}
 
       {size, 1} when state.size + size <= @maximum_frame ->
-        <<part::binary-size(size), ending, rest::binary>> = input
+        <<part::binary-size(^size), ending, rest::binary>> = input
         line = IO.iodata_to_binary(Enum.reverse([part | state.line]))
         state = %{state | line: [], size: state.size + size + 1, cr?: ending == 13}
 

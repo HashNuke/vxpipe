@@ -60,7 +60,7 @@ defmodule Vxpipe.Providers.Sarvam.TTSRequest do
 
   defp deliver(audio, consume) do
     size = min(byte_size(audio), 65_536)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     with :ok <- consume.(chunk), do: deliver(rest, consume)
   end
 end

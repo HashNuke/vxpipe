@@ -29,7 +29,7 @@ defmodule Vxpipe.Providers.Mistral.WaveStream do
     if byte_size(body) < padded_size do
       buffer(state, bytes)
     else
-      <<chunk::binary-size(size), _padding::binary-size(rem(size, 2)), rest::binary>> = body
+      <<chunk::binary-size(^size), _padding::binary-size(rem(^size, 2)), rest::binary>> = body
 
       case {id, phase, chunk} do
         {"fmt ", :format,
@@ -52,7 +52,7 @@ defmodule Vxpipe.Providers.Mistral.WaveStream do
   defp parse(%{phase: :data, remaining: remaining} = state, bytes)
        when remaining == :stream or byte_size(bytes) <= remaining do
     size = byte_size(bytes) - rem(byte_size(bytes), 2)
-    <<pcm::binary-size(size), tail::binary>> = bytes
+    <<pcm::binary-size(^size), tail::binary>> = bytes
     next = if remaining == :stream, do: :stream, else: remaining - size
     {:ok, %{state | buffer: tail, remaining: next, played?: state.played? or size > 0}, pcm}
   end
