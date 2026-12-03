@@ -15,7 +15,7 @@ defmodule Vxpipe.Gateway.MCP.Handler do
           annotations: tool.annotations,
           input_schema: tool.inputSchema |> JSON.encode!() |> JSON.decode!(),
           handler_timeout: if(tool.name == "create_call", do: create_timeout, else: timeout),
-          handler: fn _args, conn -> invoke(tool.name, conn) end
+          handler: &__MODULE__.invoke/2
         }
       end)
 
@@ -25,14 +25,16 @@ defmodule Vxpipe.Gateway.MCP.Handler do
       protocol_versions: ["2025-11-25", "2025-06-18", "2025-03-26"],
       handler_timeout: timeout,
       tools: tools,
-      tool_visible?: &visible?/2
+      tool_visible?: &__MODULE__.visible?/2
     )
   end
 
-  defp visible?(name, conn), do: Enum.any?(Tools.list(conn.assigns.mcp_actor), &(&1.name == name))
+  @doc false
+  def visible?(name, conn), do: Enum.any?(Tools.list(conn.assigns.mcp_actor), &(&1.name == name))
 
-  defp invoke(name, conn) do
-    %{mcp_actor: actor, mcp_arguments: arguments, mcp_call_options: options} = conn.assigns
+  @doc false
+  def invoke(_wire_arguments, conn) do
+    %{mcp_actor: actor, mcp_tool: {name, arguments}, mcp_call_options: options} = conn.assigns
 
     case Tools.call(actor, name, arguments, options) do
       {:ok, value} -> {:ok, value}

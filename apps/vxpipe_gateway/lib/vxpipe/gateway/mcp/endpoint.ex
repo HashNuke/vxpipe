@@ -180,7 +180,9 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
            Map.get(params, "arguments", %{})
          ) do
       {:ok, arguments} ->
-        conn |> assign(:mcp_arguments, arguments) |> SessionTransport.call(request, options)
+        conn
+        |> assign(:mcp_tool, {params["name"], arguments})
+        |> SessionTransport.call(request, options)
 
       {:error, :forbidden} ->
         error(conn, 403, "forbidden")

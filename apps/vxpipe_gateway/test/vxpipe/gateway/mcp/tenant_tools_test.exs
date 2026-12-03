@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.MCP.TenantToolsTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   import Plug.Conn
   import Plug.Test
