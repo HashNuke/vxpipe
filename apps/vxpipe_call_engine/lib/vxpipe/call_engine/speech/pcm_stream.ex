@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.Speech.PCMStream do
     if bytes <= state.maximum_bytes do
       combined = state.carry <> chunk
       size = byte_size(combined) - rem(byte_size(combined), 2)
-      <<audio::binary-size(size), carry::binary>> = combined
+      <<audio::binary-size(^size), carry::binary>> = combined
       {:ok, %{state | bytes: bytes, carry: carry}, chunks(audio)}
     else
       {:error, :invalid_audio}

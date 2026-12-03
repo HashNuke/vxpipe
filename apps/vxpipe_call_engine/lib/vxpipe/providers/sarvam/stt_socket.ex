@@ -18,7 +18,7 @@ defmodule Vxpipe.Providers.Sarvam.STTSocket do
 
   defp send_chunks(socket, audio) do
     size = min(byte_size(audio), 3200)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     frame = {:text, JSON.encode!(%{event: "audio_input", audio: Base.encode64(chunk)})}
     with :ok <- Socket.send_frame(socket, frame), do: send_chunks(socket, rest)
   end

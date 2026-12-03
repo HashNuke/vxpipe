@@ -32,7 +32,7 @@ defmodule Vxpipe.Providers.ElevenLabs.ScribeTurn do
   def push_audio(%__MODULE__{} = turn, audio) do
     with {:ok, _payload} <- Scribe.encode_audio(audio) do
       size = min(byte_size(audio), @segment_bytes - turn.segment_bytes)
-      <<submitted::binary-size(size), remainder::binary>> = audio
+      <<submitted::binary-size(^size), remainder::binary>> = audio
       bytes = turn.segment_bytes + size
       waiting? = bytes == @segment_bytes
       actions = if waiting?, do: [{:audio, submitted}, :commit], else: [{:audio, submitted}]

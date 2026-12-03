@@ -545,7 +545,7 @@ defmodule Vxpipe.Providers.ElevenLabs.ContinuousSTT do
 
   defp forward(state, audio) do
     bytes = min(byte_size(audio), 32_000)
-    <<chunk::binary-size(bytes), rest::binary>> = audio
+    <<chunk::binary-size(^bytes), rest::binary>> = audio
     with :ok <- state.wire_module.send_audio(state.wire, chunk), do: forward(state, rest)
   end
 

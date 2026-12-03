@@ -26,8 +26,8 @@ def preflight(root):
     if capture(["git", "-C", str(root), "rev-parse", "--show-toplevel"]) != str(root):
         raise SetupError("run bin/setup from a Git checkout (root or linked worktree)")
     version = capture(["elixir", "--eval", 'IO.puts("#{System.version()}|#{System.otp_release()}")'])
-    if not version or not re.fullmatch(r"1\.19\.\d+\|28", version):
-        raise SetupError("Elixir 1.19 / Erlang OTP 28 are required; select the documented toolchain")
+    if not version or not re.fullmatch(r"1\.20\.\d+\|29", version):
+        raise SetupError("Elixir 1.20 / Erlang OTP 29 are required (OTP 29 defaults to post-quantum TLS key exchange); select the documented toolchain")
     node = capture(["node", "--version"])
     match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", node or "")
     if not match or tuple(map(int, match.groups())) < (22, 22, 0):

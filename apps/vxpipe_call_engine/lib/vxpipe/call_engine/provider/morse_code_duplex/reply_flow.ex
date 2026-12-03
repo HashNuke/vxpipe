@@ -51,7 +51,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.ReplyFlow do
     onset_bytes = div(sample_rate * 2 * 20, 1_000)
 
     case pcm do
-      <<onset::binary-size(onset_bytes), rest::binary>> ->
+      <<onset::binary-size(^onset_bytes), rest::binary>> ->
         softened =
           for <<sample::little-signed-integer-size(16) <- onset>>, into: <<>> do
             <<div(sample, 4)::little-signed-integer-size(16)>>

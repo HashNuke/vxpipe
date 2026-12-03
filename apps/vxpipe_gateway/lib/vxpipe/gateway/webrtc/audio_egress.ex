@@ -334,7 +334,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
     available = max(state.maximum_packets - :queue.len(state.queue), 0)
     accepted_count = min(frame_count, available)
     accepted_bytes = accepted_count * @frame_bytes
-    <<accepted::binary-size(accepted_bytes), pending::binary>> = pcm
+    <<accepted::binary-size(^accepted_bytes), pending::binary>> = pcm
 
     case accepted |> split_full_frames([]) |> encode_frames(state) do
       {:ok, packets} ->

@@ -453,7 +453,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
 
   defp submit_frame(state, wire_ref, audio) do
     size = min(byte_size(audio), 65_536)
-    <<chunk::binary-size(size), remaining::binary>> = audio
+    <<chunk::binary-size(^size), remaining::binary>> = audio
 
     case Channel.submit(state.channel, state.request, chunk) do
       {:ok, credit} ->

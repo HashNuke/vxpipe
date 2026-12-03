@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.Speech.STTActivityPCM do
   def normalize_chunk(audio, carry, cursor, rate) do
     combined = carry <> audio
     bytes = byte_size(combined) - rem(byte_size(combined), 2)
-    <<pcm::binary-size(bytes), odd::binary>> = combined
+    <<pcm::binary-size(^bytes), odd::binary>> = combined
 
     if bytes == 0 do
       {:ok, "", cursor, odd}

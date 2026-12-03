@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.WaveDecoder do
 
   defp parse_chunks(<<id::binary-size(4), size::little-32, rest::binary>>, chunks)
        when byte_size(rest) >= size do
-    <<contents::binary-size(size), remainder::binary>> = rest
+    <<contents::binary-size(^size), remainder::binary>> = rest
     padding = rem(size, 2)
 
     with {:ok, remainder} <- drop_padding(remainder, padding),

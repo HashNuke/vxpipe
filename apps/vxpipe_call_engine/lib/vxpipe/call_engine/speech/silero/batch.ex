@@ -20,7 +20,7 @@ defmodule Vxpipe.CallEngine.Speech.Silero.Batch do
     {^size, 1} = Nx.shape(scores)
     {2, ^size, 128} = Nx.shape(next)
     layer_bytes = size * 512
-    <<first::binary-size(layer_bytes), second::binary-size(layer_bytes)>> = little_floats(next)
+    <<first::binary-size(^layer_bytes), second::binary-size(^layer_bytes)>> = little_floats(next)
 
     results =
       Enum.zip_with([Nx.to_flat_list(scores), contexts, layers(first), layers(second)], fn
