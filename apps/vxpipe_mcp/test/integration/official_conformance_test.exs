@@ -4,10 +4,10 @@ defmodule Vxpipe.MCP.OfficialConformanceIntegrationTest do
   @moduletag :integration
   @moduletag timeout: 120_000
 
-  test "passes the pinned in-scope official client scenarios" do
+  test "passes corrected initialization and the pinned tools_call scenario" do
     output = run_fixture("test-mcp-conformance")
 
-    assert output =~ "Passed: 1/1, 0 failed, 0 warnings"
+    assert length(Regex.scan(~r/^Passed: 1\/1, 0 failed, 0 warnings$/m, output)) == 2
   end
 
   test "resumes the corrected exact-version SSE fixture without another tool call" do
