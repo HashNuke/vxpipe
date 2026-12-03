@@ -1,5 +1,6 @@
 defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
   use ExUnit.Case, async: false
+
   alias Vxpipe.MCP.{ConnectionKey, Connections, RuntimeAuthProvider}
   alias Vxpipe.MCP.Test.RuntimeAuthFixture
 
@@ -15,50 +16,33 @@ defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
     :ok
   end
 
-  test "SSE credential rejection cannot report cached headers or begin DNS" do
+  test "House admission rejects revoked credentials before DNS or wire submission" do
     owner = self()
+    host = Vxpipe.MCP.Test.SessionHost.start!()
+    server = start_supervised!({Vxpipe.MCP.CheckHTTPFixture, owner: owner})
     auth = revoked_auth()
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
-        start_supervised!(
-          {Task,
-           fn ->
-             Process.flag(:trap_exit, true)
-
-             {:ok, stream} =
-               ExMCP.Transport.SSEClient.start_link(
-                 url: "https://mcp.example.test/mcp",
-                 reconnect: false,
-                 headers: headers(),
-                 headers_provider: fn ->
-                   send(owner, {:awaiting_rejection, self()})
-
-                   receive do
-                     :reject -> RuntimeAuthProvider.get_token(auth)
-                   end
-                 end,
-                 dns_resolver: fn _, _ ->
-                   send(owner, :unexpected_dns)
-                   {:error, :nxdomain}
-                 end
-               )
-
-             receive do
-               {:EXIT, ^stream, _} -> send(owner, :stream_retired)
-             end
-           end}
-        )
-
-        assert_receive {:awaiting_rejection, stream}, 1_000
-        monitor = Process.monitor(stream)
-        on_exit(fn -> Process.exit(stream, :kill) end)
-        send(stream, :reject)
-        assert_receive {:DOWN, ^monitor, :process, ^stream, _}, 1_000
-        assert_receive :stream_retired, 1_000
+        assert {:error, :connection_failed} =
+                 Connections.open_loopback_test(
+                   connection_key("runtime-privacy-denied"),
+                   [
+                     endpoint: Vxpipe.MCP.CheckHTTPFixture.endpoint(server),
+                     runtime_authentication: auth
+                   ],
+                   owner: host,
+                   runtime_options: [
+                     dns_resolver: fn _, _ ->
+                       send(owner, :unexpected_dns)
+                       {:error, :nxdomain}
+                     end
+                   ]
+                 )
       end)
 
     refute_received :unexpected_dns
+    refute_received {:check_http, _, _}
     assert_private(log)
   end
 
@@ -101,7 +85,6 @@ defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
 
   @tag :integration
   test "active OAuth sessions use activation headers on later requests without rereading credentials" do
-    host = Vxpipe.MCP.Test.SessionHost.start!()
     owner = self()
     server = start_supervised!({Vxpipe.MCP.CheckHTTPFixture, owner: owner, session: false})
 
@@ -111,7 +94,7 @@ defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
          fn -> {:ok, %{auth_method: "oauth", token: "synthetic-runtime-bearer-marker"}} end}
       )
 
-    {:ok, auth} =
+    {:ok, descriptor} =
       RuntimeAuthProvider.init(%{
         tenant: "tenant",
         connection_id: "connection",
@@ -121,45 +104,49 @@ defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
         resolver: {RuntimeAuthFixture, {owner, fn -> Agent.get(credentials, & &1) end}}
       })
 
-    {:ok, key} =
-      ConnectionKey.new(
-        scope: :tenant,
-        tenant_id: "tenant",
-        integration_id: "runtime-privacy-live",
-        credential_generation: "1"
-      )
+    {:ok, pinned} = Vxpipe.MCP.OAuthSessionHeaders.init(descriptor)
+    assert_received {:resolved, "tenant", "connection", 1}
 
-    config = [
-      endpoint: Vxpipe.MCP.CheckHTTPFixture.endpoint(server),
-      authentication: [
-        type: :custom_headers,
-        headers: [{"x-workspace", "synthetic-runtime-header-marker"}]
-      ],
-      runtime_authentication: auth
-    ]
+    endpoint = Vxpipe.MCP.CheckHTTPFixture.endpoint(server)
+
+    {:ok, %{connect: connect}} =
+      Vxpipe.MCP.HouseOptions.build(
+        endpoint: endpoint,
+        headers: [{"x-workspace", "synthetic-runtime-header-marker"}],
+        auth_provider: {Vxpipe.MCP.OAuthSessionHeaders, pinned},
+        allowed_private_hosts: ["127.0.0.1"]
+      )
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
-        assert {:ok, connection} = Connections.open_loopback_test(key, config, owner: host)
-        assert_receive {:check_http, "initialize", _}
-        assert_receive {:check_http, "notifications/initialized", _}
+        assert {:ok, client} = McpHouse.Client.connect(endpoint, connect)
+        assert_receive {:check_http, "initialize", init_headers}
+        assert {"authorization", "Bearer synthetic-runtime-bearer-marker"} in init_headers
+        assert {"x-workspace", "synthetic-runtime-header-marker"} in init_headers
+
         Agent.update(credentials, fn _ -> {:error, :revoked} end)
 
-        assert {:ok, _} =
-                 Vxpipe.MCP.ExMCPClient.list_tools(
-                   Vxpipe.MCP.Connection.client(connection),
-                   nil,
-                   1_000
-                 )
-
-        Connections.close(connection)
+        assert {:ok, _} = McpHouse.Client.list_tools(client, timeout: 1_000)
+        assert :ok = McpHouse.Client.close(client)
       end)
 
     assert_received {:check_http, "tools/list", headers}
     assert {"authorization", "Bearer synthetic-runtime-bearer-marker"} in headers
-    assert_received {:resolved, "tenant", "connection", 1}
+    assert {"x-workspace", "synthetic-runtime-header-marker"} in headers
     refute_received {:resolved, "tenant", "connection", 1}
     assert_private(log)
+  end
+
+  defp connection_key(suffix) do
+    {:ok, key} =
+      ConnectionKey.new(
+        scope: :tenant,
+        tenant_id: "tenant",
+        integration_id: "#{suffix}-#{System.unique_integer([:positive])}",
+        credential_generation: "1"
+      )
+
+    key
   end
 
   defp revoked_auth do

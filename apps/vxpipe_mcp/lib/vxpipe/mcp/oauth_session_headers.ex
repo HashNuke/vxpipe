@@ -1,13 +1,11 @@
 defmodule Vxpipe.MCP.OAuthSessionHeaders do
   @moduledoc "Captures saved OAuth headers when a transport starts. Cleanup checks the current grant."
-  @behaviour ExMCP.Authorization.Provider
   @derive {Inspect, only: []}
   @enforce_keys [:descriptor, :headers]
   defstruct @enforce_keys
 
   alias Vxpipe.MCP.RuntimeAuthProvider
 
-  @impl true
   def init(%RuntimeAuthProvider{auth_method: "oauth"} = descriptor) do
     {:ok, headers, ^descriptor} = RuntimeAuthProvider.get_headers(descriptor)
     {:ok, %__MODULE__{descriptor: descriptor, headers: headers}}
@@ -15,7 +13,6 @@ defmodule Vxpipe.MCP.OAuthSessionHeaders do
 
   def get_headers(state), do: {:ok, state.headers, state}
 
-  @impl true
   def get_token(state) do
     {"authorization", "Bearer " <> token} = List.keyfind(state.headers, "authorization", 0)
     {:ok, token, state}
@@ -26,9 +23,7 @@ defmodule Vxpipe.MCP.OAuthSessionHeaders do
     {:ok, headers, state}
   end
 
-  @impl true
   defdelegate handle_unauthorized(challenge, scopes, state), to: RuntimeAuthProvider
 
-  @impl true
   defdelegate handle_forbidden(challenge, scopes, state), to: RuntimeAuthProvider
 end

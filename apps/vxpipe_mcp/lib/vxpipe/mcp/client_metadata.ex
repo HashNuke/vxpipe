@@ -6,15 +6,16 @@ defmodule Vxpipe.MCP.ClientMetadata do
 
   def document(origin) do
     with :ok <- canonical_https_origin(origin) do
-      {:ok, %{
-        client_id: origin <> @document_path,
-        client_name: "VxPipe",
-        client_uri: origin,
-        redirect_uris: [origin <> @callback_path],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none"
-      }}
+      {:ok,
+       %{
+         client_id: origin <> @document_path,
+         client_name: "VxPipe",
+         client_uri: origin,
+         redirect_uris: [origin <> @callback_path],
+         grant_types: ["authorization_code", "refresh_token"],
+         response_types: ["code"],
+         token_endpoint_auth_method: "none"
+       }}
     end
   end
 

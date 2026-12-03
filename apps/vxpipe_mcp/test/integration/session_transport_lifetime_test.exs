@@ -6,7 +6,7 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
     Connection,
     ConnectionKey,
     Connections,
-    ExMCPClient,
+    HouseClient,
     RuntimeAuthProvider,
     SessionHTTPFixture
   }
@@ -43,10 +43,10 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
     assert_receive {:session_http_closed, :get, {:error, :closed}}, 1_000
 
     assert {:ok, %{"content" => [%{"text" => ^second_session}]}} =
-             ExMCPClient.call_tool(Connection.client(second), "echo", %{}, 1_000)
+             HouseClient.call_tool(Connection.client(second), "echo", %{}, 1_000)
   end
 
-  test "an already-dead transport supervisor rejects stateless client startup" do
+  test "an already-dead transport supervisor rejects supervised client startup" do
     supervisor = start_supervised!({DynamicSupervisor, strategy: :one_for_one})
     reference = Process.monitor(supervisor)
     assert :ok = stop_supervised(DynamicSupervisor)
@@ -60,8 +60,12 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
                use_sse: false
              )
 
-    options = Keyword.put(options, :transport_supervisor, supervisor)
-    assert {:error, _reason} = start_supervised({ExMCP.Client, options})
+    options =
+      options
+      |> Keyword.put(:transport_supervisor, supervisor)
+      |> Keyword.put(:vxpipe_integration, self())
+
+    assert {:error, _reason} = start_supervised({Vxpipe.MCP.HouseSession, options})
   end
 
   for retirement <- [
@@ -70,8 +74,7 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
         :client_stop,
         :owner_kill,
         :integration_kill,
-        :disconnect,
-        :receiver_kill
+        :disconnect
       ] do
     @retirement retirement
     test "#{retirement} terminates held POST work and its active GET stream" do
@@ -92,7 +95,7 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
         {Task,
          fn ->
            try do
-             ExMCPClient.call_tool(client, "hold", %{}, 10_000)
+             HouseClient.call_tool(client, "hold", %{}, 10_000)
            catch
              :exit, _reason -> :ok
            end
@@ -122,6 +125,86 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
     end
   end
 
+  test "abrupt loss of ONLY the GET receiver terminates held POST and GET work" do
+    server = start_supervised!({SessionHTTPFixture, owner: self()})
+
+    {connection, capture} =
+      open_connection(server, connection_key(), owner: session_owner(:wire_host))
+
+    client = Connection.client(connection)
+    integration = Connection.owner(connection)
+    on_exit(fn -> Connections.close(connection) end)
+    assert_receive {:session_http_held, :get, _peer}, 1_000
+
+    startup = GenServer.whereis(Vxpipe.MCP.SessionLifecycle.name(integration))
+    linked = Map.delete(session_workers(connection), startup)
+
+    Agent.update(capture, fn _ -> true end)
+
+    start_supervised!(
+      {Task,
+       fn ->
+         try do
+           HouseClient.call_tool(client, "hold", %{}, 10_000)
+         catch
+           :exit, _reason -> :ok
+         end
+       end}
+    )
+
+    assert_receive {:session_authorization, post_worker}, 1_000
+    post_ref = Process.monitor(post_worker)
+
+    try do
+      assert_receive {:session_http_held, :post, _peer}, 1_000
+
+      get_pid = get_receiver_pid(connection)
+      assert is_pid(get_pid)
+
+      [{transport, _}] =
+        Registry.lookup(
+          Vxpipe.MCP.ConnectionRegistry,
+          {:transport_workers, integration}
+        )
+
+      # Realistic abrupt loss kills ONLY the GET receiver, never the supervisor.
+      refute get_pid == transport
+
+      get_ref = Process.monitor(get_pid)
+      Process.exit(get_pid, :kill)
+
+      # Abnormal worker death, distinct from clean GET/405 shutdown.
+      assert_receive {:DOWN, ^get_ref, :process, ^get_pid, :killed}, 1_000
+      assert_receive {:DOWN, ^post_ref, :process, ^post_worker, _reason}, 1_000
+
+      for {pid, reference} <- linked, pid != get_pid do
+        assert_receive {:DOWN, ^reference, :process, ^pid, _reason}, 1_000
+      end
+
+      assert_receive {:session_http_closed, :post, {:error, :closed}}, 1_000
+      assert_receive {:session_http_closed, :get, {:error, :closed}}, 1_000
+
+      # The session/client itself stays available; only transport work died.
+      assert Process.alive?(client)
+      assert Process.alive?(integration)
+    after
+      Enum.each([post_worker | Map.keys(linked)], &Process.exit(&1, :kill))
+      Connections.close(connection)
+    end
+  end
+
+  test "clean GET 405 keeps the session usable" do
+    server = start_supervised!({SessionHTTPFixture, owner: self(), get_status: 405})
+    {connection, _capture} = open_connection(server)
+    on_exit(fn -> Connections.close(connection) end)
+    assert_receive :session_http_get_rejected, 1_000
+    # Existing GET suppression: no standalone GET is held.
+    refute_receive {:session_http_held, :get, _peer}, 200
+
+    assert {:ok, %{"content" => [%{"text" => _session}]}} =
+             HouseClient.call_tool(Connection.client(connection), "echo", %{}, 1_000)
+  end
+
   test "normal client stop terminates an idle GET stream" do
     server = start_supervised!({SessionHTTPFixture, owner: self()})
     {connection, _capture} = open_connection(server)
@@ -130,7 +213,7 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
     linked = session_workers(connection)
 
     try do
-      assert :ok = ExMCP.Client.stop(Connection.client(connection))
+      assert :ok = GenServer.stop(Connection.client(connection))
 
       for {pid, reference} <- linked do
         assert_receive {:DOWN, ^reference, :process, ^pid, _reason}, 1_000
@@ -155,7 +238,7 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
       assert map_size(linked) > 0
 
       try do
-        assert :ok = ExMCP.Client.stop(Connection.client(connection))
+        assert :ok = GenServer.stop(Connection.client(connection))
 
         for {pid, reference} <- linked do
           assert_receive {:DOWN, ^reference, :process, ^pid, _reason}, 1_000
@@ -233,9 +316,8 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
     end)
   end
 
-  defp retiring_workers(connection, retirement)
-       when retirement in [:disconnect, :receiver_kill] do
-    # These stop transport work while keeping the session/client available.
+  defp retiring_workers(connection, :disconnect) do
+    # Disconnect stops transport work while keeping the session/client available.
     # Its disarmed startup guard lives until the integration is retired.
     startup = GenServer.whereis(Vxpipe.MCP.SessionLifecycle.name(Connection.owner(connection)))
     Map.delete(session_workers(connection), startup)
@@ -252,12 +334,29 @@ defmodule Vxpipe.MCP.SessionTransportLifetimeTest do
   defp retire(:integration_kill, connection),
     do: Process.exit(Connection.owner(connection), :kill)
 
-  defp retire(:client_stop, connection), do: ExMCP.Client.stop(Connection.client(connection))
-  defp retire(:disconnect, connection), do: ExMCP.Client.disconnect(Connection.client(connection))
+  defp retire(:client_stop, connection), do: GenServer.stop(Connection.client(connection))
 
-  defp retire(:receiver_kill, connection) do
-    state = :sys.get_state(Connection.client(connection))
-    Process.exit(state.receiver_task.pid, :kill)
+  defp retire(:disconnect, connection),
+    do: GenServer.call(Connection.client(connection), :disconnect)
+
+  defp get_receiver_pid(connection) do
+    integration = Connection.owner(connection)
+
+    [{transport, _}] =
+      Registry.lookup(
+        Vxpipe.MCP.ConnectionRegistry,
+        {:transport_workers, integration}
+      )
+
+    transport
+    |> DynamicSupervisor.which_children()
+    |> Enum.find_value(fn
+      {_id, pid, _type, modules} when is_pid(pid) ->
+        if Enum.member?(List.wrap(modules), Vxpipe.MCP.HouseGetWorker), do: pid, else: nil
+
+      _terminated ->
+        nil
+    end)
   end
 
   defp connection_key do

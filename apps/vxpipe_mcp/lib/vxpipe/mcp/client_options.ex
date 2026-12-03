@@ -1,13 +1,11 @@
 defmodule Vxpipe.MCP.ClientOptions do
   @moduledoc """
-  Builds the fixed ExMCP client profile owned by Vxpipe.
+  Builds the fixed House client profile owned by Vxpipe.
 
-  Broader protocol and retry support in ExMCP is intentionally not inherited.
+  Broader protocol and retry support in upstream clients is intentionally not inherited.
   """
 
   alias Vxpipe.MCP.{Authentication, TransportOptions}
-
-  @protocol_version "2025-11-25"
 
   @type error ::
           :endpoint_required
@@ -148,23 +146,13 @@ defmodule Vxpipe.MCP.ClientOptions do
 
   defp options(endpoint, headers, config, transport_options, reconnect?, use_sse?) do
     base = [
-      transport: :http,
       url: endpoint,
       headers: headers,
-      security: endpoint_security(endpoint),
       allowed_private_hosts: Keyword.get(config, :allowed_private_hosts, []),
-      protocol_mode: :legacy_only,
-      protocol_version: @protocol_version,
-      retry_policy: [],
       reconnect: reconnect?,
       use_sse: use_sse?
     ]
 
     Keyword.merge(base, transport_options)
-  end
-
-  defp endpoint_security(endpoint) do
-    {:ok, origin} = ExMCP.Security.TokenHandler.extract_origin(endpoint)
-    %{trusted_origins: [origin], trusted_hosts: []}
   end
 end

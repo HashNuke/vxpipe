@@ -61,6 +61,7 @@ defmodule Vxpipe.MCP.IntegrationSupervisor do
       )
       |> Keyword.put(:transport_supervisor, transport_supervisor)
       |> Keyword.put(:defer_connection, true)
+      |> Keyword.put(:vxpipe_integration, integration)
       |> Keyword.put(:submission_admission, fn method, stage, permission ->
         SessionLifecycle.admit(integration, method, stage, permission)
       end)

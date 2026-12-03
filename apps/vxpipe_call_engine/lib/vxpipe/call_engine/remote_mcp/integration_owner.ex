@@ -23,7 +23,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.IntegrationOwner do
   }
 
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding
-  alias Vxpipe.MCP.{Connection, ConnectionKey, Connections, CredentialLeases, ExMCPClient}
+  alias Vxpipe.MCP.{Connection, ConnectionKey, Connections, CredentialLeases, HouseClient}
 
   @binding_timeout_ms 5_000
 
@@ -127,7 +127,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.IntegrationOwner do
          true <-
            Code.ensure_loaded?(connection_provider) and
              function_exported?(connection_provider, :open, 3),
-         protocol when is_atom(protocol) <- Keyword.get(options, :protocol, ExMCPClient),
+         protocol when is_atom(protocol) <- Keyword.get(options, :protocol, HouseClient),
          true <- Code.ensure_loaded?(protocol) and function_exported?(protocol, :call_tool, 4),
          {:ok, deadline, owners} <- initialization_context(options),
          {:ok, prepared} <-
