@@ -18,9 +18,9 @@ bin/setup
 bin/dev
 ```
 
-Run setup in each checkout/worktree. It fetches dependencies, applies the reviewed
-ExMCP patch, builds assets, creates local secrets and migrates isolated development
-and test databases. Rerunning preserves existing local configuration and data.
+Run setup in each checkout/worktree. It fetches the locked dependencies, builds assets,
+creates local secrets and migrates isolated development and test databases.
+Rerunning preserves existing local configuration and data.
 Use `bin/setup --with-lean` when working on the formal verification lane.
 
 Setup prints Console and Storybook URLs. `bin/dev` loads the checkout's `.env` and

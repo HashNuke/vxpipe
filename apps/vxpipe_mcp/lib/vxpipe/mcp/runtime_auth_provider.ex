@@ -2,10 +2,9 @@ defmodule Vxpipe.MCP.RuntimeAuthProvider do
   @moduledoc """
   Resolves pinned runtime credentials at ExMCP provider-controlled submission points.
 
-  ExMCP retains old credentials on provider error tuples. This adapter therefore
-  exits with a fixed rejection signal before HTTP work begins. The pinned transport
-  patch converts that signal into a submission error; SSE terminates with redacted
-  status rather than entering its connection retry loop.
+  This adapter exits with a fixed rejection signal before HTTP work begins.
+  The fork returns a submission error for a rejected POST and closes the
+  event stream when its GET credentials are rejected.
   Challenge callbacks never authorize a retry or start browser authentication.
   """
   @behaviour ExMCP.Authorization.Provider

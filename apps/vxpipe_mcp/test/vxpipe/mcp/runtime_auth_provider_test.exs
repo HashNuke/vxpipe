@@ -421,7 +421,7 @@ defmodule Vxpipe.MCP.RuntimeAuthProviderTest do
     send(resumed, {:emit_progress, "resumed-session"})
 
     assert_receive {:resumed_message,
-                    {:ok, %{payload: %{"method" => "notifications/progress"}}, _}},
+                    {:ok, %{"method" => "notifications/progress"}, _}},
                    2_000
 
     assert :ok = ExMCP.Transport.HTTP.close(connected)
@@ -467,8 +467,9 @@ defmodule Vxpipe.MCP.RuntimeAuthProviderTest do
     monitor = Process.monitor(connected.sse_pid)
     Agent.update(tokens, fn _ -> {:error, :revoked} end)
     send(initial, :close_stream)
-    assert_receive {:DOWN, ^monitor, :process, _, :mcp_credentials_unavailable}, 2_000
-    assert_receive {:terminal_message, {:error, :connection_closed}}, 2_000
+    assert_receive {:DOWN, ^monitor, :process, _, :normal}, 2_000
+    assert_receive {:terminal_message, {:error, {:sse_error, :mcp_credentials_unavailable}}},
+                   2_000
     refute_received {:cumulative_sse_authorization, "GET", _}
     assert :ok = ExMCP.Transport.HTTP.close(connected)
     refute_received {:cumulative_sse_authorization, "DELETE", _}
@@ -539,7 +540,7 @@ defmodule Vxpipe.MCP.RuntimeAuthProviderTest do
     await_receiver(connected.sse_pid, receiver)
     send(initial, :close_stream)
     assert_receive :cumulative_sse_resume_rejected, 2_000
-    assert_receive {:unsupported_stream, {:error, :not_supported_in_sync_mode}}, 2_000
+    assert_receive {:unsupported_stream, {:error, :stream_withdrawn}}, 2_000
     refute_received {:cumulative_sse_request, "initialize", _}
     assert :ok = ExMCP.Transport.HTTP.close(connected)
   end
