@@ -61,8 +61,7 @@ selected by Agent Runtime.
   [strategy selection and encoding](../../../apps/vxpipe_agent_runtime/lib/vxpipe/agent_runtime/provider/req_llm/reply_strategy.ex)
 - **Handle provider wire quirks.** Implement provider-specific encoding or
   decoding in the Agent Runtime adapter, or fix the issue upstream in ReqLLM.
-  Add a wire regression test for the affected request or response. ExMCP is
-  the only dependency Vxpipe may fork or patch.
+  Add a wire regression test for the affected request or response.
 - **Settle buffered and streamed replies.** Test encoded ordinary and native
   tool rounds in both speaker and listener modes. Check the strict
   `participant_message` envelope. Speaker requires nonblank text, and
