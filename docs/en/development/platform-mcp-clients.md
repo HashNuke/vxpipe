@@ -20,16 +20,12 @@ and advertise issuer identification according to [RFC 9207](https://www.rfc-edit
 
 ## Protocol negotiation
 
-ExMCP owns version negotiation and HTTP version validation for the platform's
-initialize-based Streamable HTTP transport. Vxpipe supplies server identity and
-tool capabilities without forcing a response version or checking a separate
-version allowlist ahead of the library. Authentication, admission limits and tool
-authorization remain at the Vxpipe boundary.
-
-For an accepted client offer, ExMCP returns that revision; for an unknown offer,
-it proposes a supported revision, following the [MCP initialization contract](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle#version-negotiation).
-Subsequent requests use the negotiated version and ExMCP validates their headers
-against the session. This includes the `2025-06-18` offer sent by Codex CLI
+The Gateway binds each initialized session to its grant and protocol revision.
+It accepts offers for `2024-11-05`, `2025-03-26`, `2025-06-18` and
+`2025-11-25`. An unknown offer receives the preferred revision, `2025-11-25`.
+The Gateway checks subsequent version headers against the established session.
+MCP House dispatches admitted protocol messages to Vxpipe's tool handlers.
+This includes the `2025-06-18` offer sent by Codex CLI
 `0.167.2`, as well as `2025-11-25` clients. OAuth/CIMD support does not require a
 client to use the same dated MCP wire revision as the authorization guidance.
 
@@ -60,7 +56,7 @@ validated identifiers to internal IDs before invoking Boruta.
 
 ## Metadata retrieval and caching
 
-Persistence reuses ExMCP's metadata fetcher with public-address DNS validation,
+Persistence uses the outbound MCP application's credentialless metadata fetcher with public-address DNS validation,
 address pinning and TLS hostname verification. Requests send fixed metadata
 headers and no user credentials. Redirects are forbidden. Limits are 64 KiB,
 one second for DNS, two seconds to connect and five seconds for the HTTP request.
@@ -91,9 +87,8 @@ the app cannot approve details different from those it displayed.
 
 ## Alternatives and verification
 
-We kept DCR for clients that do not publish metadata, reused ExMCP instead of
-building another HTTP/SSRF layer, and retained UUID foreign keys instead of changing
-all credential tables to URL identifiers. A separate OAuth server, background
+Clients without published metadata can use DCR. Metadata requests share Vxpipe’s
+bounded OAuth HTTP transport. Credential tables retain UUID foreign keys. A separate OAuth server, background
 refresh queue and new token mechanism are unnecessary for this feature.
 
 Focused tests cover URL identity, native DCR, callback matching, browser consent,

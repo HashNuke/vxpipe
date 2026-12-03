@@ -247,8 +247,7 @@ proportionate checks when it changes generated configuration.
 
 ### Model Context Protocol
 
-- [ExMCP client documentation](https://hexdocs.pm/ex_mcp/ExMCP.Client.html)
-- [ExMCP package](https://hex.pm/packages/ex_mcp)
+- [MCP House client and server](https://github.com/HashNuke/mcp_house)
 - [Approved protocol profile](https://modelcontextprotocol.io/specification/2025-11-25)
 - [MCP lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
 - [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
