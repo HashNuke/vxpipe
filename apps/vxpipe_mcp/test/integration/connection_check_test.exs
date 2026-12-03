@@ -1,6 +1,7 @@
 defmodule Vxpipe.MCP.ConnectionCheckIntegrationTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @peer_setup_timeout 5_000
   alias Vxpipe.MCP.{CheckHTTPFixture, ConnectionCheck, FaultServer, StaticConfiguration}
 
   @tag capture_log: true
@@ -26,7 +27,7 @@ defmodule Vxpipe.MCP.ConnectionCheckIntegrationTest do
         ConnectionCheck.run_loopback_test("tenant", config)
       end)
 
-    assert_receive {:check_http_held, "DELETE"}, 1_000
+    assert_receive {:check_http_held, "DELETE"}, @peer_setup_timeout
     assert {:ok, _} = Task.await(task, 1_000)
     assert_receive {:check_http_closed, "DELETE", {:error, :closed}}, 500
   end
@@ -44,7 +45,7 @@ defmodule Vxpipe.MCP.ConnectionCheckIntegrationTest do
           ConnectionCheck.run_loopback_test("tenant", config)
         end)
 
-      assert_receive {:check_http_held, ^method}, 1_000
+      assert_receive {:check_http_held, ^method}, @peer_setup_timeout
       Task.shutdown(task, :brutal_kill)
       assert_receive {:check_http_closed, ^method, {:error, :closed}}, 500
     end

@@ -428,6 +428,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomServiceTest do
   test "restart reconciles the same input and exhausted diagnostics leave the call open", ctx do
     start_port()
     supervisor = start_room(ctx)
+    supervisor_monitor = Process.monitor(supervisor)
     attach(ctx)
     input = :sys.get_state(ctx.capability).diagnostic_tap.handoff
     worker_monitor = Process.monitor(input.receiver)
@@ -441,10 +442,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomServiceTest do
     assert :sys.get_state(ctx.capability).diagnostic_tap.handoff.token != input.token
     previous = Process.whereis(__MODULE__.Service)
     Process.exit(previous, :kill)
-    _replacement = replacement(supervisor, previous, System.monotonic_time(:millisecond) + 1_000)
-    monitor = Process.monitor(supervisor)
-    Process.exit(Process.whereis(__MODULE__.Service), :kill)
-    assert_receive {:DOWN, ^monitor, :process, ^supervisor, :shutdown}, 1_000
+    replacement = replacement(supervisor, previous, System.monotonic_time(:millisecond) + 1_000)
+    Process.exit(replacement, :kill)
+    assert_receive {:DOWN, ^supervisor_monitor, :process, ^supervisor, :shutdown}, 1_000
 
     assert {:ok, %{sources: [_]}} =
              Vxpipe.CallEngine.RoomAuthority.DiagnosticInputs.query(ctx.room)
