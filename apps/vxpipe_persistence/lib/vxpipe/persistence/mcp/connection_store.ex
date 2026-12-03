@@ -293,6 +293,72 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
   def reencrypt(_context, _size), do: {:error, :invalid_reencryption_batch_size}
 
+  @doc """
+  Read-only inventory of stored custom headers for the House migration preflight.
+
+  Scans connections in bounded ID batches without decrypting values into output.
+  Output contains only public connection IDs, lowercased header names and safe
+  reasons; never values, endpoints, tenant keys, secrets or paths.
+  """
+  def header_compatibility(context, cursor, batch_size \\ 100)
+
+  def header_compatibility(context, cursor, batch_size)
+      when is_list(context) and is_integer(cursor) and cursor >= 0 and is_integer(batch_size) and
+             batch_size in 1..500 do
+    transaction(context, fn repo ->
+      query =
+        from(c in MCPConnection,
+          join: t in assoc(c, :tenant),
+          where: c.status == "connected" and c.id > ^cursor,
+          order_by: c.id,
+          limit: ^batch_size,
+          select:
+            {struct(c, [
+               :id,
+               :public_id,
+               :generation,
+               :auth_method,
+               :encryption_key_id,
+               :encrypted_payload
+             ]), t.key}
+        )
+
+      rows = repo.all(query, @private)
+      keyring = Keyword.get(context, :keyring)
+
+      findings =
+        for {record, tenant} <- rows,
+            fields = stored_header_fields(record, tenant, keyring),
+            fields != [],
+            do: %{connection_id: record.public_id, fields: fields}
+
+      next =
+        case List.last(rows) do
+          nil -> nil
+          {record, _tenant} -> record.id
+        end
+
+      %{checked: length(rows), findings: findings, next: next}
+    end)
+  end
+
+  def header_compatibility(_, _, _), do: {:error, :invalid_header_inventory}
+
+  defp stored_header_fields(record, tenant, keyring) do
+    case SecretCipher.decrypt(
+           keyring,
+           identity(record, tenant),
+           record.encryption_key_id,
+           record.encrypted_payload
+         ) do
+      {:ok, payload} ->
+        Vxpipe.MCP.Authentication.stored_header_issues(Map.get(payload, "headers", []))
+
+      {:error, _reason} ->
+        [%{reason: :unreadable}]
+    end
+  end
+
   defp save!(repo, context, record, tenant, attributes, secrets) do
     attributes = unwrap!(repo, DirectoryEntry.bind(attributes, record.directory_entry))
     catalog = Map.get(attributes, :catalog, [])

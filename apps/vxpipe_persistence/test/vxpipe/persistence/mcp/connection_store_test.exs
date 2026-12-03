@@ -61,6 +61,37 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStoreTest do
              ConnectionStore.create(data.context, :platform, data.attributes, %{})
   end
 
+  test "header migration identifies affected connections without exposing or altering stored values",
+       data do
+    secrets = %{
+      "headers" => [
+        %{"name" => "Te", "value" => "sensitive-trailer"},
+        %{"name" => "X-Key", "value" => " sensitive-key"},
+        %{"name" => "MCP-Example", "value" => "internal\ttab"}
+      ]
+    }
+
+    assert {:ok, connection} =
+             ConnectionStore.create(data.context, data.tenant, data.attributes, secrets)
+
+    assert {:ok, %{checked: 1, findings: [finding], next: next}} =
+             ConnectionStore.header_compatibility(data.context, 0)
+
+    assert finding == %{
+             connection_id: connection.id,
+             fields: [
+               %{name: "te", reason: :reserved},
+               %{name: "x-key", reason: :edge_whitespace}
+             ]
+           }
+
+    assert {:ok, %{checked: 0, findings: [], next: nil}} =
+             ConnectionStore.header_compatibility(data.context, next)
+
+    assert {:ok, resolved} = ConnectionStore.resolve(data.context, data.tenant, connection.id)
+    assert resolved.secrets == secrets
+  end
+
   test "the database rejects connected rows without ciphertext even when a key ID remains",
        data do
     {:ok, connection} =
