@@ -37,7 +37,7 @@ defmodule Vxpipe.Gateway.MixProject do
       {:cors_plug, "~> 3.0"},
       {:mcp_house,
        git: "https://github.com/HashNuke/mcp_house.git",
-       ref: "4c8df54f12e86f1fe3544023ee228cc1523797c8"},
+       ref: "8d676104cfc39d346a9eb24297a51d85de68a380"},
       {:jsv, "~> 0.28.2"},
       {:ex_sctp, "~> 0.1.3"},
       {:ex_webrtc, "~> 0.17.0"},
