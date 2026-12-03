@@ -7,9 +7,9 @@ defmodule Mix.Tasks.Vxpipe.Mcp.ConformanceClient do
 
       mix vxpipe.mcp.conformance_client http://localhost:4321/mcp
 
-  The pinned `initialize` and `tools_call` scenarios are supported directly. The
-  `sse-retry` action is used only by Vxpipe's exact-version corrected fixture because the
-  upstream `0.1.16` scenario advertises `2025-11-25` but negotiates `2025-03-26`.
+  The pinned `tools_call` scenario uses the original fixture. For `initialize`,
+  the runner corrects the notification acknowledgment to an empty HTTP 202.
+  For `sse-retry`, it corrects the fixture to negotiate `2025-11-25`.
   """
 
   use Mix.Task

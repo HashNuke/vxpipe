@@ -278,11 +278,13 @@ bin/test-mcp-everything
 bin/test-shared-tools
 ```
 
-The first script runs the official initialize and tools-call scenarios. The SSE
-recovery runner applies a recorded fixture protocol-version correction; report it
-as a corrected-fixture result, not an unmodified official pass. Everything checks
-a pinned reference server and selected tools. None alone proves every OAuth,
-tenant-runtime or provider capability.
+The conformance runner pins release 0.1.16. Its initialize scenario applies a
+fixture correction so the server acknowledges `notifications/initialized` with
+HTTP 202 and an empty body, as required by the [Streamable HTTP specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#sending-messages-to-the-server).
+The tools-call scenario uses the original fixture. The SSE recovery runner
+corrects the protocol revision offered by its fixture. Report initialize and
+SSE recovery as corrected-fixture results. Everything checks a pinned reference
+server and selected tools.
 
 For inbound platform MCP, cache the runner's exact tools, then run its acceptance:
 
