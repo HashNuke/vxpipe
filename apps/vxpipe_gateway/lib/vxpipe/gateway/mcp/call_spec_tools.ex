@@ -74,6 +74,8 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
            }
          end)
 
+  def definitions, do: @tools
+
   def names, do: Enum.map(@tools, & &1.name)
 
   def list(actor),
@@ -221,7 +223,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
 
   defp validate(name, arguments) when is_map(arguments) do
     with %{inputSchema: schema} <- Enum.find(@tools, &(&1.name == name)),
-         {:ok, validated} <- ExMCP.Server.Tools.Helpers.validate_arguments(arguments, schema) do
+         {:ok, validated} <- Vxpipe.Gateway.MCP.ToolArguments.validate(arguments, schema) do
       {:ok, validated}
     else
       _invalid -> {:error, :invalid_tool_arguments}

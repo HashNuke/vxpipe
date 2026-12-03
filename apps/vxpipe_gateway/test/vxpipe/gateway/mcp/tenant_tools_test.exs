@@ -148,20 +148,20 @@ defmodule Vxpipe.Gateway.MCP.TenantToolsTest do
   test "unrecognized tool names never enter dependency telemetry", context do
     session = initialize(context.options)
     handler_id = {__MODULE__, make_ref()}
-    event = [:ex_mcp, :server, :tool, :called]
+    event = [:mcp_house, :server, :execution]
     :ok = :telemetry.attach(handler_id, event, &__MODULE__.on_tool/4, self())
     on_exit(fn -> :telemetry.detach(handler_id) end)
     response = invoke(context.options, session, 2, "private-tool-name-sentinel", %{})
     assert %{"error" => %{"code" => -32602}} = JSON.decode!(response.resp_body)
-    refute_received {:tool_called, "private-tool-name-sentinel"}
+    refute_received {:protocol_execution, _}
 
     missing = request(context.options, session, "tools/call", 3, :absent)
     assert %{"error" => %{"code" => -32602}} = JSON.decode!(missing.resp_body)
-    refute_received {:tool_called, nil}
+    refute_received {:protocol_execution, _}
   end
 
   def on_tool(_event, _measurements, metadata, owner),
-    do: send(owner, {:tool_called, metadata.tool_name})
+    do: send(owner, {:protocol_execution, metadata})
 
   def authenticate(actor, _secret), do: {:ok, actor}
 
@@ -191,7 +191,9 @@ defmodule Vxpipe.Gateway.MCP.TenantToolsTest do
 
     assert response.status == 200
     [session] = get_resp_header(response, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(response)
+
     session
   end
 

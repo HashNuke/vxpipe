@@ -41,6 +41,8 @@ defmodule Vxpipe.Gateway.MCP.TenantTools do
     }
   ]
 
+  def definitions, do: @tools
+
   def names, do: Enum.map(@tools, & &1.name)
 
   def error(_name, :tenant_not_found), do: %{code: "tenant_not_found"}
@@ -78,7 +80,7 @@ defmodule Vxpipe.Gateway.MCP.TenantTools do
         {:error, :invalid_tool_arguments}
 
       tool ->
-        case ExMCP.Server.Tools.Helpers.validate_arguments(arguments, tool.inputSchema) do
+        case Vxpipe.Gateway.MCP.ToolArguments.validate(arguments, tool.inputSchema) do
           {:ok, validated} -> {:ok, validated}
           {:error, _details} -> {:error, :invalid_tool_arguments}
         end

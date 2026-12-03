@@ -44,7 +44,8 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
              JSON.decode!(initialized.resp_body)
 
     assert [session_id] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session_id) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     tools = call(:post, rpc("tools/list", 2), context.options, @secret, session_id)
     assert tools.status == 200
@@ -66,7 +67,7 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
              ]
   end
 
-  test "the native Codex handshake reaches ExMCP negotiation and keeps its selected session version",
+  test "the native Codex handshake reaches protocol negotiation and keeps its selected session version",
        context do
     version = "2025-06-18"
     request = put_in(initialize(), ["params", "protocolVersion"], version)
@@ -74,7 +75,8 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
     assert initialized.status == 200
     assert %{"result" => %{"protocolVersion" => ^version}} = JSON.decode!(initialized.resp_body)
     assert [session_id] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session_id) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     tools = call(:post, rpc("tools/list", 2), context.options, @secret, session_id, version)
     assert tools.status == 200
@@ -89,14 +91,23 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
              404
   end
 
-  test "an unknown offered revision reaches ExMCP's supported-version response", context do
+  test "an unknown offered revision reaches the supported-version response", context do
     request = put_in(initialize(), ["params", "protocolVersion"], "2099-01-01")
     initialized = call(:post, request, context.options, @secret, nil, nil)
     assert initialized.status == 200
     assert %{"result" => %{"protocolVersion" => version}} = JSON.decode!(initialized.resp_body)
-    assert version == ExMCP.protocol_version()
+    assert version == "2025-11-25"
     assert [session_id] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session_id) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+  end
+
+  test "an unavailable Gateway session store fails closed before issuing a session", context do
+    options = Keyword.put(context.options, :session_store, __MODULE__.UnavailableStore)
+    response = call(:post, initialize(), options, @secret)
+
+    assert response.status == 503
+    assert get_resp_header(response, "mcp-session-id") == []
   end
 
   test "a session lost on restart returns 404 for the Codex protocol version", context do
@@ -151,7 +162,8 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
        context do
     initialized = call(:post, initialize(), context.options, @secret)
     [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     requests = [
       rpc("notifications/initialized", 2) |> Map.delete("id"),
@@ -312,7 +324,8 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
        context do
     initialized = call(:post, initialize(), context.options, @secret)
     [session_id] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session_id) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     for id <- [String.duplicate("x", 257), 9_007_199_254_740_992],
         {request, session} <- [
@@ -342,7 +355,9 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
   test "OAuth refresh retains a session while a different grant cannot reuse it", context do
     initialized = call(:post, initialize(), context.options, @secret)
     [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
     refreshed = call(:post, rpc("ping", 2), context.options, "refreshed-oauth-token", session)
     assert refreshed.status == 200
     assert refreshed.assigns.mcp_identity == "oauth:22222222-2222-4222-8222-222222222222"

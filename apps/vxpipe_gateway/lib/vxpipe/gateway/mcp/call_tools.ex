@@ -53,13 +53,15 @@ defmodule Vxpipe.Gateway.MCP.CallTools do
            }
          end)
 
+  def definitions, do: @tools
+
   def names, do: Enum.map(@tools, & &1.name)
 
   def list(actor), do: if(Calls.authorize_call_management(actor) == :ok, do: @tools, else: [])
 
   def authorize(actor, name, arguments) when is_map(arguments) do
     with %{inputSchema: schema} <- Enum.find(@tools, &(&1.name == name)),
-         {:ok, validated} <- ExMCP.Server.Tools.Helpers.validate_arguments(arguments, schema) do
+         {:ok, validated} <- Vxpipe.Gateway.MCP.ToolArguments.validate(arguments, schema) do
       case Calls.authorize_call_management(actor) do
         :ok -> {:ok, validated}
         {:error, _reason} -> {:error, :forbidden}

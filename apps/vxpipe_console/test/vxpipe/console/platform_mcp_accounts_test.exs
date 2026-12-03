@@ -404,7 +404,9 @@ defmodule Vxpipe.Console.PlatformMCPAccountsTest do
 
     assert conn.status == 200
     [session] = get_resp_header(conn, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(conn)
+
     session
   end
 
