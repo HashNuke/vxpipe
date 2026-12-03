@@ -3,6 +3,9 @@ defmodule Vxpipe.Console.OutboundMCPOAuthRenewalTest do
   alias Vxpipe.Calls.{MCPOAuthRefresh, MCPRuntimeCredentials}
 
   setup data do
+    # Refreshing the tool catalog should reuse the just-renewed grant.
+    OutboundMCPOAuthServer.configure(data.peer, %{expires_in: 3_600})
+
     options =
       Keyword.put(
         data.options,
