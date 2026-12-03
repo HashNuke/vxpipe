@@ -35,6 +35,7 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
           handler_opts: {Handler, :options, []},
           principal_id: {Authentication, :principal_id, []},
           protocol_mode: :legacy_only,
+          strict_session_version: true,
           legacy_http_sse: false,
           oauth_enabled: false,
           cors_enabled: false,

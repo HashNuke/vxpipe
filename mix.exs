@@ -20,6 +20,8 @@ defmodule Vxpipe.MixProject do
   # Run "mix help deps" for examples and options.
   defp deps do
     [
+      # Ratio 4.0.1 still declares Decimal 2 for optional finite-decimal conversion.
+      {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
   end

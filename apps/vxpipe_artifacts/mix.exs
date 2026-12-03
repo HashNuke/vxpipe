@@ -28,6 +28,7 @@ defmodule Vxpipe.Artifacts.MixProject do
 
   defp deps do
     [
+      {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:ex_aws, "~> 2.7"},
       {:ex_aws_s3, "~> 2.5"},
       {:req, "~> 0.7.4"},

@@ -25,6 +25,7 @@ defmodule Vxpipe.Calls.MixProject do
 
   defp deps do
     [
+      {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:jason, "~> 1.4"},
       {:vxpipe_agent_runtime, in_umbrella: true},
       {:vxpipe_call_engine, in_umbrella: true},

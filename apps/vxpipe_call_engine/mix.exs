@@ -31,12 +31,12 @@ defmodule Vxpipe.CallEngine.MixProject do
   defp deps do
     [
       {:bandit, "~> 1.12", only: :test},
-      {:decimal, "~> 2.0"},
+      {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:membrane_audio_mix_plugin, "~> 0.16.5"},
       {:membrane_core, "~> 1.0"},
       {:membrane_raw_audio_format, "~> 0.12.3"},
-      {:mint, "~> 1.9.3"},
+      {:mint, "~> 1.10 and >= 1.10.2"},
       {:mint_web_socket, "~> 1.0.6"},
       {:msgpax, "~> 2.4"},
       {:nx, "== 0.11.0"},

@@ -29,6 +29,7 @@ defmodule Vxpipe.Console.MixProject do
 
   defp deps do
     [
+      {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:bandit, "~> 1.12"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
       {:lazy_html, "~> 0.1", only: :test},
