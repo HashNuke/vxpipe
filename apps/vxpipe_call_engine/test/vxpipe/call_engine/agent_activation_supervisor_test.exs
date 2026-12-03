@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine.AgentActivationSupervisor
@@ -62,15 +63,19 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
 
     assert_receive {:test_agent_runtime_stream, provider, request}
 
-    assert {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    expected = shared.text <> "\n\nUse only the selected action."
+    assert {:ok, instructions} =
+             Vxpipe.AgentRuntime.Protocol.instructions(nil, "Use only the selected action.", :llm)
+
+    expected = instructions <> ~s(\n\nCurrent agent participant_id: "agent-test".)
 
     assert [%Message{role: :system, content: ^expected} | _history] =
              request.messages
 
     assert Enum.map(request.tools, & &1.name) == ["test_agent_tool"]
 
-    assert {:ok, response} = ModelResponse.new(text: "Ready from Agent Runtime.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Ready from Agent Runtime."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:vxpipe_capability_text, coordinator, command, "Ready from Agent Runtime."}
@@ -135,7 +140,9 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
     assert :ok = Collector.refresh(collector)
     assert_receive {:vxpipe_readiness_changed, ^collector, %{status: :ready}}, 1_000
 
-    assert {:ok, response} = ModelResponse.new(text: "Initialized and reusable.")
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Initialized and reusable."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_capability_text_complete, ^coordinator, _command}
     assert {:ok, ^model, :ready} = Coordinator.readiness(coordinator)
@@ -292,30 +299,15 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
     assert_receive {:test_remote_mcp_invocation_started, execution}
     refute execution == provider
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement}
-    assert acknowledgement.tools == []
-
-    assert Enum.any?(acknowledgement.messages, fn
-             %Message{role: :tool, tool_call_id: "remote-mcp-call", content: content} ->
-               content =~ "running"
-
-             _message ->
-               false
-           end)
-
-    assert {:ok, acknowledgement_response} = ModelResponse.new(text: "I am checking now.")
-
-    send(
-      acknowledgement_provider,
-      {:test_agent_runtime_response, {:ok, acknowledgement_response}}
-    )
-
     send(execution, :release_test_remote_mcp)
 
     assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
     assert List.last(completion_request.messages).origin == :engine
+    assert_running(completion_request, "remote-mcp-call", "customer_lookup")
 
-    assert {:ok, completion_response} = ModelResponse.new(text: "Customer found.")
+    assert {:ok, completion_response} =
+             ModelResponse.new(text: TestDialogue.speaker("Customer found."))
+
     send(completion_provider, {:test_agent_runtime_response, {:ok, completion_response}})
 
     assert_receive {:vxpipe_capability_text, ^coordinator, _command, "Customer found."}
@@ -406,10 +398,10 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
     refute inspect(initial_request) =~ "private-mixed-tools"
 
     reply_with_tool(initial_provider, "host-call", "test_agent_tool", %{"value" => "local"})
-    acknowledge_running("host-call", "test_agent_tool")
 
     assert_receive {:test_agent_runtime_stream, host_completion_provider, host_completion}
     assert List.last(host_completion.messages).origin == :engine
+    assert_running(host_completion, "host-call", "test_agent_tool")
 
     reply_with_tool(
       host_completion_provider,
@@ -418,12 +410,13 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
       %{"customer_id" => "customer-42"}
     )
 
-    customer_execution = acknowledge_remote("customer-call", "customer_lookup")
+    assert_receive {:test_remote_mcp_invocation_started, customer_execution}
     send(customer_execution, :release_test_remote_mcp)
 
     assert_receive {:test_agent_runtime_stream, customer_completion_provider, customer_completion}
 
     assert List.last(customer_completion.messages).origin == :engine
+    assert_running(customer_completion, "customer-call", "customer_lookup")
 
     reply_with_tool(
       customer_completion_provider,
@@ -432,13 +425,16 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
       %{"invoice_number" => 42}
     )
 
-    invoice_execution = acknowledge_remote("invoice-call", "invoice_lookup")
+    assert_receive {:test_remote_mcp_invocation_started, invoice_execution}
     send(invoice_execution, :release_test_remote_mcp)
 
     assert_receive {:test_agent_runtime_stream, invoice_completion_provider, invoice_completion}
     assert List.last(invoice_completion.messages).origin == :engine
+    assert_running(invoice_completion, "invoice-call", "invoice_lookup")
 
-    assert {:ok, final_response} = ModelResponse.new(text: "Both records are ready.")
+    assert {:ok, final_response} =
+             ModelResponse.new(text: TestDialogue.speaker("Both records are ready."))
+
     send(invoice_completion_provider, {:test_agent_runtime_response, {:ok, final_response}})
 
     assert_receive {:vxpipe_capability_text, ^coordinator, _command, "Both records are ready."}
@@ -505,11 +501,8 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
     })
   end
 
-  defp acknowledge_running(invocation_id, tool_name) do
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement}
-    assert acknowledgement.tools == []
-
-    assert Enum.any?(acknowledgement.messages, fn
+  defp assert_running(request, invocation_id, tool_name) do
+    assert Enum.any?(request.messages, fn
              %Message{
                role: :tool,
                name: ^tool_name,
@@ -521,15 +514,6 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisorTest do
              _message ->
                false
            end)
-
-    assert {:ok, response} = ModelResponse.new(text: "I am checking now.")
-    send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, response}})
-  end
-
-  defp acknowledge_remote(invocation_id, tool_name) do
-    assert_receive {:test_remote_mcp_invocation_started, execution}
-    acknowledge_running(invocation_id, tool_name)
-    execution
   end
 
   defp reply_with_tool(provider, id, name, arguments) do

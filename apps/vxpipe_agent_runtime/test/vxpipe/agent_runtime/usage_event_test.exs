@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.UsageEventTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{Event, ModelResponse, Result, Session}
@@ -31,7 +32,7 @@ defmodule Vxpipe.AgentRuntime.UsageEventTest do
 
     {:ok, response} =
       ModelResponse.new(
-        text: "Hello.",
+        text: TestDialogue.speaker("Hello."),
         usage: %{input_tokens: 4, output_tokens: 2},
         provider_metadata: %{request_id: "provider_request_1", model: "fixture-model"}
       )
@@ -52,7 +53,7 @@ defmodule Vxpipe.AgentRuntime.UsageEventTest do
                     } = event}
 
     refute inspect(event) =~ "provider_request_1"
-    assert {:ok, %Result{status: :completed, output: "Hello."}} = Task.await(caller)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "Hello."}}} = Task.await(caller)
   end
 
   test "emits a completed model attempt when the provider reports no measurements" do
@@ -80,7 +81,7 @@ defmodule Vxpipe.AgentRuntime.UsageEventTest do
                     }}
 
     assert_receive {:model_provider_process, provider, _request}
-    {:ok, response} = ModelResponse.new(text: "Hello.")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Hello."))
     send(provider, {:test_model_response, {:ok, response}})
 
     assert_receive {:agent_runtime_event,
@@ -90,6 +91,6 @@ defmodule Vxpipe.AgentRuntime.UsageEventTest do
                       data: %{usage: %{}, provider_metadata: %{}}
                     }}
 
-    assert {:ok, %Result{status: :completed, output: "Hello."}} = Task.await(caller)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "Hello."}}} = Task.await(caller)
   end
 end

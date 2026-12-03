@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.ModelResponse
@@ -102,6 +103,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
     summary = "The caller completed the first request."
 
     reply(compactor, summary,
+      summary: true,
       usage: %{input_tokens: 40, output_tokens: 9, total_tokens: 49},
       provider_metadata: %{request_id: "compaction-request-1"}
     )
@@ -232,7 +234,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
   defp reply(provider, text, options \\ []) do
     assert {:ok, response} =
              ModelResponse.new(
-               text: text,
+               text: if(options[:summary], do: text, else: TestDialogue.speaker(text)),
                usage: Keyword.get(options, :usage, %{}),
                provider_metadata: Keyword.get(options, :provider_metadata, %{})
              )

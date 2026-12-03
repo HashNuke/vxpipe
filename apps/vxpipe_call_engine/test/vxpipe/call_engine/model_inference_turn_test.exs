@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
@@ -58,7 +59,8 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
                     }}
 
     {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    assert system_content == shared.text <> "\n\nAnswer as a compact test assistant."
+    assert String.starts_with?(system_content, shared.text)
+    assert system_content =~ "Answer as a compact test assistant."
     assert JSON.decode!(first_input)["message"] == "My name is River."
     reply(first_request, "Nice to meet you, River.")
 
@@ -99,12 +101,13 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     assert_receive {:test_agent_runtime_stream, request, _messages}
 
     emit_chunk(request, "First thing. Sec")
-    assert_receive {:vxpipe_event, %TextOutput{sequence: 3, text: "First thing."}}
+    refute_received {:vxpipe_event, %TextOutput{}}
     refute_receive {:vxpipe_event, %AgentTurnCompleted{}}
 
     emit_chunk(request, "ond thing!")
     reply(request, "First thing. Second thing!")
 
+    assert_receive {:vxpipe_event, %TextOutput{sequence: 3, text: "First thing."}}
     assert_receive {:vxpipe_event, %TextOutput{sequence: 4, text: "Second thing!"}}
     assert_receive {:vxpipe_event, %AgentTurnCompleted{sequence: 5}}
   end
@@ -240,7 +243,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
   end
 
   defp reply(request, text) do
-    assert {:ok, response} = ModelResponse.new(text: text)
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(request, {:test_agent_runtime_response, {:ok, response}})
   end
 

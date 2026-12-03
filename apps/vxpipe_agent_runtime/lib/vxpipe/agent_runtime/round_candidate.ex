@@ -46,10 +46,10 @@ defmodule Vxpipe.AgentRuntime.RoundCandidate do
          attempt when is_integer(attempt) and attempt > 0 <- Keyword.get(options, :attempt, 1),
          maximum_bytes when is_integer(maximum_bytes) and maximum_bytes > 0 <-
            Keyword.get(options, :maximum_bytes, 256 * 1_024),
-         reply_protocol when reply_protocol in [:legacy, :mode_message_v1] <-
-           Keyword.get(options, :reply_protocol, :legacy),
+         :mode_message_v1 <-
+           Keyword.get(options, :reply_protocol, :mode_message_v1),
          true <- Enum.all?(tool_calls, &ToolCall.valid?/1) do
-      speech = speech_text(text, reply_protocol, maximum_bytes)
+      speech = speech_text(text, maximum_bytes)
       speech? = String.trim(speech) != ""
       tool_only? = tool_calls != [] and not speech?
 
@@ -68,9 +68,7 @@ defmodule Vxpipe.AgentRuntime.RoundCandidate do
     end
   end
 
-  defp speech_text(text, :legacy, _maximum), do: text
-
-  defp speech_text(text, :mode_message_v1, maximum) do
+  defp speech_text(text, maximum) do
     case Dialogue.decode(text, maximum) do
       {:ok, %Dialogue{agent_mode: :speaker, message: message}} -> message
       _silent_or_invalid -> ""

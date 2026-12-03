@@ -65,8 +65,9 @@ defmodule Vxpipe.CallEngine.AgentActivationProtocolTest do
     end
   end
 
-  test "an explicit legacy bundle retains its decoder and shared instructions" do
-    {:ok, protocol} = Vxpipe.CallEngine.AgentProtocol.capture(:legacy)
+  test "a stored legacy bundle starts with the current dialogue and participant identity" do
+    {:ok, modern} = Protocol.capture()
+    protocol = Map.put(modern, "version", "legacy")
 
     state = %{
       model_provider: Vxpipe.CallEngine.TestAgentRuntimeModelProvider,
@@ -81,14 +82,16 @@ defmodule Vxpipe.CallEngine.AgentActivationProtocolTest do
 
     %{session: session} = Vxpipe.CallEngine.AgentActivationSupervisor.children(activation)
     config = :sys.get_state(session).configuration
-    assert config.reply_protocol == :legacy
+    assert config.reply_protocol == :mode_message_v1
     assert {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    assert config.instructions == shared.text <> "\n\nAuthored"
+    assert config.instructions =~ shared.text
+    assert config.instructions =~ modern["prompts"]["llm_dialogue"]["text"]
+    assert config.instructions =~ ~s(Current agent participant_id: "agent".)
   end
 
-  test "direct activation cannot advertise native idle under a legacy protocol" do
+  test "direct activation accepts native idle for historical LLM snapshots" do
     {:ok, modern} = Vxpipe.CallEngine.AgentProtocol.capture()
-    {:ok, legacy} = Vxpipe.CallEngine.AgentProtocol.capture(:legacy)
+    legacy = Map.put(modern, "version", "legacy")
 
     state = %{
       model_provider: Vxpipe.CallEngine.TestAgentRuntimeModelProvider,
@@ -109,7 +112,7 @@ defmodule Vxpipe.CallEngine.AgentActivationProtocolTest do
     assert {:ok, _children} = RuntimeGraph.children(modern_options)
 
     for protocol <- [nil, legacy] do
-      assert {:error, :invalid_configuration} =
+      assert {:ok, _children} =
                RuntimeGraph.children(Keyword.put(modern_options, :agent_protocol, protocol))
     end
   end

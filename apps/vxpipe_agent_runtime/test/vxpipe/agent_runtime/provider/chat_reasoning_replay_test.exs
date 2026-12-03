@@ -10,7 +10,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ChatReasoningReplayTest do
       ],
       streaming <- [false, true] do
     @tag capture_log: true
-    test "#{model} preserves private reasoning on tool continuation, streaming=#{streaming}" do
+    test "#{model} encodes the provider-specific tool continuation, streaming=#{streaming}" do
       model = unquote(model)
       streaming = unquote(streaming)
       reasoning = "Synthetic private reasoning: look up the record."
@@ -115,7 +115,16 @@ defmodule Vxpipe.AgentRuntime.Provider.ChatReasoningReplayTest do
       assert {:ok, _} = generate(config, continuation, streaming)
       assert_receive {:encoded_request, body}
       native_assistant = Enum.find(body["messages"], &(&1["role"] == "assistant"))
-      assert native_assistant["reasoning_content"] == reasoning
+
+      if provider == "fireworks" do
+        refute Map.has_key?(native_assistant, "reasoning_content")
+      else
+        assert native_assistant["reasoning_content"] == reasoning
+      end
+
+      assert [%{"tool_call_id" => "call-1"}] =
+               Enum.filter(body["messages"], &(&1["role"] == "tool"))
+
       assert [%{"id" => "call-1"}] = native_assistant["tool_calls"]
       assert [%{"function" => %{"name" => "lookup"}}] = body["tools"]
       refute inspect(response.provider_metadata) =~ reasoning

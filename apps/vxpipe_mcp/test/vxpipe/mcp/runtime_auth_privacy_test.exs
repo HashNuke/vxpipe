@@ -100,7 +100,7 @@ defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
   end
 
   @tag :integration
-  test "revoked credentials on a live stateless HTTP client return an error without leaking headers" do
+  test "active OAuth sessions use activation headers on later requests without rereading credentials" do
     host = Vxpipe.MCP.Test.SessionHost.start!()
     owner = self()
     server = start_supervised!({Vxpipe.MCP.CheckHTTPFixture, owner: owner, session: false})
@@ -145,25 +145,21 @@ defmodule Vxpipe.MCP.RuntimeAuthPrivacyTest do
         assert_receive {:check_http, "notifications/initialized", _}
         Agent.update(credentials, fn _ -> {:error, :revoked} end)
 
-        result =
-          try do
-            Vxpipe.MCP.ExMCPClient.call_tool(
-              Vxpipe.MCP.Connection.client(connection),
-              "lookup",
-              %{},
-              1_000
-            )
-          catch
-            :exit, reason -> {:exited, reason}
-          end
+        assert {:ok, _} =
+                 Vxpipe.MCP.ExMCPClient.list_tools(
+                   Vxpipe.MCP.Connection.client(connection),
+                   nil,
+                   1_000
+                 )
 
-        send(owner, {:request_result, result})
         Connections.close(connection)
       end)
 
-    refute_received {:check_http, "tools/call", _}
+    assert_received {:check_http, "tools/list", headers}
+    assert {"authorization", "Bearer synthetic-runtime-bearer-marker"} in headers
+    assert_received {:resolved, "tenant", "connection", 1}
+    refute_received {:resolved, "tenant", "connection", 1}
     assert_private(log)
-    assert_receive {:request_result, {:error, :not_submitted}}
   end
 
   defp revoked_auth do

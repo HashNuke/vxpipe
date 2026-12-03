@@ -307,9 +307,7 @@ defmodule Vxpipe.AgentRuntime.Session do
   end
 
   def handle_call({operation, _input, _correlation}, _caller, state)
-      when operation in [:record_engine, :retain_tool_result] and map_size(state.outstanding) > 0 and
-             (operation == :record_engine or
-                state.configuration.reply_protocol != :mode_message_v1),
+      when operation == :record_engine and map_size(state.outstanding) > 0,
       do: {:reply, {:error, :busy}, state}
 
   def handle_call(
@@ -380,14 +378,6 @@ defmodule Vxpipe.AgentRuntime.Session do
   def handle_call({:record_assistant, _text, _correlation}, _caller, state) do
     {:reply, {:error, :busy}, state}
   end
-
-  def handle_call(
-        {:settle_output, correlation, _},
-        _caller,
-        %{status: :busy, correlation: correlation} = state
-      )
-      when state.configuration.reply_protocol != :mode_message_v1,
-      do: {:reply, {:error, :busy}, state}
 
   def handle_call(
         {:settle_output, correlation, message},
@@ -477,10 +467,9 @@ defmodule Vxpipe.AgentRuntime.Session do
              :context_compaction_usage,
              :model_attempt_started,
              :model_attempt_failed,
-             :text_delta,
              :model_usage
            ] and is_map(data) do
-    if kind in [:text_delta, :model_attempt_started] and expired?(state, state.correlation) do
+    if kind == :model_attempt_started and expired?(state, state.correlation) do
       {:noreply, terminate_active_request(state, :request_timeout)}
     else
       emit(state.configuration.event_destination, Event.new(kind, state.correlation, data))
@@ -624,7 +613,7 @@ defmodule Vxpipe.AgentRuntime.Session do
   end
 
   defp normalize_result({:ok, output, %Conversation{} = conversation}, correlation, state)
-       when is_binary(output) or is_struct(output, Vxpipe.AgentRuntime.Dialogue) do
+       when is_struct(output, Vxpipe.AgentRuntime.Dialogue) do
     result = Result.completed(output, correlation)
 
     {{:ok, result}, Event.new(:response_completed, correlation),

@@ -2,21 +2,10 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts do
   @moduledoc false
 
   alias Elixir.ReqLLM.Message.ReasoningDetails
+  alias Elixir.ReqLLM.Providers.Google.ToolHistory
 
-  def capture(details, text, calls) do
-    raw =
-      Enum.map(details, fn
-        %ReasoningDetails{
-          provider: :google,
-          format: "google-generate-content-parts-v1",
-          provider_data: %{"part" => part} = data
-        }
-        when map_size(data) == 1 ->
-          part
-
-        _ ->
-          invalid!()
-      end)
+  def capture(message, text, calls) do
+    raw = ToolHistory.parts(message) || native_parts(message, calls)
 
     {parts, offset, count} =
       Enum.reduce(raw, {[], 0, 0}, fn part, {parts, offset, count} ->
@@ -48,6 +37,39 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts do
   end
 
   def restore(_parts, _text, _calls), do: {:error, :invalid_provider_replay}
+
+  defp native_parts(message, calls) do
+    thoughts =
+      Enum.map(message.reasoning_details || [], fn
+        %ReasoningDetails{provider: :google, format: "google-gemini-v1"} = detail ->
+          %{"text" => detail.text || "", "thought" => true}
+          |> put_signature(detail.signature)
+      end)
+
+    public =
+      for %{type: :text, text: value, metadata: metadata} <- message.content do
+        put_signature(%{"text" => value}, metadata[:thought_signature])
+      end
+
+    functions =
+      Enum.map(calls, fn call ->
+        signature =
+          call.provider_metadata[:thought_signature] ||
+            call.provider_metadata["thought_signature"]
+
+        put_signature(
+          %{"functionCall" => %{"name" => call.name, "args" => call.arguments}},
+          signature
+        )
+      end)
+
+    thoughts ++ public ++ functions
+  end
+
+  defp put_signature(part, nil), do: part
+
+  defp put_signature(part, signature) when is_binary(signature),
+    do: Map.put(part, "thoughtSignature", signature)
 
   defp capture_part(part, text, calls, offset, count) when is_map(part) do
     require!(
@@ -150,7 +172,6 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts do
     require!(has_args or call.arguments == %{})
     function = %{"name" => call.name}
     function = if has_args, do: Map.put(function, "args", call.arguments), else: function
-    function = if has_id, do: Map.put(function, "id", call.id), else: function
     {Map.put(attributes, "functionCall", function), offset, count + 1}
   end
 
@@ -186,7 +207,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.GoogleParts do
     signature = Map.get(metadata, :thought_signature) || Map.get(metadata, "thought_signature")
     native_id = Map.get(metadata, :google_call_id) || Map.get(metadata, "google_call_id")
     require!(attributes["thoughtSignature"] == signature)
-    require!(if(has_id, do: native_id == call.id, else: is_nil(native_id)))
+    require!(is_nil(native_id) or (has_id and native_id == call.id))
   end
 
   defp slice!(text, offset, bytes)

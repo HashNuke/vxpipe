@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.SessionCompactionTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{CompactionResult, Event, ModelResponse, Result, Session}
@@ -52,7 +53,8 @@ defmodule Vxpipe.AgentRuntime.SessionCompactionTest do
     assert List.last(model_request.messages).content == "second request"
     reply(provider, "second response")
 
-    assert {:ok, %Result{status: :completed, output: "second response"}} = Task.await(caller)
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "second response"}}} =
+             Task.await(caller)
 
     third = request(session, "third request", "third")
     assert_pending_context("third")
@@ -177,7 +179,7 @@ defmodule Vxpipe.AgentRuntime.SessionCompactionTest do
   end
 
   defp reply(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 end

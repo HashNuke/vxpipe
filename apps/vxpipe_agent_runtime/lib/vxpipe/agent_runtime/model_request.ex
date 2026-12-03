@@ -11,7 +11,7 @@ defmodule Vxpipe.AgentRuntime.ModelRequest do
 
   @derive {Inspect, only: [:correlation]}
   @enforce_keys [:messages, :tools, :pending_invocations, :model_context, :correlation]
-  defstruct @enforce_keys ++ [maximum_output_tokens: nil, reply_protocol: :legacy]
+  defstruct @enforce_keys ++ [maximum_output_tokens: nil, reply_protocol: :mode_message_v1]
 
   @type t :: %__MODULE__{
           messages: [Message.t()],
@@ -20,7 +20,7 @@ defmodule Vxpipe.AgentRuntime.ModelRequest do
           model_context: map(),
           correlation: map(),
           maximum_output_tokens: pos_integer() | nil,
-          reply_protocol: :legacy | :mode_message_v1
+          reply_protocol: :conversation_summary | :mode_message_v1
         }
 
   @spec new([Message.t()], [ModelTool.t()], [PendingInvocation.t()], map()) :: t()

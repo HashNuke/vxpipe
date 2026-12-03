@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.ConversationDiscardTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{
@@ -42,8 +43,6 @@ defmodule Vxpipe.AgentRuntime.ConversationDiscardTest do
     assert_receive {:tool_submitted, _executor, :balance, _arguments, ^correlation, "tool_call_1"}
 
     pending = pending_invocation()
-    {acknowledgement_provider, _request} = release_generation(correlation, [pending])
-    reply_with_text(acknowledgement_provider, "I am checking now.")
     assert {:ok, %Result{status: :completed}} = Task.await(caller)
 
     assert {:ok, true} = Session.durable?(session, correlation)
@@ -120,7 +119,7 @@ defmodule Vxpipe.AgentRuntime.ConversationDiscardTest do
   end
 
   defp reply_with_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 
@@ -132,7 +131,9 @@ defmodule Vxpipe.AgentRuntime.ConversationDiscardTest do
         arguments: %{"account_id" => "account_1"}
       )
 
-    {:ok, response} = ModelResponse.new(text: "I will check.", tool_calls: [call])
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("I will check."), tool_calls: [call])
+
     send(provider, {:test_model_response, {:ok, response}})
   end
 

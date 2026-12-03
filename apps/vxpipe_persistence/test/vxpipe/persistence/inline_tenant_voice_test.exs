@@ -18,9 +18,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       call_spec_repository: {CallSpecStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      registries: %{host_tools: %{}},
-      # These credential/transport cases exercise existing Google publications.
-      agent_protocol_version: :legacy
+      registries: %{host_tools: %{}}
     ]
 
     {:ok, tenant, issued} =
@@ -44,7 +42,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     [tenant: tenant, other: other, principal: principal, options: options]
   end
 
-  test "provisions, saves, publishes and prepares a legacy tenant voice plan without storing secrets",
+  test "provisions, saves, publishes and prepares a tenant voice plan without storing secrets",
        ctx do
     assert {:ok, draft} = Calls.save_call_spec(ctx.tenant.key, source(), ctx.options)
     assert draft.validation_errors == []
@@ -78,6 +76,29 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert claim.call.tenant_key == ctx.tenant.key
   end
 
+  for version <- [:missing, :legacy] do
+    test "preparing an older #{version} revision preserves its stored metadata", ctx do
+      {:ok, draft} = Calls.save_call_spec(ctx.tenant.key, source(), ctx.options)
+
+      {:ok, published} =
+        Calls.publish_call_spec(ctx.tenant.key, draft.call_spec_id, draft.revision, ctx.options)
+
+      [route] = published.routes
+      row = Repo.one!(from(r in CallSpecRevision, where: r.source_digest == ^draft.source_digest))
+
+      metadata =
+        case unquote(version) do
+          :missing -> Map.delete(row.compiled_metadata, "agent_protocol")
+          :legacy -> put_in(row.compiled_metadata, ["agent_protocol", "version"], "legacy")
+        end
+
+      historical = Repo.update!(Ecto.Changeset.change(row, compiled_metadata: metadata))
+      {:ok, call, _token} = Calls.prepare_call(ctx.principal, route.key, %{}, ctx.options)
+      assert call.plan.agent_protocol == draft.compiled_metadata["agent_protocol"]
+      assert Repo.get!(CallSpecRevision, row.id) == historical
+    end
+  end
+
   for {provider, model} <- [
         {"google", "gemini-3.5-flash-lite"},
         {"openai", "gpt-6-luna"},
@@ -89,7 +110,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       ] do
     test "modern #{provider} authoring publishes and prepares without inference", ctx do
       provider = unquote(provider)
-      options = Keyword.delete(ctx.options, :agent_protocol_version)
+      options = ctx.options
       observer = {__MODULE__, make_ref()}
 
       :ok =
@@ -202,7 +223,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
              Calls.save_call_spec(
                ctx.tenant.key,
                source,
-               Keyword.put(ctx.options, :agent_protocol_version, :legacy)
+               ctx.options
              )
 
     assert draft.validation_errors == []

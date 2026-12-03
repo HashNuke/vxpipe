@@ -107,8 +107,10 @@ defmodule Vxpipe.AgentRuntime.ContractsTest do
     assert request.input == "hello"
     assert request.correlation == %{request_id: "req_1"}
 
-    assert %Result{status: :completed, output: "hi", correlation: %{request_id: "req_1"}} =
-             Result.completed("hi", request.correlation)
+    dialogue = %Vxpipe.AgentRuntime.Dialogue{agent_mode: :speaker, message: "hi"}
+
+    assert %Result{status: :completed, dialogue: ^dialogue, correlation: %{request_id: "req_1"}} =
+             Result.completed(dialogue, request.correlation)
 
     assert %Event{kind: :request_started, correlation: %{request_id: "req_1"}, data: %{}} =
              Event.new(:request_started, request.correlation)

@@ -30,7 +30,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.OutputSettlement do
   def playback_started(state, _command_id), do: state
 
   def proposed_speech({:ok, %{dialogue: %{agent_mode: :speaker, message: text}}}), do: text
-  def proposed_speech({:ok, %{output: text}}) when is_binary(text) and text != "", do: text
   def proposed_speech(_), do: nil
 
   def in_flight_description(

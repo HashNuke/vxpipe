@@ -12,7 +12,12 @@ defmodule Vxpipe.AgentRuntime.ConservativeInputTokenCounterTest do
 
   test "conservatively measures every model-visible input class" do
     base = ModelRequest.new([Message.system("policy")], [], [], %{}, %{request_id: "one"})
-    assert {:ok, base_count} = ConservativeInputTokenCounter.count(nil, base)
+
+    assert {:ok, base_count} =
+             ConservativeInputTokenCounter.count(nil, %{
+               base
+               | reply_protocol: :conversation_summary
+             })
 
     with_history = ModelRequest.with_messages(base, base.messages ++ [Message.user("hello")])
     assert {:ok, history_count} = ConservativeInputTokenCounter.count(nil, with_history)
@@ -68,7 +73,12 @@ defmodule Vxpipe.AgentRuntime.ConservativeInputTokenCounterTest do
 
   test "structured dialogue budgets the provider schema sent on each request" do
     base = ModelRequest.new([Message.system("policy")], [], [], %{})
-    assert {:ok, legacy} = ConservativeInputTokenCounter.count(nil, base)
+
+    assert {:ok, legacy} =
+             ConservativeInputTokenCounter.count(nil, %{
+               base
+               | reply_protocol: :conversation_summary
+             })
 
     assert {:ok, structured} =
              ConservativeInputTokenCounter.count(nil, %{base | reply_protocol: :mode_message_v1})
@@ -96,7 +106,10 @@ defmodule Vxpipe.AgentRuntime.ConservativeInputTokenCounterTest do
     assert {:ok, count} = ConservativeInputTokenCounter.count(nil, request)
 
     assert {:ok, legacy} =
-             ConservativeInputTokenCounter.count(nil, %{request | reply_protocol: :legacy})
+             ConservativeInputTokenCounter.count(nil, %{
+               request
+               | reply_protocol: :conversation_summary
+             })
 
     assert count - legacy >=
              byte_size(wire_text) - byte_size("Hi") +

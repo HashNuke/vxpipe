@@ -78,7 +78,7 @@ defmodule Vxpipe.AgentRuntime.SessionOverlapTest do
     Task.await(next)
   end
 
-  test "legacy sessions keep the original gate" do
+  test "concurrent ordinary requests keep the single-worker gate" do
     blocking =
       start_supervised!(
         {Session,
@@ -89,16 +89,16 @@ defmodule Vxpipe.AgentRuntime.SessionOverlapTest do
          pending_context_source:
            {Vxpipe.AgentRuntime.TestPendingContextSource, %{owner: self(), result: {:ok, []}}},
          event_destination: self()},
-        id: :legacy_blocking_session
+        id: :blocking_session
       )
 
     first =
-      Task.async(fn -> Session.request(blocking, "first", %{request_id: "legacy-busy-a"}) end)
+      Task.async(fn -> Session.request(blocking, "first", %{request_id: "busy-a"}) end)
 
     assert_receive {:model_provider_process, first_provider, request}
     assert List.last(request.messages).content == "first"
     # Ordinary second request while worker runs is busy (original gate, no overlap).
-    assert {:error, :busy} = Session.request(blocking, "second", %{request_id: "legacy-busy-b"})
+    assert {:error, :busy} = Session.request(blocking, "second", %{request_id: "busy-b"})
     send(first_provider, :release)
     assert {:ok, %Result{}} = Task.await(first)
   end

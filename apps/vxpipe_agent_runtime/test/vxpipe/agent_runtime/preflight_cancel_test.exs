@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.PreflightCancelTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{ModelResponse, Result, Session, ToolCall, ToolDescriptor}
@@ -30,7 +31,10 @@ defmodule Vxpipe.AgentRuntime.PreflightCancelTest do
     assert_receive {:model_provider_process, provider, _request}
 
     {:ok, response} =
-      ModelResponse.new(text: "checking", tool_calls: [tool_call("call-1", "check_balance")])
+      ModelResponse.new(
+        text: TestDialogue.speaker("checking"),
+        tool_calls: [tool_call("call-1", "check_balance")]
+      )
 
     send(provider, {:test_model_response, {:ok, response}})
 
@@ -71,7 +75,10 @@ defmodule Vxpipe.AgentRuntime.PreflightCancelTest do
       assert_receive {:model_provider_process, provider, _request}
 
       {:ok, response} =
-        ModelResponse.new(text: "checking", tool_calls: [tool_call("call-1", "check_balance")])
+        ModelResponse.new(
+          text: TestDialogue.speaker("checking"),
+          tool_calls: [tool_call("call-1", "check_balance")]
+        )
 
       send(provider, {:test_model_response, {:ok, response}})
 
@@ -89,7 +96,12 @@ defmodule Vxpipe.AgentRuntime.PreflightCancelTest do
                "reason" => Atom.to_string(unquote(reason))
              }
 
-      send(provider2, {:test_model_response, {:ok, elem(ModelResponse.new(text: "done"), 1)}})
+      send(
+        provider2,
+        {:test_model_response,
+         {:ok, elem(ModelResponse.new(text: TestDialogue.speaker("done")), 1)}}
+      )
+
       assert {:ok, %Result{status: :completed}} = Task.await(task, 1_000)
       refute_received :submit_called
     end

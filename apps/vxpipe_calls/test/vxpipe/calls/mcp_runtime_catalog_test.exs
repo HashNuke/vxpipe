@@ -107,7 +107,7 @@ defmodule Vxpipe.Calls.MCPRuntimeCatalogTest do
     refute_received :resolved
   end
 
-  test "OAuth binding resolves tokens at submission without storing them in client configuration",
+  test "OAuth binding refreshes at transport startup without storing tokens in client configuration",
        data do
     Agent.update(data.agent, fn saved ->
       %{
@@ -124,8 +124,9 @@ defmodule Vxpipe.Calls.MCPRuntimeCatalogTest do
     assert {:ok, integration} = IntegrationCatalog.checkout(catalog, data.remote)
     assert {:ok, client_options} = Vxpipe.MCP.ClientOptions.build(integration.client_config)
     assert client_options[:headers] == []
-    assert {Vxpipe.MCP.RuntimeAuthProvider, state} = client_options[:auth_provider]
-    assert {:ok, "new", ^state} = Vxpipe.MCP.RuntimeAuthProvider.get_token(state)
+    assert {Vxpipe.MCP.OAuthSessionHeaders, descriptor} = client_options[:auth_provider]
+    assert {:ok, state} = Vxpipe.MCP.OAuthSessionHeaders.init(descriptor)
+    assert {:ok, "new", ^state} = Vxpipe.MCP.OAuthSessionHeaders.get_token(state)
     assert_receive :refreshed
   end
 

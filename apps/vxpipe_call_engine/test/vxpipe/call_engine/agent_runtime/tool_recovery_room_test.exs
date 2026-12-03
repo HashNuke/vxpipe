@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentRuntime.ToolRecoveryRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
@@ -11,36 +12,31 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolRecoveryRoomTest do
     :ok
   end
 
-  test "a failed streamed follow-up retains only the segment the caller heard" do
+  test "a failed streamed follow-up keeps unvalidated speech out of playback and history" do
     {room, caller, voice, sink, worker} = start_lookup(agent_protocol: nil)
-    assert_receive {:test_agent_runtime_stream, acknowledgement, _}
-    {:ok, response} = ModelResponse.new(text: "Checking.")
-    send(acknowledgement, {:test_agent_runtime_response, {:ok, response}})
-    assert_receive {:test_tts_control, ^voice, _speak}
-    TestVoiceToolRoom.settle(voice, sink, "checking", "service-turn")
     assert_receive {:vxpipe_event, %Event.AgentTurnCompleted{correlation_id: "service-turn"}}
 
     send(worker, :release_test_tool)
     assert_receive {:test_agent_runtime_stream, followup, request}
     correlation = request.correlation.correlation_id
     send(followup, {:test_agent_runtime_delta, "Your service is available. Unfinished"})
-    assert_receive {:test_tts_control, ^voice, speak}
-    assert JSON.decode!(speak)["text"] == "Your service is available."
     send(followup, {:test_agent_runtime_response, {:error, :provider_unavailable}})
-    TestVoiceToolRoom.settle(voice, sink, "available", correlation)
+    assert_receive {:test_agent_runtime_stream, retry, _}, 1_000
+    send(retry, {:test_agent_runtime_response, {:error, :provider_unavailable}})
+    refute_received {:test_tts_control, ^voice, _}
     assert_receive {:vxpipe_event, %Event.AgentTurnFailed{correlation_id: ^correlation}}
 
     TestVoiceToolRoom.submit(room, caller, "Florida", "response-turn")
     assert_receive {:test_agent_runtime_stream, next, request}
 
-    assert Enum.any?(
+    refute Enum.any?(
              request.messages,
              &(&1.role == :assistant and &1.content =~ "Your service is available.")
            )
 
     refute Enum.any?(request.messages, &(&1.content =~ "Unfinished"))
     assert JSON.decode!(List.last(request.messages).content)["message"] == "Florida"
-    {:ok, response} = ModelResponse.new(text: "Thanks.")
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("Thanks."))
     send(next, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_tts_control, ^voice, _speak}
     TestVoiceToolRoom.settle(voice, sink, "thanks", "response-turn")

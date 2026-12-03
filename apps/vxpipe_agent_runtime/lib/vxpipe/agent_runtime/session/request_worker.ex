@@ -16,7 +16,6 @@ defmodule Vxpipe.AgentRuntime.Session.RequestWorker do
     callbacks = %{
       begin_submission: fn -> begin_submission(session, token, timeout) end,
       commit: &commit_conversation(session, token, &1, timeout),
-      emit_text_delta: &emit.(:text_delta, %{text: &1}),
       emit_model_attempt: &emit.(&1, %{}),
       emit_model_usage: &usage.(:model_usage, &1, &2, &3),
       emit_context_compaction_usage: &usage.(:context_compaction_usage, &1, &2, &3)

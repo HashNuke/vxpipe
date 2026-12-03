@@ -4,6 +4,7 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
+  alias Vxpipe.AgentRuntime.TestDialogue
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.TestSpeechToTextTransport
   alias Vxpipe.Gateway.TestTelephonySocket
@@ -249,7 +250,10 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
     assert recovery =~ ~s("status":"failed")
     send(provider, {:test_agent_runtime_delta, "We can continue.", self()})
     assert_receive {:test_agent_runtime_delta_result, :ok}, 2_000
-    assert {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "We can continue.")
+
+    assert {:ok, response} =
+             Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("We can continue."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     await_recovery_speech(source_tts, System.monotonic_time(:millisecond) + 5_000)
 
@@ -285,7 +289,9 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
     assert JSON.decode!(List.last(next_request.messages).content)["message"] ==
              "Continue helping me."
 
-    assert {:ok, next_response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "Still here.")
+    assert {:ok, next_response} =
+             Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("Still here."))
+
     send(next_provider, {:test_agent_runtime_response, {:ok, next_response}})
     refute_receive {:test_opening_audio_fetch, _url, _limits}, 0
   end
@@ -397,7 +403,7 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
   defp assert_transcripts(proof) do
     owner = self()
     token = make_ref()
-    discard_source_requests()
+    discard_source_requests(proof.plan.participants["reception"].participant_id)
 
     for leg_id <- [proof.incoming_id, proof.outgoing_id] do
       [{session, _}] =
@@ -447,6 +453,17 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
     refute_receive {:test_agent_runtime_stream, _, _}, 0
   end
 
+  # Only messages issued before this pair of post-transfer transcripts may be pending.
+  defp discard_source_requests(source_id) do
+    receive do
+      {:test_agent_runtime_stream, _provider,
+       %{correlation: %{tool_context: %{agent_participant_id: ^source_id}}}} ->
+        discard_source_requests(source_id)
+    after
+      0 -> :ok
+    end
+  end
+
   defp deliver_transcript(transport, request, sequence, text) do
     for {event, offset} <- [{"StartOfTurn", 0}, {"EndOfTurn", 1}] do
       TestSpeechToTextTransport.deliver(
@@ -465,18 +482,6 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
           trigger: if(event == "EndOfTurn", do: "model")
         })
       )
-    end
-  end
-
-  defp discard_source_requests do
-    {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    expected = shared.text <> "\n\nRoute callers safely."
-
-    receive do
-      {:test_agent_runtime_stream, _, %{messages: [%{content: ^expected} | _]}} ->
-        discard_source_requests()
-    after
-      0 -> :ok
     end
   end
 

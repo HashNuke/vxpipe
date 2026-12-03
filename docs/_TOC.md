@@ -1,7 +1,8 @@
 # Documentation table of contents
 
-The canonical handbook has **21 English pages** under `en/`: Getting started at the
-root, 11 further usage guides and nine development guides. Architecture belongs in development.
+The handbook has **30 English pages** under `en/`. Getting started and Fish Audio
+are at the root, with 11 pages under `usage/` and 17 under `development/`.
+Architecture belongs in development.
 `locales.json` selects `en` as the default; future translations mirror these paths.
 
 Website import copies the localized pages and `assets/` into `vxpipe-web`.
@@ -37,6 +38,7 @@ acceptance progress live in the [handbook milestone](https://github.com/HashNuke
 - [Text-to-speech integration checklist](en/development/text-to-speech-integration-checklist.md)
 - [Speech-to-text integration checklist](en/development/speech-to-text-integration-checklist.md)
 - [Speech-to-speech integration checklist](en/development/speech-model-integration-checklist.md)
+- [Decisions integration checklist](en/development/decisions-integration-checklist.md)
 - [Console and client development](en/development/console-and-clients.md)
 - [Testing and verification](en/development/testing.md)
 

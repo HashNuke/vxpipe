@@ -2,6 +2,8 @@ defmodule Vxpipe.Calls.MCPRuntimeCredentials do
   @moduledoc "Trusted runtime credential resolution pinned to tenant, connection and configuration generation."
   alias Vxpipe.Calls.{MCPOAuthRefresh, Repositories, ResolvedMCPConnection}
 
+  @refresh_margin_seconds 300
+
   def resolve(tenant, id, generation, options \\ []),
     do: resolve(tenant, id, generation, options, true)
 
@@ -35,7 +37,7 @@ defmodule Vxpipe.Calls.MCPRuntimeCredentials do
     with :ok <- refresh_state(secrets["refresh_claim"], now),
          {:ok, expiry} <- expiry(secrets["expires_at"]),
          token when is_binary(token) and byte_size(token) > 0 <- secrets["access_token"] do
-      margin = if refresh?, do: 30, else: 0
+      margin = if refresh?, do: @refresh_margin_seconds, else: 0
 
       if is_nil(expiry) or DateTime.diff(expiry, now) > margin do
         {:ok, %{saved | secrets: Map.take(secrets, ["access_token", "headers"])}}

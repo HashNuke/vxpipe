@@ -33,6 +33,7 @@ defmodule Vxpipe.MCP.TransportOptions do
          :ok <- validate_positive(merged) do
       {:ok,
        [
+         cumulative_response_budget: true,
          max_request_bytes: merged[:max_request_bytes],
          max_response_bytes: merged[:max_response_bytes],
          max_stream_buffer_bytes: merged[:max_stream_buffer_bytes],

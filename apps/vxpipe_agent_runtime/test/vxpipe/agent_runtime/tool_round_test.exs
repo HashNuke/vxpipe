@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.ToolRoundTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{
@@ -99,55 +100,22 @@ defmodule Vxpipe.AgentRuntime.ToolRoundTest do
     call = tool_call("replay_call", "check_balance")
 
     assert {:ok, response} =
-             ModelResponse.new(text: "Checking. ", tool_calls: [call], provider_replay: replay)
+             ModelResponse.new(
+               text: TestDialogue.speaker("Checking. "),
+               tool_calls: [call],
+               provider_replay: replay
+             )
 
     send(provider, {:test_model_response, {:ok, response}})
     assert_submission(:balance, "replay_call", "replay_first")
-    release_pending_context("replay_first", [])
-    assert_receive {:model_provider_process, provider, captured}
-    retained = Enum.find(captured.messages, &(&1.tool_calls == [call]))
-    assert retained.provider_replay == replay
-    reply_with_text(provider, "Ready.")
-    assert {:ok, %Result{status: :completed, output: output}} = Task.await(caller)
-    refute output =~ "private-native-token"
-
+    assert {:ok, %Result{dialogue: %{message: "Checking. "}}} = Task.await(caller)
     later = request(session, "Next", "replay_later")
     release_pending_context("replay_later", [])
     assert_receive {:model_provider_process, provider, captured}
-    assert retained in captured.messages
+    retained = Enum.find(captured.messages, &(&1.tool_calls == [call]))
+    assert retained.provider_replay == replay
     reply_with_text(provider, "Later.")
     assert {:ok, %Result{status: :completed}} = Task.await(later)
-  end
-
-  test "commits an accepted blocking submission and performs one acknowledgement round" do
-    session = start_session([tool_descriptor("check_balance", :balance, :blocking)])
-    caller = request(session, "What is my balance?", "req_tool_1")
-
-    release_pending_context("req_tool_1", [])
-
-    assert_receive {:model_provider_process, first_provider, first_request}
-    assert Enum.map(first_request.messages, & &1.role) == [:system, :user]
-    assert [%{name: "check_balance"}] = first_request.tools
-
-    reply_with_tools(first_provider, "I will check. ", [
-      tool_call("tool_call_1", "check_balance")
-    ])
-
-    assert_submission(:balance, "tool_call_1", "req_tool_1")
-
-    pending_invocation = pending_invocation("tool_call_1", "check_balance", :blocking)
-    release_pending_context("req_tool_1", [pending_invocation])
-
-    assert_receive {:model_provider_process, second_provider, second_request}
-    assert second_request.pending_invocations == [pending_invocation]
-    assert second_request.tools == []
-    assert Enum.map(second_request.messages, & &1.role) == [:system, :user, :assistant, :tool]
-    assert running_result(List.last(second_request.messages)) == "tool_call_1"
-
-    reply_with_text(second_provider, "I am checking now.")
-
-    assert {:ok, %Result{status: :completed, output: "I will check. I am checking now."}} =
-             Task.await(caller)
   end
 
   test "commits accepted and rejected calls in provider order" do
@@ -174,7 +142,7 @@ defmodule Vxpipe.AgentRuntime.ToolRoundTest do
     release_pending_context("req_tool_2", [pending_invocation])
 
     assert_receive {:model_provider_process, second_provider, second_request}
-    assert second_request.tools == []
+    assert length(second_request.tools) == 2
 
     result_messages = Enum.filter(second_request.messages, &(&1.role == :tool))
     assert Enum.map(result_messages, & &1.tool_call_id) == ["tool_call_1", "tool_call_2"]
@@ -213,10 +181,12 @@ defmodule Vxpipe.AgentRuntime.ToolRoundTest do
       pending_invocation("tool_call_credit", "check_credit", :blocking)
     ]
 
-    release_pending_context("req_tool_multiple", pending_invocations)
+    assert {:ok, %Result{status: :completed}} = Task.await(caller)
+    caller = request(session, "Next", "later")
+    release_pending_context("later", pending_invocations)
 
     assert_receive {:model_provider_process, second_provider, second_request}
-    assert second_request.tools == []
+    assert length(second_request.tools) == 2
 
     result_messages = Enum.filter(second_request.messages, &(&1.role == :tool))
 
@@ -231,25 +201,6 @@ defmodule Vxpipe.AgentRuntime.ToolRoundTest do
            ]
 
     reply_with_text(second_provider, "Both checks are running.")
-    assert {:ok, %Result{status: :completed}} = Task.await(caller)
-  end
-
-  test "keeps tools available after an explicitly non-blocking submission" do
-    session = start_session([tool_descriptor("check_balance", :balance, :non_blocking)])
-    caller = request(session, "Check it", "req_tool_3")
-    release_pending_context("req_tool_3", [])
-
-    assert_receive {:model_provider_process, provider, _request}
-    reply_with_tools(provider, "I will check.", [tool_call("tool_call_3", "check_balance")])
-    assert_submission(:balance, "tool_call_3", "req_tool_3")
-
-    pending_invocation = pending_invocation("tool_call_3", "check_balance", :non_blocking)
-    release_pending_context("req_tool_3", [pending_invocation])
-
-    assert_receive {:model_provider_process, second_provider, second_request}
-    assert [%{name: "check_balance"}] = second_request.tools
-    reply_with_text(second_provider, "Ask me something else while I check.")
-
     assert {:ok, %Result{status: :completed}} = Task.await(caller)
   end
 
@@ -288,7 +239,7 @@ defmodule Vxpipe.AgentRuntime.ToolRoundTest do
   end
 
   defp reply_with_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 
@@ -297,15 +248,6 @@ defmodule Vxpipe.AgentRuntime.ToolRoundTest do
                     %{request_id: ^request_id}, ^invocation_id}
 
     refute executor == self()
-  end
-
-  defp running_result(message) do
-    assert message.name == "check_balance"
-
-    assert %{"invocation_id" => invocation_id, "status" => "running"} =
-             JSON.decode!(message.content)
-
-    invocation_id
   end
 
   defp pending_invocation(invocation_id, tool_name, conversation_mode) do

@@ -4,11 +4,11 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RequestProjection do
   alias Elixir.ReqLLM.Context
 
   alias Vxpipe.AgentRuntime.{Message, ModelRequest, ModelTool}
-  alias Vxpipe.AgentRuntime.Provider.ReqLLM.{Config, Replay, ReplyStrategy, RouterReplay}
+  alias Vxpipe.AgentRuntime.Provider.ReqLLM.{Config, Replay, ReplyStrategy}
 
   @spec prepare(Config.t(), ModelRequest.t()) :: {term(), Context.t(), keyword()}
   def prepare(%Config{} = config, %ModelRequest{} = request) do
-    if request.reply_protocol != :legacy and
+    if request.reply_protocol != :conversation_summary and
          not Vxpipe.AgentRuntime.Provider.ReqLLM.supports_protocol?(
            config,
            request.reply_protocol,
@@ -29,10 +29,8 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLM.RequestProjection do
       |> Keyword.put(:api_key, config.api_key)
       |> put_tools(request.tools)
       |> ReplyStrategy.options(request.reply_protocol, config.reply_strategy)
-      |> RouterReplay.native_tools(config.model, request.reply_protocol)
 
-    {model, options} = RouterReplay.project(config.model, options, request.messages)
-    {model, context, options}
+    {config.model, context, options}
   end
 
   defp add_runtime_context(messages, model_context) when map_size(model_context) == 0,

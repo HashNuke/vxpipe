@@ -9,19 +9,24 @@ defmodule Vxpipe.AgentRuntime.Provider.DialogueRepairWireTest do
     :ok
   end
 
-  test "zero-filled or partial Google usage does not grant an unmeasured repair allowance" do
+  test "buffered Google dialogue gets at most one correction within the SDK output allowance" do
     owner = self()
 
-    for {usage, index} <- Enum.with_index([%{}, %{"thoughtsTokenCount" => 10}]) do
+    for {metadata, remaining} <- [
+          {%{}, 300},
+          {%{usageMetadata: %{}}, 300},
+          {%{usageMetadata: %{thoughtsTokenCount: 10}}, 290}
+        ] do
       Req.Test.stub(__MODULE__, fn connection ->
-        send(owner, :wire_attempt)
+        body = connection |> Req.Test.raw_body() |> JSON.decode!()
+        send(owner, {:attempt_cap, body["generationConfig"]["maxOutputTokens"]})
 
-        Req.Test.json(connection, %{
-          candidates: [
+        Req.Test.json(
+          connection,
+          Map.put(metadata, :candidates, [
             %{content: %{role: "model", parts: [%{text: "malformed"}]}, finishReason: "STOP"}
-          ],
-          usageMetadata: usage
-        })
+          ])
+        )
       end)
 
       {:ok, config} =
@@ -29,30 +34,17 @@ defmodule Vxpipe.AgentRuntime.Provider.DialogueRepairWireTest do
           api_key: "test-only",
           model: "google:gemini-3.5-flash-lite",
           streaming: false,
-          generation_options: [max_tokens: 100, req_http_options: [plug: {Req.Test, __MODULE__}]]
+          generation_options: [max_tokens: 300, req_http_options: [plug: {Req.Test, __MODULE__}]]
         )
 
-      session =
-        start_supervised!(
-          {Session,
-           [
-             instructions: "Be concise",
-             history_mode: :host_settled,
-             reply_protocol: :mode_message_v1,
-             model_provider: Provider,
-             model: config,
-             pending_context_source:
-               {TestPendingContextSource, %{owner: self(), result: {:ok, []}}},
-             event_destination: self()
-           ]},
-          id: index
-        )
+      session = start_supervised!({Session, options(config)}, id: make_ref())
 
       assert {:ok, %{status: :failed, reason: :invalid_dialogue}} =
                Session.request(session, "Hello", %{})
 
-      assert_received :wire_attempt
-      refute_received :wire_attempt
+      assert_received {:attempt_cap, 300}
+      assert_received {:attempt_cap, ^remaining}
+      refute_received {:attempt_cap, _}
     end
   end
 

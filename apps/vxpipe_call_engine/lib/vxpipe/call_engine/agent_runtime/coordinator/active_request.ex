@@ -2,7 +2,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
   @moduledoc false
 
   alias Vxpipe.AgentRuntime.{Input, Session}
-  alias Vxpipe.CallEngine.AgentRuntime.{CompletionContinuation, Correlation, OutputBuffer}
+  alias Vxpipe.CallEngine.Capability.SentenceAccumulator
+  alias Vxpipe.CallEngine.AgentRuntime.{CompletionContinuation, Correlation}
   alias Vxpipe.CallEngine.Command.{ContinueAgent, SendText}
   alias Vxpipe.CallEngine.Guardrails.{Deadline, Evidence, Participant}
   alias Vxpipe.CallEngine.Tool.Context
@@ -24,7 +25,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
           correlation: Correlation.t(),
           kind: kind(),
           phase: :before_turn | :session,
-          output: OutputBuffer.t(),
+          output: SentenceAccumulator.t(),
           started_at: integer(),
           task: Task.t(),
           first_output_observed?: boolean(),
@@ -212,16 +213,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
     :exit, _reason -> {:error, :unavailable}
   end
 
-  @spec push(t(), String.t()) :: {:ok, t(), [String.t()]} | {:error, :invalid_response}
-  def push(%__MODULE__{} = request, text) do
-    case OutputBuffer.push(request.output, text) do
-      {:ok, output, segments} -> {:ok, %{request | output: output}, segments}
-      {:error, :invalid_response} = error -> error
+  @spec finish(t(), String.t()) :: {:ok, [String.t()]} | {:error, :invalid_response}
+  def finish(%__MODULE__{} = request, output) do
+    with {:ok, accumulator, segments} <- SentenceAccumulator.push(request.output, output),
+         {:ok, pending, _text} <- SentenceAccumulator.finish(accumulator) do
+      {:ok, segments ++ pending}
     end
   end
-
-  @spec finish(t(), String.t()) :: {:ok, [String.t()]} | {:error, :invalid_response}
-  def finish(%__MODULE__{} = request, output), do: OutputBuffer.finish(request.output, output)
 
   @spec observe_output(t(), String.t()) :: {t(), :first | :subsequent}
   def observe_output(%__MODULE__{first_output_observed?: false} = request, text)
@@ -278,7 +276,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
        command: command,
        correlation: correlation,
        kind: kind,
-       output: OutputBuffer.new(Keyword.fetch!(options, :maximum_output_bytes)),
+       output: SentenceAccumulator.new(Keyword.fetch!(options, :maximum_output_bytes)),
        started_at: Telemetry.started_at(),
        task: task
      }}

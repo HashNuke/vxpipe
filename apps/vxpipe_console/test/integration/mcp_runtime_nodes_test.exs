@@ -3,7 +3,7 @@ defmodule Vxpipe.Console.MCPRuntimeNodesTest do
 
   for grant <- ["authorization_code", "client_credentials"] do
     @tag grant: grant
-    test "#{grant} rotation reaches POST, SSE reconnect and session DELETE on another node",
+    test "#{grant} sessions keep activation headers across POST and SSE reconnect and use the current grant for DELETE",
          data do
       stream = open(data)
       assert :ok = rpc(data.second, :refresh, [data.tenant, data.id, 1])
@@ -18,13 +18,25 @@ defmodule Vxpipe.Console.MCPRuntimeNodesTest do
         do: refute(Map.has_key?(saved.secrets, "refresh_token"))
 
       assert {:ok, _} = rpc(data.first, :tool)
-      assert_receive {:node_mcp_request, "POST", [^token], ["node-workspace"]}, 5_000
+
+      assert_receive {:node_mcp_request, "POST", ["Bearer node-client-access"],
+                      ["node-workspace"]},
+                     5_000
+
       assert_receive {:node_rpc, "tools/call"}, 5_000
       send(stream, :close_stream)
-      assert_receive {:node_mcp_request, "GET", [^token], ["node-workspace"]}, 5_000
+
+      assert_receive {:node_mcp_request, "GET", ["Bearer node-client-access"],
+                      ["node-workspace"]},
+                     5_000
+
       assert_receive {:node_sse_stream, resumed, ["node-event"]}, 5_000
       assert {:ok, _} = rpc(data.first, :tool)
-      assert_receive {:node_mcp_request, "POST", [^token], ["node-workspace"]}, 5_000
+
+      assert_receive {:node_mcp_request, "POST", ["Bearer node-client-access"],
+                      ["node-workspace"]},
+                     5_000
+
       assert_receive {:node_rpc, "tools/call"}, 5_000
       refute_received {:node_rpc, "initialize"}
       assert :ok = rpc(data.second, :refresh, [data.tenant, data.id, 2])
@@ -45,19 +57,25 @@ defmodule Vxpipe.Console.MCPRuntimeNodesTest do
     end
 
     @tag grant: grant
-    test "#{grant} revocation blocks POST, SSE reconnect and session DELETE on another node",
+    test "#{grant} remote revocation permits the captured session headers but blocks cleanup DELETE",
          data do
       stream = open(data)
 
       assert {:ok, %{status: "revoked"}} =
                rpc(data.second, :revoke, [data.context, data.tenant, data.id])
 
-      assert {:error, _} = rpc(data.first, :tool)
+      assert {:ok, _} = rpc(data.first, :tool)
+      assert_receive {:node_rpc, "tools/call"}, 5_000
       send(stream, :close_stream)
-      assert :down = rpc(data.first, :await_stream_down)
+      assert_receive {:node_sse_stream, resumed, ["node-event"]}, 5_000
+
+      assert_receive {:node_mcp_request, "GET", ["Bearer node-client-access"],
+                      ["node-workspace"]},
+                     5_000
+
       assert :closed = rpc(data.first, :close)
-      refute_received {:node_mcp_request, _, _, _}
-      refute_received {:node_rpc, "tools/call"}
+      refute_received {:node_mcp_request, "DELETE", _, _}
+      send(resumed, :close_stream)
       assert tokens(data) == 0
     end
   end

@@ -27,11 +27,12 @@ defmodule Vxpipe.AgentRuntime.MixProject do
     [
       {:vxpipe_providers, in_umbrella: true, only: :test},
       {:jason, "~> 1.4"},
-      {:jsv, "~> 0.22"},
+      {:jsv, "~> 0.26 and >= 0.26.2"},
       {:plug, "~> 1.20", only: :test},
       {:bandit, "~> 1.12", only: :test},
-      {:llm_db, "~> 2026.9"},
-      {:req_llm, "~> 1.29"}
+      {:llm_db, "~> 2026.11.4"},
+      {:req, "~> 0.7.4"},
+      {:req_llm, "1.31.0"}
     ]
   end
 

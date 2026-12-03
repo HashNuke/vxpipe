@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
       Calls.save_call_spec(
         data.tenant.key,
         input,
-        Keyword.put(data.options, :agent_protocol_version, :legacy)
+        data.options
       )
 
     {:ok, published} =

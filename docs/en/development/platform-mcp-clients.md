@@ -34,10 +34,8 @@ against the session. This includes the `2025-06-18` offer sent by Codex CLI
 client to use the same dated MCP wire revision as the authorization guidance.
 
 When a deployment loses a session, supported older protocol headers still receive
-404 so the client can initialize again using its existing OAuth grant. A missing
-session must not be interpreted as a negotiation against the server's newest
-version and rejected as a 400 mismatch. The reviewed ExMCP session-recovery patch
-preserves this distinction; unsupported protocol headers remain 400 errors.
+404 so the client can initialize again using its existing OAuth grant. The gateway enforces the negotiated version on live sessions. An unsupported
+protocol header returns 400 even when the session is missing.
 
 ## Identity and validation
 

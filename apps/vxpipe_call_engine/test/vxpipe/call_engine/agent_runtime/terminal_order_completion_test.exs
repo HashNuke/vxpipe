@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentRuntime.TerminalOrderCompletionTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{ModelResponse, Session, ToolCall, ToolDescriptor}
@@ -227,6 +228,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.TerminalOrderCompletionTest do
 
     send(provider, {:test_agent_runtime_response, {:ok, silent}})
     assert_receive {:submitted_host_tool_started, ordinary_worker, "kept"}
+    assert_receive {:vxpipe_capability_text_complete, _, ^input}
+    send(ordinary_worker, :release_submitted_host_tool)
     assert_receive {:test_agent_runtime_stream, next_provider, _}
     refute_received {:guardrail_check, _, _}
     send_response(next_provider, "Rejected follow-up.", [])
@@ -239,10 +242,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.TerminalOrderCompletionTest do
     assert_receive {:guardrail_check, :after_turn, checker}
     refute_received {:vxpipe_capability_text, _, ^input, _}
     resolve(checker, :pass)
-    assert_receive {:vxpipe_capability_text, _, ^input, "I found it."}
-    assert_receive {:vxpipe_capability_text_complete, _, ^input}
+    assert_receive {:vxpipe_capability_text, _, followup, "I found it."}
+    assert_receive {:vxpipe_capability_text_complete, _, ^followup}
     refute_received {:submitted_host_tool_started, _, _}
-    send(ordinary_worker, :release_submitted_host_tool)
   end
 
   test "interrupting a repair cancels the checker and keeps its draft and feedback out of the next request" do
@@ -292,7 +294,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.TerminalOrderCompletionTest do
   defp send_response(provider, text, calls) do
     send(provider, {:test_agent_runtime_delta, text, self()})
     assert_receive {:test_agent_runtime_delta_result, :ok}
-    {:ok, response} = ModelResponse.new(text: text, tool_calls: calls)
+
+    {:ok, response} =
+      ModelResponse.new(
+        text: if(text == "", do: "", else: TestDialogue.speaker(text)),
+        tool_calls: calls
+      )
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 

@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
@@ -91,14 +92,19 @@ defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
     assert_receive {:test_agent_runtime_stream, request, _messages}
 
     emit_model_chunk(request, "First sentence. Sec")
+    refute_received {:test_tts_control, ^transport, _}
+
+    emit_model_chunk(request, "ond sentence!")
+
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("First sentence. Second sentence!"))
+
+    send(request, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_event, %TextOutput{sequence: 3, text: "First sentence."}}
     assert_receive {:test_tts_control, ^transport, first_speak}
     assert JSON.decode!(first_speak)["text"] == "First sentence."
     assert_receive {:test_tts_control, ^transport, _first_flush}
 
-    emit_model_chunk(request, "ond sentence!")
-    assert {:ok, response} = ModelResponse.new(text: "First sentence. Second sentence!")
-    send(request, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:vxpipe_event, %TextOutput{sequence: 4, text: "Second sentence!"}}
     refute_receive {:vxpipe_event, %AgentTurnCompleted{}}
 

@@ -104,7 +104,7 @@ defmodule Vxpipe.AgentRuntime.StructuredInputTest do
 
     model_request = ModelRequest.new([Message.user(request.input)], [], [], %{})
     {_model, context, _options} = Provider.prepare_request(config, model_request)
-    [projected] = Context.to_list(context)
+    [%{role: :system}, projected] = Context.to_list(context)
     [part] = projected.content
     decoded = JSON.decode!(part.text)
     assert decoded["message"] == "quoted \"word\"\n雪"
@@ -131,7 +131,9 @@ defmodule Vxpipe.AgentRuntime.StructuredInputTest do
     {_model, context, _options} =
       Provider.prepare_request(config, ModelRequest.new(messages, [], [], %{}))
 
-    for {original, projected} <- Enum.zip(messages, Context.to_list(context)) do
+    [%{role: :system} | history] = Context.to_list(context)
+
+    for {original, projected} <- Enum.zip(messages, history) do
       assert [part] = projected.content
       assert part.text == original.content
       assert is_map(JSON.decode!(part.text))

@@ -4,6 +4,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   import Plug.Conn
   import Plug.Test
 
+  alias Vxpipe.AgentRuntime.TestDialogue
   alias ExRTP.Packet
   alias ExWebRTC.{DataChannel, ICECandidate, MediaStreamTrack, PeerConnection, SessionDescription}
   alias Membrane.Opus.{Decoder, Encoder}
@@ -153,7 +154,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     caller_client = send_morse(caller_client, "SOS")
     assert_receive {:test_agent_runtime_stream, source_provider, _}, 2_000
     assert_transcript(caller_client, caller.participant_id, "SOS")
-    assert {:ok, response} = ModelResponse.new(text: "OK")
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("OK"))
     send(source_provider, {:test_agent_runtime_response, {:ok, response}})
     assert_morse(caller_client, "OK")
 
@@ -355,7 +356,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
           assert_transcript(listener, caller.participant_id, "E")
           assert_morse(listener, "E")
           {provider, _request} = await_native_model_request(destination_prompt, "E")
-          assert {:ok, reply} = ModelResponse.new(text: "OK")
+          assert {:ok, reply} = ModelResponse.new(text: TestDialogue.speaker("OK"))
           send(provider, {:test_agent_runtime_response, {:ok, reply}})
           assert_morse(client, "OK")
           await_sideband(client, "bot-stopped-speaking", 2_000)
@@ -467,7 +468,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
           client = send_morse(client, "E")
           assert_transcript(client, caller.participant_id, "E")
           {provider, _request} = await_native_model_request(destination_prompt, "E")
-          assert {:ok, reply} = ModelResponse.new(text: "OK")
+          assert {:ok, reply} = ModelResponse.new(text: TestDialogue.speaker("OK"))
           send(provider, {:test_agent_runtime_response, {:ok, reply}})
           assert_morse(client, "OK")
           await_sideband(client, "bot-stopped-speaking", 2_000)
@@ -1326,12 +1327,14 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     assert_handoff_audio_order(monitor_client, 500, 250)
     assert :ok = send_rtvi_text(client, "talk-to-billing")
 
-    {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    expected_prompt = shared.text <> "\n\nHandle billing requests."
-
     assert_receive {:test_agent_runtime_stream, _provider,
-                    %{messages: [%{content: ^expected_prompt} | _]}},
+                    %{
+                      correlation: %{correlation_id: "talk-to-billing"},
+                      messages: [%{content: prompt} | _]
+                    }},
                    2_000
+
+    assert prompt =~ "Handle billing requests."
   end
 
   for mode <- [:defaults, :custom_url, :silent_caller, :silent_all] do
@@ -1424,7 +1427,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                send_rtvi_text(
                  client,
                  "transfer-with-tools",
-                 true,
+                 false,
                  "Please connect me to billing."
                )
 
@@ -1441,7 +1444,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                  arguments: %{"destination" => "billing"}
                )
 
-      assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
+      assert {:ok, response} =
+               ModelResponse.new(
+                 text: TestDialogue.speaker("Handing off to billing."),
+                 tool_calls: [call]
+               )
+
       send(provider, {:test_agent_runtime_response, {:ok, response}})
       assert_receive {:test_remote_mcp_initializing, initializer}, 2_000
       assert_receive {:test_remote_mcp_open_options, _key, mcp_options}, 2_000
@@ -1449,9 +1457,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       [{:agent_activation, destination_activation, :remote_mcp_sessions}] =
         Registry.keys(CallEngine.RoomRegistry, Keyword.fetch!(mcp_options, :owner))
 
-      assert_receive {:test_agent_runtime_stream, acknowledgement_provider, _}, 2_000
-      assert {:ok, acknowledgement} = ModelResponse.new(text: "Late source acknowledgement.")
-      send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, acknowledgement}})
       progress = await_transfer_progress(client, "preparing")
       assert_startup_wait(client, mode)
       assert :ok = send_rtvi_text(client, "held-during-mcp", false, "held-during-mcp")
@@ -1498,11 +1503,10 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         assert %{"id" => "held-during-tools"} = await_sideband(client, "error-response", 2_000)
         refute_receive {:test_tts_control, ^destination_tts, _greeting}, 50
 
-        {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-        expected_prompt = shared.text <> "\n\nHandle billing requests."
+        billing_id = plan.participants["billing"].participant_id
 
         refute_receive {:test_agent_runtime_stream, _model,
-                        %{messages: [%{content: ^expected_prompt} | _]}},
+                        %{correlation: %{tool_context: %{agent_participant_id: ^billing_id}}}},
                        0
 
         refute_receive {:DOWN, ^source_monitor, :process, ^source_tts, _}, 0
@@ -1569,14 +1573,17 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       refute "Please connect me to billing." in Enum.map(contents, &model_text/1)
       assert "Billing is ready." in Enum.map(contents, &model_text/1)
 
+      request_bytes = :erlang.term_to_binary(request)
+
       for marker <- [
             "held-during-mcp",
             "held-during-tools",
-            "Late source acknowledgement.",
+            "Handing off to billing.",
             "handoff.wav",
             "private-mcp-sentinel"
           ] do
-        refute inspect(request) =~ marker
+        assert :binary.match(request_bytes, marker) == :nomatch,
+               "destination model request contained #{marker}"
       end
 
       assert {:ok, lookup} =
@@ -1968,12 +1975,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
     briefing_monitor = Process.monitor(briefing_tts)
 
-    if recovers? do
-      assert_receive {:test_agent_runtime_stream, acknowledgement_provider, _}, 2_000
-      assert {:ok, acknowledgement} = ModelResponse.new(text: "I am connecting support.")
-      send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, acknowledgement}})
-    end
-
     # Every existing listener waits from authorization, before the destination connects.
     for audience_client <- [caller_client, observer_client] do
       case mode do
@@ -2200,7 +2201,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         end
 
         assert_receive {:test_agent_runtime_stream, response_provider, _}, 2_000
-        assert {:ok, response} = ModelResponse.new(text: "We can continue.")
+        assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker("We can continue."))
         send(response_provider, {:test_agent_runtime_response, {:ok, response}})
 
         assert %{"data" => %{"text" => "We can continue."}} =
@@ -2865,9 +2866,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         preparer
       end
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, _}, 2_000
-    assert {:ok, acknowledgement} = ModelResponse.new(text: "I am connecting support.")
-    send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, acknowledgement}})
     assert caller_client |> await_audio(2_000) |> decodable_pcm_size() == 1_920
 
     observer = self()
@@ -2992,7 +2990,10 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     # Finish the scripted response to the failed tool before starting another caller turn.
     assert_receive {:test_agent_runtime_stream, recovery_provider, recovery_request}, 2_000
     assert_private_transfer_history(recovery_request)
-    assert {:ok, recovery_response} = ModelResponse.new(text: "I am still here.")
+
+    assert {:ok, recovery_response} =
+             ModelResponse.new(text: TestDialogue.speaker("I am still here."))
+
     send(recovery_provider, {:test_agent_runtime_response, {:ok, recovery_response}})
 
     assert %{"data" => %{"text" => "I am still here."}} =
@@ -5043,8 +5044,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   end
 
   defp await_native_model_request(prompt, spoken) do
-    {:ok, shared} = Vxpipe.AgentRuntime.Prompt.load(:shared)
-    prompt = shared.text <> "\n\n" <> prompt
     await_native_model_request(prompt, spoken, System.monotonic_time(:millisecond) + 2_000)
   end
 
@@ -5060,7 +5059,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       {:test_agent_runtime_stream, provider, request} ->
         latest_user = Enum.find(Enum.reverse(request.messages), &(&1.role == :user))
 
-        if match?([%{content: ^prompt} | _], request.messages) and
+        if hd(request.messages).content =~ prompt and
              (latest_user != nil and model_text(latest_user.content) == spoken),
            do: {provider, request},
            else: await_native_model_request(prompt, spoken, deadline)

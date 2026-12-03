@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.CancellationTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{
@@ -30,7 +31,9 @@ defmodule Vxpipe.AgentRuntime.CancellationTest do
     assert List.last(next_request.messages).content == "keep me"
 
     reply_with_text(next_provider, "kept")
-    assert {:ok, %Result{status: :completed, output: "kept"}} = Task.await(next_caller)
+
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "kept"}}} =
+             Task.await(next_caller)
   end
 
   test "defers cancellation across submission until the running exchange commits" do
@@ -99,7 +102,7 @@ defmodule Vxpipe.AgentRuntime.CancellationTest do
   end
 
   defp reply_with_text(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 
@@ -111,7 +114,9 @@ defmodule Vxpipe.AgentRuntime.CancellationTest do
         arguments: %{"account_id" => "account_1"}
       )
 
-    {:ok, response} = ModelResponse.new(text: "I will check.", tool_calls: [call])
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("I will check."), tool_calls: [call])
+
     send(provider, {:test_model_response, {:ok, response}})
   end
 
