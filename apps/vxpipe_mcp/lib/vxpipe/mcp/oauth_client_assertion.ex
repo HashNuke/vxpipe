@@ -1,6 +1,5 @@
 defmodule Vxpipe.MCP.OAuthClientAssertion do
   @moduledoc "Validated registered-client signing configuration; private key material never leaves the token adapter."
-  alias ExMCP.Authorization.{ClientAssertion, JWT}
   alias Vxpipe.MCP.StaticConfiguration
 
   @derive {Inspect, only: []}
@@ -8,6 +7,8 @@ defmodule Vxpipe.MCP.OAuthClientAssertion do
   defstruct @enforce_keys
 
   @keys ~w(client_id token_endpoint private_key algorithm key_id)a
+  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+  @lifetime 60
 
   defdelegate supported?(metadata),
     to: Vxpipe.MCP.OAuthCapabilities,
@@ -40,31 +41,76 @@ defmodule Vxpipe.MCP.OAuthClientAssertion do
   def new(_, _), do: {:error, :invalid_oauth_client_assertion}
 
   def parameters(%__MODULE__{} = configured) do
-    case ClientAssertion.build_assertion_params(
-           client_id: configured.client_id,
-           token_endpoint: configured.token_endpoint,
-           private_key: configured.key,
-           alg: configured.algorithm,
-           kid: configured.key_id,
-           lifetime: 60
-         ) do
-      {:ok, parameters} -> {:ok, parameters}
+    case build_assertion(configured) do
+      {:ok, assertion} ->
+        {:ok,
+         [
+           {"client_assertion_type", @assertion_type},
+           {"client_assertion", assertion},
+           {"client_id", configured.client_id}
+         ]}
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp supported?(metadata, algorithm),
+    do: Vxpipe.MCP.OAuthCapabilities.private_key_jwt_supported?(metadata, algorithm)
+
+  defp build_assertion(%__MODULE__{} = configured) do
+    now = System.system_time(:second)
+
+    claims = %{
+      "iss" => configured.client_id,
+      "sub" => configured.client_id,
+      "aud" => configured.token_endpoint,
+      "exp" => now + @lifetime,
+      "iat" => now,
+      "jti" => generate_jti()
+    }
+
+    header = %{"alg" => configured.algorithm, "typ" => "JWT"}
+    header = if configured.key_id, do: Map.put(header, "kid", configured.key_id), else: header
+
+    with {:ok, payload} <- Jason.encode(claims) do
+      jws = JOSE.JWS.from_map(header)
+      {_modules, signed} = JOSE.JWK.sign(payload, jws, configured.key)
+      {_modules, compact} = JOSE.JWS.compact(signed)
+      {:ok, compact}
+    else
       _ -> {:error, :invalid_oauth_client_assertion}
     end
   rescue
     _ -> {:error, :invalid_oauth_client_assertion}
   end
 
-  defp supported?(metadata, algorithm),
-    do: Vxpipe.MCP.OAuthCapabilities.private_key_jwt_supported?(metadata, algorithm)
+  defp generate_jti do
+    :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
+  end
 
   defp private_key(pem, algorithm) when is_binary(pem) and byte_size(pem) in 1..16_384 do
-    with {:ok, key} <- JWT.load_key(pem),
-         true <- matching_key?(JWT.to_map(key), algorithm),
+    with {:ok, key} <- load_key(pem),
+         true <- matching_key?(to_map(key), algorithm),
          do: {:ok, key}
   end
 
   defp private_key(_, _), do: {:error, :invalid_key}
+
+  defp load_key(pem) when is_binary(pem) do
+    if String.starts_with?(String.trim(pem), "-----BEGIN") do
+      {:ok, JOSE.JWK.from_pem(pem)}
+    else
+      {:error, :invalid_key_format}
+    end
+  rescue
+    _ -> {:error, :invalid_key_format}
+  end
+
+  defp to_map(%JOSE.JWK{} = key) do
+    {_modules, map} = JOSE.JWK.to_map(key)
+    map
+  end
 
   defp matching_key?(%{"kty" => "RSA", "n" => modulus, "d" => private}, algorithm)
        when algorithm in ["RS256", "PS256"] and is_binary(private) and byte_size(private) > 0 do
