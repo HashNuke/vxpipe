@@ -58,6 +58,17 @@ Root registries and credential coordination remain shared. They do not pool live
 call sessions. Bounded connection checks, OAuth operations and background catalog
 refresh use explicit temporary operation owners outside calls.
 
+## Saved headers during the transport upgrade
+
+Run `mix vxpipe.mcp_credential.check_headers` from an operator session configured
+for the installation's database and credential keyring. It reads connected MCP
+records in batches and prints one JSON finding per affected connection followed
+by the number checked. Each finding identifies the connection by public ID.
+A reserved field needs removal or replacement. For leading or trailing spaces
+and tabs, check the value expected by the peer before updating the connection.
+An unreadable record requires a keyring check and a repeat scan. The inventory
+leaves credential values in place and omits them from its output.
+
 ## Startup, retirement and failure
 
 Vxpipe resolves the complete saved OAuth header set when ExMCP initializes its
