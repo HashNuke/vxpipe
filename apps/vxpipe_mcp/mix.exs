@@ -31,6 +31,7 @@ defmodule Vxpipe.MCP.MixProject do
        git: "https://github.com/HashNuke/ex_mcp.git",
        ref: "6d5360c329a9e97fbf058bb0849bfc31bb0c9634"},
       {:jason, "~> 1.4"},
+      {:jose, "~> 1.11"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:plug, "~> 1.20"},
       {:telemetry, "~> 1.3"}

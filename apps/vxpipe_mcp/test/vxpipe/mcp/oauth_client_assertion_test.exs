@@ -1,12 +1,12 @@
 defmodule Vxpipe.MCP.OAuthClientAssertionTest do
   use ExUnit.Case, async: true
-  alias ExMCP.Authorization.JWT
   alias Vxpipe.MCP.OAuthClientAssertion
 
   setup_all do
     rsa = :public_key.generate_key({:rsa, 2048, 65_537})
     weak = :public_key.generate_key({:rsa, 1024, 65_537})
     ec = :public_key.generate_key({:namedCurve, {1, 2, 840, 10_045, 3, 1, 7}})
+    replacement = :public_key.generate_key({:namedCurve, {1, 2, 840, 10_045, 3, 1, 7}})
     wrong_curve = :public_key.generate_key({:namedCurve, {1, 3, 132, 0, 34}})
     public = pem(:RSAPublicKey, {:RSAPublicKey, elem(rsa, 2), elem(rsa, 3)})
 
@@ -14,6 +14,7 @@ defmodule Vxpipe.MCP.OAuthClientAssertionTest do
       rsa: pem(:RSAPrivateKey, rsa),
       weak: pem(:RSAPrivateKey, weak),
       ec: pem(:ECPrivateKey, ec),
+      replacement: pem(:ECPrivateKey, replacement),
       public: public,
       wrong_curve: pem(:ECPrivateKey, wrong_curve)
     }
@@ -24,9 +25,9 @@ defmodule Vxpipe.MCP.OAuthClientAssertionTest do
       input = input(key, algorithm)
       assert {:ok, configured} = OAuthClientAssertion.new(input, metadata())
       refute inspect(configured) =~ "PRIVATE KEY"
-      {:ok, private_key} = JWT.load_key(key)
-      refute inspect(configured) =~ JWT.to_map(private_key)["d"]
-      public_key = JWT.to_public_key(private_key)
+      private_key = JOSE.JWK.from_pem(key)
+      refute inspect(configured) =~ to_map(private_key)["d"]
+      public_key = JOSE.JWK.to_public(private_key)
 
       assertions =
         for _ <- 1..2 do
@@ -43,7 +44,7 @@ defmodule Vxpipe.MCP.OAuthClientAssertionTest do
           assert params["client_id"] == input.client_id
 
           assert {:ok, claims} =
-                   JWT.verify_and_validate(params["client_assertion"], public_key,
+                   verify_and_validate(params["client_assertion"], public_key, algorithm,
                      iss: input.client_id,
                      sub: input.client_id,
                      aud: input.token_endpoint,
@@ -90,8 +91,8 @@ defmodule Vxpipe.MCP.OAuthClientAssertionTest do
   end
 
   test "rejects weak, public, mismatched and non-PEM keys without disclosing input", data do
-    {:ok, key} = JWT.load_key(data.rsa)
-    public = key |> JWT.to_public_key() |> JWT.to_map()
+    key = JOSE.JWK.from_pem(data.rsa)
+    public = key |> JOSE.JWK.to_public() |> to_map()
 
     for value <- [
           data.weak,
@@ -117,14 +118,14 @@ defmodule Vxpipe.MCP.OAuthClientAssertionTest do
 
   test "key ID is optional; replacement keys produce assertions for their own public keys",
        data do
-    {:ok, rsa} = JWT.load_key(data.rsa)
-    {:ok, ec} = JWT.load_key(data.ec)
+    ec = JOSE.JWK.from_pem(data.ec)
+    replacement = JOSE.JWK.from_pem(data.replacement)
     request = Map.delete(input(data.ec, "ES256"), :key_id)
     assert {:ok, configured} = OAuthClientAssertion.new(request, metadata())
     assert {:ok, pairs} = OAuthClientAssertion.parameters(configured)
     token = Map.new(pairs)["client_assertion"]
-    assert {:ok, _} = JWT.verify(token, JWT.to_public_key(ec))
-    assert {:error, _} = JWT.verify(token, JWT.to_public_key(rsa))
+    assert {:ok, _} = verify(token, JOSE.JWK.to_public(ec), "ES256")
+    assert {:error, _} = verify(token, JOSE.JWK.to_public(replacement), "ES256")
     [header | _] = String.split(token, ".")
     refute header |> Base.url_decode64!(padding: false) |> JSON.decode!() |> Map.has_key?("kid")
   end
@@ -146,4 +147,45 @@ defmodule Vxpipe.MCP.OAuthClientAssertionTest do
     }
 
   defp pem(type, key), do: :public_key.pem_encode([:public_key.pem_entry_encode(type, key)])
+
+  defp to_map(jwk) do
+    {_modules, map} = JOSE.JWK.to_map(jwk)
+    map
+  end
+
+  defp verify(token, public_jwk, algorithm) when is_binary(token) do
+    case JOSE.JWK.verify_strict(token, [algorithm], public_jwk) do
+      {true, payload, _} ->
+        case JSON.decode(payload) do
+          {:ok, claims} when is_map(claims) -> {:ok, claims}
+          _ -> {:error, :verification_failed}
+        end
+
+      _ ->
+        {:error, :verification_failed}
+    end
+  rescue
+    _ -> {:error, :verification_failed}
+  end
+
+  defp verify_and_validate(token, public_jwk, algorithm, expected) do
+    with {:ok, claims} <- verify(token, public_jwk, algorithm) do
+      now = System.system_time(:second)
+      leeway = 30
+
+      with true <- is_number(claims["exp"]),
+           true <- now <= claims["exp"] + leeway,
+           true <- is_number(claims["iat"]),
+           true <- claims["iat"] <= now + leeway,
+           true <- claims["iss"] == expected[:iss],
+           true <- claims["sub"] == expected[:sub],
+           true <- claims["aud"] == expected[:aud] or claims["aud"] in List.wrap(expected[:aud]),
+           true <-
+             Enum.all?(expected[:required] || [], &Map.has_key?(claims, &1)) do
+        {:ok, claims}
+      else
+        _ -> {:error, :invalid_claims}
+      end
+    end
+  end
 end
