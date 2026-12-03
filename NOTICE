@@ -7,7 +7,15 @@ Third-party notices
 -------------------
 
 This product contains portions adapted from ExMCP (https://github.com/HashNuke/ex_mcp),
-used in Vxpipe.MCP.OAuthClientAssertion (private_key_jwt assertion signer).
+used in Vxpipe.MCP.OAuthClientAssertion (private_key_jwt assertion signer),
+Vxpipe.MCP.OAuthClientRegistration (DCR request builder),
+Vxpipe.MCP.OAuthDns (DNS resolution bounding and public-address policy),
+Vxpipe.MCP.OAuthEndpointPolicy (authorization-server endpoint origin validation),
+Vxpipe.MCP.OAuthHttp (metadata fetch and pinned protocol boundaries),
+Vxpipe.MCP.OAuthHttpClient (pinned Mint client, bounded receive, and response limits),
+Vxpipe.MCP.OAuthIssuerMetadata (issuer and required-endpoint validation),
+Vxpipe.MCP.OAuthPkce (S256 PKCE helpers), and
+Vxpipe.MCP.OAuthTrustStore (bounded OS trust-store preparation):
 
 MIT License
 

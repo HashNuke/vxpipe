@@ -83,10 +83,10 @@ defmodule Vxpipe.Console.Test.MCPBrowserScenario do
   defp client_credentials("private_key_jwt") do
     rsa = :public_key.generate_key({:rsa, 2048, 65_537})
     pem = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, rsa)])
-    {:ok, key} = ExMCP.Authorization.JWT.load_key(pem)
+    key = JOSE.JWK.from_pem(pem)
 
     {%{"private_key" => pem, "algorithm" => "RS256", "key_id" => "browser-key"},
-     %{"public_key" => ExMCP.Authorization.JWT.to_public_key(key)}}
+     %{"public_key" => JOSE.JWK.to_public(key)}}
   end
 
   defp client_credentials(_method) do

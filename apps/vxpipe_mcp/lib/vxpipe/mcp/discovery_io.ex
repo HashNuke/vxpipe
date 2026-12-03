@@ -3,8 +3,8 @@ defmodule Vxpipe.MCP.DiscoveryIO do
 
   def options(options) do
     owner = self()
-    resolver = Keyword.get(options, :dns_resolver, ExMCP.Internal.DNSResolver)
-    client = Keyword.get(options, :http_client, ExMCP.Authorization.MetadataHTTPClient)
+    resolver = Keyword.get(options, :dns_resolver, Vxpipe.MCP.OAuthDns)
+    client = Keyword.get(options, :http_client, Vxpipe.MCP.OAuthHttpClient)
 
     options
     |> Keyword.put(:dns_resolver, fn host, timeout ->
@@ -16,18 +16,50 @@ defmodule Vxpipe.MCP.DiscoveryIO do
   end
 
   def run(owner, operation) do
-    monitor = Process.monitor(owner)
     parent = self()
+
+    if owner == parent do
+      run_self(operation, parent)
+    else
+      run_owned(owner, parent, operation)
+    end
+  end
+
+  defp run_self(operation, parent) do
     result_ref = make_ref()
     worker = spawn_link(fn -> send(parent, {result_ref, safely(operation)}) end)
+    worker_monitor = Process.monitor(worker)
 
     receive do
       {^result_ref, result} ->
-        Process.demonitor(monitor, [:flush])
+        Process.demonitor(worker_monitor, [:flush])
         result
 
-      {:DOWN, ^monitor, :process, ^owner, _reason} ->
+      {:DOWN, ^worker_monitor, :process, ^worker, _reason} ->
+        {:error, :cancelled}
+    end
+  end
+
+  defp run_owned(owner, parent, operation) do
+    owner_monitor = Process.monitor(owner)
+    result_ref = make_ref()
+    worker = spawn_link(fn -> send(parent, {result_ref, safely(operation)}) end)
+    worker_monitor = Process.monitor(worker)
+
+    receive do
+      {^result_ref, result} ->
+        Process.demonitor(owner_monitor, [:flush])
+        Process.demonitor(worker_monitor, [:flush])
+        result
+
+      {:DOWN, ^worker_monitor, :process, ^worker, _reason} ->
+        Process.demonitor(owner_monitor, [:flush])
+        {:error, :cancelled}
+
+      {:DOWN, ^owner_monitor, :process, ^owner, _reason} ->
+        Process.unlink(worker)
         Process.exit(worker, :kill)
+        await_worker_down(worker_monitor, worker)
         {:error, :cancelled}
     end
   end
@@ -38,6 +70,14 @@ defmodule Vxpipe.MCP.DiscoveryIO do
     _error -> {:error, :discovery_io_failed}
   catch
     _kind, _reason -> {:error, :discovery_io_failed}
+  end
+
+  defp await_worker_down(monitor, pid) do
+    receive do
+      {:DOWN, ^monitor, :process, ^pid, _} -> :ok
+    after
+      5_000 -> Process.demonitor(monitor, [:flush])
+    end
   end
 
   defp invoke(callback, _function, arguments) when is_function(callback),

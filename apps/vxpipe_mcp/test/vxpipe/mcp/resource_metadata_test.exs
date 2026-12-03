@@ -1,6 +1,6 @@
 defmodule Vxpipe.MCP.ResourceMetadataTest do
   use ExUnit.Case, async: true
-  alias Vxpipe.MCP.ResourceMetadata
+  alias Vxpipe.MCP.{OAuthHttp, OAuthIssuerMetadata, ResourceMetadata}
   @endpoint "https://mcp.example.test/public/mcp"
 
   test "challenge URL takes precedence and preserves scope and issuer choices" do
@@ -165,6 +165,58 @@ defmodule Vxpipe.MCP.ResourceMetadataTest do
 
       assert {:error, :invalid_resource_metadata} = ResourceMetadata.discover(@endpoint, opts)
     end
+  end
+
+  test "relative or empty advertised resource_metadata returns unavailable without network" do
+    for advertised <- ["", "/metadata", "relative/path"] do
+      owner = self()
+      challenge = ~s(Bearer resource_metadata="#{advertised}")
+
+      opts = [
+        dns_resolver: fn host, _timeout ->
+          send(owner, {:dns, host})
+          {:ok, [{93, 184, 216, 34}]}
+        end,
+        http_client: fn uri, _, _ ->
+          send(owner, {:fetched, URI.to_string(uri)})
+          response(401, "", [{"www-authenticate", challenge}])
+        end
+      ]
+
+      assert {:error, :resource_metadata_unavailable} =
+               ResourceMetadata.discover(@endpoint, opts),
+             "advertised=#{inspect(advertised)}"
+
+      assert_receive {:dns, _host}
+      assert_receive {:fetched, @endpoint}
+      refute_received {:dns, _}
+      refute_received {:fetched, _}
+    end
+  end
+
+  test "fetch preserves invalid options error" do
+    opts = [
+      dns_resolver: fn _, _ -> {:ok, [{93, 184, 216, 34}]} end,
+      http_client: fn _, _, _ -> flunk("network must not run") end,
+      max_redirects: -1
+    ]
+
+    assert {:error, {:metadata_fetch_error, :invalid_options}} =
+             OAuthHttp.fetch(
+               "https://auth.example.test/.well-known/oauth-authorization-server",
+               opts
+             )
+  end
+
+  test "issuer validation keeps historical missing issuer behavior" do
+    assert {:error, :missing_authorization_server_issuer} =
+             OAuthIssuerMetadata.validate_metadata(%{}, "https://auth.example.test")
+
+    assert {:error, :invalid_authorization_server_issuer} =
+             OAuthIssuerMetadata.validate_metadata(
+               %{"issuer" => ""},
+               "https://auth.example.test"
+             )
   end
 
   defp options(client),

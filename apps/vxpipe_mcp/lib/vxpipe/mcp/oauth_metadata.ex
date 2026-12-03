@@ -1,7 +1,6 @@
 defmodule Vxpipe.MCP.OAuthMetadata do
   @moduledoc "Read-only authorization metadata discovery for the approved MCP profile."
-  alias ExMCP.Authorization.{EndpointPolicy, MetadataFetcher, OIDCDiscovery}
-  alias Vxpipe.MCP.OAuthCapabilities
+  alias Vxpipe.MCP.{OAuthCapabilities, OAuthEndpointPolicy, OAuthHttp, OAuthIssuerMetadata}
 
   @fields ~w(issuer authorization_endpoint token_endpoint registration_endpoint
     revocation_endpoint scopes_supported response_types_supported grant_types_supported
@@ -41,7 +40,7 @@ defmodule Vxpipe.MCP.OAuthMetadata do
   defp fetch([], _issuer, _options), do: {:error, :oauth_metadata_unavailable}
 
   defp fetch([url | rest], issuer, options) do
-    case MetadataFetcher.fetch(url, options) do
+    case OAuthHttp.fetch(url, options) do
       {:ok, %{status: 200, body: body}} -> validate(body, issuer, options)
       {:ok, %{status: status}} when status in [404, 405] -> fetch(rest, issuer, options)
       _failure -> {:error, :oauth_metadata_unavailable}
@@ -63,14 +62,14 @@ defmodule Vxpipe.MCP.OAuthMetadata do
     if Enum.all?(grants, &is_binary/1) and
          not Enum.any?(grants, &(&1 in ["authorization_code", "implicit"])) do
       with {:ok, _} <- Vxpipe.MCP.StaticConfiguration.endpoint(metadata["token_endpoint"]),
-           do: EndpointPolicy.validate_metadata(metadata, issuer, options)
+           do: OAuthEndpointPolicy.validate_metadata(metadata, issuer, options)
     else
-      OIDCDiscovery.validate_metadata(metadata, issuer, options)
+      OAuthIssuerMetadata.validate_metadata(metadata, issuer, options)
     end
   end
 
   defp validate_endpoints(metadata, issuer, options),
-    do: OIDCDiscovery.validate_metadata(metadata, issuer, options)
+    do: OAuthIssuerMetadata.validate_metadata(metadata, issuer, options)
 
   defp fetch_options(options) do
     options
