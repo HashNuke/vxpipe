@@ -31,12 +31,13 @@ defmodule Vxpipe.Gateway.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
+      {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:bandit, "~> 1.12"},
       {:bundlex, "~> 1.2", runtime: false},
       {:cors_plug, "~> 3.0"},
       {:ex_mcp,
        git: "https://github.com/HashNuke/ex_mcp.git",
-       ref: "5fa760207bb09fc3b19b3049bc481b5e55106095"},
+       ref: "6d5360c329a9e97fbf058bb0849bfc31bb0c9634"},
       {:ex_sctp, "~> 0.1.3"},
       {:ex_webrtc, "~> 0.17.0"},
       {:membrane_opus_plugin, "~> 0.21.0"},
@@ -45,7 +46,7 @@ defmodule Vxpipe.Gateway.MixProject do
       {:membrane_realtimer_plugin, "~> 0.11.1"},
       {:membrane_rtp_opus_plugin, "~> 0.10.3"},
       {:membrane_rtp_plugin, "~> 0.31.5"},
-      {:numbers, "== 5.2.4", override: true},
+      {:numbers, "~> 5.2.5", override: true},
       {:plug, "~> 1.20"},
       {:req, "~> 0.7.4"},
       {:telemetry, "~> 1.3"},

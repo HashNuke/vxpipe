@@ -98,7 +98,6 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
 
       assert {:ok, result} = Session.request(session, "Hello", %{})
       assert result.status == expected
-      assert result.output == nil
       assert_reason(result, kind)
       assert_dialogue(result, kind)
       refute_received {:agent_runtime_event, %Event{kind: :text_delta}}
@@ -139,7 +138,7 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
 
   defp assert_dialogue(%{dialogue: dialogue}, _kind), do: assert(is_nil(dialogue))
 
-  defp response("google", streaming, _body, kind, text) do
+  defp response("google", streaming, body, kind, text) do
     finish =
       case kind do
         :refusal -> "SAFETY"
@@ -147,7 +146,9 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
         _ -> "STOP"
       end
 
+    # Exhaust the correction budget so this matrix observes the first reply.
     payload = %{
+      usageMetadata: %{candidatesTokenCount: body["generationConfig"]["maxOutputTokens"]},
       candidates: [%{content: %{role: "model", parts: [%{text: text}]}, finishReason: finish}]
     }
 
@@ -203,8 +204,14 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
 
   defp response(_provider, streaming, body, kind, text) do
     message = %{role: "assistant", content: text}
-    message = if kind == :refusal, do: Map.put(message, :refusal, "Declined"), else: message
     field = if streaming, do: :delta, else: :message
+
+    finish =
+      case kind do
+        :refusal -> "content_filter"
+        :truncation -> "length"
+        _ -> "stop"
+      end
 
     payload = %{
       id: "chat_fixture",
@@ -213,7 +220,7 @@ defmodule Vxpipe.AgentRuntime.Provider.UniversalTerminalWireTest do
         %{
           field => message,
           :index => 0,
-          :finish_reason => if(kind == :truncation, do: "length", else: "stop")
+          :finish_reason => finish
         }
       ]
     }

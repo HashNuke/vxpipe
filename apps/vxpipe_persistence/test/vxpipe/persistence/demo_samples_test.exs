@@ -16,9 +16,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
   setup do
     {:ok, keyring} = CredentialKeyring.new("test", %{"test" => :crypto.strong_rand_bytes(32)})
 
-    # Sample sources use the explicitly supported legacy sample protocol.
     options = [
-      agent_protocol_version: :legacy,
       credential_repository: {CredentialStore, Repo},
       call_spec_repository: {CallSpecStore, Repo},
       demo_tenant_repository: {DemoTenantStore, Repo},
@@ -146,7 +144,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
              CallSpecStore.fetch_published_revision(Repo, context.tenant.key, sample.call_spec_id)
 
     assert published.revision == 1
-    assert published.compiled_metadata["agent_protocol"]["version"] == "legacy"
+    assert published.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
   end
 
   test "a missing demo binding is not created by installation", context do
@@ -209,7 +207,6 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
                entry.source,
                context.options
                |> Keyword.put(:call_spec_id, id)
-               |> Keyword.put(:agent_protocol_version, :legacy)
              )
 
     assert {:ok, [resumed | _]} =

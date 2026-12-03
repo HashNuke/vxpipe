@@ -29,8 +29,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPTransferTest do
 
     assert_absent(c, active, "assistant")
     assert_present(c, active, "records")
-    assert_receive {:test_agent_runtime_stream, _retired_source, pending}, 5_000
-    assert_pending_transfer(c, pending)
+    refute_receive {:test_agent_runtime_stream, _, _}, 0
     lookup(c, active, "destination-lookup")
     assert_same_call(c, active)
     close_admitted_call(c, active.call)
@@ -77,26 +76,18 @@ defmodule Vxpipe.Console.Integration.SavedMCPTransferTest do
       assert_present(c, active, "assistant")
       assert_absent(c, active, "records")
 
-      assert_receive {:test_agent_runtime_stream, acknowledgement, pending}, 5_000
-      assert_pending_transfer(c, pending)
-      reply_text(acknowledgement, "Checking the transfer.")
-
-      assert await_web(c, active.peer, active.channel, "bot-output")["data"]["text"] ==
-               "Checking the transfer."
-
-      await_web(c, active.peer, active.channel, "bot-stopped-speaking")
-
       assert_receive {:test_agent_runtime_stream, completion, failed}, 5_000
       assert_private_absent(c, failed)
       assert tool_outcome(failed, "transfer-records", "transfer") == %{"status" => "failed"}
       finish_text(c, active, completion, "The records agent is unavailable.")
 
       {provider, request} = model_input(c, active, "Are you still there?")
-      assert hd(request.messages).content == "Route callers safely."
+      assert hd(request.messages).content =~ "Route callers safely."
 
       assert Enum.any?(
                request.messages,
-               &(&1.role == :user and &1.content == "Are you still there?")
+               &(&1.role == :user and &1.origin == :caller and
+                   JSON.decode!(&1.content)["message"] == "Are you still there?")
              )
 
       finish_text(c, active, provider, "Yes, I can still help.")
@@ -152,7 +143,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPTransferTest do
     source = original |> Map.put(:participants, participants) |> Map.put(:tool_visibility, "full")
     active = admit_web_call(c, prepare_web_call(c, source))
     {provider, request} = model_input(c, active, "Hello reception.")
-    assert hd(request.messages).content == "Route callers safely."
+    assert hd(request.messages).content =~ "Route callers safely."
     assert Enum.map(request.tools, & &1.name) == ["transfer"]
     finish_text(c, active, provider, "How can I help?")
     assert_present(c, active, "assistant")
@@ -162,7 +153,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPTransferTest do
 
   defp transfer(c, active) do
     {provider, request} = model_input(c, active, "Please transfer me to records.")
-    assert hd(request.messages).content == "Route callers safely."
+    assert hd(request.messages).content =~ "Route callers safely."
 
     assert {:ok, tool} =
              ToolCall.new(
@@ -183,23 +174,9 @@ defmodule Vxpipe.Console.Integration.SavedMCPTransferTest do
     assert message["data"]["result"] == result
   end
 
-  defp assert_pending_transfer(c, request) do
-    assert_private_absent(c, request)
-    assert hd(request.messages).content == "Route callers safely."
-    assert request.tools == []
-
-    assert Enum.any?(request.messages, fn message ->
-             message.role == :tool and message.tool_call_id == "transfer-records" and
-               JSON.decode!(message.content) == %{
-                 "invocation_id" => "transfer-records",
-                 "status" => "running"
-               }
-           end)
-  end
-
   defp lookup(c, active, id) do
     {provider, request} = model_input(c, active, "Find customer-42.")
-    assert hd(request.messages).content == "Use the records tool."
+    assert hd(request.messages).content =~ "Use the records tool."
     assert Enum.map(request.tools, & &1.name) == ["records__lookup_customer"]
     reply_tool(provider, id, "customer-42")
 

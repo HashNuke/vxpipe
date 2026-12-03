@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.HeldOutput do
   alias Vxpipe.CallEngine.AgentRuntime.Coordinator.State
 
   @enforce_keys [:command, :correlation, :predecessor]
-  defstruct @enforce_keys ++ [texts: [], continuation_started?: false, final: nil]
+  defstruct @enforce_keys ++ [continuation_started?: false, final: nil]
 
   def start(%State{current: nil} = state, _pending), do: state
 
@@ -18,8 +18,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.HeldOutput do
     %{state | held_output: held}
   end
 
-  def push_text(held, text), do: %{held | texts: [text | held.texts]}
-
   def release(%State{held_output: nil} = state, _command, _finish), do: state
 
   def release(%State{held_output: held} = state, command, finish) do
@@ -27,11 +25,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.HeldOutput do
       if held.continuation_started? do
         send(state.owner, {:vxpipe_capability_continuation_started, self(), held.command})
       end
-
-      Enum.each(
-        Enum.reverse(held.texts),
-        &send(state.owner, {:vxpipe_capability_text, self(), held.command, &1})
-      )
 
       state = %{state | held_output: nil}
 

@@ -64,6 +64,10 @@ defmodule Vxpipe.CallEngine.Speech.Silero.CPUBudgetTest do
              resolve(%{}, linux?: false, logical_processors: :unknown, online_processors: 3)
   end
 
+  test "uses the scheduler pool where Ortex runs inference" do
+    assert CPUBudget.detect().dirty_schedulers == :erlang.system_info(:dirty_io_schedulers)
+  end
+
   test "dirty schedulers cap the available CPUs and bad inputs do not erase valid limits" do
     files = %{"/proc/self/status" => "Cpus_allowed_list: 0-1,8-9"}
     assert %{workers: 1, limiting: [:dirty_schedulers]} = resolve(files, dirty_schedulers: 1)

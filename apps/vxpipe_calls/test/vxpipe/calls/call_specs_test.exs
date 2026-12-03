@@ -212,10 +212,11 @@ defmodule Vxpipe.Calls.CallSpecsTest do
              CallSpecs.resolve_telephony_route(:application, "phone", "+15550001000", [])
   end
 
-  test "new revisions pin protocol instructions while historical publications stay legacy", %{
-    tenant: tenant,
-    options: options
-  } do
+  test "new revisions pin protocol instructions and upgrade historical publications when preparing a call",
+       %{
+         tenant: tenant,
+         options: options
+       } do
     source = Map.put(call_spec_input(), :wait_sounds, nil)
     assert {:ok, revision} = CallSpecs.save(tenant.key, source, options)
 
@@ -242,7 +243,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     }
 
     assert {:ok, legacy} = Vxpipe.Calls.PreparedCallFactory.build(historical, %{}, :web, options)
-    assert legacy.plan.agent_protocol == nil
+    assert legacy.plan.agent_protocol == prepared.plan.agent_protocol
 
     corrupt = %{
       revision
@@ -269,7 +270,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     end
   end
 
-  test "a trusted sample owner can explicitly create a pinned legacy revision", %{
+  test "obsolete save options cannot select the legacy protocol", %{
     tenant: tenant,
     options: options
   } do
@@ -280,16 +281,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
                Keyword.put(options, :agent_protocol_version, :legacy)
              )
 
-    assert revision.compiled_metadata["agent_protocol"]["version"] == "legacy"
-    assert {:ok, prepared} = Vxpipe.Calls.PreparedCallFactory.build(revision, %{}, :web, options)
-    assert prepared.plan.agent_protocol == revision.compiled_metadata["agent_protocol"]
-
-    assert {:error, :invalid_protocol} =
-             CallSpecs.save(
-               tenant.key,
-               call_spec_input(),
-               Keyword.put(options, :agent_protocol_version, :unknown)
-             )
+    assert revision.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
   end
 
   setup do

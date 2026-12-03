@@ -5,13 +5,8 @@ defmodule Vxpipe.AgentRuntime.Protocol do
 
   @pinned_names [:llm_dialogue, :conversation_summary]
 
-  @spec capture(Path.t(), :legacy | :mode_message_v1) :: {:ok, map()} | {:error, atom()}
-  def capture(
-        directory \\ Application.app_dir(:vxpipe_agent_runtime, "priv/prompts"),
-        version \\ :mode_message_v1
-      )
-
-  def capture(directory, version) when version in [:legacy, :mode_message_v1] do
+  @spec capture(Path.t()) :: {:ok, map()} | {:error, atom()}
+  def capture(directory \\ Application.app_dir(:vxpipe_agent_runtime, "priv/prompts")) do
     Enum.reduce_while(@pinned_names, {:ok, %{}}, fn name, {:ok, prompts} ->
       case Prompt.load(name, directory) do
         {:ok, prompt} ->
@@ -26,7 +21,7 @@ defmodule Vxpipe.AgentRuntime.Protocol do
       {:ok, prompts} ->
         {:ok,
          %{
-           "version" => Atom.to_string(version),
+           "version" => "mode_message_v1",
            "prompts" => prompts,
            "shared_source" => "runtime"
          }}
@@ -35,8 +30,6 @@ defmodule Vxpipe.AgentRuntime.Protocol do
         error
     end
   end
-
-  def capture(_directory, _version), do: {:error, :invalid_protocol}
 
   @spec validate(term()) :: :ok | {:error, :invalid_protocol}
   def validate(nil), do: :ok
@@ -62,14 +55,13 @@ defmodule Vxpipe.AgentRuntime.Protocol do
        else: {:error, :invalid_protocol}
   end
 
-  @spec reply_protocol(map() | nil) ::
-          {:ok, :legacy | :mode_message_v1} | {:error, :invalid_protocol}
-  def reply_protocol(snapshot) do
+  @doc "Resolves a stored bundle for a new activation, after verifying the original payload."
+  @spec resolve(map() | nil) :: {:ok, map()} | {:error, atom()}
+  def resolve(snapshot) do
     with :ok <- validate(snapshot) do
       case snapshot do
-        nil -> {:ok, :legacy}
-        %{"version" => "legacy"} -> {:ok, :legacy}
-        %{"version" => "mode_message_v1"} -> {:ok, :mode_message_v1}
+        %{"version" => "mode_message_v1"} -> {:ok, snapshot}
+        _historical -> capture()
       end
     end
   end
@@ -96,7 +88,11 @@ defmodule Vxpipe.AgentRuntime.Protocol do
     with {:ok, prompt} <- prompt(snapshot, :llm_dialogue), do: {:ok, [prompt.text]}
   end
 
-  defp overlay(_snapshot, _kind), do: {:ok, []}
+  defp overlay(snapshot, :llm) do
+    with {:ok, current} <- resolve(snapshot), do: overlay(current, :llm)
+  end
+
+  defp overlay(_snapshot, :speech_to_speech), do: {:ok, []}
 
   defp prompt(%{"prompts" => prompts}, name) when is_map(prompts) do
     case Map.get(prompts, Atom.to_string(name)) do

@@ -27,6 +27,7 @@ defmodule Vxpipe.AgentRuntime.ModelContextCompactorTest do
       end)
 
     assert_receive {:model_provider_process, provider, model_request}
+    assert model_request.reply_protocol == :conversation_summary
     assert model_request.maximum_output_tokens == 77
     assert model_request.tools == []
     assert model_request.pending_invocations == []

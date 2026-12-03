@@ -39,8 +39,11 @@ defmodule Vxpipe.AgentRuntime.SessionTest do
          event_destination: self()}
       )
 
-    assert {:ok, %Result{status: :completed, output: "hello back"}} =
-             Session.request(session, "hello", %{request_id: "req_1", deadline_ms: System.monotonic_time(:millisecond) - 1})
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "hello back"}}} =
+             Session.request(session, "hello", %{
+               request_id: "req_1",
+               deadline_ms: System.monotonic_time(:millisecond) - 1
+             })
 
     assert_receive {:agent_runtime_event,
                     %{kind: :request_started, correlation: %{request_id: "req_1"}}}
@@ -109,7 +112,7 @@ defmodule Vxpipe.AgentRuntime.SessionTest do
          event_destination: self()}
       )
 
-    assert {:ok, %Result{status: :completed, output: "still checking"}} =
+    assert {:ok, %Result{status: :completed, dialogue: %{message: "still checking"}}} =
              Session.request(session, "what are the card rules?", %{request_id: "req_3"})
 
     assert_receive {:pending_context_requested, source_pid, %{request_id: "req_3"}, 250}

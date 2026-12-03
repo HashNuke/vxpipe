@@ -115,7 +115,7 @@ defmodule Vxpipe.AgentRuntime.RequestBoundsTest do
              Task.await(caller)
   end
 
-  test "rejects mixed output that exceeds the accumulated bound before tool submission" do
+  test "silences oversized accompanying text while admitting a valid native call" do
     session =
       start_session(
         tools: [tool_descriptor()],
@@ -129,8 +129,8 @@ defmodule Vxpipe.AgentRuntime.RequestBoundsTest do
 
     reply_with_tools(provider, [tool_call("call_1")], "four")
 
-    assert {:ok, %Result{status: :failed, reason: :output_too_large}} = Task.await(caller)
-    refute_receive {:tool_submitted, _executor, _identity, _arguments, _context, _call_id}
+    assert {:ok, %Result{status: :completed, dialogue: %{message: nil}}} = Task.await(caller)
+    assert_receive {:tool_submitted, _executor, _identity, _arguments, _context, _call_id}
   end
 
   test "rejects a terminal response that exceeds the accumulated output bound" do

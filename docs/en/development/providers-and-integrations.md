@@ -11,8 +11,8 @@ for an installed provider or a compatible remote MCP. A JSON listing cannot
 install code or grant access to an external account.
 
 Start with [AI model integration setup](ai-model-integration-checklist.md),
-then follow the LLM, text-to-speech, speech-to-text, or speech-to-speech
-checklist for each capability the connection exposes.
+then follow the LLM, text-to-speech, speech-to-text, speech-to-speech, or
+[Decisions](decisions-integration-checklist.md) checklist for each capability the connection exposes.
 
 ## Native provider ownership
 
@@ -66,9 +66,9 @@ that neither startup stage reads them.
 
 ## LLM reply contract
 
-Ordinary editor/API authoring uses the shared `mode_message_v1` contract across
-every installed LLM integration. Explicit legacy sample and embedding fixtures
-retain their compatibility path. Provider and model identities do not grant
+Every LLM dialogue activation uses `mode_message_v1`. New revisions pin dialogue
+and summary prompts. Starting an older plan with a valid legacy bundle or a missing
+bundle resolves the current prompts in memory. Malformed bundles fail validation. Provider and model identities do not grant
 structured-reply eligibility. Normal model resolution, public option validation,
 credentials and tool permissions still apply; authoring does not call the model.
 

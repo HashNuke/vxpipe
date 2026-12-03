@@ -48,16 +48,23 @@ pins and effective transport policy agree. Other calls/activations have separate
 sessions. Catalog/tool pins and alias execution limits remain independent.
 
 The owned tree includes asynchronous POST work, stream readers, reconnect/health
-work and relevant credential-operation observers. ExMCP supplies the protocol;
-Vxpipe supplies the caller's ownership and authorization policy. The tracked
-patch under [`patches/ex_mcp`](../../../patches/ex_mcp) closes dependency transport
-ownership/credential gaps and is applied by setup/CI.
+work and relevant credential-operation observers. Vxpipe supplies the caller's
+ownership and authorization policy.
+The umbrella pins a commit on the
+[`vxp-1.8.1` ExMCP fork branch](https://github.com/HashNuke/ex_mcp/tree/vxp-1.8.1),
+which supplies the transport ownership and credential hooks.
 
 Root registries and credential coordination remain shared. They do not pool live
 call sessions. Bounded connection checks, OAuth operations and background catalog
 refresh use explicit temporary operation owners outside calls.
 
 ## Startup, retirement and failure
+
+Vxpipe resolves the complete saved OAuth header set when ExMCP initializes its
+authorization provider. It refreshes tokens with
+five minutes or less remaining. POSTs and SSE reconnects reuse those headers for the
+activation. A running session can therefore present a token that has since expired or
+been revoked. Cleanup checks the current grant without refreshing it.
 
 Initialization and current credential checks complete before bindings become
 ready. Failure opening a later integration must close every partially opened

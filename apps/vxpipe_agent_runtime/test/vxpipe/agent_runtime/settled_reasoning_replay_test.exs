@@ -68,7 +68,7 @@ defmodule Vxpipe.AgentRuntime.SettledReasoningReplayTest do
       assert_receive {:encoded_request, next}
       assistant = Enum.find(next["messages"], &(&1["role"] == "assistant"))
 
-      assert_delivery(delivery, assistant, next)
+      assert_delivery(provider, delivery, assistant, next)
     end
   end
 
@@ -87,13 +87,16 @@ defmodule Vxpipe.AgentRuntime.SettledReasoningReplayTest do
     message
   end
 
-  defp assert_delivery(:full, assistant, _request) do
+  defp assert_delivery(provider, :full, assistant, request) do
     assert assistant != nil
     assert JSON.decode!(assistant["content"])["message"] == "Hello."
-    assert assistant["reasoning_content"] == "Private reasoning"
+    case provider do
+      "deepseek" -> assert assistant["reasoning_content"] == "Private reasoning"
+      "fireworks" -> refute JSON.encode!(request) =~ "Private reasoning"
+    end
   end
 
-  defp assert_delivery(_delivery, assistant, request) do
+  defp assert_delivery(_provider, _delivery, assistant, request) do
     assert is_nil(assistant) or assistant["reasoning_content"] in [nil, ""]
     refute JSON.encode!(request) =~ "Private reasoning"
   end

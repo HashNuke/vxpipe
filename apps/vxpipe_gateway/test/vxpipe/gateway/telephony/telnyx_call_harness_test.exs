@@ -1,6 +1,7 @@
 defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
   use ExUnit.Case, async: false
 
+  alias Vxpipe.AgentRuntime.TestDialogue
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
 
   alias Vxpipe.CallEngine.{
@@ -466,7 +467,10 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     assert Enum.count(messages, &String.contains?(&1, question)) == 1
     refute Enum.any?(messages, &String.contains?(&1, "Do you service commercial properties?"))
     refute Enum.any?(messages, &String.contains?(&1, ["trouble hearing", "repeat it"]))
-    {:ok, response} = ModelResponse.new(text: "Yes, we serve office buildings.")
+
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("Yes, we serve office buildings."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_tts_control, _, speak}, 2_000
     assert %{"type" => "Speak", "text" => "Yes, we serve office buildings."} = JSON.decode!(speak)
@@ -535,12 +539,11 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     assert {:ok, tool} =
              ToolCall.new(id: "background-lookup", name: "wait_for_test", arguments: %{})
 
-    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [tool])
+    assert {:ok, response} =
+             ModelResponse.new(text: TestDialogue.speaker("Checking."), tool_calls: [tool])
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_blocking_tool_started, worker}, 2_000
-    assert_receive {:test_agent_runtime_stream, acknowledge, _}, 2_000
-    assert {:ok, ack} = ModelResponse.new(text: "Checking.")
-    send(acknowledge, {:test_agent_runtime_response, {:ok, ack}})
 
     {room, replacement, ^socket} = start_stalled_recovery(context, {speech, socket})
     wire.deliver(replacement, {:ready, "new-recognizer"})
@@ -557,7 +560,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
              }
            ] = request.pending_invocations
 
-    assert {:ok, reply} = ModelResponse.new(text: "Yes.")
+    assert {:ok, reply} = ModelResponse.new(text: TestDialogue.speaker("Yes."))
     send(answer, {:test_agent_runtime_response, {:ok, reply}})
     observer = self()
     media = :sys.get_state(room).connections[@incoming_leg_id].pid
@@ -720,7 +723,10 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     scribe.deliver(speech, {:segment, "Do you offer gardening services?"})
     scribe.deliver(speech, {:partial, ""})
     assert_receive {:test_agent_runtime_stream, provider, _}, 3_000
-    {:ok, response} = ModelResponse.new(text: "We offer gardening services.")
+
+    {:ok, response} =
+      ModelResponse.new(text: TestDialogue.speaker("We offer gardening services."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:test_tts_control, ^voice, speak}, 2_000
     assert %{"type" => "Speak", "text" => "We offer gardening services."} = JSON.decode!(speak)
@@ -1907,9 +1913,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
 
     assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [transfer_call])
     send(source_provider, {:test_agent_runtime_response, {:ok, response}})
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, _}, 2_000
-    assert {:ok, acknowledgement} = ModelResponse.new(text: "Connecting support.")
-    send(acknowledgement_provider, {:test_agent_runtime_response, {:ok, acknowledgement}})
   end
 
   defp exhaust_recognition(speech) do

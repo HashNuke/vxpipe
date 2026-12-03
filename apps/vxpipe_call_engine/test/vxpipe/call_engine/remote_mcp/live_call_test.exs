@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{Message, ModelResponse, PendingInvocation, ToolCall}
@@ -351,11 +352,6 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     assert_receive {:remote_mcp_wire_session_request, "tools/call", [^first_session]}, 1_000
     assert_receive {:remote_mcp_wire_invocation_held, old_reply, reply_ref, _}, 1_000
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement,
-                    %{correlation: %{command_id: ^command_id}}},
-                   1_000
-
-    reply_with_text(acknowledgement, "Checking.")
     correlation = command.correlation_id
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^correlation}}, 1_000
     descendants = monitor_session_tree(Vxpipe.MCP.Connection.owner(old_connection))
@@ -974,9 +970,6 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     refute execution == provider
     assert_receive {:vxpipe_event, %ToolCallStarted{tool_call_id: "remote-live-call"}}
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement}
-    assert_pending(acknowledgement, "remote-live-call")
-    reply_with_text(acknowledgement_provider, "I am checking now.")
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: initial_correlation}}
     assert initial_correlation == initial.correlation_id
 
@@ -1063,12 +1056,16 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
       send_text(plan, room, caller, connection_id, "Find the customer.", audio_response: true)
 
     assert_receive {:test_agent_runtime_stream, provider, _initial_request}
-    reply_with_tool(provider, "remote-speaking")
-    assert_receive {:test_remote_mcp_invocation_started, execution}
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement}
-    assert_pending(acknowledgement, "remote-speaking")
-    reply_with_text(acknowledgement_provider, "I am checking the customer.")
+    reply_with_tool(
+      provider,
+      "remote-speaking",
+      "customer_lookup",
+      %{"customer_id" => "customer-42"},
+      "I am checking the customer."
+    )
+
+    assert_receive {:test_remote_mcp_invocation_started, execution}
 
     complete_spoken_output(
       tts_transport,
@@ -1149,9 +1146,6 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     assert_receive {:test_remote_mcp_invocation_started, remote_execution}
     assert_receive {:vxpipe_event, %ToolCallStarted{tool_call_id: "remote-history"}}
 
-    assert_receive {:test_agent_runtime_stream, remote_ack_provider, remote_ack_request}
-    assert_pending(remote_ack_request, "remote-history")
-    reply_with_text(remote_ack_provider, "I am checking the customer.")
     send(remote_execution, :release_test_remote_mcp)
 
     assert_receive {:vxpipe_event,
@@ -1187,10 +1181,6 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
                         }
                       }
                     }}
-
-    assert_receive {:test_agent_runtime_stream, variables_ack_provider, variables_ack_request}
-    assert variables_ack_request.tools == []
-    reply_with_text(variables_ack_provider, "I am saving the customer.")
 
     assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
     assert List.last(completion_request.messages).origin == :engine
@@ -1432,11 +1422,6 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
 
     assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: ^id}}, 1_000
 
-    assert_receive {:test_agent_runtime_stream, acknowledgement,
-                    %{correlation: %{command_id: ^command_id}}},
-                   1_000
-
-    reply_with_text(acknowledgement, "Checking.")
     correlation = command.correlation_id
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^correlation}}, 1_000
 
@@ -1480,7 +1465,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     [{supervisor, Process.monitor(supervisor)} | children]
   end
 
-  defp reply_with_tool(provider, id, name, arguments) do
+  defp reply_with_tool(provider, id, name, arguments, speech \\ nil) do
     assert {:ok, call} =
              ToolCall.new(
                id: id,
@@ -1488,12 +1473,17 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
                arguments: arguments
              )
 
-    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
+    assert {:ok, response} =
+             ModelResponse.new(
+               text: if(speech, do: TestDialogue.speaker(speech), else: ""),
+               tool_calls: [call]
+             )
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 
   defp reply_with_text(provider, text) do
-    assert {:ok, response} = ModelResponse.new(text: text)
+    assert {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
 

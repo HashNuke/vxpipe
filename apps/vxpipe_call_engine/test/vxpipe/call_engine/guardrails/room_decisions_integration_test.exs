@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
   @moduletag :capture_log
 
@@ -553,7 +554,12 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
     if event == :after_turn do
       assert_receive {:test_agent_runtime_stream, model, _request}, 2_000
-      assert {:ok, reply} = Vxpipe.AgentRuntime.ModelResponse.new(text: "A synthetic reply.")
+
+      assert {:ok, reply} =
+               Vxpipe.AgentRuntime.ModelResponse.new(
+                 text: TestDialogue.speaker("A synthetic reply.")
+               )
+
       send(model, {:test_agent_runtime_response, {:ok, reply}})
     end
 
@@ -631,7 +637,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                    2000
 
     assert_receive {:test_agent_runtime_stream, provider, _}, 2000
-    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "Permitted reply.")
+
+    {:ok, response} =
+      Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("Permitted reply."))
+
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     first = %{"participant_id" => caller, "text" => "Permitted caller text."}
 
@@ -664,7 +673,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       )
 
     {:ok, response} =
-      Vxpipe.AgentRuntime.ModelResponse.new(text: "Next reply.", tool_calls: [call])
+      Vxpipe.AgentRuntime.ModelResponse.new(
+        text: TestDialogue.speaker("Next reply."),
+        tool_calls: [call]
+      )
 
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     trigger = %{"participant_id" => caller, "text" => "Next caller text."}
@@ -755,7 +767,9 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                      1000
     end
 
-    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "I will help you here.")
+    {:ok, response} =
+      Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("I will help you here."))
+
     send(repair, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:evidence,
@@ -834,7 +848,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                    1000
 
     refute Map.has_key?(payload, "question_ids")
-    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "Can you clarify?")
+
+    {:ok, response} =
+      Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("Can you clarify?"))
+
     send(model, {:test_agent_runtime_response, {:ok, response}})
 
     assert_receive {:packet,
@@ -1341,9 +1358,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
   defp finish_mixed_audio(:mixed_approved, transfer, voice) do
     send(transfer, {:score, 0.99})
     assert_receive {:test_blocking_tool_started, lookup}, 2_000
-    assert_receive {:test_tts_control, ^voice, speak}, 2_000
-    assert JSON.decode!(speak) == %{"type" => "Speak", "text" => "A withheld preamble."}
-    assert_delivered_audio(voice, "mixed-preamble")
+    refute_received {:test_tts_control, ^voice, _}
     send(lookup, :release_test_tool)
 
     assert_receive {:vxpipe_event,
@@ -1435,7 +1450,13 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
   defp send_audio_candidate(model, text, calls) do
     send(model, {:test_agent_runtime_delta, text, self()})
     assert_receive {:test_agent_runtime_delta_result, :ok}, 2_000
-    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: text, tool_calls: calls)
+
+    {:ok, response} =
+      Vxpipe.AgentRuntime.ModelResponse.new(
+        text: if(text == "", do: "", else: TestDialogue.speaker(text)),
+        tool_calls: calls
+      )
+
     send(model, {:test_agent_runtime_response, {:ok, response}})
   end
 
@@ -1573,7 +1594,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
     assert_receive {:test_agent_runtime_stream, first, initial}, 2_000
     deadline = Map.get(initial.correlation, :deadline_ms)
     assert is_integer(deadline)
-    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "Synthetic draft.")
+
+    {:ok, response} =
+      Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("Synthetic draft."))
+
     send(first, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:gate, check, _, _}, 1_000
     send(check, {:score, 0.1})
@@ -1854,7 +1878,8 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
     for {model, reply} <- [{provider_a, "A's reply."}, {provider_b, "B's reply."}] do
       send(
         model,
-        {:test_agent_runtime_response, Vxpipe.AgentRuntime.ModelResponse.new(text: reply)}
+        {:test_agent_runtime_response,
+         Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker(reply))}
       )
     end
 
@@ -1881,7 +1906,8 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
     send(
       survivor,
-      {:test_agent_runtime_response, Vxpipe.AgentRuntime.ModelResponse.new(text: "Still here.")}
+      {:test_agent_runtime_response,
+       Vxpipe.AgentRuntime.ModelResponse.new(text: TestDialogue.speaker("Still here."))}
     )
 
     assert_receive {:vxpipe_event,

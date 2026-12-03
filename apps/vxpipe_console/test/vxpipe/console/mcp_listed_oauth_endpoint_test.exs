@@ -113,7 +113,7 @@ defmodule Vxpipe.Console.MCPListedOAuthEndpointTest do
               "access_token" => "synthetic-access",
               "refresh_token" => "synthetic-refresh",
               "token_type" => "Bearer",
-              "expires_in" => 300
+              "expires_in" => 3600
             })
         end
       end,

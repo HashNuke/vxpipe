@@ -1,4 +1,5 @@
 defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{Message, ModelResponse, PendingInvocation, ToolCall}
@@ -53,29 +54,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     assert_receive {:test_agent_runtime_stream, provider, _request}
     reply_with_tool(provider, "review-detached-tool")
     assert_receive {:test_blocking_tool_started, invocation}
-    assert_receive {:test_agent_runtime_stream, acknowledgement, _request}
-    reply_with_text(acknowledgement, "Checking.")
     first_correlation = first.correlation_id
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^first_correlation}}
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-    observer = self()
-
-    :ok =
-      :sys.install(
-        authority,
-        {fn debug, event, _ ->
-           case event do
-             {:in, {:vxpipe_capability_text_complete, _, %CallEngine.Command.ContinueAgent{}}} ->
-               send(observer, :review_detached_completion_finished)
-
-             _ ->
-               :ok
-           end
-
-           debug
-         end, nil}
-      )
 
     {:ok, detached} =
       AttachConnection.new(
@@ -90,11 +72,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
 
     assert :ok = CallEngine.RoomAuthority.detach_connection(authority, detached, self())
     send(invocation, :release_test_tool)
-    assert_receive {:test_agent_runtime_stream, completion, completion_request}, 1_000
-    assert List.last(completion_request.messages).origin == :engine
-    reply_with_text(completion, "The result is available.")
-    assert_receive :review_detached_completion_finished, 1_000
-    _ = :sys.get_state(authority)
+    refute_receive {:test_agent_runtime_stream, _, _}
 
     {:ok, attached} =
       AttachConnection.new(
@@ -111,7 +89,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     CallEngine.TestCallStartup.await_ready(attachment)
     send_text(plan, room, caller, "review-completion-new", "What was the result?")
     assert_receive {:test_agent_runtime_stream, next_provider, _next_request}, 1_000
-    reply_with_text(next_provider, "Here is the result.")
+    reply_with_text(next_provider, TestDialogue.speaker("Here is the result."))
   end
 
   test "a pinned structured profile keeps native tools and admits only validated main speech" do
@@ -218,30 +196,13 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
   test "completed detached output does not leave speaker mode on reconnection" do
     plan = compile_plan()
     {room, caller} = start_room(plan, "review-old-connection")
-    first = send_text(plan, room, caller, "review-old-connection", "First question")
+    _first = send_text(plan, room, caller, "review-old-connection", "First question")
     assert_receive {:test_agent_runtime_stream, provider, _request}
     send(provider, {:test_agent_runtime_delta, "An answer is in progress. "})
-    assert_receive {:vxpipe_event, %TextOutput{text: "An answer is in progress."}}
+    refute_received {:vxpipe_event, %TextOutput{}}
+    monitor = Process.monitor(provider)
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-    observer = self()
-    first_id = first.id
-
-    :ok =
-      :sys.install(
-        authority,
-        {fn debug, event, _ ->
-           case event do
-             {:in, {:vxpipe_capability_text_complete, _, %{id: ^first_id}}} ->
-               send(observer, :review_completion_received)
-
-             _ ->
-               :ok
-           end
-
-           debug
-         end, nil}
-      )
 
     {:ok, detached} =
       AttachConnection.new(
@@ -255,8 +216,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       )
 
     assert :ok = CallEngine.RoomAuthority.detach_connection(authority, detached, self())
-    reply_with_text(provider, "An answer is in progress. Finished.")
-    assert_receive :review_completion_received, 1_000
+    reply_with_text(provider, TestDialogue.speaker("An answer is in progress. Finished."))
+    assert_receive {:DOWN, ^monitor, :process, ^provider, _}
     _ = :sys.get_state(authority)
 
     {:ok, attached} =
@@ -274,40 +235,20 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     CallEngine.TestCallStartup.await_ready(attachment)
     send_text(plan, room, caller, "review-new-connection", "Are you there?")
     assert_receive {:test_agent_runtime_stream, new_provider, next_request}
-    reply_with_text(new_provider, "Yes.")
+    reply_with_text(new_provider, TestDialogue.speaker("Yes."))
     assert JSON.decode!(List.last(next_request.messages).content)["agent_mode"] == "listener"
   end
 
   test "late output is rejected after reusing the detached connection identity" do
     plan = compile_plan()
     {room, caller} = start_room(plan, "review-old-connection")
-    first = send_text(plan, room, caller, "review-old-connection", "First question")
+    _first = send_text(plan, room, caller, "review-old-connection", "First question")
     assert_receive {:test_agent_runtime_stream, provider, _request}
     send(provider, {:test_agent_runtime_delta, "An answer is in progress. "})
-    assert_receive {:vxpipe_event, %TextOutput{text: "An answer is in progress."}}
+    refute_received {:vxpipe_event, %TextOutput{}}
+    monitor = Process.monitor(provider)
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-    observer = self()
-    first_id = first.id
-
-    :ok =
-      :sys.install(
-        authority,
-        {fn debug, event, _ ->
-           case event do
-             {:in, {:vxpipe_capability_text_complete, _, %{id: ^first_id}}} ->
-               send(observer, :review_completion_received)
-
-             {:in, {:vxpipe_capability_text, _, %{id: ^first_id}, "A late sentence."}} ->
-               send(observer, :review_late_text_received)
-
-             _ ->
-               :ok
-           end
-
-           debug
-         end, nil}
-      )
 
     {:ok, detached} =
       AttachConnection.new(
@@ -336,16 +277,21 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     assert {:ok, attachment} = CallEngine.attach_connection(attached)
     CallEngine.TestCallStartup.await_ready(attachment)
     send(provider, {:test_agent_runtime_delta, "A late sentence. "})
-    assert_receive :review_late_text_received, 1_000
+
     state = :sys.get_state(authority)
     assert CallEngine.RoomAuthority.TurnState.mode(state) == :listener
     refute_receive {:vxpipe_event, %TextOutput{text: "A late sentence."}}
-    reply_with_text(provider, "An answer is in progress. A late sentence. Finished.")
-    assert_receive :review_completion_received, 1_000
+
+    reply_with_text(
+      provider,
+      TestDialogue.speaker("An answer is in progress. A late sentence. Finished.")
+    )
+
+    assert_receive {:DOWN, ^monitor, :process, ^provider, _}
     _ = :sys.get_state(authority)
     send_text(plan, room, caller, "review-old-connection", "Are you there?")
     assert_receive {:test_agent_runtime_stream, new_provider, next_request}
-    reply_with_text(new_provider, "Yes.")
+    reply_with_text(new_provider, TestDialogue.speaker("Yes."))
     assert JSON.decode!(List.last(next_request.messages).content)["agent_mode"] == "listener"
   end
 
@@ -364,30 +310,30 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
              "agent_mode" => "listener"
            }
 
-    reply_with_text(provider, "Understood.")
+    reply_with_text(provider, TestDialogue.speaker("Understood."))
     assert_receive {:vxpipe_event, %AgentTurnCompleted{}}
   end
 
-  test "captures speaker mode before interrupting the old response and returns to listener" do
+  test "unvalidated partial output keeps the receiver in listener mode" do
     plan = compile_plan()
     connection = "conn-mode-interruption"
     {room, caller} = start_room(plan, connection)
     send_text(plan, room, caller, connection, "First question")
     assert_receive {:test_agent_runtime_stream, first_provider, _first_request}
     send(first_provider, {:test_agent_runtime_delta, "An answer is in progress. "})
-    assert_receive {:vxpipe_event, %TextOutput{text: "An answer is in progress."}}
+    refute_received {:vxpipe_event, %TextOutput{}}
 
     replacement = send_text(plan, room, caller, connection, "Actually, wait")
     assert_receive {:test_agent_runtime_stream, replacement_provider, request}
-    assert JSON.decode!(List.last(request.messages).content)["agent_mode"] == "speaker"
-    reply_with_text(replacement_provider, "Waiting.")
+    assert JSON.decode!(List.last(request.messages).content)["agent_mode"] == "listener"
+    reply_with_text(replacement_provider, TestDialogue.speaker("Waiting."))
     correlation = replacement.correlation_id
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^correlation}}
 
     send_text(plan, room, caller, connection, "Continue")
     assert_receive {:test_agent_runtime_stream, next_provider, next_request}
     assert JSON.decode!(List.last(next_request.messages).content)["agent_mode"] == "listener"
-    reply_with_text(next_provider, "Continuing.")
+    reply_with_text(next_provider, TestDialogue.speaker("Continuing."))
   end
 
   test "defaults a room tool to blocking while its supervised invocation remains pending" do
@@ -410,10 +356,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     assert_receive {:test_blocking_tool_started, invocation}
     refute invocation == provider
     assert_receive {:vxpipe_event, %ToolCallStarted{tool_call_id: "blocking-tool-call"}}
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement_request}
-    assert acknowledgement_request.tools == []
-    assert_running_invocation(acknowledgement_request, "blocking-tool-call", :blocking)
-    reply_with_text(acknowledgement_provider, "I am checking now.")
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: initial_correlation}}
     assert initial_correlation == initial.correlation_id
 
@@ -443,12 +385,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
                       result: %{"released" => true}
                     }}
 
-    assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
-    assert List.last(completion_request.messages).origin == :engine
-    completion_correlation = completion_request.correlation.correlation_id
-    reply_with_text(completion_provider, "The balance check completed.")
-
-    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^completion_correlation}}
+    refute_receive {:test_agent_runtime_stream, _, _}
 
     resumed =
       send_text(
@@ -461,7 +398,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
 
     assert_receive {:test_agent_runtime_stream, resumed_provider, resumed_request}
     assert JSON.decode!(List.last(resumed_request.messages).content)["message"] == resumed.content
-    reply_with_text(resumed_provider, "Yes.")
+    reply_with_text(resumed_provider, TestDialogue.speaker("Yes."))
   end
 
   test "admits later room turns only for a tool explicitly marked non-blocking" do
@@ -487,12 +424,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     assert_receive {:test_blocking_tool_started, invocation}
     refute invocation == provider
     assert_receive {:vxpipe_event, %ToolCallStarted{tool_call_id: "non-blocking-tool-call"}}
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement_request}
-    assert Enum.map(acknowledgement_request.tools, & &1.name) == ["wait_for_test"]
-    assert_running_invocation(acknowledgement_request, "non-blocking-tool-call", :non_blocking)
-    acknowledgement_wire = wire_body(acknowledgement_request)
-    assert_wire_prefix(initial_wire, acknowledgement_wire)
-    reply_with_text(acknowledgement_provider, "I am checking now.")
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: initial_correlation}}
     assert initial_correlation == initial.correlation_id
 
@@ -512,8 +443,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
 
     assert_running_invocation(unrelated_request, "non-blocking-tool-call", :non_blocking)
     unrelated_wire = wire_body(unrelated_request)
-    assert_wire_prefix(acknowledgement_wire, unrelated_wire)
-    reply_with_text(unrelated_provider, "The usual rules apply.")
+    assert_wire_prefix(initial_wire, unrelated_wire)
+    reply_with_text(unrelated_provider, TestDialogue.speaker("The usual rules apply."))
 
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: unrelated_correlation}}
 
@@ -534,76 +465,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     assert JSON.encode!(completion_wire["contents"]) =~ "opaque-signature"
 
     assert Enum.filter(completion_request.messages, &(&1.role == :tool)) ==
-             Enum.filter(acknowledgement_request.messages, &(&1.role == :tool))
+             Enum.filter(unrelated_request.messages, &(&1.role == :tool))
 
     completion_correlation = completion_request.correlation.correlation_id
-    reply_with_text(completion_provider, "The balance check completed.")
+    reply_with_text(completion_provider, TestDialogue.speaker("The balance check completed."))
 
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^completion_correlation}}
-  end
-
-  test "delivers legacy mixed tool text once and consumes its private completion once" do
-    plan = compile_plan("non_blocking")
-    connection_id = "conn-agent-runtime-mixed-tool-legacy"
-    {room, caller} = start_room(plan, connection_id)
-
-    initial = send_text(plan, room, caller, connection_id, "Start the check.")
-
-    assert_receive {:test_agent_runtime_stream, provider, _request}
-    send(provider, {:test_agent_runtime_delta, "I will check now. "})
-
-    assert_receive {:vxpipe_event,
-                    %TextOutput{
-                      correlation_id: initial_correlation,
-                      text: "I will check now."
-                    }}
-
-    assert initial_correlation == initial.correlation_id
-    reply_with_tool(provider, "mixed-tool-call", "I will check now. ")
-
-    assert_receive {:test_blocking_tool_started, invocation}
-    assert_receive {:vxpipe_event, %ToolCallStarted{tool_call_id: "mixed-tool-call"}}
-
-    assert_receive {:test_agent_runtime_stream, acknowledgement_provider, acknowledgement_request}
-    assert_running_invocation(acknowledgement_request, "mixed-tool-call", :non_blocking)
-    reply_with_text(acknowledgement_provider, "The check is running.")
-
-    assert_receive {:vxpipe_event,
-                    %TextOutput{
-                      correlation_id: ^initial_correlation,
-                      text: "The check is running."
-                    }}
-
-    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^initial_correlation}}
-
-    refute_receive {:vxpipe_event,
-                    %TextOutput{
-                      correlation_id: ^initial_correlation,
-                      text: "I will check now."
-                    }}
-
-    send(invocation, :release_test_tool)
-
-    assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "mixed-tool-call"}}
-    assert_receive {:test_agent_runtime_stream, completion_provider, completion_request}
-    completion_correlation = completion_request.correlation.correlation_id
-
-    send(completion_provider, {:test_agent_runtime_delta, "The check completed. "})
-
-    assert_receive {:vxpipe_event,
-                    %TextOutput{
-                      correlation_id: ^completion_correlation,
-                      text: "The check completed."
-                    }}
-
-    reply_with_text(completion_provider, "The check completed. ")
-    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^completion_correlation}}
-
-    refute_receive {:vxpipe_event,
-                    %TextOutput{
-                      correlation_id: ^completion_correlation,
-                      text: "The check completed."
-                    }}
   end
 
   test "delivers mixed tool text once and consumes its private completion once" do
@@ -691,14 +558,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     send(provider, {:test_agent_runtime_response, {:ok, response}})
     assert_receive {:host_started, background, _}, 1_000
     assert_receive {:test_blocking_tool_started, blocking}, 1_000
-    assert_receive {:test_agent_runtime_stream, acknowledger, request}, 1_000
-
-    assert Enum.map(request.pending_invocations, & &1.invocation_id) |> Enum.sort() == [
-             "background",
-             "blocking"
-           ]
-
-    reply_with_text(acknowledger, "Both checks are running.")
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: initial_id}}, 1_000
     assert initial_id == initial.correlation_id
 
@@ -711,7 +570,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
              &(&1.invocation_id == "blocking" and &1.status == :running)
            )
 
-    reply_with_text(completion_provider, "The background check completed.")
+    reply_with_text(completion_provider, TestDialogue.speaker("The background check completed."))
     completion_id = completion.correlation.correlation_id
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^completion_id}}, 1_000
 
@@ -730,16 +589,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
 
     send(blocking, :release_test_tool)
     assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "blocking"}}, 1_000
-    assert_receive {:test_agent_runtime_stream, finisher, final_request}, 1_000
-    reply_with_text(finisher, "Both checks completed.")
-    final_id = final_request.correlation.correlation_id
-    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^final_id}}, 1_000
-    refute_received {:test_agent_runtime_stream, _, _}
+    refute_receive {:test_agent_runtime_stream, _, _}
 
     send_text(plan, room, caller, connection, "New input after completion.")
     assert_receive {:test_agent_runtime_stream, next_provider, next_request}, 1_000
     assert next_request.pending_invocations == []
-    reply_with_text(next_provider, "Ready.")
+    reply_with_text(next_provider, TestDialogue.speaker("Ready."))
   end
 
   defp compile_plan(conversation_mode \\ nil, mixed? \\ false) do
@@ -870,11 +725,32 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
 
   defp wire_body(request) do
     provider = Vxpipe.AgentRuntime.Provider.ReqLLM
-    {:ok, config} = provider.new(api_key: "test-only", model: "google:gemini-3.5-flash-lite")
-    {model, context, options} = provider.prepare_request(config, request)
-    {:ok, wire} = Elixir.ReqLLM.Providers.Google.prepare_request(:chat, model, context, options)
-    encoded = Elixir.ReqLLM.Providers.Google.encode_body(wire)
-    encoded.options.json |> JSON.encode!() |> JSON.decode!()
+    owner = self()
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      send(owner, {:google_wire_body, Req.Test.raw_body(conn) |> JSON.decode!()})
+
+      Req.Test.json(conn, %{
+        candidates: [
+          %{
+            content: %{role: "model", parts: [%{text: TestDialogue.speaker("Ready.")}]},
+            finishReason: "STOP"
+          }
+        ]
+      })
+    end)
+
+    {:ok, config} =
+      provider.new(
+        api_key: "test-only",
+        model: "google:gemini-3.5-flash-lite",
+        streaming: false,
+        generation_options: [req_http_options: [plug: {Req.Test, __MODULE__}]]
+      )
+
+    assert {:ok, _response} = provider.generate(config, request)
+    assert_receive {:google_wire_body, body}
+    body
   end
 
   defp assert_wire_prefix(earlier, later) do

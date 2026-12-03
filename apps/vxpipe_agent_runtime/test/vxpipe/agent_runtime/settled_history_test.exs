@@ -1,4 +1,5 @@
 defmodule Vxpipe.AgentRuntime.SettledHistoryTest do
+  alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{Input, Message, ModelResponse, Session}
@@ -11,7 +12,7 @@ defmodule Vxpipe.AgentRuntime.SettledHistoryTest do
     assert_receive {:model_provider_process, provider, request}
     prefix = request.messages
     reply(provider, "x y z")
-    assert {:ok, %{output: "x y z"}} = Task.await(task)
+    assert {:ok, %{dialogue: %{message: "x y z"}}} = Task.await(task)
     assert {:error, :busy} = Session.request(session, "too soon", %{})
 
     assert {:ok, spoken} = Message.spoken_assistant("agent-1", "x y", :speaker)
@@ -78,7 +79,10 @@ defmodule Vxpipe.AgentRuntime.SettledHistoryTest do
     session = start_session()
     task = Task.async(fn -> Session.request(session, "hello", %{request_id: "busy"}) end)
     assert_receive {:model_provider_process, provider, _request}
-    assert {:error, :busy} = Session.settle_output(session, %{request_id: "busy"}, nil)
+
+    assert {:error, :stale_settlement} =
+             Session.settle_output(session, %{request_id: "busy"}, nil)
+
     reply(provider, "hi")
     Task.await(task)
   end
@@ -132,7 +136,7 @@ defmodule Vxpipe.AgentRuntime.SettledHistoryTest do
   end
 
   defp reply(provider, text) do
-    {:ok, response} = ModelResponse.new(text: text)
+    {:ok, response} = ModelResponse.new(text: TestDialogue.speaker(text))
     send(provider, {:test_model_response, {:ok, response}})
   end
 end

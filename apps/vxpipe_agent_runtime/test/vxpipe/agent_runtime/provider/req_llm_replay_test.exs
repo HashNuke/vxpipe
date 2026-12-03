@@ -105,7 +105,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMReplayTest do
     {:ok, normalized} = ResponseNormalizer.normalize(response, :mode_message_v1, model())
     native = Message.assistant(normalized.text, normalized.tool_calls, normalized.provider_replay)
 
-    [speech, _call] =
+    [%{"role" => "system"}, speech, _call] =
       [native] |> project(model()) |> ResponsesAPI.encode_input_items(model().id, :openai, true)
 
     assert speech["phase"] == "commentary"
@@ -135,7 +135,7 @@ defmodule Vxpipe.AgentRuntime.Provider.ReqLLMReplayTest do
     wire =
       retained |> project(model()) |> ResponsesAPI.encode_input_items("gpt-6-luna", :openai, true)
 
-    assert [reasoning, speech, native, result] = wire
+    assert [%{"role" => "system"}, reasoning, speech, native, result] = wire
 
     assert reasoning == %{
              "type" => "reasoning",

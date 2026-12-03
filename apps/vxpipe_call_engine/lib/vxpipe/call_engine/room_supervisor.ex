@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   alias Vxpipe.CallEngine.Usage.Observation
 
   alias Vxpipe.CallEngine.{
+    AgentProtocol,
     CallLifecycle,
     ConnectionSpeechPreparation,
     Error,
@@ -54,7 +55,8 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
 
     case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id}) do
       [] ->
-        with {:ok, opening_audio} <- opening_audio_settings(),
+        with {:ok, plan} <- pin_agent_protocol(plan),
+             {:ok, opening_audio} <- opening_audio_settings(),
              runtime_options = Keyword.put(options, :opening_audio, opening_audio),
              :ok <- PlanStartup.validate(plan, plan_startup_options(runtime_options)) do
           archive = prepare_archive(options)
@@ -63,6 +65,19 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
 
       [_room] ->
         {:error, room_already_exists(plan.room_id)}
+    end
+  end
+
+  defp pin_agent_protocol(plan) do
+    case AgentProtocol.pin(plan, ResolvedCallPlan.agent_protocol(plan)) do
+      {:error, reason} when reason in [:invalid_protocol, :prompt_unavailable] ->
+        {:error,
+         Error.new(:unsupported_call_plan, "The agent protocol could not be resolved.",
+           details: %{"path" => ["agent_protocol"]}
+         )}
+
+      result ->
+        result
     end
   end
 

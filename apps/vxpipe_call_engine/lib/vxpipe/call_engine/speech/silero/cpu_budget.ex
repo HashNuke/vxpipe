@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.Speech.Silero.CPUBudget do
       unless linux? or not is_nil(logical),
         do: count(opts, :online_processors, :logical_processors_online)
 
-    dirty = count(opts, :dirty_schedulers, :dirty_cpu_schedulers_online)
+    dirty = count(opts, :dirty_schedulers, :dirty_io_schedulers)
 
     availability =
       cond do

@@ -30,7 +30,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
 
   alias Vxpipe.CallEngine.Command.SendText
   alias Vxpipe.CallEngine.Tool.ConversationAdmission
-  alias Vxpipe.CallEngine.Telemetry
 
   @call_timeout 5_000
   @cancel_timeout 1_000
@@ -276,7 +275,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
 
   def handle_call({:continuation_active?, command}, _from, state) do
     active? =
-      state.reply_protocol != :mode_message_v1 or state.history_mode != :host_settled or
+      state.history_mode != :host_settled or
         match?(%{command: ^command}, state.current) or
         match?(%{command: ^command}, state.awaiting_output)
 
@@ -286,7 +285,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
   def handle_call(
         {:interrupt_untracked, participant_id, connection_id},
         _from,
-        %State{reply_protocol: :mode_message_v1, history_mode: :host_settled} = state
+        %State{history_mode: :host_settled} = state
       ) do
     matches? = fn command ->
       is_struct(command, Vxpipe.CallEngine.Command.ContinueAgent) and
@@ -310,10 +309,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
   end
 
   def handle_call({:interrupt_untracked, _, _}, _from, state), do: {:reply, :ok, state}
-
-  def handle_call({:retire_source, _participant, connection_id, _visible}, _from, state)
-      when is_binary(connection_id) and state.reply_protocol != :mode_message_v1,
-      do: {:reply, :ok, state}
 
   def handle_call({:retire_source, participant_id, connection_id, visible}, _from, state) do
     retired? = fn command ->
@@ -352,7 +347,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
       ) do
     case Interruption.apply(state, completed_turn_ids, @cancel_timeout) do
       {:ok, interrupted, state} ->
-        if state.reply_protocol == :mode_message_v1 and is_binary(participant_id) do
+        if is_binary(participant_id) do
           :ok =
             Vxpipe.CallEngine.Tool.InvocationRegistry.update_source(
               state.invocation_registry,
@@ -439,30 +434,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
       )
 
       {:noreply, %{state | current: ActiveRequest.mark_continuation_started(state.current)}}
-    end
-  end
-
-  def handle_info(
-        {:agent_runtime_event,
-         %Event{kind: :text_delta, correlation: correlation, data: %{text: text}}},
-        %State{current: %ActiveRequest{correlation: correlation}} = state
-      ) do
-    case ActiveRequest.push(state.current, text) do
-      {:ok, current, segments} ->
-        state = %{state | current: current}
-        state = observe_first_output(text, state)
-
-        if state.held_output do
-          held = Enum.reduce(segments, state.held_output, &HeldOutput.push_text(&2, &1))
-          {:noreply, %{state | held_output: held}}
-        else
-          Enum.each(segments, &emit_text(state, &1))
-          {:noreply, state}
-        end
-
-      {:error, :invalid_response} ->
-        state = cancel_runtime_request(state)
-        finish_or_hold(state, {:failure, :invalid_response})
     end
   end
 
@@ -595,27 +566,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
   end
 
   defp transition({:stop, reason}, state), do: {:stop, reason, %{state | current: nil}}
-
-  defp observe_first_output(text, state)
-       when is_binary(text) do
-    case ActiveRequest.observe_output(state.current, text) do
-      {current, :first} ->
-        Telemetry.model_first_token(current.started_at, state.provider)
-        %{state | current: current}
-
-      {_current, :subsequent} ->
-        state
-    end
-  end
-
-  defp emit_text(state, text) do
-    send(state.owner, {:vxpipe_capability_text, self(), state.current.command, text})
-  end
-
-  defp cancel_runtime_request(%State{current: %ActiveRequest{} = current} = state) do
-    :ok = ActiveRequest.cancel(current, state.session, @cancel_timeout)
-    state
-  end
 
   defp current_registry?(registry, state) when is_pid(registry) do
     GenServer.whereis(state.invocation_registry) == registry
