@@ -61,7 +61,7 @@ defmodule Vxpipe.MCP.OAuthAuthorizationTest do
     assert query["code_challenge_method"] == "S256"
 
     assert query["code_challenge"] ==
-             ExMCP.Authorization.PKCE.generate_code_challenge(request.code_verifier)
+             Vxpipe.MCP.OAuthPkce.generate_code_challenge(request.code_verifier)
 
     assert request.issuer == @metadata["issuer"]
     refute inspect(request) =~ request.code_verifier

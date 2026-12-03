@@ -33,6 +33,7 @@ defmodule Vxpipe.MCP.MixProject do
       {:jason, "~> 1.4"},
       {:jose, "~> 1.11"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
+      {:mint, "~> 1.0"},
       {:plug, "~> 1.20"},
       {:telemetry, "~> 1.3"}
     ]

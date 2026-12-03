@@ -1,7 +1,13 @@
 defmodule Vxpipe.MCP.OAuthRegistration do
   @moduledoc "Explicit Connect-time CIMD/DCR registration with installation-owned metadata."
-  alias ExMCP.Authorization.{ClientRegistration, OIDCDiscovery, SecureHTTP}
-  alias Vxpipe.MCP.{ClientMetadata, OAuthCapabilities}
+  alias Vxpipe.MCP.{
+    ClientMetadata,
+    OAuthCapabilities,
+    OAuthClientRegistration,
+    OAuthHttp,
+    OAuthIssuerMetadata
+  }
+
   @derive {Inspect, only: []}
   defstruct [:client_id, :client_secret, :client_secret_expires_at, :auth_method]
 
@@ -13,7 +19,7 @@ defmodule Vxpipe.MCP.OAuthRegistration do
 
   def register(method, metadata, origin, initial_token, options \\ []) do
     with {:ok, document} <- ClientMetadata.document(origin),
-         :ok <- OIDCDiscovery.validate_metadata(metadata, metadata["issuer"]),
+         :ok <- OAuthIssuerMetadata.validate_metadata(metadata, metadata["issuer"]),
          :ok <- OAuthCapabilities.validate(metadata) do
       register_client(method, metadata, document, initial_token, options)
     else
@@ -88,7 +94,7 @@ defmodule Vxpipe.MCP.OAuthRegistration do
          {:ok, headers} <- headers(initial_token),
          {:ok, document} <- registration_document(document, metadata, scopes),
          {:ok, body} <-
-           ClientRegistration.build_request(
+           OAuthClientRegistration.build_request(
              document
              |> Map.delete(:client_id)
              |> Map.merge(%{
@@ -99,7 +105,7 @@ defmodule Vxpipe.MCP.OAuthRegistration do
            ) do
       body = if scopes == [], do: Map.delete(body, :scope), else: body
 
-      case SecureHTTP.request(:post, endpoint, headers, JSON.encode!(body), http_options(options)) do
+      case OAuthHttp.request(:post, endpoint, headers, JSON.encode!(body), http_options(options)) do
         {:ok, {{_, 201, _}, _, encoded}} ->
           parse(encoded, document.redirect_uris, method, auth, scopes)
 

@@ -1,7 +1,12 @@
 defmodule Vxpipe.MCP.OAuthAuthorization do
   @moduledoc "Builds a private S256 authorization request for a Console-owned durable attempt."
-  alias ExMCP.Authorization.{OIDCDiscovery, PKCE}
-  alias Vxpipe.MCP.{ClientMetadata, OAuthRequestParameters, StaticConfiguration}
+  alias Vxpipe.MCP.{
+    ClientMetadata,
+    OAuthIssuerMetadata,
+    OAuthPkce,
+    OAuthRequestParameters,
+    StaticConfiguration
+  }
 
   @derive {Inspect, only: []}
   @enforce_keys [
@@ -24,7 +29,7 @@ defmodule Vxpipe.MCP.OAuthAuthorization do
          {:ok, client_metadata} <- ClientMetadata.document(origin),
          {:ok, _resource} <- StaticConfiguration.endpoint(resource),
          true <- scopes?(scopes),
-         :ok <- OIDCDiscovery.validate_metadata(metadata, metadata["issuer"]),
+         :ok <- OAuthIssuerMetadata.validate_metadata(metadata, metadata["issuer"]),
          :ok <- validate_capabilities(metadata),
          {:ok, endpoint} <- authorization_endpoint(metadata["authorization_endpoint"]),
          {:ok, endpoint_query} <-
@@ -32,7 +37,7 @@ defmodule Vxpipe.MCP.OAuthAuthorization do
          false <- Enum.any?(Map.keys(parameters), &Map.has_key?(endpoint_query, &1)) do
       [redirect_uri] = client_metadata.redirect_uris
       state = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
-      verifier = PKCE.generate_code_verifier()
+      verifier = OAuthPkce.generate_code_verifier()
 
       query =
         endpoint_query
@@ -44,7 +49,7 @@ defmodule Vxpipe.MCP.OAuthAuthorization do
           "scope" => Enum.join(scopes, " "),
           "state" => state,
           "resource" => resource,
-          "code_challenge" => PKCE.generate_code_challenge(verifier),
+          "code_challenge" => OAuthPkce.generate_code_challenge(verifier),
           "code_challenge_method" => "S256"
         })
 

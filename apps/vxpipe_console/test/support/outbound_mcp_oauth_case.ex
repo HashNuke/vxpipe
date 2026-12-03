@@ -26,8 +26,8 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthCase do
       for _ <- 1..2 do
         rsa = :public_key.generate_key({:rsa, 2048, 65_537})
         pem = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, rsa)])
-        {:ok, key} = ExMCP.Authorization.JWT.load_key(pem)
-        %{pem: pem, public: ExMCP.Authorization.JWT.to_public_key(key)}
+        key = JOSE.JWK.from_pem(pem)
+        %{pem: pem, public: JOSE.JWK.to_public(key)}
       end
 
     %{keys: keys}
