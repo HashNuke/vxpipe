@@ -13,7 +13,7 @@ defmodule Vxpipe.MCP.Connections do
     ConnectionKey,
     ConnectionNames,
     CredentialLeases,
-    ExMCPRuntime,
+    HouseRuntime,
     IntegrationSupervisor,
     RuntimeAuthProvider,
     SessionLifecycle,
@@ -127,7 +127,7 @@ defmodule Vxpipe.MCP.Connections do
     with {:ok, deadline} <- startup_deadline(opts),
          {:ok, context} <- owner_context(opts),
          {:ok, options} <- builder.(config) do
-      runtime = Keyword.get(opts, :runtime, ExMCPRuntime)
+      runtime = Keyword.get(opts, :runtime, HouseRuntime)
 
       options =
         options

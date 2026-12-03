@@ -6,7 +6,7 @@ defmodule Vxpipe.MCP.ReferenceProbe do
   also detects accidental catalog rewriting.
   """
 
-  alias Vxpipe.MCP.{Catalog, Discovery, ExMCPClient, Invocation}
+  alias Vxpipe.MCP.{Catalog, Discovery, HouseClient, Invocation}
 
   @message "vxpipe-reference-probe"
   @deadline_ms 5_000
@@ -15,7 +15,7 @@ defmodule Vxpipe.MCP.ReferenceProbe do
   @spec run(term(), keyword()) ::
           {:ok, %{tool: map(), result: map()}} | {:error, Discovery.error() | Invocation.error()}
   def run(client, opts \\ []) do
-    protocol = Keyword.get(opts, :protocol, ExMCPClient)
+    protocol = Keyword.get(opts, :protocol, HouseClient)
 
     with {:ok, catalog} <-
            Discovery.discover(client,

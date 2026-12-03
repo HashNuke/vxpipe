@@ -5,8 +5,8 @@ defmodule Vxpipe.MCP.ConnectionCheck do
     CheckSession,
     ClientOptions,
     ConnectionKey,
-    ExMCPClient,
-    ExMCPRuntime,
+    HouseClient,
+    HouseRuntime,
     StaticConfiguration
   }
 
@@ -47,8 +47,8 @@ defmodule Vxpipe.MCP.ConnectionCheck do
           :ok =
             CheckLifetime.configure(key, %{
               client_options: client_options,
-              runtime: Keyword.get(options, :runtime, ExMCPRuntime),
-              protocol: Keyword.get(options, :protocol, ExMCPClient),
+              runtime: Keyword.get(options, :runtime, HouseRuntime),
+              protocol: Keyword.get(options, :protocol, HouseClient),
               deadline: deadline
             })
 
