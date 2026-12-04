@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.EditorValidationContractTest do
   alias Vxpipe.CallEngine.CallSpec
 
   @fixture_path Path.expand(
-                  "../../../../../examples/contracts/call-spec-editor-validation.json",
+                  "../../../../../examples/contracts/flow-editor-validation.json",
                   __DIR__
                 )
   @external_resource @fixture_path

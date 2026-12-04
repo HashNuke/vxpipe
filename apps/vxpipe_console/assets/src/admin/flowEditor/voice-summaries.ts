@@ -141,7 +141,7 @@ export function createVoiceSummariesClient(tenant: string, fetch: EditorFetch) {
   return {
     async fetchSummaries(flowId: string, revision: number, signal: AbortSignal): Promise<VoiceSummaries> {
       const params = new URLSearchParams({ revision: String(revision) });
-      const path = `/api/tenants/${encodeURIComponent(tenant)}/call-specs/${encodeURIComponent(flowId)}/voice-summaries?${params}`;
+      const path = `/api/tenants/${encodeURIComponent(tenant)}/flows/${encodeURIComponent(flowId)}/voice-summaries?${params}`;
       const response = await fetch(path, { signal, credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
       if (!response.ok) throw new Error("Voice summaries are unavailable");
       const body: unknown = await response.json();

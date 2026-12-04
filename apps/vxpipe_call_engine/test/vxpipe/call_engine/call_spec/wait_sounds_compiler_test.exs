@@ -48,7 +48,7 @@ defmodule Vxpipe.CallEngine.CallSpec.WaitSoundsCompilerTest do
     refute inspect(plan) =~ "media.example.com"
   end
 
-  test "retired schema call specs require explicit conversion" do
+  test "retired schema flows require explicit conversion" do
     assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
              input()
              |> Map.merge(%{schema_version: "20260913.01", wait_sounds: nil})

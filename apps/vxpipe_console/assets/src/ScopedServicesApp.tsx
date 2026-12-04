@@ -541,11 +541,11 @@ export function ScopedServicesApp({
             <Button
               onClick={() =>
                 onNavigate(
-                  `/admin/tenants/${encodeURIComponent(tenantKey)}/call-specs`,
+                  `/admin/tenants/${encodeURIComponent(tenantKey)}/flows`,
                 )
               }
             >
-              View call specs
+              View flows
             </Button>
             <Button
               variant="ghost"

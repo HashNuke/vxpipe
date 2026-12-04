@@ -1352,7 +1352,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert health.status == 200
 
     url =
-      "/api/tenants/#{fixture.tenant.key}/call-specs/#{pair.outgoing.call_spec_id}/calls"
+      "/api/tenants/#{fixture.tenant.key}/flows/#{pair.outgoing.call_spec_id}/calls"
 
     response =
       Plug.Test.conn(:post, url, "{}")
@@ -1452,7 +1452,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       )
 
     path =
-      "/api/tenants/#{fixture.tenant.key}/call-specs/#{pair.outgoing.call_spec_id}/calls"
+      "/api/tenants/#{fixture.tenant.key}/flows/#{pair.outgoing.call_spec_id}/calls"
 
     response =
       Plug.Test.conn(:post, path, JSON.encode!(%{"to" => pair.to}))
@@ -1713,7 +1713,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
 
   defp submit(fixture, publication, to \\ nil) do
     path =
-      "/api/tenants/#{fixture.tenant.key}/call-specs/#{publication.call_spec_id}/calls"
+      "/api/tenants/#{fixture.tenant.key}/flows/#{publication.call_spec_id}/calls"
 
     assert {:ok, response} =
              PublicTelephonyEndpoint.request(fixture.settings.endpoint, :post, path,

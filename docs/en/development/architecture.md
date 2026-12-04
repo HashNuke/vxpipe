@@ -34,7 +34,7 @@ application's `mix.exs` enforces dependency direction.
 | --- | --- |
 | `vxpipe_console` | Phoenix host, browser sessions/pages, React assets, onboarding, operator inspection and browser OAuth orchestration. |
 | `vxpipe_gateway` | Reusable HTTP/MCP adapters, WebRTC/RTVI, carrier protocols, admission/session supervision and durable-cleanup coordination. |
-| `vxpipe_calls` | Database-neutral tenants, call specs, publication, preparation, provider/MCP authorization and archive workflows; repository ports. |
+| `vxpipe_calls` | Database-neutral tenants, flows, publication, preparation, provider/MCP authorization and archive workflows; repository ports. |
 | `vxpipe_identity` | Accounts, permissions, browser identity, installation settings and authentication ports. |
 | `vxpipe_persistence` | PostgreSQL/Ecto, transactions and constraints, encrypted records, OAuth adapters and Oban maintenance jobs. |
 | `vxpipe_call_engine` | Protocol-neutral rooms, participants, media policy, turns, transfers, variables, speech and tool lifetimes. |
@@ -50,7 +50,7 @@ adapters translate input/output and invoke the same workflows used by Console.
 
 ## From configuration to conversation
 
-1. An authorized actor saves and publishes a call-spec revision. Compilation
+1. An authorized actor saves and publishes a flow revision. Compilation
    validates participants, resources, schema and permissions.
 2. Preparation pins that revision and safe credential/catalog identities in a
    durable call record. Provider secrets stay out of the plan.
@@ -68,7 +68,7 @@ ordering and failure contracts.
 
 ## Persistent and ephemeral state
 
-PostgreSQL owns accounts, grants, encrypted credentials, call specs/revisions,
+PostgreSQL owns accounts, grants, encrypted credentials, flows/revisions,
 prepared calls, admission/cancellation records, permitted history, usage and
 tenant MCP catalogs. Object storage holds optional artifacts.
 

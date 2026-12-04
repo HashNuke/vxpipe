@@ -486,7 +486,7 @@ defmodule Vxpipe.CallEngine.CallSpec.AgentTransferCompilerTest do
       assert {:error,
               %Error{
                 code: :invalid_call_spec,
-                message: "The call spec is invalid.",
+                message: "The flow is invalid.",
                 details: %{"path" => ^path}
               }} = CallSpec.new(input, resource_id: "support", revision: 7)
     end

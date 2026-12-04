@@ -23,7 +23,7 @@ export function navigationItems(role: Role, user: User, tenant?: Tenant): { tena
   return {
     tenant: tenant ? [
       { label: "Calls", resource: "calls", path: "calls" },
-      { label: "Call Specs", resource: "call_specs", path: "call-specs" },
+      { label: "Flows", resource: "call_specs", path: "flows" },
       { label: "Services", resource: "tenant_services", path: "services" },
     ].filter(item => tenantAccess(role, user, tenant, item.resource) !== "none")
       .map(item => ({ label: item.label, href: `/t/${encodeURIComponent(tenant.key)}/${item.path}` })) : [],

@@ -18,7 +18,7 @@ acceptance progress live in the [handbook milestone](https://github.com/HashNuke
 - [Configuration](en/usage/configuration.md)
 - [Accounts, tenants and access](en/usage/administration.md)
 - [Integrations and credentials](en/usage/integrations.md)
-- [Call specs and variables](en/usage/call-specs.md)
+- [Flows and variables](en/usage/flows.md)
 - [Telephony and transfers](en/usage/telephony.md)
 - [Agents, tools and MCPs](en/usage/agents-and-tools.md)
 - [HTTP API and platform MCP](en/usage/api-and-mcp.md)

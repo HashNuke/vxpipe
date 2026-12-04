@@ -2632,14 +2632,14 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                  limits: %{max_duration_ms: 60_000}
                }
                |> with_transfer_rule(Keyword.get(options, :guarded?, false)),
-               resource_id: "human-transfer-call-spec",
+               resource_id: "human-transfer-flow",
                revision: 1
              )
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "human-transfer-call-spec", revision: 1},
+                 call_spec: %{id: "human-transfer-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

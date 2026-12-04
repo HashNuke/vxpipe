@@ -51,7 +51,7 @@ defmodule Vxpipe.CallEngine.DurationLimit do
   defp invalid(path, reason) do
     CallSpecValidation.invalid(
       :call_spec_resolution_failed,
-      "The call spec could not be resolved.",
+      "The flow could not be resolved.",
       path,
       reason
     )

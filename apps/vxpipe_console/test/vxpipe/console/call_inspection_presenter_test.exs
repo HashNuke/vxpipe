@@ -650,7 +650,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     %CallSummary{
       id: "call-public-id",
       tenant_key: @tenant_key,
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_revision: 3,
       state: :ended,
       created_at: ~U[2026-09-16 09:00:00Z],
@@ -747,7 +747,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     %PreparedCall{
       id: "call-public-id",
       tenant_key: @tenant_key,
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_revision: 3,
       schema_version: "20260915.01",
       participant_routes: %{},
@@ -768,7 +768,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
 
   defp resolved_plan do
     %ResolvedCallPlan{
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_revision: 3,
       schema_version: "20260915.01",
       tenant_id: @tenant_key,

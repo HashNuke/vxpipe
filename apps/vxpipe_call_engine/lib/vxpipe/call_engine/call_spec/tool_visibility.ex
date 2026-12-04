@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.CallSpec.ToolVisibility do
 
   @levels [hidden: "hidden", metadata: "metadata", full: "full"]
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
 
   @enforce_keys [:default, :overrides]
   defstruct @enforce_keys

@@ -216,7 +216,7 @@ export function callFixture(
       return {
         status: "ready",
         ...context,
-        selectedFlowId: "removed-call-spec",
+        selectedFlowId: "removed-flow",
         calls: [],
         pagination: null,
       };

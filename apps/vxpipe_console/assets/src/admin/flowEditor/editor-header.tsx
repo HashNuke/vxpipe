@@ -84,26 +84,26 @@ export function FlowEditorHeader({
       ].join(" ")}
     >
       {storyNavigation && <div className="story-editor-breadcrumbs"><StoryPageBreadcrumbs disabled={busy} onNavigate={onBreadcrumbNavigate} items={[
-        { label: "Call Specs", href: backHref, onSelect: onBack },
-        { label: flowName || "New call spec" },
+        { label: "Flows", href: backHref, onSelect: onBack },
+        { label: flowName || "New flow" },
       ]} /></div>}
       <div className="flex min-h-10 items-stretch">
-      {!storyNavigation && <a href={backHref} aria-label="Back to call specs" className="flex w-10 shrink-0 items-center justify-center rounded-l-md border-r border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      {!storyNavigation && <a href={backHref} aria-label="Back to flows" className="flex w-10 shrink-0 items-center justify-center rounded-l-md border-r border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         onClick={onBack ? (event) => { event.preventDefault(); onBack(); } : undefined}>
         <ArrowLeft className="h-4 w-4" />
       </a>}
       <div className="flex min-w-0 flex-1 flex-wrap items-stretch">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 px-2 py-1">
           <div className="min-w-0 max-w-full sm:max-w-64">
-            <h1 className="sr-only">{flowName || "New call spec"}</h1>
+            <h1 className="sr-only">{flowName || "New flow"}</h1>
             <button
               type="button"
               className="flex max-w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onEditFlowName}
-              aria-label="Edit call spec name"
+              aria-label="Edit flow name"
               disabled={disabled}
             >
-              <span className="min-w-0 truncate">{flowName || "New call spec"}</span>
+              <span className="min-w-0 truncate">{flowName || "New flow"}</span>
               <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </button>
           </div>
@@ -164,8 +164,8 @@ export function FlowEditorHeader({
 export function FlowNameDialog({
   open,
   value,
-  title = "Edit call spec name",
-  nameLabel = "Call spec name",
+  title = "Edit flow name",
+  nameLabel = "Flow name",
   cancelLabel = "Cancel",
   saveLabel = "Save name",
   issues,
@@ -190,7 +190,7 @@ export function FlowNameDialog({
         <form onSubmit={onSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>Choose a name to identify this call spec.</DialogDescription>
+            <DialogDescription>Choose a name to identify this flow.</DialogDescription>
           </DialogHeader>
           <TextField
             value={value}

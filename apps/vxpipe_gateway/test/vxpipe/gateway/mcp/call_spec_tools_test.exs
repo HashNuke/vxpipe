@@ -277,7 +277,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
         )
 
       http =
-        conn(:get, "/api/tenants/#{ctx.tenant.key}/call-specs" <> suffix)
+        conn(:get, "/api/tenants/#{ctx.tenant.key}/flows" <> suffix)
         |> Vxpipe.Gateway.HTTP.Endpoint.call(http_options)
 
       assert http.status == status

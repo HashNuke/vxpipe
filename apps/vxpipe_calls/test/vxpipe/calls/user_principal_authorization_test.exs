@@ -226,7 +226,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
              )
   end
 
-  test "call spec listing and fetch enforce flows.read on the resolved tenant" do
+  test "flow listing and fetch enforce flows.read on the resolved tenant" do
     tenant = tenant_fixture(@tenant)
 
     specs = [

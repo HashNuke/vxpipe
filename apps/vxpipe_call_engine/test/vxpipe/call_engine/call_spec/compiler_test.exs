@@ -21,7 +21,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CompilerTest do
 
   @schema_version "20260915.01"
 
-  test "Elixir and JSON inputs produce the same typed call spec" do
+  test "Elixir and JSON inputs produce the same typed flow" do
     input = call_spec_input()
 
     assert {:ok, from_elixir} =
@@ -69,7 +69,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CompilerTest do
       assert {:error,
               %Error{
                 code: :invalid_call_spec,
-                message: "The call spec is invalid.",
+                message: "The flow is invalid.",
                 details: %{"path" => ^path}
               }} = CallSpec.new(input, resource_id: "support", revision: 7)
     end
@@ -344,7 +344,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CompilerTest do
     assert receiver.capabilities.model_inference.model == "careful"
   end
 
-  test "resolves and pins call spec, tenant, application, and platform duration precedence" do
+  test "resolves and pins flow, tenant, application, and platform duration precedence" do
     omitted_input = Map.delete(call_spec_input(), :limits)
 
     assert {:ok, omitted_call_spec} =

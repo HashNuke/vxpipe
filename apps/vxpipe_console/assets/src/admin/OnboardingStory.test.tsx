@@ -99,7 +99,7 @@ test("all tenants share service copy and three explicit steps without samples on
   );
   expect(
     steps.getAllByRole("button").map((button) => button.textContent),
-  ).toEqual(["1Setup services", "2Create API Keys", "3Setup Call Specs"]);
+  ).toEqual(["1Setup services", "2Create API Keys", "3Setup Flows"]);
   expect(screen.queryByText(/sample/i)).not.toBeInTheDocument();
   view.unmount();
   renderConnectedScenario(<OnboardingStory scenario="new-tenant-setup" theme="dark" />);
@@ -130,13 +130,13 @@ test.each(["Create & Join Calls", "Full Access"])(
       (screen.getByLabelText("API key") as HTMLInputElement).value,
     ).toContain("storybook-only");
     fireEvent.click(
-      screen.getByRole("button", { name: "3Setup Call Specs" }),
+      screen.getByRole("button", { name: "3Setup Flows" }),
     );
     expect(
-      screen.getByRole("heading", { name: "Setup Call Specs" }),
+      screen.getByRole("heading", { name: "Setup Flows" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("heading", { name: "Load sample call specs" }),
+      screen.getByRole("heading", { name: "Load sample flows" }),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "2Create API Keys" }));
     expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
@@ -196,10 +196,10 @@ test("one speech provider covers two capabilities and a model provider unlocks s
     screen.getByRole("heading", { name: "API Keys" }),
   ).toBeVisible();
   fireEvent.click(
-    screen.getByRole("button", { name: "3Setup Call Specs" }),
+    screen.getByRole("button", { name: "3Setup Flows" }),
   );
   expect(
-    screen.getByRole("heading", { name: "Setup Call Specs" }),
+    screen.getByRole("heading", { name: "Setup Flows" }),
   ).toBeVisible();
   expect(screen.getAllByRole("button", { name: /^Load / })).toHaveLength(3);
   for (const button of screen.getAllByRole("button", { name: /^Load / }))
@@ -240,7 +240,7 @@ test("the supported default model reaches the chosen recipe", () => {
     screen.getByRole("heading", { name: "API Keys" }),
   ).toBeVisible();
   fireEvent.click(
-    screen.getByRole("button", { name: "3Setup Call Specs" }),
+    screen.getByRole("button", { name: "3Setup Flows" }),
   );
   expect(
     screen.queryByRole("combobox", { name: "Language model provider" }),
@@ -298,7 +298,7 @@ test("updating a speech service preserves the sample model provider", () => {
     screen.getByRole("heading", { name: "API Keys" }),
   ).toBeVisible();
   fireEvent.click(
-    screen.getByRole("button", { name: "3Setup Call Specs" }),
+    screen.getByRole("button", { name: "3Setup Flows" }),
   );
   expect(screen.getByText("Google AI Studio")).toBeVisible();
   expect(screen.getByText("gemini-2.5-flash")).toBeVisible();

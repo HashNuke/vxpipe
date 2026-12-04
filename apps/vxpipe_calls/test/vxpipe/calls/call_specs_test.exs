@@ -517,7 +517,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
                CallSpecs.save(tenant.key, changed, update_options)
 
       assert error.details["reason"] ==
-               "cannot be changed after creation; create a new call spec"
+               "cannot be changed after creation; create a new flow"
 
       assert {:error, :not_found} = CallSpecs.fetch(tenant.key, first.call_spec_id, 2, options)
 
@@ -529,7 +529,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     end
   end
 
-  test "rejects private material instead of persisting it in a call spec revision", %{
+  test "rejects private material instead of persisting it in a flow revision", %{
     tenant: tenant,
     options: options
   } do

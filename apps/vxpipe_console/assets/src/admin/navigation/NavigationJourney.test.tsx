@@ -122,7 +122,7 @@ test("dashboard has no duplicate resource buttons or retry action", () => {
 test("API Keys moves from tenant navigation into Settings", async () => {
   render(<NavigationJourney initialPath="/t/acme_demo_000001/services" />);
   const links = within(screen.getByRole("navigation", { name: "Tenant" })).getAllByRole("link");
-  expect(links.map(link => link.textContent)).toEqual(["Calls", "Call Specs", "Integrations"]);
+  expect(links.map(link => link.textContent)).toEqual(["Calls", "Flows", "Integrations"]);
   fireEvent.click(screen.getByRole("link", { name: "Settings" }));
   expect(screen.getByRole("link", { name: "API Keys" })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByRole("table", { name: "API keys" })).toBeVisible();

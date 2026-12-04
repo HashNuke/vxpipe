@@ -1,5 +1,5 @@
 defmodule Vxpipe.Persistence.CallSpecStore do
-  @moduledoc "Ecto adapter for immutable call spec revisions and deployment routes."
+  @moduledoc "Ecto adapter for immutable flow revisions and deployment routes."
 
   @behaviour Vxpipe.Calls.CallSpecRepository
 

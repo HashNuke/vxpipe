@@ -59,7 +59,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CallVariablesCompilerTest do
            }
   end
 
-  test "accepts equivalent JSON and Elixir variable call specs and invocations" do
+  test "accepts equivalent JSON and Elixir variable flows and invocations" do
     call_spec_input = call_spec_input()
 
     assert {:ok, elixir_call_spec} =

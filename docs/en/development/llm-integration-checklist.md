@@ -87,7 +87,7 @@ selected by Agent Runtime.
   [Wire round trip](../../../apps/vxpipe_agent_runtime/test/vxpipe/agent_runtime/provider/mistral_chat_test.exs),
   [tool rounds](../../../apps/vxpipe_agent_runtime/test/vxpipe/agent_runtime/tool_round_test.exs),
   [compaction](../../../apps/vxpipe_agent_runtime/test/vxpipe/agent_runtime/replay_lifecycle_test.exs)
-- **Verify the saved workflow.** Save and publish a call spec with the
+- **Verify the saved workflow.** Save and publish a flow with the
   provider selected on a participant. Start the room and follow an
   authorized tool call through completion. Extend the installed-provider
   wire matrix, fixed live model selection and tagged conversation harness.

@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Vxpipe.CallSpec.Save do
 
   alias Vxpipe.Persistence.CLI
 
-  @shortdoc "Saves an immutable call-spec draft revision"
+  @shortdoc "Saves an immutable flow draft revision"
   @requirements ["app.config"]
 
   @impl true

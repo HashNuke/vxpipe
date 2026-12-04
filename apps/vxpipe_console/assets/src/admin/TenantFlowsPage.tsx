@@ -52,9 +52,9 @@ export function TenantFlowsPage({
         aria-busy={state.status === "loading" ? "true" : undefined}
         className="mx-auto w-full max-w-[1600px] px-4 pb-6 sm:px-6"
       >
-        <h1 className={embedded ? "mb-5" : "sr-only"}>Call Specs</h1>
+        <h1 className={embedded ? "mb-5" : "sr-only"}>Flows</h1>
         <TenantWorkspaceNavigation
-          active="call-specs"
+          active="flows"
           destinations={workspaceDestinations}
           onSelect={onSelectWorkspace}
           tenant={state.tenant}
@@ -63,7 +63,7 @@ export function TenantFlowsPage({
           <div className="flex justify-end py-4">
             <Button asChild variant="primary">
               <a
-                href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/call-specs/new`}
+                href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows/new`}
                 onClick={(event) => {
                   if (shouldInterceptNavigation(event)) {
                     event.preventDefault();
@@ -71,13 +71,13 @@ export function TenantFlowsPage({
                   }
                 }}
               >
-                New call spec
+                New flow
               </a>
             </Button>
           </div>
         ) : null}
         <section
-          aria-label="Call spec directory"
+          aria-label="Flow directory"
           className="overflow-hidden"
         >
           {state.status === "loading" ? <FlowListSkeleton /> : null}
@@ -85,14 +85,14 @@ export function TenantFlowsPage({
             <PageNotice
               kind="unavailable"
               message={state.message}
-              title="Call specs unavailable"
+              title="Flows unavailable"
             />
           ) : null}
           {state.status === "ready" && state.flows.length === 0 ? (
             <PageNotice
               kind="empty"
-              message="Call specs saved for this tenant will appear here."
-              title="No call specs yet"
+              message="Flows saved for this tenant will appear here."
+              title="No flows yet"
             />
           ) : null}
           {state.status === "ready" && state.flows.length > 0 ? (
@@ -106,7 +106,7 @@ export function TenantFlowsPage({
               />
               {state.pagination ? (
                 <Pagination
-                  ariaLabel="Call spec pages"
+                  ariaLabel="Flow pages"
                   onNext={onNextPage}
                   onPrevious={onPreviousPage}
                   pagination={state.pagination}

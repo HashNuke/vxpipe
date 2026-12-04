@@ -57,13 +57,13 @@ function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLan
   }
   if (conversationLanguages) snapshot.document.source.conversation_languages = conversationLanguages;
   return <StoryNavigationContext value={storyNavigation(`/t/${demoTenant.key}/editor`, setDestination, demoTenant)}><EditorTheme theme={theme}>{destination ? <main className="grid min-h-dvh place-content-center gap-4 bg-background p-6">
-    <h1 className="text-lg font-semibold">{destination.endsWith("/dashboard") ? "Dashboard" : destination === "#services" ? "Tenant services" : "Call specs"}</h1>
+    <h1 className="text-lg font-semibold">{destination.endsWith("/dashboard") ? "Dashboard" : destination === "#services" ? "Tenant services" : "Flows"}</h1>
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
-  </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "spec"} backHref="#call-specs" onRetry={() => setRetried(true)} />
-    : scenario === "new" && !created ? <><div className="px-4 pt-4 sm:px-6"><StoryPageBreadcrumbs items={[{ label: "Call Specs", href: "#call-specs" }, { label: "New call spec" }]} /></div><NewFlow catalog={modelCatalogFixture} services={[{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }]} servicesHref="#services" onCreate={setCreated} onCancel={() => setDestination("#call-specs")} /></>
+  </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "spec"} backHref="#flows" onRetry={() => setRetried(true)} />
+    : scenario === "new" && !created ? <><div className="px-4 pt-4 sm:px-6"><StoryPageBreadcrumbs items={[{ label: "Flows", href: "#flows" }, { label: "New flow" }]} /></div><NewFlow catalog={modelCatalogFixture} services={[{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }]} servicesHref="#services" onCreate={setCreated} onCancel={() => setDestination("#flows")} /></>
     : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
-      backHref="#call-specs" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
+      backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
         if (outcome) return outcome;
         if (request.action === "publish") return { status: 200, revision: request.revision };
@@ -71,7 +71,7 @@ function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLan
         return { status: 201, revision: next, flowId: "appointments" };
       }} />}</EditorTheme></StoryNavigationContext>;
 }
-const meta = { title: "Vxpipe/Console/Call spec editor/Page", component: FlowEditorStory, decorators: [Story => <VoiceCatalogContext.Provider value={storyVoiceCatalog}><Story /></VoiceCatalogContext.Provider>], parameters: { layout: "fullscreen" }, args: { theme: "dark", scenario: "default" } } satisfies Meta<typeof FlowEditorStory>;
+const meta = { title: "Vxpipe/Console/Flow editor/Page", component: FlowEditorStory, decorators: [Story => <VoiceCatalogContext.Provider value={storyVoiceCatalog}><Story /></VoiceCatalogContext.Provider>], parameters: { layout: "fullscreen" }, args: { theme: "dark", scenario: "default" } } satisfies Meta<typeof FlowEditorStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -122,8 +122,8 @@ export const MissingCallerId: Story = actionStory({ status: 422, error: { code: 
 export const InvalidPhoneRoute: Story = actionStory({ status: 422, error: { code: "invalid_telephony_route", path: ["participants", "caller", "connection"] } }, "The phone number isn't routable through office-phone", "Save as draft", "outgoing");
 export const PrivateMaterial: Story = actionStory({ status: 422, error: { code: "private_call_spec_material", path: ["defaults", "capabilities", "model_inference", "provider_options"] } }, "Remove credentials or secrets from Call settings › Model inference");
 export const RevisionConflict: Story = actionStory({ status: 409, error: { code: "revision_conflict" } }, "This spec changed while saving. Reload to see the latest revision");
-export const NotFound: Story = actionStory({ status: 404, error: { code: "call_spec_not_found" } }, "This call spec no longer exists");
-export const AuthoringForbidden: Story = actionStory({ status: 403, error: { code: "authoring_forbidden" } }, "You don't have permission to change call specs");
+export const NotFound: Story = actionStory({ status: 404, error: { code: "call_spec_not_found" } }, "This flow no longer exists");
+export const AuthoringForbidden: Story = actionStory({ status: 403, error: { code: "authoring_forbidden" } }, "You don't have permission to change flows");
 export const SessionExpired: Story = actionStory({ status: 401 }, "Your session expired. Changes in this tab are kept until you leave the page");
 export const InvalidRequest: Story = actionStory({ status: 400, error: { code: "invalid_request" } }, "Couldn't save: the editor sent an invalid request");
 export const Unavailable: Story = actionStory({ status: 503, error: { code: "call_spec_authoring_unavailable" } }, "Couldn't save. Try again");
@@ -155,7 +155,7 @@ export const DrawTransfer: Story = { play: async ({ canvasElement }) => {
   await userEvent.click(body.getByRole("button", { name: "More actions" }));
   await userEvent.click(body.getByRole("menuitem", { name: "JSON editor" }));
   await waitFor(() => {
-    const source = JSON.parse((body.getByRole("textbox", { name: "Call spec JSON" }) as HTMLTextAreaElement).value);
+    const source = JSON.parse((body.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
     expect(source.participants.intake.transfers).toContain("agent");
   });
 } };
@@ -166,7 +166,7 @@ export const ShowBackendField: Story = { ...BackendFieldError, play: async (cont
 } };
 export const IssuesList: Story = { args: { scenario: "invalid" }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "2 issues" }));
-  await expect(body.getByRole("dialog", { name: "Call spec issues" })).toBeVisible();
+  await expect(body.getByRole("dialog", { name: "Flow issues" })).toBeVisible();
 } };
 
 export const InvalidAgentReplyConfiguration: Story = actionStory({ status: 422, error: {

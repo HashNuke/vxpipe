@@ -20,19 +20,19 @@ function hangingCatalogTransport() {
       user: { id: "owner", email: "owner@example.test", roleId: "admin", enabled: true, memberships: [] },
       role: { id: "admin", name: "Admin", description: "", kind: "admin", grants: [] },
     });
-    if (url.pathname.endsWith("/call-spec-editor-lookups")) return reply({ credential_names: {}, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
+    if (url.pathname.endsWith("/flow-editor-lookups")) return reply({ credential_names: {}, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
     if (url.pathname.includes("/providers")) return new Promise<Response>(() => {});
     if (init?.method === "POST" || init?.method === "PUT") return reply({ call_spec: stored }, 201);
     if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: stored });
-    if (url.pathname.endsWith("/call-specs")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
+    if (url.pathname.endsWith("/flows")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
     return reply({}, 404);
   });
 }
 
 test("the editor renders the saved spec without waiting for any model catalog", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   render(<App csrfToken="csrf" fetchImpl={hangingCatalogTransport()} />);
-  expect(await screen.findByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Original");
+  expect(await screen.findByRole("button", { name: "Edit flow name" })).toHaveTextContent("Original");
   expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0, ctrlKey: false });
@@ -40,19 +40,19 @@ test("the editor renders the saved spec without waiting for any model catalog", 
 });
 
 test("the new-spec chooser renders without a model catalog and seeds once it arrives", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = hangingCatalogTransport();
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  expect(await screen.findByRole("heading", { name: "New call spec" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "New flow" })).toBeVisible();
   fireEvent.click(screen.getByRole("radio", { name: /Incoming call/ }));
-  expect(screen.getByRole("button", { name: "Create call spec" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
   expect(screen.getByRole("status", { name: /loading language models/i })).toBeInTheDocument();
   expect(fetch.mock.calls.some(([url]) => String(url).includes("/providers?"))).toBe(true);
   await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes("/providers?"))).toBe(true));
 });
 
 test("the saved editor loads each provider list and only the selected models before opening an inspector", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/" + stored.call_spec_id);
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/" + stored.call_spec_id);
   const fallback = hangingCatalogTransport();
   const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://console.test");
@@ -63,7 +63,7 @@ test("the saved editor loads each provider list and only the selected models bef
     return fallback(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", {name: "Edit call spec name"});
+  await screen.findByRole("button", {name: "Edit flow name"});
   const urls = () => fetch.mock.calls.map(([url]) => String(url));
   await waitFor(() => expect(urls().filter(url => url.includes("/models?"))).toEqual([
     expect.stringContaining("/providers/google/models?capability=model_inference"),

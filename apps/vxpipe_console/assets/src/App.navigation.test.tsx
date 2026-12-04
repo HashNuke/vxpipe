@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
 vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }));
-vi.mock("./FlowEditorRoute", () => ({ FlowEditorRoute: () => <main>Call spec editor</main> }));
+vi.mock("./FlowEditorRoute", () => ({ FlowEditorRoute: () => <main>Flow editor</main> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
 
 const key = "AAAAAAAAAAAAAAAA";
@@ -26,7 +26,7 @@ function fetcher({ directoryAccess = true, callsError = false } = {}) {
     }
     const routeKey = url.pathname.split("/")[url.pathname.startsWith("/api/") ? 3 : 4] ?? key;
     if (url.pathname.endsWith("/dashboard")) return response({ tenant: tenant(routeKey), recent_calls: callsError ? { status: "unavailable" } : { status: "ready", calls: [] } });
-    if (url.pathname.endsWith("/call-specs")) return response({ tenant: tenant(routeKey), call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
+    if (url.pathname.endsWith("/flows")) return response({ tenant: tenant(routeKey), call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
     return response({}, 503);
   });
 }
@@ -78,7 +78,7 @@ test("canonical dashboard uses the shared rail, server capabilities and real lin
 });
 
 test("remote tenant search switches from a resource page to the chosen dashboard", async () => {
-  window.history.replaceState({}, "", `/t/${key}/call-specs`);
+  window.history.replaceState({}, "", `/t/${key}/flows`);
   const fetchImpl = fetcher();
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Switch tenant" })).toHaveTextContent("Acme"));
@@ -109,7 +109,7 @@ test("partial dashboard failure stays distinct from empty without a retry button
 });
 
 test("editor and history routes do not mount the private navigation", async () => {
-  for (const path of [`/admin/tenants/${key}/call-specs/new`, `/admin/tenants/${key}/calls/call-id`]) {
+  for (const path of [`/admin/tenants/${key}/flows/new`, `/admin/tenants/${key}/calls/call-id`]) {
     window.history.replaceState({}, "", path);
     const fetchImpl = fetcher();
     const view = render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
@@ -120,7 +120,7 @@ test("editor and history routes do not mount the private navigation", async () =
   }
 });
 
-test("API-key-only permission exposes Integrations without Calls or Call Specs", async () => {
+test("API-key-only permission exposes Integrations without Calls or Flows", async () => {
   window.history.replaceState({}, "", `/t/${key}/dashboard`);
   const base = fetcher();
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -140,7 +140,7 @@ test("API-key-only permission exposes Integrations without Calls or Call Specs",
   const rail = await screen.findByRole("complementary");
   await waitFor(() => expect(within(rail).getByRole("link", { name: "Integrations" })).toBeVisible());
   expect(within(rail).queryByRole("link", { name: "Calls" })).not.toBeInTheDocument();
-  expect(within(rail).queryByRole("link", { name: "Call Specs" })).not.toBeInTheDocument();
+  expect(within(rail).queryByRole("link", { name: "Flows" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Recent calls" })).not.toBeInTheDocument();
 });
 
@@ -156,7 +156,7 @@ test("navigating after tenant revocation clears old workspace data and resolves 
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   await screen.findByText("No calls yet");
   revoked = true;
-  fireEvent.click(screen.getByRole("link", { name: "Call Specs" }));
+  fireEvent.click(screen.getByRole("link", { name: "Flows" }));
   expect(await screen.findByText("No tenant access")).toBeVisible();
   expect(window.location.pathname).toBe("/tenants");
   expect(screen.queryByText("Acme")).not.toBeInTheDocument();
@@ -204,9 +204,9 @@ test("navigating to a revoked resource denies access even when other tenant acce
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   await screen.findByText("No calls yet");
   revoked = true;
-  fireEvent.click(screen.getByRole("link", { name: "Call Specs" }));
+  fireEvent.click(screen.getByRole("link", { name: "Flows" }));
   expect(await screen.findByRole("heading", { name: "Access unavailable" })).toBeVisible();
-  expect(screen.queryByText("No call specs yet")).not.toBeInTheDocument();
+  expect(screen.queryByText("No flows yet")).not.toBeInTheDocument();
 });
 
 test("returning to the tenant directory loads current tenant access", async () => {
@@ -235,7 +235,7 @@ test("session expiry on the next navigation clears private navigation and accoun
   await screen.findByText("No calls yet");
   expect(screen.getByText("operator@example.test")).toBeVisible();
   expired = true;
-  fireEvent.click(screen.getByRole("link", { name: "Call Specs" }));
+  fireEvent.click(screen.getByRole("link", { name: "Flows" }));
   await waitFor(() => expect(onSessionExpired).toHaveBeenCalledOnce());
   expect(screen.queryByText("operator@example.test")).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation", { name: "Tenant" })).not.toBeInTheDocument();

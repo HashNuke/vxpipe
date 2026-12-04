@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallDirectoryPage do
-  @moduledoc "One bounded page of tenant calls and bounded call spec filter options."
+  @moduledoc "One bounded page of tenant calls and bounded flow filter options."
 
   alias Vxpipe.Calls.{CallDirectorySummary, CallSpecFilter, Tenant}
 

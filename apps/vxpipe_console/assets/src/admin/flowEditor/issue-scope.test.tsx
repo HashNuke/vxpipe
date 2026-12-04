@@ -98,8 +98,8 @@ test("Show opens the section modal and focuses its constraint when variables are
   expect(screen.getByRole("textbox", { name: "contact undeclared required field 1" })).toHaveFocus();
 });
 
-test("call-spec-wide errors stay in the summary instead of blaming an unrelated field", () => {
-  const problem = { ...issue, path: [], reason: "Could not validate the call spec" };
+test("flow-wide errors stay in the summary instead of blaming an unrelated field", () => {
+  const problem = { ...issue, path: [], reason: "Could not validate the flow" };
   render(<Fields issues={[problem]} request={{ id: 1, path: [] }} />);
   expect(screen.getByRole("region", { name: "Other issues in this tab" })).toHaveTextContent(problem.reason);
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveAttribute("aria-invalid", "false");

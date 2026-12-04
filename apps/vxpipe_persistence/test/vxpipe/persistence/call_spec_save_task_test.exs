@@ -52,14 +52,14 @@ defmodule Vxpipe.Persistence.CallSpecSaveTaskTest do
 
     File.write!(path, JSON.encode!(source))
     args = ["--tenant", ctx.tenant.key, "--file", path]
-    assert_raise Mix.Error, ~r/not_found/, fn -> Save.run(args ++ ["--call-spec-id", "new"]) end
+    assert_raise Mix.Error, ~r/not_found/, fn -> Save.run(args ++ ["--flow-id", "new"]) end
     assert {:error, :not_found} = Calls.fetch_call_spec(ctx.tenant.key, "new", 1)
     Save.run(args)
     assert_receive {:mix_shell, :info, [json]}
     first = JSON.decode!(json)
     id = first["call_spec_id"]
     assert id =~ ~r/\A[1-9][0-9]*\z/
-    Save.run(args ++ ["--call-spec-id", id])
+    Save.run(args ++ ["--flow-id", id])
     assert_receive {:mix_shell, :info, [updated]}
     assert JSON.decode!(updated)["call_spec_id"] == id
     assert JSON.decode!(updated)["revision"] == 2

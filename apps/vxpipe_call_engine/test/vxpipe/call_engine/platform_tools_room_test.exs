@@ -124,12 +124,12 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
     }
 
     assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "platform-tools-call-spec", revision: 1)
+             CallSpec.new(input, resource_id: "platform-tools-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "platform-tools-call-spec", revision: 1},
+                 call_spec: %{id: "platform-tools-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

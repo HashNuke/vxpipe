@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallSpecEditorLookups do
-  @moduledoc "Installation- or user-authorized, secret-free choices for the portable call spec editor."
+  @moduledoc "Installation- or user-authorized, secret-free choices for the portable flow editor."
 
   alias Vxpipe.Calls.{
     EditorToolCatalog,

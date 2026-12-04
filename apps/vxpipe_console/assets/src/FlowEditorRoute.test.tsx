@@ -20,7 +20,7 @@ function transport() {
       user: { id: "owner", email: "owner@example.test", roleId: "admin", enabled: true, memberships: [] },
       role: { id: "admin", name: "Admin", description: "", kind: "admin", grants: [] },
     });
-    if (url.pathname.endsWith("/call-spec-editor-lookups")) return reply({ credential_names: {}, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
+    if (url.pathname.endsWith("/flow-editor-lookups")) return reply({ credential_names: {}, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
     if (url.pathname.includes("/providers")) {
       const models = modelCatalogFixture[url.searchParams.get("capability") as CatalogCapability] ?? {};
       return url.pathname.endsWith("/models") ? reply({ models: models[url.pathname.split("/").at(-2)!] }) : reply({ providers: Object.keys(models).map((id) => ({ id, credential_available: true })) });
@@ -28,21 +28,21 @@ function transport() {
     if (url.pathname.endsWith("/voice-summaries")) return reply({ summaries: {} });
     if (init?.method === "POST" || init?.method === "PUT") return reply({ call_spec: stored }, 201);
     if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: stored });
-    if (url.pathname.endsWith("/call-specs")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
+    if (url.pathname.endsWith("/flows")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
     return reply({}, 404);
   });
 }
 const createIncoming = async () => {
   fireEvent.click(await screen.findByRole("radio", { name: "Incoming call" }));
-  fireEvent.click(screen.getByRole("button", { name: "Create call spec" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
 };
 const saveDraft = () => {
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
   fireEvent.click(screen.getByRole("menuitem", { name: "Save as draft" }));
 };
 const rename = (value: string) => {
-  fireEvent.click(screen.getByRole("button", { name: "Edit call spec name" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Call spec name" }), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Edit flow name" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Flow name" }), { target: { value } });
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
 };
 const writeInitialPrompt = () => {
@@ -51,11 +51,11 @@ const writeInitialPrompt = () => {
 };
 
 test("new route creates a spec, replaces its URL without losing edits, and publishes saved identity", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await createIncoming();
-  await screen.findByRole("button", { name: "Edit call spec name" }); rename("New draft");
-  expect(screen.queryByLabelText(/public.?id|call spec id/i)).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: "Edit flow name" }); rename("New draft");
+  expect(screen.queryByLabelText(/public.?id|flow id/i)).not.toBeInTheDocument();
   saveDraft();
   expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   writeInitialPrompt();
@@ -63,58 +63,58 @@ test("new route creates a spec, replaces its URL without losing edits, and publi
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
   expect(Object.keys(JSON.parse(String(submitted?.[1]?.body)))).toEqual(["source"]);
-  await waitFor(() => expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf"));
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("New draft");
+  await waitFor(() => expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf"));
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("New draft");
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
-  expect(fetch).toHaveBeenCalledWith("/api/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf/revisions/2/publish", expect.objectContaining({ body: "{}" }));
+  expect(fetch).toHaveBeenCalledWith("/api/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf/revisions/2/publish", expect.objectContaining({ body: "{}" }));
 });
 
 test("Publish creates and publishes a new draft across URL replacement without reloading it", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await createIncoming();
   writeInitialPrompt();
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
-  expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
+  expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   const writes = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
   expect(writes).toHaveLength(2);
-  expect(writes[0]![0]).toBe("/api/tenants/AAAAAAAAAAAAAAAA/call-specs");
-  expect(writes[1]![0]).toBe("/api/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf/revisions/2/publish");
+  expect(writes[0]![0]).toBe("/api/tenants/AAAAAAAAAAAAAAAA/flows");
+  expect(writes[1]![0]).toBe("/api/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf/revisions/2/publish");
   expect(fetch.mock.calls.filter(([url, init]) => String(url).endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf") && (!init?.method || init.method === "GET"))).toHaveLength(0);
 });
 
 test("session expiry keeps the source and disables writes without navigating away", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   const fetch = transport(); const expired = vi.fn(); render(<App csrfToken="csrf" fetchImpl={fetch} onSessionExpired={expired} />);
-  await screen.findByRole("button", { name: "Edit call spec name" }); rename("Keep this draft");
+  await screen.findByRole("button", { name: "Edit flow name" }); rename("Keep this draft");
   fetch.mockImplementation(() => reply({}, 401));
   saveDraft();
   await screen.findByText(/Your session expired/);
   expect(expired).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Keep this draft");
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Keep this draft");
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
   expect(screen.getByRole("menuitem", { name: "Save as draft" })).toHaveAttribute("aria-disabled", "true");
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 });
 
 test("browser back and editor Back use a single discard confirmation", async () => {
-  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/call-specs");
-  window.history.pushState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
+  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/flows");
+  window.history.pushState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   render(<App csrfToken="csrf" fetchImpl={transport()} />);
-  await screen.findByRole("button", { name: "Edit call spec name" }); rename("Unsaved");
-  fireEvent.click(screen.getByRole("link", { name: "Back to call specs" }));
+  await screen.findByRole("button", { name: "Edit flow name" }); rename("Unsaved");
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Unsaved");
-  fireEvent.click(screen.getByRole("link", { name: "Back to call specs" }));
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Unsaved");
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
   fireEvent.click(screen.getByRole("button", { name: "Leave page" }));
-  await screen.findByText("No call specs yet");
+  await screen.findByText("No flows yet");
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });
 
 test("explicit revisions are read-only and can open the latest editable revision", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf?revision=1");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf?revision=1");
   render(<App csrfToken="csrf" fetchImpl={transport()} />);
   await screen.findByText(/Viewing revision/);
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
@@ -126,42 +126,42 @@ test("explicit revisions are read-only and can open the latest editable revision
 });
 
 test("failed initial reads show Retry and unmount aborts requests", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   const fetch = transport(); const good = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => String(input).endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf") ? reply({}, 503) : good(input, init));
   const view = render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByText("Call spec unavailable");
+  await screen.findByText("Flow unavailable");
   fetch.mockImplementation(good); fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   const signal = fetch.mock.calls.at(-1)?.[1]?.signal;
   act(() => view.unmount()); expect(signal?.aborted).toBe(true);
 });
 
 test("browser history back restores the editor until discard is confirmed", async () => {
-  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/call-specs");
+  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/flows");
   render(<App csrfToken="csrf" fetchImpl={transport()} />);
-  fireEvent.click(await screen.findByRole("link", { name: "New call spec" }));
+  fireEvent.click(await screen.findByRole("link", { name: "New flow" }));
   await createIncoming();
-  await screen.findByRole("button", { name: "Edit call spec name" }); rename("Unsaved history");
+  await screen.findByRole("button", { name: "Edit flow name" }); rename("Unsaved history");
   act(() => window.history.back());
   await screen.findByRole("alertdialog");
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Unsaved history");
-  await waitFor(() => { expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(); expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new"); });
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Unsaved history");
+  await waitFor(() => { expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(); expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/new"); });
   act(() => window.history.back());
   await screen.findByRole("alertdialog");
   fireEvent.click(screen.getByRole("button", { name: "Leave page" }));
-  await screen.findByText("No call specs yet");
+  await screen.findByText("No flows yet");
 });
 
 test("URL replacement after creation preserves changes made during the request", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); const good = fetch.getMockImplementation()!;
   let complete!: (response: Response) => void;
   fetch.mockImplementation((input, init) => init?.method === "POST" ? new Promise((resolve) => { complete = resolve; }) : good(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await createIncoming();
-  await screen.findByRole("button", { name: "Edit call spec name" }); rename("Sent draft");
+  await screen.findByRole("button", { name: "Edit flow name" }); rename("Sent draft");
   writeInitialPrompt();
   fireEvent.click(screen.getByRole("button", { name: "Add agent" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Prompt" }), { target: { value: "Review appointment requests. Confirm the customer’s details, check their preferred appointment time, and explain the next step clearly." } });
@@ -169,56 +169,56 @@ test("URL replacement after creation preserves changes made during the request",
   fireEvent.change(screen.getByRole("textbox", { name: "Prompt" }), { target: { value: "Newer prompt: Review appointment requests carefully. Confirm the caller’s details and preferred date, then explain the next step clearly." } });
   await act(async () => complete(await reply({ call_spec: stored }, 201)));
   expect(await screen.findByText("Draft saved")).toBeVisible();
-  expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
+  expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("Newer prompt: Review appointment requests carefully. Confirm the caller’s details and preferred date, then explain the next step clearly.");
   expect(screen.getByText("Unsaved changes")).toBeVisible();
   expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
 });
 
 test("the list opens a saved spec by its server-generated public UUID", async () => {
-  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/call-specs");
+  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/flows");
   const fetch = transport(); const good = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
     const path = new URL(String(input), "https://console.test").pathname;
-    if (path.endsWith("/call-specs")) return reply({
+    if (path.endsWith("/flows")) return reply({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" },
       call_specs: [{ id: stored.call_spec_id, name: "Existing API-authored spec", latest_revision: 2,
         published_revision: 1, call_count: 0, updated_at: "2026-10-08T00:00:00Z" }],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     });
-    if (path.endsWith("/call-specs/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: { ...stored, call_spec_id: stored.call_spec_id } });
+    if (path.endsWith("/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: { ...stored, call_spec_id: stored.call_spec_id } });
     return good(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   fireEvent.click(await screen.findByRole("link", { name: "Existing API-authored spec" }));
-  expect(await screen.findByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Original");
+  expect(await screen.findByRole("button", { name: "Edit flow name" })).toHaveTextContent("Original");
   expect(screen.getByRole("button", { name: "v1 · Unpublished changes" })).toBeVisible();
 });
 
 
 test("new specs ask for direction before showing the editor", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  expect(await screen.findByRole("heading", { name: "New call spec" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "New flow" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Create call spec" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
   fireEvent.click(screen.getByRole("radio", { name: /Incoming call/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Create call spec" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
   expect(await screen.findByRole("button", { name: "More actions" })).toBeEnabled();
   expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
 });
 
 test("outgoing creation requires a phone service and saves the chosen direction", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); const good = fetch.getMockImplementation()!;
-  fetch.mockImplementation((input, init) => String(input).endsWith("/call-spec-editor-lookups")
+  fetch.mockImplementation((input, init) => String(input).endsWith("/flow-editor-lookups")
     ? reply({ credential_names: {}, telephony_services: [{ key: "office", name: "Office phone" }], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } }) : good(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   fireEvent.click(await screen.findByRole("radio", { name: /Outgoing call/ }));
-  expect(screen.getByRole("button", { name: "Create call spec" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Phone service" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Office phone" }));
-  fireEvent.click(screen.getByRole("button", { name: "Create call spec" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
   await screen.findByRole("button", { name: "More actions" }); writeInitialPrompt(); saveDraft();
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
@@ -229,13 +229,13 @@ test("outgoing creation requires a phone service and saves the chosen direction"
 });
 
 test("outgoing creation explains missing phone services and can be cancelled", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/new");
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   render(<App csrfToken="csrf" fetchImpl={transport()} />);
   fireEvent.click(await screen.findByRole("radio", { name: /Outgoing call/ }));
-  expect(screen.getByRole("button", { name: "Create call spec" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
   expect(screen.getByRole("link", { name: "Configure a phone service" })).toHaveAttribute("href", "/admin/tenants/AAAAAAAAAAAAAAAA/services");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(await screen.findByText("No call specs yet")).toBeVisible();
+  expect(await screen.findByText("No flows yet")).toBeVisible();
 });
 
 
@@ -248,7 +248,7 @@ test.each([
   { site: "defaults", tenant: true, sts: true },
   { site: "participant", tenant: true, sts: true },
 ])("production voice client round-trips $site (tenant=$tenant, sts=$sts) through dirty Publish and reload", async ({ site, tenant, sts, zenmux = false }) => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const capability = sts ? "speech_to_speech" : "text_to_speech";
   const zenmuxModel = "google/gemini-3.1-flash-tts-preview";
   const chosenId = zenmux ? "Puck" : "chosen-voice";
@@ -296,7 +296,7 @@ test.each([
       if (url.pathname.endsWith("/descriptor")) return reply({ providerName: zenmux ? "ZenMux" : "ElevenLabs", modelName: zenmux ? "Gemini 3.1 Flash TTS Preview" : "Flash", search: true, filters: [] });
       const voice = { id: chosenId, name: chosenName, attributes: [] };
       if (url.pathname.endsWith("/voices")) return reply({ voices: [voice], nextCursor: null });
-      throw new Error("Saved fields use the call-spec summary endpoint");
+      throw new Error("Saved fields use the flow summary endpoint");
     }
     if (init?.method === "PUT") {
       persisted = { ...persisted, revision: 3, latest_revision: 3, source: JSON.parse(String(init.body)).source };
@@ -307,7 +307,7 @@ test.each([
     return good(input, init);
   });
   const navigateSite = async () => {
-    await screen.findByRole("button", { name: "Edit call spec name" });
+    await screen.findByRole("button", { name: "Edit flow name" });
     if (site === "entry") {
       fireEvent.click(screen.getByRole("button", { name: "Select entry" }));
       expect(screen.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
@@ -360,7 +360,7 @@ function expectAuthoringBlocked() {
 }
 
 test("guardrails block Save and Publish until a call-level Decisions model is selected", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const savedSource = structuredClone(source);
   const agent = savedSource.participants.assistant!;
   if (agent.type !== "agent") throw new Error("Missing agent fixture");
@@ -369,7 +369,7 @@ test("guardrails block Save and Publish until a call-level Decisions model is se
   fetch.mockImplementation((input, init) => String(input).endsWith(`/${stored.call_spec_id}`)
     ? reply({ call_spec: { ...stored, source: savedSource } }) : standard(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   expectAuthoringBlocked();
   openModels();
   const decisions = within(screen.getByRole("region", { name: "Decisions" }));
@@ -380,7 +380,7 @@ test("guardrails block Save and Publish until a call-level Decisions model is se
 });
 
 test("switching TTS models clears the selected voice and blocks both write actions", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   const original = modelCatalogFixture.text_to_speech!.elevenlabs![0]!;
   const other = { ...original, id: "another-tts-model", name: "Another TTS model", default: false };
@@ -397,7 +397,7 @@ test("switching TTS models clears the selected voice and blocks both write actio
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   openModels();
   const voice = await screen.findByRole("button", { name: "Voice: Inline voice" });
   const model = within(voice.closest("fieldset")!).getByRole("combobox", { name: "Model" });
@@ -418,7 +418,7 @@ const ttsProviders = Object.entries(modelCatalogFixture.text_to_speech ?? {}).ma
 }));
 
 test.each(ttsProviders)("switching a saved spec to $label respects that model’s voice picker", async ({ label, provider, model }) => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const cachedVoice = provider === inlineVoice.provider
     ? { id: "Kore", name: "Inline voice", provider: "google", credential_name: "office", attributes: [] } : inlineVoice;
   const savedSource = structuredClone(inlineVoiceSource);
@@ -447,7 +447,7 @@ test.each(ttsProviders)("switching a saved spec to $label respects that model’
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   openModels();
   const voice = await screen.findByRole("button", { name: "Voice: Inline voice" });
   const fields = within(voice.closest("fieldset")!);
@@ -473,7 +473,7 @@ test.each(ttsProviders)("switching a saved spec to $label respects that model’
 });
 
 test.each(["selected", "unselected", "no TTS"] as const)("a complete inline projection skips the summary batch with %s", async (selection) => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const savedSource = selection === "no TTS" ? source : structuredClone(inlineVoiceSource);
   if (selection === "unselected") delete savedSource.defaults!.capabilities!.text_to_speech!.options!.voice;
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
@@ -486,7 +486,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   if (selection === "unselected") {
     openModels();
     expect(await screen.findByRole("button", { name: "Voice: Choose a voice" })).toBeVisible();
@@ -505,7 +505,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
 });
 
 test("a partial inline projection renders hits during fallback and retries only unresolved fields", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}?revision=2`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}?revision=2`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
   const batches: string[] = [];
@@ -522,7 +522,7 @@ test("a partial inline projection renders hits during fallback and retries only 
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   openModels();
   expect(await screen.findByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
   expect(batches).toEqual(["?revision=2"]);
@@ -550,7 +550,7 @@ test("a partial inline projection renders hits during fallback and retries only 
 });
 
 test("renaming a participant while its summary is pending preserves its opened field identity", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
   fetch.mockImplementation((input, init) => {
@@ -563,7 +563,7 @@ test("renaming a participant while its summary is pending preserves its opened f
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
   const key = screen.getByRole("textbox", { name: "Participant key" });
   fireEvent.change(key, { target: { value: "receptionist" } });
@@ -579,7 +579,7 @@ test("renaming a participant while its summary is pending preserves its opened f
 });
 
 test("confirmed reload replaces the opened projection and aborts its pending fallback", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
   const picked = { ...inlineVoice, id: "picked-voice", name: "Picked voice from discarded draft" };
@@ -609,7 +609,7 @@ test("confirmed reload replaces the opened projection and aborts its pending fal
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   openModels();
   fireEvent.click(await screen.findByRole("button", { name: "Voice: Loading voice details…" }));
   fireEvent.click(await screen.findByRole("radio", { name: /Picked voice from discarded draft/ }));
@@ -631,7 +631,7 @@ test("confirmed reload replaces the opened projection and aborts its pending fal
 });
 
 test("an invalid inline projection falls back once and a null batch result ends loading", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/call-specs/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
     const url = new URL(String(input), "https://console.test");
@@ -644,7 +644,7 @@ test("an invalid inline projection falls back once and a null batch result ends 
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Edit call spec name" });
+  await screen.findByRole("button", { name: "Edit flow name" });
   openModels();
   expect(await screen.findByRole("button", { name: "Voice: Voice name unavailable" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Retry voice summaries" })).not.toBeInTheDocument();

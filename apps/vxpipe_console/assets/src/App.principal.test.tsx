@@ -33,7 +33,7 @@ function pendingSessionFetch(path: string) {
   if (path.startsWith("/admin/api/navigation")) return new Promise<Response>(() => undefined);
   if (path === "/admin/api/session") return new Promise<Response>(() => undefined);
   if (path.startsWith("/api/tenants?")) return response(tenantDirectory);
-  if (path.includes("/call-specs")) return response(flowPage);
+  if (path.includes("/flows")) return response(flowPage);
   if (path.endsWith("/services") || path.includes("/service-bindings"))
     return response(serviceDirectory);
   return response({}, 404);
@@ -54,16 +54,16 @@ test("loading principal hides Platform services until authority is known", async
   expect(screen.queryByRole("link", { name: "Account" })).not.toBeInTheDocument();
 });
 
-test("loading principal hides call-spec creation and Services destination", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/acme_demo_000001/call-specs");
+test("loading principal hides flow creation and Services destination", async () => {
+  window.history.replaceState({}, "", "/admin/tenants/acme_demo_000001/flows");
   const fetchImpl = vi.fn((input: RequestInfo | URL) =>
     pendingSessionFetch(String(input)),
   );
   render(<App csrfToken="csrf-token" fetchImpl={fetchImpl} />);
 
   expect(await screen.findByText("Loading workspace…")).toBeVisible();
-  expect(screen.queryByText("No call specs yet")).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "New call spec" })).not.toBeInTheDocument();
+  expect(screen.queryByText("No flows yet")).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "New flow" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Services" })).not.toBeInTheDocument();
   expect(
     screen.queryByRole("link", { name: "Platform services" }),

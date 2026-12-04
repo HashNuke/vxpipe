@@ -117,7 +117,7 @@ Distinguish three kinds of evidence:
 | --- | --- |
 | Local contract | Synthetic encrypted records, scoped selection, current authority and deterministic protocol/lifecycle decisions. |
 | Live protocol | A real provider accepts the adapter's requests and returns expected evidence. |
-| Live configured service | A call spec reaches the real provider through normal saved credential/service resolution. |
+| Live configured service | A flow reaches the real provider through normal saved credential/service resolution. |
 
 A direct protocol test with an injected key does not prove tenant resolution.
 Generated speech samples may be cached for reuse; review them before committing.

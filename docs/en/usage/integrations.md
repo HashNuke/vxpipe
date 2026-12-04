@@ -21,7 +21,7 @@ connection identity; it does not reveal the old secret. A tenant override takes
 precedence over a platform binding by presence. An invalid tenant override fails
 instead of silently using the platform account.
 
-Select models and voices in the call spec. A provider's presence in the public
+Select models and voices in the flow. A provider's presence in the public
 directory is not sufficient for execution: the installed Vxpipe adapter and its
 capability catalog determine supported options.
 

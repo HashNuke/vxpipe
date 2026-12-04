@@ -6,8 +6,8 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecWritesTest do
   alias Vxpipe.Gateway.HTTP.Endpoint
 
   @tenant "AAAAAAAAAAAAAAAA"
-  @operator "/api/platform/tenants/#{@tenant}/call-specs"
-  @tenant_path "/api/tenants/#{@tenant}/call-specs"
+  @operator "/api/platform/tenants/#{@tenant}/flows"
+  @tenant_path "/api/tenants/#{@tenant}/flows"
 
   test "routes create, update and publish with the authenticated principal and safe responses" do
     for {path, key, kind} <- [

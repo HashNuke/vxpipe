@@ -11,7 +11,7 @@ Vxpipe has three configuration layers:
 | --- | --- |
 | Deployment environment | Database connection, public hostname, signing/encryption secrets and object storage. |
 | Elixir application configuration | Runtime limits, queues, refresh intervals and enabled host integrations. |
-| Console and call specs | Accounts, Installation URL, saved provider credentials, models, voices, tools and tenant call behavior. |
+| Console and flows | Accounts, Installation URL, saved provider credentials, models, voices, tools and tenant call behavior. |
 
 Provider API keys belong in saved connections. They are not global deployment
 variables. The environment is read centrally in
@@ -93,7 +93,7 @@ These are application configuration, not environment variables:
 
 Change these through the owning application's configuration and restart the host
 as required. See [Agent runtime](../development/agents-and-mcp.md) for scheduling
-and lifecycle semantics. Call specs select supported provider/model/voice options;
+and lifecycle semantics. Flows select supported provider/model/voice options;
 they cannot set transport URLs, authentication headers or arbitrary modules.
 
 ## Development-only settings

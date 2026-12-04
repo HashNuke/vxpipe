@@ -451,7 +451,7 @@ defmodule Vxpipe.CallEngine do
   defp unavailable_catalog do
     CallSpecValidation.invalid(
       :call_spec_resolution_failed,
-      "The call spec could not be resolved.",
+      "The flow could not be resolved.",
       ["registries", "mcp_integrations"],
       "is unavailable"
     )

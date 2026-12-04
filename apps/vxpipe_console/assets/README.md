@@ -50,7 +50,7 @@ spoken through the configured Deepgram path.
 3. Verify the browser receives a join token and public locator, but no API key or
    initial-variable snapshot, then uses the token on the participant-session route.
 4. Verify that call becomes running only after the session response, retains one
-   room incarnation and original pinned call spec revision, and has one admission
+   room incarnation and original pinned flow revision, and has one admission
    for the caller.
 5. Choose **Connect** and complete one typed or spoken turn through the ordinary
    Small WebRTC/RTVI path.
@@ -105,7 +105,7 @@ ordinary negotiated audio tracks for private briefing and active room media.
 ## Local provider fixtures
 
 The default browser sample uses its provisioned Google/Deepgram tenant. Local model and Morse
-selections are explicit inline call spec fields with host-configured adapters; environment
+selections are explicit inline flow fields with host-configured adapters; environment
 profile switches are removed. See [local fixtures](../../../docs/en/development/local-development.md)
 for the deterministic direct-PCM voice test. It verifies local STT and audible Morse output
 without provider credentials. Browser microphone RTP is Opus, while Morse STT takes linear16.
@@ -141,10 +141,10 @@ npm run storybook
 
 Open `http://127.0.0.1:6006/`. Individual page stories expose their important states through
 Storybook Controls. Under **Vxpipe**, **@vxpipe/react** contains the reusable package's
-Workbench, and **Console** contains the application pages and call spec editor.
+Workbench, and **Console** contains the application pages and flow editor.
 Console stories are grouped by site section. Start at **Console / Tenants / Directory**
 or **Console / Tenants / Dashboard**. Reusable controls live under **Console / shared**,
-section-specific controls under **components**, and the call spec editor stays separate.
+section-specific controls under **components**, and the flow editor stays separate.
 
 Use `Vxpipe/React/...` and `Vxpipe/Console/...` for story titles. The Storybook manager
 renders the React folder as `@vxpipe/react`, preserving the package name without treating

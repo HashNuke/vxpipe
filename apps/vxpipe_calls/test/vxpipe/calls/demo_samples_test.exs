@@ -28,7 +28,7 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
     assert {:error, :invalid_tenant_key} = DemoSamples.install(actor, "", [])
   end
 
-  test "ships three parseable, versioned sample call specs" do
+  test "ships three parseable, versioned sample flows" do
     entries = DemoSamples.catalog("google")
 
     assert Enum.map(entries, & &1.id) == [

@@ -15,7 +15,7 @@ type SharedProps = Pick<ComponentProps<typeof TenantServicesPage>, "headerAction
 
 test.each([
   {
-    title: "Call Specs",
+    title: "Flows",
     renderPage: (props: SharedProps) => <TenantFlowsPage {...props} state={flowFixture("populated")} />,
   },
   {

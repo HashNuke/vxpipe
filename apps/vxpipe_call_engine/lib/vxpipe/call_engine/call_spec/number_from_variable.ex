@@ -10,7 +10,7 @@ defmodule Vxpipe.CallEngine.CallSpec.NumberFromVariable do
 
   def new(value, path) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, input} <-
            CallSpecValidation.normalize_map(

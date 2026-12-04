@@ -10,7 +10,7 @@ defmodule Vxpipe.Providers.Telnyx.WebhookDecoderReviewTest do
   alias Vxpipe.Providers.Telnyx.WebhookDecoder
 
   # Issue 2: Telnyx reports a callee declining with hangup_cause "call_rejected". The
-  # outgoing-call spec defines a remote hangup before answer as `rejected`, which the
+  # outgoing-flow defines a remote hangup before answer as `rejected`, which the
   # engine derives from a `:hangup` end reason; `:failed` records a decline as a failure.
   test "a callee decline (call_rejected) normalizes to a remote hangup, not a failure" do
     body =

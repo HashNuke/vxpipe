@@ -27,7 +27,7 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { csrfT
   const models = useMemo(() => createModelCatalogClient(tenantKey, fetchImpl), [tenantKey, fetchImpl]);
   useEffect(() => () => models.close(), [models]);
   const base = `/admin/tenants/${encodeURIComponent(tenantKey)}`;
-  const backHref = `${base}/call-specs`;
+  const backHref = `${base}/flows`;
   const [page, setPage] = useState<Page>({ status: "loading" });
   const editorKey = page.status === "ready" || page.status === "new" ? page.key : undefined;
   const voices = useMemo(() => createVoiceCatalogClient(tenantKey, fetchImpl, csrfToken), [editorKey, tenantKey, fetchImpl, csrfToken]);

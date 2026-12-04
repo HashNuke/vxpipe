@@ -68,14 +68,14 @@ test.each(["saving", "publishing", "loading", "readOnly"] as const)("%s prevents
   render(<FlowEditorHeader backHref="/specs" flowName="Reception" {...callbacks()} {...{ [state]: true }} />);
   expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
   expect(screen.getByRole("button", { name: /^Publish|Saving/ })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toBeDisabled();
 });
 
 test("name dialog edits and submits the name with an accessible label", () => {
   const change = vi.fn();
   const submit = vi.fn((event) => event.preventDefault());
   render(<FlowNameDialog open value="Reception" onValueChange={change} onCancel={vi.fn()} onSubmit={submit} />);
-  fireEvent.change(screen.getByRole("textbox", { name: "Call spec name" }), { target: { value: "Support" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Flow name" }), { target: { value: "Support" } });
   expect(change).toHaveBeenCalledWith("Support");
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
   expect(submit).toHaveBeenCalledOnce();

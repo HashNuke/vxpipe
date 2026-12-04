@@ -1,6 +1,6 @@
 ---
 title: HTTP API and platform MCP
-description: Authenticate external clients, author call specs and create or control calls.
+description: Authenticate external clients, author flows and create or control calls.
 sidebar:
   order: 10
 ---
@@ -23,7 +23,7 @@ role checks. Use HTTPS outside local development; keys are not URL parameters.
 | Key type | Machine API scope |
 | --- | --- |
 | Create & Join Calls | Discover its tenant and create/join/end that tenant's calls. |
-| Full Tenant Access | Those call operations plus its tenant's call-spec authoring/catalogs. |
+| Full Tenant Access | Those call operations plus its tenant's flow authoring/catalogs. |
 | Full Platform Access | Supported operations across tenants, including account operations below. Session-only operations remain excluded. |
 
 Responses are private/no-store. Key revocation applies to subsequent requests.
@@ -39,11 +39,11 @@ In the tables below, `T` means `/api/tenants/:tenant_key`.
 | --- | --- |
 | `GET /api/tenants` | Optional `q`, `page`, `page_size`; `{items,pagination}` for visible tenants. |
 | `GET T` | `{tenant_key,name,created_at}`. |
-| `GET T/call-specs` | `page`, `page_size`; `{tenant,call_specs,pagination}`. |
-| `GET T/call-specs/:id` | Optional integer `revision`; `{call_spec}` with source, selected/latest/published revisions and routes. |
-| `POST T/call-specs` | Exactly `{source: <call-spec object>}`; 201 with a saved revision. |
-| `PUT T/call-specs/:id` | Same body; 201 with a new immutable revision of the existing spec. |
-| `POST T/call-specs/:id/revisions/:revision/publish` | Empty object; 200 with the publication result. |
+| `GET T/flows` | `page`, `page_size`; `{tenant,call_specs,pagination}`. |
+| `GET T/flows/:id` | Optional integer `revision`; `{call_spec}` with source, selected/latest/published revisions and routes. |
+| `POST T/flows` | Exactly `{source: <flow object>}`; 201 with a saved revision. |
+| `PUT T/flows/:id` | Same body; 201 with a new immutable revision of the existing spec. |
+| `POST T/flows/:id/revisions/:revision/publish` | Empty object; 200 with the publication result. |
 | `GET T/providers` | Required `capability`; safe provider/credential-availability metadata. |
 | `GET T/providers/:provider/models` | Required `capability`; supported models, voices and options. |
 
@@ -83,7 +83,7 @@ spec cache. If the summary store is unavailable, the response omits the
 projection and still returns the source.
 
 Clients can resolve missing summaries asynchronously through
-`GET T/call-specs/:id/voice-summaries?revision=N`, using the returned
+`GET T/flows/:id/voice-summaries?revision=N`, using the returned
 `call_spec.revision`. That endpoint retains its `{summaries}` map keyed by
 JSON-encoded field paths. It may make provider requests for uncached voices.
 Send the editable `source` when saving a revision.
@@ -125,7 +125,7 @@ cannot be published until corrected and saved again.
 ## Create and join a call
 
 ```http
-POST /api/tenants/TENANT_KEY/call-specs/123/calls
+POST /api/tenants/TENANT_KEY/flows/123/calls
 Authorization: Bearer YOUR_VXPIPE_API_KEY
 Content-Type: application/json
 Idempotency-Key: receptionist-attempt-1
@@ -214,13 +214,13 @@ MCP grant:
 | Telephony applications | `GET/POST T/telephony-applications`, `PATCH .../:service_id`. |
 | Phone picker | `GET T/telephony-services/:service/numbers`; `search`, opaque provider `page`, optional `call_spec_id`. |
 | MCP connections | `GET/POST T/mcp-connections`, `GET/PATCH/DELETE .../:id`, `POST .../:id/reconnect`, `POST T/mcp-discovery`. |
-| Call inspection | `GET T/calls`, `/calls/spec-options`, `/calls/:call_id`, `/calls/:call_id/inspection`. |
+| Call inspection | `GET T/calls`, `/calls/flow-options`, `/calls/:call_id`, `/calls/:call_id/inspection`. |
 | Call artifacts | `GET T/calls/:call_id/details/:publication_id`, `GET T/calls/:call_id/recordings/:artifact_id`, `GET T/calls/:call_id/recording.mka`. |
 | Role administration | `/api/roles` and its role-specific operations. |
 | Password reset | `POST /api/users/:id/reset-password`. |
 | Connected external MCP clients | `GET /api/account/connections`, `DELETE /api/account/connections/:id`. |
 
-Call specs using schema `20261128.01` can set `defaults.capabilities.decisions` with `provider`, `model` and `credential_name`. Each `participants.<key>.guardrails` object can contain ordered `before_turn`, `after_turn` and `before_outgoing_transfer` arrays. Omit `id` for a new question. Saving returns the generated IDs in the source. Send the existing ID when updating that question. See [Participant guardrails](call-specs.md#participant-guardrails).
+Flows using schema `20261128.01` can set `defaults.capabilities.decisions` with `provider`, `model` and `credential_name`. Each `participants.<key>.guardrails` object can contain ordered `before_turn`, `after_turn` and `before_outgoing_transfer` arrays. Omit `id` for a new question. Saving returns the generated IDs in the source. Send the existing ID when updating that question. See [Participant guardrails](flows.md#participant-guardrails).
 
 Credential create/test input is `{provider,name?,values}`; replacement is
 `{provider,values}`. Values follow the provider's closed schema, never appear in
@@ -293,7 +293,7 @@ inherited platform services additionally require `platform_services.read`.
 Unconfigured providers are excluded. The optional `capability` filter accepts the
 speech/model capabilities, `telephony`, or `tools`; paging applies after visibility
 and capability filtering. Results contain public names, source, capabilities and
-call-spec identifiers, never credentials or tokens. For native providers, `service`
+flow identifiers, never credentials or tokens. For native providers, `service`
 and `provider_id` identify the provider (for example, `telnyx`); `credential_name`
 identifies its saved credential binding. For MCPs, `service` is the saved connection
 ID used in a tool's `integration` field.

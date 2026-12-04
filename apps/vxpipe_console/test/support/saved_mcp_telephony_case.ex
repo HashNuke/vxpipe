@@ -164,7 +164,7 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
   end
 
   def outgoing(c, published) do
-    path = "/api/tenants/#{c.tenant}/call-specs/#{published.call_spec_id}/calls"
+    path = "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls"
     response = api(c.secret, :post, path, %{"to" => "+15550001002"})
     assert response.status == 201, response.resp_body
     body = JSON.decode!(response.resp_body)

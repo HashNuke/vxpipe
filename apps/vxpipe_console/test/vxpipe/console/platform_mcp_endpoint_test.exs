@@ -263,7 +263,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     {:ok, platform} = ApiKeyManagement.create(administrator, "Spec platform", "platform", nil, [])
     {:ok, foreign, _} = Calls.bootstrap_tenant("Foreign spec", [:admin])
     {:ok, foreign_spec} = Calls.save_call_spec(foreign.key, spec_source())
-    base = "/api/tenants/#{data.tenant.key}/call-specs"
+    base = "/api/tenants/#{data.tenant.key}/flows"
 
     for secret <- [full.secret, platform.secret] do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
@@ -409,7 +409,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     {:ok, _published} =
       Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, draft.revision)
 
-    creation_path = "/api/tenants/#{data.tenant.key}/call-specs/#{draft.call_spec_id}/calls"
+    creation_path = "/api/tenants/#{data.tenant.key}/flows/#{draft.call_spec_id}/calls"
 
     for {secret, index} <- Enum.with_index([data.key.secret, full.secret, platform.secret], 1) do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
@@ -578,7 +578,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     Application.put_env(:vxpipe_console, :user_identity_backend, fake)
     {:ok, draft} = Calls.save_call_spec(data.tenant.key, spec_source())
     {:ok, _} = Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, draft.revision)
-    path = "/api/tenants/#{data.tenant.key}/call-specs/#{draft.call_spec_id}/calls"
+    path = "/api/tenants/#{data.tenant.key}/flows/#{draft.call_spec_id}/calls"
 
     auth =
       post(build_conn(), "https://localhost/auth/api/login", %{

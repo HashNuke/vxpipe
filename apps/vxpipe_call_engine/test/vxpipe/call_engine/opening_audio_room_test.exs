@@ -1610,12 +1610,12 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     }
 
     assert {:ok, call_spec} =
-             CallSpec.new(call_spec_input, resource_id: "call-spec-opening", revision: 1)
+             CallSpec.new(call_spec_input, resource_id: "flow-opening", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "call-spec-opening", revision: 1},
+                 call_spec: %{id: "flow-opening", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

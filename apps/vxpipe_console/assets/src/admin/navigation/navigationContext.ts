@@ -16,7 +16,7 @@ export function tenantItems(tenant: NavigationTenant | null): NavigationItem[] {
   const caps = tenant.capabilities;
   return [
     ...(caps.calls.read ? [{ label: "Calls", href: `/t/${tenant.key}/calls` }] : []),
-    ...(caps.flows.read ? [{ label: "Call Specs", href: `/t/${tenant.key}/call-specs` }] : []),
+    ...(caps.flows.read ? [{ label: "Flows", href: `/t/${tenant.key}/flows` }] : []),
     ...(caps.services.read || caps.api_keys.read ? [{ label: "Services", href: `/t/${tenant.key}/services` }] : []),
   ];
 }

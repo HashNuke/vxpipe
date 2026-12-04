@@ -24,7 +24,7 @@ export function JsonEditor({ label, value, draft, onDraftChange, onApply, readOn
         catch (error) { setError(error instanceof Error ? error.message : "Couldn't apply JSON. Your edits are still here."); }
       }}>Apply JSON</Button>
       <Button variant="outline" size="sm" disabled={!draft} onClick={() => { onDraftChange(undefined); setError(""); }}>Discard JSON changes</Button>
-      <p className="w-full text-xs text-muted-foreground">{assigningQuestionIds ? "Saving new guardrail questions…" : "Apply to update the draft, then save the call spec."}</p>
+      <p className="w-full text-xs text-muted-foreground">{assigningQuestionIds ? "Saving new guardrail questions…" : "Apply to update the draft, then save the flow."}</p>
     </div>}
   </div>;
 }

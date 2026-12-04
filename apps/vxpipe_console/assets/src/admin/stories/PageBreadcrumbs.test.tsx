@@ -28,7 +28,7 @@ test("directory search precedes the renamed other-MCP action", () => {
   expect(screen.getByRole("dialog", { name: "Connect other MCP" })).toBeVisible();
 });
 
-test.each([["Call Specs", FlowsPageStory], ["Calls", CallsPageStory]] as const)("%s stories show a tenant-first breadcrumb with a working tenant link", (label, Story) => {
+test.each([["Flows", FlowsPageStory], ["Calls", CallsPageStory]] as const)("%s stories show a tenant-first breadcrumb with a working tenant link", (label, Story) => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   render(<Story scenario="populated" theme="dark" />);
   const breadcrumb = within(screen.getByRole("navigation", { name: "Breadcrumb" }));

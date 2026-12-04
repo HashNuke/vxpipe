@@ -14,7 +14,7 @@ function Editor({ mistral = false, slowCatalog = false, retrySummary = false }: 
 }) {
   const router = useMemo(() => {
     const fetch = createPreviewFetch(mistral, slowCatalog, retrySummary);
-    return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/call-specs/:flowId", element: <FlowEditorRoute csrfToken="storybook" fetchImpl={fetch} /> }], { initialEntries: ["/admin/tenants/demo/call-specs/reception"] });
+    return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/flows/:flowId", element: <FlowEditorRoute csrfToken="storybook" fetchImpl={fetch} /> }], { initialEntries: ["/admin/tenants/demo/flows/reception"] });
   }, [mistral, slowCatalog, retrySummary]);
   return <StoryNavigationContext value={storyNavigation("/t/demo/editor", () => {}, { key: "demo", name: "Demo" })}><RouterProvider router={router} /></StoryNavigationContext>;
 }
@@ -93,7 +93,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
       const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
       return reply({ voice: { ...voice, id, name: id === "saved-private-voice" ? "Private reception voice" : id === "river" ? "River" : id === "brian" ? "Brian" : "Selected voice" } });
     }
-    if (url.pathname.endsWith("/call-spec-editor-lookups")) return reply({ credential_names: { [selection.provider]: ["office"] }, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
+    if (url.pathname.endsWith("/flow-editor-lookups")) return reply({ credential_names: { [selection.provider]: ["office"] }, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
     if (url.pathname.includes("/providers")) {
       const providers = modelCatalogFixture[url.searchParams.get("capability") as CatalogCapability] ?? {};
       return url.pathname.endsWith("/models") ? reply({ models: providers[url.pathname.split("/").at(-2)!] }) : reply({ providers: Object.keys(providers).map(id => ({ id, credential_available: true })) });
@@ -112,7 +112,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
   return fetch;
 }
 
-const meta = { title: "Vxpipe/Console/Call spec editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
+const meta = { title: "Vxpipe/Console/Flow editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
 export default meta;
 export const ProductionClient: StoryObj<typeof meta> = {};
 export const SlowCatalog: StoryObj<typeof meta> = { args: {slowCatalog: true} };

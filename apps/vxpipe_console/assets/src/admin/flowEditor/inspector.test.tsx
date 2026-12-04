@@ -33,6 +33,6 @@ test("issue navigation chooses the requested tab without persisting it in source
 
 test("a removed selection has a safe summary without edit or delete controls", () => {
   render(<Inspector {...props} selectedNodeId="removed" />);
-  expect(screen.getByText("This participant is no longer in the call spec. Select another participant or Call settings.")).toBeInTheDocument();
+  expect(screen.getByText("This participant is no longer in the flow. Select another participant or Call settings.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Delete participant" })).not.toBeInTheDocument();
 });

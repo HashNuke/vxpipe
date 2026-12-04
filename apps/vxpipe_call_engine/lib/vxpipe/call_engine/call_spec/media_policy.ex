@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.CallSpec.MediaPolicy do
   alias Vxpipe.CallEngine.CallSpecValidation
 
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
   @fields [:audio_routes, :transcript_routes, :record_audio, :save_transcripts]
 
   @enforce_keys @fields

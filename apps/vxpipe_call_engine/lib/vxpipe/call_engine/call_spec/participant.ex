@@ -94,7 +94,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
   def new("room", _value, _options) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       ["participants", "room"],
       "is reserved for room audio"
     )
@@ -102,7 +102,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
 
   def new(call_spec_key, value, options) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
     path = ["participants", call_spec_key]
 
     fields =

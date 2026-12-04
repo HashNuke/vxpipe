@@ -29,7 +29,7 @@ defmodule Vxpipe.Calls.CallSpecRepository do
   @callback fetch_published_revision(context(), String.t(), String.t()) ::
               {:ok, CallSpecRevision.t()} | {:error, :not_found | :call_spec_not_published}
   @doc """
-  Voice summary rows for one call spec. Entries are maps with atom keys
+  Voice summary rows for one flow. Entries are maps with atom keys
   `:field_key`, `:provider`, `:credential_name`, `:voice_id`, `:summary` and
   `:updated_at`.
   """

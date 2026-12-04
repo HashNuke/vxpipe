@@ -97,7 +97,7 @@ const steps: Array<{
 }> = [
   { page: "services", label: "Setup services" },
   { page: "keys", label: "Create API Keys" },
-  { page: "samples", label: "Setup Call Specs" },
+  { page: "samples", label: "Setup Flows" },
 ];
 const exampleApiKey: TenantApiKey = {
   id: "example-key",
@@ -318,7 +318,7 @@ export function OnboardingStory({
   );
   const [sampleError, setSampleError] = useState(
     scenario === "sample-error"
-      ? "The call spec could not be prepared. Your services are still connected."
+      ? "The flow could not be prepared. Your services are still connected."
       : undefined,
   );
   const [unavailable, setUnavailable] = useState(scenario === "unavailable");

@@ -22,7 +22,7 @@ defmodule Vxpipe.Providers.MorseCodeApi.TTS do
     with {:ok, endpoint} <- Endpoint.configured(), do: new(options, endpoint)
   end
 
-  # The second argument is a privately resolved origin, never a call-spec option.
+  # The second argument is a privately resolved origin, never a flow option.
   def new(options, %Endpoint{} = endpoint) when is_list(options) do
     with true <- Keyword.keyword?(options),
          true <- unique_options?(options),

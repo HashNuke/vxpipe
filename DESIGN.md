@@ -338,7 +338,7 @@ must be legible through more than decoration alone.
 ### Navigation
 
 Ordinary administration uses the shared sidebar. Vxpipe sits above the searchable
-tenant picker. Production tenant links remain Calls, Call Specs, Services. The
+tenant picker. Production tenant links remain Calls, Flows, Services. The
 Storybook fixtures extend that order with API Keys immediately below Services;
 this fixture destination does not establish production API-key authoring.
 Platform links remain Tenants, Roles, Users, Services. Omit unavailable
@@ -368,7 +368,7 @@ offset. Drawer entry lasts 160ms with ease-out only when reduced motion is not
 requested. Picker depth is temporary (`0 10px 24px #0003`); core surfaces remain
 flat. Application modals make the background navigation inert.
 
-The call-spec editor and call inspector remain standalone. Public authentication
+The flow editor and call inspector remain standalone. Public authentication
 pages expose no private picker or menu. Voice and transfer samples share the
 sidebar while retaining local media controls. Diagnostics keeps its LiveView
 content independent of the React navigation island; its system dashboard retains
@@ -444,7 +444,7 @@ unsupported integrations using the installation version before counting and
 paging; it never offers unsupported native adapters as downloadable integrations.
 
 Call details opens in a new tab as a standalone inspector. Its Storybook top bar
-uses `Tenant name › Calls › Call spec › Call details`; omit the call-spec segment
+uses `Tenant name › Calls › Flow › Call details`; omit the flow segment
 when it is unavailable. Do not add sibling workspace tabs. Keep call ID, version,
 partial-history warning and live controls in the console's existing toolbar.
 Retain the breadcrumbs on mobile and in loading/error states. The injected bar

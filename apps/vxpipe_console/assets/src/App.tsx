@@ -111,7 +111,7 @@ type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 type AdminRoute =
   | { kind: "onboarding" }
   | { kind: "tenants"; page: number }
-  | { kind: "call-specs"; tenantKey: string; page: number }
+  | { kind: "flows"; tenantKey: string; page: number }
   | { kind: "calls"; tenantKey: string; flowId: string | null; page: number }
   | { kind: "call-details"; tenantKey: string; callId: string }
   | { kind: "services"; tenantKey: string };
@@ -175,13 +175,13 @@ export function App(props: AppProps) {
         <Route path="/tenants/new" element={<TenantCreationPage />} />
         <Route path="/my-tenants" element={<WorkspaceDirectory />} />
         <Route path="/t/:tenantKey/dashboard" element={<WorkspaceDashboard />} />
-        <Route path="/t/:tenantKey/call-specs" element={<ConfiguredRoute render={props => <FlowsRoute {...props} />} />} />
+        <Route path="/t/:tenantKey/flows" element={<ConfiguredRoute render={props => <FlowsRoute {...props} />} />} />
         <Route path="/t/:tenantKey/calls" element={<ConfiguredRoute render={props => <CallsRoute {...props} />} />} />
         <Route path="/t/:tenantKey/services" element={<ConfiguredRoute render={props => <ServicesRoute {...props} />} />} />
         <Route path="/t/:tenantKey/services/:category" element={<ConfiguredRoute render={props => <ServicesRoute {...props} />} />} />
         <Route path="/getting-started" element={<ConfiguredRoute render={props => <RoutedApp {...props} route={{ kind: "onboarding" }} />} />} />
         </Route>
-        <Route path="/admin/tenants/:tenantKey/call-specs/:flowId" element={<ConfiguredRoute render={(props) => <FlowEditorRoute {...props} />} />} />
+        <Route path="/admin/tenants/:tenantKey/flows/:flowId" element={<ConfiguredRoute render={(props) => <FlowEditorRoute {...props} />} />} />
         <Route path="/admin/tenants/:tenantKey/calls/:callId" element={<ConfiguredRoute render={(props) => <CallDetailsRoute {...props} />} />} />
         <Route path="/admin/*" element={<LegacyPageRedirect />} />
         <Route path="*" element={<Navigate replace to="/" />} />
@@ -1198,7 +1198,7 @@ function FlowsRoute(props: AppProps) {
   return (
     <RoutedApp
       {...props}
-      route={{ kind: "call-specs", tenantKey, page: readPage(searchParams) }}
+      route={{ kind: "flows", tenantKey, page: readPage(searchParams) }}
     />
   );
 }
@@ -1255,7 +1255,7 @@ function RoutedApp({
   const capabilities = navigation?.data.tenant?.capabilities;
   const gatedDestinations = capabilities ? [
     ...(capabilities.calls.read ? ["calls" as const] : []),
-    ...(capabilities.flows.read ? ["call-specs" as const] : []),
+    ...(capabilities.flows.read ? ["flows" as const] : []),
     ...(capabilities.services.read || capabilities.api_keys.read ? ["services" as const] : []),
   ] : principal ? workspaceDestinationsFor(principal.role, tenantAccess) : undefined;
   const [tenants, setTenants] = useState<TenantsPageState>({ status: "loading" });
@@ -1268,7 +1268,7 @@ function RoutedApp({
   const [flows, setFlows] = useState<TenantFlowsPageState>(() => ({
     status: "loading",
     tenant:
-      route.kind === "call-specs" ? tenantPlaceholder(route.tenantKey) : tenantPlaceholder(""),
+      route.kind === "flows" ? tenantPlaceholder(route.tenantKey) : tenantPlaceholder(""),
   }));
   const [calls, setCalls] = useState<FlowCallsPageState>(() => ({
     status: "loading",
@@ -1393,7 +1393,7 @@ function RoutedApp({
             });
           }
         });
-    } else if (route.kind === "call-specs") {
+    } else if (route.kind === "flows") {
       setFlows((state) => ({
         status: "loading",
         tenant:
@@ -1422,7 +1422,7 @@ function RoutedApp({
               status: "unavailable",
               tenant: state.tenant,
               message:
-                "Call specs could not be loaded. Try again after storage is available.",
+                "Flows could not be loaded. Try again after storage is available.",
             }));
           }
         });
@@ -1592,12 +1592,12 @@ function RoutedApp({
     );
   }
 
-  if (route.kind === "call-specs") {
+  if (route.kind === "flows") {
     const canCreate = capabilities ? capabilities.flows.write : !!principal && canCreateFlows(principal.role, tenantAccess);
     return (
       <TenantFlowsPage
-        onNewFlow={canCreate ? () => routerNavigate(`/admin/tenants/${encodeURIComponent(route.tenantKey)}/call-specs/new`) : undefined}
-        onEditFlow={(id) => routerNavigate(`/admin/tenants/${encodeURIComponent(route.tenantKey)}/call-specs/${encodeURIComponent(id)}`)}
+        onNewFlow={canCreate ? () => routerNavigate(`/admin/tenants/${encodeURIComponent(route.tenantKey)}/flows/new`) : undefined}
+        onEditFlow={(id) => routerNavigate(`/admin/tenants/${encodeURIComponent(route.tenantKey)}/flows/${encodeURIComponent(id)}`)}
         headerActions={headerActions}
         linkCalls
         onNextPage={() => navigate({ ...route, page: route.page + 1 })}
@@ -1631,12 +1631,12 @@ function RoutedApp({
           navigate({ ...route, flowId, page: 1 })
         }
         onSelectTenant={() =>
-          navigate({ kind: "call-specs", tenantKey: route.tenantKey, page: 1 })
+          navigate({ kind: "flows", tenantKey: route.tenantKey, page: 1 })
         }
         onSelectTenants={() => navigate({ kind: "tenants", page: 1 })}
         onSelectWorkspace={(destination) => {
-          if (destination === "call-specs") {
-            navigate({ kind: "call-specs", tenantKey: route.tenantKey, page: 1 });
+          if (destination === "flows") {
+            navigate({ kind: "flows", tenantKey: route.tenantKey, page: 1 });
           } else if (destination === "services") {
             navigate({ kind: "services", tenantKey: route.tenantKey });
           }
@@ -1704,12 +1704,12 @@ function RoutedApp({
           }));
         }}
         onSelectTenant={() =>
-          navigate({ kind: "call-specs", tenantKey: route.tenantKey, page: 1 })
+          navigate({ kind: "flows", tenantKey: route.tenantKey, page: 1 })
         }
         onSelectTenants={() => navigate({ kind: "tenants", page: 1 })}
         onSelectWorkspace={(destination) => {
-          if (destination === "call-specs") {
-            navigate({ kind: "call-specs", tenantKey: route.tenantKey, page: 1 });
+          if (destination === "flows") {
+            navigate({ kind: "flows", tenantKey: route.tenantKey, page: 1 });
           } else if (destination === "calls") {
             navigate({ kind: "calls", tenantKey: route.tenantKey, flowId: null, page: 1 });
           }
@@ -1725,7 +1725,7 @@ function RoutedApp({
       headerActions={headerActions}
       onNextPage={() => navigate({ kind: "tenants", page: route.page + 1 })}
       onPreviousPage={() => navigate({ kind: "tenants", page: Math.max(1, route.page - 1) })}
-      onSelectTenant={(tenantKey) => navigate({ kind: "call-specs", tenantKey, page: 1 })}
+      onSelectTenant={(tenantKey) => navigate({ kind: "flows", tenantKey, page: 1 })}
       state={tenants}
     />
   );
@@ -1889,7 +1889,7 @@ async function installOnboardingSamples(
         items,
         message: complete
           ? undefined
-          : "Some sample call specs were not installed. Existing edited specs were preserved.",
+          : "Some sample flows were not installed. Existing edited specs were preserved.",
       },
     }));
   } catch {
@@ -1898,14 +1898,14 @@ async function installOnboardingSamples(
       samples: {
         ...state.samples,
         status: "error",
-        message: "Sample call specs could not be loaded. Check the required services and retry.",
+        message: "Sample flows could not be loaded. Check the required services and retry.",
       },
     }));
   }
 }
 
 async function loadFlows(
-  selected: Extract<AdminRoute, { kind: "call-specs" }>,
+  selected: Extract<AdminRoute, { kind: "flows" }>,
   signal: AbortSignal,
   fetchImpl: Fetch,
   onSessionExpired: () => void,
@@ -1914,7 +1914,7 @@ async function loadFlows(
 ): Promise<TenantFlowsPageState | undefined> {
   const encodedTenant = encodeURIComponent(selected.tenantKey);
   const response = await fetchImpl(
-    `/api/tenants/${encodedTenant}/call-specs?page=${selected.page}`,
+    `/api/tenants/${encodedTenant}/flows?page=${selected.page}`,
     { headers: { accept: "application/json" }, signal },
   );
 
@@ -1938,7 +1938,7 @@ async function loadFlows(
     };
   }
 
-  if (!response.ok) throw new Error("Call spec directory unavailable");
+  if (!response.ok) throw new Error("Flow directory unavailable");
   const result = parseFlowPage(await response.json());
   if (!isCurrent()) return;
   if (result.tenant.key !== selected.tenantKey) throw new Error("Unexpected tenant response");
@@ -1987,7 +1987,7 @@ async function loadCalls(
       flows: [],
       flowsTruncated: false,
       selectedFlowId: selected.flowId,
-      message: "This tenant or call spec could not be found.",
+      message: "This tenant or flow could not be found.",
     };
   }
 

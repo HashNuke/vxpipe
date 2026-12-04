@@ -102,7 +102,7 @@ defmodule Vxpipe.Persistence.CallSpecVoiceSummaryStoreTest do
              CallSpecStore.upsert_voice_summary(Repo, tenant.key, "999999999", 1, entry)
   end
 
-  test "tenant isolation follows the call spec tenant", %{
+  test "tenant isolation follows the flow tenant", %{
     tenant: tenant,
     other: other,
     options: options
@@ -262,7 +262,7 @@ defmodule Vxpipe.Persistence.CallSpecVoiceSummaryStoreTest do
              CallSpecStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
   end
 
-  test "deleting the call spec cascades its summaries", %{tenant: tenant, options: options} do
+  test "deleting the flow cascades its summaries", %{tenant: tenant, options: options} do
     {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
     key = CallSpecVoiceSummaries.field_key("assistant", "text_to_speech")
 

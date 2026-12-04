@@ -74,12 +74,12 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
 
   def start(room_id, options \\ []) do
     assert {:ok, call_spec} =
-             CallSpec.new(call_spec(options), resource_id: "turn-call-spec", revision: 1)
+             CallSpec.new(call_spec(options), resource_id: "turn-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "turn-call-spec", revision: 1},
+                 call_spec: %{id: "turn-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

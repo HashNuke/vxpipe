@@ -311,7 +311,7 @@ button { cursor: pointer; }
 
 .matrix-table .cell-primary a:hover { text-decoration: underline; }
 
-.matrix-table .call-spec-cell span {
+.matrix-table .flow-cell span {
   display: block;
   overflow: hidden;
   color: var(--ink);
@@ -319,7 +319,7 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
-.matrix-table .call-spec-cell small {
+.matrix-table .flow-cell small {
   display: block;
   color: var(--muted);
   font-family: var(--mono);

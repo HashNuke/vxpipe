@@ -28,7 +28,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecIdentityTest do
       tenant: tenant,
       other: other,
       key: key,
-      path: "/api/tenants/#{tenant.key}/call-specs"
+      path: "/api/tenants/#{tenant.key}/flows"
     }
   end
 

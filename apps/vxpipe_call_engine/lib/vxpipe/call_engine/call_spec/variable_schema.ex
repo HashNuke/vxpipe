@@ -276,7 +276,7 @@ defmodule Vxpipe.CallEngine.CallSpec.VariableSchema do
   defp invalid(path, reason) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       reason
     )

@@ -63,7 +63,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
 
   def new(value, path) when is_map(value) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, input} <-
            CallSpecValidation.normalize_map(value, @events, code, message, path),
@@ -88,7 +88,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
   def new(_value, path) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       "must be an object"
     )
@@ -144,7 +144,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
 
   defp questions(value, path) when is_list(value) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with :ok <- check_count(value, path),
          {:ok, parsed} <- parse_questions(value, path),
@@ -159,7 +159,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
   defp questions(_value, path) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       "must be a list of questions"
     )
@@ -170,7 +170,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
   defp check_count(_value, path) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       "must contain at most #{@max_questions} questions"
     )
@@ -199,7 +199,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
     else
       CallSpecValidation.invalid(
         :invalid_call_spec,
-        "The call spec is invalid.",
+        "The flow is invalid.",
         path,
         "must contain at most #{@max_text_bytes} bytes of question text"
       )
@@ -218,7 +218,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
             {:halt,
              CallSpecValidation.invalid(
                :invalid_call_spec,
-               "The call spec is invalid.",
+               "The flow is invalid.",
                path ++ [Atom.to_string(event), Integer.to_string(index), "id"],
                "must be unique within the participant"
              )}
@@ -241,7 +241,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
   defp question(value, path) when not is_map(value) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       "must be an object"
     )
@@ -249,7 +249,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Guardrails do
 
   defp question(value, path) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, input} <-
            CallSpecValidation.normalize_map(

@@ -8,7 +8,7 @@ function Preview({ initial }: {initial: string[]}) {
 }
 
 const meta = {
-  title: "Vxpipe/Console/Call spec editor/Page/Conversation languages",
+  title: "Vxpipe/Console/Flow editor/Page/Conversation languages",
   component: Preview,
   parameters: {layout: "fullscreen"},
   args: {initial: ["en", "es", "fr"]},

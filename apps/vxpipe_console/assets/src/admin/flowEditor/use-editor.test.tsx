@@ -95,7 +95,7 @@ test("invalid-request defects are logged without source or backend reason text",
     const execute = vi.fn(async () => ({ status: 400, error: { code: "invalid_request", reason: "Do not log backend payloads" } }));
     const { result } = renderHook(() => useEditor(snapshot, execute));
     await act(async () => result.current.save());
-    expect(log).toHaveBeenCalledExactlyOnceWith("Call spec editor sent an invalid request.", { action: "save" });
+    expect(log).toHaveBeenCalledExactlyOnceWith("Flow editor sent an invalid request.", { action: "save" });
   } finally { log.mockRestore(); }
 });
 

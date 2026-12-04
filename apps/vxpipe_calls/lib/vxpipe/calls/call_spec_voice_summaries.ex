@@ -1,8 +1,8 @@
 defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
   @moduledoc """
-  Selected-voice display summaries cached per call spec revision.
+  Selected-voice display summaries cached per flow revision.
 
-  A row is keyed by call spec id plus a field key: `JSON.stringify([participantId,
+  A row is keyed by flow id plus a field key: `JSON.stringify([participantId,
   capability])` for participant `text_to_speech` / `speech_to_speech` voices,
   `JSON.stringify([capability])` for the defaults-section voice, or
   `JSON.stringify(["opening_audio"])` for the call-level opening audio voice.
@@ -13,7 +13,7 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
 
   Saving a revision performs no provider calls. A save moves rows for renamed
   participants and prunes rows for fields that no longer exist. Tenant
-  isolation follows the call spec's tenant.
+  isolation follows the flow's tenant.
   """
 
   alias Vxpipe.Calls.{CallSpecAuthorization, CallSpecRevision, Repositories}
@@ -98,7 +98,7 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
   end
 
   @doc """
-  Returns the display summary for every voice field of one call spec revision.
+  Returns the display summary for every voice field of one flow revision.
 
   Rows that are missing or no longer match are resolved through the voice
   catalog `get` path and upserted when this revision is still the latest.

@@ -133,7 +133,7 @@ test("rejects pagination metadata that contradicts the returned page", () => {
   }
 });
 
-test("validates and maps a tenant call spec page", () => {
+test("validates and maps a tenant flow page", () => {
   expect(
     parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
@@ -165,14 +165,14 @@ test("validates and maps a tenant call spec page", () => {
   });
 });
 
-test("rejects malformed call spec summaries and contradictory call spec pages", () => {
+test("rejects malformed flow summaries and contradictory flow pages", () => {
   expect(() =>
     parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
       call_specs: [],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     }),
-  ).toThrow("Invalid call spec directory response");
+  ).toThrow("Invalid flow directory response");
 
   expect(() =>
     parseFlowPage({
@@ -189,7 +189,7 @@ test("rejects malformed call spec summaries and contradictory call spec pages", 
       ],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     }),
-  ).toThrow("Invalid call spec directory response");
+  ).toThrow("Invalid flow directory response");
 });
 
 test("validates and maps a filtered tenant call page", () => {
@@ -234,7 +234,7 @@ test("validates and maps a filtered tenant call page", () => {
   });
 });
 
-test("rejects malformed calls, unknown selected call specs, and contradictory call pages", () => {
+test("rejects malformed calls, unknown selected flows, and contradictory call pages", () => {
   const base = {
     tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
     call_specs: [
@@ -247,7 +247,7 @@ test("rejects malformed calls, unknown selected call specs, and contradictory ca
   };
 
   expect(() =>
-    parseCallPage({ ...base, selected_call_spec_id: "missing-call-spec" }),
+    parseCallPage({ ...base, selected_call_spec_id: "missing-flow" }),
   ).toThrow("Invalid call directory response");
 
   expect(() =>
@@ -271,8 +271,8 @@ test("rejects malformed calls, unknown selected call specs, and contradictory ca
       calls: [
         {
           id: "call",
-          call_spec_id: "other-call-spec",
-          call_spec_name: "Other call spec",
+          call_spec_id: "other-flow",
+          call_spec_name: "Other flow",
           call_spec_revision: 1,
           state: "ended",
           created_at: "2026-09-17T02:20:00Z",

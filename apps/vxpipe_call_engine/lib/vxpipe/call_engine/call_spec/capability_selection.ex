@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CapabilitySelection do
         }
 
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
   @fields [:provider, :model, :credential_name, :options, :provider_options]
 
   def new(input, kind, path) do

@@ -78,7 +78,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
       api(
         c.secret,
         :post,
-        "/api/tenants/#{c.tenant}/call-specs/#{published.call_spec_id}/calls",
+        "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls",
         %{}
       )
       |> json_response(201)
@@ -255,7 +255,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
              CallEngineOptions.build(c.options, %{call | tenant_key: c.other})
   end
 
-  test "an unchanged published call spec works after explicit reconnect with a fresh generation",
+  test "an unchanged published flow works after explicit reconnect with a fresh generation",
        c do
     principal = FakeUserIdentity.principal()
 

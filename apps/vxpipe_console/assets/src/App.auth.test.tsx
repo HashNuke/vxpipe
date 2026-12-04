@@ -711,7 +711,7 @@ const readMemberRole = {
 };
 
 test("read-only members get a capability-derived workspace without creation controls", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/acme_demo_000001/call-specs");
+  window.history.replaceState({}, "", "/admin/tenants/acme_demo_000001/flows");
   const reader = {
     ...member,
     roleId: "role-member",
@@ -720,7 +720,7 @@ test("read-only members get a capability-derived workspace without creation cont
   const fetchImpl = vi.fn((input: RequestInfo | URL) => {
     const path = String(input);
     if (path === "/admin/api/session") return response({ user: reader, role: readMemberRole });
-    if (path.startsWith("/api/tenants/acme_demo_000001/call-specs"))
+    if (path.startsWith("/api/tenants/acme_demo_000001/flows"))
       return response({
         tenant: { key: "acme_demo_000001", name: "Acme" },
         call_specs: [],
@@ -730,8 +730,8 @@ test("read-only members get a capability-derived workspace without creation cont
   });
   render(<App csrfToken="csrf-token" fetchImpl={fetchImpl} />);
 
-  expect(await screen.findByText("No call specs yet")).toBeVisible();
-  expect(screen.queryByRole("link", { name: "New call spec" })).not.toBeInTheDocument();
+  expect(await screen.findByText("No flows yet")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "New flow" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Calls" })).toHaveAttribute(
     "href",
     "/t/acme_demo_000001/calls",

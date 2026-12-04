@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.CallSpecJSON do
-  @moduledoc "Public call-spec projections shared by product adapters."
+  @moduledoc "Public flow projections shared by product adapters."
 
   alias Vxpipe.Calls.{CallSpecErrors, CallSpecPage, CallSpecRevision}
 

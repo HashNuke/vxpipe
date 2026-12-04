@@ -77,7 +77,7 @@ export function FlowCallsPage({
         />
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <div className="flex w-full min-w-0 max-w-md items-center gap-3 text-sm text-[var(--admin-muted)]">
-            <span className="shrink-0">Call spec</span>
+            <span className="shrink-0">Flow</span>
             <FlowCombobox
                 key={state.tenant.key}
                 search={searchFlows}
@@ -97,7 +97,7 @@ export function FlowCallsPage({
           </button>
           {state.flowsTruncated && !searchFlows ? (
             <p className="basis-full text-xs text-[var(--admin-muted)]">
-              Showing the first 100 call specs. Open Call specs to find
+              Showing the first 100 flows. Open Flows to find
               another.
             </p>
           ) : null}
@@ -114,8 +114,8 @@ export function FlowCallsPage({
           {state.status === "ready" && unknownFilter ? (
             <PageNotice
               kind="unavailable"
-              message="This call spec is not available for this tenant. Show all calls or choose another call spec."
-              title="Unknown call spec"
+              message="This flow is not available for this tenant. Show all calls or choose another flow."
+              title="Unknown flow"
             />
           ) : null}
           {state.status === "ready" &&
@@ -125,7 +125,7 @@ export function FlowCallsPage({
               kind="empty"
               message={
                 selectedFlow
-                  ? "Calls using this call spec will appear here."
+                  ? "Calls using this flow will appear here."
                   : "Calls for this tenant will appear here."
               }
               title={selectedFlow ? "No matching calls" : "No calls yet"}

@@ -326,11 +326,11 @@ defmodule Vxpipe.Console.UserAuthEndpointTest do
         {:get, "/admin/api/tenants"},
         {:get, "/admin/api/tenants/AAAAAAAAAAAAAAAA/providers"},
         {:get, "/admin/api/tenants/AAAAAAAAAAAAAAAA/providers/google/models"},
-        {:get, "/admin/api/tenants/AAAAAAAAAAAAAAAA/call-specs"},
-        {:get, "/admin/api/tenants/AAAAAAAAAAAAAAAA/call-specs/example"},
-        {:post, "/admin/api/tenants/AAAAAAAAAAAAAAAA/call-specs"},
-        {:put, "/admin/api/tenants/AAAAAAAAAAAAAAAA/call-specs/example"},
-        {:post, "/admin/api/tenants/AAAAAAAAAAAAAAAA/call-specs/example/revisions/1/publish"}
+        {:get, "/admin/api/tenants/AAAAAAAAAAAAAAAA/flows"},
+        {:get, "/admin/api/tenants/AAAAAAAAAAAAAAAA/flows/example"},
+        {:post, "/admin/api/tenants/AAAAAAAAAAAAAAAA/flows"},
+        {:put, "/admin/api/tenants/AAAAAAAAAAAAAAAA/flows/example"},
+        {:post, "/admin/api/tenants/AAAAAAAAAAAAAAAA/flows/example/revisions/1/publish"}
       ] do
     test "legacy product alias #{method} #{path} rejects explicit credentials before parsing" do
       signed_in =

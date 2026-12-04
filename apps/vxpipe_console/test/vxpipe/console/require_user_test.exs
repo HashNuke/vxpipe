@@ -35,7 +35,7 @@ defmodule Vxpipe.Console.RequireUserTest do
 
   test "HTML pages apply tenant permissions before sending the application" do
     allowed =
-      conn(:get, "/admin/tenants/north/call-specs")
+      conn(:get, "/admin/tenants/north/flows")
       |> init_test_session(%{"vxpipe_user_session" => @token})
       |> RequireUser.call(backend: Backend)
 

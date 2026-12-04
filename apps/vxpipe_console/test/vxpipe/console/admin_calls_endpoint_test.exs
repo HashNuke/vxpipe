@@ -145,13 +145,13 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
            }
   end
 
-  test "searches tenant call spec choices with a bounded page" do
+  test "searches tenant flow choices with a bounded page" do
     configure_admin_repository({:ok, {[%CallSpecFilter{id: "intake", name: "Intake"}], true}})
 
     conn =
       authenticate()
       |> recycle()
-      |> get("/api/tenants/#{@tenant_key}/calls/spec-options?q=intake&page=2")
+      |> get("/api/tenants/#{@tenant_key}/calls/flow-options?q=intake&page=2")
 
     assert json_response(conn, 200) == %{
              "options" => [%{"id" => "intake", "name" => "Intake"}],
@@ -163,10 +163,10 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
     invalid =
       authenticate()
       |> recycle()
-      |> get("/api/tenants/#{@tenant_key}/calls/spec-options?q[]=bad")
+      |> get("/api/tenants/#{@tenant_key}/calls/flow-options?q[]=bad")
 
     assert json_response(invalid, 422)["error"]["code"] == "invalid_search"
-    anonymous = https_get("/api/tenants/#{@tenant_key}/calls/spec-options")
+    anonymous = https_get("/api/tenants/#{@tenant_key}/calls/flow-options")
     assert json_response(anonymous, 401)
   end
 

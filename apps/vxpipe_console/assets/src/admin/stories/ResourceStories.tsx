@@ -17,7 +17,7 @@ export function TenantDirectoryStory(props: ComponentProps<typeof TenantsStory>)
 }
 export function FlowsPageStory(props: ComponentProps<typeof TenantFlowsStory>) {
   const tenant = flowFixture(props.scenario).tenant;
-  return <StoryWorkspace path={`/t/${tenant.key}/call-specs`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} onNavigate={navigate} />}</StoryWorkspace>;
+  return <StoryWorkspace path={`/t/${tenant.key}/flows`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} onNavigate={navigate} />}</StoryWorkspace>;
 }
 export function CallsPageStory(props: ComponentProps<typeof FlowCallsStory>) {
   const tenant = callFixture(props.scenario).tenant;

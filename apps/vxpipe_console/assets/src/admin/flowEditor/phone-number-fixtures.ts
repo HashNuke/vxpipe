@@ -13,4 +13,4 @@ export const storyPhoneNumbers: PhoneNumberLoader = async (_service, search, pag
   return { numbers: results.slice(offset, offset + 3), nextPage: offset + 3 < results.length ? String(offset + 3) : null };
 };
 export const emptyStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: [], nextPage: null });
-export const occupiedStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: numbers.slice(0, 3).map((item) => ({ ...item, available: false, assignedTo: ["Published call spec"] })), nextPage: null });
+export const occupiedStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: numbers.slice(0, 3).map((item) => ({ ...item, available: false, assignedTo: ["Published flow"] })), nextPage: null });

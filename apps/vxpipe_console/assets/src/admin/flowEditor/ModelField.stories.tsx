@@ -13,7 +13,7 @@ function ModelPicker() {
     ]} /></div>
   </main></EditorTheme>;
 }
-const meta = { title: "Vxpipe/Console/Call spec editor/components/Model picker", component: ModelPicker } satisfies Meta<typeof ModelPicker>;
+const meta = { title: "Vxpipe/Console/Flow editor/components/Model picker", component: ModelPicker } satisfies Meta<typeof ModelPicker>;
 export default meta;
 export const SavedModel: StoryObj<typeof meta> = {};
 

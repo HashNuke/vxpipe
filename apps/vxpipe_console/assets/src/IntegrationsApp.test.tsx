@@ -104,7 +104,7 @@ test("removes the exact named native connection from the production inventory", 
   render(<MemoryRouter initialEntries={["/platform/services"]}><IntegrationsApp scope={{ kind: "platform" }} csrfToken="csrf" fetchImpl={fetchImpl} onNavigate={vi.fn()} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Remove Google AI Studio (secondary) credentials" }));
   const confirmation = await screen.findByRole("dialog", { name: "Remove Google AI Studio credentials?" });
-  expect(within(confirmation).getByText(/Call specs that use secondary/)).toBeVisible();
+  expect(within(confirmation).getByText(/Flows that use secondary/)).toBeVisible();
   fireEvent.click(within(confirmation).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("No connected integrations")).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials/secondary-id", expect.objectContaining({

@@ -150,14 +150,14 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
           limits: %{max_duration_ms: 60_000}
         }
         |> Map.merge(Keyword.get(options, :call_settings, %{})),
-        resource_id: "telephony-harness-call-spec",
+        resource_id: "telephony-harness-flow",
         revision: 1
       )
 
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: "telephony-harness-call-spec", revision: 1},
+          call_spec: %{id: "telephony-harness-flow", revision: 1},
           initial_variables: %{},
           transport: %{type: "telephony"}
         },

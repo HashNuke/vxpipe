@@ -76,7 +76,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     response =
       conn(
         :post,
-        "/api/tenants/#{c.tenant}/call-specs/#{c.spec}/calls",
+        "/api/tenants/#{c.tenant}/flows/#{c.spec}/calls",
         JSON.encode!(%{variables: arguments.variables})
       )
       |> put_req_header("authorization", "Bearer " <> c.http_secret)

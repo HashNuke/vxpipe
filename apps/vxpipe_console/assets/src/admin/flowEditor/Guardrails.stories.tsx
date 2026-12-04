@@ -3,7 +3,7 @@ import { expect, userEvent, within } from "storybook/test";
 import editorStory from "./flow_editor.stories";
 
 const meta = {
-  title: "Vxpipe/Console/Call spec editor/Page/Guardrails",
+  title: "Vxpipe/Console/Flow editor/Page/Guardrails",
   component: editorStory.component,
   args: { theme: "dark", scenario: "default", transferExample: true, guardrailsExample: true },
   parameters: { layout: "fullscreen" },

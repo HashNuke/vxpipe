@@ -664,7 +664,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
 
     assert {:ok, call_spec} =
              CallSpec.new(call_spec_input,
-               resource_id: unique_id("call-spec"),
+               resource_id: unique_id("flow"),
                revision: 1
              )
 

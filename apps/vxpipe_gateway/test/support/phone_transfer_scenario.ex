@@ -70,14 +70,14 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
           transfer_policy: %{attempt_timeout_ms: 10_000},
           limits: %{max_duration_ms: 60_000}
         },
-        resource_id: "outbound-phone-transfer-call-spec",
+        resource_id: "outbound-phone-transfer-flow",
         revision: 1
       )
 
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: "outbound-phone-transfer-call-spec", revision: 1},
+          call_spec: %{id: "outbound-phone-transfer-flow", revision: 1},
           initial_variables: %{},
           transport: %{type: "web"}
         },

@@ -358,7 +358,7 @@ defmodule Vxpipe.Persistence.CallDetailsPublicationStoreTest do
                  "identity" => %{
                    "call_id" => @call_id,
                    "tenant_key" => @tenant_key,
-                   "call_spec_id" => "publication-call-spec",
+                   "call_spec_id" => "publication-flow",
                    "call_spec_revision" => 1,
                    "call_spec_schema_version" => "20260912.01",
                    "plan_digest" => "sha256:publication-plan"

@@ -36,7 +36,7 @@ export function NewFlow({ catalog, modelClient, services, servicesHref, onCreate
         const available = await firstProviderModels(modelClient, "model_inference", models => models.length > 0, controller.signal, "google");
         if (!cancelled) setFetched(available);
       } catch {
-        if (!cancelled && !controller.signal.aborted) setCatalogError("Language models are unavailable. Retry to create a call spec.");
+        if (!cancelled && !controller.signal.aborted) setCatalogError("Language models are unavailable. Retry to create a flow.");
       }
     })();
     return () => { cancelled = true; controller.abort(); };
@@ -51,9 +51,9 @@ export function NewFlow({ catalog, modelClient, services, servicesHref, onCreate
       event.preventDefault();
       if (!ready) return;
       try { onCreate(newFlow(effectiveCatalog, direction === "outgoing" ? { direction, service } : { direction: "incoming" })); }
-      catch (error) { setError(error instanceof Error ? error.message : "Couldn't create the call spec. Try again."); }
+      catch (error) { setError(error instanceof Error ? error.message : "Couldn't create the flow. Try again."); }
     }}>
-      <div className="space-y-2"><h1 className="text-xl font-semibold">New call spec</h1>
+      <div className="space-y-2"><h1 className="text-xl font-semibold">New flow</h1>
         <p className="text-sm text-muted-foreground">Choose the call direction. It cannot be changed after creation.</p></div>
       <RadioGroup aria-label="Call direction" value={direction} onValueChange={(value) => { setDirection(value); setError(undefined); }} className="gap-0 divide-y rounded-md border">
         {([
@@ -71,7 +71,7 @@ export function NewFlow({ catalog, modelClient, services, servicesHref, onCreate
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError} <button type="button" className="underline underline-offset-4" onClick={() => { setCatalogError(undefined); setFetched(null); setRetryNonce((nonce) => nonce + 1); }}>Retry loading models</button></p>}
       {modelClient && !catalogReady && !catalogError && <p role="status" aria-label="Loading language models" className="text-sm text-muted-foreground">Loading language models…</p>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={!ready}>Create call spec</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={!ready}>Create flow</Button></div>
     </form>
   </main>;
 }

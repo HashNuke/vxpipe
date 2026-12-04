@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "All calls for one tenant, with an optional URL-backed call spec filter.",
+          "All calls for one tenant, with an optional URL-backed flow filter.",
       },
     },
   },

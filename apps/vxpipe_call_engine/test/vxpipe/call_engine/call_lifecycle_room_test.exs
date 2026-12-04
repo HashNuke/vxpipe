@@ -574,12 +574,12 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
     }
 
     assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "lifecycle-call-spec", revision: 1)
+             CallSpec.new(input, resource_id: "lifecycle-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "lifecycle-call-spec", revision: 1},
+                 call_spec: %{id: "lifecycle-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

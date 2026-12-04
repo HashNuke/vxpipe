@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallSpecSummary do
-  @moduledoc "Installation-operator summary of one call spec."
+  @moduledoc "Installation-operator summary of one flow."
 
   @enforce_keys [
     :id,

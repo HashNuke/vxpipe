@@ -8,7 +8,7 @@ import type { Role, Tenant, Theme, User } from "../authentication/types";
 import { navigationItems, type NavigationItem } from "./navigationPolicy";
 import { TenantPicker } from "./TenantPicker";
 import "./navigation.css";
-const icons = { "API Keys": KeyRound, Calls: Phone, "Call Specs": FileCode2, Services: Plug, Integrations: Plug, "Platform Integrations": Plug, Tenants: Building2, Roles: ShieldCheck, Users, Installation: Settings };
+const icons = { "API Keys": KeyRound, Calls: Phone, "Flows": FileCode2, Services: Plug, Integrations: Plug, "Platform Integrations": Plug, Tenants: Building2, Roles: ShieldCheck, Users, Installation: Settings };
 export function NavigationShell({ children, role, user, tenants, selected, path, onNavigate, onLogout, theme, pickerState, onRetry, projectedItems, directoryPath, picker, realLinks = false, email, external = false, previewIntegrations = false }: {
   previewIntegrations?: boolean;
   children: ReactNode; role?: Role; user?: User; tenants: Tenant[]; selected?: Tenant; path: string;

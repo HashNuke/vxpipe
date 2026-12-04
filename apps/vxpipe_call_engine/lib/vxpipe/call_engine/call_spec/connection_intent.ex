@@ -19,7 +19,7 @@ defmodule Vxpipe.CallEngine.CallSpec.ConnectionIntent do
 
   def new(value, path, options \\ []) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, input} <-
            CallSpecValidation.normalize_map(

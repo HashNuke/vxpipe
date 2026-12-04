@@ -354,14 +354,14 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
                  limits: %{max_duration_ms: 60_000}
                },
-               resource_id: "phone-transfer-call-spec",
+               resource_id: "phone-transfer-flow",
                revision: 1
              )
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "phone-transfer-call-spec", revision: 1},
+                 call_spec: %{id: "phone-transfer-flow", revision: 1},
                  initial_variables: %{
                    "routing" => %{"support_number" => "+15550001001"}
                  },

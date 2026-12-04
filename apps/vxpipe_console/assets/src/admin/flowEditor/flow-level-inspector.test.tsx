@@ -14,10 +14,10 @@ test("Call settings starts on Connection and groups wait sounds with call-wide M
   expect(screen.getByRole("combobox", { name: "Record audio" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Wait sounds" })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Call setup" })).toBeVisible();
-  expect(screen.queryByRole("textbox", { name: "Call spec name" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Flow name" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Variables" }), { button: 0 });
   expect(screen.getByRole("button", { name: "Add section" })).toBeInTheDocument();
-  expect(screen.queryByRole("textbox", { name: "Call spec name" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Flow name" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   expect(screen.getByRole("region", { name: "Text to speech" })).toBeInTheDocument();
 });

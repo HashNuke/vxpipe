@@ -46,7 +46,7 @@ test("shows automatic Demo creation as the first resumable step", () => {
 
   expect(screen.getByRole("heading", { name: "Preparing Demo" })).toBeVisible();
   expect(screen.getByText("Creating the first tenant for this installation…")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Load sample call specs" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Load sample flows" })).not.toBeInTheDocument();
 });
 
 test("shows which services each connected provider covers and when it was tested", () => {
@@ -64,7 +64,7 @@ test("shows which services each connected provider covers and when it was tested
   expect(screen.getByText("Text to speech")).toBeVisible();
   expect(screen.getByText("Language model")).toBeVisible();
   expect(screen.getAllByText(/Last tested /)).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Load sample call specs" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Load sample flows" })).toBeEnabled();
 });
 
 test("submits provider selection and offers sample installation after validation", () => {
@@ -94,7 +94,7 @@ test("submits provider selection and offers sample installation after validation
       state={readyState}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Load sample call specs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load sample flows" }));
   expect(installSamples).toHaveBeenCalledOnce();
 });
 
@@ -123,5 +123,5 @@ test("keeps a failed provider actionable without claiming it was tested", () => 
 
   expect(screen.getByRole("alert")).toHaveTextContent("Google rejected this API key");
   expect(screen.queryByText(/Last tested /)).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Load sample call specs" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Load sample flows" })).not.toBeInTheDocument();
 });

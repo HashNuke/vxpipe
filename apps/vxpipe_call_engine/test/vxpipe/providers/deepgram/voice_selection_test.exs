@@ -4,7 +4,7 @@ defmodule Vxpipe.Providers.Deepgram.VoiceSelectionTest do
   alias Vxpipe.CallEngine.{CapabilityCatalog, CallSpec.CapabilitySelection}
   alias Vxpipe.Providers.Deepgram.FluxTextToSpeech
 
-  test "a call spec selects a Flux voice while Deepgram builds the wire model" do
+  test "a flow selects a Flux voice while Deepgram builds the wire model" do
     assert {:ok, selection} =
              CapabilitySelection.new(
                %{

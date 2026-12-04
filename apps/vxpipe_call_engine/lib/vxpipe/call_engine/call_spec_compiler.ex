@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.CallSpecCompiler do
   @moduledoc """
-  Resolves a validated call spec and invocation through closed registries.
+  Resolves a validated flow and invocation through closed registries.
   """
 
   alias Vxpipe.CallEngine.CallSpec
@@ -31,7 +31,7 @@ defmodule Vxpipe.CallEngine.CallSpecCompiler do
   alias Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy, as: ResolvedMediaPolicy
 
   @code :call_spec_resolution_failed
-  @message "The call spec could not be resolved."
+  @message "The flow could not be resolved."
 
   @spec compile(CallSpec.t(), CallInvocation.t(), map(), keyword()) ::
           {:ok, ResolvedCallPlan.t()} | {:error, Vxpipe.CallEngine.Error.t()}
@@ -165,10 +165,10 @@ defmodule Vxpipe.CallEngine.CallSpecCompiler do
   defp matching_call_spec(call_spec, invocation) do
     cond do
       call_spec.resource_id != invocation.call_spec_id ->
-        invalid(["call_spec", "id"], "does not match the selected call spec")
+        invalid(["call_spec", "id"], "does not match the selected flow")
 
       call_spec.revision != invocation.call_spec_revision ->
-        invalid(["call_spec", "revision"], "does not match the selected call spec")
+        invalid(["call_spec", "revision"], "does not match the selected flow")
 
       true ->
         :ok

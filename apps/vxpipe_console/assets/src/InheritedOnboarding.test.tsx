@@ -55,7 +55,7 @@ test("an unavailable optional service does not block sample readiness or progres
   );
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(
-    await screen.findByRole("button", { name: "Load sample call specs" }),
+    await screen.findByRole("button", { name: "Load sample flows" }),
   ).toBeEnabled();
   expect(
     within(screen.getByRole("list", { name: "Setup progress" })).getByText(
@@ -77,12 +77,12 @@ test("retries a failed effective directory read without treating it as empty set
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "Load sample call specs" }),
+    screen.queryByRole("button", { name: "Load sample flows" }),
   ).not.toBeInTheDocument();
   available = true;
   fireEvent.click(screen.getByRole("button", { name: "Retry setup" }));
   expect(
-    await screen.findByRole("button", { name: "Load sample call specs" }),
+    await screen.findByRole("button", { name: "Load sample flows" }),
   ).toBeEnabled();
   expect(screen.queryByText("Inherited from platform")).not.toBeInTheDocument();
 });
@@ -110,7 +110,7 @@ test("onboarding counts inherited services and opens the tenant service inventor
   });
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(
-    await screen.findByRole("button", { name: "Load sample call specs" }),
+    await screen.findByRole("button", { name: "Load sample flows" }),
   ).toBeEnabled();
   expect(screen.queryByText("Inherited from platform")).not.toBeInTheDocument();
   expect(
@@ -149,7 +149,7 @@ test("unavailable and alternate named bindings cannot make onboarding samples re
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   await screen.findByRole("button", { name: "Manage services" });
   expect(
-    screen.queryByRole("button", { name: "Load sample call specs" }),
+    screen.queryByRole("button", { name: "Load sample flows" }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Manage services" })).toBeEnabled();
 });
@@ -167,7 +167,7 @@ test.each(["openai", "deepseek", "openrouter", "fireworks"])("%s model bindings 
       model_catalog: modelCatalogFixture, provider_capabilities: { ...providerCapabilities, [provider]: ["credential", "llm"] } });
   });
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Load sample call specs" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Load sample flows" }));
   expect(fetchImpl).toHaveBeenCalledWith("/api/onboarding/demo-tenant/samples", expect.objectContaining({
     method: "POST", headers: expect.objectContaining({ "content-type": "application/json", "x-csrf-token": "csrf" }),
     body: JSON.stringify({ tenant_key: tenant.key }),

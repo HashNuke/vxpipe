@@ -70,7 +70,7 @@ export function flowFixture(
         status: "unavailable",
         tenant: demoTenant,
         message:
-          "Call specs could not be loaded. Try again after storage is available.",
+          "Flows could not be loaded. Try again after storage is available.",
       };
     case "long-content":
       return {

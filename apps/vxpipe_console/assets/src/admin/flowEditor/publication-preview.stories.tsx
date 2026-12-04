@@ -69,7 +69,7 @@ function PublicationPreview({ state, theme }: Props) {
   </EditorTheme>;
 }
 const meta = {
-  title: "Vxpipe/Console/Call spec editor/Publication preview",
+  title: "Vxpipe/Console/Flow editor/Publication preview",
   component: PublicationPreview,
   parameters: { layout: "fullscreen" },
   args: { state: "unpublished", theme: "dark" },

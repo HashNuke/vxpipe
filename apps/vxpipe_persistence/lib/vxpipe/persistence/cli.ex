@@ -59,7 +59,7 @@ defmodule Vxpipe.Persistence.CLI do
          {:ok, value} when is_map(value) <- JSON.decode(contents) do
       value
     else
-      _error -> Mix.raise("call spec file must contain a readable JSON object")
+      _error -> Mix.raise("flow file must contain a readable JSON object")
     end
   end
 

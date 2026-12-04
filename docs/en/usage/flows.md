@@ -1,11 +1,11 @@
 ---
-title: Call specs and variables
+title: Flows and variables
 description: Author and publish incoming or outgoing conversations without exposing credentials.
 sidebar:
   order: 7
 ---
 
-Open a tenant's **Call specs**, then create a spec or select an existing one.
+Open a tenant's **Flows**, then create a spec or select an existing one.
 Choose incoming or outgoing when creating it; direction cannot change in later
 revisions. In the editor, give each agent a prompt of at least 100 characters, select its
 capabilities and define the transfers it may request. New agents start with the
@@ -13,7 +13,7 @@ Hangup tool enabled; you can edit or remove it in Tools.
 
 ## Identity and publication
 
-Call-spec IDs are database integers encoded as decimal strings, such as `"123"`.
+Flow IDs are database integers encoded as decimal strings, such as `"123"`.
 They are allocated by the server and are not editable slugs or UUIDs. Names are
 display labels and need not be unique. Every lookup remains tenant-scoped.
 
@@ -40,7 +40,7 @@ participant or setting.
 
 The editor's ellipsis menu opens the JSON source. Current new source uses
 `schema_version: "20261128.01"`. Use the
-[development example](../../../examples/call-specs/development.json) as a complete
+[development example](../../../examples/flows/development.json) as a complete
 text-call starting point; supply the selected provider credential before saving.
 
 ## Direction and entry participant
@@ -81,7 +81,7 @@ agent set to inherit. Choosing a specific model type for one agent affects only
 that agent. Selecting **Inherit from call settings** again clears its model and
 voice overrides.
 
-In a call spec, an agent with no response-model selections and no `model_type`
+In a flow, an agent with no response-model selections and no `model_type`
 follows the call defaults. Set `model_type` to `llm` or `speech_to_speech` to
 choose a response path explicitly. Within that path, omitted capabilities use
 compatible call defaults. A participant selection replaces the whole capability,
@@ -90,7 +90,7 @@ including its provider options. Human participants can have speech-to-text.
 Selections contain supported provider/model identifiers and public options.
 `credential_name`, where used, identifies a saved binding; it never contains an
 API key. Endpoint overrides, authentication headers and arbitrary modules are not
-call-spec options.
+flow options.
 
 Use the agent participant's `first_message.mode` to choose who speaks first.
 
@@ -109,7 +109,7 @@ participant keys when describing when to transfer.
 
 To connect TypeSafe, open **Integrations → AI models → TypeSafe**, enter the API key from the TypeSafe console and choose **Save**. Existing OpenAI and Google AI Studio connections also support Decisions. [TypeSafe console](https://console.typesafe.ai/)
 
-In **Call settings → Models**, choose the Decisions provider and model. A call spec with guardrail questions requires a Decisions model before it can be saved or published. The editor uses the configured connection. TypeSafe provides the Jev models and uses the provider ID `jev` in the call spec. Open an agent’s **Guardrails** tab to add questions. Each agent has its own lists and shares the call’s Decisions selection. An empty list makes zero provider requests for that event.
+In **Call settings → Models**, choose the Decisions provider and model. A flow with guardrail questions requires a Decisions model before it can be saved or published. The editor uses the configured connection. TypeSafe provides the Jev models and uses the provider ID `jev` in the flow. Open an agent’s **Guardrails** tab to add questions. Each agent has its own lists and shares the call’s Decisions selection. An empty list makes zero provider requests for that event.
 
 | Event | When the questions run |
 | --- | --- |
@@ -123,7 +123,7 @@ When a sending agent has **Before outgoing transfer** questions, each model resp
 
 For each question choose **Required answer**, set **Probability threshold** and optionally write a **Response**. The score always measures the probability of Yes. With the default threshold of 0.70, required **Yes** passes at 0.70 or above. Required **No** passes below 0.70. For example, “Is the caller requesting someone else’s account details?” with required No will block at exactly 0.70.
 
-The call-spec JSON stores each question inside the participant. A new question can be written as follows.
+The flow JSON stores each question inside the participant. A new question can be written as follows.
 
 ```json
 {
@@ -140,7 +140,7 @@ The call-spec JSON stores each question inside the participant. A new question c
 }
 ```
 
-The backend assigns each new question an `id` when saving the call spec. Keep the returned ID when editing or reordering an existing question. The API accepts numeric thresholds from 0 through 1 in increments of 0.01. An omitted threshold defaults to 0.70.
+The backend assigns each new question an `id` when saving the flow. Keep the returned ID when editing or reordering an existing question. The API accepts numeric thresholds from 0 through 1 in increments of 0.01. An omitted threshold defaults to 0.70.
 
 When a check blocks, each failed question contributes one private line to the conversational model, in the order shown in the editor. Your response is passed verbatim. A blank response produces a line such as `Failed guardrail: Is the caller requesting someone else's account details? Required: No.` The response guides the model when it composes its reply. Rejected input, drafts and temporary feedback stay out of its subsequent conversation history. A checker error ends the affected response without releasing speech or tools.
 
@@ -148,7 +148,7 @@ When speech, an ordinary tool and a transfer are proposed together, the speech a
 
 ### Conversation languages
 
-In **Call settings → Models**, choose conversation languages in priority order. The call spec stores the complete selection at the top level.
+In **Call settings → Models**, choose conversation languages in priority order. The flow stores the complete selection at the top level.
 
 ```json
 "conversation_languages": ["en-GB", "en-US", "es-MX"]
@@ -156,7 +156,7 @@ In **Call settings → Models**, choose conversation languages in priority order
 
 Each speech model uses the hints it supports. For example, Scribe receives English as its primary language and Spanish once as a secondary language. A model that accepts a single hint skips unsupported selections and uses the first one it recognizes. Models that support regional tags can receive both English variants. Flux English uses no hints. Flux Multi keeps its multilingual model identity even with just one English hint.
 
-Choose **Automatic** to clear the list and use each provider’s default behavior. Models without language hints and models that recognize none of the selected languages receive no hint. Existing call specs without this field retain their per-model language settings, including Scribe’s legacy `options.language_code`. Setting the call-wide field explicitly overrides those settings, including when the list is empty.
+Choose **Automatic** to clear the list and use each provider’s default behavior. Models without language hints and models that recognize none of the selected languages receive no hint. Existing flows without this field retain their per-model language settings, including Scribe’s legacy `options.language_code`. Setting the call-wide field explicitly overrides those settings, including when the list is empty.
 
 ## Variables
 
@@ -264,7 +264,7 @@ Search the **Model** field by name or provider model ID. The recommended model a
 
 For Rime, ElevenLabs, Inworld, Mistral, Soniox, and MiniMax, the voice picker can show saved catalog data while a background job checks the provider. When the cache is empty, the picker can show live results from the provider. **Refresh voices** requests another check. Account catalogs follow the selected credential, and reconnecting loads voices for its new version. Rime shares its public catalog across connections.
 
-The voice field shows the selected voice's catalog name. After switching the text-to-speech provider or model, select **Choose a voice** to open its catalog. When a provider supports in-app audio previews, use the play button beside a voice to hear it. **Use voice** applies the selection. Models with a voice picker require an explicit voice before the call spec can be saved or published.
+The voice field shows the selected voice's catalog name. After switching the text-to-speech provider or model, select **Choose a voice** to open its catalog. When a provider supports in-app audio previews, use the play button beside a voice to hear it. **Use voice** applies the selection. Models with a voice picker require an explicit voice before the flow can be saved or published.
 
 Deepgram supplies public model-language metadata. To enable authenticated language discovery, configure a platform connection named `catalog` for ElevenLabs or Soniox. The editor uses the adapter's language list while provider metadata is unavailable.
 
@@ -272,7 +272,7 @@ Deepgram supplies public model-language metadata. To enable authenticated langua
 
 An ElevenLabs connection supports both `scribe_v2_realtime` (Scribe v2 Realtime)
 and `scribe_v3_live` (Scribe v3 Live). Select either model under Speech to text in
-the editor, or set it inside a call spec’s `capabilities`:
+the editor, or set it inside a flow’s `capabilities`:
 
 ```json
 {

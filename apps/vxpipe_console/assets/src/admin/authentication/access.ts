@@ -57,7 +57,7 @@ export const permissionGroups = [
   },
   {
     resource: "call_specs",
-    label: "Call specs",
+    label: "Flows",
     detail: "View source; create, edit and publish specs.",
     tenant: true,
   },
@@ -96,7 +96,7 @@ export const permissionGroups = [
   {
     resource: "platform_services",
     label: "Platform services",
-    detail: "View shared services and use them in call specs; configure and test shared services.",
+    detail: "View shared services and use them in flows; configure and test shared services.",
     tenant: false,
   },
   {
@@ -169,7 +169,7 @@ export function workspaceDestinationsFor(
 ): TenantDestination[] {
   const destinations: TenantDestination[] = [];
   if (effectiveAccess(role, "call_specs", access) !== "none")
-    destinations.push("call-specs");
+    destinations.push("flows");
   if (effectiveAccess(role, "calls", access) !== "none") destinations.push("calls");
   if (hasTenantServiceRead(role, access)) destinations.push("services");
   return destinations;

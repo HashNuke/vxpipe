@@ -15,7 +15,7 @@ Docker distribution is planned; the README still labels the image release as
 coming soon.
 
 Installation operators use the browser Console to configure tenants and services,
-author and publish call specs, and inspect calls. Callers interact with the voice
+author and publish flows, and inspect calls. Callers interact with the voice
 experiences those teams build, through browser or phone connections.
 
 ## Product Purpose
@@ -44,10 +44,10 @@ product materials must not invent one.
 
 - Elixir hosts compose the reusable umbrella applications; the Console owns
   browser presentation and is not a requirement for every embedding host.
-- API-driven hosts use tenant-scoped call specs and call admission. Containerized
+- API-driven hosts use tenant-scoped flows and call admission. Containerized
   distribution remains an intended deployment path rather than a released image.
 - Installation operators authenticate to the Console, configure tenant services,
-  edit call specs, save immutable revisions, and explicitly publish the revision
+  edit flows, save immutable revisions, and explicitly publish the revision
   to use for new calls.
 - Voice calls compose provider-backed capabilities such as speech recognition,
   model inference, speech synthesis, and speech-to-speech. Supported browser
@@ -73,10 +73,10 @@ product materials must not invent one.
   interruptions, human handoff, and incoming and outgoing telephony. Support and
   live acceptance depend on the selected provider and transport; a local fixture
   does not establish interoperability with every external service.
-- Call specs describe participants, provider/model selections, tools, transfers,
+- Flows describe participants, provider/model selections, tools, transfers,
   Call Variables, media policies, and call direction. Console supports visual and
   JSON authoring. Saving a draft and publishing a revision are separate actions;
-  editing a call spec does not itself start a call.
+  editing a flow does not itself start a call.
 - **Call Variables** are typed shared values grouped into sections.
   **Conversation history** contains messages and tool exchanges; **model
   context** is the information supplied to the model. These are distinct from
@@ -108,7 +108,7 @@ product-wide voice or brand asset commitments are established by this record.
   `docs/tenant-telephony-services.md` describe tenant configuration and service
   boundaries. `docs/outgoing-call-runtime.md` records outgoing-call behavior
   and verification evidence.
-- `docs/call-spec-editor-guide.md` describes current Console authoring workflows.
+- `docs/flow-editor-guide.md` describes current Console authoring workflows.
   `apps/vxpipe_console/lib/vxpipe/console/router.ex` records current route and
   authentication boundaries.
 - `apps/vxpipe_console/assets/` contains Console administration and the browser

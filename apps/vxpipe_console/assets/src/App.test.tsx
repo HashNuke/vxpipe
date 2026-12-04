@@ -429,7 +429,7 @@ test("recovers an out-of-range page to the first tenant page", async () => {
   );
 });
 
-test("opens a tenant's approved call specs page and canonicalizes the workspace URL", async () => {
+test("opens a tenant's approved flows page and canonicalizes the workspace URL", async () => {
   const fetchImpl = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/admin/api/session") return response(operationalSession);
@@ -449,14 +449,14 @@ test("opens a tenant's approved call specs page and canonicalizes the workspace 
     await screen.findByRole("link", { name: "Open Example tenant" }),
   );
   await screen.findByText("No calls yet");
-  fireEvent.click(within(screen.getByRole("complementary")).getByRole("link", { name: "Call Specs" }));
+  fireEvent.click(within(screen.getByRole("complementary")).getByRole("link", { name: "Flows" }));
 
   expect(
-    await screen.findByRole("heading", { name: "Call Specs" }),
+    await screen.findByRole("heading", { name: "Flows" }),
   ).toBeVisible();
   expect(screen.getByText("Delivery rescheduling")).toBeVisible();
   expect(window.location.pathname).toBe(
-    "/t/tenant1000000000/call-specs",
+    "/t/tenant1000000000/flows",
   );
   expect(screen.getByRole("link", { name: "Calls" })).toBeVisible();
   expect(within(screen.getByRole("navigation", { name: "Tenant" })).getByRole("link", { name: "Integrations" })).toBeVisible();
@@ -490,7 +490,7 @@ test("loads filtered tenant calls and updates the URL when the filter changes", 
   const fetchImpl = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/admin/api/session") return response(operationalSession);
-    if (url.includes("/calls/spec-options?")) return response({ options: [{ id: "appointment-reminders", name: "Appointment reminders" }], has_more: false });
+    if (url.includes("/calls/flow-options?")) return response({ options: [{ id: "appointment-reminders", name: "Appointment reminders" }], has_more: false });
     const selected = url.includes("appointment-reminders")
       ? "appointment-reminders"
       : "delivery-rescheduling";
@@ -504,7 +504,7 @@ test("loads filtered tenant calls and updates the URL when the filter changes", 
   expect(
     await screen.findByText("018f27cb-6f87-7d1c-a61f-8873cb667342"),
   ).toBeVisible();
-  expect(screen.getByRole("link", { name: "Call Specs" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Flows" })).toBeVisible();
   expect(within(screen.getByRole("navigation", { name: "Tenant" })).getByRole("link", { name: "Integrations" })).toBeVisible();
   expect(
     screen.getByRole("link", { name: /open call 018f27cb/i }),
@@ -515,12 +515,12 @@ test("loads filtered tenant calls and updates the URL when the filter changes", 
   );
   expect(fetchImpl).toHaveBeenCalledWith("/admin/api/session", expect.any(Object));
 
-  fireEvent.click(screen.getByRole("combobox", { name: "Call spec" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
   fireEvent.click(
     await screen.findByRole("option", { name: "Appointment reminders" }),
   );
 
-  expect(fetchImpl).toHaveBeenCalledWith("/api/tenants/AAAAAAAAAAAAAAAA/calls/spec-options?q=&page=1", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(fetchImpl).toHaveBeenCalledWith("/api/tenants/AAAAAAAAAAAAAAAA/calls/flow-options?q=&page=1", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(await screen.findByText("No matching calls")).toBeVisible();
   expect(window.location.pathname + window.location.search).toBe(
     "/t/AAAAAAAAAAAAAAAA/calls?call_spec_id=appointment-reminders",
@@ -692,7 +692,7 @@ test("ignores an expired-session response from an obsolete call-details request"
   expect(expired).not.toHaveBeenCalled();
 });
 
-test("ignores an obsolete call response after the call spec filter changes", async () => {
+test("ignores an obsolete call response after the flow filter changes", async () => {
   window.history.replaceState(
     {},
     "",
@@ -730,12 +730,12 @@ test("ignores an obsolete call response after the call spec filter changes", asy
   expect(
     screen.queryByText("018f27cb-6f87-7d1c-a61f-8873cb667342"),
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Call spec" })).toHaveTextContent(
+  expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent(
     "Appointment reminders",
   );
 });
 
-test("recovers an out-of-range call page without losing its call spec filter", async () => {
+test("recovers an out-of-range call page without losing its flow filter", async () => {
   window.history.replaceState(
     {},
     "",
@@ -789,7 +789,7 @@ test("keeps missing and unavailable call directories distinct", async () => {
   );
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "tenant or call spec could not be found",
+    "tenant or flow could not be found",
   );
 
   rerender(
@@ -843,11 +843,11 @@ test("canonicalizes unknown admin routes to the tenant directory", async () => {
   expect(window.location.pathname).toBe("/tenants");
 });
 
-test("ignores an obsolete call spec response after switching tenants", async () => {
+test("ignores an obsolete flow response after switching tenants", async () => {
   window.history.replaceState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/call-specs",
+    "/t/AAAAAAAAAAAAAAAA/flows",
   );
   let resolveFirst: ((value: Response) => void) | undefined;
   const first = new Promise<Response>((resolve) => {
@@ -859,7 +859,7 @@ test("ignores an obsolete call spec response after switching tenants", async () 
     operationalCalls += 1;
     if (operationalCalls === 1) return first;
     return response(
-      flowPage("BBBBBBBBBBBBBBBB", "Tenant B", "Current call spec"),
+      flowPage("BBBBBBBBBBBBBBBB", "Tenant B", "Current flow"),
     );
   });
 
@@ -868,28 +868,28 @@ test("ignores an obsolete call spec response after switching tenants", async () 
   window.history.pushState(
     {},
     "",
-    "/t/BBBBBBBBBBBBBBBB/call-specs",
+    "/t/BBBBBBBBBBBBBBBB/flows",
   );
   window.dispatchEvent(new PopStateEvent("popstate"));
-  expect(await screen.findByText("Current call spec")).toBeVisible();
+  expect(await screen.findByText("Current flow")).toBeVisible();
 
   await act(async () => {
     resolveFirst?.(
       await response(
-        flowPage("AAAAAAAAAAAAAAAA", "Tenant A", "Stale call spec"),
+        flowPage("AAAAAAAAAAAAAAAA", "Tenant A", "Stale flow"),
       ),
     );
     await first;
   });
 
-  expect(screen.queryByText("Stale call spec")).not.toBeInTheDocument();
+  expect(screen.queryByText("Stale flow")).not.toBeInTheDocument();
 });
 
-test("keeps empty, missing, and unavailable call spec states distinct", async () => {
+test("keeps empty, missing, and unavailable flow states distinct", async () => {
   window.history.replaceState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/call-specs",
+    "/t/AAAAAAAAAAAAAAAA/flows",
   );
   const empty = {
     tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
@@ -907,7 +907,7 @@ test("keeps empty, missing, and unavailable call spec states distinct", async ()
     />,
   );
 
-  expect(await screen.findByText("No call specs yet")).toBeVisible();
+  expect(await screen.findByText("No flows yet")).toBeVisible();
 
   rerender(
     <App
@@ -931,7 +931,7 @@ test("keeps empty, missing, and unavailable call spec states distinct", async ()
   );
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Call specs could not be loaded",
+      "Flows could not be loaded",
     ),
   );
 });
@@ -954,7 +954,7 @@ test("loads the approved services page directly and exposes all tenant destinati
     await screen.findByRole("heading", { name: "Integrations" }),
   ).toBeVisible();
   expect(await screen.findAllByText("Google AI Studio")).not.toHaveLength(0);
-  expect(screen.getByRole("link", { name: "Call Specs" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Flows" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Calls" })).toBeVisible();
   expect(within(screen.getByRole("navigation", { name: "Tenant" })).getByRole("link", { name: "Integrations" })).toHaveAttribute(
     "aria-current",
@@ -1108,12 +1108,12 @@ test("ignores a stale credential submission after leaving the tenant services pa
     const url = String(input);
     if (url === "/admin/api/session") return response(operationalSession);
     if (init?.method === "POST") return pendingCreate;
-    if (url.includes("/call-specs")) {
+    if (url.includes("/flows")) {
       return response(
         flowPage(
           "AAAAAAAAAAAAAAAA",
           "Example tenant",
-          "Current call spec",
+          "Current flow",
         ),
       );
     }
@@ -1138,10 +1138,10 @@ test("ignores a stale credential submission after leaving the tenant services pa
   window.history.pushState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/call-specs",
+    "/t/AAAAAAAAAAAAAAAA/flows",
   );
   window.dispatchEvent(new PopStateEvent("popstate"));
-  expect(await screen.findByText("Current call spec")).toBeVisible();
+  expect(await screen.findByText("Current flow")).toBeVisible();
 
   await act(async () => {
     resolveCreate?.(

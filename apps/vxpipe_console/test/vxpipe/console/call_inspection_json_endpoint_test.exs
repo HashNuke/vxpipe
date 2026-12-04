@@ -69,7 +69,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     assert response["tenant"] == %{"key" => @tenant_key, "name" => "Example tenant"}
 
     assert response["call_spec"] == %{
-             "id" => "call-spec-public-id",
+             "id" => "flow-public-id",
              "name" => "Delivery rescheduling"
            }
 
@@ -235,7 +235,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
   defp call_directory_summary do
     %CallDirectorySummary{
       id: @call_id,
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_name: "Delivery rescheduling",
       call_spec_revision: 1,
       state: :running,
@@ -271,7 +271,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     %CallSummary{
       id: @call_id,
       tenant_key: @tenant_key,
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_revision: 1,
       state: :running,
       created_at: ~U[2026-09-16 09:00:00Z],
@@ -286,7 +286,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     %PreparedCall{
       id: @call_id,
       tenant_key: @tenant_key,
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_revision: 1,
       schema_version: "20260915.01",
       participant_routes: %{},
@@ -307,7 +307,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
 
   defp resolved_plan do
     %ResolvedCallPlan{
-      call_spec_id: "call-spec-public-id",
+      call_spec_id: "flow-public-id",
       call_spec_revision: 1,
       schema_version: "20260915.01",
       tenant_id: @tenant_key,

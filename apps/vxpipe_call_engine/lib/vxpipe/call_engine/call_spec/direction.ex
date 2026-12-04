@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Direction do
   alias Vxpipe.CallEngine.CallSpecValidation, as: Validation
 
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
   @legacy_version "20260915.01"
 
   @enforce_keys [:kind, :caller, :handled_by, :caller_path, :handler_path]

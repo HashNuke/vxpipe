@@ -60,14 +60,14 @@ export function SampleRecipesPage({
   return (
     <>
       <header className="setup-page-heading">
-        <h1>Setup Call Specs</h1>
+        <h1>Setup Flows</h1>
         <p>
           Define the conversations your agents can have for {tenantName}. Start
-          with a sample call spec you can customize.
+          with a sample flow you can customize.
         </p>
       </header>
       <div className="setup-recipe-heading">
-        <h2>Load sample call specs</h2>
+        <h2>Load sample flows</h2>
         <p>
           Choose a recipe to add to this tenant, then try it in the debug
           console.
@@ -153,7 +153,7 @@ export function SampleRecipesPage({
       </div>
       <p className="recipe-footnote">
         <Check aria-hidden="true" size={15} />
-        Existing call specs are reused. Your edits are never overwritten.
+        Existing flows are reused. Your edits are never overwritten.
       </p>
     </>
   );

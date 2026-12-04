@@ -172,7 +172,7 @@ defmodule Vxpipe.Persistence.CallSpecStoreTest do
     assert Enum.map(published.publication.history, & &1.version) == [7, 6]
   end
 
-  test "call spec references are the database primary key", %{tenant: tenant, options: options} do
+  test "flow references are the database primary key", %{tenant: tenant, options: options} do
     assert {:ok, draft} = CallSpecs.save(tenant.key, call_spec_input(), options)
     assert {id, ""} = Integer.parse(draft.call_spec_id)
     stored = Repo.get!(Vxpipe.Persistence.Schema.CallSpec, id)

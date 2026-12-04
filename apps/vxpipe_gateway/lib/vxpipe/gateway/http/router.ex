@@ -99,7 +99,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
   end
 
   def call(
-        %Plug.Conn{path_info: ["api", "platform", "tenants", tenant, "call-specs" | segments]} =
+        %Plug.Conn{path_info: ["api", "platform", "tenants", tenant, "flows" | segments]} =
           conn,
         options
       ) do
@@ -115,7 +115,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
   def call(
         %Plug.Conn{
           method: "POST",
-          path_info: ["api", "tenants", tenant, "call-specs", specification, "calls"]
+          path_info: ["api", "tenants", tenant, "flows", specification, "calls"]
         } = conn,
         options
       ),
@@ -128,7 +128,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
         )
 
   def call(
-        %Plug.Conn{method: "GET", path_info: ["api", "tenants", tenant, "call-specs" | segments]} =
+        %Plug.Conn{method: "GET", path_info: ["api", "tenants", tenant, "flows" | segments]} =
           conn,
         options
       ) do
@@ -136,7 +136,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
   end
 
   def call(
-        %Plug.Conn{path_info: ["api", "tenants", tenant, "call-specs" | segments]} = conn,
+        %Plug.Conn{path_info: ["api", "tenants", tenant, "flows" | segments]} = conn,
         options
       ) do
     Vxpipe.Gateway.HTTP.CallSpecWrites.route(

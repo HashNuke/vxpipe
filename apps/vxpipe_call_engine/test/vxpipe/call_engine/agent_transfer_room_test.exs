@@ -1609,14 +1609,14 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                  },
                  limits: %{max_duration_ms: 60_000}
                },
-               resource_id: "transfer-call-spec",
+               resource_id: "transfer-flow",
                revision: 1
              )
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "transfer-call-spec", revision: 1},
+                 call_spec: %{id: "transfer-flow", revision: 1},
                  initial_variables: initial_variables,
                  transport: %{type: "web"}
                },

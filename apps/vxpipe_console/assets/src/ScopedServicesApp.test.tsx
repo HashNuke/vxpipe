@@ -543,7 +543,7 @@ test("requires confirmation before removing and disables the confirmation action
   trigger.focus();
   fireEvent.click(trigger);
   const dialog = await screen.findByRole("dialog", { name: "Remove Deepgram credentials?" });
-  expect(within(dialog).getByText("Call specs that use speech stop working until you connect it again.")).toBeVisible();
+  expect(within(dialog).getByText("Flows that use speech stop working until you connect it again.")).toBeVisible();
   const cancel = within(dialog).getByRole("button", { name: "Cancel" });
   expect(cancel).toHaveFocus();
   expect(fetchImpl.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);

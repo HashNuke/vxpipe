@@ -192,7 +192,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
 
   defp resolved_plan do
     suffix = System.unique_integer([:positive, :monotonic])
-    resource_id = "inspection-call-spec-#{suffix}"
+    resource_id = "inspection-flow-#{suffix}"
 
     call_spec_input = %{
       schema_version: "20260915.01",

@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.CallSpec.MediaPolicyCompilerTest do
            } = call_spec.participants["caller"].while_present
   end
 
-  test "compiles direct call-spec-key routes to immutable runtime participant identities" do
+  test "compiles direct flow-key routes to immutable runtime participant identities" do
     input =
       call_spec_input()
       |> Map.put(:media_policy, %{

@@ -39,7 +39,7 @@ Apply the [shared setup checks](ai-model-integration-checklist.md) and the
   512 ms. The runtime then allows 300 ms for speech to resume, giving about
   0.8 seconds of local silence in total. Verify that speech resuming during
   the window continues the same turn.
-  [Call settings](../usage/call-specs.md),
+  [Call settings](../usage/flows.md),
   [input and caller turns](speech-runtime.md#input-and-caller-turns)
 - **Test local turn settlement.** When the resume window expires with
   committed text and no open segment, the turn ends immediately. Otherwise

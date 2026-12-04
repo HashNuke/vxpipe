@@ -483,7 +483,7 @@ defmodule Vxpipe.Console.NavigationEndpointTest do
     assert conn |> recycle() |> get("/my-tenants?q=Acme") |> redirected_to() == "/tenants?q=Acme"
     assert conn |> recycle() |> get("/t/#{@other}/dashboard") |> response(404)
 
-    for path <- ["/users", "/roles", "/platform/services", "/t/#{@key}/call-specs"] do
+    for path <- ["/users", "/roles", "/platform/services", "/t/#{@key}/flows"] do
       assert conn |> recycle() |> get(path) |> response(403)
     end
   end
@@ -516,7 +516,7 @@ defmodule Vxpipe.Console.NavigationEndpointTest do
     assert conn |> recycle() |> get("/admin/tenants/#{@key}") |> redirected_to() ==
              "/t/#{@key}/dashboard"
 
-    for path <- ["/admin/tenants/#{@key}/call-specs/new", "/admin/tenants/#{@key}/calls/call-id"] do
+    for path <- ["/admin/tenants/#{@key}/flows/new", "/admin/tenants/#{@key}/calls/call-id"] do
       assert conn |> recycle() |> get(path) |> html_response(200) =~ "/assets/admin.js"
     end
 

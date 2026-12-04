@@ -38,7 +38,7 @@ defmodule Vxpipe.Console.CanonicalPageController do
   defp destination(["admin", "tenants", key, "setup-services"]), do: "/t/#{segment(key)}/services"
 
   defp destination(["admin", "tenants", key, leaf])
-       when leaf in ["calls", "call-specs", "services"],
+       when leaf in ["calls", "flows", "services"],
        do: "/t/#{segment(key)}/#{leaf}"
 
   defp destination(_), do: nil

@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.HTTP.CallSpecReads do
-  @moduledoc "Canonical authenticated call-spec directory and portable source reads."
+  @moduledoc "Canonical authenticated flow directory and portable source reads."
 
   import Plug.Conn
 

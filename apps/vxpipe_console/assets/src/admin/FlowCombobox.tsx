@@ -62,10 +62,10 @@ export function FlowCombobox({
   const visibleOptions = search ? remote.options : options;
   const selected = options.find(({ id }) => id === selectedId);
   const selectedLabel = unknownSelection
-    ? "Unknown call spec"
+    ? "Unknown flow"
     : selected
       ? (selected.name ?? selected.id)
-      : "All call specs";
+      : "All flows";
 
   function choose(value: string) {
     onSelect?.(value === "__all__" ? null : value);
@@ -89,7 +89,7 @@ export function FlowCombobox({
         <button
           ref={bindTrigger}
           aria-expanded={open}
-          aria-label="Call spec"
+          aria-label="Flow"
           className="flex h-10 w-full items-center justify-between gap-2 rounded-sm border border-[var(--admin-line)] bg-[var(--admin-panel)] px-3 text-left text-sm text-[var(--admin-ink)] outline-none hover:bg-[var(--admin-soft)] focus-visible:ring-2 focus-visible:ring-[var(--admin-blue)]"
           role="combobox"
           type="button"
@@ -115,10 +115,10 @@ export function FlowCombobox({
                 className="size-4 shrink-0 text-[var(--admin-muted)]"
               />
               <Command.Input
-                aria-label="Search call specs"
+                aria-label="Search flows"
                 autoFocus
                 className="h-10 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-[var(--admin-muted)]"
-                placeholder="Search call specs…"
+                placeholder="Search flows…"
                 role="searchbox"
                 value={query}
                 onValueChange={(value) => {
@@ -133,7 +133,7 @@ export function FlowCombobox({
             </div>
             <Command.List className="max-h-64 overflow-y-auto p-1">
               {!search ? <Command.Empty className="px-3 py-6 text-center text-sm text-[var(--admin-muted)]">
-                No call specs found.
+                No flows found.
               </Command.Empty> : null}
               <Command.Item
                 className="flex cursor-default items-center gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[selected=true]:bg-[var(--admin-soft)]"
@@ -147,7 +147,7 @@ export function FlowCombobox({
                     selectedId === null ? "opacity-100" : "opacity-0",
                   )}
                 />
-                All call specs
+                All flows
               </Command.Item>
               {unknownSelection ? (
                 <Command.Item
@@ -156,7 +156,7 @@ export function FlowCombobox({
                   value={selectedId ?? "__unknown__"}
                 >
                   <Check aria-hidden="true" className="size-4" />
-                  Unknown call spec
+                  Unknown flow
                 </Command.Item>
               ) : null}
               {visibleOptions.map((option) => (
@@ -179,14 +179,14 @@ export function FlowCombobox({
               ))}
               {search && status === "loading" ? (
                 <div role="status" className="px-3 py-3 text-sm text-[var(--admin-muted)]">
-                  Loading call specs…
+                  Loading flows…
                 </div>
               ) : null}
               {search && status === "error" ? (
-                <div role="alert" className="px-3 py-3 text-sm">Call specs could not be loaded.</div>
+                <div role="alert" className="px-3 py-3 text-sm">Flows could not be loaded.</div>
               ) : null}
               {search && status === "ready" && !remote.options.length ? (
-                <div className="px-3 py-3 text-sm text-[var(--admin-muted)]">No call specs found.</div>
+                <div className="px-3 py-3 text-sm text-[var(--admin-muted)]">No flows found.</div>
               ) : null}
             </Command.List>
             {search && remote.hasMore && status === "ready" ? (

@@ -39,7 +39,7 @@ function JourneyServicesPage({
         setState((current) => applyCredentialCreation(current, draft))
       }
       onTestCredential={async () => ({ status: "valid" })}
-      onSelectTenant={() => navigate({ page: "call-specs", tenantKey: tenant.key })}
+      onSelectTenant={() => navigate({ page: "flows", tenantKey: tenant.key })}
       onSelectTenants={() => navigate({ page: "tenants" })}
       onSelectWorkspace={(destination) =>
         navigate({ page: destination, tenantKey: tenant.key })
@@ -122,7 +122,7 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
       <FlowCallsPage
         callHref={(callId) => callDetailsStoryHref(route.tenantKey, callId, theme)}
         onSelectTenant={() =>
-          navigate({ page: "call-specs", tenantKey: route.tenantKey })
+          navigate({ page: "flows", tenantKey: route.tenantKey })
         }
         onSelectWorkspace={(destination) =>
           navigate({ page: destination, tenantKey: route.tenantKey })
@@ -141,7 +141,7 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
     );
   }
 
-  if (route.page === "call-specs") {
+  if (route.page === "flows") {
     const selectedTenant = tenants.find((tenant) => tenant.key === route.tenantKey) ?? {
       key: route.tenantKey,
       name: route.tenantKey,
@@ -171,7 +171,7 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
   return (
     <TenantsPage
       onSelectTenant={(tenantKey) =>
-        navigate({ page: "call-specs", tenantKey })
+        navigate({ page: "flows", tenantKey })
       }
       state={tenantFixture("populated")}
       theme={theme}

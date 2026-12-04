@@ -49,17 +49,17 @@ defmodule Vxpipe.Console.Test.UniversalEditorSite do
 
     result =
       case {conn.method, conn.path_info} do
-        {"POST", ["api", "tenants", tenant, "call-specs"]} when tenant == options.tenant ->
+        {"POST", ["api", "tenants", tenant, "flows"]} when tenant == options.tenant ->
           Controller.create(conn, %{"tenant_key" => tenant})
 
-        {"PUT", ["api", "tenants", tenant, "call-specs", id]} when tenant == options.tenant ->
+        {"PUT", ["api", "tenants", tenant, "flows", id]} when tenant == options.tenant ->
           Controller.update(conn, %{"tenant_key" => tenant, "id" => id})
 
-        {"POST", ["api", "tenants", tenant, "call-specs", id, "revisions", revision, "publish"]}
+        {"POST", ["api", "tenants", tenant, "flows", id, "revisions", revision, "publish"]}
         when tenant == options.tenant ->
           Controller.publish(conn, %{"tenant_key" => tenant, "id" => id, "revision" => revision})
 
-        {"GET", ["api", "tenants", tenant, "call-specs", id]} when tenant == options.tenant ->
+        {"GET", ["api", "tenants", tenant, "flows", id]} when tenant == options.tenant ->
           Controller.show(
             conn,
             Map.merge(conn.query_params, %{"tenant_key" => tenant, "id" => id})

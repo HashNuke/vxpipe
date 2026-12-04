@@ -78,10 +78,10 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
   end
 
   @tag :tmp_dir
-  test "saves, publishes, and reads a call spec through trusted commands", %{tmp_dir: tmp_dir} do
+  test "saves, publishes, and reads a flow through trusted commands", %{tmp_dir: tmp_dir} do
     {:ok, tenant, _issued} = Administration.bootstrap_tenant("CallSpecs tenant", [:admin])
 
-    path = Path.join(tmp_dir, "call-spec.json")
+    path = Path.join(tmp_dir, "flow.json")
 
     File.write!(path, JSON.encode!(call_spec_input()))
 
@@ -95,7 +95,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
     Mix.Tasks.Vxpipe.CallSpec.Publish.run([
       "--tenant",
       tenant.key,
-      "--call-spec-id",
+      "--flow-id",
       saved["call_spec_id"],
       "--revision",
       "1"
@@ -106,7 +106,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
     Mix.Tasks.Vxpipe.CallSpec.Show.run([
       "--tenant",
       tenant.key,
-      "--call-spec-id",
+      "--flow-id",
       saved["call_spec_id"],
       "--revision",
       "1"

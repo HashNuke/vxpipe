@@ -254,7 +254,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
              Calls.claim_join_token(token.secret, expected_scope, context.options)
   end
 
-  test "keeps the prepared plan pinned after a newer call spec revision is published", context do
+  test "keeps the prepared plan pinned after a newer flow revision is published", context do
     assert {:ok, call, _first_token} = prepare(context)
 
     revised_call_spec =
@@ -302,7 +302,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     assert claim.call.plan.participants["assistant"].prompt == "Help the caller."
   end
 
-  test "pins the tenant call-duration setting while preparing an omitted call spec limit",
+  test "pins the tenant call-duration setting while preparing an omitted flow limit",
        context do
     duration_options =
       Keyword.put(context.options, :call_duration,

@@ -668,7 +668,7 @@ function invalidSampleInstallationResponse() {
 }
 
 function invalidFlowResponse() {
-  return new Error("Invalid call spec directory response");
+  return new Error("Invalid flow directory response");
 }
 
 function invalidCallResponse() {
