@@ -71,6 +71,80 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
     assert_receive {:DOWN, ^monitor, :process, ^session, _reason}, 1_000
   end
 
+  test "a native handoff archives the settled transfer usage against the retiring source" do
+    context = scene(destination: {:native, "morse-duplex"}, archive?: true) |> start_room()
+    id = transfer!(context.capability, "billing")
+    source = Map.fetch!(context.plan.participants, context.plan.entry_receiver)
+    activation = source.activation_id
+    participant = source.participant_id
+
+    assert_receive {:test_archive_fact,
+                    %CallEngine.Archive.Fact{
+                      kind: :usage_observed,
+                      tool_call_id: ^id,
+                      payload: %{
+                        "outcome" => "succeeded",
+                        "attribution" => %{
+                          "activation_id" => ^activation,
+                          "participant_id" => ^participant
+                        }
+                      }
+                    }},
+                   1_000
+  end
+
+  test "a revisited native MCP agent retains its transfer binding when its provider restarts" do
+    context = scene(destination: {:native, "morse-duplex"}, archive?: true) |> start_room()
+    original = Map.fetch!(context.plan.participants, context.plan.entry_receiver)
+    assistant_id = original.participant_id
+    transfer!(context.capability, "billing")
+
+    assert_receive {:test_archive_fact,
+                    %CallEngine.Archive.Fact{
+                      kind: :participant_left,
+                      participant_id: ^assistant_id
+                    }},
+                   2_000
+
+    billing = :sys.get_state(context.authority).speech_to_speech_capability.pid
+    transfer!(billing, "assistant")
+
+    recovered =
+      :sys.replace_state(context.authority, fn state ->
+        connection =
+          Map.fetch!(state.connections, state.speech_to_speech_capability.connection_id)
+
+        state
+        |> CallEngine.RoomAuthority.SpeechToSpeech.stop()
+        |> CallEngine.RoomAuthority.SpeechToSpeech.maybe_start(connection)
+      end)
+
+    runtime = recovered.speech_to_speech_runtime
+    refute runtime.activation_id == original.activation_id
+
+    assert {:ok, descriptor} =
+             Vxpipe.AgentRuntime.ToolRegistry.resolve(runtime.tool_registry, "transfer", %{
+               "destination" => "billing"
+             })
+
+    assert {:participant_transfer, binding} = descriptor.binding.handler
+    assert binding.source_activation_id == runtime.activation_id
+  end
+
+  defp transfer!(capability, destination) do
+    monitor = Process.monitor(capability)
+
+    assert :ok =
+             SpeechToSpeech.push_text(
+               capability,
+               "TOOL transfer " <> JSON.encode!(%{"destination" => destination})
+             )
+
+    assert_receive {:vxpipe_event, %ToolCallCompleted{name: "transfer", tool_call_id: id}}, 5_000
+    assert_receive {:DOWN, ^monitor, :process, ^capability, _reason}, 2_000
+    id
+  end
+
   @tag :shared_bounds
   test "a legitimate MCP invocation can finish beyond the former five-second native limit" do
     context = scene() |> start_room()
@@ -616,13 +690,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
 
     source =
       if destination do
+        {capabilities, transfers} =
+          case destination do
+            {:native, model} ->
+              {%{speech_to_speech: %{provider: "morse", model: model}}, ["assistant"]}
+
+            model ->
+              {%{model_inference: %{provider: "fixture", model: model}}, []}
+          end
+
         billing = %{
           type: "agent",
           prompt: "Handle billing.",
           tools: source.participants["assistant"].tools,
-          transfers: [],
+          transfers: transfers,
           first_message: %{mode: "wait_for_input"},
-          capabilities: %{model_inference: %{provider: "fixture", model: destination}}
+          capabilities: capabilities
         }
 
         source

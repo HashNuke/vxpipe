@@ -217,6 +217,71 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
     assert_retired_evidence_ignored(context)
   end
 
+  test "first admission preserves the privately prepared ElevenLabs transfer destination" do
+    context = start_room()
+    room = :sys.get_state(context.authority)
+    base = MediaPolicyAuthority.snapshot(room.media_policy_authority)
+    connection = Map.fetch!(room.connections, context.command.connection_id)
+
+    destination = %{
+      room.speech_to_speech_runtime
+      | participant_id: "sales",
+        activation_id: "sales-activation"
+    }
+
+    assert {:ok, capability, _, _, _} =
+             RoomSpeechToSpeech.Allocation.start(
+               room,
+               connection,
+               destination,
+               {base.effective, base.revision},
+               private_destination?: true
+             )
+
+    assert_receive {:realtime_wire, wire}
+    config = Keyword.fetch!(destination.provider_private, :config)
+
+    assert :ok =
+             Wire.deliver(wire, %{
+               "type" => "session.created",
+               "session" => Realtime.session(config)
+             })
+
+    assert_receive {:vxpipe_sts_ready, ^capability}
+    assert :ok = Enforcer.apply(capability, base, 1_000)
+    assert {:error, :held} = STSCapability.push_audio(capability, context.caller, <<1, 0>>)
+
+    binding = %{
+      input_handle: context.attachment.speech_to_speech_input,
+      connection: connection.pid,
+      participant_id: destination.participant_id
+    }
+
+    assert {:ok, ingress} = RoomSpeechToSpeech.Allocation.start_input(capability, binding)
+    assert :ok = Enforcer.apply(ingress, base, 1_000)
+
+    assert :ok =
+             Vxpipe.CallEngine.Media.STSIngress.prepare_track(ingress, %{
+               track_id: "microphone",
+               codec: :linear16,
+               sample_rate: 24_000,
+               channels: 1
+             })
+
+    assert {:error, :held} = STSCapability.release(capability)
+
+    grant = %{
+      base
+      | revision: base.revision + 1,
+        present_participant_ids:
+          MapSet.put(base.present_participant_ids, destination.participant_id)
+    }
+
+    assert :ok = Enforcer.apply(capability, grant, 1_000)
+    assert {:error, :held} = STSCapability.push_audio(capability, context.caller, <<1, 0>>)
+    refute_received {:realtime_sent, ^wire, %{"type" => "input_audio_buffer.append"}}
+  end
+
   test "an unrelated snapshot revision preserves native input allocation and caller evidence" do
     context = start_uncertain_room()
     %{wire: wire, caller: caller, capability: capability} = context

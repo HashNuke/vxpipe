@@ -307,7 +307,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
   end
 
   def worker_down(reference, _reason, %State{} = state) do
-    HumanHandoff.capability_down(reference, state)
+    case Enum.find(state.pending_agent_teardowns, fn {_pid, teardown} ->
+           Map.get(teardown, :speech_monitor) == reference
+         end) do
+      {capability, teardown} ->
+        {:handled, retire_source(state, capability, teardown.participant_id)}
+
+      nil ->
+        HumanHandoff.capability_down(reference, state)
+    end
   end
 
   @spec connection_down(String.t(), State.t()) :: :unhandled | {:handled, State.t()}
@@ -318,19 +326,36 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
   @spec teardown_source(State.t(), pid(), Context.t()) :: State.t()
   def teardown_source(%State{} = state, capability, %Context{} = context)
       when is_pid(capability) do
-    state = Verdicts.drop_for_participant(state, context.agent_participant_id)
+    retire_source(state, capability, context.agent_participant_id)
+  end
+
+  def retire_source(state, capability, source_id) do
+    state = Verdicts.drop_for_participant(state, source_id)
 
     state =
       if state.speech_to_speech_capability != nil and
            state.speech_to_speech_capability.pid == capability do
-        SpeechToSpeech.stop(state)
+        state = SpeechToSpeech.stop(state)
+
+        case state.speech_to_speech_runtime do
+          %{participant_id: ^source_id} -> %{state | speech_to_speech_runtime: nil}
+          _other -> state
+        end
       else
         state
       end
 
     case Map.pop(state.pending_agent_teardowns, capability) do
-      {%{participant_id: participant_id, participant_supervisor: supervisor}, pending}
-      when participant_id == context.agent_participant_id ->
+      {%{participant_id: ^source_id, participant_supervisor: supervisor} = retiring, pending} ->
+        if monitor = Map.get(retiring, :speech_monitor) do
+          Process.demonitor(monitor, [:flush])
+
+          Vxpipe.CallEngine.RoomCapabilitySupervisor.stop_capability(
+            state.snapshot.incarnation_id,
+            capability
+          )
+        end
+
         _ =
           RoomTransferSupervisor.retire_participant(
             state.snapshot.incarnation_id,

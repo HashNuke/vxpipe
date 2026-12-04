@@ -189,12 +189,14 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
     with {:ok, activation_options} <- agent_activation_options(plan, participant, options),
          {:ok, text_to_speech} <- text_to_speech_runtime(plan, participant, options),
+         {:ok, speech_to_speech} <- speech_to_speech_runtime(plan, participant, options),
          {:ok, command} <- participant_command(plan, participant) do
       {:ok,
        %AgentDestination{
          participant: participant,
          command: command,
          agent_activation: activation_options,
+         speech_to_speech: speech_to_speech,
          text_to_speech: text_to_speech
        }}
     end

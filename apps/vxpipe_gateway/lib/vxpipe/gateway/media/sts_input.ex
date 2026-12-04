@@ -15,6 +15,43 @@ defmodule Vxpipe.Gateway.Media.STSInput do
     end
   end
 
+  def prepare_handoff(
+        %{handoff_gate: %{scope: scope, held?: true} = gate} = state,
+        scope,
+        track,
+        ingress,
+        transport
+      )
+      when is_pid(ingress) do
+    with true <- System.monotonic_time(:millisecond) < scope.deadline_ms,
+         {:ok, format} <- STSIngress.media_format(ingress),
+         {:ok, _output, input} <-
+           prepare_input(ingress, track, format, Map.get(gate, :sts_input), transport) do
+      {:ok, %{state | handoff_gate: Map.put(gate, :sts_input, input)}}
+    else
+      false -> {:error, :stale_handoff}
+      error -> error
+    end
+  end
+
+  def prepare_handoff(_state, _scope, _track, _ingress, _transport), do: {:error, :stale_handoff}
+
+  def release_handoff(_state, false), do: {:ok, nil}
+
+  def release_handoff(state, true) do
+    with {:ok, %{ingress: selected}} <-
+           CallEngine.speech_to_speech_input_configuration(state.attachment),
+         %{ingress: ^selected} = input <-
+           Enum.find(
+             [Map.get(state.handoff_gate, :sts_input), state.sts_input],
+             &match?(%{ingress: ^selected}, &1)
+           ) do
+      {:ok, input}
+    else
+      _unavailable -> {:error, :speech_to_speech_unavailable}
+    end
+  end
+
   def push(_attachment, _frame, nil), do: {:disabled, nil}
 
   def push(attachment, %AudioFrame{} = frame, input) do

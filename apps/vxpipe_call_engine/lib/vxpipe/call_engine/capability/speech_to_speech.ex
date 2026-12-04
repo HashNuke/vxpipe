@@ -219,6 +219,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
             ),
           held?: Keyword.get(options, :input_required?, false),
           input_required?: Keyword.get(options, :input_required?, false),
+          private_destination?: Keyword.get(options, :private_destination?, false),
           input: nil,
           input_monitor: nil,
           input_epoch: nil,

@@ -9,6 +9,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
   alias Vxpipe.Providers.ElevenLabs.{
     Realtime,
     RealtimeAPI,
+    RealtimeOpening,
     RealtimeOutput,
     RealtimeSocket,
     RealtimeWatchdog
@@ -189,7 +190,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
     with true <-
            not state.audio_pending? and is_nil(state.native_origin) and
              map_size(state.callers) == 0 and map_size(state.responses) < 16,
-         {:ok, message} <- Realtime.text(token(), text),
+         {:ok, message} <- Realtime.text(Realtime.token(), text),
          :ok <- send_wire(state, message),
          :ok <-
            Event.emit(state.channel, :input_submitted,
@@ -208,7 +209,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
   defp handle_request({:input, context, {:opening, ref, opening}}, _from, state)
        when is_reference(context) and is_reference(ref) do
     if Opening.valid?(opening) and map_size(state.responses) == 0 and not state.audio_pending? do
-      {instructions, fixed} = opening_instructions(opening)
+      {instructions, fixed} = RealtimeOpening.instructions(opening)
 
       with :ok <-
              Event.emit(state.channel, :input_submitted,
@@ -433,7 +434,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
        )
        when is_reference(context) do
     if map_size(state.responses) < 16 do
-      token = token()
+      token = Realtime.token()
       response = RealtimeOutput.new(context, nil, nil, nil)
 
       state = %{
@@ -469,8 +470,10 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
     end
   end
 
-  defp wire_event(state, {:output_transcript, id, text}),
-    do: update_response(state, id, &RealtimeOutput.transcript(&1, text))
+  defp wire_event(state, {:output_transcript, id, text}) do
+    with {:ok, state} <- update_response(state, id, &RealtimeOutput.transcript(&1, text)),
+         do: retry_opening(state, id)
+  end
 
   defp wire_event(state, {:response_done, id, status}) do
     with {:ok, token, response} <- response_by_id(state, id),
@@ -479,12 +482,15 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
       response = %{response | done?: true}
 
       response =
-        if not response.announced?,
+        if not response.announced? and is_nil(response.fixed),
           do: %{response | completed?: true, settled?: true},
           else: response
 
       state = put_response(%{state | active: nil}, token, response)
-      with {:ok, state} <- continue_tools(state, token), do: dispatch(state)
+
+      with {:ok, state} <- continue_tools(state, token),
+           {:ok, state} <- retry_opening(state, id),
+           do: dispatch(state)
     else
       :retired -> {:ok, state}
       _failure -> {:error, :invalid_completion}
@@ -501,6 +507,11 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
   end
 
   defp wire_event(_state, _event), do: {:error, :unexpected_event}
+
+  defp retry_opening(state, id) do
+    with {:retry, state} <- RealtimeOpening.retry(state, response_by_id(state, id)),
+         do: dispatch(state)
+  end
 
   defp update_caller(state, id, update) do
     case Map.fetch(state.callers, id) do
@@ -537,7 +548,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
 
   defp enqueue(state, context, instructions, fixed, continuation? \\ false) do
     if map_size(state.responses) < 16 do
-      token = token()
+      token = Realtime.token()
 
       response = %{
         RealtimeOutput.new(context, nil, instructions, fixed)
@@ -708,7 +719,8 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
 
   defp announce_audio(state, id) do
     case response_by_id(state, id) do
-      {:ok, token, %{announced?: false, interrupted?: false} = response} ->
+      {:ok, token, %{announced?: false, interrupted?: false, opening_retry: retry} = response}
+      when retry != :pending ->
         index = state.index + 1
 
         with :ok <-
@@ -778,15 +790,8 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
     do: %{state | responses: Map.put(state.responses, token, response)}
 
   defp send_wire(state, message), do: state.wire_module.send_control(state.wire, message)
-  defp token, do: "vxp_" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
   defp stop(state), do: {:stop, {:shutdown, :session_failed}, state}
 
   defp stop_reply(state),
     do: {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
-
-  defp opening_instructions(:generated),
-    do: {"Begin the conversation with a brief greeting based on your system instructions.", nil}
-
-  defp opening_instructions({:fixed, text}),
-    do: {"Speak exactly the following text, with no additions: " <> text, text}
 end

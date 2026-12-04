@@ -14,7 +14,7 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
   @behaviour Vxpipe.CallEngine.Readiness.Adapter
 
   alias Vxpipe.CallEngine.Media.AudioFrame
-  alias Vxpipe.CallEngine.MediaPolicy.{Effective, Snapshot}
+  alias Vxpipe.CallEngine.MediaPolicy.{Candidate, Effective, Snapshot}
   alias Vxpipe.CallEngine.Readiness.Resource
 
   @call_timeout 1_000
@@ -47,8 +47,15 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
   def hold(ingress), do: call(ingress, :hold)
   def stats(ingress), do: call(ingress, :stats)
 
+  def prepare_candidate(ingress, %Candidate{} = candidate),
+    do: call(ingress, {:prepare_candidate, candidate})
+
   @impl true
   def readiness(ingress), do: call(ingress, :readiness)
+
+  @impl true
+  def readiness_binding(%Resource{instance: ingress, policy_interval: revision}),
+    do: call(ingress, {:readiness, revision})
 
   @impl true
   def init(options) do
@@ -73,16 +80,29 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
     {:reply, result, state}
   end
 
-  def handle_call(:readiness, _from, state) do
-    resource = %{
-      state.resource
-      | configuration: Resource.signature({state.resource.configuration, state.prepared_track}),
-        policy_interval: if(state.policy, do: state.policy.revision)
-    }
+  def handle_call(:readiness, _from, state), do: {:reply, report(state, state.policy), state}
 
-    status = if prepared?(state) and permitted?(state), do: :ready, else: :preparing
-    {:reply, {:ok, resource, status}, state}
-  end
+  def handle_call(
+        {:readiness, revision},
+        _from,
+        %{candidate_policy: %{revision: revision} = policy} = state
+      ),
+      do: {:reply, report(state, policy), state}
+
+  def handle_call({:readiness, _revision}, _from, state),
+    do: {:reply, report(state, state.policy), state}
+
+  # A held destination can prove its track against the proposed routes. Audio
+  # admission continues to use the policy installed by the authority.
+  def handle_call(
+        {:prepare_candidate, %{base_snapshot: base, snapshot: policy}},
+        _from,
+        %{policy: base, open?: false} = state
+      ),
+      do: {:reply, report(state, policy), %{state | candidate_policy: policy}}
+
+  def handle_call({:prepare_candidate, _candidate}, _from, state),
+    do: {:reply, {:error, :stale_candidate}, state}
 
   def handle_call(:stats, _from, state) do
     {:reply,
@@ -269,6 +289,7 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
       format: format,
       prepared_track: nil,
       policy: nil,
+      candidate_policy: nil,
       open?: false,
       epoch: nil,
       queue: :queue.new(),
@@ -409,7 +430,7 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
   end
 
   defp replace_policy(state, snapshot) do
-    state = %{state | policy: snapshot}
+    state = %{state | policy: snapshot, candidate_policy: nil}
 
     retained =
       state.queue
@@ -439,6 +460,22 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
   end
 
   defp prepared?(state), do: state.policy != nil and state.prepared_track != nil
+
+  defp report(state, policy) do
+    resource = %{
+      state.resource
+      | configuration: Resource.signature({state.resource.configuration, state.prepared_track}),
+        policy_interval: if(policy, do: policy.revision)
+    }
+
+    status =
+      if state.prepared_track && permitted?(%{state | policy: policy}),
+        do: :ready,
+        else: :preparing
+
+    {:ok, resource, status}
+  end
+
   defp permitted?(%{policy: nil}), do: false
 
   defp permitted?(state) do

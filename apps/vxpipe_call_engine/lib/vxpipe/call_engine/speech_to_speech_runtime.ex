@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.SpeechToSpeechRuntime do
   alias Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation
   alias Vxpipe.Providers.Google.{STS, STSSession}
   alias Vxpipe.Providers.OpenAI.{GPTLive, GPTLiveSession}
-  alias Vxpipe.Providers.ElevenLabs.{Realtime, RealtimeSession}
+  alias Vxpipe.Providers.ElevenLabs.{Realtime, RealtimeOpening, RealtimeSession}
 
   @derive {Inspect, only: [:call_id, :participant_id, :activation_id, :usage_provider]}
   @enforce_keys [
@@ -143,7 +143,17 @@ defmodule Vxpipe.CallEngine.SpeechToSpeechRuntime do
     with true <- Keyword.keyword?(options),
          false <- Keyword.has_key?(options, :system_prompt) or Keyword.has_key?(options, :tools),
          {:ok, config} <-
-           Realtime.new(options ++ [system_prompt: activation.system_prompt, tools: tools]),
+           Realtime.new(
+             options ++
+               [
+                 system_prompt:
+                   RealtimeOpening.session_instructions(
+                     activation.system_prompt,
+                     activation.fixed_opening
+                   ),
+                 tools: tools
+               ]
+           ),
          public =
            Realtime.language_options(config.language) ++
              [model: config.model, voice: config.voice, turn_control: "provider"],

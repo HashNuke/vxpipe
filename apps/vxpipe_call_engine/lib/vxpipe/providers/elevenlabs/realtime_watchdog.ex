@@ -86,5 +86,8 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeWatchdog do
        ),
        do: :transcript
 
+  defp provider_progress(%{done?: true, fixed: fixed, interrupted?: false, text: nil}, _active?)
+       when is_binary(fixed), do: :transcript
+
   defp provider_progress(_response, _active?), do: nil
 end

@@ -180,6 +180,8 @@ defmodule Vxpipe.Providers.ElevenLabs.Realtime do
     %{"type" => "response.create", "response" => response}
   end
 
+  def token, do: "vxp_" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+
   def cancel(id), do: %{"type" => "response.cancel", "response_id" => id}
 
   def tool_result(id, result) do
