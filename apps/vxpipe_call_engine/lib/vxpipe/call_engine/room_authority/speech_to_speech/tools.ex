@@ -41,6 +41,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
   @transfer_result_retry_ms 100
   @transfer_result_timeout_ms 5_000
 
+  def cancel_pending(%State{sts_tool_calls: calls} = state) when map_size(calls) == 0,
+    do: state
+
+  def cancel_pending(%State{} = state) do
+    capability = state.speech_to_speech_capability.pid
+
+    Enum.reduce(state.sts_tool_calls, state, fn {call_ref, _pending}, state ->
+      handle_tool_cancelled(state, capability, Evidence.agent_participant(state), call_ref)
+    end)
+  end
+
   @spec handle_tool_call(State.t(), pid(), String.t(), reference(), turn_ref(), String.t(), map()) ::
           State.t()
   def handle_tool_call(

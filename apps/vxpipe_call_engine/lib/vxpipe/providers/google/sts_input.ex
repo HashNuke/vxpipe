@@ -53,20 +53,22 @@ defmodule Vxpipe.Providers.Google.STSInput do
 
   # A declared blocking transfer pauses Gemini until the correlated result is
   # sent. Waiting for IDLE here can deadlock the restored receptionist. Only
-  # retire the tool-only wire record; media from the old epoch cannot move.
+  # retire the tool-only wire record. Background PCM after a completed caller
+  # turn still fences reconnection, but does not itself open a caller turn.
+  # Only the result changes context; media from the old epoch cannot move.
   def bind_context(
         %{
           ready?: true,
           resuming?: false,
           resumption_ambiguous?: false,
           caller: nil,
-          awaiting_audio_final?: false,
           pending_tools: tools
         } = state,
         context,
         {:tool_result, call, _result}
       )
-      when is_reference(context) and map_size(tools) == 1 do
+      when is_reference(context) and map_size(tools) == 1 and
+             (not state.awaiting_audio_final? or state.input_ended?) do
     with {:ok, %{name: "transfer", turn_ref: turn}} <- Map.fetch(tools, call),
          true <- Enum.any?(state.config.tools, &(&1["name"] == "transfer")),
          {:ok, responses} <- STSResponses.finish_tool_only(state.responses, turn) do

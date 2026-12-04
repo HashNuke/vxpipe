@@ -35,7 +35,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
     only: [
       agent_connection: 1,
       turn_key: 1,
-      agent_participant: 1,
       agent_fields: 3
     ]
 
@@ -437,13 +436,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
         retire_caller_epoch(state)
 
       true ->
-        state |> cancel_pending_tools() |> retire_caller_epoch()
+        state |> Tools.cancel_pending() |> retire_caller_epoch()
     end
   catch
     :exit, _reason ->
       if ActivityControl.mode(state) in ["external", "hybrid"],
         do: stop(state),
-        else: state |> cancel_pending_tools() |> retire_caller_epoch()
+        else: state |> Tools.cancel_pending() |> retire_caller_epoch()
   end
 
   @spec release(State.t()) :: State.t()
@@ -511,7 +510,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
 
   def stop(%State{} = state) do
     ToolStartup.cancel_timer(state)
-    state = cancel_pending_tools(state)
+    state = Tools.cancel_pending(state)
     retire_sts_enforcer(state)
 
     if state.speech_to_speech_monitor,
@@ -581,17 +580,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
     else
       :ok
     end
-  end
-
-  defp cancel_pending_tools(%State{sts_tool_calls: calls} = state) when map_size(calls) == 0,
-    do: state
-
-  defp cancel_pending_tools(%State{} = state) do
-    capability = state.speech_to_speech_capability.pid
-
-    Enum.reduce(state.sts_tool_calls, state, fn {call_ref, _pending}, state ->
-      handle_tool_cancelled(state, capability, agent_participant(state), call_ref)
-    end)
   end
 
   @doc """
