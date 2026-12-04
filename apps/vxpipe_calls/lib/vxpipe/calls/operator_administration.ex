@@ -94,13 +94,13 @@ defmodule Vxpipe.Calls.OperatorAdministration do
     end
   end
 
-  @spec list_call_specs(
+  @spec list_flows(
           InstallationOperator.t() | UserPrincipal.t() | Principal.t(),
           String.t(),
           keyword()
         ) ::
           {:ok, CallSpecPage.t()} | {:error, term()}
-  def list_call_specs(principal, tenant_key, options)
+  def list_flows(principal, tenant_key, options)
       when (is_struct(principal, UserPrincipal) or is_struct(principal, Principal) or
               is_struct(principal, InstallationOperator)) and
              is_binary(tenant_key) and byte_size(tenant_key) > 0 and is_list(options) do
@@ -111,7 +111,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
          {:ok, repository} <- Repositories.fetch(options, :admin_repository),
          offset = (page - 1) * limit,
          {:ok, {%Tenant{key: ^tenant_key} = tenant, call_specs, total}} <-
-           Repositories.call(repository, :list_call_specs, [tenant_key, limit, offset]),
+           Repositories.call(repository, :list_flows, [tenant_key, limit, offset]),
          {:ok, total_pages} <- page_range(page, total, limit, :call_spec_page_out_of_range) do
       {:ok,
        %CallSpecPage{
@@ -129,7 +129,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
     end
   end
 
-  def list_call_specs(_authority, _tenant_key, _options),
+  def list_flows(_authority, _tenant_key, _options),
     do: {:error, :installation_operator_required}
 
   defp authorize_spec_list(principal, tenant_key) do

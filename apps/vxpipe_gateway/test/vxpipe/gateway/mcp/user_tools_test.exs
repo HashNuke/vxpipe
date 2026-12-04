@@ -33,24 +33,24 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
 
   test "flow discovery separates reads from writes and honors membership caps" do
     reader = principal(~w(flows.read flows.write), :read)
-    read_names = ~w(list_call_specs get_call_spec list_services list_provider_models)
+    read_names = ~w(list_flows get_flow list_services list_provider_models)
     assert names(CallSpecTools.list(reader)) == read_names
 
     assert {:ok, _} =
-             CallSpecTools.authorize(reader, "list_call_specs", %{"tenant_key" => @tenant})
+             CallSpecTools.authorize(reader, "list_flows", %{"tenant_key" => @tenant})
 
     write_args = %{"tenant_key" => @tenant, "call_spec_definition" => %{}}
-    assert {:error, :forbidden} = CallSpecTools.authorize(reader, "create_call_spec", write_args)
-    assert {:error, :forbidden} = CallSpecTools.call(reader, "create_call_spec", write_args, [])
+    assert {:error, :forbidden} = CallSpecTools.authorize(reader, "create_flow", write_args)
+    assert {:error, :forbidden} = CallSpecTools.call(reader, "create_flow", write_args, [])
 
     writer = %{reader | assigned_tenants: %{@tenant => :read_write}}
     assert length(CallSpecTools.list(writer)) == 7
-    assert {:ok, _} = CallSpecTools.authorize(writer, "create_call_spec", write_args)
+    assert {:ok, _} = CallSpecTools.authorize(writer, "create_flow", write_args)
 
     assert {:error, :forbidden} =
              CallSpecTools.call(
                writer,
-               "create_call_spec",
+               "create_flow",
                Map.put(write_args, "tenant_key", @other),
                []
              )
@@ -119,7 +119,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
     assert CallTools.list(delegated) == []
 
     assert names(CallSpecTools.list(delegated)) ==
-             ~w(list_call_specs get_call_spec list_services list_provider_models)
+             ~w(list_flows get_flow list_services list_provider_models)
 
     assert names(AccountTools.list(delegated)) == ~w(list_users list_role_options)
 
@@ -127,7 +127,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
              CallTools.authorize(delegated, "create_call", call_args())
 
     assert {:error, :forbidden} =
-             CallSpecTools.call(delegated, "list_call_specs", %{"tenant_key" => @other}, [])
+             CallSpecTools.call(delegated, "list_flows", %{"tenant_key" => @other}, [])
 
     assert {:ok, args} = AccountTools.authorize(delegated, "list_users", %{})
     assert {:ok, %{items: [_]}} = AccountTools.call(delegated, "list_users", args, options())

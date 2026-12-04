@@ -70,7 +70,7 @@ defmodule Vxpipe.Persistence.CallSpecStoreTest do
     assert changed.publication.draft_saved_at == changed.inserted_at
 
     assert {:ok, {_, [listed], _}} =
-             Vxpipe.Persistence.AdminStore.list_call_specs(Repo, tenant.key, 25, 0)
+             Vxpipe.Persistence.AdminStore.list_flows(Repo, tenant.key, 25, 0)
 
     assert listed.published_version == 1
     assert listed.unpublished_changes
@@ -78,7 +78,7 @@ defmodule Vxpipe.Persistence.CallSpecStoreTest do
     refute reverted.publication.unpublished_changes
 
     assert {:ok, {_, [listed], _}} =
-             Vxpipe.Persistence.AdminStore.list_call_specs(Repo, tenant.key, 25, 0)
+             Vxpipe.Persistence.AdminStore.list_flows(Repo, tenant.key, 25, 0)
 
     refute listed.unpublished_changes
 

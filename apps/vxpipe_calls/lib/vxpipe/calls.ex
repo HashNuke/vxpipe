@@ -261,7 +261,7 @@ defmodule Vxpipe.Calls do
     do: Vxpipe.Calls.CallSpecAuthorization.authorize(authority, action, tenant_key)
 
   def list_operator_call_specs(authority, tenant_key, options \\ []),
-    do: OperatorAdministration.list_call_specs(authority, tenant_key, options)
+    do: OperatorAdministration.list_flows(authority, tenant_key, options)
 
   def fetch_operator_call_spec(authority, tenant_key, id, options \\ []),
     do: Vxpipe.Calls.OperatorCallSpecs.fetch(authority, tenant_key, id, options)

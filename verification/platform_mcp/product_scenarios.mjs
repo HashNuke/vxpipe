@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 export const allTools = [
-  "list_tenants", "get_tenant", "list_call_specs", "get_call_spec", "create_call_spec",
-  "update_call_spec", "publish_call_spec_revision", "list_services", "list_provider_models",
+  "list_tenants", "get_tenant", "list_flows", "get_flow", "create_flow",
+  "update_flow", "publish_flow_revision", "list_services", "list_provider_models",
   "create_call", "create_join_token", "hangup_call", "list_users", "list_role_options",
   "create_user", "update_user", "disable_user"
 ].sort();
@@ -61,17 +61,17 @@ export async function exerciseProducts(client, { tenant, mount, secrets, progres
       assistant: { type: "agent", prompt: "Synthetic acceptance only; no provider invocation." }
     }
   };
-  const draft = await tool("create_call_spec", { tenant_key: tenant, call_spec_definition: source });
+  const draft = await tool("create_flow", { tenant_key: tenant, call_spec_definition: source });
   assert.equal(draft.revision, 1);
   const identity = { tenant_key: tenant, call_spec_id: draft.call_spec_id };
-  const revised = await tool("update_call_spec", { ...identity, call_spec_definition: { ...source, name: `${source.name} revised` } });
+  const revised = await tool("update_flow", { ...identity, call_spec_definition: { ...source, name: `${source.name} revised` } });
   assert.equal(revised.revision, 2);
-  const published = await tool("publish_call_spec_revision", { ...identity, revision: 2 });
+  const published = await tool("publish_flow_revision", { ...identity, revision: 2 });
   assert.equal(published.published_revision, 2);
-  const historical = await tool("get_call_spec", { ...identity, revision: 1 });
+  const historical = await tool("get_flow", { ...identity, revision: 1 });
   assert.equal(historical.call_spec_definition.name, source.name);
   assert.equal(historical.published_revision, 2);
-  const specs = await tool("list_call_specs", { tenant_key: tenant, page_size: 50 });
+  const specs = await tool("list_flows", { tenant_key: tenant, page_size: 50 });
   assert.ok(specs.items.some(item => item.call_spec_id === draft.call_spec_id && item.latest_revision === 2));
   const services = await tool("list_services", { tenant_key: tenant, capability: "text_to_speech", page_size: 1 });
   assert.equal(services.items.length, 0);
