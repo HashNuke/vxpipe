@@ -271,7 +271,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
   test "mount forwards the read configuration" do
     options =
-      Vxpipe.Gateway.HTTP.Mount.init(path_prefix: "/voice", call_spec_reads: [enabled: true])
+      Vxpipe.Gateway.HTTP.Mount.init(path_prefix: "/voice", flow_reads: [enabled: true])
 
     response = conn(:get, "/voice" <> @path) |> Vxpipe.Gateway.HTTP.Mount.call(options)
     assert response.status == 401
@@ -435,7 +435,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
     endpoint =
       Endpoint.init(
-        call_spec_reads: [
+        flow_reads: [
           enabled: Keyword.get(options, :enabled, true),
           browser_auth: Keyword.get(options, :browser_auth),
           calls_options:
@@ -444,7 +444,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
                 :credential_repository,
                 :access_key_repository,
                 :admin_repository,
-                :call_spec_repository
+                :flow_repository
               ],
               &{&1, {__MODULE__, context}}
             ) ++ voice_resolver_options(options)

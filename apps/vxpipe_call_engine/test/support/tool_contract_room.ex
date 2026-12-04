@@ -365,7 +365,7 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
              )
 
     assert {:ok, plan} =
-             CallEngine.compile_call_spec(spec, invocation, %{host_tools: %{}},
+             CallEngine.compile_flow(spec, invocation, %{host_tools: %{}},
                mcp_catalog_store: store
              )
 

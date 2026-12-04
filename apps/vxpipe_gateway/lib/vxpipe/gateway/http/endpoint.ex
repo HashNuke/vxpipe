@@ -13,9 +13,9 @@ defmodule Vxpipe.Gateway.HTTP.Endpoint do
     router =
       Router.init(
         account_management: Keyword.get(options, :account_management, []),
-        call_spec_reads: Keyword.get(options, :call_spec_reads, []),
+        flow_reads: Keyword.get(options, :flow_reads, []),
         tenant_directory: Keyword.get(options, :tenant_directory, []),
-        call_spec_authoring: Keyword.get(options, :call_spec_authoring, []),
+        flow_authoring: Keyword.get(options, :flow_authoring, []),
         operator_api: Keyword.get(options, :operator_api, []),
         call_admission: Keyword.get(options, :call_admission, []),
         room_creation: Keyword.get(options, :room_creation, []),

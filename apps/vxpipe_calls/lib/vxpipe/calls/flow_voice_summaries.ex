@@ -111,7 +111,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   def list(authority, tenant_key, call_spec_id, revision, options \\ []) do
     with :ok <- FlowAuthorization.authorize(authority, :read, tenant_key),
          true <- valid_revision?(revision),
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, call_spec_id, revision]),
          true <- stored.tenant_key == tenant_key and stored.call_spec_id == call_spec_id,

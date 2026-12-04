@@ -29,7 +29,7 @@ defmodule Vxpipe.Calls.FlowAuthoringTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
 

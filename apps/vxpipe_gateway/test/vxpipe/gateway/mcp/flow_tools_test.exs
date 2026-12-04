@@ -25,7 +25,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
     calls_options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       admin_repository: {__MODULE__, self()},
       provider_credential_repository: {__MODULE__, self()},
       mcp_connection_repository: {__MODULE__, self()},
@@ -107,7 +107,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
            } = create["structuredContent"]
 
     assert {:ok, %{published_revision: nil}} =
-             Calls.fetch_operator_call_spec(ctx.actor, ctx.tenant.key, id, ctx.calls_options)
+             Calls.fetch_operator_flow(ctx.actor, ctx.tenant.key, id, ctx.calls_options)
 
     updated_source = Map.put(source(), "name", "Updated")
 
@@ -176,7 +176,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     assert missing["structuredContent"]["error"]["code"] == "call_spec_not_found"
 
     assert {:error, :not_found} =
-             Calls.fetch_call_spec(ctx.tenant.key, "missing", 1, ctx.calls_options)
+             Calls.fetch_flow(ctx.tenant.key, "missing", 1, ctx.calls_options)
   end
 
   test "spec and catalog lists paginate without exposing compiled data or credentials", ctx do
@@ -265,11 +265,11 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
       options =
         ctx.calls_options
         |> Keyword.put(:admin_repository, {__MODULE__, {:failure, reason}})
-        |> Keyword.put(:call_spec_repository, {__MODULE__, {:failure, reason}})
+        |> Keyword.put(:flow_repository, {__MODULE__, {:failure, reason}})
 
       http_options =
         Vxpipe.Gateway.HTTP.Endpoint.init(
-          call_spec_reads: [
+          flow_reads: [
             enabled: true,
             browser_auth: {__MODULE__, {:browser, browser_actor}},
             calls_options: options

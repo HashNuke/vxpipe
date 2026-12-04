@@ -16,7 +16,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -65,7 +65,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     caller = %{c.actor | grants: MapSet.new(["calls.write"])}
 
     assert {:ok, draft} =
-             Calls.save_authorized_call_spec(
+             Calls.save_authorized_flow(
                c.actor,
                c.config.tenant_key,
                c.config.call_spec,
@@ -122,7 +122,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     author = %{c.actor | grants: MapSet.put(c.actor.grants, "platform_services.read")}
 
     assert {:ok, draft} =
-             Calls.save_authorized_call_spec(author, config.tenant_key, config.call_spec, options)
+             Calls.save_authorized_flow(author, config.tenant_key, config.call_spec, options)
 
     assert {:error, %{code: :provider_service_forbidden}} =
              ConfiguredSamples.prepare(c.actor, config, options)
@@ -161,7 +161,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     changed = put_in(c.config.call_spec, [:participants, "assistant", :prompt], "Edited")
 
     assert {:ok, draft} =
-             Calls.save_authorized_call_spec(
+             Calls.save_authorized_flow(
                c.actor,
                c.config.tenant_key,
                changed,
@@ -169,7 +169,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
              )
 
     assert {:ok, _} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                c.actor,
                c.config.tenant_key,
                draft.call_spec_id,
@@ -183,7 +183,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     assert Repo.aggregate(Vxpipe.Persistence.Schema.FlowRevision, :count) == 2
 
     assert {:ok, _} =
-             Calls.save_authorized_call_spec(
+             Calls.save_authorized_flow(
                c.actor,
                c.config.tenant_key,
                c.config.call_spec,

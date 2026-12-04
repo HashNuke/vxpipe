@@ -21,7 +21,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
     options = [
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -59,9 +59,9 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
 
   test "publishing two agent policies pins the saved questions and Decisions selection to the call",
        %{source: source, tenant: tenant, principal: principal, options: options} do
-    assert {:ok, original} = Calls.save_call_spec(tenant.key, source, options)
+    assert {:ok, original} = Calls.save_flow(tenant.key, source, options)
     id = original.call_spec_id
-    assert {:ok, _} = Calls.publish_call_spec(tenant.key, id, 1, options)
+    assert {:ok, _} = Calls.publish_flow(tenant.key, id, 1, options)
     edit = Keyword.put(options, :call_spec_id, id)
 
     guarded =
@@ -93,7 +93,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
               code: :provider_credential_unavailable,
               details: %{"path" => ["defaults", "capabilities", "decisions"]}
             }} =
-             Calls.save_call_spec(tenant.key, guarded, edit)
+             Calls.save_flow(tenant.key, guarded, edit)
 
     assert {:ok, _credential} =
              ProviderCredentials.provision(
@@ -105,9 +105,9 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
                options
              )
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, guarded, edit)
-    assert {:ok, published} = Calls.publish_call_spec(tenant.key, id, 2, options)
-    assert {:ok, fetched} = Calls.fetch_call_spec(tenant.key, id, 2, options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, guarded, edit)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, id, 2, options)
+    assert {:ok, fetched} = Calls.fetch_flow(tenant.key, id, 2, options)
     assert fetched.source == published.source
     assert fetched.source == draft.source
     [route] = published.routes
@@ -140,7 +140,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
       assert policy.before_turn == [] and policy.after_turn == []
     end
 
-    assert {:ok, old} = Calls.fetch_call_spec(tenant.key, id, 1, options)
+    assert {:ok, old} = Calls.fetch_flow(tenant.key, id, 1, options)
     assert old.source_digest == original.source_digest
     assert old.source == original.source
     refute Map.has_key?(old.source["defaults"]["capabilities"], "decisions")
@@ -320,10 +320,10 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
         after_turn: [question]
       })
 
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source, options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, options)
 
     assert {:ok, published} =
-             Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(c.tenant.key, draft.call_spec_id, draft.revision, options)
 
     [route] = published.routes
     assert {:ok, call, token} = Calls.prepare_call(c.principal, route.key, %{}, options)

@@ -17,7 +17,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
     Phoenix.Config.put(
       @endpoint,
       :gateway_mount,
-      put_in(mount, [:endpoint, :router, :call_spec_reads, :enabled], true)
+      put_in(mount, [:endpoint, :router, :flow_reads, :enabled], true)
     )
 
     on_exit(fn ->
@@ -162,7 +162,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
       options = [
         credential_repository: {CredentialStore, Repo},
-        call_spec_repository: {FlowStore, Repo},
+        flow_repository: {FlowStore, Repo},
         registries: %{host_tools: %{}}
       ]
 
@@ -174,11 +174,11 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         @endpoint,
         :gateway_mount,
         Vxpipe.Gateway.HTTP.Mount.init(
-          call_spec_reads: [
+          flow_reads: [
             enabled: true,
             browser_auth: {Vxpipe.Console.ProductAPIAuthentication, []}
           ],
-          call_spec_authoring: [
+          flow_authoring: [
             enabled: true,
             browser_auth: {Vxpipe.Console.ProductAPIAuthentication, []}
           ]
@@ -259,7 +259,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
           write(auth, :post, path <> "/#{id}/revisions/1/publish", %{}) |> json_response(200)
 
         assert published["call_spec"]["published"]
-        assert {:ok, revision} = Vxpipe.Calls.fetch_call_spec(tenant.key, id, 1)
+        assert {:ok, revision} = Vxpipe.Calls.fetch_flow(tenant.key, id, 1)
         assert revision.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
         assert revision.source == source
         refute inspect(published) =~ "synthetic-editor-private-marker"
@@ -295,7 +295,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         source = editor_source()
 
         assert {:ok, stored} =
-                 Vxpipe.Calls.save_authorized_call_spec(
+                 Vxpipe.Calls.save_authorized_flow(
                    FakeUserIdentity.principal(),
                    tenant.key,
                    source
@@ -303,8 +303,8 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
         grants = MapSet.new(["flows.write"])
         writer = %{FakeUserIdentity.principal() | grants: grants, all_tenant_actions: grants}
-        assert {:error, :forbidden} = Vxpipe.Calls.authorize_call_specs(writer, :read, tenant.key)
-        assert :ok = Vxpipe.Calls.authorize_call_specs(writer, :write, tenant.key)
+        assert {:error, :forbidden} = Vxpipe.Calls.authorize_flows(writer, :read, tenant.key)
+        assert :ok = Vxpipe.Calls.authorize_flows(writer, :write, tenant.key)
 
         params = %{"tenant_key" => tenant.key, "id" => stored.call_spec_id, "revision" => "1"}
         body = if unquote(action) == :update, do: %{"source" => source}, else: %{}
@@ -341,7 +341,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         assert result["call_spec"]["published"] == false
         refute Map.has_key?(result["call_spec"], "source")
         id = result["call_spec"]["call_spec_id"]
-        assert {:ok, stored} = Vxpipe.Calls.fetch_call_spec(tenant.key, id, 1)
+        assert {:ok, stored} = Vxpipe.Calls.fetch_flow(tenant.key, id, 1)
         assert stored.source == source
       end
     end
@@ -547,7 +547,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
       for id <- ["new", "11111111-1111-4111-8111-111111111111"] do
         assert {:error, :not_found} =
-                 Vxpipe.Calls.save_authorized_call_spec(
+                 Vxpipe.Calls.save_authorized_flow(
                    Vxpipe.Calls.InstallationOperator.authority(),
                    tenant.key,
                    editor_source(),
@@ -721,10 +721,10 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
           "number" => "+15550001000"
         })
 
-      assert {:ok, stored} = Vxpipe.Calls.save_authorized_call_spec(authority, tenant.key, source)
+      assert {:ok, stored} = Vxpipe.Calls.save_authorized_flow(authority, tenant.key, source)
 
       assert {:ok, _} =
-               Vxpipe.Calls.publish_authorized_call_spec(
+               Vxpipe.Calls.publish_authorized_flow(
                  authority,
                  tenant.key,
                  stored.call_spec_id,
@@ -779,7 +779,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       Application.put_env(
         :vxpipe_calls,
         Vxpipe.Calls,
-        Keyword.put(settings, :call_spec_repository, {__MODULE__, "private-failure-sentinel"})
+        Keyword.put(settings, :flow_repository, {__MODULE__, "private-failure-sentinel"})
       )
 
       for response <- [

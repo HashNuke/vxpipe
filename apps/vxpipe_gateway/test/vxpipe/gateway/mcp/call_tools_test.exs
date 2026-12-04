@@ -17,14 +17,14 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
 
     {:ok, tenant, key} = Administration.bootstrap_tenant("MCP calls", [:calls], options)
-    {:ok, revision} = Calls.save_call_spec(tenant.key, source(), options)
-    {:ok, _} = Calls.publish_call_spec(tenant.key, revision.call_spec_id, 1, options)
+    {:ok, revision} = Calls.save_flow(tenant.key, source(), options)
+    {:ok, _} = Calls.publish_flow(tenant.key, revision.call_spec_id, 1, options)
     admission = start_supervised!({Admission, name: nil})
 
     endpoint =

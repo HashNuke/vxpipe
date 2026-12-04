@@ -13,7 +13,7 @@ defmodule Vxpipe.Gateway.HTTP.CallHangupsTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       access_key_repository: {__MODULE__, nil},
       now: @now,
@@ -22,8 +22,8 @@ defmodule Vxpipe.Gateway.HTTP.CallHangupsTest do
 
     {:ok, tenant, key} = Administration.bootstrap_tenant("Token HTTP", [:calls], options)
     {:ok, actor} = Calls.authenticate_api_key(key.secret, options)
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     {:ok, call} =
       Calls.claim_call(actor, tenant.key, published.call_spec_id, %{}, nil, nil, options)

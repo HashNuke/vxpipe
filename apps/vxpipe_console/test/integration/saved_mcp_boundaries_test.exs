@@ -12,7 +12,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
 
     assert {:error,
             %Vxpipe.CallEngine.Error{code: :call_spec_resolution_failed, details: details}} =
-             Calls.save_call_spec(foreign.tenant, source(c.connection.id), c.options)
+             Calls.save_flow(foreign.tenant, source(c.connection.id), c.options)
 
     assert details["path"] == ["participants", "assistant", "tools", "records__lookup_customer"]
 
@@ -68,7 +68,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
 
     assert {:error,
             %Vxpipe.CallEngine.Error{code: :call_spec_resolution_failed, details: details}} =
-             Calls.save_call_spec(c.tenant, source(id), c.options)
+             Calls.save_flow(c.tenant, source(id), c.options)
 
     assert details["path"] == ["participants", "assistant", "tools", "records__lookup_customer"]
 

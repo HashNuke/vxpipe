@@ -54,7 +54,7 @@ defmodule Vxpipe.CallEngine.CallSpec.RemoteMCPCompilerTest do
     store = start_supervised!({CatalogStore, catalog: integrations})
 
     assert {:ok, plan} =
-             CallEngine.compile_call_spec(
+             CallEngine.compile_flow(
                call_spec,
                invocation,
                Map.delete(registries(integrations), :mcp_integrations),
@@ -62,7 +62,7 @@ defmodule Vxpipe.CallEngine.CallSpec.RemoteMCPCompilerTest do
              )
 
     assert {:ok, snapshot_plan} =
-             CallEngine.compile_call_spec(
+             CallEngine.compile_flow(
                call_spec,
                invocation,
                Map.delete(registries(integrations), :mcp_integrations),

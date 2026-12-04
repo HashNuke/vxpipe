@@ -48,7 +48,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
   setup context do
     repository_options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},
@@ -82,10 +82,10 @@ defmodule Vxpipe.Persistence.CallStoreTest do
         call_spec_input()
       end
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, input, repository_options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, input, repository_options)
 
     assert {:ok, published} =
-             Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, repository_options)
+             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, repository_options)
 
     assert route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert support_route = Enum.find(published.routes, &(&1.participant_ref == "support"))
@@ -166,7 +166,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     other_options =
       Keyword.take(options, [
         :credential_repository,
-        :call_spec_repository,
+        :flow_repository,
         :call_repository,
         :registries,
         :now
@@ -178,10 +178,10 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     assert {:ok, principal} =
              Administration.authenticate(other.key, issued.secret, :calls, other_options)
 
-    assert {:ok, draft} = Calls.save_call_spec(other.key, call_spec_input(), other_options)
+    assert {:ok, draft} = Calls.save_flow(other.key, call_spec_input(), other_options)
 
     assert {:ok, published} =
-             Calls.publish_call_spec(other.key, draft.call_spec_id, 1, other_options)
+             Calls.publish_flow(other.key, draft.call_spec_id, 1, other_options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
 

@@ -460,7 +460,7 @@ defmodule Vxpipe.Persistence.AdminStore do
   end
 
   @impl true
-  def search_call_specs(repo, tenant_key, query, limit, offset) do
+  def search_flows(repo, tenant_key, query, limit, offset) do
     repository_result(fn ->
       with {:ok, {_tenant, tenant_id}} <- fetch_tenant(repo, tenant_key) do
         rows =

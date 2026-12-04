@@ -43,7 +43,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
         credential_repository: {CredentialStore, Repo},
         access_key_repository: {AccessKeyStore, Repo},
         admin_repository: {AdminStore, Repo},
-        call_spec_repository: {FlowStore, Repo},
+        flow_repository: {FlowStore, Repo},
         call_repository: {CallStore, Repo},
         registries: %{host_tools: %{}}
       )
@@ -64,8 +64,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
           browser_auth: {Vxpipe.Console.ProductAPIAuthentication, []}
         ],
         tenant_directory: [enabled: true],
-        call_spec_reads: [enabled: true],
-        call_spec_authoring: [enabled: true]
+        flow_reads: [enabled: true],
+        flow_authoring: [enabled: true]
       )
     )
 
@@ -262,7 +262,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
     {:ok, platform} = ApiKeyManagement.create(administrator, "Spec platform", "platform", nil, [])
     {:ok, foreign, _} = Calls.bootstrap_tenant("Foreign spec", [:admin])
-    {:ok, foreign_spec} = Calls.save_call_spec(foreign.key, spec_source())
+    {:ok, foreign_spec} = Calls.save_flow(foreign.key, spec_source())
     base = "/api/tenants/#{data.tenant.key}/flows"
 
     for secret <- [full.secret, platform.secret] do
@@ -404,10 +404,10 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       })
 
     variables = %{"order" => %{"id" => "local-order"}}
-    {:ok, draft} = Calls.save_call_spec(data.tenant.key, source)
+    {:ok, draft} = Calls.save_flow(data.tenant.key, source)
 
     {:ok, _published} =
-      Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, draft.revision)
+      Calls.publish_flow(data.tenant.key, draft.call_spec_id, draft.revision)
 
     creation_path = "/api/tenants/#{data.tenant.key}/flows/#{draft.call_spec_id}/calls"
 
@@ -514,8 +514,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
         []
       )
 
-    {:ok, draft} = Calls.save_call_spec(data.tenant.key, spec_source())
-    {:ok, _} = Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, draft.revision)
+    {:ok, draft} = Calls.save_flow(data.tenant.key, spec_source())
+    {:ok, _} = Calls.publish_flow(data.tenant.key, draft.call_spec_id, draft.revision)
 
     for secret <- [data.key.secret, full.secret, platform.secret] do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
@@ -576,8 +576,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
     fake = Vxpipe.Console.Test.FakeUserIdentity
     Application.put_env(:vxpipe_console, :user_identity_backend, fake)
-    {:ok, draft} = Calls.save_call_spec(data.tenant.key, spec_source())
-    {:ok, _} = Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, draft.revision)
+    {:ok, draft} = Calls.save_flow(data.tenant.key, spec_source())
+    {:ok, _} = Calls.publish_flow(data.tenant.key, draft.call_spec_id, draft.revision)
     path = "/api/tenants/#{data.tenant.key}/flows/#{draft.call_spec_id}/calls"
 
     auth =

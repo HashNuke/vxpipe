@@ -48,7 +48,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -163,7 +163,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
     Application.put_env(
       :vxpipe_console,
       :sample_call,
-      Keyword.put(settings, :calls_options, call_spec_repository: {MissingSampleRepository, nil})
+      Keyword.put(settings, :calls_options, flow_repository: {MissingSampleRepository, nil})
     )
 
     assert c.conn

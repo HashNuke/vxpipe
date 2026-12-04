@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
@@ -60,14 +60,14 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
 
   def publish(data, input) do
     {:ok, draft} =
-      Calls.save_call_spec(
+      Calls.save_flow(
         data.tenant.key,
         input,
         data.options
       )
 
     {:ok, published} =
-      Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, 1, data.options)
+      Calls.publish_flow(data.tenant.key, draft.call_spec_id, 1, data.options)
 
     published
   end

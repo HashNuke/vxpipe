@@ -46,10 +46,10 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert {:ok, principal} =
              Administration.authenticate(tenant.key, issued_key.secret, :calls, options)
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, call_spec(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, call_spec(), options)
 
     assert {:ok, published} =
-             Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
 
@@ -923,7 +923,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
   defp repository_options do
     [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},

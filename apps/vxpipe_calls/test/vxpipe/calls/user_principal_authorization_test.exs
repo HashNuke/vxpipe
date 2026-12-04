@@ -245,19 +245,19 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
 
     reader = member_principal(@tenant, :read)
 
-    assert {:ok, _} = Vxpipe.Calls.list_operator_call_specs(reader, @tenant, opts)
+    assert {:ok, _} = Vxpipe.Calls.list_operator_flows(reader, @tenant, opts)
 
     no_grant =
       base_principal(%{grants: MapSet.new(["calls.read"]), assigned_tenants: %{@tenant => :read}})
 
     assert {:error, :forbidden} =
-             Vxpipe.Calls.list_operator_call_specs(no_grant, @tenant, opts)
+             Vxpipe.Calls.list_operator_flows(no_grant, @tenant, opts)
 
     assert {:error, :forbidden} =
-             Vxpipe.Calls.list_operator_call_specs(reader, @other, opts)
+             Vxpipe.Calls.list_operator_flows(reader, @other, opts)
 
     assert {:error, :invalid_tenant_key} =
-             Vxpipe.Calls.list_operator_call_specs(reader, "bad", opts)
+             Vxpipe.Calls.list_operator_flows(reader, "bad", opts)
 
     crossed =
       start_supervised!({TestAdminRepository, {:ok, {tenant_fixture(@other), specs, 1}}},
@@ -265,7 +265,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
       )
 
     assert {:error, :call_spec_page_unavailable} =
-             Vxpipe.Calls.list_operator_call_specs(reader, @tenant,
+             Vxpipe.Calls.list_operator_flows(reader, @tenant,
                admin_repository: TestAdminRepository.admin_repository(crossed)
              )
 
@@ -931,7 +931,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
              )
 
     assert {:ok, _} =
-             Vxpipe.Calls.list_operator_call_specs(member, @tenant,
+             Vxpipe.Calls.list_operator_flows(member, @tenant,
                admin_repository: TestAdminRepository.admin_repository(specs_repo)
              )
 

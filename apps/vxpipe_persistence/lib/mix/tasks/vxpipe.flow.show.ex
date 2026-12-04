@@ -19,7 +19,7 @@ defmodule Mix.Tasks.Vxpipe.Flow.Show do
     revision_number = CLI.positive_integer!(Keyword.fetch!(options, :revision), "revision")
 
     revision =
-      Vxpipe.Calls.fetch_call_spec(
+      Vxpipe.Calls.fetch_flow(
         Keyword.fetch!(options, :tenant),
         Keyword.fetch!(options, :call_spec_id),
         revision_number

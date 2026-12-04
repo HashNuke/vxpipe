@@ -26,7 +26,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -253,12 +253,12 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
     operator = InstallationOperator.authority()
 
     assert {:ok, draft} =
-             Calls.save_authorized_call_spec(operator, data.first.key, source(), data.options)
+             Calls.save_authorized_flow(operator, data.first.key, source(), data.options)
 
     update_options = Keyword.put(data.options, :call_spec_id, draft.call_spec_id)
 
     assert {:error, %{code: :provider_service_forbidden}} =
-             Calls.save_authorized_call_spec(
+             Calls.save_authorized_flow(
                data.author,
                data.first.key,
                Map.put(source(), :name, "Tenant edit"),
@@ -266,7 +266,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
              )
 
     assert {:error, %{code: :provider_service_forbidden}} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                data.author,
                data.first.key,
                draft.call_spec_id,
@@ -275,7 +275,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
              )
 
     assert {:ok, _} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                operator,
                data.first.key,
                draft.call_spec_id,
@@ -286,7 +286,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
     {:ok, _} = credential(data.first.key, 2, data.options)
 
     assert {:ok, updated} =
-             Calls.save_authorized_call_spec(
+             Calls.save_authorized_flow(
                data.author,
                data.first.key,
                source(),

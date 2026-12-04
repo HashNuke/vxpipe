@@ -102,7 +102,7 @@ defmodule Vxpipe.Calls.DemoSamples do
     with {:ok, directory} <- EffectiveServiceBindings.list(tenant_key, options),
          {:ok, model_provider} <- sample_providers(directory.bindings),
          :ok <- authorize_bindings(actor, directory.bindings, model_provider),
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository) do
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository) do
       results =
         Enum.map(
           catalog(model_provider),

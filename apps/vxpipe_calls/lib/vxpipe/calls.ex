@@ -254,19 +254,19 @@ defmodule Vxpipe.Calls do
   def fetch_tenant_dashboard(principal, key, options \\ []),
     do: Vxpipe.Calls.TenantDashboard.fetch(principal, key, options)
 
-  def authorize_call_specs(authority, action),
+  def authorize_flows(authority, action),
     do: Vxpipe.Calls.FlowAuthorization.authorize(authority, action)
 
-  def authorize_call_specs(authority, action, tenant_key),
+  def authorize_flows(authority, action, tenant_key),
     do: Vxpipe.Calls.FlowAuthorization.authorize(authority, action, tenant_key)
 
-  def list_operator_call_specs(authority, tenant_key, options \\ []),
+  def list_operator_flows(authority, tenant_key, options \\ []),
     do: OperatorAdministration.list_flows(authority, tenant_key, options)
 
-  def fetch_operator_call_spec(authority, tenant_key, id, options \\ []),
+  def fetch_operator_flow(authority, tenant_key, id, options \\ []),
     do: Vxpipe.Calls.OperatorCallSpecs.fetch(authority, tenant_key, id, options)
 
-  def list_call_spec_editor_lookups(authority, tenant_key, options \\ []),
+  def list_flow_editor_lookups(authority, tenant_key, options \\ []),
     do: Vxpipe.Calls.FlowEditorLookups.list(authority, tenant_key, options)
 
   def list_operator_calls(authority, tenant_key, options \\ []),
@@ -377,19 +377,19 @@ defmodule Vxpipe.Calls do
   def revoke_api_key(tenant_key, api_key_id, options \\ []),
     do: Administration.revoke_api_key(tenant_key, api_key_id, options)
 
-  def save_call_spec(tenant_key, source, options \\ []),
+  def save_flow(tenant_key, source, options \\ []),
     do: CallSpecs.save(tenant_key, source, options)
 
-  def save_authorized_call_spec(authority, tenant_key, source, options \\ []),
+  def save_authorized_flow(authority, tenant_key, source, options \\ []),
     do: Vxpipe.Calls.FlowAuthoring.save(authority, tenant_key, source, options)
 
-  def publish_authorized_call_spec(authority, tenant_key, id, revision, options \\ []),
+  def publish_authorized_flow(authority, tenant_key, id, revision, options \\ []),
     do: Vxpipe.Calls.FlowAuthoring.publish(authority, tenant_key, id, revision, options)
 
-  def fetch_call_spec(tenant_key, call_spec_id, revision, options \\ []),
+  def fetch_flow(tenant_key, call_spec_id, revision, options \\ []),
     do: CallSpecs.fetch(tenant_key, call_spec_id, revision, options)
 
-  def publish_call_spec(tenant_key, call_spec_id, revision, options \\ []),
+  def publish_flow(tenant_key, call_spec_id, revision, options \\ []),
     do: CallSpecs.publish(tenant_key, call_spec_id, revision, options)
 
   def resolve_participant_route(tenant_key, route_key, options \\ []),

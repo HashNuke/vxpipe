@@ -474,7 +474,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
   test "lists one tenant's call_specs with latest and published versions and call totals" do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       tenant_key_generator: fn -> "AAAAAAAAAAAAAAAA" end,
       api_key_generator: fn -> "vxp_test-secret-value" end,
       uuid_generator:
@@ -549,8 +549,8 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
   test "recent calls are bounded and scoped with stable ties and no flow catalog" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Dashboard")
     other = insert_tenant("BBBBBBBBBBBBBBBB", "Hidden")
-    revision = tenant |> insert_call_spec() |> insert_revision(1, "Dashboard call")
-    foreign = other |> insert_call_spec() |> insert_revision(1, "Hidden call")
+    revision = tenant |> insert_flow() |> insert_revision(1, "Dashboard call")
+    foreign = other |> insert_flow() |> insert_revision(1, "Hidden call")
 
     calls =
       for number <- 1..7 do
@@ -579,12 +579,12 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
     other_tenant = insert_tenant("BBBBBBBBBBBBBBBB", "Other tenant")
 
-    call_spec = insert_call_spec(tenant)
+    call_spec = insert_flow(tenant)
     old_revision = insert_revision(call_spec, 1, "Original delivery name")
     current_revision = insert_revision(call_spec, 2, "Delivery rescheduling")
-    other_call_spec = insert_call_spec(tenant)
+    other_call_spec = insert_flow(tenant)
     reminder_revision = insert_revision(other_call_spec, 1, "Appointment reminders")
-    foreign_call_spec = insert_call_spec(other_tenant)
+    foreign_call_spec = insert_flow(other_tenant)
     foreign_revision = insert_revision(foreign_call_spec, 1, "Foreign flow")
 
     older =
@@ -687,7 +687,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
 
     specs =
       for number <- 1..101 do
-        call_spec = insert_call_spec(tenant)
+        call_spec = insert_flow(tenant)
         insert_revision(call_spec, 1, "Flow #{number}")
         call_spec
       end
@@ -712,30 +712,30 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
 
     specs =
       for number <- 1..105 do
-        spec = insert_call_spec(tenant)
+        spec = insert_flow(tenant)
         insert_revision(spec, 1, "Intake #{number}")
         spec
       end
 
     last_id = specs |> List.last() |> Map.fetch!(:id) |> Integer.to_string()
 
-    spec = insert_call_spec(foreign)
+    spec = insert_flow(foreign)
     insert_revision(spec, 1, "Intake 105")
 
     assert {:ok, {[%{id: ^last_id}], false}} =
-             AdminStore.search_call_specs(Repo, tenant.key, "intake 105", 25, 0)
+             AdminStore.search_flows(Repo, tenant.key, "intake 105", 25, 0)
 
-    assert {:ok, {rows, true}} = AdminStore.search_call_specs(Repo, tenant.key, "intake", 25, 0)
+    assert {:ok, {rows, true}} = AdminStore.search_flows(Repo, tenant.key, "intake", 25, 0)
     assert length(rows) == 25
 
     assert {:ok, {last, false}} =
-             AdminStore.search_call_specs(Repo, tenant.key, "intake", 25, 100)
+             AdminStore.search_flows(Repo, tenant.key, "intake", 25, 100)
 
     assert length(last) == 5
-    assert {:ok, {[], false}} = AdminStore.search_call_specs(Repo, tenant.key, "%", 25, 0)
+    assert {:ok, {[], false}} = AdminStore.search_flows(Repo, tenant.key, "%", 25, 0)
 
     assert {:ok, {[%{id: ^last_id}], false}} =
-             AdminStore.search_call_specs(Repo, tenant.key, last_id, 25, 0)
+             AdminStore.search_flows(Repo, tenant.key, last_id, 25, 0)
   end
 
   defp sequence(values) do
@@ -777,7 +777,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     |> Repo.insert!()
   end
 
-  defp insert_call_spec(tenant) do
+  defp insert_flow(tenant) do
     %CallSpec{}
     |> CallSpec.changeset(%{tenant_id: tenant.id})
     |> Repo.insert!()

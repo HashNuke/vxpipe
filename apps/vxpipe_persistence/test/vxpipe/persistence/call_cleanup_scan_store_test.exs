@@ -11,7 +11,7 @@ defmodule Vxpipe.Persistence.CallCleanupScanStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: @now
@@ -19,8 +19,8 @@ defmodule Vxpipe.Persistence.CallCleanupScanStoreTest do
 
     {:ok, tenant, key} = Administration.bootstrap_tenant("Cleanup scan", [:calls], options)
     {:ok, actor} = Calls.authenticate(tenant.key, key.secret, :calls, options)
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     %{tenant: tenant.key, actor: actor, spec: published.call_spec_id, options: options}
   end
 

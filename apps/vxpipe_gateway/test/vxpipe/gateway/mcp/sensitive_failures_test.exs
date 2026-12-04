@@ -75,7 +75,7 @@ defmodule Vxpipe.Gateway.MCP.SensitiveFailuresTest do
 
     calls_options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       join_token_generator: fn -> @token end,
       registries: %{host_tools: %{}}
@@ -85,8 +85,8 @@ defmodule Vxpipe.Gateway.MCP.SensitiveFailuresTest do
       Administration.bootstrap_tenant("Sensitive boundary", [:calls], calls_options)
 
     {:ok, actor} = Calls.authenticate_api_key(key.secret, calls_options)
-    {:ok, revision} = Calls.save_call_spec(tenant.key, source(), calls_options)
-    {:ok, _} = Calls.publish_call_spec(tenant.key, revision.call_spec_id, 1, calls_options)
+    {:ok, revision} = Calls.save_flow(tenant.key, source(), calls_options)
+    {:ok, _} = Calls.publish_flow(tenant.key, revision.call_spec_id, 1, calls_options)
 
     {:ok, call} =
       Calls.claim_call(actor, tenant.key, revision.call_spec_id, %{}, nil, nil, calls_options)

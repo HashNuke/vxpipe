@@ -57,7 +57,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     options = [
       access_key_repository: {AccessKeyStore, Repo},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{}},
@@ -329,11 +329,11 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
         )
     end
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
     assert draft.validation_errors == []
 
     assert {:ok, %{routes: [route]}} =
-             Calls.publish_call_spec(tenant.key, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
 
     assert {:ok, prepared, _token} = Calls.prepare_call(principal, route.key, %{}, options)
 

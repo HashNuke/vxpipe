@@ -12,7 +12,7 @@ defmodule Vxpipe.Calls.ConfiguredSamplesTest do
     }
 
     options = [
-      call_spec_repository: {MissingRepository, nil},
+      flow_repository: {MissingRepository, nil},
       call_repository: {MissingRepository, nil}
     ]
 

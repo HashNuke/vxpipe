@@ -58,7 +58,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, private},
       telephony_service_repository: {TelephonyServiceStore, private},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       inspection_repository: {InspectionStore, Repo},

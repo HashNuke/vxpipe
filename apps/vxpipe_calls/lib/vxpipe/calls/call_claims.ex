@@ -61,7 +61,7 @@ defmodule Vxpipe.Calls.CallClaims do
     do: {:error, :invalid_outgoing_call}
 
   defp prepare(tenant, id, request, repository, options, mode) do
-    with {:ok, specifications} <- Repositories.fetch(options, :call_spec_repository),
+    with {:ok, specifications} <- Repositories.fetch(options, :flow_repository),
          {:ok, %{tenant_key: ^tenant, call_spec_id: ^id} = revision} <-
            Repositories.call(specifications, :fetch_published_revision, [tenant, id]),
          :ok <- expected_revision(revision, options),

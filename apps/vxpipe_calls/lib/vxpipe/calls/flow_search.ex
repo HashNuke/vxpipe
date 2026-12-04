@@ -9,7 +9,7 @@ defmodule Vxpipe.Calls.FlowSearch do
          :ok <- UserAuthorization.authorize_tenant(principal, "calls.read", tenant_key),
          :ok <- validate(query, page),
          {:ok, repository} <- Repositories.fetch(options, :admin_repository) do
-      Repositories.call(repository, :search_call_specs, [
+      Repositories.call(repository, :search_flows, [
         tenant_key,
         String.trim(query),
         25,

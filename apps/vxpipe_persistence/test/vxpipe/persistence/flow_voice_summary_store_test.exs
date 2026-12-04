@@ -16,7 +16,7 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {__MODULE__, :voice_credentials},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       tenant_key_generator: fn -> Base.encode16(:crypto.strong_rand_bytes(8), case: :upper) end,
       uuid_generator: &Ecto.UUID.generate/0,
       registries: %{host_tools: %{}}

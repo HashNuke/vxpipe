@@ -58,7 +58,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReads do
     safely(fn ->
       with {:ok, page, limit} <- PageQuery.parse(params),
            {:ok, %FlowPage{} = result} <-
-             Calls.list_operator_call_specs(
+             Calls.list_operator_flows(
                actor,
                tenant,
                [page: page, limit: limit] ++ options.calls_options
@@ -72,7 +72,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReads do
     safely(fn ->
       with {:ok, revision} <- revision(params),
            {:ok, result} <-
-             Calls.fetch_operator_call_spec(
+             Calls.fetch_operator_flow(
                actor,
                tenant,
                id,

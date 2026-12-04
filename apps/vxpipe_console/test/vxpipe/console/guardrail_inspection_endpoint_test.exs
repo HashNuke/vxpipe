@@ -40,7 +40,7 @@ defmodule Vxpipe.Console.GuardrailInspectionEndpointTest do
       inspection_repository: {InspectionStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       credential_repository: {CredentialStore, Repo},
       usage_repository: {UsageStore, Repo},
@@ -63,8 +63,8 @@ defmodule Vxpipe.Console.GuardrailInspectionEndpointTest do
     {:ok, tenant, key} = Administration.bootstrap_tenant("Decisions", [:calls], options)
     {:ok, other, _} = Administration.bootstrap_tenant("Separate", [:calls], options)
     {:ok, principal} = Administration.authenticate(tenant.key, key.secret, :calls, options)
-    {:ok, draft} = Calls.save_call_spec(tenant.key, spec(), options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, spec(), options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     {:ok, prepared, token} = Calls.prepare_call(principal, route.key, %{}, options)
     scope = %{tenant_key: tenant.key, call_id: prepared.id, participant_key: route.key}

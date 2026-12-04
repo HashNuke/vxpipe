@@ -136,7 +136,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
                 total: 3,
                 total_pages: 2
               }} =
-               Vxpipe.Calls.list_operator_call_specs(
+               Vxpipe.Calls.list_operator_flows(
                  authority,
                  tenant.key,
                  page: 2,
@@ -155,21 +155,21 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
       start_supervised!({TestAdminRepository, {:error, :database_unavailable}}, id: :failed)
 
     assert {:error, :tenant_not_found} =
-             Vxpipe.Calls.list_operator_call_specs(
+             Vxpipe.Calls.list_operator_flows(
                InstallationOperator.authority(),
                "BBBBBBBBBBBBBBBB",
                admin_repository: TestAdminRepository.admin_repository(missing)
              )
 
     assert {:error, :database_unavailable} =
-             Vxpipe.Calls.list_operator_call_specs(
+             Vxpipe.Calls.list_operator_flows(
                InstallationOperator.authority(),
                "AAAAAAAAAAAAAAAA",
                admin_repository: TestAdminRepository.admin_repository(failed)
              )
 
     assert {:error, :insufficient_scope} =
-             Vxpipe.Calls.list_operator_call_specs(
+             Vxpipe.Calls.list_operator_flows(
                %Principal{
                  tenant_key: "AAAAAAAAAAAAAAAA",
                  api_key_id: "key",
@@ -192,7 +192,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
           {%{principal | scopes: MapSet.new([:calls])}, principal.tenant_key, :insufficient_scope}
         ] do
       assert {:error, ^reason} =
-               Vxpipe.Calls.list_operator_call_specs(authority, tenant,
+               Vxpipe.Calls.list_operator_flows(authority, tenant,
                  admin_repository: {__MODULE__, :must_not_call}
                )
     end
@@ -206,7 +206,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     repository = start_supervised!({TestAdminRepository, {:ok, {foreign_tenant, [], 0}}})
 
     assert {:error, :call_spec_page_unavailable} =
-             Vxpipe.Calls.list_operator_call_specs(principal, principal.tenant_key,
+             Vxpipe.Calls.list_operator_flows(principal, principal.tenant_key,
                admin_repository: TestAdminRepository.admin_repository(repository)
              )
   end
@@ -215,7 +215,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     operator = InstallationOperator.authority()
 
     assert {:error, :invalid_tenant_key} =
-             Vxpipe.Calls.list_operator_call_specs(operator, "invalid",
+             Vxpipe.Calls.list_operator_flows(operator, "invalid",
                admin_repository: {__MODULE__, :must_not_call}
              )
 
@@ -228,7 +228,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     repository = start_supervised!({TestAdminRepository, {:ok, {foreign, [], 0}}})
 
     assert {:error, :call_spec_page_unavailable} =
-             Vxpipe.Calls.list_operator_call_specs(operator, "AAAAAAAAAAAAAAAA",
+             Vxpipe.Calls.list_operator_flows(operator, "AAAAAAAAAAAAAAAA",
                admin_repository: TestAdminRepository.admin_repository(repository)
              )
   end

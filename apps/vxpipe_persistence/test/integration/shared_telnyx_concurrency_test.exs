@@ -42,7 +42,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -98,7 +98,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
           )
 
         {:ok, draft} =
-          Calls.save_authorized_call_spec(
+          Calls.save_authorized_flow(
             InstallationOperator.authority(),
             tenant.key,
             source(),
@@ -126,7 +126,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       TelephonyServices.register(data.second.key, application(data.second.key), data.options)
 
     {:ok, first} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.first.key,
         source(),
@@ -134,7 +134,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       )
 
     {:ok, second} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.second.key,
         source(),
@@ -166,7 +166,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       )
 
     {:ok, draft} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.first.key,
         source(),
@@ -207,7 +207,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       })
 
     {:ok, first} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.first.key,
         input,
@@ -217,7 +217,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
     {:ok, _} = publish(data, first)
 
     {:ok, second} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.first.key,
         input,
@@ -274,7 +274,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
 
   defp publish(data, draft),
     do:
-      Calls.publish_authorized_call_spec(
+      Calls.publish_authorized_flow(
         InstallationOperator.authority(),
         draft.tenant_key,
         draft.call_spec_id,

@@ -134,11 +134,11 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
 
   def publish(c, direction) do
     source = phone_source(c.connection.id, direction)
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant, source, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant, source, c.options)
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
 
     published
   end

@@ -523,11 +523,11 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
   end
 
   defp publish_source(fixture, source) do
-    assert {:ok, draft} = Calls.save_call_spec(fixture.tenant.key, source, fixture.options)
+    assert {:ok, draft} = Calls.save_flow(fixture.tenant.key, source, fixture.options)
     assert draft.validation_errors == []
 
     assert {:ok, publication} =
-             Calls.publish_call_spec(
+             Calls.publish_flow(
                fixture.tenant.key,
                draft.call_spec_id,
                draft.revision,

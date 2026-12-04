@@ -28,7 +28,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
          {:ok, reader} <- Keyword.fetch(options, :number_reader),
          {:ok, page} <- reader.(snapshot, query),
          {:ok, numbers} <- validate_page(page),
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, assignments} <-
            Repositories.call(repository, :list_number_assignments, [
              tenant,
@@ -69,7 +69,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
          {:ok, snapshot} <- TelephonyServices.resolve(tenant, service, options),
          {:ok, reader} <- Keyword.fetch(options, :number_reader),
          {:ok, page} <- reader.(snapshot, query),
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, assignments} <-
            Repositories.call(repository, :list_number_assignments, [
              tenant,

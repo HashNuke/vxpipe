@@ -20,7 +20,7 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: @created
@@ -392,8 +392,8 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStoreTest do
     do: Calls.mark_incoming_telephony_started(subject, incarnation, @started, c.options)
 
   defp subject(c, kind) do
-    {:ok, draft} = Calls.save_call_spec(c.tenant, source(kind), c.options)
-    {:ok, published} = Calls.publish_call_spec(c.tenant, draft.call_spec_id, 1, c.options)
+    {:ok, draft} = Calls.save_flow(c.tenant, source(kind), c.options)
+    {:ok, published} = Calls.publish_flow(c.tenant, draft.call_spec_id, 1, c.options)
 
     if kind == :incoming do
       unique = Integer.to_string(System.unique_integer([:positive]))

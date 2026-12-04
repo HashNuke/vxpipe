@@ -14,7 +14,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionsTest do
 
     options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       call_repository: TestMemoryRepository.call_repository(repository),
       registries: registries(),
       now: @now,
@@ -33,10 +33,10 @@ defmodule Vxpipe.Calls.TelephonyAdmissionsTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, call_spec_input(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, call_spec_input(), options)
 
     assert {:ok, _published} =
-             Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     %{tenant: tenant, options: options}
   end

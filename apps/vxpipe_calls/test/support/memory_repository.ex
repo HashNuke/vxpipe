@@ -24,7 +24,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
   end
 
   def credential_repository(agent), do: {__MODULE__, agent}
-  def call_spec_repository(agent), do: {__MODULE__, agent}
+  def flow_repository(agent), do: {__MODULE__, agent}
   def call_repository(agent), do: {__MODULE__, agent}
 
   defdelegate request_call_hangup(agent, tenant, id, now),

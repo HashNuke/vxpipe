@@ -10,7 +10,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecIdentityTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
 
@@ -19,7 +19,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecIdentityTest do
 
     endpoint =
       Endpoint.init(
-        call_spec_authoring: [enabled: true, backend: {Vxpipe.Gateway.FlowAuthoring, options}]
+        flow_authoring: [enabled: true, backend: {Vxpipe.Gateway.FlowAuthoring, options}]
       )
 
     %{
