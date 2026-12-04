@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { McpServicesStory } from "../mcpStories/McpServicesStory";
-import { CallSpecsPageStory, CallsPageStory } from "./ResourceStories";
+import { FlowsPageStory, CallsPageStory } from "./ResourceStories";
 import { CallDetailsStory } from "../CallDetailsStory";
 import { ApiKeysStory } from "../apiKeys/ApiKeysStory";
 import { AuthenticationStory } from "./AuthenticationStory";
@@ -28,7 +28,7 @@ test("directory search precedes the renamed other-MCP action", () => {
   expect(screen.getByRole("dialog", { name: "Connect other MCP" })).toBeVisible();
 });
 
-test.each([["Call Specs", CallSpecsPageStory], ["Calls", CallsPageStory]] as const)("%s stories show a tenant-first breadcrumb with a working tenant link", (label, Story) => {
+test.each([["Call Specs", FlowsPageStory], ["Calls", CallsPageStory]] as const)("%s stories show a tenant-first breadcrumb with a working tenant link", (label, Story) => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   render(<Story scenario="populated" theme="dark" />);
   const breadcrumb = within(screen.getByRole("navigation", { name: "Breadcrumb" }));

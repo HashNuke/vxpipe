@@ -1,6 +1,6 @@
 import { CallRow } from "./CallRow";
 import type { CallDirectoryItem } from "./callTypes";
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 
 export function CallList({
   calls,

@@ -1,7 +1,7 @@
 export type AdminStoryRoute =
   | { page: "tenants" }
   | { page: "call-specs"; tenantKey: string }
-  | { page: "calls"; tenantKey: string; callSpecId?: string }
+  | { page: "calls"; tenantKey: string; flowId?: string }
   | { page: "services"; tenantKey: string }
   | { page: "call-details"; tenantKey: string; callId: string };
 
@@ -12,7 +12,7 @@ export function adminStoryPath(route: AdminStoryRoute) {
     case "call-specs":
       return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/call-specs`;
     case "calls":
-      return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/calls${route.callSpecId ? `?call_spec_id=${encodeURIComponent(route.callSpecId)}` : ""}`;
+      return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/calls${route.flowId ? `?call_spec_id=${encodeURIComponent(route.flowId)}` : ""}`;
     case "services":
       return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/services`;
     case "call-details":
@@ -43,7 +43,7 @@ export function adminStoryRoute(hash: string): AdminStoryRoute {
         page: "calls",
         tenantKey: decodeURIComponent(callsMatch[1]),
         ...(callsMatch[2]
-          ? { callSpecId: decodeURIComponent(callsMatch[2]) }
+          ? { flowId: decodeURIComponent(callsMatch[2]) }
           : {}),
       };
     } catch {

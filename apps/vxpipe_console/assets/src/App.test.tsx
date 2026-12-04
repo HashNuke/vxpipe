@@ -108,16 +108,16 @@ const tenantPage = (page: number, name = "Example tenant") => ({
   pagination: { page, page_size: 25, total: 30, total_pages: 2 },
 });
 
-const callSpecPage = (
+const flowPage = (
   tenantKey: string,
   tenantName: string,
-  callSpecName: string,
+  flowName: string,
 ) => ({
   tenant: { key: tenantKey, name: tenantName },
   call_specs: [
     {
       id: "delivery-rescheduling",
-      name: callSpecName,
+      name: flowName,
       latest_revision: 4,
       published_revision: 3,
       call_count: 5,
@@ -129,7 +129,7 @@ const callSpecPage = (
 
 const callPage = (
   tenantKey: string,
-  selectedCallSpecId: string | null,
+  selectedFlowId: string | null,
   page = 1,
 ) => ({
   tenant: { key: tenantKey, name: "Example tenant" },
@@ -138,9 +138,9 @@ const callPage = (
     { id: "appointment-reminders", name: "Appointment reminders" },
   ],
   call_specs_truncated: false,
-  selected_call_spec_id: selectedCallSpecId,
+  selected_call_spec_id: selectedFlowId,
   calls:
-    selectedCallSpecId === "appointment-reminders"
+    selectedFlowId === "appointment-reminders"
       ? []
       : [
           {
@@ -158,8 +158,8 @@ const callPage = (
       : {
           page: 1,
           page_size: 25,
-          total: selectedCallSpecId === "appointment-reminders" ? 0 : 1,
-          total_pages: selectedCallSpecId === "appointment-reminders" ? 0 : 1,
+          total: selectedFlowId === "appointment-reminders" ? 0 : 1,
+          total_pages: selectedFlowId === "appointment-reminders" ? 0 : 1,
         },
 });
 
@@ -439,7 +439,7 @@ test("opens a tenant's approved call specs page and canonicalizes the workspace 
       return response(callPage("tenant1000000000", "delivery-rescheduling"));
     }
     return response(
-      callSpecPage("tenant1000000000", "Example tenant", "Delivery rescheduling"),
+      flowPage("tenant1000000000", "Example tenant", "Delivery rescheduling"),
     );
   });
 
@@ -859,7 +859,7 @@ test("ignores an obsolete call spec response after switching tenants", async () 
     operationalCalls += 1;
     if (operationalCalls === 1) return first;
     return response(
-      callSpecPage("BBBBBBBBBBBBBBBB", "Tenant B", "Current call spec"),
+      flowPage("BBBBBBBBBBBBBBBB", "Tenant B", "Current call spec"),
     );
   });
 
@@ -876,7 +876,7 @@ test("ignores an obsolete call spec response after switching tenants", async () 
   await act(async () => {
     resolveFirst?.(
       await response(
-        callSpecPage("AAAAAAAAAAAAAAAA", "Tenant A", "Stale call spec"),
+        flowPage("AAAAAAAAAAAAAAAA", "Tenant A", "Stale call spec"),
       ),
     );
     await first;
@@ -1110,7 +1110,7 @@ test("ignores a stale credential submission after leaving the tenant services pa
     if (init?.method === "POST") return pendingCreate;
     if (url.includes("/call-specs")) {
       return response(
-        callSpecPage(
+        flowPage(
           "AAAAAAAAAAAAAAAA",
           "Example tenant",
           "Current call spec",

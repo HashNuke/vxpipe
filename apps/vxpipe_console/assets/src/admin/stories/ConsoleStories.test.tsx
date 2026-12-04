@@ -1,10 +1,10 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import calls from "../CallSpecCallsPage.stories";
-import specs from "../TenantCallSpecsPage.stories";
+import calls from "../FlowCallsPage.stories";
+import specs from "../TenantFlowsPage.stories";
 import services from "../TenantServicesPage.stories";
 vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }));
-vi.mock("../callSpecEditor/flow-canvas", () => ({ FlowCanvas: () => <div>Editor canvas</div> }));
+vi.mock("../flowEditor/flow-canvas", () => ({ FlowCanvas: () => <div>Editor canvas</div> }));
 beforeEach(() => { vi.spyOn(window, "scrollTo").mockImplementation(() => undefined); });
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
 test.each([["Calls", calls], ["Call Specs", specs], ["Integrations", services]] as const)("%s page states use the shared sidebar", (title, meta) => {
@@ -51,9 +51,9 @@ test("shared controls are isolated from page navigation", async () => {
 });
 
 test("call history return links retain the call spec filter", async () => {
-  const { callSpecs } = await import("../callSpecFixtures");
+  const { flows } = await import("../flowFixtures");
   const { CallsPageStory } = await import("./ResourceStories");
-  window.history.replaceState({}, "", `#/admin/tenants/tn_demo_01/calls?call_spec_id=${callSpecs[1].id}`);
+  window.history.replaceState({}, "", `#/admin/tenants/tn_demo_01/calls?call_spec_id=${flows[1].id}`);
   render(<CallsPageStory scenario="populated" theme="dark" />);
   expect(screen.getByRole("combobox", { name: "Call spec" })).toHaveTextContent("Appointment reminders");
 });

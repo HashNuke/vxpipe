@@ -36,11 +36,11 @@ test("validates call details context and inspection snapshot", () => {
   const parsed = parseAdminCallDetails(adminCallDetailsResponse());
 
   expect(parsed.tenant).toEqual({ key: "AAAAAAAAAAAAAAAA", name: "Example tenant" });
-  expect(parsed.callSpec).toEqual({
+  expect(parsed.flow).toEqual({
     id: "delivery-rescheduling",
     name: "Delivery rescheduling",
   });
-  expect(parsed.callSpecRevision).toBe(3);
+  expect(parsed.flowRevision).toBe(3);
   expect(parsed.snapshot.call.id).toBe("call-public-id");
   expect(parsed.snapshot.completeness.state).toBe("unconfirmed");
 });

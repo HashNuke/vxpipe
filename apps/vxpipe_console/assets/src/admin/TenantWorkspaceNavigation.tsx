@@ -1,7 +1,7 @@
 import { useContext, type MouseEvent, type ReactNode } from "react";
 import { AdminLayoutContext } from "./AdminLayoutContext";
 
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 import { shouldInterceptNavigation } from "./shouldInterceptNavigation";
 
 export type TenantDestination = "call-specs" | "calls" | "services";

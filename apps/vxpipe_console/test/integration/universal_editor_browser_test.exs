@@ -6,7 +6,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
   alias Vxpipe.Console.Test.{UniversalEditorDriver, UniversalEditorSite}
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CredentialKeyring,
     CredentialStore,
     ProviderCredentialStore,
@@ -31,7 +31,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
 
       options = [
         credential_repository: {CredentialStore, Repo},
-        call_spec_repository: {CallSpecStore, Repo},
+        call_spec_repository: {FlowStore, Repo},
         provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
         registries: %{host_tools: %{}}
       ]
@@ -100,12 +100,12 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
       evidence = UniversalEditorDriver.run("http://127.0.0.1:#{port}", unquote(label))
       assert evidence["revision"] == 1
       assert evidence["publishedRevision"] == 1
-      assert {:ok, stored} = Calls.fetch_call_spec(tenant.key, evidence["callSpecId"], 1, options)
+      assert {:ok, stored} = Calls.fetch_call_spec(tenant.key, evidence["flowId"], 1, options)
       assert stored.source == JSON.decode!(JSON.encode!(source))
       assert stored.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
 
       assert {:ok, published} =
-               CallSpecStore.fetch_published_revision(Repo, tenant.key, stored.call_spec_id)
+               FlowStore.fetch_published_revision(Repo, tenant.key, stored.call_spec_id)
 
       assert published.revision == 1
       assert_receive {:universal_editor_write, _saved}

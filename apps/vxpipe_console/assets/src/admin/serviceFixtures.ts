@@ -3,7 +3,7 @@ import type {
   ServiceInventoryItem,
   TenantServicesPageState,
 } from "./serviceTypes";
-import { demoTenant } from "./callSpecFixtures";
+import { demoTenant } from "./flowFixtures";
 
 export const services: ServiceInventoryItem[] = [
   {

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { EditorTheme } from "./callSpecEditor/EditorTheme";
+import { EditorTheme } from "./flowEditor/EditorTheme";
 
 afterEach(cleanup);
 

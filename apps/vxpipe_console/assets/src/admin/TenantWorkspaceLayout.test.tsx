@@ -3,10 +3,10 @@ import type { ComponentProps } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { callFixture } from "./callFixtures";
-import { CallSpecCallsPage } from "./CallSpecCallsPage";
-import { callSpecFixture } from "./callSpecFixtures";
+import { FlowCallsPage } from "./FlowCallsPage";
+import { flowFixture } from "./flowFixtures";
 import { serviceFixture } from "./serviceFixtures";
-import { TenantCallSpecsPage } from "./TenantCallSpecsPage";
+import { TenantFlowsPage } from "./TenantFlowsPage";
 import { TenantServicesPage } from "./TenantServicesPage";
 
 afterEach(cleanup);
@@ -16,11 +16,11 @@ type SharedProps = Pick<ComponentProps<typeof TenantServicesPage>, "headerAction
 test.each([
   {
     title: "Call Specs",
-    renderPage: (props: SharedProps) => <TenantCallSpecsPage {...props} state={callSpecFixture("populated")} />,
+    renderPage: (props: SharedProps) => <TenantFlowsPage {...props} state={flowFixture("populated")} />,
   },
   {
     title: "Calls",
-    renderPage: (props: SharedProps) => <CallSpecCallsPage {...props} state={callFixture("populated")} />,
+    renderPage: (props: SharedProps) => <FlowCallsPage {...props} state={callFixture("populated")} />,
   },
   {
     title: "Services",

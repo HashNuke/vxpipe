@@ -1,7 +1,7 @@
 import type { PaginationModel } from "./tenantTypes";
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 
-export type CallSpecContext = {
+export type FlowContext = {
   id: string;
   name: string | null;
   latestRevision: number;
@@ -21,9 +21,9 @@ export type CallDirectoryState = "ongoing" | "ended";
 
 export type CallDirectoryItem = {
   id: string;
-  callSpecId: string;
-  callSpecName: string | null;
-  callSpecRevision: number;
+  flowId: string;
+  flowName: string | null;
+  flowRevision: number;
   state: CallDirectoryState;
   durationMs?: number | null;
   createdAt: string;
@@ -31,9 +31,9 @@ export type CallDirectoryItem = {
 
 export type CallSummary = {
   id: string;
-  callSpecId: string;
-  callSpecName: string | null;
-  callSpecRevision: number;
+  flowId: string;
+  flowName: string | null;
+  flowRevision: number;
   state: CallLifecycleState;
   createdAt: string;
   startedAt: string | null;
@@ -44,12 +44,12 @@ export type CallSummary = {
 
 type TenantCallsContext = {
   tenant: TenantContext;
-  callSpecs: Array<Pick<CallSpecContext, "id" | "name">>;
-  callSpecsTruncated?: boolean;
-  selectedCallSpecId: string | null;
+  flows: Array<Pick<FlowContext, "id" | "name">>;
+  flowsTruncated?: boolean;
+  selectedFlowId: string | null;
 };
 
-export type CallSpecCallsPageState = TenantCallsContext &
+export type FlowCallsPageState = TenantCallsContext &
   (
     | { status: "loading" }
     | { status: "unavailable"; message: string }

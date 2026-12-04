@@ -29,8 +29,8 @@ Apply the [shared setup checks](ai-model-integration-checklist.md) and the
   and show “Voice name unavailable” if no label resolves. Expose supported
   filters and previews through the catalog descriptor.
   [Catalog dispatch](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/voice_catalog.ex),
-  [Option binding](../../../apps/vxpipe_console/assets/src/admin/callSpecEditor/capability-fields.tsx),
-  [Picker fallback and selection](../../../apps/vxpipe_console/assets/src/admin/callSpecEditor/voice-field.tsx)
+  [Option binding](../../../apps/vxpipe_console/assets/src/admin/flowEditor/capability-fields.tsx),
+  [Picker fallback and selection](../../../apps/vxpipe_console/assets/src/admin/flowEditor/voice-field.tsx)
 - **Choose the catalog policy.** Register remote catalogs in snapshot
   policy dispatch. Implement snapshot fetching for cached catalogs. Test
   credential isolation for `{:cached, :credential}` (ElevenLabs),

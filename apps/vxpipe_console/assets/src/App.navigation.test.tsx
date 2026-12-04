@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
 vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }));
-vi.mock("./CallSpecEditorRoute", () => ({ CallSpecEditorRoute: () => <main>Call spec editor</main> }));
+vi.mock("./FlowEditorRoute", () => ({ FlowEditorRoute: () => <main>Call spec editor</main> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
 
 const key = "AAAAAAAAAAAAAAAA";

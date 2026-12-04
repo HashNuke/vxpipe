@@ -22,7 +22,7 @@ test("round trips an optional call spec filter on tenant calls", () => {
   const path = adminStoryPath({
     page: "calls",
     tenantKey: "tn_demo_01",
-    callSpecId: "delivery/rescheduling",
+    flowId: "delivery/rescheduling",
   });
 
   expect(path).toBe(
@@ -31,7 +31,7 @@ test("round trips an optional call spec filter on tenant calls", () => {
   expect(adminStoryRoute(`#${path}`)).toEqual({
     page: "calls",
     tenantKey: "tn_demo_01",
-    callSpecId: "delivery/rescheduling",
+    flowId: "delivery/rescheduling",
   });
 });
 

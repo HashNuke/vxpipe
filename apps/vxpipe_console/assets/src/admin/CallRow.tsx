@@ -2,7 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 
 import { CallStateBadge } from "./CallStateBadge";
 import type { CallDirectoryItem } from "./callTypes";
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 import { formatCallDuration } from "./formatCallDuration";
 import {
   formatAdminLocalTimestamp,
@@ -30,10 +30,10 @@ export function CallRow({
           {call.id}
         </span>
         <span className="mt-1 flex min-w-0 items-baseline gap-2 text-xs text-[var(--admin-muted)]">
-          <span className="truncate" title={call.callSpecName ?? call.callSpecId}>
-            {call.callSpecName ?? call.callSpecId}
+          <span className="truncate" title={call.flowName ?? call.flowId}>
+            {call.flowName ?? call.flowId}
           </span>
-          <span className="shrink-0">v{call.callSpecRevision}</span>
+          <span className="shrink-0">v{call.flowRevision}</span>
         </span>
       </span>
       <span>

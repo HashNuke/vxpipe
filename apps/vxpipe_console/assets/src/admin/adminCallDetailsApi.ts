@@ -1,13 +1,13 @@
 import type { CallDetailsSnapshot } from "@vxpipe/core";
 
 import { parseCallInspectionResponse } from "../callInspection";
-import type { CallSpecContext } from "./callTypes";
-import type { TenantContext } from "./callSpecTypes";
+import type { FlowContext } from "./callTypes";
+import type { TenantContext } from "./flowTypes";
 
 export type AdminCallDetails = {
   tenant: TenantContext;
-  callSpec: Pick<CallSpecContext, "id" | "name">;
-  callSpecRevision: number;
+  flow: Pick<FlowContext, "id" | "name">;
+  flowRevision: number;
   snapshot: CallDetailsSnapshot;
 };
 
@@ -34,8 +34,8 @@ export function parseAdminCallDetails(value: unknown): AdminCallDetails {
 
   return {
     tenant: { key: value.tenant.key, name: value.tenant.name },
-    callSpec: { id: value.call_spec.id, name: value.call_spec.name },
-    callSpecRevision: Number(value.call_spec_revision),
+    flow: { id: value.call_spec.id, name: value.call_spec.name },
+    flowRevision: Number(value.call_spec_revision),
     snapshot: parseCallInspectionResponse(value.inspection),
   };
 }

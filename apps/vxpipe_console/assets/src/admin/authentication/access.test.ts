@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canCreateCallSpecs,
+  canCreateFlows,
   canCreateTenants,
   canManageUser,
   canReadPlatformServices,
@@ -115,10 +115,10 @@ describe("operational capabilities derived from the server principal", () => {
     expect(workspaceDestinationsFor(roles[3], undefined)).toEqual([]);
   });
   it("derives creation controls from effective tenant writes", () => {
-    expect(canCreateCallSpecs(roles[2], "read_write")).toBe(true);
-    expect(canCreateCallSpecs(roles[3], "read_write")).toBe(false);
-    expect(canCreateCallSpecs(roles[2], "read")).toBe(false);
-    expect(canCreateCallSpecs(roles[2], undefined)).toBe(false);
+    expect(canCreateFlows(roles[2], "read_write")).toBe(true);
+    expect(canCreateFlows(roles[3], "read_write")).toBe(false);
+    expect(canCreateFlows(roles[2], "read")).toBe(false);
+    expect(canCreateFlows(roles[2], undefined)).toBe(false);
     expect(canWriteTenantCredentials(roles[2])).toBe(false);
     expect(
       canWriteTenantCredentials({
