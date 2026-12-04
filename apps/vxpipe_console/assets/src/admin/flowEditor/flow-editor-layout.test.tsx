@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 test("shell opens participants and Call settings from the canvas toolbar on phones", () => {
   vi.stubGlobal("innerWidth", 390);
   const select = vi.fn();
-  render(<FlowEditorLayout document={editorFixture} backHref="/specs" onEditFlowName={vi.fn()} onSaveDraft={vi.fn()} onPublish={vi.fn()} onShowIssues={vi.fn()}
+  render(<FlowEditorLayout document={editorFixture} backHref="/flows" onEditFlowName={vi.fn()} onSaveDraft={vi.fn()} onPublish={vi.fn()} onShowIssues={vi.fn()}
     onAddNode={vi.fn()} onConnect={vi.fn()} onSelectNode={select} onSelectEdge={vi.fn()} selectedNodeId={null}
     inspector={<p>Inspector content</p>} inspectorTitle="Call settings" />);
   const settings = screen.getByRole("button", { name: "Call settings" });
@@ -26,7 +26,7 @@ test("shell opens participants and Call settings from the canvas toolbar on phon
 });
 
 test("historical source shows its notice and disables authoring", () => {
-  render(<FlowEditorLayout document={{ ...editorFixture, readOnly: true, notice: "Historical schema: read only" }} backHref="/specs"
+  render(<FlowEditorLayout document={{ ...editorFixture, readOnly: true, notice: "Historical schema: read only" }} backHref="/flows"
     onEditFlowName={vi.fn()} onSaveDraft={vi.fn()} onPublish={vi.fn()} onShowIssues={vi.fn()} onAddNode={vi.fn()} onConnect={vi.fn()}
     onSelectNode={vi.fn()} onSelectEdge={vi.fn()} selectedNodeId={null} inspector={<p>Inspector content</p>} inspectorTitle="Call settings" />);
   expect(screen.getByText("Historical schema: read only")).toBeVisible();
@@ -36,7 +36,7 @@ test("historical source shows its notice and disables authoring", () => {
 
 test("Call settings carries its issue count and an external Show request opens the phone inspector", () => {
   vi.stubGlobal("innerWidth", 390);
-  render(<FlowEditorLayout document={editorFixture} backHref="/specs" onEditFlowName={vi.fn()} onSaveDraft={vi.fn()} onPublish={vi.fn()} onShowIssues={vi.fn()}
+  render(<FlowEditorLayout document={editorFixture} backHref="/flows" onEditFlowName={vi.fn()} onSaveDraft={vi.fn()} onPublish={vi.fn()} onShowIssues={vi.fn()}
     onAddNode={vi.fn()} onConnect={vi.fn()} onSelectNode={vi.fn()} onSelectEdge={vi.fn()} selectedNodeId={null} issues={{ $settings: 2 }} inspectorRequest={1}
     inspector={<p>Inspector content</p>} inspectorTitle="Call settings" />);
   expect(screen.getByRole("dialog", { name: "Call settings" })).toBeInTheDocument();

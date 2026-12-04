@@ -1889,7 +1889,7 @@ async function installOnboardingSamples(
         items,
         message: complete
           ? undefined
-          : "Some sample flows were not installed. Existing edited specs were preserved.",
+          : "Some sample flows were not installed. Existing edited flows were preserved.",
       },
     }));
   } catch {

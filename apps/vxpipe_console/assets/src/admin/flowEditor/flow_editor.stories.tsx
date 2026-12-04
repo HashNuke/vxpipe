@@ -21,7 +21,7 @@ import "../admin.css";
 
 import { setAgentModelMode } from "./agent-models";
 
-type Props = { transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "spec-error" | "catalog-error" };
+type Props = { transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
 // Adapted from Callpipe's flow_editor.stories: whole-page fixtures and real UI actions.
 function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
   const [destination, setDestination] = useState<string>();
@@ -60,7 +60,7 @@ function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLan
     <h1 className="text-lg font-semibold">{destination.endsWith("/dashboard") ? "Dashboard" : destination === "#services" ? "Tenant services" : "Flows"}</h1>
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
-  </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "spec"} backHref="#flows" onRetry={() => setRetried(true)} />
+  </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref="#flows" onRetry={() => setRetried(true)} />
     : scenario === "new" && !created ? <><div className="px-4 pt-4 sm:px-6"><StoryPageBreadcrumbs items={[{ label: "Flows", href: "#flows" }, { label: "New flow" }]} /></div><NewFlow catalog={modelCatalogFixture} services={[{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }]} servicesHref="#services" onCreate={setCreated} onCancel={() => setDestination("#flows")} /></>
     : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
       backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
@@ -103,9 +103,9 @@ export const EntryOpensCallSettings: Story = { play: async ({ canvasElement }) =
   await expect(body.queryByRole("button", { name: "Participant JSON" })).not.toBeInTheDocument();
 } };
 export const Loading: Story = { args: { pageStatus: "loading" } };
-export const LoadFailure: Story = { args: { pageStatus: "spec-error" } };
+export const LoadFailure: Story = { args: { pageStatus: "flow-error" } };
 export const CatalogFailure: Story = { args: { pageStatus: "catalog-error" } };
-export const NewSpec: Story = { args: { scenario: "new" } };
+export const NewFlow: Story = { args: { scenario: "new" } };
 export const ClientValidationErrors: Story = { args: { scenario: "invalid" } };
 export const SaveBlocked: Story = { args: { scenario: "invalid" }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await saveDraft(body);
@@ -121,7 +121,7 @@ export const ProviderForbidden: Story = actionStory({ status: 403, error: { code
 export const MissingCallerId: Story = actionStory({ status: 422, error: { code: "telephony_caller_id_missing", path: ["participants", "caller", "connection"] } }, "office-phone has no outbound caller ID number", "Save as draft", "outgoing");
 export const InvalidPhoneRoute: Story = actionStory({ status: 422, error: { code: "invalid_telephony_route", path: ["participants", "caller", "connection"] } }, "The phone number isn't routable through office-phone", "Save as draft", "outgoing");
 export const PrivateMaterial: Story = actionStory({ status: 422, error: { code: "private_flow_material", path: ["defaults", "capabilities", "model_inference", "provider_options"] } }, "Remove credentials or secrets from Call settings › Model inference");
-export const RevisionConflict: Story = actionStory({ status: 409, error: { code: "revision_conflict" } }, "This spec changed while saving. Reload to see the latest revision");
+export const RevisionConflict: Story = actionStory({ status: 409, error: { code: "revision_conflict" } }, "This flow changed while saving. Reload to see the latest revision");
 export const NotFound: Story = actionStory({ status: 404, error: { code: "flow_not_found" } }, "This flow no longer exists");
 export const AuthoringForbidden: Story = actionStory({ status: 403, error: { code: "authoring_forbidden" } }, "You don't have permission to change flows");
 export const SessionExpired: Story = actionStory({ status: 401 }, "Your session expired. Changes in this tab are kept until you leave the page");

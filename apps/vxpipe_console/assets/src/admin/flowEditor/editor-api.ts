@@ -22,7 +22,7 @@ const availableTool = (value: unknown): value is AvailableTool => record(value) 
 export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch) {
   const base = `/api/tenants/${encodeURIComponent(tenant)}`;
   const browserBase = `/admin/api/tenants/${encodeURIComponent(tenant)}`;
-  const specPath = (id: string) => `${base}/flows/${encodeURIComponent(id)}`;
+  const flowPath = (id: string) => `${base}/flows/${encodeURIComponent(id)}`;
   const options = (signal: AbortSignal): RequestInit => ({ signal, credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
   async function get(path: string, signal: AbortSignal): Promise<Record<string, unknown>> {
     const response = await fetch(path, options(signal));
@@ -32,7 +32,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     return body;
   }
   async function read(id: string, signal: AbortSignal, requestedRevision?: number): Promise<EditorSnapshot> {
-    const body = await get(specPath(id) + (requestedRevision === undefined ? "" : `?revision=${requestedRevision}`), signal);
+    const body = await get(flowPath(id) + (requestedRevision === undefined ? "" : `?revision=${requestedRevision}`), signal);
     const saved = body.flow;
     if (!record(saved) || saved.flow_id !== id || !revision(saved.revision) || !revision(saved.latest_revision) ||
       !(saved.published_revision === null || revision(saved.published_revision))) throw new Error("Invalid saved revision");

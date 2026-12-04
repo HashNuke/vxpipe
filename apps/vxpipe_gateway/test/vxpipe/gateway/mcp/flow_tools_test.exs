@@ -18,7 +18,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
   alias Vxpipe.Gateway.MCP.{Admission, Endpoint}
 
   @version "2025-11-25"
-  @spec_tools ~w(list_flows get_flow create_flow update_flow publish_flow_revision list_services list_provider_models)
+  @flow_tools ~w(list_flows get_flow create_flow update_flow publish_flow_revision list_services list_provider_models)
 
   setup do
     repository = start_supervised!(TestMemoryRepository)
@@ -32,8 +32,8 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
       registries: %{host_tools: %{}}
     ]
 
-    {:ok, tenant, _key} = Administration.bootstrap_tenant("MCP spec", [:admin], calls_options)
-    actor = MCPOAuth.actor(tenant.key, :specs)
+    {:ok, tenant, _key} = Administration.bootstrap_tenant("MCP flow", [:admin], calls_options)
+    actor = MCPOAuth.actor(tenant.key, :flows)
     admission = start_supervised!({Admission, name: nil})
 
     endpoint = [
@@ -49,7 +49,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     %{endpoint: endpoint, tenant: tenant, actor: actor, calls_options: calls_options}
   end
 
-  test "tenant authors and delegated installation administrators discover and invoke spec tools",
+  test "tenant authors and delegated installation administrators discover and invoke flow tools",
        ctx do
     for actor <- [
           ctx.actor,
@@ -59,7 +59,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
       session = initialize(endpoint)
       catalog = request(endpoint, session, 2, "tools/list", %{})
       names = Enum.map(JSON.decode!(catalog.resp_body)["result"]["tools"], & &1["name"])
-      assert Enum.all?(@spec_tools, &(&1 in names))
+      assert Enum.all?(@flow_tools, &(&1 in names))
       refute "list_providers" in names
     end
 
@@ -68,7 +68,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
       session = initialize(endpoint)
       catalog = request(endpoint, session, 2, "tools/list", %{})
       names = Enum.map(JSON.decode!(catalog.resp_body)["result"]["tools"], & &1["name"])
-      refute Enum.any?(@spec_tools, &(&1 in names))
+      refute Enum.any?(@flow_tools, &(&1 in names))
 
       assert invoke(endpoint, session, 3, "list_flows", %{tenant_key: ctx.tenant.key}).status ==
                403
@@ -179,7 +179,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
              Calls.fetch_flow(ctx.tenant.key, "missing", 1, ctx.calls_options)
   end
 
-  test "spec and catalog lists paginate without exposing compiled data or credentials", ctx do
+  test "flow and catalog lists paginate without exposing compiled data or credentials", ctx do
     session = initialize(ctx.endpoint)
 
     listed =

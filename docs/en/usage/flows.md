@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Open a tenant's **Flows**, then create a spec or select an existing one.
+Open a tenant's **Flows**, then create a flow or select an existing one.
 Choose incoming or outgoing when creating it; direction cannot change in later
 revisions. In the editor, give each agent a prompt of at least 100 characters, select its
 capabilities and define the transfers it may request. New agents start with the
@@ -66,7 +66,7 @@ saved telephony service and an E.164 number.
 
 An outgoing callee is human with a phone dial connection; its handler is an agent.
 The destination is a fixed E.164 `number`, or the call-creation request's `to` when
-the spec omits a number. The initial destination cannot come from a call variable.
+the flow omits a number. The initial destination cannot come from a call variable.
 The saved service owns caller ID and credentials. Ring timeout defaults to 30
 seconds and accepts 5–60 seconds. See [Telephony](telephony.md).
 
@@ -101,7 +101,7 @@ Use the agent participant's `first_message.mode` to choose who speaks first.
 | Fixed text | `fixed_text` | The agent says the exact greeting in `first_message.text`. |
 
 The initial incoming agent defaults to **Wait for input**. The initial outgoing
-agent defaults to **Agent speaks first**. Saved specs using the earlier
+agent defaults to **Agent speaks first**. Saved flows using the earlier
 `generated` and `fixed` values still work. Prompts should refer to destination
 participant keys when describing when to transfer.
 
@@ -196,7 +196,7 @@ A text opening such as `{"type":"text","text":"Welcome."}` uses the voice in
 **Call settings → Models**. With speech-to-speech defaults, choose **Audio file
 URL** or turn opening audio off. If the model changes after a message has been
 written, the draft retains the text until you select a different opening type.
-File openings use HTTPS audio. Do not embed credentials or signed URLs in the spec.
+File openings use HTTPS audio. Do not embed credentials or signed URLs in the flow.
 The caller cannot interrupt the protected opening before actual playback completes;
 opening output is private to the caller. When the call is recorded, the opening
 is captured on the room track, never on the caller's track.
@@ -260,7 +260,7 @@ Choose `tts-rt-v2` for speech synthesis. Synthesis uses the first supported conv
 
 ### Model and voice catalogs
 
-Search the **Model** field by name or provider model ID. The recommended model appears first when available. LLM choices refresh daily from models.dev. If a saved model disappears, the editor marks it **(saved)**. Choose an available model and publish the revised spec before starting another call.
+Search the **Model** field by name or provider model ID. The recommended model appears first when available. LLM choices refresh daily from models.dev. If a saved model disappears, the editor marks it **(saved)**. Choose an available model and publish the revised flow before starting another call.
 
 For Rime, ElevenLabs, Inworld, Mistral, Soniox, and MiniMax, the voice picker can show saved catalog data while a background job checks the provider. When the cache is empty, the picker can show live results from the provider. **Refresh voices** requests another check. Account catalogs follow the selected credential, and reconnecting loads voices for its new version. Rime shares its public catalog across connections.
 
@@ -284,7 +284,7 @@ the editor, or set it inside a flow’s `capabilities`:
 ```
 
 Use `credential_name` when selecting a named connection. Both models use the same
-ElevenLabs API key. Existing specs keep their selected model; the default remains
+ElevenLabs API key. Existing flows keep their selected model; the default remains
 Scribe v2 Realtime. Both use Vxpipe's existing transcript onset and inferred-gap
 turn handling, described in [the speech runtime](../development/speech-runtime.md#input-and-caller-turns).
 
@@ -304,8 +304,7 @@ checks read access to the provider’s model catalog. Speech access depends on t
 permissions. Select the saved connection for the capability.
 
 Select **Saaras v4** for transcription and **Bulbul v4 Flash** for synthesis.
-For agent reasoning, choose a separate model inference provider. In an older call
-spec with Sarvam inference, change that selection and publish a new revision. Conversation languages are tried in order.
+For agent reasoning, choose a separate model inference provider. In an older flow with Sarvam inference, change that selection and publish a new revision. Conversation languages are tried in order.
 For example, Hindi (`hi`) selects `hi-IN`; an unsupported regional variant
 such as `en-US` is skipped. Recognition falls back to automatic detection and
 synthesis to English (India). The voice picker searches personas by name, ID

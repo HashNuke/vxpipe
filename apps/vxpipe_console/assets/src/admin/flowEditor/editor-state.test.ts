@@ -30,7 +30,7 @@ test("saving snapshots the submitted source and preserves later edits on success
   expect(completed.feedback.toast?.message).toBe("Draft saved");
 });
 
-test("a first save records the server ID and makes an unchanged new spec publishable", () => {
+test("a first save records the server ID and makes an unchanged new flow publishable", () => {
   const pending = editorReducer(createEditorState({ document }), { type: "start", action: "save" });
   const complete = editorReducer(pending, { type: "complete", id: 1, result: { status: 201, flowId: "new-id", revision: 1 } });
   expect(isDirty(complete)).toBe(false);

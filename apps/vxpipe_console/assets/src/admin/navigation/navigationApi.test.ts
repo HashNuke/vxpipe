@@ -57,7 +57,7 @@ test("dashboard distinguishes unavailable calls from empty and omitted sections"
 });
 
 test("dashboard validates tenant identity, bounded call rows and section access", async () => {
-  const call = { id: "call-1", flow_id: "spec-1", flow_name: "Delivery", flow_revision: 1, state: "ongoing", created_at: "2026-10-13T00:00:00Z" };
+  const call = { id: "call-1", flow_id: "flow-1", flow_name: "Delivery", flow_revision: 1, state: "ongoing", created_at: "2026-10-13T00:00:00Z" };
   const valid = { tenant, recent_calls: { status: "ready", calls: [call] } };
   const api = new NavigationApi(vi.fn().mockResolvedValue(response(valid)));
   expect((await api.dashboard(key)).recentCalls).toMatchObject({ status: "ready", calls: [{ id: "call-1", flowName: "Delivery" }] });

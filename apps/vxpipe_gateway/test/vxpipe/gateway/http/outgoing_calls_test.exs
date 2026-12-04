@@ -77,7 +77,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     refute_received {:test_outbound_leg_connect, _, _, _}
   end
 
-  test "routes before spec writes and returns a private-free 201 after submission", c do
+  test "routes before flow writes and returns a private-free 201 after submission", c do
     response =
       post(
         c,
@@ -91,14 +91,14 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert %{
              "call" => %{
                "id" => id,
-               "flow_id" => spec_id,
+               "flow_id" => flow_id,
                "revision" => 1,
                "state" => "running",
                "outgoing_outcome" => nil
              }
            } = body(response)
 
-    assert spec_id == c.published.flow_id
+    assert flow_id == c.published.flow_id
     refute response.resp_body =~ "private-sentinel"
     refute response.resp_body =~ "request-key"
     refute response.resp_body =~ c.key.secret
@@ -203,7 +203,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     receive do: (:release_directory -> {:ok, []})
   end
 
-  test "a published web spec prepares one call with variables and no token or runtime", c do
+  test "a published web flow prepares one call with variables and no token or runtime", c do
     web =
       source()
       |> Map.delete(:outgoing_call)
@@ -224,7 +224,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     }
 
     input = %{"variables" => %{"data" => %{"private" => "pinned value"}}}
-    response = post(c, input, "web-retry", spec: draft.flow_id)
+    response = post(c, input, "web-retry", flow: draft.flow_id)
     assert response.status == 201
     assert get_resp_header(response, "cache-control") == ["no-store"]
     assert %{"call" => %{"id" => id, "state" => "prepared", "revision" => 1}} = body(response)
@@ -233,8 +233,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert stored.incarnation_id == nil
     refute Map.has_key?(body(response), "join_token")
     refute response.resp_body =~ "pinned value"
-    assert post(c, input, "web-retry", spec: draft.flow_id).status == 200
-    assert post(c, %{}, "web-retry", spec: draft.flow_id).status == 409
+    assert post(c, input, "web-retry", flow: draft.flow_id).status == 200
+    assert post(c, %{}, "web-retry", flow: draft.flow_id).status == 409
 
     {:ok, token} =
       Calls.issue_call_join_token(
@@ -253,7 +253,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       )
 
     {:ok, _} = Calls.mark_call_failed(claim, :startup_unknown, c.options)
-    replay = post(c, input, "web-retry", spec: draft.flow_id)
+    replay = post(c, input, "web-retry", flow: draft.flow_id)
     assert replay.status == 200
     assert body(replay)["call"]["state"] == "failed"
     refute_received {:test_outbound_leg_connect, _, _, _}
@@ -497,7 +497,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
     assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
-    assert post(c, %{}, "handler-failed", spec: draft.flow_id).status == 503
+    assert post(c, %{}, "handler-failed", flow: draft.flow_id).status == 503
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
 
     source = put_in(source, [:defaults, :capabilities, :model_inference, :model], "test:blocked")
@@ -505,14 +505,14 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
 
     response =
-      post(c, %{}, "controller-timeout", spec: draft.flow_id, outgoing_start_timeout_ms: 100)
+      post(c, %{}, "controller-timeout", flow: draft.flow_id, outgoing_start_timeout_ms: 100)
 
     assert response.status == 503
 
     assert %{"error" => %{"code" => "outgoing_submission_unknown", "retryable" => false}} =
              body(response)
 
-    replay = post(c, %{}, "controller-timeout", spec: draft.flow_id)
+    replay = post(c, %{}, "controller-timeout", flow: draft.flow_id)
     assert replay.status == 503
     assert body(replay) == body(response)
 
@@ -547,9 +547,9 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert post(c, %{"variables" => []}).status == 400
     # The request field is `variables`; the former `initial_variables` name is rejected.
     assert post(c, %{"initial_variables" => %{}}).status == 400
-    assert post(c, %{}, nil, spec: "missing").status == 404
+    assert post(c, %{}, nil, flow: "missing").status == 404
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), c.options)
-    assert post(c, %{}, nil, spec: draft.flow_id).status == 422
+    assert post(c, %{}, nil, flow: draft.flow_id).status == 422
 
     incoming =
       source()
@@ -564,7 +564,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, incoming, c.options)
     assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
-    assert post(c, %{}, nil, spec: draft.flow_id).status == 422
+    assert post(c, %{}, nil, flow: draft.flow_id).status == 422
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
   end
 
@@ -575,26 +575,26 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert_receive {:test_outbound_leg_connect, _, _, _}, 1_000
   end
 
-  test "a spec without a fixed number dials the request's validated to", c do
+  test "a flow without a fixed number dials the request's validated to", c do
     source = update_in(source(), [:participants, "callee", :connection], &Map.delete(&1, :number))
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
     assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
-    spec = [spec: draft.flow_id]
+    flow = [flow: draft.flow_id]
 
-    missing = post(c, %{}, nil, spec)
+    missing = post(c, %{}, nil, flow)
     assert missing.status == 422
     assert %{"error" => %{"code" => "to_required"}} = body(missing)
 
     for invalid <- ["555-0100", "+0123", "14155550123"] do
-      response = post(c, %{"to" => invalid}, nil, spec)
+      response = post(c, %{"to" => invalid}, nil, flow)
       assert response.status == 422
       assert %{"error" => %{"code" => "invalid_to"}} = body(response)
     end
 
-    assert post(c, %{"to" => 15_550_001_002}, nil, spec).status == 400
+    assert post(c, %{"to" => 15_550_001_002}, nil, flow).status == 400
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
 
-    response = post(c, %{"to" => "+15550001002"}, "to-key", spec)
+    response = post(c, %{"to" => "+15550001002"}, "to-key", flow)
     assert response.status == 201
     assert_receive {:test_outbound_leg_connect, _, request, _}, 1_000
     assert request.to == "+15550001002"
@@ -604,12 +604,12 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert stored.from_number == "+15550001000"
     refute response.resp_body =~ "+15550001002"
 
-    conflict = post(c, %{"to" => "+15550001003"}, "to-key", spec)
+    conflict = post(c, %{"to" => "+15550001003"}, "to-key", flow)
     assert conflict.status == 409
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
   end
 
-  test "a spec with a fixed number rejects to and records its numbers", c do
+  test "a flow with a fixed number rejects to and records its numbers", c do
     response = post(c, %{"to" => "+15550001002"})
     assert response.status == 422
     assert %{"error" => %{"code" => "to_not_allowed"}} = body(response)
@@ -705,7 +705,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
   defp post(c, input, key \\ nil, options \\ []) do
     url =
-      "/api/tenants/#{Keyword.get(options, :tenant, c.tenant.key)}/flows/#{Keyword.get(options, :spec, c.published.flow_id)}/#{Keyword.get(options, :path, "calls")}"
+      "/api/tenants/#{Keyword.get(options, :tenant, c.tenant.key)}/flows/#{Keyword.get(options, :flow, c.published.flow_id)}/#{Keyword.get(options, :path, "calls")}"
 
     connection =
       conn(:post, url, JSON.encode!(input))

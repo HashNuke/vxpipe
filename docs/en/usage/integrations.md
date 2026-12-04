@@ -81,7 +81,7 @@ prepare a fresh call after relevant catalog changes.
 Listed duplicates reopen the existing connection. Disconnect revokes the saved
 authorization and removes its usable secrets/catalog while retaining its identity.
 An explicit reconnect with fresh authorization restores that identity, so a
-published spec can use it again with a newly prepared call.
+published flow can use it again with a newly prepared call.
 
 Old prepared generations remain invalid. An already submitted external tool may
 still finish; disconnect cannot undo an action accepted by the remote service.

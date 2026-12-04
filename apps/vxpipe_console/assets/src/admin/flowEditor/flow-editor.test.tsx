@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const snapshot: EditorSnapshot = { document: structuredClone(editorFixture), saved: { flowId: "appointments", revision: 3, publishedRevision: null } };
 snapshot.document.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" } } };
 const properties = () => ({ snapshot, catalog: modelCatalogFixture, lookups: { telephonyServices: [], credentialNames: {}, mcpIntegrations: [], toolCatalog: { ...toolCatalogFixture, tools: [...toolCatalogFixture.tools, { type: "host" as const, tool: "availability", description: "Test availability action." }, { type: "host" as const, tool: "lookup", description: "Test lookup action." }] } },
-  backHref: "/specs", servicesHref: "/services", onNavigate: vi.fn(), onReload: vi.fn(async () => snapshot),
+  backHref: "/flows", servicesHref: "/services", onNavigate: vi.fn(), onReload: vi.fn(async () => snapshot),
   execute: vi.fn<ExecuteEditorRequest>(async () => ({ status: 201, revision: 4 })) });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const saveDraft = () => {
@@ -137,7 +137,7 @@ test("back navigation retains edits until the operator confirms leaving", () => 
   expect(props.onNavigate).not.toHaveBeenCalled();
   click("Keep editing"); expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Keep me");
   fireEvent.click(screen.getByRole("link", { name: "Back to flows" })); click("Leave page");
-  expect(props.onNavigate).toHaveBeenCalledWith("/specs");
+  expect(props.onNavigate).toHaveBeenCalledWith("/flows");
 });
 
 test("conflict reload asks before discarding changes and replaces them only after success", async () => {
@@ -145,7 +145,7 @@ test("conflict reload asks before discarding changes and replaces them only afte
   props.execute.mockResolvedValue({ status: 409, error: { code: "revision_conflict" } });
   props.onReload.mockResolvedValue({ ...snapshot, saved: { ...snapshot.saved!, revision: 8 } });
   render(<FlowEditor {...props} />); rename("Unsaved draft"); saveDraft();
-  await screen.findByText("This spec changed while saving. Reload to see the latest revision"); click("Reload");
+  await screen.findByText("This flow changed while saving. Reload to see the latest revision"); click("Reload");
   expect(props.onReload).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reload latest revision" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent(snapshot.document.source.name!));
@@ -232,7 +232,7 @@ test("a failed reload keeps the current draft and offers another reload", async 
   const props = properties(); props.execute.mockResolvedValue({ status: 409, error: { code: "revision_conflict" } });
   props.onReload.mockRejectedValue(new Error("offline"));
   render(<FlowEditor {...props} />); rename("Keep draft"); saveDraft();
-  await screen.findByText("This spec changed while saving. Reload to see the latest revision"); click("Reload"); click("Reload latest revision");
+  await screen.findByText("This flow changed while saving. Reload to see the latest revision"); click("Reload"); click("Reload latest revision");
   await screen.findByText("Couldn't reload. Your changes are still here.");
   expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Keep draft");
   expect(screen.getByText("Draft")).toBeVisible();
@@ -287,7 +287,7 @@ test("an old recovery action cannot reload while a new save is pending", async (
   let finish!: (result: EditorResult) => void;
   props.execute.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   render(<FlowEditor {...props} />); saveDraft();
-  await screen.findByText("This spec changed while saving. Reload to see the latest revision");
+  await screen.findByText("This flow changed while saving. Reload to see the latest revision");
   saveDraft();
   expect(screen.getByRole("button", { name: "Reload" })).toBeDisabled();
   expect(props.onReload).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.FlowAuthoring do
-  @moduledoc "Principal-aware spec writes; platform runtime inheritance is not a tenant authoring grant."
+  @moduledoc "Principal-aware flow writes; platform runtime inheritance is not a tenant authoring grant."
   alias Vxpipe.Calls.{FlowAuthorization, Flows, Principal, UserAuthorization}
   alias Vxpipe.Identity.Principal, as: UserPrincipal
 
@@ -16,7 +16,7 @@ defmodule Vxpipe.Calls.FlowAuthoring do
     end
   end
 
-  # A supplied ID is only a locator for an existing tenant-owned spec. Creation
+  # A supplied ID is only a locator for an existing tenant-owned flow. Creation
   # leaves it unset so Flows allocates the database primary key internally.
   defp existing_target(tenant_key, options) do
     case Keyword.fetch(options, :flow_id) do

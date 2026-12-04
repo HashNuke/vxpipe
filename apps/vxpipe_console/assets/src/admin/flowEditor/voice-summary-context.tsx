@@ -39,7 +39,7 @@ type VoiceSummaryResult = {
 export type VoiceSummaryTransport = { tenant: string; fetchImpl: EditorFetch };
 type Props = VoiceSummaryTransport & { opened?: OpenedVoiceSummaries; children: ReactNode };
 
-/** A new unsaved spec has no revision to query. */
+/** A new unsaved flow has no revision to query. */
 export function VoiceSummariesProvider({ tenant, opened, fetchImpl, children }: Props) {
   const [attempt, setAttempt] = useState(0);
   const inline = opened?.summaries;

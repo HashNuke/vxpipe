@@ -255,7 +255,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     tenant: tenant,
     options: options
   } do
-    spec_id =
+    flow_id =
       Enum.reduce([false, true], nil, fn vad, previous_id ->
         save_options =
           if previous_id, do: Keyword.put(options, :flow_id, previous_id), else: options
@@ -291,7 +291,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
         })
 
       assert {:error, error} =
-               Flows.save(tenant.key, input, Keyword.put(options, :flow_id, spec_id))
+               Flows.save(tenant.key, input, Keyword.put(options, :flow_id, flow_id))
 
       assert error.details["path"] == ["defaults", "capabilities", "speech_to_text", "vad"]
     end

@@ -114,7 +114,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
   def call(
         %Plug.Conn{
           method: "POST",
-          path_info: ["api", "tenants", tenant, "flows", specification, "calls"]
+          path_info: ["api", "tenants", tenant, "flows", flow_id, "calls"]
         } = conn,
         options
       ),
@@ -123,7 +123,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
           conn,
           options.call_creation,
           tenant,
-          specification
+          flow_id
         )
 
   def call(

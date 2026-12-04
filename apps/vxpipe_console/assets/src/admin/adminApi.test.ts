@@ -493,7 +493,7 @@ test(`keeps saved ${name} credentials readable in the tenant service inventory`,
 
 test("maps finalized call duration and rejects malformed duration values", () => {
   const call = {
-    id: "call", flow_id: "spec", flow_name: "Intake", flow_revision: 14,
+    id: "call", flow_id: "flow", flow_name: "Intake", flow_revision: 14,
     state: "ended", created_at: "2026-09-17T02:20:00Z",
   };
   expect(parseCallDirectoryItem({ ...call, duration_ms: 724000 }).durationMs).toBe(724000);

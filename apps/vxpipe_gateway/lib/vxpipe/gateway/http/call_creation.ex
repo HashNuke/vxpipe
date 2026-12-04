@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.HTTP.CallCreation do
-  @moduledoc "HTTP adapter for the shared published-spec call workflow."
+  @moduledoc "HTTP adapter for the shared published-flow call workflow."
 
   import Plug.Conn
   alias Vxpipe.Gateway.{CallAdmission, CallCreation, CallCreationErrors, CallCreationJSON}
@@ -19,10 +19,10 @@ defmodule Vxpipe.Gateway.HTTP.CallCreation do
     }
   end
 
-  def create(conn, %{enabled: false}, _tenant, _specification),
+  def create(conn, %{enabled: false}, _tenant, _flow_id),
     do: send_resp(conn, 404, "not found")
 
-  def create(conn, options, tenant, specification) do
+  def create(conn, options, tenant, flow_id) do
     case safely(fn ->
            ProductAuthentication.authenticate(conn, options.browser_auth, fn secret ->
              backend(options, :authenticate, [secret])
@@ -32,7 +32,7 @@ defmodule Vxpipe.Gateway.HTTP.CallCreation do
         result =
           with {:ok, variables, to} <- request(conn.body_params),
                {:ok, key} <- idempotency_key(conn) do
-            backend(options, :create, [actor, tenant, specification, variables, to, key])
+            backend(options, :create, [actor, tenant, flow_id, variables, to, key])
           end
 
         respond(conn, result)

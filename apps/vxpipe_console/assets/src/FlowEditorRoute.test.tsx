@@ -50,7 +50,7 @@ const writeInitialPrompt = () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Prompt" }), { target: { value: "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly." } });
 };
 
-test("new route creates a spec, replaces its URL without losing edits, and publishes saved identity", async () => {
+test("new route creates a flow, replaces its URL without losing edits, and publishes saved identity", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await createIncoming();
@@ -175,14 +175,14 @@ test("URL replacement after creation preserves changes made during the request",
   expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
 });
 
-test("the list opens a saved spec by its server-generated public UUID", async () => {
+test("the list opens a saved flow by its server-generated public UUID", async () => {
   window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/flows");
   const fetch = transport(); const good = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
     const path = new URL(String(input), "https://console.test").pathname;
     if (path.endsWith("/flows")) return reply({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" },
-      flows: [{ id: stored.flow_id, name: "Existing API-authored spec", latest_revision: 2,
+      flows: [{ id: stored.flow_id, name: "Existing API-authored flow", latest_revision: 2,
         published_revision: 1, call_count: 0, updated_at: "2026-10-08T00:00:00Z" }],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     });
@@ -190,13 +190,13 @@ test("the list opens a saved spec by its server-generated public UUID", async ()
     return good(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Existing API-authored spec" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Existing API-authored flow" }));
   expect(await screen.findByRole("button", { name: "Edit flow name" })).toHaveTextContent("Original");
   expect(screen.getByRole("button", { name: "v1 · Unpublished changes" })).toBeVisible();
 });
 
 
-test("new specs ask for direction before showing the editor", async () => {
+test("new flows ask for direction before showing the editor", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
   expect(await screen.findByRole("heading", { name: "New flow" })).toBeVisible();
@@ -417,7 +417,7 @@ const ttsProviders = Object.entries(modelCatalogFixture.text_to_speech ?? {}).ma
   provider, label: capabilityProviderName(provider), model: models.find(model => model.default)!,
 }));
 
-test.each(ttsProviders)("switching a saved spec to $label respects that model’s voice picker", async ({ label, provider, model }) => {
+test.each(ttsProviders)("switching a saved flow to $label respects that model’s voice picker", async ({ label, provider, model }) => {
   window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const cachedVoice = provider === inlineVoice.provider
     ? { id: "Kore", name: "Inline voice", provider: "google", credential_name: "office", attributes: [] } : inlineVoice;
@@ -495,11 +495,11 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
   if (selection === "selected") {
     openModels();
     expect(await screen.findByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
-    rename("Renamed spec");
+    rename("Renamed flow");
     saveDraft();
     await screen.findByText("Draft saved");
     const save = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1];
-    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed spec" } });
+    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed flow" } });
   }
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(0);
 });

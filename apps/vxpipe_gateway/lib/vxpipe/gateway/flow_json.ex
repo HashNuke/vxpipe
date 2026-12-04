@@ -67,24 +67,24 @@ defmodule Vxpipe.Gateway.FlowJSON do
     })
   end
 
-  defp summary(spec) do
+  defp summary(flow) do
     %{
-      id: spec.id,
-      name: spec.name,
-      latest_revision: spec.latest_revision,
-      published_revision: spec.published_revision,
-      call_count: spec.call_count,
-      updated_at: DateTime.to_iso8601(spec.updated_at)
+      id: flow.id,
+      name: flow.name,
+      latest_revision: flow.latest_revision,
+      published_revision: flow.published_revision,
+      call_count: flow.call_count,
+      updated_at: DateTime.to_iso8601(flow.updated_at)
     }
-    |> with_summary_publication(spec)
+    |> with_summary_publication(flow)
   end
 
   defp with_summary_publication(result, %{unpublished_changes: nil}), do: result
 
-  defp with_summary_publication(result, spec),
+  defp with_summary_publication(result, flow),
     do:
       Map.merge(result, %{
-        published_version: spec.published_version,
-        unpublished_changes: spec.unpublished_changes
+        published_version: flow.published_version,
+        unpublished_changes: flow.unpublished_changes
       })
 end

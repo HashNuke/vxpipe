@@ -14,7 +14,7 @@ import { LeaveEditorDialog } from "./admin/flowEditor/leave-editor-dialog";
 import { NewFlow } from "./admin/flowEditor/new-flow";
 
 const defaultFetch: EditorFetch = (input, init) => window.fetch(input, init);
-type Page = { status: "loading" } | { status: "error"; resource: "spec" | "catalog"; expired: boolean } |
+type Page = { status: "loading" } | { status: "error"; resource: "flow" | "catalog"; expired: boolean } |
   { status: "new"; tenant: string; lookups: EditorLookups; key: string } |
   { status: "ready"; tenant: string; snapshot: EditorSnapshot; lookups: EditorLookups; key: string };
 
@@ -76,7 +76,7 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { csrfT
           if (!controller.signal.aborted) setPage({ status: "ready", tenant: tenantKey, snapshot, lookups, key });
         }
       } catch (error) {
-        if (!controller.signal.aborted) setPage({ status: "error", resource: "spec", expired: error instanceof EditorReadError && error.status === 401 });
+        if (!controller.signal.aborted) setPage({ status: "error", resource: "flow", expired: error instanceof EditorReadError && error.status === 401 });
       }
     };
     void load();

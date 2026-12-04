@@ -74,8 +74,7 @@ Set the [healthcheck path](https://docs.railway.com/deployments/healthchecks) to
 PostgreSQL, provider authorization or call readiness.
 
 Open the Console and [create your first account](../administration.md#first-account).
-Before accepting callers, check account setup, credential saving, a published call
-spec, bidirectional audio, a tool invocation, transfers and hangup.
+Before accepting callers, check account setup, credential saving, a published flow, bidirectional audio, a tool invocation, transfers and hangup.
 
 ## Restart and recovery
 

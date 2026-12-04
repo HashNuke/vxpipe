@@ -32,7 +32,7 @@ test("client-blocked actions replace the toast without introducing a backend iss
   const state = applyActionResult(emptyActionFeedback(), source, "save", { clientIssues: [result.error] });
   expect(state.toast?.message).toBe("Fix 1 issue before saving"); expect(state.backend).toBeUndefined();
 });
-test("missing specs, forbidden authoring and expired sessions retain explicit authoring gates", () => {
+test("missing flows, forbidden authoring and expired sessions retain explicit authoring gates", () => {
   const missing = applyActionResult(emptyActionFeedback(), source, "save", { status: 404, error: { code: "flow_not_found" } });
   expect(missing.saveDisabled).toBe(true); expect(missing.authoringDisabled).toBe(false);
   const forbidden = applyActionResult(missing, source, "publish", { status: 403, error: { code: "authoring_forbidden" } });

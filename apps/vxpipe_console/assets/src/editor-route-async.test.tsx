@@ -29,7 +29,7 @@ function hangingCatalogTransport() {
   });
 }
 
-test("the editor renders the saved spec without waiting for any model catalog", async () => {
+test("the editor renders the saved flow without waiting for any model catalog", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   render(<App csrfToken="csrf" fetchImpl={hangingCatalogTransport()} />);
   expect(await screen.findByRole("button", { name: "Edit flow name" })).toHaveTextContent("Original");
@@ -39,7 +39,7 @@ test("the editor renders the saved spec without waiting for any model catalog", 
   expect(await screen.findByRole("status", { name: /loading models/i })).toBeInTheDocument();
 });
 
-test("the new-spec chooser renders without a model catalog and seeds once it arrives", async () => {
+test("the new-flow chooser renders without a model catalog and seeds once it arrives", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = hangingCatalogTransport();
   render(<App csrfToken="csrf" fetchImpl={fetch} />);

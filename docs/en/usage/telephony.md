@@ -44,8 +44,7 @@ application; tenant credentials require their own tenant application. Applicatio
 changes require tenant service write permission; credential controls follow the
 role's separate credential permissions.
 
-The shared application routes each called number to its tenant and published call
-spec. Two published specs cannot claim the same number on that application.
+The shared application routes each called number to its tenant and published flow. Two published flows cannot claim the same number on that application.
 Explicit tenant applications are dedicated: use inheritance to share the platform
 application instead of copying its ID into an override.
 
@@ -85,10 +84,10 @@ Telnyx's public-key field and scoped application form do not apply to it.
 ## Incoming and outgoing calls
 
 The incoming number picker searches the selected provider account and marks
-numbers already assigned to another published spec. Publication checks route
+numbers already assigned to another published flow. Publication checks route
 conflicts again; the browser's earlier availability result is not a reservation.
 
-For outgoing calls, publish an outgoing spec with a valid originating service and
+For outgoing calls, publish an outgoing flow with a valid originating service and
 call the [create-call API](api-and-mcp.md#create-and-join-a-call). A successful dial
 submission is not evidence that someone answered. Reuse the same idempotency key
 after a lost response; a new key can create another real call.

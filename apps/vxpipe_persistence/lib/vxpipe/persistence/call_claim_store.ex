@@ -13,9 +13,9 @@ defmodule Vxpipe.Persistence.CallClaimStore do
       from(call in Call,
         join: tenant in assoc(call, :tenant),
         join: revision in assoc(call, :flow_revision),
-        join: specification in assoc(revision, :flow),
+        join: flow in assoc(revision, :flow),
         where: tenant.key == ^tenant_key and call.idempotency_key == ^key,
-        select: {call, {tenant, specification, revision}}
+        select: {call, {tenant, flow, revision}}
       )
 
     case repo.one(query) do
@@ -37,7 +37,7 @@ defmodule Vxpipe.Persistence.CallClaimStore do
       Multi.new()
       |> Multi.run(:selection, fn repo, _changes -> selection(repo, call) end)
       |> Multi.run(:credentials, fn _repo, _changes -> authorize.() end)
-      |> Multi.insert(:call, fn %{selection: {tenant, _specification, revision}} ->
+      |> Multi.insert(:call, fn %{selection: {tenant, _flow, revision}} ->
         PreparedCallRecord.changeset(call, tenant, revision)
       end)
 
@@ -63,13 +63,13 @@ defmodule Vxpipe.Persistence.CallClaimStore do
   defp selection(repo, call) do
     query =
       from(revision in StoredRevision,
-        join: specification in assoc(revision, :flow),
-        join: tenant in assoc(specification, :tenant),
+        join: flow in assoc(revision, :flow),
+        join: tenant in assoc(flow, :tenant),
         where:
           tenant.key == ^call.tenant_key and
-            specification.id == ^FlowId.database_id(call.flow_id) and
+            flow.id == ^FlowId.database_id(call.flow_id) and
             revision.revision == ^call.flow_revision,
-        select: {tenant, specification, revision}
+        select: {tenant, flow, revision}
       )
 
     case repo.one(query) do

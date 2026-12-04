@@ -23,7 +23,7 @@ tenant credentials and is separate from a connected MCP's tool catalog.
 A **flow** is a reusable conversation definition. It selects participants,
 the initial receiver, model/speech services, tools, variables and transfer rules.
 Saving creates an immutable revision; publishing selects the revision for new
-calls. A running call keeps its prepared revision when the spec is edited.
+calls. A running call keeps its prepared revision when the flow is edited.
 
 A **prepared call** contains a validated plan and limited admission credentials.
 Joining starts the live **room**, which owns participant processes, media and

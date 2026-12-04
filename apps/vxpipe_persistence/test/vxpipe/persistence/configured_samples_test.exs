@@ -177,7 +177,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
                c.options
              )
 
-    assert {:error, :sample_spec_conflict} =
+    assert {:error, :sample_flow_conflict} =
              ConfiguredSamples.prepare(c.actor, c.config, c.options)
 
     assert Repo.aggregate(Vxpipe.Persistence.Schema.FlowRevision, :count) == 2
@@ -190,7 +190,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
                c.options
              )
 
-    assert {:error, :sample_spec_conflict} =
+    assert {:error, :sample_flow_conflict} =
              ConfiguredSamples.prepare(c.actor, c.config, c.options)
   end
 

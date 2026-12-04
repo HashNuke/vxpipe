@@ -1,13 +1,13 @@
 defmodule Vxpipe.Gateway.CallCreation do
-  @moduledoc "Creates a published-spec call and starts only a newly claimed outgoing call."
+  @moduledoc "Creates a published-flow call and starts only a newly claimed outgoing call."
 
   alias Vxpipe.Calls
   alias Vxpipe.Gateway.OutgoingCallAdmission
 
   def authenticate(options, secret), do: Calls.authenticate_api_key(secret, options)
 
-  def create(options, actor, tenant, specification, variables, to, key) do
-    case Calls.claim_call(actor, tenant, specification, variables, to, key, options) do
+  def create(options, actor, tenant, flow_id, variables, to, key) do
+    case Calls.claim_call(actor, tenant, flow_id, variables, to, key, options) do
       {:ok, %{state: :prepared} = call} ->
         {:ok, :created, call}
 

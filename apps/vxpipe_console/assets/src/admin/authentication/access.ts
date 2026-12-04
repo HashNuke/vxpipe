@@ -58,7 +58,7 @@ export const permissionGroups = [
   {
     resource: "flows",
     label: "Flows",
-    detail: "View source; create, edit and publish specs.",
+    detail: "View source; create, edit and publish flows.",
     tenant: true,
   },
   {

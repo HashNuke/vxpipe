@@ -74,8 +74,8 @@ defmodule Vxpipe.Persistence.TelnyxRouting do
       )
 
     repo.exists?(
-      from([r, _service, _revision, spec] in shared_routes(),
-        where: spec.id != ^flow.id and r.number in subquery(numbers)
+      from([r, _service, _revision, routed_flow] in shared_routes(),
+        where: routed_flow.id != ^flow.id and r.number in subquery(numbers)
       )
     )
   end
@@ -85,11 +85,11 @@ defmodule Vxpipe.Persistence.TelnyxRouting do
       join: s in TelephonyService,
       on: s.tenant_id == r.tenant_id and s.name == r.service,
       join: v in assoc(r, :flow_revision),
-      join: spec in assoc(v, :flow),
+      join: routed_flow in assoc(v, :flow),
       where:
         s.provider == "telnyx" and s.credential_name == "telnyx" and
           is_nil(s.provider_connection_id) and not is_nil(r.published_at) and
-          spec.published_revision_id == v.id
+          routed_flow.published_revision_id == v.id
     )
   end
 

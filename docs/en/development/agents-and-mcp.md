@@ -121,7 +121,7 @@ executor or MCP authorization path.
 `SavedMCPCatalog` exposes cached tool metadata without decrypting credentials or
 contacting servers. Compilation pins connection/configuration/catalog identity;
 unsupported schemas are omitted from selection and rejected when selected
-explicitly. Native-only specs do not require MCP storage.
+explicitly. Native-only flows do not require MCP storage.
 
 Static save discovers the initial catalog. OAuth completion discovers it after
 authorization/token exchange, including CIMD/DCR. Catalogs belong to each tenant

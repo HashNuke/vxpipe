@@ -105,7 +105,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
               is_struct(principal, InstallationOperator)) and
              is_binary(tenant_key) and byte_size(tenant_key) > 0 and is_list(options) do
     with :ok <- ProviderAuth.tenant_key(tenant_key),
-         :ok <- authorize_spec_list(principal, tenant_key),
+         :ok <- authorize_flow_list(principal, tenant_key),
          {:ok, page} <- positive_integer(options, :page, 1),
          {:ok, limit} <- page_size(options),
          {:ok, repository} <- Repositories.fetch(options, :admin_repository),
@@ -132,7 +132,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
   def list_flows(_authority, _tenant_key, _options),
     do: {:error, :installation_operator_required}
 
-  defp authorize_spec_list(principal, tenant_key) do
+  defp authorize_flow_list(principal, tenant_key) do
     case FlowAuthorization.authorize(principal, :read, tenant_key) do
       {:error, :authoring_authority_required} -> {:error, :installation_operator_required}
       result -> result
@@ -150,8 +150,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
          {:ok, limit} <- page_size(options),
          {:ok, repository} <- Repositories.fetch(options, :admin_repository),
          offset = (page - 1) * limit,
-         {:ok,
-          {%Tenant{key: ^tenant_key} = tenant, flows, flows_truncated, calls, total}} <-
+         {:ok, {%Tenant{key: ^tenant_key} = tenant, flows, flows_truncated, calls, total}} <-
            Repositories.call(repository, :list_calls, [
              tenant_key,
              flow_id,

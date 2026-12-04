@@ -62,9 +62,9 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
   }
   const block = outgoing ? "outgoing_call" : "incoming_call";
   const callerField = outgoing ? "callee" : "caller";
-  const spec = legacy ? source : fields.object(source[block], [block], outgoing ? ["callee", "handled_by", "ring_timeout_ms"] : ["caller", "handled_by"]);
-  const entry = spec[legacy ? "entry_caller" : callerField];
-  const handler = spec[legacy ? "entry_receiver" : "handled_by"];
+  const flow = legacy ? source : fields.object(source[block], [block], outgoing ? ["callee", "handled_by", "ring_timeout_ms"] : ["caller", "handled_by"]);
+  const entry = flow[legacy ? "entry_caller" : callerField];
+  const handler = flow[legacy ? "entry_receiver" : "handled_by"];
   const entryPath = legacy ? ["entry_caller"] : [block, callerField];
   const handlerPath = legacy ? ["entry_receiver"] : [block, "handled_by"];
   for (const [key, path] of [[entry, entryPath], [handler, handlerPath]] as const) {
@@ -85,5 +85,5 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
       : connection.mode === "receive" && connection.admission === "start_call";
     if (!valid) fields.issue(entryPath, "must have the direction's initial connection intent");
   }
-  if (outgoing && Object.hasOwn(spec, "ring_timeout_ms")) fields.integer(spec.ring_timeout_ms, [block, "ring_timeout_ms"], 5000, 60000, "must be between 5 and 60 seconds");
+  if (outgoing && Object.hasOwn(flow, "ring_timeout_ms")) fields.integer(flow.ring_timeout_ms, [block, "ring_timeout_ms"], 5000, 60000, "must be between 5 and 60 seconds");
 }

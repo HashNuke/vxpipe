@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallClaims do
-  @moduledoc "Published-spec call preparation with tenant-wide idempotent claims."
+  @moduledoc "Published-flow call preparation with tenant-wide idempotent claims."
 
   alias Vxpipe.CallEngine.Flow
 
@@ -61,9 +61,9 @@ defmodule Vxpipe.Calls.CallClaims do
     do: {:error, :invalid_outgoing_call}
 
   defp prepare(tenant, id, request, repository, options, mode) do
-    with {:ok, specifications} <- Repositories.fetch(options, :flow_repository),
+    with {:ok, flow_repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, %{tenant_key: ^tenant, flow_id: ^id} = revision} <-
-           Repositories.call(specifications, :fetch_published_revision, [tenant, id]),
+           Repositories.call(flow_repository, :fetch_published_revision, [tenant, id]),
          :ok <- expected_revision(revision, options),
          {:ok, transport} <- transport(revision, mode),
          {:ok, call} <-
@@ -96,12 +96,12 @@ defmodule Vxpipe.Calls.CallClaims do
   end
 
   defp transport(revision, mode) do
-    with {:ok, spec} <-
+    with {:ok, flow} <-
            Flow.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do
-      case {spec.direction, mode, Map.fetch!(spec.participants, spec.entry_caller).connection} do
+      case {flow.direction, mode, Map.fetch!(flow.participants, flow.entry_caller).connection} do
         {:outgoing, _, _connection} -> {:ok, :telephony}
         {_direction, :outgoing, _connection} -> {:error, :flow_not_outgoing}
         {:incoming, :any, %{service: :web, mode: :receive, admission: :start_call}} -> {:ok, :web}

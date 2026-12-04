@@ -144,7 +144,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
     }
   end
 
-  defp call_args, do: %{"tenant_key" => @tenant, "flow_id" => "spec"}
+  defp call_args, do: %{"tenant_key" => @tenant, "flow_id" => "flow"}
   defp names(tools), do: Enum.map(tools, & &1.name)
   defp options, do: [identity_dependencies: AccountStore.dependencies()]
 

@@ -39,7 +39,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
      "Save a new draft with a server-generated ID. Does not publish or start a call.",
      Map.put(@tenant, :flow_definition, %{type: "object"}), ["tenant_key", "flow_definition"]},
     {"update_flow",
-     "Append a complete source replacement as a draft revision of an existing spec. Does not publish.",
+     "Append a complete source replacement as a draft revision of an existing flow. Does not publish.",
      Map.put(@identity, :flow_definition, %{type: "object"}),
      ["tenant_key", "flow_id", "flow_definition"]},
     {"publish_flow_revision",
@@ -120,10 +120,10 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
              args["flow_id"],
              Keyword.put(options, :revision, args["revision"])
            ) do
-      %{flow: spec} = FlowJSON.read(fetched)
+      %{flow: flow} = FlowJSON.read(fetched)
 
       result =
-        Map.take(spec, [
+        Map.take(flow, [
           :flow_id,
           :revision,
           :latest_revision,
@@ -131,7 +131,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
           :publication
         ])
 
-      {:ok, Map.put(result, :flow_definition, spec.source)}
+      {:ok, Map.put(result, :flow_definition, flow.source)}
     end
   end
 

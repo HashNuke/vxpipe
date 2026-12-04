@@ -46,7 +46,7 @@ defmodule Vxpipe.Calls.AdminRepository do
 
   @optional_callbacks search_tenants: 5, tenant_candidates: 3
 
-  @doc "Recent tenant calls only, newest first with ID tie-break; no count or spec-directory query."
+  @doc "Recent tenant calls only, newest first with ID tie-break; no count or flow-directory query."
   @callback recent_calls(context(), String.t(), pos_integer()) ::
               {:ok, [CallDirectorySummary.t()]} | {:error, term()}
   @optional_callbacks recent_calls: 3

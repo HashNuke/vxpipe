@@ -22,7 +22,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
     with :ok <- CallManagementAuthorization.authorize(actor, tenant),
          {:ok, source} <- source(config),
          :ok <- web_entry(source),
-         {:ok, selected} <- ensure_spec(actor, tenant, source, options),
+         {:ok, selected} <- ensure_flow(actor, tenant, source, options),
          {:ok, call} <-
            CallClaims.claim(
              actor,
@@ -75,17 +75,17 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   defp source(_config), do: {:error, :invalid_sample_configuration}
 
   defp web_entry(source) do
-    with {:ok, spec} <- Flow.new(source, resource_id: "configured-sample", revision: 1),
-         :incoming <- spec.direction,
+    with {:ok, flow} <- Flow.new(source, resource_id: "configured-sample", revision: 1),
+         :incoming <- flow.direction,
          %{connection: %{service: :web, mode: :receive, admission: :start_call}} <-
-           Map.fetch!(spec.participants, spec.entry_caller) do
+           Map.fetch!(flow.participants, flow.entry_caller) do
       :ok
     else
       _invalid -> {:error, :invalid_sample_configuration}
     end
   end
 
-  defp ensure_spec(actor, tenant, source, options) do
+  defp ensure_flow(actor, tenant, source, options) do
     :global.trans({{__MODULE__, tenant}, self()}, fn ->
       with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
            {:ok, ids} <-
@@ -109,7 +109,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
         {:ok, published}
 
       {:ok, _different} ->
-        {:error, :sample_spec_conflict}
+        {:error, :sample_flow_conflict}
 
       {:error, :flow_not_published} ->
         publish_draft(actor, tenant, id, source, repository, options)
@@ -120,7 +120,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   end
 
   defp ensure_revision(_ambiguous, _actor, _tenant, _source, _repository, _options),
-    do: {:error, :sample_spec_conflict}
+    do: {:error, :sample_flow_conflict}
 
   defp publish_draft(actor, tenant, id, source, repository, options) do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant, id]),
@@ -129,7 +129,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
          {:ok, published} <- FlowAuthoring.publish(actor, tenant, id, draft.revision, options) do
       {:ok, published}
     else
-      {:ok, _different} -> {:error, :sample_spec_conflict}
+      {:ok, _different} -> {:error, :sample_flow_conflict}
       error -> error
     end
   end
