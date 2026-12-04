@@ -57,10 +57,17 @@ defmodule Vxpipe.Providers.Google.STSSocket do
   @impl true
   def handle_peer_close(status, reason, state) do
     classification =
-      if status == 1_008 and
-           String.ends_with?(reason, "session is already connected to an existing client"),
-         do: :session_active,
-         else: :connection_lost
+      cond do
+        status == 1_008 and
+            String.ends_with?(reason, "session is already connected to an existing client") ->
+          :session_active
+
+        status in 1_000..4_999 ->
+          {:peer_closed, status}
+
+        true ->
+          :peer_closed
+      end
 
     send(state.owner, {:vxpipe_sts_transport, self(), {:closed, classification}})
     {:ok, state}

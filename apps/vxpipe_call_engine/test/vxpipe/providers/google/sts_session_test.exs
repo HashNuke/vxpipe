@@ -1604,6 +1604,36 @@ defmodule Vxpipe.Providers.Google.STSSessionTest do
     refute_received {:test_google_sts_started, _, _}
   end
 
+  test "a peer close during caller speech reports only the protocol stage and close code" do
+    {session, wire} = start_session()
+    provider = Session.provider(session)
+    observer = self()
+    handler = {:google_peer_close, make_ref()}
+
+    :telemetry.attach(
+      handler,
+      [:vxpipe, :providers, :google, :sts, :failure],
+      fn _event, _measurements, metadata, _config ->
+        if self() == provider, do: send(observer, {:peer_close_failure, metadata})
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+    assert :ok = Session.push_audio(session, <<5, 0>>)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        TestGoogleSTSTransport.peer_close(wire, 1_011, "synthetic-private-provider-detail")
+        assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1_000
+      end)
+
+    assert_receive {:peer_close_failure, metadata}
+    assert metadata == %{stage: :transport, reason: :peer_closed, close_code: 1_011}
+    assert log =~ "stage=transport reason=peer_closed close_code=1011"
+    refute log =~ "synthetic-private-provider-detail"
+  end
+
   test "a replacement that never acknowledges setup expires without a fresh-session fallback" do
     {session, wire} = start_session(resumption_timeout_ms: 50)
     monitor = session |> Session.tree() |> Process.monitor()

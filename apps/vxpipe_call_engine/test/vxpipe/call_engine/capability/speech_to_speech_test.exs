@@ -529,6 +529,18 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
     assert_receive {:vxpipe_sts_turn_started, ^other_capability, @agent, _turn, _}
   end
 
+  test "crash reports identify known capability failures while redacting arbitrary exit data" do
+    for reason <- [:stale_tool_origin, :provider_failed, :audio_output_failed] do
+      status = SpeechToSpeech.format_status(%{reason: reason, message: "caller transcript"})
+      assert status.reason == reason
+      assert status.message == :redacted
+    end
+
+    for reason <- [:private_provider_detail, {:error, "private provider detail"}] do
+      assert SpeechToSpeech.format_status(%{reason: reason}).reason == :redacted
+    end
+  end
+
   test "status redacts transcripts and stores no credentials" do
     {_tree, capability, _sink} = start_capability(policy: unrestricted())
     push_morse(capability, "HI")
