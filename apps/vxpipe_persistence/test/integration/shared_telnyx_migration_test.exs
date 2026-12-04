@@ -20,7 +20,15 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxMigrationTest do
     INSERT INTO call_specs (tenant_id, inserted_at, updated_at) SELECT id, now(), now() FROM tenants;
     INSERT INTO call_spec_revisions (call_spec_id, revision, schema_version, source,
       source_digest, compiled_metadata, validation_errors, inserted_at)
-      SELECT id, 1, '20260915.01', '{}', repeat('a', 64), '{}', '{}', now() FROM call_specs;
+      SELECT id, 1, '20260915.01', '{
+        "schema_version": "20260915.01",
+        "entry_caller": "caller",
+        "entry_receiver": "agent",
+        "participants": {
+          "caller": {"type": "human", "connection": {"service": "support", "mode": "receive", "admission": "start_call", "number": "+15550001000"}},
+          "agent": {"type": "agent", "prompt": "Answer support calls."}
+        }
+      }', repeat('a', 64), '{}', '{}', now() FROM call_specs;
     INSERT INTO telephony_routes (tenant_id, call_spec_revision_id, participant_ref,
       service, number, published_at, inserted_at, updated_at)
       SELECT t.id, v.id, 'caller', 'support', '+15550001000', now(), now(), now()
