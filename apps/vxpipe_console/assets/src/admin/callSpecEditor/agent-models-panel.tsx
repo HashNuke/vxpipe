@@ -16,9 +16,9 @@ export function AgentModelsPanel(props: InspectorProps & { participantKey: strin
     <ModelTypeField path={["participants", participantKey, "model_type"]} issues={issues} disabled={document.readOnly} value={mode}
       catalog={catalog} configured={kind => !!(document.source.participants[participantKey]?.capabilities?.[kind] || document.source.defaults?.capabilities?.[kind])}
       onInherit={() => onChange(setAgentModelMode(document, participantKey, "inherit", catalog))}
-      hint={mode === "inherit" ? "Uses the model type, model and voice from Call settings." : mode === "speech_to_speech" ? "One model handles speech input and speech output." : "Choose an LLM for responses and Text-to-Speech for this agent's voice."}
+      hint={mode === "inherit" ? "To change the model or voice for this agent, select a model type." : mode === "speech_to_speech" ? "One model handles speech input and speech output." : "Choose an LLM for responses and Text-to-Speech for this agent's voice."}
       onSelect={(next, loaded) => onChange(setAgentModelMode(document, participantKey, next, loaded, credentialNames))} />
-    <ParticipantCapabilities {...props} kinds={agentModelKinds[agentModelMode(document.source, participantKey)]} required />
+    <ParticipantCapabilities key={mode} {...props} disabled={mode === "inherit"} kinds={agentModelKinds[agentModelMode(document.source, participantKey)]} required />
     <DecisionsAgentField {...props} participantKey={participantKey} />
   </div>;
 }

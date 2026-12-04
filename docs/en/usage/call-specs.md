@@ -73,7 +73,9 @@ seconds and accepts 5–60 seconds. See [Telephony](telephony.md).
 ## Models and speech
 
 In an agent’s **Models** tab, choose **Inherit from call settings** to follow the
-call’s model type, model and voice. This is the default for new agents. Changing
+call’s model type, model and voice. This is the default for new agents.
+The inherited settings are visible and read-only. Choose a specific model type
+to edit the model or voice for that agent. Changing
 the call from **LLM + Text-to-Speech** to **Speech-to-Speech** also switches every
 agent set to inherit. Choosing a specific model type for one agent affects only
 that agent. Selecting **Inherit from call settings** again clears its model and
