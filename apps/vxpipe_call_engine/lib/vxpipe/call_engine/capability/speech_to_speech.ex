@@ -36,6 +36,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
       fence_output: 2,
       finish_output_stt_input: 1,
       settle_fenced_output: 2,
+      stop_audio_failure: 3,
       stop_unavailable: 2,
       audio_route_permitted?: 3
     ]
@@ -44,6 +45,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{
     CallerEvents,
+    Failure,
     HistoryBarrier,
     Hold,
     Input,
@@ -463,10 +465,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
         {:vxpipe_speech_closed, session, reason},
         %{session: session, descriptor: %{continuity: :history_reseed}} = state
       )
-      when reason in [:reseed_failed, :moderation],
-      do: stop_unavailable(reason, state)
+      when reason in [:reseed_failed, :moderation] do
+    Failure.report(:session_closed, reason)
+    stop_unavailable(reason, state)
+  end
 
-  def handle_info({:vxpipe_speech_closed, session, _reason}, %{session: session} = state) do
+  def handle_info({:vxpipe_speech_closed, session, reason}, %{session: session} = state) do
+    Failure.report(:session_closed, reason)
     stop_unavailable(:provider_failed, state)
   end
 
@@ -671,8 +676,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
                 :ok ->
                   OutputTranscript.generated(state)
 
-                {:error, _reason} ->
-                  stop_unavailable(:audio_output_failed, state)
+                {:error, _reason} = failure ->
+                  stop_audio_failure(:finish, failure, state)
               end
 
             {:error, reason} ->
@@ -687,8 +692,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
                     | active_output: %{output | generation_done?: true, stt_text: :failed}
                   })
 
-                {:error, _reason} ->
-                  stop_unavailable(:audio_output_failed, state)
+                {:error, _reason} = failure ->
+                  stop_audio_failure(:finish, failure, state)
               end
           end
 
