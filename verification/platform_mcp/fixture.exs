@@ -285,7 +285,7 @@ defmodule Vxpipe.PlatformMCPFixture do
           {Vxpipe.CallEngine.RemoteMCP.CatalogStore, catalog: catalog}
         )
 
-      {:ok, spec} =
+      {:ok, flow} =
         Vxpipe.CallEngine.Flow.new(outbound_source(), resource_id: "ownership", revision: 1)
 
       id = "acceptance-#{System.unique_integer([:positive])}"
@@ -304,7 +304,7 @@ defmodule Vxpipe.PlatformMCPFixture do
         )
 
       {:ok, plan} =
-        Vxpipe.CallEngine.compile_flow(spec, invocation, %{host_tools: %{}},
+        Vxpipe.CallEngine.compile_flow(flow, invocation, %{host_tools: %{}},
           mcp_catalog_store: store
         )
 

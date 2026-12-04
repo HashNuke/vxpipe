@@ -71,8 +71,8 @@ export async function exerciseProducts(client, { tenant, mount, secrets, progres
   const historical = await tool("get_flow", { ...identity, revision: 1 });
   assert.equal(historical.flow_definition.name, source.name);
   assert.equal(historical.published_revision, 2);
-  const specs = await tool("list_flows", { tenant_key: tenant, page_size: 50 });
-  assert.ok(specs.items.some(item => item.flow_id === draft.flow_id && item.latest_revision === 2));
+  const flows = await tool("list_flows", { tenant_key: tenant, page_size: 50 });
+  assert.ok(flows.items.some(item => item.flow_id === draft.flow_id && item.latest_revision === 2));
   const services = await tool("list_services", { tenant_key: tenant, capability: "text_to_speech", page_size: 1 });
   assert.equal(services.items.length, 0);
   assert.equal(services.pagination.total, 0);

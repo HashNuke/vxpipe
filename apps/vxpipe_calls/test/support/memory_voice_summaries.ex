@@ -38,9 +38,9 @@ defmodule Vxpipe.Calls.TestMemoryVoiceSummaries do
     end)
   end
 
-  def moved(summaries, spec_key, renames, keep_keys) do
+  def moved(summaries, flow_key, renames, keep_keys) do
     keep = MapSet.new(keep_keys)
-    current = Map.get(summaries, spec_key, %{})
+    current = Map.get(summaries, flow_key, %{})
 
     updated =
       for {old, entry} <- current,
@@ -49,6 +49,6 @@ defmodule Vxpipe.Calls.TestMemoryVoiceSummaries do
           into: %{},
           do: {key, %{entry | field_key: key}}
 
-    Map.put(summaries, spec_key, updated)
+    Map.put(summaries, flow_key, updated)
   end
 end

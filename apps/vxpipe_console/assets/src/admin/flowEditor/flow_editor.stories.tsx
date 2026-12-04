@@ -14,7 +14,7 @@ import { EditorPageState } from "./editor-page-state";
 import type { EditorResult } from "./editor-state";
 import { EditorTheme } from "./EditorTheme";
 import { FlowEditor } from "./flow-editor";
-import { NewFlow } from "./new-flow";
+import { NewFlow as NewFlowForm } from "./new-flow";
 import type { SourceDocument } from "./types";
 import { pageSnapshot, type EditorScenario } from "./page-fixtures";
 import "../admin.css";
@@ -61,7 +61,7 @@ function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLan
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
   </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref="#flows" onRetry={() => setRetried(true)} />
-    : scenario === "new" && !created ? <><div className="px-4 pt-4 sm:px-6"><StoryPageBreadcrumbs items={[{ label: "Flows", href: "#flows" }, { label: "New flow" }]} /></div><NewFlow catalog={modelCatalogFixture} services={[{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }]} servicesHref="#services" onCreate={setCreated} onCancel={() => setDestination("#flows")} /></>
+    : scenario === "new" && !created ? <><div className="px-4 pt-4 sm:px-6"><StoryPageBreadcrumbs items={[{ label: "Flows", href: "#flows" }, { label: "New flow" }]} /></div><NewFlowForm catalog={modelCatalogFixture} services={[{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }]} servicesHref="#services" onCreate={setCreated} onCancel={() => setDestination("#flows")} /></>
     : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
       backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
