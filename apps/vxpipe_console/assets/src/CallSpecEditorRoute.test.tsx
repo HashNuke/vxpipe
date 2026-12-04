@@ -318,6 +318,12 @@ test.each([
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0, ctrlKey: false });
   };
   const view = render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
+  if (site === "participant") {
+    expect(await screen.findByRole("button", { name: "Voice: Original voice" })).toBeDisabled();
+    const type = screen.getByRole("combobox", { name: "Model type" });
+    fireEvent.keyDown(type, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: sts ? "Speech-to-Speech" : "LLM + Text-to-Speech" }));
+  }
   expect(fetch.mock.calls.some(([path]) => /\/voices\?/.test(String(path)))).toBe(false);
   if (zenmux) expect(await screen.findByText(/Choose another voice from this catalog/)).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: zenmux ? "Voice: Voice name unavailable" : "Voice: Original voice" }));

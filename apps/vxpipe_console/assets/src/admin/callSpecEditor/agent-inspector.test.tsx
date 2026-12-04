@@ -68,6 +68,8 @@ test("agent models follow call settings without changing an existing source on l
   render(<Harness initialTab="voice" />);
   expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Inherit from call settings");
   expect(modelSections()).toEqual(["Language model", "Text to speech"]);
+  expect(screen.getByRole("combobox", { name: "Model type" })).toBeEnabled();
+  for (const control of screen.getAllByRole("combobox", { name: "Provider" })) expect(control).toBeDisabled();
   expect(saved()).toEqual(editorFixture.source);
 });
 
