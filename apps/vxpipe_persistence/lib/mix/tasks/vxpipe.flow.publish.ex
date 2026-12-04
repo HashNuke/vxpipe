@@ -1,4 +1,4 @@
-defmodule Mix.Tasks.Vxpipe.CallSpec.Publish do
+defmodule Mix.Tasks.Vxpipe.Flow.Publish do
   use Mix.Task
 
   alias Vxpipe.Persistence.CLI
