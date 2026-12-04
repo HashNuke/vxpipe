@@ -283,14 +283,14 @@ defmodule Vxpipe.Persistence.AdminStore do
           repo.all(
             from(r in Vxpipe.Persistence.Schema.TelephonyRoute,
               join: revision in assoc(r, :flow_revision),
-              join: spec in assoc(revision, :flow),
+              join: flow in assoc(revision, :flow),
               where:
-                r.tenant_id == ^tenant_id and spec.tenant_id == ^tenant_id and r.service in ^names and
-                  not is_nil(r.published_at) and spec.published_revision_id == revision.id,
+                r.tenant_id == ^tenant_id and flow.tenant_id == ^tenant_id and r.service in ^names and
+                  not is_nil(r.published_at) and flow.published_revision_id == revision.id,
               order_by: [
                 asc: r.service,
                 asc: r.number,
-                asc: spec.id,
+                asc: flow.id,
                 asc: r.participant_ref
               ],
               limit: 501,
@@ -298,7 +298,7 @@ defmodule Vxpipe.Persistence.AdminStore do
                 tenant_key: ^tenant_key,
                 service: r.service,
                 number: r.number,
-                flow_id: type(spec.id, :string),
+                flow_id: type(flow.id, :string),
                 flow_name: fragment("?->>'name'", revision.source),
                 flow_revision: revision.revision,
                 participant_ref: r.participant_ref,
@@ -466,13 +466,13 @@ defmodule Vxpipe.Persistence.AdminStore do
         rows =
           flow_choices(tenant_id)
           |> where(
-            [spec, _number, latest],
+            [flow, _number, latest],
             fragment(
               "strpos(lower(coalesce(?->>'name', '')), lower(?)) > 0",
               latest.source,
               ^query
             ) or
-              fragment("strpos(lower(?), lower(?)) > 0", type(spec.id, :string), ^query)
+              fragment("strpos(lower(?), lower(?)) > 0", type(flow.id, :string), ^query)
           )
           |> limit(^(limit + 1))
           |> offset(^offset)
@@ -636,8 +636,8 @@ defmodule Vxpipe.Persistence.AdminStore do
   defp call_rows(rows) do
     {calls, totals} =
       Enum.map_reduce(rows, [], fn
-        {id, flow_id, flow_name, flow_revision, state, created_at, started_at,
-         ended_at, terminal_reason, archive_state, total},
+        {id, flow_id, flow_name, flow_revision, state, created_at, started_at, ended_at,
+         terminal_reason, archive_state, total},
         totals ->
           call =
             call_summary({
@@ -663,8 +663,8 @@ defmodule Vxpipe.Persistence.AdminStore do
   end
 
   defp call_summary(
-         {id, flow_id, flow_name, flow_revision, state, created_at, started_at,
-          ended_at, terminal_reason, archive_state}
+         {id, flow_id, flow_name, flow_revision, state, created_at, started_at, ended_at,
+          terminal_reason, archive_state}
        ) do
     %CallDirectorySummary{
       id: id,

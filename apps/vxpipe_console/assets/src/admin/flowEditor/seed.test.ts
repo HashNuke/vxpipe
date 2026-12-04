@@ -15,7 +15,7 @@ test("outgoing seeds dial the selected service and use the outgoing first-messag
   expect(() => newFlow(modelCatalogFixture, { direction: "outgoing", service: "web" })).toThrow("phone service");
 });
 
-test("a new spec starts with an incoming web caller and agent using the catalog recommendation", () => {
+test("a new flow starts with an incoming web caller and agent using the catalog recommendation", () => {
   const catalog: ModelCatalog = { model_inference: { custom: [
     { id: "old-model", name: "Old", default: false, voices: null },
     { id: "new-model", name: "New", default: true, voices: null },

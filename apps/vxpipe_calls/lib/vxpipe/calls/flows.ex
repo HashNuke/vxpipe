@@ -300,7 +300,7 @@ defmodule Vxpipe.Calls.Flows do
   end
 
   defp validate_draft(flow, tenant_key, options) do
-    {spec_for_validation, errors} =
+    {flow_for_validation, errors} =
       case OpeningAudio.validate_defaults(flow.opening_audio, flow.default_capabilities) do
         :ok ->
           {flow, []}
@@ -310,7 +310,7 @@ defmodule Vxpipe.Calls.Flows do
           {%{flow | opening_audio: nil}, [Error.to_public(error)]}
       end
 
-    with :ok <- validate_support(spec_for_validation, tenant_key, options),
+    with :ok <- validate_support(flow_for_validation, tenant_key, options),
          do: {:ok, errors, recording_warnings(flow, options)}
   end
 

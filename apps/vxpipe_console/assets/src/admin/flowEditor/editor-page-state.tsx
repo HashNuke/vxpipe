@@ -5,7 +5,7 @@ import { ArrowLeft, RotateCcw } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 
-export function EditorPageState({ status, resource = "spec", backHref, onRetry }: { status: "loading" | "error"; resource?: "spec" | "catalog"; backHref: string; onRetry: () => void }) {
+export function EditorPageState({ status, resource = "flow", backHref, onRetry }: { status: "loading" | "error"; resource?: "flow" | "catalog"; backHref: string; onRetry: () => void }) {
   const storyNavigation = useContext(StoryNavigationContext);
   return <main className="flex min-h-dvh flex-col bg-muted p-4 sm:p-6" aria-busy={status === "loading"}>
     {storyNavigation ? <StoryPageBreadcrumbs items={[{ label: "Flows", href: backHref }, { label: "Flow editor" }]} /> : <div><Button asChild variant="outline" size="sm"><a href={backHref}><ArrowLeft className="h-4 w-4" />Back to flows</a></Button></div>}

@@ -373,7 +373,7 @@ test("call story clears stale pagination when its flow filter changes", async ()
   ).not.toBeInTheDocument();
 });
 
-test("groups the spec version under call identity and finalized duration under time", () => {
+test("groups the flow version under call identity and finalized duration under time", () => {
   render(<FlowCallsPage state={{ ...populated, calls: [{ ...populated.calls[1], durationMs: 4326000 }] }} />);
   const row = screen.getByRole("link", { name: /open call 018f27a2/i });
   expect(within(row).getByText("Delivery rescheduling").closest("span.min-w-0")?.parentElement).toHaveTextContent("v2");

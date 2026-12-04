@@ -14,7 +14,7 @@ the chosen revision, participants, variable schemas, service identities and
 selected MCP descriptors.
 
 Plans contain safe identities, not provider secrets or executable user-selected
-modules. Activation resolves private credentials again. Editing a published spec
+modules. Activation resolves private credentials again. Editing a published flow
 does not rewrite prepared plans or running calls. Numeric-string flow IDs
 identify records; tenant scope and actor permissions still authorize every access.
 

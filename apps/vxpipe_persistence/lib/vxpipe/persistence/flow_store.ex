@@ -49,14 +49,14 @@ defmodule Vxpipe.Persistence.FlowStore do
     ids =
       repo.all(
         from(first in StoredRevision,
-          join: spec in assoc(first, :flow),
-          join: tenant in assoc(spec, :tenant),
+          join: flow in assoc(first, :flow),
+          join: tenant in assoc(flow, :tenant),
           where:
             tenant.key == ^tenant_key and first.revision == 1 and
               fragment("?->>'name'", first.source) == ^name,
-          order_by: [asc: spec.id],
+          order_by: [asc: flow.id],
           limit: 2,
-          select: type(spec.id, :string)
+          select: type(flow.id, :string)
         )
       )
 
@@ -69,8 +69,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       from(revision in StoredRevision,
         join: flow in assoc(revision, :flow),
         join: tenant in assoc(flow, :tenant),
-        where:
-          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
+        where: tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
         select: max(revision.revision)
       )
 
@@ -85,7 +84,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       |> Multi.run(:flow, fn repo, %{tenant: tenant} ->
         fetch_or_insert_flow(repo, tenant, revision.flow_id)
       end)
-      |> Multi.run(:spec_lock, fn repo, %{flow: flow} ->
+      |> Multi.run(:flow_lock, fn repo, %{flow: flow} ->
         {:ok, lock_flow(repo, flow.id)}
       end)
       |> Multi.insert(:revision, fn %{flow: flow} ->
@@ -106,10 +105,10 @@ defmodule Vxpipe.Persistence.FlowStore do
       |> Multi.run(:telephony_routes, fn repo, %{tenant: tenant, revision: stored_revision} ->
         insert_telephony_routes(repo, tenant, stored_revision, revision.telephony_routes)
       end)
-      |> Multi.run(:voice_summaries, fn repo, %{flow: spec} ->
+      |> Multi.run(:voice_summaries, fn repo, %{flow: flow} ->
         if revision.revision > 1 do
           keys = Enum.map(FlowVoiceSummaries.voice_fields(revision.source), & &1.field_key)
-          replace_voice_summaries(repo, spec.id, renames, keys)
+          replace_voice_summaries(repo, flow.id, renames, keys)
         end
 
         {:ok, :maintained}
@@ -182,8 +181,7 @@ defmodule Vxpipe.Persistence.FlowStore do
         join: tenant in assoc(flow, :tenant),
         left_join: revision in StoredRevision,
         on: revision.id == flow.published_revision_id,
-        where:
-          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
+        where: tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
         select: {flow, revision}
       )
 
@@ -233,8 +231,8 @@ defmodule Vxpipe.Persistence.FlowStore do
       end)
 
     case repo.transaction(multi) do
-      {:ok, %{selection: {selected_spec, revision}} = changes} ->
-        flow = Map.get(changes, :flow, selected_spec)
+      {:ok, %{selection: {selected_flow, revision}} = changes} ->
+        flow = Map.get(changes, :flow, selected_flow)
 
         routes =
           repo.all(from(route in StoredRoute, where: route.flow_revision_id == ^revision.id))
@@ -347,11 +345,11 @@ defmodule Vxpipe.Persistence.FlowStore do
 
   @impl true
   def fetch_voice_summaries(repo, tenant_key, flow_id) do
-    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, flow_id) do
+    with {:ok, database_flow_id} <- scoped_flow_id(repo, tenant_key, flow_id) do
       rows =
         repo.all(
           from(summary in StoredVoiceSummary,
-            where: summary.flow_id == ^spec_id,
+            where: summary.flow_id == ^database_flow_id,
             order_by: summary.field_key
           )
         )
@@ -362,8 +360,10 @@ defmodule Vxpipe.Persistence.FlowStore do
 
   @impl true
   def upsert_voice_summary(repo, tenant_key, flow_id, revision, entry) do
-    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, flow_id) do
-      case repo.transaction(fn -> guarded_voice_upsert(repo, spec_id, revision, entry) end) do
+    with {:ok, database_flow_id} <- scoped_flow_id(repo, tenant_key, flow_id) do
+      case repo.transaction(fn ->
+             guarded_voice_upsert(repo, database_flow_id, revision, entry)
+           end) do
         {:ok, :ok} -> :ok
         {:ok, {:error, reason}} -> {:error, reason}
         {:error, _reason} -> {:error, :voice_summary_unavailable}
@@ -374,14 +374,14 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   # Only the latest revision may write rows. Historical reads resolve without
-  # mutating current rows. The spec row lock serializes writers with saves.
-  defp guarded_voice_upsert(repo, spec_id, revision, entry) do
-    lock_flow(repo, spec_id)
+  # mutating current rows. The flow row lock serializes writers with saves.
+  defp guarded_voice_upsert(repo, database_flow_id, revision, entry) do
+    lock_flow(repo, database_flow_id)
 
     latest =
       repo.one(
         from(revision in StoredRevision,
-          where: revision.flow_id == ^spec_id,
+          where: revision.flow_id == ^database_flow_id,
           select: max(revision.revision)
         )
       ) || 0
@@ -390,7 +390,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       changeset =
         StoredVoiceSummary.changeset(
           %StoredVoiceSummary{},
-          Map.put(entry, :flow_id, spec_id)
+          Map.put(entry, :flow_id, database_flow_id)
         )
 
       case repo.insert(changeset,
@@ -406,22 +406,23 @@ defmodule Vxpipe.Persistence.FlowStore do
     end
   end
 
-  defp lock_flow(repo, spec_id) do
-    repo.one(from(spec in Flow, where: spec.id == ^spec_id, lock: "FOR UPDATE"))
+  defp lock_flow(repo, database_flow_id) do
+    repo.one(from(flow in Flow, where: flow.id == ^database_flow_id, lock: "FOR UPDATE"))
   end
 
-  # The revision transaction holds the spec lock. Delete vacated keys before
+  # The revision transaction holds the flow lock. Delete vacated keys before
   # inserting moved rows, so chains and swaps operate on the original rows.
-  defp replace_voice_summaries(repo, spec_id, renames, keep_keys) when map_size(renames) == 0 do
+  defp replace_voice_summaries(repo, database_flow_id, renames, keep_keys)
+       when map_size(renames) == 0 do
     repo.delete_all(
       from(s in StoredVoiceSummary,
-        where: s.flow_id == ^spec_id and s.field_key not in ^keep_keys
+        where: s.flow_id == ^database_flow_id and s.field_key not in ^keep_keys
       )
     )
   end
 
-  defp replace_voice_summaries(repo, spec_id, renames, keep_keys) do
-    query = from(s in StoredVoiceSummary, where: s.flow_id == ^spec_id)
+  defp replace_voice_summaries(repo, database_flow_id, renames, keep_keys) do
+    query = from(s in StoredVoiceSummary, where: s.flow_id == ^database_flow_id)
     keep = MapSet.new(keep_keys)
 
     {removed, moved} =
@@ -454,17 +455,17 @@ defmodule Vxpipe.Persistence.FlowStore do
     repo.insert_all(StoredVoiceSummary, moved)
   end
 
-  defp scoped_spec_id(repo, tenant_key, flow_id) do
+  defp scoped_flow_id(repo, tenant_key, flow_id) do
     query =
-      from(spec in Flow,
-        join: tenant in assoc(spec, :tenant),
-        where: tenant.key == ^tenant_key and spec.id == ^FlowId.database_id(flow_id),
-        select: spec.id
+      from(flow in Flow,
+        join: tenant in assoc(flow, :tenant),
+        where: tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
+        select: flow.id
       )
 
     case repo.one(query) do
       nil -> {:error, :not_found}
-      spec_id -> {:ok, spec_id}
+      database_flow_id -> {:ok, database_flow_id}
     end
   end
 

@@ -46,7 +46,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
       secret: "calls-oauth-token",
       http_secret: key.secret,
       tenant: tenant.key,
-      spec: revision.flow_id,
+      flow: revision.flow_id,
       options: options
     }
   end
@@ -56,7 +56,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
 
     arguments = %{
       tenant_key: c.tenant,
-      flow_id: c.spec,
+      flow_id: c.flow,
       variables: %{data: %{private: "pinned-sentinel"}},
       idempotency_key: "web-call"
     }
@@ -76,7 +76,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     response =
       conn(
         :post,
-        "/api/tenants/#{c.tenant}/flows/#{c.spec}/calls",
+        "/api/tenants/#{c.tenant}/flows/#{c.flow}/calls",
         JSON.encode!(%{variables: arguments.variables})
       )
       |> put_req_header("authorization", "Bearer " <> c.http_secret)
@@ -97,7 +97,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     session = initialize(c)
 
     created =
-      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, flow_id: c.spec})
+      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, flow_id: c.flow})
       |> result()
 
     id = created["structuredContent"]["call_id"]
@@ -135,7 +135,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     session = initialize(c)
 
     created =
-      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, flow_id: c.spec})
+      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, flow_id: c.flow})
       |> result()
 
     id = created["structuredContent"]["call_id"]
@@ -163,8 +163,8 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     assert {:error, :token_already_claimed} = Calls.claim_join_token(secret, scope, c.options)
 
     for {name, args} <- [
-          {"create_call", %{tenant_key: c.tenant, flow_id: c.spec, variables: []}},
-          {"create_call", %{tenant_key: c.tenant, flow_id: c.spec, tenant_id: 1}},
+          {"create_call", %{tenant_key: c.tenant, flow_id: c.flow, variables: []}},
+          {"create_call", %{tenant_key: c.tenant, flow_id: c.flow, tenant_id: 1}},
           {"create_join_token",
            %{tenant_key: c.tenant, call_id: id, join_token_ttl_seconds: "300"}},
           {"create_join_token", %{tenant_key: c.tenant, call_id: id, join_token_ttl_seconds: 299}}
@@ -182,14 +182,14 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     assert foreign["structuredContent"]["error"]["code"] == "not_authorized"
   end
 
-  test "calls.write exposes call tools and spec-only grants cannot invoke them", c do
+  test "calls.write exposes call tools and flow-only grants cannot invoke them", c do
     session = initialize(c)
     catalog = request(c, session, 2, "tools/list", %{}) |> result()
     names = Enum.map(catalog["tools"], & &1["name"])
     assert "create_call" in names and "create_join_token" in names
     refute "create_flow" in names
 
-    c = %{c | secret: "specs-oauth-token"}
+    c = %{c | secret: "flows-oauth-token"}
     session = initialize(c)
 
     names =
@@ -200,12 +200,12 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
 
     refute "create_call" in names or "create_join_token" in names
 
-    assert invoke(c, session, 3, "create_call", %{tenant_key: c.tenant, flow_id: c.spec}).status ==
+    assert invoke(c, session, 3, "create_call", %{tenant_key: c.tenant, flow_id: c.flow}).status ==
              403
   end
 
   def authenticate(tenant, "calls-oauth-token"), do: {:ok, MCPOAuth.actor(tenant, :calls)}
-  def authenticate(tenant, "specs-oauth-token"), do: {:ok, MCPOAuth.actor(tenant, :specs)}
+  def authenticate(tenant, "flows-oauth-token"), do: {:ok, MCPOAuth.actor(tenant, :flows)}
   def authenticate(_tenant, _token), do: {:error, :invalid_token}
 
   defp source do

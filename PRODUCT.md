@@ -83,8 +83,7 @@ product materials must not invent one.
   the variable store and must not be presented as interchangeable concepts.
 - Tenant control-plane storage uses PostgreSQL. API-key authorization, scoped
   join tokens, and installation-operator sessions serve different boundaries.
-  Provider credentials are resolved server-side and stay out of portable call
-  specs and browser assets.
+  Provider credentials are resolved server-side and stay out of portable flows and browser assets.
 - The framework-neutral `@vxpipe/core` and UI-focused `@vxpipe/react` packages
   separate call-details state from host URLs, authentication, and transport.
   They are private workspaces, not published npm packages. Their Storybook

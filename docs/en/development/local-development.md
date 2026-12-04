@@ -112,7 +112,7 @@ mix test apps/vxpipe_call_engine/test/vxpipe/call_engine/speech/silero_test.exs
 ## Provider-backed playground
 
 Configure provider integrations through Console, then create or import a flow
-from `examples/flows/`. Select the saved credential names in that spec and
+from `examples/flows/`. Select the saved credential names in that flow and
 publish it for the intended tenant. Provider/model choices and credentials are
 stored in the database; development and production need no application-level
 speech-provider enablement.

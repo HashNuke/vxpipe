@@ -49,7 +49,7 @@ defmodule Vxpipe.Gateway.HTTP.Cors do
          "tenants",
          _tenant,
          "flows",
-         _specification,
+         _flow_id,
          "calls"
        ]),
        do: true

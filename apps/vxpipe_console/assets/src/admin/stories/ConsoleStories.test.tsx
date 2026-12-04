@@ -1,13 +1,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import calls from "../FlowCallsPage.stories";
-import specs from "../TenantFlowsPage.stories";
+import flows from "../TenantFlowsPage.stories";
 import services from "../TenantServicesPage.stories";
 vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }));
 vi.mock("../flowEditor/flow-canvas", () => ({ FlowCanvas: () => <div>Editor canvas</div> }));
 beforeEach(() => { vi.spyOn(window, "scrollTo").mockImplementation(() => undefined); });
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
-test.each([["Calls", calls], ["Flows", specs], ["Integrations", services]] as const)("%s page states use the shared sidebar", (title, meta) => {
+test.each([["Calls", calls], ["Flows", flows], ["Integrations", services]] as const)("%s page states use the shared sidebar", (title, meta) => {
   const Story = meta.render;
   render(<Story scenario="populated" theme="dark" />);
   expect(screen.getAllByRole("complementary", { name: "Console navigation" })).toHaveLength(1);

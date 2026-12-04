@@ -103,7 +103,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
         join: call in assoc(leg, :call),
         join: tenant in assoc(call, :tenant),
         join: revision in assoc(call, :flow_revision),
-        join: spec in assoc(revision, :flow),
+        join: flow in assoc(revision, :flow),
         where:
           leg.provider == "telnyx" and leg.tenant_id == tenant.id and
             leg.provider_connection_id == ^event.provider_connection_id and
@@ -111,7 +111,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
             leg.provider_call_leg_id == ^event.provider_call_leg_id and
             leg.provider_call_session_id == ^event.provider_call_session_id and
             leg.incarnation_id == call.incarnation_id and call.incarnation_binding_verified,
-        select: {leg, call, {tenant, spec, revision}}
+        select: {leg, call, {tenant, flow, revision}}
       )
 
     with {leg, call, {tenant, _, _} = selection} <- repo.one(query),

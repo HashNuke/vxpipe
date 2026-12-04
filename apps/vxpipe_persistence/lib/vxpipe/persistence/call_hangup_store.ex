@@ -20,10 +20,10 @@ defmodule Vxpipe.Persistence.CallHangupStore do
         from(call in Call,
           join: tenant in assoc(call, :tenant),
           join: revision in assoc(call, :flow_revision),
-          join: specification in assoc(revision, :flow),
+          join: flow in assoc(revision, :flow),
           where: tenant.key == ^tenant and call.public_id == ^id,
           lock: "FOR UPDATE OF c0",
-          select: {call, {tenant, specification, revision}}
+          select: {call, {tenant, flow, revision}}
         )
 
       with {call, selection} <- repo.one(query),

@@ -124,7 +124,7 @@ test.each([{}, { status: 422 }, { status: 201 }])("failed or malformed save neve
   expect(result.current.dirty).toBe(true);
 });
 
-test("Publish on a new spec uses its assigned server identity", async () => {
+test("Publish on a new flow uses its assigned server identity", async () => {
   const execute = vi.fn<ExecuteEditorRequest>().mockResolvedValueOnce({ status: 201, flowId: "created", revision: 1 }).mockResolvedValueOnce({ status: 200, flowId: "created", revision: 1 });
   const { result } = renderHook(() => useEditor({ document: snapshot.document }, execute));
   await act(async () => result.current.publish());

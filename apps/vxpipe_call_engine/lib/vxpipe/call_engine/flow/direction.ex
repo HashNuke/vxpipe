@@ -130,7 +130,7 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
 
   defp handler(_incoming, _participant), do: :ok
 
-  # Preserve validation/execution of historical specs, including their original entry contract.
+  # Preserve validation/execution of historical flows, including their original entry contract.
   defp validate_connection(%{legacy?: true}, _connection), do: :ok
 
   defp validate_connection(

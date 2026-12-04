@@ -102,14 +102,14 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
        else: []
   end
 
-  # Tenant-pinned, secret-free telephony metadata for authorized spec readers.
+  # Tenant-pinned, secret-free telephony metadata for authorized flow readers.
   # Unlike OperatorAdministration.list_services/3 this never requires
   # `tenant_services.read` and never returns credentials, ingress keys, or
   # secrets. Repository rows are validated and pinned to the requested tenant
   # before projecting only `{key, name, provider}`. Members without
   # `platform_services.read` only see tenant-owned services; privileged
   # authors may also select tenant-pinned platform-owned services they are
-  # allowed to reference in specs.
+  # allowed to reference in flows.
   defp list_member_services(tenant_key, options, privileged?) do
     with {:ok, repository} <- Repositories.fetch(options, :admin_repository),
          {:ok, {tenant, credentials, services, truncated}} <-

@@ -45,7 +45,7 @@ flags. Development and production use the same startup path. Keeping a second
 release-level enablement list was rejected because a service configured through
 the UI could otherwise validate successfully and fail only when a call started.
 The old development flow embedded in configuration is also retired; use
-`examples/flows/` and save/publish the chosen spec in the database.
+`examples/flows/` and save/publish the chosen flow in the database.
 
 `SpeechRuntimeOptions` owns bounded transport defaults (STT ingress and TTS request
 limits). Tests can pass `speech_runtime` explicitly to inject local transports;

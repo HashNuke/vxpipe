@@ -57,7 +57,7 @@ const failures = [
   [422, "telephony_caller_id_missing", "Selected phone service has no outbound caller ID number", "services"],
   [422, "invalid_telephony_route", "The phone number isn't routable through the selected phone service", "show"],
   [422, "private_flow_material", "Remove credentials or secrets from Agent assistant › Prompt", "show"],
-  [409, "revision_conflict", "This spec changed while saving. Reload to see the latest revision", "reload"],
+  [409, "revision_conflict", "This flow changed while saving. Reload to see the latest revision", "reload"],
   [404, "flow_not_found", "This flow no longer exists", undefined],
   [403, "authoring_forbidden", "You don't have permission to change flows", undefined],
   [401, "invalid_api_key", "Your session expired. Changes in this tab are kept until you leave the page", undefined],

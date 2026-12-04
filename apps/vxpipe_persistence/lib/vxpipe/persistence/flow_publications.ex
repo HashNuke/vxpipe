@@ -1,5 +1,5 @@
 defmodule Vxpipe.Persistence.FlowPublications do
-  @moduledoc "One-statement publication status and bounded history for a tenant-checked spec."
+  @moduledoc "One-statement publication status and bounded history for a tenant-checked flow."
   import Ecto.Query
   alias Vxpipe.Persistence.Schema.{Flow, FlowPublication, FlowRevision}
 

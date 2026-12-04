@@ -8,7 +8,7 @@ const base = structuredClone(editorFixture);
 if (base.source.participants.intake?.type === "agent") {
   base.source.defaults = { capabilities: { text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: "river" } } } };
 }
-const saved = (): EditorState => createEditorState({ document: base, saved: { flowId: "spec-1", revision: 3, publishedRevision: null } });
+const saved = (): EditorState => createEditorState({ document: base, saved: { flowId: "flow-1", revision: 3, publishedRevision: null } });
 
 function rename(state: EditorState, previous: string, next: string): EditorState {
   return editorReducer(state, { type: "edit", document: renameParticipant(state.document, previous, next), rename: { previous, next } });
@@ -107,7 +107,7 @@ test("the first save keeps a rename made while its snapshot was in flight", () =
 
 test("swapping identical participants still requires saving the rename map", () => {
   const document = addParticipant(addParticipant(base, "1", "agent"), "2", "agent");
-  let state = createEditorState({document, saved: {flowId: "spec", revision: 1, publishedRevision: null}});
+  let state = createEditorState({document, saved: {flowId: "flow", revision: 1, publishedRevision: null}});
   state = rename(rename(rename(state, "1", "tmp"), "2", "1"), "tmp", "2");
   expect(state.document.source).toEqual(document.source);
   expect(isDirty(state)).toBe(true);

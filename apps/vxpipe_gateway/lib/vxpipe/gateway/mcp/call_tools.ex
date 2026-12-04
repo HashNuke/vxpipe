@@ -16,7 +16,7 @@ defmodule Vxpipe.Gateway.MCP.CallTools do
   @tenant %{tenant_key: %{type: "string", pattern: "^[A-Za-z0-9_-]{16}$"}}
   @definitions [
     {"create_call",
-     "Create a call from its published spec. Web calls remain prepared; outgoing calls submit a dial. Reuse idempotency_key when retrying the same request.",
+     "Create a call from its published flow. Web calls remain prepared; outgoing calls submit a dial. Reuse idempotency_key when retrying the same request.",
      Map.merge(@tenant, %{
        flow_id: @id,
        variables: %{type: "object", default: %{}},

@@ -120,7 +120,7 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
     case "private_flow_material":
       return failure(`Remove credentials or secrets from ${location?.label ?? "the flow"}`, "show", placed);
     case "revision_conflict":
-      return failure("This spec changed while saving. Reload to see the latest revision", "reload");
+      return failure("This flow changed while saving. Reload to see the latest revision", "reload");
     case "flow_not_found":
       return failure("This flow no longer exists", undefined, { disableSave: true });
     case "authoring_forbidden":

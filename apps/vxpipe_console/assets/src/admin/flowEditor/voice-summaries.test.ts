@@ -60,10 +60,10 @@ test("fetches summaries once per flow revision with a scoped abortable request",
   const fetch = vi.fn(async () => new Response(JSON.stringify({ summaries: { [key]: voice } })));
   const client = createVoiceSummariesClient("tenant/one", fetch);
   const signal = new AbortController().signal;
-  expect(await client.fetchSummaries("spec-1", 2, signal)).toEqual({ [key]: voice });
+  expect(await client.fetchSummaries("flow-1", 2, signal)).toEqual({ [key]: voice });
   const [path, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
   const url = new URL(path, "https://console.test");
-  expect(url.pathname).toBe("/api/tenants/tenant%2Fone/flows/spec-1/voice-summaries");
+  expect(url.pathname).toBe("/api/tenants/tenant%2Fone/flows/flow-1/voice-summaries");
   expect(url.searchParams.get("revision")).toBe("2");
   expect(init).toMatchObject({ signal, cache: "no-store", credentials: "same-origin" });
 });

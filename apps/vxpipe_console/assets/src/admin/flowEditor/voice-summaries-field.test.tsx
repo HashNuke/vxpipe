@@ -103,7 +103,7 @@ test("an unavailable saved voice never shows its raw id", async () => {
   expect(catalog.get).not.toHaveBeenCalled();
 });
 
-test("a new spec resolves its configured voice without requesting a saved-spec batch", async () => {
+test("a new flow resolves its configured voice without requesting a saved-flow batch", async () => {
   const catalog = client();
   const fetch = vi.fn();
   render(<VoiceSummariesProvider tenant="demo" fetchImpl={fetch}>
@@ -113,7 +113,7 @@ test("a new spec resolves its configured voice without requesting a saved-spec b
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("an earlier matching field cannot override the new spec’s batch or skeleton", async () => {
+test("an earlier matching field cannot override the new flow’s batch or skeleton", async () => {
   const catalog = client();
   const view = render(<Harness catalog={catalog} summaries={state({summaries: {[fieldKey]: river}})} />);
   expect(await screen.findByRole("button", {name: "Voice: River"})).toBeVisible();
