@@ -24,23 +24,23 @@ defmodule Vxpipe.Calls.FlowAuthorizationTest do
     }
 
     for action <- [:read, :write] do
-      assert :ok = Calls.authorize_call_specs(admin, action)
-      assert :ok = Calls.authorize_call_specs(admin, action, @tenant)
+      assert :ok = Calls.authorize_flows(admin, action)
+      assert :ok = Calls.authorize_flows(admin, action, @tenant)
 
       assert {:error, :tenant_access_forbidden} =
-               Calls.authorize_call_specs(admin, action, @other)
+               Calls.authorize_flows(admin, action, @other)
 
-      assert {:error, :insufficient_scope} = Calls.authorize_call_specs(calls, action)
-      assert {:error, :insufficient_scope} = Calls.authorize_call_specs(calls, action, @tenant)
-      assert :ok = Calls.authorize_call_specs(platform, action)
-      assert :ok = Calls.authorize_call_specs(platform, action, @other)
-      assert {:error, :invalid_tenant_key} = Calls.authorize_call_specs(platform, action, "bad")
+      assert {:error, :insufficient_scope} = Calls.authorize_flows(calls, action)
+      assert {:error, :insufficient_scope} = Calls.authorize_flows(calls, action, @tenant)
+      assert :ok = Calls.authorize_flows(platform, action)
+      assert :ok = Calls.authorize_flows(platform, action, @other)
+      assert {:error, :invalid_tenant_key} = Calls.authorize_flows(platform, action, "bad")
     end
 
-    assert {:error, :authoring_authority_required} = Calls.authorize_call_specs(admin, :unknown)
+    assert {:error, :authoring_authority_required} = Calls.authorize_flows(admin, :unknown)
 
     assert {:error, :authoring_authority_required} =
-             Calls.authorize_call_specs(admin, :unknown, @tenant)
+             Calls.authorize_flows(admin, :unknown, @tenant)
   end
 
   test "discovery excludes legacy and internal installation actors while existing domain access remains" do
@@ -51,16 +51,16 @@ defmodule Vxpipe.Calls.FlowAuthorizationTest do
             credential_kind: :legacy_operator_api_key
           }
         ] do
-      assert {:error, :authoring_authority_required} = Calls.authorize_call_specs(operator, :read)
-      assert :ok = Calls.authorize_call_specs(operator, :read, @tenant)
-      assert :ok = Calls.authorize_call_specs(operator, :write, @tenant)
+      assert {:error, :authoring_authority_required} = Calls.authorize_flows(operator, :read)
+      assert :ok = Calls.authorize_flows(operator, :read, @tenant)
+      assert :ok = Calls.authorize_flows(operator, :write, @tenant)
     end
 
     for unknown <- [nil, %{}, %InstallationOperator{grant: :invalid}] do
-      assert {:error, :authoring_authority_required} = Calls.authorize_call_specs(unknown, :read)
+      assert {:error, :authoring_authority_required} = Calls.authorize_flows(unknown, :read)
 
       assert {:error, :authoring_authority_required} =
-               Calls.authorize_call_specs(unknown, :read, @tenant)
+               Calls.authorize_flows(unknown, :read, @tenant)
     end
   end
 
@@ -74,21 +74,21 @@ defmodule Vxpipe.Calls.FlowAuthorizationTest do
       all_tenant_actions: MapSet.new()
     }
 
-    assert :ok = Calls.authorize_call_specs(reader, :read, @tenant)
-    assert {:error, :forbidden} = Calls.authorize_call_specs(reader, :write, @tenant)
-    assert {:error, :forbidden} = Calls.authorize_call_specs(reader, :read, @other)
+    assert :ok = Calls.authorize_flows(reader, :read, @tenant)
+    assert {:error, :forbidden} = Calls.authorize_flows(reader, :write, @tenant)
+    assert {:error, :forbidden} = Calls.authorize_flows(reader, :read, @other)
     writer = %{reader | assigned_tenants: %{@tenant => :read_write}}
-    assert :ok = Calls.authorize_call_specs(writer, :write, @tenant)
+    assert :ok = Calls.authorize_flows(writer, :write, @tenant)
 
     assert {:error, :forbidden} =
-             Calls.authorize_call_specs(
+             Calls.authorize_flows(
                %{writer | grants: MapSet.new(["calls.read"])},
                :read,
                @tenant
              )
 
-    assert :ok = Calls.authorize_call_specs(writer, :read)
-    assert :ok = Calls.authorize_call_specs(reader, :read)
-    assert {:error, :forbidden} = Calls.authorize_call_specs(reader, :write)
+    assert :ok = Calls.authorize_flows(writer, :read)
+    assert :ok = Calls.authorize_flows(reader, :read)
+    assert {:error, :forbidden} = Calls.authorize_flows(reader, :write)
   end
 end

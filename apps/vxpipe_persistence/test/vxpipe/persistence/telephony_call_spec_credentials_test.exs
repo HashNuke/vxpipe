@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
@@ -32,7 +32,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
 
   test "a missing later phone destination is a hard save failure with no revision or route",
        data do
-    assert {:error, error} = Calls.save_call_spec(data.tenant.key, source(), data.options)
+    assert {:error, error} = Calls.save_flow(data.tenant.key, source(), data.options)
     assert error.code == :provider_credential_unavailable
     assert error.details["path"] == ["participants", "phone", "connection", "service"]
     assert row_counts() == [0, 0, 0]
@@ -42,7 +42,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
     register(data.other.key, data.options)
 
     assert {:error, %{code: :provider_credential_unavailable}} =
-             Calls.save_call_spec(data.tenant.key, source(), data.options)
+             Calls.save_flow(data.tenant.key, source(), data.options)
 
     assert row_counts() == [0, 0, 0]
   end
@@ -50,11 +50,11 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
   test "saved and prepared phone intent requires the current active credential without persisting it",
        data do
     {credential, _service} = register(data.tenant.key, data.options)
-    assert {:ok, draft} = Calls.save_call_spec(data.tenant.key, source(), data.options)
+    assert {:ok, draft} = Calls.save_flow(data.tenant.key, source(), data.options)
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, 1, data.options)
+             Calls.publish_flow(data.tenant.key, draft.call_spec_id, 1, data.options)
 
     assert [route] = published.routes
     assert {:ok, call, _token} = Calls.prepare_call(data.principal, route.key, %{}, data.options)
@@ -72,23 +72,23 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
     before = row_counts()
 
     assert {:error, %{code: :provider_credential_unavailable}} =
-             Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, 1, data.options)
+             Calls.publish_flow(data.tenant.key, draft.call_spec_id, 1, data.options)
 
     assert {:error, %{code: :provider_credential_unavailable}} =
              Calls.prepare_call(data.principal, route.key, %{}, data.options)
 
     assert {:error, %{code: :provider_credential_unavailable}} =
-             Calls.save_call_spec(data.tenant.key, source(), data.options)
+             Calls.save_flow(data.tenant.key, source(), data.options)
 
     assert row_counts() == before
   end
 
   test "revocation after preflight prevents the final revision or prepared-call write", data do
     register(data.tenant.key, data.options)
-    assert {:ok, draft} = Calls.save_call_spec(data.tenant.key, source(), data.options)
+    assert {:ok, draft} = Calls.save_flow(data.tenant.key, source(), data.options)
 
     assert {:ok, published} =
-             Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, 1, data.options)
+             Calls.publish_flow(data.tenant.key, draft.call_spec_id, 1, data.options)
 
     assert [route] = published.routes
 
@@ -106,7 +106,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
 
       result =
         case operation do
-          :save -> Calls.save_call_spec(data.tenant.key, source(), options)
+          :save -> Calls.save_flow(data.tenant.key, source(), options)
           :prepare -> Calls.prepare_call(data.principal, route.key, %{}, options)
         end
 
@@ -223,7 +223,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
         Keyword.put(data.options, :telephony_service_repository, {TelephonyServiceStore, context})
 
       assert {:error, %{code: :provider_credential_unavailable}} =
-               Calls.save_call_spec(data.tenant.key, source(), options)
+               Calls.save_flow(data.tenant.key, source(), options)
 
       assert {:error, _reason} =
                TelephonyServices.with_active(
@@ -337,10 +337,10 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
   end
 
   defp publish(data, input) do
-    {:ok, draft} = Calls.save_call_spec(data.tenant.key, input, data.options)
+    {:ok, draft} = Calls.save_flow(data.tenant.key, input, data.options)
 
     {:ok, published} =
-      Calls.publish_call_spec(data.tenant.key, draft.call_spec_id, 1, data.options)
+      Calls.publish_flow(data.tenant.key, draft.call_spec_id, 1, data.options)
 
     [route] = published.routes
     {published, route}

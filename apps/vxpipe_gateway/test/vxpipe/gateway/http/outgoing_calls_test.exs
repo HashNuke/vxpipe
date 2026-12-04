@@ -15,7 +15,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
@@ -35,8 +35,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
         TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    assert {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     runtime =
@@ -214,8 +214,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
         admission: "start_call"
       })
 
-    {:ok, draft} = Calls.save_call_spec(c.tenant.key, web, c.options)
-    {:ok, _} = Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, c.options)
+    {:ok, draft} = Calls.save_flow(c.tenant.key, web, c.options)
+    {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
 
     c = %{
       c
@@ -495,14 +495,14 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     source =
       source() |> put_in([:defaults, :capabilities, :model_inference, :model], "test:unavailable")
 
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
     assert post(c, %{}, "handler-failed", spec: draft.call_spec_id).status == 503
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
 
     source = put_in(source, [:defaults, :capabilities, :model_inference, :model], "test:blocked")
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
 
     response =
       post(c, %{}, "controller-timeout", spec: draft.call_spec_id, outgoing_start_timeout_ms: 100)
@@ -548,7 +548,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     # The request field is `variables`; the former `initial_variables` name is rejected.
     assert post(c, %{"initial_variables" => %{}}).status == 400
     assert post(c, %{}, nil, spec: "missing").status == 404
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source(), c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), c.options)
     assert post(c, %{}, nil, spec: draft.call_spec_id).status == 422
 
     incoming =
@@ -562,8 +562,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
         number: "+15550001000"
       })
 
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, incoming, c.options)
-    assert {:ok, _} = Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, incoming, c.options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
     assert post(c, %{}, nil, spec: draft.call_spec_id).status == 422
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
   end
@@ -577,8 +577,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
   test "a spec without a fixed number dials the request's validated to", c do
     source = update_in(source(), [:participants, "callee", :connection], &Map.delete(&1, :number))
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
     spec = [spec: draft.call_spec_id]
 
     missing = post(c, %{}, nil, spec)

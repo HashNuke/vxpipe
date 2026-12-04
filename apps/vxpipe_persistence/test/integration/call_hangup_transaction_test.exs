@@ -14,7 +14,7 @@ defmodule Vxpipe.Persistence.Integration.CallHangupTransactionTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -32,8 +32,8 @@ defmodule Vxpipe.Persistence.Integration.CallHangupTransactionTest do
     end)
 
     {:ok, actor} = Calls.authenticate(tenant.key, key.secret, :calls, options)
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     {:ok, call} =
       Calls.claim_call(actor, tenant.key, published.call_spec_id, %{}, nil, nil, options)

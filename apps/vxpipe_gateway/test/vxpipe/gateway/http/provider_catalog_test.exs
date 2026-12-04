@@ -132,7 +132,7 @@ defmodule Vxpipe.Gateway.HTTP.ProviderCatalogTest do
   defp request(path, key, result, browser_auth \\ nil) do
     options =
       Endpoint.init(
-        call_spec_authoring: [
+        flow_authoring: [
           enabled: true,
           browser_auth: browser_auth,
           backend: {Vxpipe.Gateway.TestFlowAuthoringBackend, {self(), result}}

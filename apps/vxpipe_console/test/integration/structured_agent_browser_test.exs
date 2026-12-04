@@ -71,7 +71,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
       options = [
         access_key_repository: {AccessKeyStore, Repo},
         credential_repository: {CredentialStore, Repo},
-        call_spec_repository: {FlowStore, Repo},
+        flow_repository: {FlowStore, Repo},
         call_repository: {CallStore, Repo},
         provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
         speech_runtime: [
@@ -111,12 +111,12 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
                  )
       end
 
-      assert {:ok, revision} = Calls.save_call_spec(tenant.key, source(provider), options)
+      assert {:ok, revision} = Calls.save_flow(tenant.key, source(provider), options)
       assert revision.validation_errors == []
       assert revision.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
 
       assert {:ok, published} =
-               Calls.publish_call_spec(
+               Calls.publish_flow(
                  tenant.key,
                  revision.call_spec_id,
                  revision.revision,

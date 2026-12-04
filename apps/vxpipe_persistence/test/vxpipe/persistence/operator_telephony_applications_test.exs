@@ -32,7 +32,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
       admin_repository: {AdminStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -225,7 +225,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
     {:ok, duplicate} = save(data, data.first, "+15550001001")
 
     assert {:error, :phone_number_in_use} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                data.operator,
                data.first.key,
                duplicate.call_spec_id,
@@ -357,7 +357,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
 
   defp save(data, tenant, number, extra \\ []),
     do:
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         data.operator,
         tenant.key,
         source(number),
@@ -366,7 +366,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
 
   defp publish(data, tenant, draft) do
     assert {:ok, _} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                data.operator,
                tenant.key,
                draft.call_spec_id,

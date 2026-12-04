@@ -25,7 +25,7 @@ defmodule Mix.Tasks.Vxpipe.Flow.Save do
       end
 
     revision =
-      Vxpipe.Calls.save_authorized_call_spec(
+      Vxpipe.Calls.save_authorized_flow(
         Vxpipe.Calls.InstallationOperator.authority(),
         Keyword.fetch!(options, :tenant),
         source,

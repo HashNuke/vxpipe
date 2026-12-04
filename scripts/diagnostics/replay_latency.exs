@@ -225,7 +225,7 @@ defmodule Vxpipe.Tools.LatencyReplay do
   defp prepare_call(anchor) do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: anchor
@@ -249,8 +249,8 @@ defmodule Vxpipe.Tools.LatencyReplay do
       }
     }
 
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source, options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     {:ok, call} =
       Calls.claim_call(principal, tenant.key, published.call_spec_id, %{}, nil, nil, options)

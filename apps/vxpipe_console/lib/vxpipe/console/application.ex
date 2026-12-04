@@ -57,9 +57,9 @@ defmodule Vxpipe.Console.Application do
       :mcp,
       :account_management,
       :tenant_directory,
-      :call_spec_reads,
+      :flow_reads,
       :operator_api,
-      :call_spec_authoring,
+      :flow_authoring,
       :call_admission,
       :cors,
       :room_creation,
@@ -74,7 +74,7 @@ defmodule Vxpipe.Console.Application do
       end)
     )
     |> Keyword.update!(:call_admission, &configure_recording(&1, recording))
-    |> Keyword.update!(:call_spec_authoring, &configure_authoring_recording(&1, recording))
+    |> Keyword.update!(:flow_authoring, &configure_authoring_recording(&1, recording))
     |> Keyword.update(
       :account_management,
       [browser_auth: {Vxpipe.Console.ProductAPIAuthentication, []}],
@@ -83,11 +83,11 @@ defmodule Vxpipe.Console.Application do
     |> Keyword.update!(:call_admission, fn options ->
       Keyword.put(options, :browser_auth, {Vxpipe.Console.ProductAPIAuthentication, []})
     end)
-    |> Keyword.update!(:call_spec_authoring, fn options ->
+    |> Keyword.update!(:flow_authoring, fn options ->
       Keyword.put(options, :browser_auth, {Vxpipe.Console.ProductAPIAuthentication, []})
     end)
     |> Keyword.update(
-      :call_spec_reads,
+      :flow_reads,
       [browser_auth: {Vxpipe.Console.ProductAPIAuthentication, []}],
       &Keyword.put(&1, :browser_auth, {Vxpipe.Console.ProductAPIAuthentication, []})
     )

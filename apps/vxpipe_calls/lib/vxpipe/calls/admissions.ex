@@ -25,16 +25,16 @@ defmodule Vxpipe.Calls.Admissions do
   def prepare(%Principal{} = principal, participant_key, initial_variables, options)
       when is_binary(participant_key) and is_map(initial_variables) do
     with :ok <- authorize(principal),
-         {:ok, call_spec_repository} <-
-           Repositories.fetch(options, :call_spec_repository),
+         {:ok, flow_repository} <-
+           Repositories.fetch(options, :flow_repository),
          {:ok, call_repository} <- Repositories.fetch(options, :call_repository),
          {:ok, route} <-
-           Repositories.call(call_spec_repository, :resolve_route, [
+           Repositories.call(flow_repository, :resolve_route, [
              principal.tenant_key,
              participant_key
            ]),
          {:ok, revision} <-
-           Repositories.call(call_spec_repository, :fetch_revision, [
+           Repositories.call(flow_repository, :fetch_revision, [
              principal.tenant_key,
              route.call_spec_id,
              route.call_spec_revision

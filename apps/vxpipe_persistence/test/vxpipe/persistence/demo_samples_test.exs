@@ -18,7 +18,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       demo_tenant_repository: {DemoTenantStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]}
     ]
@@ -51,7 +51,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     provision(context.tenant.key, ["deepgram", "google"], context.options)
 
     {:ok, first} =
-      Vxpipe.Calls.save_authorized_call_spec(
+      Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
         entry.source,
@@ -59,7 +59,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       )
 
     {:ok, _} =
-      Vxpipe.Calls.save_authorized_call_spec(
+      Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
         Map.put(entry.source, :name, "Renamed"),
@@ -67,7 +67,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       )
 
     {:ok, second} =
-      Vxpipe.Calls.save_authorized_call_spec(
+      Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
         entry.source,
@@ -75,7 +75,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       )
 
     {:ok, _third} =
-      Vxpipe.Calls.save_authorized_call_spec(
+      Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
         entry.source,
@@ -115,7 +115,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     for n <- 1..101 do
       {:ok, _} =
-        Vxpipe.Calls.save_authorized_call_spec(
+        Vxpipe.Calls.save_authorized_flow(
           context.actor,
           context.tenant.key,
           Map.put(entry.source, :name, "Unrelated #{n}"),
@@ -128,7 +128,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     [sample | _] = first
 
     {:ok, _} =
-      Vxpipe.Calls.save_authorized_call_spec(
+      Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
         Map.put(entry.source, :name, "Customized"),
@@ -201,7 +201,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     id = hd(first).call_spec_id
 
     assert {:ok, %{revision: 2}} =
-             Vxpipe.Calls.save_authorized_call_spec(
+             Vxpipe.Calls.save_authorized_flow(
                context.actor,
                context.tenant.key,
                entry.source,

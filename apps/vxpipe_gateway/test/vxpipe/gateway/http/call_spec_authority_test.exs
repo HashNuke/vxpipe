@@ -22,7 +22,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {__MODULE__, repository},
+      flow_repository: {__MODULE__, repository},
       provider_credential_repository: {__MODULE__, nil},
       access_key_repository: {__MODULE__, nil},
       operator_api_key_repository: {__MODULE__, nil},
@@ -33,7 +33,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
     {:ok, other, foreign} = Administration.bootstrap_tenant("Other", [:admin], options)
 
     endpoint =
-      Endpoint.init(call_spec_authoring: [enabled: true, backend: {FlowAuthoring, options}])
+      Endpoint.init(flow_authoring: [enabled: true, backend: {FlowAuthoring, options}])
 
     %{
       options: options,
@@ -76,7 +76,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
        ctx do
     unavailable =
       Endpoint.init(
-        call_spec_authoring: [
+        flow_authoring: [
           enabled: true,
           backend: {FlowAuthoring, Keyword.put(ctx.options, :recording_available, false)}
         ]

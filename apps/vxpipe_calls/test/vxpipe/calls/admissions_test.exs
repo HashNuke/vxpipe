@@ -16,7 +16,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
 
     base_options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       call_repository: TestMemoryRepository.call_repository(repository),
       registries: registries()
     ]
@@ -36,10 +36,10 @@ defmodule Vxpipe.Calls.AdmissionsTest do
           call_spec_input()
       end
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, input, base_options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, input, base_options)
 
     assert {:ok, published} =
-             Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, base_options)
+             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, base_options)
 
     assert [caller_route] = Enum.filter(published.routes, &(&1.participant_ref == "caller"))
 
@@ -143,14 +143,14 @@ defmodule Vxpipe.Calls.AdmissionsTest do
 
   test "rejects a published web route that is not the entry caller", context do
     assert {:ok, draft} =
-             Calls.save_call_spec(
+             Calls.save_flow(
                context.tenant.key,
                call_spec_input("observer"),
                Keyword.delete(context.options, :call_spec_id)
              )
 
     assert {:ok, published} =
-             Calls.publish_call_spec(
+             Calls.publish_flow(
                context.tenant.key,
                draft.call_spec_id,
                draft.revision,
@@ -261,7 +261,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
       put_in(call_spec_input(), [:participants, "assistant", :prompt], "Revised prompt.")
 
     assert {:ok, draft} =
-             Calls.save_call_spec(
+             Calls.save_flow(
                context.tenant.key,
                revised_call_spec,
                Keyword.put(context.options, :call_spec_id, call.call_spec_id)
@@ -270,7 +270,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     assert draft.revision == 2
 
     assert {:ok, published} =
-             Calls.publish_call_spec(
+             Calls.publish_flow(
                context.tenant.key,
                draft.call_spec_id,
                draft.revision,

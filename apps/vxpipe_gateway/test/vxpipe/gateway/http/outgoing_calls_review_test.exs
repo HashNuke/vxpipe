@@ -21,7 +21,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsReviewTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
@@ -35,8 +35,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsReviewTest do
         TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    assert {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     runtime =

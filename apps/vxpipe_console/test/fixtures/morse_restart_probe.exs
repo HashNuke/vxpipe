@@ -36,11 +36,11 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
         options
       )
 
-    {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, source(), options)
+    {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, source(), options)
     [] = draft.validation_errors
 
     {:ok, publication} =
-      Vxpipe.Calls.publish_call_spec(tenant.key, draft.call_spec_id, draft.revision, options)
+      Vxpipe.Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
 
     File.write!(
       path,
@@ -83,7 +83,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
     true = service.id == pin["service"] and service.version == pin["version"]
 
     {:ok, publication} =
-      Vxpipe.Calls.fetch_call_spec(pin["tenant"], pin["id"], pin["revision"], options)
+      Vxpipe.Calls.fetch_flow(pin["tenant"], pin["id"], pin["revision"], options)
 
     true = digest(publication.source) == pin["digest"]
     {:ok, probe} = CredentialValidation.request(service.auth_kind, service.payload)
@@ -306,7 +306,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
     [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {FlowStore, Repo}
+      flow_repository: {FlowStore, Repo}
     ]
   end
 

@@ -14,7 +14,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       tenant_key_generator: fn -> @tenant_key end,
       uuid_generator:
@@ -40,10 +40,10 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, call_spec_input(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, call_spec_input(), options)
 
     assert {:ok, _published} =
-             Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     %{tenant: tenant, options: options}
   end
@@ -384,8 +384,8 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([context.tenant, next])
       )
 
-    {:ok, draft} = Calls.save_call_spec(next.key, call_spec_input(), options)
-    {:ok, _} = Calls.publish_call_spec(next.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(next.key, call_spec_input(), options)
+    {:ok, _} = Calls.publish_flow(next.key, draft.call_spec_id, 1, options)
 
     import Ecto.Query
 

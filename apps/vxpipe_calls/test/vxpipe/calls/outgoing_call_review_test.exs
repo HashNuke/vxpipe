@@ -15,7 +15,7 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
@@ -38,7 +38,7 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
   # (OutgoingLegDialer), so every request for this spec fails at dial time with a
   # retryable 503. Admission must refuse it up front instead.
   test "an outgoing spec whose service has no outbound number cannot be saved", c do
-    assert {:error, error} = Calls.save_call_spec(c.tenant.key, source(), c.options)
+    assert {:error, error} = Calls.save_flow(c.tenant.key, source(), c.options)
     assert error.code == :telephony_caller_id_missing
     assert error.details["path"] == ["participants", "callee", "connection", "service"]
   end
@@ -53,10 +53,10 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
 
     saved = Keyword.put(c.options, :telephony_service_repository, {module, valid})
     missing = Keyword.put(c.options, :telephony_service_repository, {module, %{}})
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source(), saved)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), saved)
 
     assert {:error, error} =
-             Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, missing)
+             Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, missing)
 
     assert error.code == :provider_credential_unavailable
   end
@@ -70,7 +70,7 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
         connection: %{service: "web", mode: "receive", admission: "start_call"}
       })
 
-    assert {:error, _reason} = Calls.save_call_spec(c.tenant.key, source, c.options)
+    assert {:error, _reason} = Calls.save_flow(c.tenant.key, source, c.options)
   end
 
   test "removing caller ID after publication prevents a new claim", c do
@@ -82,8 +82,8 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
       end)
 
     options = Keyword.put(c.options, :telephony_service_repository, {module, valid})
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant.key, source(), options)
-    assert {:ok, _} = Calls.publish_call_spec(c.tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, options)
 
     assert {:error, error} =
              Calls.claim_outgoing_call(c.principal, draft.call_spec_id, %{}, nil, c.options)

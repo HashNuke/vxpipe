@@ -15,7 +15,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
@@ -30,8 +30,8 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
         TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    assert {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     %{principal: principal, options: options, published: published, repository: repository}
   end
 
@@ -93,7 +93,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
   end
 
   test "draft-only and incoming specs cannot create an outgoing call", c do
-    assert {:ok, draft} = Calls.save_call_spec(c.principal.tenant_key, source(), c.options)
+    assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, source(), c.options)
 
     assert {:error, :call_spec_not_published} =
              Calls.claim_outgoing_call(c.principal, draft.call_spec_id, %{}, nil, c.options)
@@ -109,10 +109,10 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
         number: "+15550001000"
       })
 
-    assert {:ok, draft} = Calls.save_call_spec(c.principal.tenant_key, incoming, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, incoming, c.options)
 
     assert {:ok, _published} =
-             Calls.publish_call_spec(c.principal.tenant_key, draft.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, draft.call_spec_id, 1, c.options)
 
     assert {:error, :call_spec_not_outgoing} =
              Calls.claim_outgoing_call(c.principal, draft.call_spec_id, %{}, nil, c.options)
@@ -120,7 +120,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
 
   test "uses the publication pointer rather than the latest draft or largest revision", c do
     options = Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
-    assert {:ok, second} = Calls.save_call_spec(c.principal.tenant_key, source(), options)
+    assert {:ok, second} = Calls.save_flow(c.principal.tenant_key, source(), options)
     assert second.revision == 2
 
     assert {:ok, call} =
@@ -129,10 +129,10 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
     assert call.call_spec_revision == 1
 
     assert {:ok, _second} =
-             Calls.publish_call_spec(c.principal.tenant_key, second.call_spec_id, 2, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 2, c.options)
 
     assert {:ok, _first} =
-             Calls.publish_call_spec(c.principal.tenant_key, second.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 1, c.options)
 
     assert {:ok, call} =
              Calls.claim_outgoing_call(c.principal, second.call_spec_id, %{}, nil, c.options)

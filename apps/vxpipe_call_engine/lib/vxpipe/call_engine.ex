@@ -23,11 +23,11 @@ defmodule Vxpipe.CallEngine do
   alias Vxpipe.CallEngine.RoomAudioHandle
   alias Vxpipe.CallEngine.RoomMixer.Subscription
 
-  @spec compile_call_spec(CallSpec.t(), CallInvocation.t(), map(), keyword()) ::
+  @spec compile_flow(CallSpec.t(), CallInvocation.t(), map(), keyword()) ::
           {:ok, ResolvedCallPlan.t()} | {:error, Error.t()}
-  def compile_call_spec(call_spec, invocation, registries, options \\ [])
+  def compile_flow(call_spec, invocation, registries, options \\ [])
 
-  def compile_call_spec(
+  def compile_flow(
         %CallSpec{} = call_spec,
         %CallInvocation{} = invocation,
         registries,

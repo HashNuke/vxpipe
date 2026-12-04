@@ -79,11 +79,11 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   def names, do: Enum.map(@tools, & &1.name)
 
   def list(actor),
-    do: Enum.filter(@tools, &(Calls.authorize_call_specs(actor, action(&1.name)) == :ok))
+    do: Enum.filter(@tools, &(Calls.authorize_flows(actor, action(&1.name)) == :ok))
 
   def authorize(actor, name, arguments) do
     with {:ok, arguments} <- validate(name, arguments) do
-      case Calls.authorize_call_specs(actor, action(name)) do
+      case Calls.authorize_flows(actor, action(name)) do
         :ok -> {:ok, arguments}
         {:error, _reason} -> {:error, :forbidden}
       end
@@ -94,7 +94,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
     paging = [page: args["page"], limit: args["page_size"]]
 
     with {:ok, page} <-
-           Calls.list_operator_call_specs(actor, args["tenant_key"], paging ++ options) do
+           Calls.list_operator_flows(actor, args["tenant_key"], paging ++ options) do
       projected = FlowJSON.page(page)
 
       items =
@@ -115,7 +115,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
 
   def call(actor, "get_flow", args, options) do
     with {:ok, fetched} <-
-           Calls.fetch_operator_call_spec(
+           Calls.fetch_operator_flow(
              actor,
              args["tenant_key"],
              args["call_spec_id"],
@@ -143,7 +143,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
         else: Keyword.delete(options, :call_spec_id)
 
     with {:ok, revision} <-
-           Calls.save_authorized_call_spec(
+           Calls.save_authorized_flow(
              actor,
              args["tenant_key"],
              args["call_spec_definition"],
@@ -164,7 +164,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
 
   def call(actor, "publish_flow_revision", args, options) do
     with {:ok, revision} <-
-           Calls.publish_authorized_call_spec(
+           Calls.publish_authorized_flow(
              actor,
              args["tenant_key"],
              args["call_spec_id"],

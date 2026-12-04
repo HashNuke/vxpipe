@@ -279,7 +279,7 @@ if database_enabled? do
     telephony_service_repository:
       {Vxpipe.Persistence.TelephonyServiceStore,
        [repo: Vxpipe.Persistence.Repo, keyring: credential_keyring]},
-    call_spec_repository: {Vxpipe.Persistence.FlowStore, Vxpipe.Persistence.Repo},
+    flow_repository: {Vxpipe.Persistence.FlowStore, Vxpipe.Persistence.Repo},
     call_repository: {Vxpipe.Persistence.CallStore, Vxpipe.Persistence.Repo},
     call_details_inspection_repository:
       {Vxpipe.Persistence.CallDetailsInspectionStore, Vxpipe.Persistence.Repo},
@@ -604,8 +604,8 @@ if Code.ensure_loaded?(Vxpipe.Gateway.HTTP.PublicOrigin) do
       operator_api: [enabled: database_enabled?],
       account_management: [enabled: database_enabled?],
       tenant_directory: [enabled: database_enabled?],
-      call_spec_reads: [enabled: database_enabled?],
-      call_spec_authoring: [enabled: database_enabled?],
+      flow_reads: [enabled: database_enabled?],
+      flow_authoring: [enabled: database_enabled?],
       telephony: [
         enabled: not is_nil(telephony_public_base_url) or not is_nil(telephony_url_provider),
         public_base_url: telephony_public_base_url,

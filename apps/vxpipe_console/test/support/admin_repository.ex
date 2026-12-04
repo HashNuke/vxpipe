@@ -18,7 +18,7 @@ defmodule Vxpipe.Console.Test.AdminRepository do
   end
 
   @impl true
-  def search_call_specs({owner, result}, tenant_key, query, limit, offset) do
+  def search_flows({owner, result}, tenant_key, query, limit, offset) do
     send(owner, {:call_spec_search, tenant_key, query, limit, offset})
     result
   end

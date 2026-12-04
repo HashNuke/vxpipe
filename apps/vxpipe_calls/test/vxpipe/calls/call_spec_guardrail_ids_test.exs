@@ -16,7 +16,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
 
     options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       registries: %{host_tools: %{}}
     ]
 
@@ -225,7 +225,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
       {TestGuardrailRevisionRepository,
        %{agent: repository, after_read: fn -> Agent.update(counter, &(&1 + 1)) end}}
 
-    counted_options = Keyword.merge(update_options, call_spec_repository: counting)
+    counted_options = Keyword.merge(update_options, flow_repository: counting)
 
     # Guardrail-free save: strip all guardrails. Only preserve_direction reads
     # revision 1; the guardrail-ID path must not scan history.
@@ -297,7 +297,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
 
     options =
       Keyword.merge(options,
-        call_spec_repository: conflict_repository,
+        flow_repository: conflict_repository,
         guardrail_id_generator: generator
       )
 
@@ -478,7 +478,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
 
     retry_options =
       Keyword.merge(update_options,
-        call_spec_repository: retry_repo,
+        flow_repository: retry_repo,
         guardrail_id_generator: generator
       )
 

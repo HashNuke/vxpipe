@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
 
     options = [
       credential_repository: {TestMemoryRepository, repository},
-      call_spec_repository: {TestMemoryRepository, repository},
+      flow_repository: {TestMemoryRepository, repository},
       call_repository: {TestMemoryRepository, repository},
       registries: %{host_tools: %{}}
     ]
@@ -187,7 +187,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              )
 
     no_publication_reads =
-      Keyword.put(c.options, :call_spec_repository, {__MODULE__, :must_not_read})
+      Keyword.put(c.options, :flow_repository, {__MODULE__, :must_not_read})
 
     assert {:duplicate, ^call} =
              Calls.claim_call(
@@ -272,7 +272,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
 
   test "selects publication once and retains its eligible token route after republication", c do
     {:ok, newer} =
-      Calls.save_call_spec(
+      Calls.save_flow(
         c.tenant,
         source(),
         Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
@@ -281,11 +281,11 @@ defmodule Vxpipe.Calls.CallCreationTest do
     options =
       Keyword.put(
         c.options,
-        :call_spec_repository,
+        :flow_repository,
         {__MODULE__,
          {c.repository,
           fn ->
-            Calls.publish_call_spec(c.tenant, newer.call_spec_id, newer.revision, c.options)
+            Calls.publish_flow(c.tenant, newer.call_spec_id, newer.revision, c.options)
           end}}
       )
 
@@ -338,7 +338,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
     assert {:error, :not_found} =
              Calls.claim_call(c.actor, c.tenant, "999999", %{}, nil, nil, c.options)
 
-    {:ok, draft} = Calls.save_call_spec(c.tenant, source(), c.options)
+    {:ok, draft} = Calls.save_flow(c.tenant, source(), c.options)
 
     assert {:error, :call_spec_not_published} =
              Calls.claim_call(c.actor, c.tenant, draft.call_spec_id, %{}, nil, nil, c.options)
@@ -458,10 +458,10 @@ defmodule Vxpipe.Calls.CallCreationTest do
   end
 
   defp publish(tenant, source, options) do
-    {:ok, draft} = Calls.save_call_spec(tenant, source, options)
+    {:ok, draft} = Calls.save_flow(tenant, source, options)
 
     {:ok, published} =
-      Calls.publish_call_spec(tenant, draft.call_spec_id, draft.revision, options)
+      Calls.publish_flow(tenant, draft.call_spec_id, draft.revision, options)
 
     published
   end

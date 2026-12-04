@@ -14,7 +14,7 @@ defmodule Vxpipe.Persistence.FlowSaveTaskTest do
       Calls,
       Keyword.merge(previous || [],
         credential_repository: {CredentialStore, Repo},
-        call_spec_repository: {FlowStore, Repo},
+        flow_repository: {FlowStore, Repo},
         registries: %{host_tools: %{}}
       )
     )
@@ -53,7 +53,7 @@ defmodule Vxpipe.Persistence.FlowSaveTaskTest do
     File.write!(path, JSON.encode!(source))
     args = ["--tenant", ctx.tenant.key, "--file", path]
     assert_raise Mix.Error, ~r/not_found/, fn -> Save.run(args ++ ["--flow-id", "new"]) end
-    assert {:error, :not_found} = Calls.fetch_call_spec(ctx.tenant.key, "new", 1)
+    assert {:error, :not_found} = Calls.fetch_flow(ctx.tenant.key, "new", 1)
     Save.run(args)
     assert_receive {:mix_shell, :info, [json]}
     first = JSON.decode!(json)

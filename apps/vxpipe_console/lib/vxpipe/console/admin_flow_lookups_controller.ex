@@ -3,7 +3,7 @@ defmodule Vxpipe.Console.AdminFlowLookupsController do
   use Phoenix.Controller, formats: [:json]
 
   def index(conn, %{"tenant_key" => tenant}) do
-    case Vxpipe.Calls.list_call_spec_editor_lookups(conn.assigns.user_principal, tenant) do
+    case Vxpipe.Calls.list_flow_editor_lookups(conn.assigns.user_principal, tenant) do
       {:ok, lookups} ->
         json(conn, lookups)
 

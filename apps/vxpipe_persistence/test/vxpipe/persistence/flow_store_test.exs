@@ -11,7 +11,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       tenant_key_generator: fn -> @tenant_key end,
       uuid_generator:
         sequence([

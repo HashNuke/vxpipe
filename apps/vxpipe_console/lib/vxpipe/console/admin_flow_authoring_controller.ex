@@ -23,7 +23,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
     respond(conn, 201, fn ->
       with {:ok, source} <- source(conn.body_params),
            {:ok, stored} <-
-             Calls.save_authorized_call_spec(conn.assigns.user_principal, tenant, source) do
+             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, source) do
         {:ok, FlowRevisionJSON.render(stored)}
       end
     end)
@@ -33,7 +33,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
     respond(conn, 201, fn ->
       with {:ok, source} <- source(conn.body_params),
            {:ok, stored} <-
-             Calls.save_authorized_call_spec(conn.assigns.user_principal, tenant, source,
+             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, source,
                call_spec_id: id
              ) do
         {:ok, FlowRevisionJSON.render(stored)}
@@ -46,7 +46,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
       with true <- conn.body_params == %{},
            {:ok, revision} when not is_nil(revision) <- revision(input),
            {:ok, stored} <-
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                conn.assigns.user_principal,
                tenant,
                id,
@@ -61,7 +61,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
   end
 
   defp read(authority, tenant, id, revision),
-    do: Calls.fetch_operator_call_spec(authority, tenant, id, revision: revision)
+    do: Calls.fetch_operator_flow(authority, tenant, id, revision: revision)
 
   defp source(%{"source" => source} = body) when is_map(source) and map_size(body) == 1,
     do: {:ok, source}

@@ -16,7 +16,7 @@ defmodule Vxpipe.Console.AdminProviderCatalogEndpointTest do
     Phoenix.Config.put(
       @endpoint,
       :gateway_mount,
-      put_in(mount, [:endpoint, :router, :call_spec_authoring, :enabled], true)
+      put_in(mount, [:endpoint, :router, :flow_authoring, :enabled], true)
     )
 
     on_exit(fn ->

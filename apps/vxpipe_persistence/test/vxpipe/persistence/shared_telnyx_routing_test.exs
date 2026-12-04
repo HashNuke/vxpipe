@@ -26,7 +26,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -45,7 +45,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     source = put_in(source(), [:participants, "caller", :connection, :service], "telnyx")
 
     assert {:ok, draft} =
-             Calls.save_authorized_call_spec(
+             Calls.save_authorized_flow(
                InstallationOperator.authority(),
                data.first.key,
                source,
@@ -55,7 +55,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     assert draft.validation_errors == []
 
     assert {:ok, _published} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                InstallationOperator.authority(),
                data.first.key,
                draft.call_spec_id,
@@ -162,7 +162,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     app = "application-#{data.first.key}"
 
     {:ok, draft} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.first.key,
         source(),
@@ -185,7 +185,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     assert selected.tenant_key == data.first.key
 
     {:ok, duplicate} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.first.key,
         source(),
@@ -219,7 +219,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     publish(data, data.first.key, "+15550001000")
 
     {:ok, draft} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         data.second.key,
         source(),
@@ -227,7 +227,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
       )
 
     assert {:error, :phone_number_in_use} =
-             Calls.publish_authorized_call_spec(
+             Calls.publish_authorized_flow(
                InstallationOperator.authority(),
                data.second.key,
                draft.call_spec_id,
@@ -292,7 +292,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     source = put_in(source(), [:participants, "caller", :connection, :number], number)
 
     {:ok, draft} =
-      Calls.save_authorized_call_spec(
+      Calls.save_authorized_flow(
         InstallationOperator.authority(),
         tenant,
         source,
@@ -300,7 +300,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
       )
 
     {:ok, published} =
-      Calls.publish_authorized_call_spec(
+      Calls.publish_authorized_flow(
         InstallationOperator.authority(),
         tenant,
         draft.call_spec_id,

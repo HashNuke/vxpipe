@@ -16,7 +16,7 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -31,8 +31,8 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
         TestTelephonyServiceRepository.repository([tenant])
       )
 
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     %{tenant: tenant.key, actor: actor, options: options, published: published}
   end
 
@@ -93,8 +93,8 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
         number: "+15550001000"
       })
 
-    {:ok, draft} = Calls.save_call_spec(c.tenant, outgoing, c.options)
-    {:ok, published} = Calls.publish_call_spec(c.tenant, draft.call_spec_id, 1, c.options)
+    {:ok, draft} = Calls.save_flow(c.tenant, outgoing, c.options)
+    {:ok, published} = Calls.publish_flow(c.tenant, draft.call_spec_id, 1, c.options)
 
     assert {:error, :idempotency_conflict} =
              Calls.claim_outgoing_call(
@@ -161,8 +161,8 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
              )
 
     options = Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
-    {:ok, second} = Calls.save_call_spec(c.tenant, source(), options)
-    {:ok, _published} = Calls.publish_call_spec(c.tenant, second.call_spec_id, 2, c.options)
+    {:ok, second} = Calls.save_flow(c.tenant, source(), options)
+    {:ok, _published} = Calls.publish_flow(c.tenant, second.call_spec_id, 2, c.options)
     assert {:ok, token} = Calls.issue_call_join_token(c.actor, c.tenant, call.id, nil, c.options)
     assert token.participant_key in Enum.map(c.published.routes, & &1.key)
     assert DateTime.diff(token.expires_at, token.issued_at) == 300

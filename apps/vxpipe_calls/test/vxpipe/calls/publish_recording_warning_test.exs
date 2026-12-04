@@ -9,7 +9,7 @@ defmodule Vxpipe.Calls.PublishRecordingWarningTest do
 
     options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       registries: %{host_tools: %{}}
     ]
 

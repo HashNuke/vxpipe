@@ -1258,7 +1258,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     }
 
     assert {:ok, plan} =
-             CallEngine.compile_call_spec(call_spec, invocation, registries,
+             CallEngine.compile_flow(call_spec, invocation, registries,
                mcp_catalog_store: store
              )
 

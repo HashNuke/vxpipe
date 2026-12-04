@@ -21,7 +21,7 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
            CallDurationSettings.compiler_options(invocation.tenant_id, options),
          {:ok, engine_options} <- engine_options(call_spec, invocation.tenant_id, options),
          {:ok, plan} <-
-           CallEngine.compile_call_spec(
+           CallEngine.compile_flow(
              call_spec,
              invocation,
              registries,

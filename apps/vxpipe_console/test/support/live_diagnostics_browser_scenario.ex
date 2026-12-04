@@ -109,7 +109,7 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
     options = [
       access_key_repository: {AccessKeyStore, Repo},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{"wait_for_test" => CallEngine.TestBlockingTool}},
@@ -167,11 +167,11 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
                )
     end
 
-    assert {:ok, revision} = Calls.save_call_spec(tenant.key, source(operational?), options)
+    assert {:ok, revision} = Calls.save_flow(tenant.key, source(operational?), options)
     assert revision.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_call_spec(
+             Calls.publish_flow(
                tenant.key,
                revision.call_spec_id,
                revision.revision,

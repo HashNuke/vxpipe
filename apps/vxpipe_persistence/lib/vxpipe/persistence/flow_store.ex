@@ -83,10 +83,10 @@ defmodule Vxpipe.Persistence.FlowStore do
       Multi.new()
       |> Multi.run(:tenant, fn repo, _changes -> fetch_tenant(repo, tenant_key) end)
       |> Multi.run(:call_spec, fn repo, %{tenant: tenant} ->
-        fetch_or_insert_call_spec(repo, tenant, revision.call_spec_id)
+        fetch_or_insert_flow(repo, tenant, revision.call_spec_id)
       end)
       |> Multi.run(:spec_lock, fn repo, %{call_spec: call_spec} ->
-        {:ok, lock_call_spec(repo, call_spec.id)}
+        {:ok, lock_flow(repo, call_spec.id)}
       end)
       |> Multi.insert(:revision, fn %{call_spec: call_spec} ->
         StoredRevision.changeset(%StoredRevision{}, %{
@@ -376,7 +376,7 @@ defmodule Vxpipe.Persistence.FlowStore do
   # Only the latest revision may write rows. Historical reads resolve without
   # mutating current rows. The spec row lock serializes writers with saves.
   defp guarded_voice_upsert(repo, spec_id, revision, entry) do
-    lock_call_spec(repo, spec_id)
+    lock_flow(repo, spec_id)
 
     latest =
       repo.one(
@@ -406,7 +406,7 @@ defmodule Vxpipe.Persistence.FlowStore do
     end
   end
 
-  defp lock_call_spec(repo, spec_id) do
+  defp lock_flow(repo, spec_id) do
     repo.one(from(spec in CallSpec, where: spec.id == ^spec_id, lock: "FOR UPDATE"))
   end
 
@@ -511,7 +511,7 @@ defmodule Vxpipe.Persistence.FlowStore do
     end
   end
 
-  defp fetch_or_insert_call_spec(repo, tenant, call_spec_id) do
+  defp fetch_or_insert_flow(repo, tenant, call_spec_id) do
     id = FlowId.database_id(call_spec_id)
 
     if id == 0 do

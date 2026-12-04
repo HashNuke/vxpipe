@@ -26,7 +26,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {FlowStore, Repo}
+      flow_repository: {FlowStore, Repo}
     ]
 
     %{options: options}
@@ -48,11 +48,11 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
 
     snapshots =
       for mode <- [:omitted, false, true] do
-        {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, source(mode), context.options)
+        {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, source(mode), context.options)
         assert draft.validation_errors == []
 
         {:ok, published} =
-          Vxpipe.Calls.publish_call_spec(
+          Vxpipe.Calls.publish_flow(
             tenant.key,
             draft.call_spec_id,
             draft.revision,
@@ -60,7 +60,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
           )
 
         {:ok, reloaded} =
-          Vxpipe.Calls.fetch_call_spec(
+          Vxpipe.Calls.fetch_flow(
             tenant.key,
             published.call_spec_id,
             published.revision,

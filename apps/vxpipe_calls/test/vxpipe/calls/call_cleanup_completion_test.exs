@@ -8,7 +8,7 @@ defmodule Vxpipe.Calls.CallCleanupCompletionTest do
 
     options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       call_repository: TestMemoryRepository.call_repository(repository),
       registries: %{host_tools: %{}}
     ]
@@ -29,8 +29,8 @@ defmodule Vxpipe.Calls.CallCleanupCompletionTest do
       }
     }
 
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source, options)
-    {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
 
     {:ok, call} =
       Calls.claim_call(actor, tenant.key, published.call_spec_id, %{}, nil, nil, options)

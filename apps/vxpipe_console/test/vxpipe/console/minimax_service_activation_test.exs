@@ -23,7 +23,7 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {FlowStore, Repo}
+      flow_repository: {FlowStore, Repo}
     ]
 
     %{options: options}
@@ -45,11 +45,11 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
                options
              )
 
-    assert {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, source(), options)
+    assert {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, source(), options)
     assert draft.validation_errors == []
 
     assert {:ok, publication} =
-             Vxpipe.Calls.publish_call_spec(
+             Vxpipe.Calls.publish_flow(
                tenant.key,
                draft.call_spec_id,
                draft.revision,

@@ -208,7 +208,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
 
     member = member_principal(@tenant)
 
-    assert {:ok, lookups} = Vxpipe.Calls.list_call_spec_editor_lookups(member, @tenant, opts)
+    assert {:ok, lookups} = Vxpipe.Calls.list_flow_editor_lookups(member, @tenant, opts)
 
     assert lookups.tenant == %{key: @tenant, name: "Tenant #{@tenant}"}
     assert lookups.credential_names == %{"deepgram" => ["deepgram"]}
@@ -247,7 +247,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
       )
 
     assert {:ok, lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(member_principal(@tenant), @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(member_principal(@tenant), @tenant, opts)
 
     assert lookups.mcp_integrations == ["saved-connection"]
     assert lookups.tool_catalog.mcp_available
@@ -262,23 +262,23 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
       member_principal(@tenant, ["calls.read"])
 
     assert {:error, :forbidden} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(no_grant, @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(no_grant, @tenant, opts)
 
     foreign = member_principal(@other)
 
     assert {:error, :forbidden} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(foreign, @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(foreign, @tenant, opts)
 
     member = member_principal(@tenant)
 
     assert {:error, :invalid_tenant_key} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(member, "bad", opts)
+             Vxpipe.Calls.list_flow_editor_lookups(member, "bad", opts)
 
     crossed_opts =
       options(bindings_fixture(@tenant), services_fixture(@other), applications_fixture(@tenant))
 
     assert {:error, _reason} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(member, @tenant, crossed_opts)
+             Vxpipe.Calls.list_flow_editor_lookups(member, @tenant, crossed_opts)
   end
 
   test "installation operator editor lookups keep full metadata path" do
@@ -286,7 +286,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
       options(bindings_fixture(@tenant), services_fixture(@tenant), applications_fixture(@tenant))
 
     assert {:ok, lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(
+             Vxpipe.Calls.list_flow_editor_lookups(
                InstallationOperator.authority(),
                @tenant,
                opts
@@ -321,7 +321,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     opts = options(bindings_fixture(@tenant), mixed_services, applications_fixture(@tenant))
 
     assert {:ok, lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(member_principal(@tenant), @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(member_principal(@tenant), @tenant, opts)
 
     keys = Enum.map(lookups.telephony_services, & &1.key)
     assert "voice" in keys
@@ -343,7 +343,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     opts = options(bindings_fixture(@tenant), mixed_services, applications_fixture(@tenant))
 
     assert {:ok, lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(
+             Vxpipe.Calls.list_flow_editor_lookups(
                privileged_principal(@tenant),
                @tenant,
                opts
@@ -374,7 +374,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     custom_member = %{privileged_principal(@tenant) | account_kind: :member}
 
     assert {:ok, custom_lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(custom_member, @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(custom_member, @tenant, opts)
 
     assert custom_lookups.credential_names == lookups.credential_names
 
@@ -408,7 +408,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     opts = options(bindings_fixture(@tenant), mixed_services, applications_fixture(@tenant))
 
     assert {:ok, lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(
+             Vxpipe.Calls.list_flow_editor_lookups(
                privileged_principal(@tenant),
                @tenant,
                opts
@@ -427,7 +427,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     refute dumped =~ "66666666-6666-4666-8666-666666666666"
 
     assert {:ok, member_lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(member_principal(@tenant), @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(member_principal(@tenant), @tenant, opts)
 
     member_keys = Enum.map(member_lookups.telephony_services, & &1.key)
     assert "voice" in member_keys
@@ -465,7 +465,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     opts = options(bindings_fixture(@tenant), mixed_services, mixed_applications)
 
     assert {:ok, member_lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(member_principal(@tenant), @tenant, opts)
+             Vxpipe.Calls.list_flow_editor_lookups(member_principal(@tenant), @tenant, opts)
 
     member_keys = Enum.map(member_lookups.telephony_services, & &1.key)
     assert "voice" in member_keys
@@ -477,7 +477,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     refute dumped =~ "77777777-7777-4777-8777-777777777777"
 
     assert {:ok, privileged_lookups} =
-             Vxpipe.Calls.list_call_spec_editor_lookups(
+             Vxpipe.Calls.list_flow_editor_lookups(
                privileged_principal(@tenant),
                @tenant,
                opts

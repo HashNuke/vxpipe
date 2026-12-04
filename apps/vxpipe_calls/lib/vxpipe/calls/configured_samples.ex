@@ -47,7 +47,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
          :ok <- target(configured, tenant, call_id),
          {:ok, ref} <- transfer_ref(config),
          {:ok, source} <- source(config),
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, [id]} <-
            Repositories.call(repository, :find_by_original_name, [tenant, source["name"]]),
          {:ok, %PreparedCall{tenant_key: ^tenant, id: ^call_id, call_spec_id: ^id} = call} <-
@@ -87,7 +87,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
 
   defp ensure_spec(actor, tenant, source, options) do
     :global.trans({{__MODULE__, tenant}, self()}, fn ->
-      with {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+      with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
            {:ok, ids} <-
              Repositories.call(repository, :find_by_original_name, [tenant, source["name"]]) do
         ensure_revision(ids, actor, tenant, source, repository, options)

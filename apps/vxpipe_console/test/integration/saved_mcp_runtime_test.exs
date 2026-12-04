@@ -68,11 +68,11 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
 
   test "an admitted web call executes its saved MCP tool and observes tenant disconnect", c do
     configure_admission(c.options)
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant, source(c.connection.id), c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant, source(c.connection.id), c.options)
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
 
     created =
       api(
@@ -267,7 +267,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
     {old_call, route} = published_call(c, c.options)
 
     assert {:ok, before} =
-             Calls.fetch_call_spec(
+             Calls.fetch_flow(
                c.tenant,
                route.call_spec_id,
                route.call_spec_revision,
@@ -323,7 +323,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
     assert reconnected.generation == 3
 
     assert {:ok, ^before} =
-             Calls.fetch_call_spec(
+             Calls.fetch_flow(
                c.tenant,
                route.call_spec_id,
                route.call_spec_revision,
@@ -365,11 +365,11 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
   end
 
   defp published_call(c, options) do
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant, source(c.connection.id), options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant, source(c.connection.id), options)
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert {:ok, call, _token} = Calls.prepare_call(c.principal, route.key, %{}, options)

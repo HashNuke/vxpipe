@@ -7,7 +7,7 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
 
   def authenticate(options, :tenant, tenant, secret) do
     with {:ok, authority} <- Calls.authenticate_api_key(secret, options),
-         :ok <- Calls.authorize_call_specs(authority, :write, tenant),
+         :ok <- Calls.authorize_flows(authority, :write, tenant),
          do: {:ok, authority}
   end
 
@@ -28,9 +28,9 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
         do: Keyword.put(options, :participant_renames, renames),
         else: options
 
-    Calls.save_authorized_call_spec(author, tenant, source, options)
+    Calls.save_authorized_flow(author, tenant, source, options)
   end
 
   def publish(options, author, tenant, id, revision),
-    do: Calls.publish_authorized_call_spec(author, tenant, id, revision, options)
+    do: Calls.publish_authorized_flow(author, tenant, id, revision, options)
 end

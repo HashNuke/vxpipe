@@ -31,7 +31,7 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -167,10 +167,10 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
     }
 
     operator = Vxpipe.Calls.InstallationOperator.authority()
-    {:ok, draft} = Vxpipe.Calls.save_authorized_call_spec(operator, tenant, source, options)
+    {:ok, draft} = Vxpipe.Calls.save_authorized_flow(operator, tenant, source, options)
 
     assert {:ok, _} =
-             Vxpipe.Calls.publish_authorized_call_spec(
+             Vxpipe.Calls.publish_authorized_flow(
                operator,
                tenant,
                draft.call_spec_id,

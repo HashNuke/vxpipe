@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.AdminFlowsController do
   def index(conn, %{"tenant_key" => tenant_key} = params) do
     with {:ok, page} <- AdminPageParameter.parse(params),
          {:ok, call_spec_page} <-
-           Vxpipe.Calls.list_operator_call_specs(
+           Vxpipe.Calls.list_operator_flows(
              conn.assigns.user_principal,
              tenant_key,
              page: page

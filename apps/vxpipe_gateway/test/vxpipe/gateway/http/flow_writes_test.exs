@@ -353,7 +353,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
   defp request(method, path, key, body, result \\ nil, browser_auth \\ nil) do
     options =
       Endpoint.init(
-        call_spec_authoring: [
+        flow_authoring: [
           enabled: true,
           browser_auth: browser_auth,
           backend: {Vxpipe.Gateway.TestFlowAuthoringBackend, {self(), result}}

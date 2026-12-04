@@ -24,7 +24,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
 
     options = [
       telephony_service_repository: TestTelephonyServiceRepository.repository([tenant]),
-      call_spec_repository:
+      flow_repository:
         {TestPhoneNumberAssignments,
          {@tenant, [%{number: "+15550000001", call_spec_id: "other", name: "Reception"}]}},
       number_reader: reader
@@ -76,7 +76,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
 
     options = [
       telephony_service_repository: TestTelephonyServiceRepository.repository([tenant]),
-      call_spec_repository: {TestPhoneNumberAssignments, {@tenant, []}},
+      flow_repository: {TestPhoneNumberAssignments, {@tenant, []}},
       number_reader: reader
     ]
 
@@ -129,7 +129,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
     end
 
     base_options = [
-      call_spec_repository: {TestPhoneNumberAssignments, {@tenant, []}},
+      flow_repository: {TestPhoneNumberAssignments, {@tenant, []}},
       number_reader: reader
     ]
 

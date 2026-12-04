@@ -51,7 +51,7 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},
@@ -66,10 +66,10 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
 
     {:ok, principal} = Administration.authenticate(tenant.key, issued.secret, :calls, options)
 
-    {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, spec_source(), options)
+    {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, spec_source(), options)
 
     {:ok, published} =
-      Vxpipe.Calls.publish_call_spec(tenant.key, draft.call_spec_id, draft.revision, options)
+      Vxpipe.Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     {:ok, prepared, _token} = Vxpipe.Calls.prepare_call(principal, route.key, %{}, options)

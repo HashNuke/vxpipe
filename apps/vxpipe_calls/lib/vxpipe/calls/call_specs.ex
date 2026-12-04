@@ -34,16 +34,16 @@ defmodule Vxpipe.Calls.CallSpecs do
          {:ok, credential_repository} <- Repositories.fetch(options, :credential_repository),
          {:ok, _tenant} <-
            Repositories.call(credential_repository, :fetch_tenant, [tenant_key]),
-         {:ok, call_spec_repository} <-
-           Repositories.fetch(options, :call_spec_repository),
+         {:ok, flow_repository} <-
+           Repositories.fetch(options, :flow_repository),
          {:ok, source} <- json_safe(source),
          :ok <- validate_voice_requirements(source, options),
-         {:ok, call_spec_id} <- call_spec_id(call_spec_repository, options),
+         {:ok, call_spec_id} <- call_spec_id(flow_repository, options),
          {:ok, next} <-
-           Repositories.call(call_spec_repository, :next_revision, [tenant_key, call_spec_id]),
+           Repositories.call(flow_repository, :next_revision, [tenant_key, call_spec_id]),
          {:ok, source, guardrail_known} <-
            assign_guardrail_ids(
-             call_spec_repository,
+             flow_repository,
              tenant_key,
              call_spec_id,
              next,
@@ -51,7 +51,7 @@ defmodule Vxpipe.Calls.CallSpecs do
              options
            ) do
       attempt_save(
-        call_spec_repository,
+        flow_repository,
         tenant_key,
         call_spec_id,
         next,
@@ -71,7 +71,7 @@ defmodule Vxpipe.Calls.CallSpecs do
   @spec fetch(String.t(), String.t(), pos_integer(), keyword()) ::
           {:ok, FlowRevision.t()} | {:error, term()}
   def fetch(tenant_key, call_spec_id, revision, options \\ []) do
-    with {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+    with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, call_spec_id, revision]) do
       {:ok, with_current_warnings(stored, options)}
@@ -81,7 +81,7 @@ defmodule Vxpipe.Calls.CallSpecs do
   @spec publish(String.t(), String.t(), pos_integer(), keyword()) ::
           {:ok, FlowRevision.t()} | {:error, term()}
   def publish(tenant_key, call_spec_id, revision, options \\ []) do
-    with {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+    with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, call_spec_id, revision]),
          :ok <- publishable(stored),
@@ -115,7 +115,7 @@ defmodule Vxpipe.Calls.CallSpecs do
   @spec resolve_route(String.t(), String.t(), keyword()) ::
           {:ok, ParticipantRoute.t()} | {:error, term()}
   def resolve_route(tenant_key, route_key, options \\ []) do
-    with {:ok, repository} <- Repositories.fetch(options, :call_spec_repository) do
+    with {:ok, repository} <- Repositories.fetch(options, :flow_repository) do
       Repositories.call(repository, :resolve_route, [tenant_key, route_key])
     end
   end
@@ -130,7 +130,7 @@ defmodule Vxpipe.Calls.CallSpecs do
     with :ok <- telephony_scope(scope),
          true <- is_binary(service) and byte_size(service) > 0,
          true <- is_binary(number) and byte_size(number) > 0,
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository) do
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository) do
       Repositories.call(repository, :resolve_telephony_route, [scope, service, number])
     else
       false -> {:error, :invalid_telephony_route}

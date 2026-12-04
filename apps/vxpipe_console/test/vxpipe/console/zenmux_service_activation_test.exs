@@ -23,7 +23,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {FlowStore, Repo}
+      flow_repository: {FlowStore, Repo}
     ]
 
     %{options: options}
@@ -45,11 +45,11 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
                options
              )
 
-    assert {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, source(), options)
+    assert {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, source(), options)
     assert draft.validation_errors == []
 
     assert {:ok, reopened} =
-             Vxpipe.Calls.fetch_call_spec(tenant.key, draft.call_spec_id, draft.revision, options)
+             Vxpipe.Calls.fetch_flow(tenant.key, draft.call_spec_id, draft.revision, options)
 
     assert reopened.source["conversation_languages"] == ["cmn-Hans-CN", "en-US"]
 
@@ -62,7 +62,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
            ]) == "Puck"
 
     assert {:ok, publication} =
-             Vxpipe.Calls.publish_call_spec(
+             Vxpipe.Calls.publish_flow(
                tenant.key,
                draft.call_spec_id,
                draft.revision,

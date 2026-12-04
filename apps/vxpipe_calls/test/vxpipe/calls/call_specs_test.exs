@@ -83,7 +83,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
              FlowAuthoring.save(authority, tenant.key, invalid_source, options)
 
-    {TestMemoryRepository, repository} = options[:call_spec_repository]
+    {TestMemoryRepository, repository} = options[:flow_repository]
 
     stored_source =
       update_in(invalid_source, ["participants", "assistant", "guardrails", "before_turn"], fn
@@ -289,7 +289,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
 
     options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       registries: registries()
     ]
 
@@ -789,7 +789,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
       )
 
     assert {:ok, %{call_spec: latest, latest_revision: 2, published_revision: 1}} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                tenant.key,
                first.call_spec_id,
@@ -800,7 +800,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     assert latest.source["name"] == "Next"
 
     assert {:ok, %{call_spec: historical, published_revision: 1}} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                tenant.key,
                first.call_spec_id,
@@ -810,7 +810,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     assert historical.source_digest == first.source_digest
 
     assert {:error, :not_found} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                other.key,
                first.call_spec_id,
@@ -818,10 +818,10 @@ defmodule Vxpipe.Calls.CallSpecsTest do
              )
 
     assert {:error, :installation_operator_required} =
-             Vxpipe.Calls.fetch_operator_call_spec(nil, tenant.key, first.call_spec_id, options)
+             Vxpipe.Calls.fetch_operator_flow(nil, tenant.key, first.call_spec_id, options)
 
     assert {:error, :invalid_request} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                tenant.key,
                first.call_spec_id,
@@ -842,7 +842,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     {:ok, first} = CallSpecs.save(tenant.key, call_spec_input(), options)
 
     assert {:ok, %{call_spec: ^first, latest_revision: 1, published_revision: nil}} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                tenant.key,
                first.call_spec_id,
@@ -859,7 +859,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
       )
 
     assert {:ok, %{call_spec: ^second, latest_revision: 2, published_revision: 1}} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                tenant.key,
                first.call_spec_id,
@@ -867,7 +867,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
              )
 
     assert {:ok, %{call_spec: historical, latest_revision: 2, published_revision: 1}} =
-             Vxpipe.Calls.fetch_operator_call_spec(
+             Vxpipe.Calls.fetch_operator_flow(
                authority,
                tenant.key,
                first.call_spec_id,
@@ -878,7 +878,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     assert historical.source_digest == first.source_digest
 
     assert {:error, :not_found} =
-             Vxpipe.Calls.fetch_operator_call_spec(authority, tenant.key, "missing", options)
+             Vxpipe.Calls.fetch_operator_flow(authority, tenant.key, "missing", options)
   end
 
   test "tenant spec reads deny calls-only and foreign principals before storage", %{
@@ -895,8 +895,8 @@ defmodule Vxpipe.Calls.CallSpecsTest do
           {%{authority | scopes: MapSet.new([:calls])}, tenant.key, :insufficient_scope}
         ] do
       assert {:error, ^reason} =
-               Vxpipe.Calls.fetch_operator_call_spec(principal, key, "spec",
-                 call_spec_repository: {__MODULE__, :must_not_call}
+               Vxpipe.Calls.fetch_operator_flow(principal, key, "spec",
+                 flow_repository: {__MODULE__, :must_not_call}
                )
     end
   end

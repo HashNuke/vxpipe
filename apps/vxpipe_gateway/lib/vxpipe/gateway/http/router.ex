@@ -45,15 +45,15 @@ defmodule Vxpipe.Gateway.HTTP.Router do
         options
         |> Keyword.get(:account_management, [])
         |> Vxpipe.Gateway.HTTP.AccountManagement.init(),
-      call_spec_reads:
-        options |> Keyword.get(:call_spec_reads, []) |> Vxpipe.Gateway.HTTP.FlowReads.init(),
+      flow_reads:
+        options |> Keyword.get(:flow_reads, []) |> Vxpipe.Gateway.HTTP.FlowReads.init(),
       tenant_directory:
         options
         |> Keyword.get(:tenant_directory, [])
         |> Vxpipe.Gateway.HTTP.TenantDirectory.init(),
-      call_spec_authoring:
+      flow_authoring:
         options
-        |> Keyword.get(:call_spec_authoring, [])
+        |> Keyword.get(:flow_authoring, [])
         |> Vxpipe.Gateway.HTTP.FlowWrites.init(),
       operator_api:
         options |> Keyword.get(:operator_api, []) |> Vxpipe.Gateway.HTTP.OperatorAPI.init(),
@@ -95,7 +95,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
         %Plug.Conn{path_info: ["api", "tenants", tenant, "providers" | segments]} = conn,
         options
       ) do
-    Vxpipe.Gateway.HTTP.ProviderCatalog.route(conn, options.call_spec_authoring, tenant, segments)
+    Vxpipe.Gateway.HTTP.ProviderCatalog.route(conn, options.flow_authoring, tenant, segments)
   end
 
   def call(
@@ -105,7 +105,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
       ) do
     Vxpipe.Gateway.HTTP.FlowWrites.route(
       conn,
-      options.call_spec_authoring,
+      options.flow_authoring,
       :operator,
       tenant,
       segments
@@ -132,7 +132,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
           conn,
         options
       ) do
-    Vxpipe.Gateway.HTTP.FlowReads.route(conn, options.call_spec_reads, tenant, segments)
+    Vxpipe.Gateway.HTTP.FlowReads.route(conn, options.flow_reads, tenant, segments)
   end
 
   def call(
@@ -141,7 +141,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
       ) do
     Vxpipe.Gateway.HTTP.FlowWrites.route(
       conn,
-      options.call_spec_authoring,
+      options.flow_authoring,
       :tenant,
       tenant,
       segments

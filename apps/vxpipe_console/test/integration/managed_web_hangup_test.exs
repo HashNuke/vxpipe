@@ -35,7 +35,7 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       access_key_repository: {AccessKeyStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       registries: %{host_tools: %{}},
@@ -60,10 +60,10 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
     )
 
     {:ok, tenant, key} = Calls.bootstrap_tenant("Local managed web acceptance", [:calls], options)
-    {:ok, draft} = Calls.save_call_spec(tenant.key, source(), options)
+    {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
 
     {:ok, published} =
-      Calls.publish_call_spec(tenant.key, draft.call_spec_id, draft.revision, options)
+      Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
 
     %{tenant: tenant.key, secret: key.secret, spec: published.call_spec_id, options: configured}
   end

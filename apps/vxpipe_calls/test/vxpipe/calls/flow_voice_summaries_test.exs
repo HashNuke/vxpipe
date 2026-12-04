@@ -16,7 +16,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
 
     options = [
       credential_repository: TestMemoryRepository.credential_repository(repository),
-      call_spec_repository: TestMemoryRepository.call_spec_repository(repository),
+      flow_repository: TestMemoryRepository.flow_repository(repository),
       registries: %{host_tools: %{}}
     ]
 
@@ -571,7 +571,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   end
 
   defp upsert(options, tenant_key, call_spec_id, field_key, voice_id, voice) do
-    {:ok, repository} = Repositories.fetch(options, :call_spec_repository)
+    {:ok, repository} = Repositories.fetch(options, :flow_repository)
     {:ok, next} = Repositories.call(repository, :next_revision, [tenant_key, call_spec_id])
 
     :ok =
@@ -591,7 +591,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   end
 
   defp fetch_all(options, tenant_key, call_spec_id) do
-    {:ok, repository} = Repositories.fetch(options, :call_spec_repository)
+    {:ok, repository} = Repositories.fetch(options, :flow_repository)
 
     {:ok, rows} =
       Repositories.call(repository, :fetch_voice_summaries, [tenant_key, call_spec_id])

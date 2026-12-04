@@ -25,7 +25,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {FlowStore, Repo}
+      flow_repository: {FlowStore, Repo}
     ]
 
     %{options: options}
@@ -52,7 +52,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
                )
 
       assert {:ok, draft} =
-               Vxpipe.Calls.save_call_spec(
+               Vxpipe.Calls.save_flow(
                  tenant.key,
                  put_in(
                    source(@vad),
@@ -65,7 +65,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
       assert draft.validation_errors == []
 
       assert {:ok, publication} =
-               Vxpipe.Calls.publish_call_spec(
+               Vxpipe.Calls.publish_flow(
                  tenant.key,
                  draft.call_spec_id,
                  draft.revision,
@@ -183,11 +183,11 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
           }
         })
 
-      assert {:ok, draft} = Vxpipe.Calls.save_call_spec(tenant.key, source, options)
+      assert {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, source, options)
       assert draft.validation_errors == []
 
       assert {:ok, publication} =
-               Vxpipe.Calls.publish_call_spec(
+               Vxpipe.Calls.publish_flow(
                  tenant.key,
                  draft.call_spec_id,
                  draft.revision,
@@ -284,7 +284,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
              Administration.bootstrap_tenant("Onset validation", [:admin], options)
 
     for invalid <- [nil, "false", 0] do
-      assert {:error, error} = Vxpipe.Calls.save_call_spec(tenant.key, source(invalid), options)
+      assert {:error, error} = Vxpipe.Calls.save_flow(tenant.key, source(invalid), options)
       assert error.details["path"] == ["defaults", "capabilities", "speech_to_text", "vad"]
     end
   end

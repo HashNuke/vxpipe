@@ -67,7 +67,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
     options = [
       access_key_repository: {AccessKeyStore, Repo},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       mcp_connection_repository: {ConnectionStore, context},
       registries: %{host_tools: %{}}
@@ -145,11 +145,11 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
   end
 
   def prepare_web_call(c, source) do
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant, source, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant, source, c.options)
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
 
     create_path = "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls"
     prepare_existing_web_call(c, create_path)

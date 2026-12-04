@@ -73,7 +73,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
     assert {:ok, call_spec} = call_spec(source())
 
     assert {:ok, plan} =
-             Vxpipe.CallEngine.compile_call_spec(call_spec, data.invocation, %{host_tools: %{}})
+             Vxpipe.CallEngine.compile_flow(call_spec, data.invocation, %{host_tools: %{}})
 
     assert Map.fetch!(plan.participants, "phone").telephony_service == nil
     refute_received {:service_resolution, _, _}

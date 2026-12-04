@@ -19,7 +19,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       inspection_repository: {InspectionStore, Repo},
@@ -52,8 +52,8 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
       }
     }
 
-    assert {:ok, draft} = Calls.save_call_spec(tenant.key, source, options)
-    assert {:ok, published} = Calls.publish_call_spec(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, source, options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
     %{options: options, principal: principal, published: published, source: source}
   end
 
@@ -80,10 +80,10 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     source =
       update_in(c.source, [:participants, "callee", :connection], &Map.delete(&1, :number))
 
-    assert {:ok, draft} = Calls.save_call_spec(c.principal.tenant_key, source, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, source, c.options)
 
     assert {:ok, _} =
-             Calls.publish_call_spec(c.principal.tenant_key, draft.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, draft.call_spec_id, 1, c.options)
 
     assert {:ok, call} =
              Calls.claim_outgoing_call(
@@ -598,7 +598,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "the selected published revision survives later drafts and republication", c do
     options = Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
-    assert {:ok, second} = Calls.save_call_spec(c.principal.tenant_key, c.source, options)
+    assert {:ok, second} = Calls.save_flow(c.principal.tenant_key, c.source, options)
 
     assert {:ok, selected} =
              FlowStore.fetch_published_revision(
@@ -610,10 +610,10 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert selected.revision == 1
 
     assert {:ok, _} =
-             Calls.publish_call_spec(c.principal.tenant_key, second.call_spec_id, 2, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 2, c.options)
 
     assert {:ok, _} =
-             Calls.publish_call_spec(c.principal.tenant_key, second.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 1, c.options)
 
     assert {:ok, selected} =
              FlowStore.fetch_published_revision(
@@ -623,7 +623,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
              )
 
     assert selected.revision == 1
-    assert {:ok, draft} = Calls.save_call_spec(c.principal.tenant_key, c.source, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, c.source, c.options)
 
     assert {:error, :call_spec_not_published} =
              FlowStore.fetch_published_revision(

@@ -30,7 +30,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -60,7 +60,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
        ctx do
     observer = self()
     requirements = [%{provider: "google", name: "default", path: ["model_inference"]}]
-    {:ok, initial} = Calls.save_call_spec(ctx.tenant.key, source(), ctx.options)
+    {:ok, initial} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
 
     routes =
       Enum.map(initial.routes, &%{&1 | key: Vxpipe.Calls.PublicId.uuid(), call_spec_revision: 2})
@@ -106,7 +106,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
     assert {1, _} = revoke(ctx.credential.id)
 
     assert {:error, %{code: :provider_credential_unavailable}} =
-             Calls.publish_call_spec(
+             Calls.publish_flow(
                ctx.tenant.key,
                draft.call_spec_id,
                draft.revision,

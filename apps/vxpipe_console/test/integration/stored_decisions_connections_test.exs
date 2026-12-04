@@ -33,7 +33,7 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
     options = [
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -278,10 +278,10 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
       }
     }
 
-    assert {:ok, draft} = Calls.save_call_spec(c.tenant, source, c.options)
+    assert {:ok, draft} = Calls.save_flow(c.tenant, source, c.options)
 
     assert {:ok, %{routes: [route]}} =
-             Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
 
     assert {:ok, prepared, _} = Calls.prepare_call(c.principal, route.key, %{}, c.options)
     assert {:ok, stored} = Calls.fetch_call(c.tenant, prepared.id, c.options)

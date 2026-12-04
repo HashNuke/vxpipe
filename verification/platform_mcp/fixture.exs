@@ -122,7 +122,7 @@ defmodule Vxpipe.PlatformMCPFixture do
         credential_repository: {Vxpipe.Persistence.CredentialStore, Repo},
         access_key_repository: {Vxpipe.Persistence.AccessKeyStore, Repo},
         admin_repository: {Vxpipe.Persistence.AdminStore, Repo},
-        call_spec_repository: {Vxpipe.Persistence.FlowStore, Repo},
+        flow_repository: {Vxpipe.Persistence.FlowStore, Repo},
         call_repository: {Vxpipe.Persistence.CallStore, Repo},
         provider_credential_repository:
           {Vxpipe.Persistence.ProviderCredentialStore, [repo: Repo, keyring: keyring]},
@@ -146,8 +146,8 @@ defmodule Vxpipe.PlatformMCPFixture do
         call_admission: [enabled: true],
         account_management: [enabled: true],
         tenant_directory: [enabled: true],
-        call_spec_reads: [enabled: true],
-        call_spec_authoring: [enabled: true],
+        flow_reads: [enabled: true],
+        flow_authoring: [enabled: true],
         room_creation: [enabled: false],
         telephony: [enabled: false]
       ]
@@ -304,7 +304,7 @@ defmodule Vxpipe.PlatformMCPFixture do
         )
 
       {:ok, plan} =
-        Vxpipe.CallEngine.compile_call_spec(spec, invocation, %{host_tools: %{}},
+        Vxpipe.CallEngine.compile_flow(spec, invocation, %{host_tools: %{}},
           mcp_catalog_store: store
         )
 

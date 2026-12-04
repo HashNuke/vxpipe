@@ -12,7 +12,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
 
     Application.put_env(:vxpipe_calls, Vxpipe.Calls,
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {FlowStore, Repo},
+      flow_repository: {FlowStore, Repo},
       registries: %{
         host_tools: %{}
       }

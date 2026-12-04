@@ -28,7 +28,7 @@ defmodule Vxpipe.Calls.FlowSearchTest do
     refute_received {:search, _, _, _, _}
   end
 
-  def search_call_specs(owner, key, query, limit, offset) do
+  def search_flows(owner, key, query, limit, offset) do
     send(owner, {:search, key, query, limit, offset})
     {:ok, {[], false}}
   end

@@ -12,7 +12,7 @@ defmodule Vxpipe.Calls.OperatorCallSpecs do
 
     with :ok <- authorize(authority, tenant),
          true <- valid_id?(id) and valid_revision?(requested),
-         {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
+         {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, next} <- Repositories.call(repository, :next_revision, [tenant, id]),
          true <- is_integer(next) and next > 1,
          {:ok, stored} <- CallSpecs.fetch(tenant, id, requested || next - 1, options),
