@@ -39,7 +39,7 @@ application's `mix.exs` enforces dependency direction.
 | `vxpipe_persistence` | PostgreSQL/Ecto, transactions and constraints, encrypted records, OAuth adapters and Oban maintenance jobs. |
 | `vxpipe_call_engine` | Protocol-neutral rooms, participants, media policy, turns, transfers, variables, speech and tool lifetimes. |
 | `vxpipe_agent_runtime` | Per-activation model context and repeated model/tool rounds on ReqLLM. No room, tenant repository or carrier authority. |
-| `vxpipe_mcp` | Outbound MCP protocol/transport policy around ExMCP, scoped clients and bounded discovery/OAuth operation hosts. |
+| `vxpipe_mcp` | Outbound MCP protocol/transport policy around MCP House, scoped clients and bounded discovery/OAuth operation hosts. |
 | `vxpipe_providers` | Fixed provider manifests, credential schemas and capability declarations; implementations remain in their owning runtime application. |
 | `vxpipe_artifacts` | Object-storage adapters for permitted recordings and call-detail artifacts. |
 

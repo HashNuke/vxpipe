@@ -30,7 +30,9 @@ defmodule Vxpipe.MCP.ConformanceClient do
                  max_response_bytes: 262_144,
                  max_stream_buffer_bytes: 262_144
                ]
-             ], owner: host) do
+             ],
+             owner: host
+           ) do
       try do
         run_scenario(scenario, connection)
       after

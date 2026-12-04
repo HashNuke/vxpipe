@@ -72,6 +72,61 @@ defmodule Vxpipe.CallEngine.Integration.GeminiLiveHostedTest do
     )
   end
 
+  test "a failed blocking transfer receives spoken recovery on the restored context" do
+    scope = start_supervised!({CapabilityTree, owner: self()})
+
+    transfer = %{
+      "name" => "transfer",
+      "description" => "Transfer the caller to sales",
+      "parametersJsonSchema" => %{"type" => "object", "properties" => %{}}
+    }
+
+    assert {:ok, config} =
+             STS.new(
+               api_key: System.fetch_env!("GEMINI_API_KEY"),
+               system_prompt:
+                 "When asked for sales, immediately call transfer before speaking. If it fails, tell the caller sales is unavailable.",
+               tools: [transfer]
+             )
+
+    assert {:ok, session, :starting} =
+             Session.start(CapabilityTree.scope(scope),
+               provider: STSSession,
+               options: [response_start?: true],
+               private: [config: config],
+               owner: self()
+             )
+
+    deadline = System.monotonic_time(:millisecond) + 60_000
+    state = %{outputs: %{}, bytes: 0, completed: 0, input: "", text: "", pcm: [], stream: nil}
+    state = await(session, deadline, state, & &1.ready?)
+    original = make_ref()
+    restored = make_ref()
+
+    assert :ok =
+             Session.push_text(session, "Please transfer me to sales.",
+               response_context: original
+             )
+
+    state = await(session, deadline, state, &Map.has_key?(&1, :tool_call))
+
+    assert %Event{tool_name: "transfer", response_context: ^original, call_ref: call} =
+             state.tool_call
+
+    assert :ok =
+             Session.send_tool_result(session, call, %{"error" => "tool_failed"},
+               response_context: restored
+             )
+
+    recovered = await(session, deadline, state, &(&1.completed > state.completed))
+    assert recovered.output_context == restored
+    assert recovered.bytes > state.bytes
+    assert :ok = Session.push_text(session, "Say violet.", response_context: restored)
+    next = await(session, deadline, recovered, &(&1.completed > recovered.completed))
+    assert next.bytes > recovered.bytes
+    assert :ok = Session.close(session)
+  end
+
   for confirmation <- [:provider_or_deepgram, :deepgram] do
     @confirmation confirmation
     test "the configured fixed opening and subsequent turn receive independent output credit with #{confirmation} confirmation" do
@@ -201,10 +256,13 @@ defmodule Vxpipe.CallEngine.Integration.GeminiLiveHostedTest do
 
   defp track(_session, %Event{kind: :ready}, state), do: Map.put(state, :ready?, true)
 
-  defp track(session, %Event{kind: kind, turn_ref: turn}, state)
+  defp track(_session, %Event{kind: :tool_call} = call, state),
+    do: Map.put(state, :tool_call, call)
+
+  defp track(session, %Event{kind: kind, turn_ref: turn, response_context: context}, state)
        when kind in [:response_started, :opening_started] do
     assert {:ok, handle} = Session.admit_output(session, turn)
-    %{state | outputs: Map.put(state.outputs, turn, handle)}
+    Map.put(%{state | outputs: Map.put(state.outputs, turn, handle)}, :output_context, context)
   end
 
   defp track(session, %Event{kind: :output_completed, turn_ref: turn}, state) do

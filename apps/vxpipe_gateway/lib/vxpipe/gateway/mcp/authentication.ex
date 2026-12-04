@@ -13,8 +13,6 @@ defmodule Vxpipe.Gateway.MCP.Authentication do
     end
   end
 
-  def principal_id(conn, _request, _token_info), do: conn.assigns.mcp_identity
-
   def resolve(conn, {module, context}) do
     with {:ok, secret} <- credential(Plug.Conn.get_req_header(conn, "authorization")),
          {:ok, actor} <- checked_authenticate(module, context, secret),

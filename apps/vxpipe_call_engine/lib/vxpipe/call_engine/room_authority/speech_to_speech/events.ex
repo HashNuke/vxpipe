@@ -95,8 +95,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
   end
 
   def handle({:vxpipe_sts_tool_completion, bridge, lease}, state) do
-    {:noreply,
-     Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools.handle_completion(state, bridge, lease)}
+    case Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.RetiringSpeechSource.complete(
+           state,
+           bridge,
+           lease
+         ) do
+      {:ok, capability, participant} ->
+        {:noreply,
+         Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.retire_source(
+           state,
+           capability,
+           participant
+         )}
+
+      :unhandled ->
+        {:noreply, SpeechToSpeech.Tools.handle_completion(state, bridge, lease)}
+    end
   end
 
   # Output-STT recognition problems are observability only at the room

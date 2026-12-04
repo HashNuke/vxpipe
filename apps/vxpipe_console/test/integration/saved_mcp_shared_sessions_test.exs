@@ -35,11 +35,11 @@ defmodule Vxpipe.Console.Integration.SavedMCPSharedSessionsTest do
           assert {:ok, connection} = SavedMCPWireConnectionProvider.open(key, config, owner: host)
 
           assert {:ok, _} =
-                   ExMCP.Client.call_tool(
+                   Vxpipe.MCP.HouseClient.call_tool(
                      Connection.client(connection),
                      "lookup_customer",
                      %{"customer_id" => "customer-42"},
-                     timeout: 1_000
+                     1_000
                    )
 
           connection
@@ -74,11 +74,11 @@ defmodule Vxpipe.Console.Integration.SavedMCPSharedSessionsTest do
       if c.change != :local_revocation do
         for connection <- connections do
           assert {:error, _} =
-                   ExMCP.Client.call_tool(
+                   Vxpipe.MCP.HouseClient.call_tool(
                      Connection.client(connection),
                      "lookup_customer",
                      %{"customer_id" => "customer-43"},
-                     timeout: 1_000
+                     1_000
                    )
 
           assert :ok = Connections.close(connection)

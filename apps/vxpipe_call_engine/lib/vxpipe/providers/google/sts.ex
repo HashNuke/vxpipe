@@ -121,13 +121,24 @@ defmodule Vxpipe.Providers.Google.STS do
         "sessionResumption" => %{},
         "contextWindowCompression" => %{"slidingWindow" => %{}},
         "systemInstruction" => %{"parts" => [%{"text" => config.system_prompt}]},
-        "tools" =>
-          if(config.tools == [], do: [], else: [%{"functionDeclarations" => config.tools}]),
+        "tools" => wire_tools(config.tools),
         "realtimeInputConfig" => %{
           "automaticActivityDetection" => %{"disabled" => config.turn_control == "external"}
         }
       }
     }
+  end
+
+  defp wire_tools([]), do: []
+
+  defp wire_tools(tools) do
+    declarations =
+      Enum.map(tools, fn
+        %{"name" => "transfer"} = transfer -> Map.put(transfer, "behavior", "BLOCKING")
+        tool -> tool
+      end)
+
+    [%{"functionDeclarations" => declarations}]
   end
 
   def encode_audio(audio)

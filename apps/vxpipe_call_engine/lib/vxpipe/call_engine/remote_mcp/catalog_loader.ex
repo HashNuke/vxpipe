@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.CatalogLoader do
   """
 
   alias Vxpipe.CallEngine.RemoteMCP.{ConfiguredIntegration, Integration}
-  alias Vxpipe.MCP.{Connection, Connections, Discovery, ExMCPClient}
+  alias Vxpipe.MCP.{Connection, Connections, Discovery, HouseClient}
 
   @type error ::
           :connection_failed
@@ -23,7 +23,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.CatalogLoader do
          {:ok, connection_provider} <-
            module_with_function(Keyword.get(options, :connection_provider, Connections), :open, 3),
          {:ok, protocol} <-
-           module_with_function(Keyword.get(options, :protocol, ExMCPClient), :list_tools, 3),
+           module_with_function(Keyword.get(options, :protocol, HouseClient), :list_tools, 3),
          {:ok, owner} <- start_owner() do
       result = run(configured, connection_provider, protocol, owner)
       cleanup = Connections.close_owned([configured.connection_key], owner)

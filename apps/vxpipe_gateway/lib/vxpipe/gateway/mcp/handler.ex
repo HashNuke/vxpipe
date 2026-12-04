@@ -1,67 +1,44 @@
 defmodule Vxpipe.Gateway.MCP.Handler do
-  @moduledoc "MCP protocol callbacks over the operations enabled by Vxpipe."
-  use ExMCP.Server.Handler
+  @moduledoc "MCP House catalog backed by the authorized Vxpipe operations."
 
   alias Vxpipe.Gateway.MCP.Tools
 
-  def options(conn, _request),
-    do: %{actor: conn.assigns.mcp_actor, call_options: conn.assigns.mcp_call_options}
+  def init(options) do
+    timeout = Keyword.fetch!(options, :handler_timeout)
+    create_timeout = Keyword.fetch!(options, :call_creation_timeout)
 
-  @impl GenServer
-  def init(%{actor: _actor, call_options: _options} = state), do: {:ok, state}
+    tools =
+      Enum.map(Tools.definitions(), fn tool ->
+        %{
+          name: tool.name,
+          description: tool.description,
+          annotations: tool.annotations,
+          input_schema: tool.inputSchema |> JSON.encode!() |> JSON.decode!(),
+          handler_timeout: if(tool.name == "create_call", do: create_timeout, else: timeout),
+          handler: &__MODULE__.invoke/2
+        }
+      end)
 
-  @impl GenServer
-  def format_status(status),
-    do: Map.merge(status, %{state: :redacted, message: :redacted, reason: :redacted, log: []})
-
-  @impl ExMCP.Server.Handler
-  def handle_initialize(_params, state) do
-    {:ok,
-     %{
-       capabilities: %{tools: %{}},
-       serverInfo: %{name: "vxpipe", version: "0.1.0"}
-     }, state}
+    McpHouse.Server.init(
+      name: "vxpipe",
+      version: "0.1.0",
+      protocol_versions: ["2025-11-25", "2025-06-18", "2025-03-26"],
+      handler_timeout: timeout,
+      tools: tools,
+      tool_visible?: &__MODULE__.visible?/2
+    )
   end
 
-  @impl ExMCP.Server.Handler
-  def handle_list_tools(nil, state), do: {:ok, Tools.list(state.actor), nil, state}
+  @doc false
+  def visible?(name, conn), do: Enum.any?(Tools.list(conn.assigns.mcp_actor), &(&1.name == name))
 
-  def handle_list_tools(_cursor, state),
-    do: {:error, ExMCP.Error.protocol_error(-32602, "Invalid cursor"), state}
+  @doc false
+  def invoke(_wire_arguments, conn) do
+    %{mcp_actor: actor, mcp_tool: {name, arguments}, mcp_call_options: options} = conn.assigns
 
-  @impl ExMCP.Server.Handler
-  def handle_call_tool(name, arguments, state) do
-    # ExMCP merges request metadata into callback arguments. The HTTP boundary has
-    # already rejected it as a user argument; it is not part of a product operation.
-    arguments = Map.delete(arguments, "_meta")
-
-    with {:ok, arguments} <- Tools.authorize(state.actor, name, arguments),
-         {:ok, result} <- Tools.call(state.actor, name, arguments, state.call_options) do
-      {:ok, result(result, false), state}
-    else
-      {:error, :invalid_tool_arguments} ->
-        {:error, ExMCP.Error.protocol_error(-32602, "Invalid tool arguments"), state}
-
-      {:error, reason} ->
-        {:ok, result(%{error: Tools.error(name, reason)}, true), state}
+    case Tools.call(actor, name, arguments, options) do
+      {:ok, value} -> {:ok, value}
+      {:error, reason} -> {:error, %{error: Tools.error(name, reason)}}
     end
-  rescue
-    _exception -> internal_error(state)
-  catch
-    _kind, _reason -> internal_error(state)
   end
-
-  @impl ExMCP.Server.Handler
-  def handle_set_log_level(_level, state),
-    do: {:error, ExMCP.Error.protocol_error(-32601, "Method not found"), state}
-
-  defp result(value, error?),
-    do: %{
-      content: [%{type: "text", text: JSON.encode!(value)}],
-      structuredContent: value,
-      isError: error?
-    }
-
-  defp internal_error(state),
-    do: {:error, ExMCP.Error.protocol_error(-32603, "Operation failed"), state}
 end

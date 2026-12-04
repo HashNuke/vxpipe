@@ -144,6 +144,26 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSConfigurationTest do
     refute :erlang.term_to_binary(config.tools) =~ "compiled_schema"
   end
 
+  test "ElevenLabs session setup includes the participant's fixed first message privately" do
+    greeting = "Welcome to Northfield Garden Supply. What can I help you find?"
+    receiver = Map.merge(participant(), %{first_message: :fixed, first_message_text: greeting})
+    assert {:ok, activation, _registry} = SpeechToSpeechActivation.resolve(nil, receiver, [])
+
+    assert {:ok, {RealtimeSession, public}, private} =
+             SpeechToSpeechRuntime.provider(
+               {RealtimeSession, [api_key: "synthetic"]},
+               [],
+               activation
+             )
+
+    config = Keyword.fetch!(private, :config)
+    instructions = Vxpipe.Providers.ElevenLabs.Realtime.session(config)["instructions"]
+    assert instructions =~ activation.system_prompt
+    assert instructions =~ greeting
+    refute :erlang.term_to_binary(public) =~ greeting
+    refute inspect(config) =~ greeting
+  end
+
   test "ElevenLabs rejects private overrides and transport settings outside private startup" do
     assert {:ok, activation, _registry} = SpeechToSpeechActivation.resolve(nil, participant(), [])
 

@@ -60,6 +60,7 @@ export type GuardrailEvent = "before_turn" | "after_turn" | "before_outgoing_tra
 export type Guardrails = Partial<Record<GuardrailEvent, GuardrailQuestion[]>>;
 export type AgentParticipant = ParticipantBase & {
   type: "agent";
+  model_type?: "llm" | "speech_to_speech";
   prompt: string;
   first_message?: FirstMessage | LegacyFirstMessage;
   tools?: Record<string, ToolSelection>;

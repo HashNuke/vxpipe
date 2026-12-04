@@ -18,6 +18,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolCompletions do
   def redeliver(bridge, invocation_id),
     do: GenServer.cast(bridge, {:redeliver, invocation_id})
 
+  def redeliver_after(bridge, invocation_id, delay),
+    do: Process.send_after(bridge, {:redeliver, invocation_id}, delay)
+
   @impl true
   def init(options) do
     owner = Keyword.fetch!(options, :owner)
@@ -47,7 +50,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolCompletions do
   end
 
   @impl true
-  def handle_cast({:redeliver, invocation_id}, state) do
+  def handle_cast({:redeliver, invocation_id}, state), do: redeliver_lease(state, invocation_id)
+
+  defp redeliver_lease(state, invocation_id) do
     case Map.fetch(state.leases, invocation_id) do
       {:ok, lease} -> send(state.owner, {:vxpipe_sts_tool_completion, self(), lease})
       :error -> :ok
@@ -57,6 +62,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolCompletions do
   end
 
   @impl true
+  def handle_info({:redeliver, invocation_id}, state), do: redeliver_lease(state, invocation_id)
+
   def handle_info({:vxpipe_usage_observations, bridge, observations}, state)
       when bridge == self() do
     send(state.owner, {:vxpipe_usage_observations, self(), observations})

@@ -27,7 +27,7 @@ const participantFields: Record<string, [string, string]> = {
   type: ["prompt", "Participant type"], prompt: ["prompt", "Prompt"],
   first_message: ["prompt", "First message"], connection: ["connection", "Connection"],
   transfer_notice: ["connection", "Private briefing"], capabilities: ["voice", "Models"],
-  guardrails: ["guardrails", "Guardrails"],
+  model_type: ["voice", "Model type"], guardrails: ["guardrails", "Guardrails"],
   transfers: ["transfers", "Transfer destinations"], transfer_history: ["transfers", "Transfer history"],
   variable_permissions: ["variables", "Section permissions"], tools: ["tools", "Tools"], while_present: ["presence", "Media"],
 };

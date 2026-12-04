@@ -134,6 +134,21 @@ defmodule Vxpipe.Providers.Google.STSResponses do
     [chunk | compact_audio(rest)]
   end
 
+  def finish_tool_only(%{active: nil, wire: turn, records: records} = state, turn)
+      when is_reference(turn) and map_size(records) == 1 do
+    case Map.fetch(records, turn) do
+      {:ok, %{announced?: false, text: nil, discarded?: false, queue: []}} -> model_end(state)
+      _media -> {:error, :busy}
+    end
+  end
+
+  # Gemini may already have closed the model turn while the tool was running.
+  def finish_tool_only(%{active: nil, wire: nil, records: records} = state, turn)
+      when is_reference(turn) and map_size(records) == 0,
+      do: {:ok, state}
+
+  def finish_tool_only(_state, _turn), do: {:error, :busy}
+
   def generation_end(state) do
     case fetch(state, state.wire) do
       {:ok, response} -> {:ok, put_response(state, %{response | generation_done?: true})}

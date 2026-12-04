@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
   """
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{
+    Failure,
     Opening,
     OutputRecognition,
     OutputRecognizer,
@@ -39,7 +40,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
           {:noreply, %{state | output_delivery: %{request: request, timer: timer, audio: audio}}}
         else
           false -> discard_denied_audio(audio, state)
-          _failure -> stop_unavailable(:audio_output_failed, state)
+          failure -> stop_audio_failure(:validation, failure, state)
         end
 
       _other ->
@@ -59,7 +60,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
   def expire_delivery(request, state) do
     case :gen_server.receive_response(request, 0) do
       {:reply, result} -> delivered(result, state)
-      _expired_or_closed -> delivered({:error, :sink_unavailable}, state)
+      :timeout -> delivered({:error, :timeout}, state)
+      _unavailable -> delivered({:error, :sink_unavailable}, state)
     end
   end
 
@@ -67,22 +69,19 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     Process.cancel_timer(timer)
     state = %{state | output_delivery: nil}
 
-    case state.active_output do
-      %{output: %{ref: reference}} when reference == audio.request_ref ->
-        with :ok <- result,
-             :ok <- Session.ack_audio(state.session, audio) do
-          {:noreply, feed_output_stt(audio, state)}
-        else
-          _failure -> stop_unavailable(:audio_output_failed, state)
-        end
+    reference = audio.request_ref
+    active? = match?(%{output: %{ref: ^reference}}, state.active_output)
 
-      _fenced ->
-        # Interruption may release the sink's blocked push with an error. Retire
-        # its exact channel credit without reviving the fenced output or text.
-        case Session.ack_audio(state.session, audio) do
-          :ok -> {:noreply, state}
-          _failure -> stop_unavailable(:audio_output_failed, state)
-        end
+    if active? and result != :ok do
+      stop_audio_failure(:push, result, state)
+    else
+      # Interruption may release a blocked push with an error. A fenced
+      # output still retires its exact credit without publishing audio or text.
+      case Session.ack_audio(state.session, audio) do
+        :ok when active? -> {:noreply, feed_output_stt(audio, state)}
+        :ok -> {:noreply, state}
+        failure -> stop_audio_failure(:credit, failure, state)
+      end
     end
   end
 
@@ -92,8 +91,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         {_played, state} = fence_output(state)
         {:noreply, state}
 
-      _failure ->
-        stop_unavailable(:audio_output_failed, state)
+      failure ->
+        stop_audio_failure(:credit, failure, state)
     end
   end
 
@@ -770,6 +769,17 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
       })
 
     {frame, state}
+  end
+
+  def stop_audio_failure(stage, result, state) do
+    reason =
+      case result do
+        {:error, reason} -> reason
+        _unexpected -> :unknown
+      end
+
+    Failure.report(stage, reason)
+    stop_unavailable(:audio_output_failed, state)
   end
 
   def stop_unavailable(reason, state) do

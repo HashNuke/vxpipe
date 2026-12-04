@@ -354,7 +354,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
         %State{source_cutover: %{request_id: request_id}} = state
       )
       when response_ref == request_id,
-      do: {:noreply, STSSourceCutover.handle_response(message, state)}
+      do:
+        {:noreply,
+         ParticipantTransfer.Committer.resume(STSSourceCutover.handle_response(message, state))}
 
   def handle_info(
         {[:alias | response_ref], _response} = message,
@@ -667,6 +669,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     {:noreply, InputTurns.speech_to_text(capability, identity, signal, state)}
   end
 
+  def handle_info(
+        message,
+        %{pending_participant_transfer: %{preparation: %{speech_to_speech: staged}}} = state
+      )
+      when not is_nil(staged) and
+             elem(message, 0) in [
+               :vxpipe_sts_ready,
+               :vxpipe_sts_readiness_timeout,
+               :vxpipe_remote_tools_ready,
+               :vxpipe_sts_unavailable,
+               :DOWN
+             ] do
+    case ParticipantTransfer.HumanHandoff.destination_signal(message, state) do
+      {:handled, reply} -> reply
+      :unhandled -> dispatch_speech_signal(message, state)
+    end
+  end
+
   def handle_info(message, state)
       when elem(message, 0) in [
              :vxpipe_sts_ready,
@@ -700,15 +720,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     |> Diagnostics.notify()
   end
 
-  def handle_info({:DOWN, monitor, :process, _pid, reason}, state),
-    do:
-      Vxpipe.CallEngine.RoomAuthority.ProcessDown.handle(monitor, reason, state)
-      |> Diagnostics.notify()
+  def handle_info({:DOWN, _, :process, _, _} = message, state),
+    do: dispatch_speech_signal(message, state)
 
   def handle_info({:timeout, timer, {:transfer_verdict, key}}, state),
     do: {:noreply, TransferVerdicts.expire(state, key, timer)}
 
   def handle_info(_message, state), do: {:noreply, state}
+
+  defp dispatch_speech_signal({:DOWN, monitor, :process, _pid, reason}, state) do
+    Vxpipe.CallEngine.RoomAuthority.ProcessDown.handle(monitor, reason, state)
+    |> Diagnostics.notify()
+  end
+
+  defp dispatch_speech_signal(message, state),
+    do: Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events.handle(message, state)
 
   defp room_source(options) do
     case Keyword.fetch(options, :plan) do

@@ -5,7 +5,8 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
     Connection,
     ConnectionKey,
     Connections,
-    ExMCPClient,
+    HouseClient,
+    HouseRuntime,
     RuntimeAuthProvider,
     SessionHTTPFixture,
     SessionLifecycle
@@ -21,16 +22,16 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
     observer = self()
     mode = start_supervised!({Agent, fn -> :ready end})
 
-    resolver = fn _, _ ->
+    request = fn ->
       if Agent.get(mode, & &1) == :hold do
-        send(observer, {:dns_held, self()})
+        send(observer, {:auth_held, self()})
         receive do: (:release -> :ok)
       end
 
-      {:ok, [{127, 0, 0, 1}]}
+      {:ok, %{auth_method: "none", headers: []}}
     end
 
-    {connection, _server} = open_session(runtime_options: [dns_resolver: resolver])
+    {connection, _server} = open_session(request: request)
     Agent.update(mode, fn _ -> :hold end)
 
     start_supervised!(
@@ -39,12 +40,12 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
          send(
            observer,
            {:tool_result,
-            ExMCPClient.call_tool(Connection.client(connection), "hold", %{}, 5_000)}
+            HouseClient.call_tool(Connection.client(connection), "hold", %{}, 5_000)}
          )
        end}
     )
 
-    assert_receive {:dns_held, worker}, 1_000
+    assert_receive {:auth_held, worker}, 1_000
 
     assert {:ok, _permission} =
              SessionLifecycle.begin_close(
@@ -108,13 +109,13 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
                now() + 3_000
              )
 
-    assert {:error, :not_submitted} = ExMCPClient.call_tool(client, "hold", %{}, 500)
+    assert {:error, :not_submitted} = HouseClient.call_tool(client, "hold", %{}, 500)
     assert Agent.get(count, & &1) == before
-    assert :ok = ExMCP.Client.disconnect(client, make_ref(), 500)
+    assert :ok = HouseRuntime.close(client, make_ref(), 500)
     refute_received :session_http_delete
-    assert :ok = ExMCP.Client.disconnect(client, permission, 500)
+    assert :ok = HouseRuntime.close(client, permission, 500)
     assert_receive :session_http_delete
-    assert :ok = ExMCP.Client.disconnect(client, permission, 500)
+    assert :ok = HouseRuntime.close(client, permission, 500)
     refute_received :session_http_delete
     assert :ok = Connections.close(connection)
   end
@@ -149,10 +150,10 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
     assert_receive {:session_http_held, :delete, _}, 1_000
 
     assert {:ok, %{"content" => [%{"text" => session}]}} =
-             ExMCPClient.call_tool(Connection.client(other), "echo", %{}, 200)
+             HouseClient.call_tool(Connection.client(other), "echo", %{}, 200)
 
     assert {:ok, %{"content" => [%{"text" => ^session}]}} =
-             ExMCPClient.call_tool(Connection.client(other), "echo", %{}, 200)
+             HouseClient.call_tool(Connection.client(other), "echo", %{}, 200)
 
     assert_receive {:closed, :ok}, 1_000
     assert Connections.owned_by?(other, Connection.session_owner(other))
@@ -162,18 +163,18 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
     observer = self()
     {connection, _} = open_session()
     client = Connection.client(connection)
-    state = :sys.get_state(client)
-    stream = :sys.get_state(state.transport_state.sse_pid).ref
     transport = transport(connection)
 
-    assert Enum.any?(DynamicSupervisor.which_children(transport), fn {_, pid, _, _} ->
-             pid == stream
+    assert Enum.any?(DynamicSupervisor.which_children(transport), fn
+             {_, pid, _, [Vxpipe.MCP.HouseGetWorker | _]} when is_pid(pid) -> true
+             {Vxpipe.MCP.HouseGetWorker, pid, _, _} when is_pid(pid) -> true
+             _ -> false
            end)
 
     start_supervised!(
       {Task,
        fn ->
-         send(observer, {:tool_result, ExMCPClient.call_tool(client, "hold", %{}, 5_000)})
+         send(observer, {:tool_result, HouseClient.call_tool(client, "hold", %{}, 5_000)})
        end}
     )
 
@@ -338,7 +339,7 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
     {:ok, connection} =
       Connections.open_loopback_test(
         key,
-        [endpoint: SessionHTTPFixture.endpoint(server), runtime_authentication: auth],
+        [endpoint: endpoint_for(server, opts), runtime_authentication: auth],
         owner: owner,
         runtime_options: Keyword.get(opts, :runtime_options, [])
       )
@@ -356,6 +357,14 @@ defmodule Vxpipe.MCP.SessionRetirementTest do
       )
 
     pid
+  end
+
+  defp endpoint_for(server, opts) do
+    if Keyword.get(opts, :localhost, false) do
+      SessionHTTPFixture.localhost_endpoint(server)
+    else
+      SessionHTTPFixture.endpoint(server)
+    end
   end
 
   defp monitors(connections) do

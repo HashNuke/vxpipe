@@ -66,6 +66,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Hold do
     Output.stop_unavailable(:input_cutover, state)
   end
 
+  def release(%{private_destination?: true} = state, _epoch),
+    do: {:reply, {:error, :held}, state}
+
   def release(
         %{descriptor: %{input_cutover: :close}, held?: false, input_epoch: epoch} = state,
         epoch

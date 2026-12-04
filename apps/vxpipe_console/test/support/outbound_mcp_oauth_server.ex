@@ -423,10 +423,11 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
   end
 
   defp verify_assertion(s, registered, client, assertion) do
-    case ExMCP.Authorization.JWT.verify_and_validate(assertion, registered["public_key"],
-           iss: client,
-           sub: client,
-           aud: s.issuer <> "/token"
+    case verify_client_assertion(
+           assertion,
+           registered["public_key"],
+           client,
+           s.issuer <> "/token"
          ) do
       {:ok, %{"jti" => id}} ->
         {not MapSet.member?(s.assertion_ids, id),
@@ -436,6 +437,27 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
         {false, s}
     end
   end
+
+  defp verify_client_assertion(assertion, public_key, client, audience) do
+    with {true, payload, _} <- JOSE.JWK.verify_strict(assertion, ["RS256"], public_key),
+         {:ok, claims} <- JSON.decode(payload),
+         true <- claims["iss"] == client,
+         true <- claims["sub"] == client,
+         true <- claims["aud"] == audience,
+         true <- is_binary(claims["jti"]),
+         true <- fresh?(claims["exp"]) do
+      {:ok, claims}
+    else
+      _ -> {:error, :invalid_assertion}
+    end
+  rescue
+    _ -> {:error, :invalid_assertion}
+  catch
+    _, _ -> {:error, :invalid_assertion}
+  end
+
+  defp fresh?(exp) when is_integer(exp), do: exp > System.system_time(:second) - 30
+  defp fresh?(_), do: false
 
   defp authentication(conn, params) do
     case get_req_header(conn, "authorization") do

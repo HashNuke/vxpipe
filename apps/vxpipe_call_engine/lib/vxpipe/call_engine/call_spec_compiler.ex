@@ -387,7 +387,7 @@ defmodule Vxpipe.CallEngine.CallSpecCompiler do
       kinds = [:speech_to_text]
 
       Enum.reduce_while(kinds, {:ok, %ResolvedCallPlan.Capabilities{}}, fn kind, {:ok, acc} ->
-        {ref, path} = effective_ref(participant, defaults, kind)
+        {ref, path} = CallSpec.CapabilityRequirements.effective_ref(participant, defaults, kind)
 
         case resolve_capability(ref, kind, path, participant.kind) do
           {:ok, selection} -> {:cont, {:ok, put_capability(acc, kind, selection)}}
@@ -401,7 +401,7 @@ defmodule Vxpipe.CallEngine.CallSpecCompiler do
     kinds = [:speech_to_speech, :model_inference, :text_to_speech, :output_speech_to_text]
 
     Enum.reduce_while(kinds, {:ok, %ResolvedCallPlan.Capabilities{}}, fn kind, {:ok, acc} ->
-      {ref, path} = effective_ref(participant, defaults, kind)
+      {ref, path} = CallSpec.CapabilityRequirements.effective_ref(participant, defaults, kind)
 
       case resolve_capability(ref, kind, path, participant.kind) do
         {:ok, selection} -> {:cont, {:ok, put_capability(acc, kind, selection)}}
@@ -411,18 +411,6 @@ defmodule Vxpipe.CallEngine.CallSpecCompiler do
     |> case do
       {:ok, capabilities} -> validate_agent_response_path(participant, capabilities)
       {:error, _error} = error -> error
-    end
-  end
-
-  defp effective_ref(participant, defaults, kind) do
-    participant_ref = CallSpec.Capabilities.ref(participant.capabilities, kind)
-
-    if participant_ref do
-      {participant_ref,
-       ["participants", participant.call_spec_key, "capabilities", Atom.to_string(kind)]}
-    else
-      {CallSpec.Capabilities.ref(defaults, kind),
-       ["defaults", "capabilities", Atom.to_string(kind)]}
     end
   end
 

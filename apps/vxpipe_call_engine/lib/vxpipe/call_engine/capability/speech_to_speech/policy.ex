@@ -38,6 +38,27 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Policy do
     end
   end
 
+  # Before its first grant, the destination has never accepted a caller epoch.
+  # Its held session can adopt the admission snapshot without retiring an origin.
+  def apply(
+        %{
+          private_destination?: true,
+          held?: true,
+          input_epoch: nil,
+          response_origins: %{current: nil}
+        } = state,
+        %Snapshot{} = snapshot
+      ) do
+    case Input.apply_policy(state, snapshot) do
+      {:ok, updated} ->
+        private? = not MapSet.member?(snapshot.present_participant_ids, state.agent_id)
+        {:reply, :ok, %{updated | private_destination?: private?}}
+
+      {:error, _reason} = error ->
+        {:reply, error, state}
+    end
+  end
+
   def apply(state, %Snapshot{} = snapshot) do
     case Input.apply_policy(state, snapshot) do
       {:ok, updated} ->

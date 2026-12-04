@@ -6,6 +6,7 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
     ConnectionKey,
     ConnectionNames,
     Connections,
+    HouseClient,
     ReadyClientRuntime,
     RuntimeAuthProvider,
     SessionHTTPFixture
@@ -86,7 +87,7 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
         refute_receive {:startup_result, {:ok, _late_handle}}, 100
 
         assert {:ok, %{"content" => [%{"text" => ^other_session}]}} =
-                 Vxpipe.MCP.ExMCPClient.call_tool(Connection.client(other), "echo", %{}, 1_000)
+                 HouseClient.call_tool(Connection.client(other), "echo", %{}, 1_000)
 
         assert Connections.owned_by?(other, other_owner)
       after
@@ -173,7 +174,9 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
         {Task,
          fn ->
            result =
-             Connections.open_loopback_test(key, [endpoint: SessionHTTPFixture.endpoint(server)],
+             Connections.open_loopback_test(
+               key,
+               [endpoint: SessionHTTPFixture.localhost_endpoint(server)],
                owner: owner,
                runtime_options: [
                  dns_timeout_ms: if(@cancellation == :dns_timeout, do: 200, else: 30_000),
@@ -220,7 +223,7 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
     assert {:ok, connection} =
              Connections.open_loopback_test(
                key(),
-               [endpoint: SessionHTTPFixture.endpoint(server), use_sse: false],
+               [endpoint: SessionHTTPFixture.localhost_endpoint(server), use_sse: false],
                owner: owner,
                runtime_options: [
                  dns_resolver: fn _host, _timeout ->
@@ -236,13 +239,16 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
     Agent.update(mode, fn _mode -> :fail end)
     client = Connection.client(connection)
 
-    assert {:error, :outcome_unknown} =
-             Vxpipe.MCP.ExMCPClient.call_tool(client, "echo", %{}, 1_000)
+    # A DNS failure happens before the POST write, so House preserves the
+    # upstream submission classification as not_submitted rather than
+    # outcome_unknown.
+    assert {:error, :not_submitted} =
+             HouseClient.call_tool(client, "echo", %{}, 1_000)
 
     Agent.update(mode, fn _mode -> :resolve end)
 
     assert {:ok, %{"content" => [%{"text" => ^session}]}} =
-             Vxpipe.MCP.ExMCPClient.call_tool(client, "echo", %{}, 1_000)
+             HouseClient.call_tool(client, "echo", %{}, 1_000)
 
     assert Connections.owned_by?(connection, owner)
   end
@@ -278,35 +284,21 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
     @cancellation cancellation
 
     test "#{cancellation} removes blocked DNS work without closing the session" do
+      # House port: localhost http without auth exercises the custom DNS
+      # resolver. Upstream runs DNS/credential helpers in bounded Dial and
+      # Deadline workers owned by the operation, not in transport children.
+      # A DNS failure happens before the POST write, so the preserved
+      # classification is not_submitted.
       observer = self()
       server = start_supervised!({SessionHTTPFixture, owner: observer})
       owner = session_owner()
       mode = start_supervised!({Agent, fn -> :resolve end})
       key = key()
 
-      {:ok, authentication} =
-        RuntimeAuthProvider.init(%{
-          tenant: "startup-fixture",
-          connection_id: key.integration_id,
-          generation: 1,
-          auth_method: "none",
-          endpoint: "https://mcp.example.test/mcp",
-          resolver:
-            {Vxpipe.MCP.Test.RuntimeAuthFixture,
-             {observer,
-              fn ->
-                if Agent.get(mode, & &1) == :block, do: send(observer, {:post_requester, self()})
-                {:ok, %{auth_method: "none", headers: []}}
-              end}}
-        })
-
       assert {:ok, connection} =
                Connections.open_loopback_test(
                  key,
-                 [
-                   endpoint: SessionHTTPFixture.endpoint(server),
-                   runtime_authentication: authentication
-                 ],
+                 [endpoint: SessionHTTPFixture.localhost_endpoint(server)],
                  owner: owner,
                  runtime_options: [
                    dns_timeout_ms: if(@cancellation == :deadline, do: 1_000, else: 30_000),
@@ -333,57 +325,63 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
       assert_receive :session_http_initialized, 1_000
       Agent.update(mode, fn _mode -> :block end)
 
-      start_supervised!(
-        {Task,
-         fn ->
-           result =
-             Vxpipe.MCP.ExMCPClient.call_tool(Connection.client(connection), "echo", %{}, 5_000)
+      requester =
+        start_supervised!(
+          {Task,
+           fn ->
+             result =
+               HouseClient.call_tool(Connection.client(connection), "echo", %{}, 5_000)
 
-           send(observer, {:tool_result, result})
-         end}
-      )
+             send(observer, {:tool_result, result})
+           end}
+        )
 
-      assert_receive {:post_requester, post}, 1_000
       assert_receive {:dns_wrapper, dns, nested}, 1_000
       assert_receive {:startup_blocked, ^nested}, 1_000
 
-      [{transport, _}] =
-        Registry.lookup(
-          Vxpipe.MCP.ConnectionRegistry,
-          {:transport_workers, Connection.owner(connection)}
-        )
-
+      # House DNS workers link only to their Deadline guard and the nested
+      # helper task, never to the transport supervisor. The remaining link
+      # is the guard that owns the DNS deadline.
       {:links, links} = Process.info(dns, :links)
-      [guardian] = links -- [transport, nested]
+      [guardian] = links -- [nested]
+      assert is_pid(guardian) and guardian != dns and guardian != nested
       monitors = Map.new([dns, nested, guardian], &{&1, Process.monitor(&1)})
 
       try do
-        cancel_dns(@cancellation, post, guardian)
+        cancel_house_dns(@cancellation, requester, guardian)
 
         for {pid, reference} <- monitors do
           assert_receive {:DOWN, ^reference, :process, ^pid, _reason}, 1_500
         end
 
-        if @cancellation == :deadline, do: :erlang.resume_process(post)
-        assert_receive {:tool_result, {:error, :outcome_unknown}}, 1_000
+        if @cancellation != :requester_death do
+          assert_receive {:tool_result, {:error, :not_submitted}}, 1_000
+        else
+          refute_receive {:tool_result, _late}, 100
+        end
+
         Agent.update(mode, fn _mode -> :resolve end)
 
         assert {:ok, %{"content" => [%{"text" => ^session}]}} =
-                 Vxpipe.MCP.ExMCPClient.call_tool(
+                 HouseClient.call_tool(
                    Connection.client(connection),
                    "echo",
                    %{},
                    1_000
                  )
       after
-        Enum.each([post, dns, nested, guardian], &Process.exit(&1, :kill))
+        Enum.each([dns, nested, guardian], &Process.exit(&1, :kill))
       end
     end
   end
 
-  defp cancel_dns(:requester_death, post, _guardian), do: Process.exit(post, :kill)
-  defp cancel_dns(:guardian_death, _post, guardian), do: Process.exit(guardian, :kill)
-  defp cancel_dns(:deadline, post, _guardian), do: :erlang.suspend_process(post)
+  defp cancel_house_dns(:requester_death, requester, _guardian),
+    do: Process.exit(requester, :kill)
+
+  defp cancel_house_dns(:guardian_death, _requester, guardian),
+    do: Process.exit(guardian, :kill)
+
+  defp cancel_house_dns(:deadline, _requester, _guardian), do: :ok
 
   defp blocked_configuration(server, key, stage) do
     observer = self()
@@ -417,8 +415,20 @@ defmodule Vxpipe.MCP.SessionStartupLifetimeTest do
         []
       end
 
-    {[endpoint: SessionHTTPFixture.endpoint(server), runtime_authentication: authentication],
-     runtime_options}
+    endpoint =
+      if stage == :dns do
+        SessionHTTPFixture.localhost_endpoint(server)
+      else
+        SessionHTTPFixture.endpoint(server)
+      end
+
+    # The named HTTP peer exercises DNS without sending credentials over plaintext.
+    config =
+      if stage == :dns,
+        do: [endpoint: endpoint],
+        else: [endpoint: endpoint, runtime_authentication: authentication]
+
+    {config, runtime_options}
   end
 
   defp block(observer) do

@@ -44,18 +44,19 @@ defmodule Vxpipe.MCP.ClientOptionsTest do
                authentication: [type: :bearer, token: "private"]
              )
 
-    assert options[:transport] == :http
     assert options[:url] == "https://mcp.example.test/rpc"
-    assert options[:protocol_mode] == :legacy_only
-    assert options[:protocol_version] == "2025-11-25"
-    assert options[:retry_policy] == []
     assert options[:reconnect] == true
     assert options[:headers] == [{"authorization", "Bearer private"}]
 
-    assert options[:security] == %{
-             trusted_origins: ["https://mcp.example.test"],
-             trusted_hosts: []
-           }
+    refute Enum.any?(
+             [:transport, :security, :protocol_mode, :retry_policy],
+             &Keyword.has_key?(options, &1)
+           )
+
+    assert {:ok, %{connect: connect}} = Vxpipe.MCP.HouseOptions.build(options)
+    assert connect[:protocol_version] == "2025-11-25"
+    assert connect[:network_policy][:allow_address].("mcp.example.test", {8, 8, 8, 8})
+    refute connect[:network_policy][:allow_address].("mcp.example.test", {127, 0, 0, 1})
 
     assert options[:max_request_bytes] == 262_144
     assert options[:max_response_bytes] == 262_144

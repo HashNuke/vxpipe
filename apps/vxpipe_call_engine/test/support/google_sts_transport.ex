@@ -29,6 +29,10 @@ defmodule Vxpipe.CallEngine.TestGoogleSTSTransport do
   def deliver(socket, message), do: GenServer.cast(socket, {:deliver, message})
   def deliver_sync(socket, message), do: GenServer.call(socket, {:deliver, message})
   def disconnect(socket), do: GenServer.cast(socket, :disconnect)
+
+  def peer_close(socket, status, reason),
+    do: GenServer.cast(socket, {:peer_close, status, reason})
+
   def reject_session_active(socket), do: GenServer.cast(socket, :session_active)
 
   @impl true
@@ -89,6 +93,11 @@ defmodule Vxpipe.CallEngine.TestGoogleSTSTransport do
   def handle_cast(:disconnect, state) do
     send(state.owner, {:vxpipe_sts_transport, self(), {:closed, :connection_lost}})
     {:noreply, state}
+  end
+
+  def handle_cast({:peer_close, status, reason}, state) do
+    {:ok, _state} = Vxpipe.Providers.Google.STSSocket.handle_peer_close(status, reason, state)
+    {:stop, :normal, state}
   end
 
   def handle_cast({:deliver, message}, state) do

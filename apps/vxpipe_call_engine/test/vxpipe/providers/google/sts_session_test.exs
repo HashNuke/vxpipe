@@ -1217,6 +1217,58 @@ defmodule Vxpipe.Providers.Google.STSSessionTest do
     end
   end
 
+  test "a blocking transfer can report failure to the restored caller before Gemini sends idle" do
+    transfer = %{
+      name: "transfer",
+      description: "Transfer the caller",
+      input_schema: %{"type" => "object"}
+    }
+
+    activation = %Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation{
+      system_prompt: "Answer the caller.",
+      tools: [transfer]
+    }
+
+    {session, wire} = start_session(activation: activation, response_start?: true)
+    assert_receive {:test_google_sts_control, ^wire, setup}
+
+    assert [%{"functionDeclarations" => [%{"name" => "transfer", "behavior" => "BLOCKING"}]}] =
+             JSON.decode!(setup)["setup"]["tools"]
+
+    original = [response_context: make_ref()]
+    assert :ok = Session.push_audio(session, <<120, 0>>, original)
+    deliver(wire, %{"voiceActivity" => %{"type" => "ACTIVITY_START"}})
+    assert_receive {:vxpipe_speech, %Event{kind: :speech_started} = started}
+    assert :ok = Session.ack(session, started)
+    deliver(wire, %{"voiceActivity" => %{"type" => "ACTIVITY_END"}})
+    assert_receive {:vxpipe_speech, %Event{kind: :turn_ended} = ended}
+    assert :ok = Session.ack(session, ended)
+    caller_final(session, wire, "Transfer me")
+    assert :ok = Session.push_audio(session, <<1, 0>>, original)
+
+    deliver(wire, %{
+      "toolCall" => %{
+        "functionCalls" => [
+          %{"id" => "handoff", "name" => "transfer", "args" => %{}}
+        ]
+      }
+    })
+
+    assert_receive {:vxpipe_speech, %Event{kind: :tool_call} = call}
+    assert :ok = Session.ack(session, call)
+    restored = make_ref()
+
+    assert :ok =
+             Session.send_tool_result(session, call.call_ref, %{"error" => "tool_failed"},
+               response_context: restored
+             )
+
+    assert_receive {:test_google_sts_control, ^wire, response}
+    assert drain_until_tool_response(wire, response) =~ "handoff"
+    deliver(wire, audio_message(7))
+    assert_receive {:vxpipe_speech, %Event{kind: :response_started, response_context: ^restored}}
+  end
+
   @tag :fresh_tool_result_context
   test "a pending tool can resume with a fresh context only after the old speech settles" do
     {session, wire} = start_session(response_start?: true)
@@ -1550,6 +1602,36 @@ defmodule Vxpipe.Providers.Google.STSSessionTest do
     TestGoogleSTSTransport.disconnect(wire)
     assert_receive {:DOWN, ^monitor, :process, _, _}
     refute_received {:test_google_sts_started, _, _}
+  end
+
+  test "a peer close during caller speech reports only the protocol stage and close code" do
+    {session, wire} = start_session()
+    provider = Session.provider(session)
+    observer = self()
+    handler = {:google_peer_close, make_ref()}
+
+    :telemetry.attach(
+      handler,
+      [:vxpipe, :providers, :google, :sts, :failure],
+      fn _event, _measurements, metadata, _config ->
+        if self() == provider, do: send(observer, {:peer_close_failure, metadata})
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+    assert :ok = Session.push_audio(session, <<5, 0>>)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        TestGoogleSTSTransport.peer_close(wire, 1_011, "synthetic-private-provider-detail")
+        assert_receive {:vxpipe_speech_closed, ^session, :session_failed}, 1_000
+      end)
+
+    assert_receive {:peer_close_failure, metadata}
+    assert metadata == %{stage: :transport, reason: :peer_closed, close_code: 1_011}
+    assert log =~ "stage=transport reason=peer_closed close_code=1011"
+    refute log =~ "synthetic-private-provider-detail"
   end
 
   test "a replacement that never acknowledges setup expires without a fresh-session fallback" do

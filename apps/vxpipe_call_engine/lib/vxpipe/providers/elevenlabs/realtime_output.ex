@@ -14,6 +14,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeOutput do
       index: index,
       instructions: instructions,
       fixed: fixed,
+      opening_retry: :unused,
       output: nil,
       chunks: :queue.new(),
       bytes: 0,
@@ -33,6 +34,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeOutput do
   end
 
   def audio(%{interrupted?: true} = response, _pcm), do: {:ok, response}
+  def audio(%{opening_retry: :pending} = response, _pcm), do: {:ok, response}
   def audio(%{done?: true}, _pcm), do: {:error, :late_audio}
 
   def audio(response, pcm) do
@@ -51,16 +53,23 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeOutput do
   end
 
   def transcript(%{interrupted?: true} = response, _text), do: {:ok, response}
+  def transcript(%{opening_retry: :pending} = response, _text), do: {:ok, response}
   def transcript(%{text: text} = response, text), do: {:ok, response}
   def transcript(%{text: text}, _new) when not is_nil(text), do: {:error, :changed_final}
 
   def transcript(response, text) do
     cond do
       not String.valid?(text) -> {:error, :invalid_text}
-      response.fixed && words(response.fixed) != words(text) -> {:error, :opening_mismatch}
+      response.fixed && words(response.fixed) != words(text) -> reject_opening(response)
       true -> {:ok, %{response | text: response.fixed || text}}
     end
   end
+
+  # No audio can have left the buffer before an exact fixed transcript.
+  defp reject_opening(%{opening_retry: :unused} = response),
+    do: {:ok, %{response | opening_retry: :pending, chunks: :queue.new(), bytes: 0}}
+
+  defp reject_opening(_response), do: {:error, :opening_mismatch}
 
   def interrupt(response), do: %{response | interrupted?: true, chunks: :queue.new(), bytes: 0}
 

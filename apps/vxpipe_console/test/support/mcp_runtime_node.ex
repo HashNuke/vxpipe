@@ -1,5 +1,5 @@
 defmodule Vxpipe.Console.Test.MCPRuntimeNode do
-  @moduledoc "Runs saved OAuth renewal and actual ExMCP sessions in an isolated BEAM."
+  @moduledoc "Runs saved OAuth renewal and MCP House sessions in an isolated BEAM."
 
   alias Vxpipe.Calls.{MCPOAuthRefresh, MCPRuntimeCredentials, MCPTransportCredentials}
   alias Vxpipe.Console.Test.OutboundMCPOAuthServer
@@ -155,7 +155,7 @@ defmodule Vxpipe.Console.Test.MCPRuntimeNode do
              owner: __MODULE__.Host
            ) do
       client = Connection.client(connection)
-      stream = :sys.get_state(client).transport_state.sse_pid
+      stream = :sys.get_state(client).get_worker
       true = is_pid(stream)
       Agent.update(__MODULE__, fn _ -> %{connection: connection, stream: stream} end)
       :ok
@@ -164,7 +164,7 @@ defmodule Vxpipe.Console.Test.MCPRuntimeNode do
 
   def tool do
     connection = Agent.get(__MODULE__, & &1.connection)
-    ExMCP.Client.call_tool(Connection.client(connection), "node_tool", %{}, timeout: 5_000)
+    Vxpipe.MCP.HouseClient.call_tool(Connection.client(connection), "node_tool", %{}, 5_000)
   end
 
   def await_stream_down do

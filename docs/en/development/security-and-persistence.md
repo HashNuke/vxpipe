@@ -71,7 +71,7 @@ authorization attempts. Re-encryption must not change the external credential.
 
 ## Inbound platform MCP OAuth
 
-Gateway/ExMCP own the MCP protocol boundary. Boruta processes OAuth through
+Gateway and MCP House own the MCP protocol boundary. Boruta processes OAuth through
 Identity/Persistence adapters; Console owns login and consent. The approved
 profile uses public-client authorization code, PKCE S256, CIMD, bounded DCR and
 rotating refresh credentials. It is not a general OIDC identity-provider product.

@@ -65,6 +65,8 @@ defmodule Vxpipe.Gateway.MCP.AccountTools do
            }
          end)
 
+  def definitions, do: @tools
+
   def names, do: Enum.map(@tools, & &1.name)
 
   def list(actor),
@@ -72,7 +74,7 @@ defmodule Vxpipe.Gateway.MCP.AccountTools do
 
   def authorize(actor, name, arguments) when is_map(arguments) do
     with %{inputSchema: schema} <- Enum.find(@tools, &(&1.name == name)),
-         {:ok, validated} <- ExMCP.Server.Tools.Helpers.validate_arguments(arguments, schema) do
+         {:ok, validated} <- Vxpipe.Gateway.MCP.ToolArguments.validate(arguments, schema) do
       case AccountManagement.authorize_tools(actor, action(name)) do
         :ok -> {:ok, validated}
         {:error, _reason} -> {:error, :forbidden}

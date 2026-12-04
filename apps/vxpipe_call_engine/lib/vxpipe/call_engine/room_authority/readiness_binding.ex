@@ -72,10 +72,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
     |> Map.put(:speech_to_text, speech_binding(connection.speech_to_text))
     |> Map.put(
       :speech_to_speech,
-      case state.speech_to_speech_capability do
-        %{connection_id: ^id} = binding -> Map.take(binding, [:pid, :ingress])
+      Enum.find_value(sts_bindings(state), fn
+        %{connection_id: ^id} = binding -> Map.take(binding, [:pid, :ingress, :participant_id])
         _other -> nil
-      end
+      end)
     )
   end
 
@@ -116,19 +116,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
              state.snapshot.incarnation_id,
              participant.participant_id
            ),
-         speech_to_speech: sts_binding(state, participant.participant_id)
+         speech_to_speech:
+           Enum.find_value(sts_bindings(state), fn binding ->
+             if binding.participant_id == participant.participant_id, do: binding.pid
+           end)
        }}
     end)
   end
 
-  defp sts_binding(
-         %{speech_to_speech_capability: %{pid: capability, participant_id: agent_id}},
-         agent_id
-       )
-       when is_pid(capability),
-       do: capability
+  defp sts_bindings(state) do
+    prepared =
+      case state.pending_participant_transfer do
+        %{handoff: %{stage: :recovering}} -> nil
+        %{preparation: %{speech_to_speech: %{ready?: true} = binding}} -> binding
+        _other -> nil
+      end
 
-  defp sts_binding(_state, _participant_id), do: nil
+    Enum.reject([prepared, state.speech_to_speech_capability], &is_nil/1)
+  end
 
   defp activation_id(participant, state) do
     id = participant.participant_id

@@ -29,7 +29,9 @@ defmodule Vxpipe.MCP.ReferenceClient do
                  max_response_bytes: 262_144,
                  max_stream_buffer_bytes: 262_144
                ]
-             ], owner: host) do
+             ],
+             owner: host
+           ) do
       try do
         ReferenceProbe.run(Connection.client(connection))
       after

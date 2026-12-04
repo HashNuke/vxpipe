@@ -16,7 +16,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageSource do
   @spec resolve(State.t(), pid()) :: {:ok, source()} | {:error, :unauthorized}
   def resolve(%State{} = state, capability) when is_pid(capability) do
     with :error <- active_text_source(state, capability),
-         :error <- pending_text_source(state, capability),
+         :error <- retiring_agent_source(state, capability),
          :error <- connection_speech_source(state, capability),
          :error <- active_speech_source(state, capability),
          :error <- pending_speech_source(state.pending_participant_transfer, capability) do
@@ -32,8 +32,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageSource do
     end
   end
 
-  defp pending_text_source(state, capability) do
+  defp retiring_agent_source(state, capability) do
     case Map.fetch(state.pending_agent_teardowns, capability) do
+      {:ok, %{activation_id: _activation} = pending} ->
+        source(pending)
+
       {:ok, pending} ->
         activation_id =
           Recorder.participant_activation(state.archive_recorder, pending.participant_id)
@@ -41,7 +44,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageSource do
         {:ok, %{activation_id: activation_id, participant_id: pending.participant_id}}
 
       :error ->
-        :error
+        Enum.find_value(state.pending_agent_teardowns, :error, fn
+          {_pid, %{completion_bridge: ^capability} = pending} -> source(pending)
+          _other -> false
+        end)
     end
   end
 
@@ -91,6 +97,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageSource do
        ) do
     speech_source(text_to_speech, capability)
   end
+
+  defp pending_speech_source(
+         %Pending{preparation: %Preparation{speech_to_speech: %{pid: pid, runtime: runtime}}},
+         pid
+       ),
+       do: source(runtime)
 
   defp pending_speech_source(
          %Pending{preparation: %Preparation{text_to_speech: text_to_speech}},

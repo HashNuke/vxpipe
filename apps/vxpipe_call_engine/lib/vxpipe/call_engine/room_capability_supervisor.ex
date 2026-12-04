@@ -159,6 +159,8 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
             :mcp_initialization_deadline,
             :human_id,
             :input_required?,
+            :private_destination?,
+            :opening_pending?,
             :sink,
             :policy,
             :policy_revision,

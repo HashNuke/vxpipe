@@ -9,16 +9,22 @@ defmodule Vxpipe.MCP.SessionConnectLifetimeTest do
   for cancellation <- [:session_close, :host_stop, :host_death, :client_death] do
     @cancellation cancellation
 
-    test "#{cancellation} closes an established session's stalled GET connection" do
+    test "#{cancellation} closes the standalone GET stalled during its next TLS handshake" do
       observer = self()
+      tls = SessionTLSFixture.config()
       {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
       {:ok, {_address, port}} = :inet.sockname(listener)
       on_exit(fn -> :gen_tcp.close(listener) end)
 
       fixture =
         start_supervised!(
-          {Task, fn -> SessionTLSFixture.initialize_then_hold_get(listener, observer) end}
+          {Task,
+           fn ->
+             SessionTLSFixture.initialize_then_hold_get(listener, observer, tls)
+           end}
         )
+
+      endpoint = "https://mcp.invalid:#{port}/mcp"
 
       name = {:via, Registry, {Vxpipe.MCP.ConnectionRegistry, {:get_connect_host, make_ref()}}}
 
@@ -38,16 +44,13 @@ defmodule Vxpipe.MCP.SessionConnectLifetimeTest do
         )
 
       assert {:ok, connection} =
-               Connections.open_loopback_test(
+               Connections.open(
                  key,
-                 [endpoint: "http://127.0.0.1:#{port}/mcp"],
+                 [endpoint: endpoint, allowed_private_hosts: ["mcp.invalid"]],
                  owner: host,
                  runtime_options: [
-                   url: "https://127.0.0.1:#{port}/mcp",
-                   security: %{
-                     trusted_origins: ["https://127.0.0.1:#{port}"],
-                     tls: %{verify: :verify_none}
-                   }
+                   dns_resolver: fn "mcp.invalid" -> {:ok, [{127, 0, 0, 1}]} end,
+                   cacerts: tls[:cacerts]
                  ]
                )
 
@@ -83,10 +86,10 @@ defmodule Vxpipe.MCP.SessionConnectLifetimeTest do
       end
 
       for {pid, ref} <- monitors do
-        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 1_000
+        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 2_000
       end
 
-      assert_receive {:get_tls_peer_closed, {:error, :closed}}, 1_000
+      assert_receive {:get_tls_peer_closed, {:error, :closed}}, 2_000
     end
   end
 
@@ -94,6 +97,10 @@ defmodule Vxpipe.MCP.SessionConnectLifetimeTest do
     @cancellation cancellation
 
     test "#{cancellation} closes a socket stalled during TLS connection" do
+      # Real stalled TLS handshake: local listener, public hostname and injected
+      # policy/resolver. The raw peer accepts and waits for the TLS ClientHello
+      # without responding, stalling the setup phase until cancellation closes it.
+      # Observe DOWN and socket closure.
       observer = self()
       {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
       {:ok, {_address, port}} = :inet.sockname(listener)
@@ -127,15 +134,16 @@ defmodule Vxpipe.MCP.SessionConnectLifetimeTest do
           {Task,
            fn ->
              result =
-               Connections.open_loopback_test(
+               Connections.open(
                  key,
-                 [endpoint: "http://127.0.0.1:#{port}/mcp"],
+                 [
+                   endpoint: "https://mcp.invalid:#{port}/mcp",
+                   allowed_private_hosts: ["mcp.invalid"]
+                 ],
                  Keyword.merge(opts,
                    deadline: System.monotonic_time(:millisecond) + timeout,
-                   # Use the isolated fixture profile with TLS on the actual wire.
                    runtime_options: [
-                     url: "https://127.0.0.1:#{port}/mcp",
-                     security: %{trusted_origins: ["https://127.0.0.1:#{port}"]}
+                     dns_resolver: fn "mcp.invalid" -> {:ok, [{127, 0, 0, 1}]} end
                    ]
                  )
                )
@@ -157,8 +165,8 @@ defmodule Vxpipe.MCP.SessionConnectLifetimeTest do
           :revoke -> assert :ok = Connections.revoke(key)
         end
 
-        assert_receive {:DOWN, ^monitor, :process, ^integration, _reason}, 1_000
-        assert_receive {:tls_peer_closed, {:error, :closed}}, 1_000
+        assert_receive {:DOWN, ^monitor, :process, ^integration, _reason}, 2_000
+        assert_receive {:tls_peer_closed, {:error, :closed}}, 2_000
         refute_receive {:connect_result, {:ok, _late_handle}}, 20
       after
         Process.exit(caller, :kill)

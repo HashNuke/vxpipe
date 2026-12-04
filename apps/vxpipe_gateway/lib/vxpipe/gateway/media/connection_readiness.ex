@@ -84,11 +84,9 @@ defmodule Vxpipe.Gateway.Media.ConnectionReadiness do
   end
 
   @impl true
-  def prepare_candidate(_binding, _candidate, %{speech_to_speech?: true}, _options),
-    do: {:error, :unsupported_sts_handoff}
-
   def prepare_candidate(binding, candidate, demand, options) do
-    with :ok <- validate_candidate_admission(binding, candidate, demand, options),
+    with :ok <- validate_sts_input(demand, options),
+         :ok <- validate_candidate_admission(binding, candidate, demand, options),
          :ok <- OutputArbiter.confirm_hold(binding.output, Keyword.fetch!(options, :generation)),
          {:ok, track} <- input_track(binding, demand),
          {:ok, base} <- base_resources(binding, demand),
@@ -105,8 +103,16 @@ defmodule Vxpipe.Gateway.Media.ConnectionReadiness do
     end
   end
 
+  defp validate_sts_input(%{speech_to_speech?: true}, options) do
+    if is_pid(Keyword.get(options, :speech_to_speech_ingress)),
+      do: :ok,
+      else: {:error, :speech_to_speech_unavailable}
+  end
+
+  defp validate_sts_input(_demand, _options), do: :ok
+
   defp candidate_parts(binding, candidate, demand, track, options) do
-    [:room_input, :speech_input, :room_output]
+    [:room_input, :speech_input, :sts_input, :room_output]
     |> Enum.reduce_while({:ok, [], []}, fn part, {:ok, resources, preparations} ->
       case prepare_part(part, binding, candidate, demand, track, options) do
         {:ok, selected, prepared} ->
@@ -153,6 +159,31 @@ defmodule Vxpipe.Gateway.Media.ConnectionReadiness do
     else
       {:error, _reason} = error -> error
       _missing -> {:error, :missing_prepared_speech}
+    end
+  end
+
+  defp prepare_part(
+         :sts_input,
+         _binding,
+         _candidate,
+         %{speech_to_speech?: false},
+         _track,
+         _options
+       ),
+       do: {:ok, [], []}
+
+  defp prepare_part(:sts_input, binding, candidate, _demand, track, options) do
+    scope = options |> Keyword.take([:attempt_id, :deadline_ms, :owner, :generation]) |> Map.new()
+
+    ingress = Keyword.fetch!(options, :speech_to_speech_ingress)
+
+    with :ok <-
+           GenServer.call(binding.instance, {:prepare_sts_handoff, scope, track, ingress}, 1_000),
+         {:ok, resource, :ready} <- STSIngress.prepare_candidate(ingress, candidate) do
+      {:ok, [resource], []}
+    else
+      {:error, _reason} = error -> error
+      _unavailable -> {:error, :speech_to_speech_unavailable}
     end
   end
 

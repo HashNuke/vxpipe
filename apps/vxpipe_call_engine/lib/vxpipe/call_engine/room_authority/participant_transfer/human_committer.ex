@@ -3,7 +3,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
 
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.ParticipantSupervisor
-  alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion
+
+  alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{
+    Completion,
+    Preparation,
+    STSDestination,
+    RetiringSpeechSource
+  }
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     ConnectionLifecycle,
@@ -22,6 +28,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
       end)
       |> Enum.uniq()
 
+    enforcers = destination_enforcers(pending.preparation) ++ enforcers
+
     with :ok <- validate_private_participant(ready.participant),
          {:ok, snapshot} <-
            Authority.commit_candidate(
@@ -36,7 +44,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
                participant_id: pending.request.destination_participant_id
              }
            ) do
-      commit_participant(snapshot, pending, ready, state)
+      with {:ok, state} <- commit_participant(snapshot, pending, ready, state) do
+        activate_speech(pending, state)
+      end
     else
       # Authority rejects a stale candidate before any enforcer can adopt it.
       {:error, :stale_candidate} = stale ->
@@ -52,6 +62,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
   catch
     :exit, _reason -> {:error, :destination_commit_unavailable}
   end
+
+  defp destination_enforcers(%Preparation{
+         speech_to_speech: %{pid: pid, ingress: ingress, connection: connection}
+       }),
+       do: [{pid, connection}, {ingress, connection}]
+
+  defp destination_enforcers(_preparation), do: []
+
+  defp activate_speech(%{preparation: %Preparation{speech_to_speech: staged}} = pending, state)
+       when not is_nil(staged) do
+    state = RetiringSpeechSource.retain(state, pending.request)
+    STSDestination.activate(state, staged)
+  end
+
+  defp activate_speech(_pending, state), do: {:ok, state}
 
   defp validate_private_participant(preparation) do
     participant = preparation.snapshot

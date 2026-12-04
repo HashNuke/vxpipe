@@ -4,7 +4,16 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
 
   import Plug.Conn
 
-  alias Vxpipe.Gateway.MCP.{Admission, Authentication, Handler, Protocol, Tools}
+  alias Vxpipe.Gateway.MCP.{
+    Admission,
+    Authentication,
+    Handler,
+    Protocol,
+    SessionStore,
+    SessionTransport,
+    Tools
+  }
+
   alias Vxpipe.Gateway.OAuth.Configuration
 
   @impl true
@@ -28,21 +37,11 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
       call_options: Keyword.get(options, :call_options, []),
       body_limit: positive_limit!(options, :body_limit, 131_072),
       read_timeout: positive_limit!(options, :read_timeout, 5_000),
-      call_creation_timeout: positive_limit!(options, :call_creation_timeout, 100_000),
+      session_store: Keyword.get(options, :session_store, SessionStore),
       protocol:
-        ExMCP.HttpPlug.init(
-          handler: Handler,
-          handler_opts: {Handler, :options, []},
-          principal_id: {Authentication, :principal_id, []},
-          protocol_mode: :legacy_only,
-          strict_session_version: true,
-          legacy_http_sse: false,
-          oauth_enabled: false,
-          cors_enabled: false,
-          allowed_hosts: Keyword.get(options, :allowed_hosts, []),
-          allowed_origins: Keyword.get(options, :allowed_origins, []),
-          body_limit: positive_limit!(options, :body_limit, 131_072),
-          handler_call_timeout: positive_limit!(options, :handler_call_timeout, 10_000)
+        Handler.init(
+          handler_timeout: positive_limit!(options, :handler_call_timeout, 10_000),
+          call_creation_timeout: positive_limit!(options, :call_creation_timeout, 100_000)
         )
     }
   end
@@ -75,11 +74,7 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
         authentication: authentication,
         allowed_hosts: admission.allowed_hosts,
         allowed_origins: admission.allowed_origins,
-        protocol:
-          Map.merge(options.protocol, %{
-            allowed_hosts: admission.allowed_hosts,
-            allowed_origins: admission.allowed_origins
-          })
+        protocol: %{options.protocol | origins: admission.allowed_origins}
     }
   end
 
@@ -153,14 +148,14 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
            read_length: options.body_limit,
            read_timeout: options.read_timeout
          ) do
-      {:ok, body, conn} -> process_body(assign(conn, :raw_body, body), body, options)
+      {:ok, body, conn} -> process_body(conn, body, options)
       {:more, _body, conn} -> error(conn, 413, "body_too_large")
       {:error, _reason} -> error(conn, 400, "invalid_body")
     end
   end
 
   defp dispatch(%{method: "DELETE"} = conn, options),
-    do: ExMCP.HttpPlug.call(conn, options.protocol)
+    do: SessionTransport.delete(conn, options.session_store)
 
   defp dispatch(conn, _options),
     do: conn |> put_resp_header("allow", "POST, DELETE") |> error(405, "method_not_allowed")
@@ -174,7 +169,7 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
         end
 
       {:error, _reason} ->
-        ExMCP.HttpPlug.call(conn, options.protocol)
+        protocol_error(conn, %{}, -32700, "Parse error")
     end
   end
 
@@ -184,13 +179,10 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
            params["name"],
            Map.get(params, "arguments", %{})
          ) do
-      {:ok, _arguments} ->
-        protocol =
-          if params["name"] == "create_call",
-            do: Map.put(options.protocol, :handler_call_timeout, options.call_creation_timeout),
-            else: options.protocol
-
-        ExMCP.HttpPlug.call(conn, protocol)
+      {:ok, arguments} ->
+        conn
+        |> assign(:mcp_tool, {params["name"], arguments})
+        |> SessionTransport.call(request, options)
 
       {:error, :forbidden} ->
         error(conn, 403, "forbidden")
@@ -200,7 +192,10 @@ defmodule Vxpipe.Gateway.MCP.Endpoint do
     end
   end
 
-  defp authorize_tool(conn, _request, options), do: ExMCP.HttpPlug.call(conn, options.protocol)
+  defp authorize_tool(conn, %{"method" => "tools/call"} = request, _options),
+    do: reject_request(conn, request, -32602, "Invalid tool arguments")
+
+  defp authorize_tool(conn, request, options), do: SessionTransport.call(conn, request, options)
 
   defp reject_request(conn, request, code, message) do
     if Protocol.notification?(request),

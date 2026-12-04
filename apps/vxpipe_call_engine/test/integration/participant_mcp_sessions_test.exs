@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.ParticipantMCPSessionsTest do
 
   alias Vxpipe.CallEngine.RemoteMCP.IntegrationOwner
   alias Vxpipe.CallEngine.Usage.ProviderContext
-  alias Vxpipe.MCP.{Connection, ConnectionKey, Connections, ExMCPClient}
+  alias Vxpipe.MCP.{Connection, ConnectionKey, Connections, HouseClient}
 
   @moduletag :integration
   @moduletag :capture_log
@@ -104,7 +104,7 @@ defmodule Vxpipe.CallEngine.ParticipantMCPSessionsTest do
     assert {:error, _reason} = start_supervised({AgentActivationSupervisor, options})
 
     assert {:ok, _} =
-             ExMCPClient.call_tool(
+             HouseClient.call_tool(
                Connection.client(foreign),
                "lookup_customer",
                %{"customer_id" => "kept"},

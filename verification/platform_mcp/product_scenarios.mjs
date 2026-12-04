@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 
 export const allTools = [
   "list_tenants", "get_tenant", "list_call_specs", "get_call_spec", "create_call_spec",
-  "update_call_spec", "publish_call_spec_revision", "list_providers", "list_provider_models",
+  "update_call_spec", "publish_call_spec_revision", "list_services", "list_provider_models",
   "create_call", "create_join_token", "hangup_call", "list_users", "list_role_options",
   "create_user", "update_user", "disable_user"
 ].sort();
@@ -73,8 +73,9 @@ export async function exerciseProducts(client, { tenant, mount, secrets, progres
   assert.equal(historical.published_revision, 2);
   const specs = await tool("list_call_specs", { tenant_key: tenant, page_size: 50 });
   assert.ok(specs.items.some(item => item.call_spec_id === draft.call_spec_id && item.latest_revision === 2));
-  const providers = await tool("list_providers", { tenant_key: tenant, capability: "text_to_speech", page_size: 1 });
-  assert.equal(providers.items.length, 1);
+  const services = await tool("list_services", { tenant_key: tenant, capability: "text_to_speech", page_size: 1 });
+  assert.equal(services.items.length, 0);
+  assert.equal(services.pagination.total, 0);
   const models = await tool("list_provider_models", { tenant_key: tenant, provider: "morse", capability: "text_to_speech" });
   assert.ok(models.items.length > 0);
 

@@ -1,19 +1,54 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "$#" in
+  0)
+    scenarios=(initialize tools_call)
+    patch=initialized-notification-202.patch
+    expected_checks=1
+    ;;
+  1)
+    [[ "$1" == "--sse-recovery" ]] || exit 2
+    scenarios=(sse-retry)
+    patch=sse-retry-2025-11-25.patch
+    expected_checks=3
+    ;;
+  *) exit 2 ;;
+esac
+
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-client_command="$project_root/bin/mcp-conformance-client"
+fixture_root="$(mktemp -d -t vxpipe-mcp-conformance.XXXXXXXX)"
+expected_commit="21a9a2febd7100d7c17ac1021ee7f2ed9f66a1e0"
 
-cd "$project_root"
+cleanup() {
+  rm -rf -- "$fixture_root"
+}
 
-npx -y @modelcontextprotocol/conformance@0.1.16 client \
-  --command "$client_command" \
-  --scenario initialize \
-  --spec-version 2025-11-25 \
-  --timeout 30000
+trap cleanup EXIT
 
-npx -y @modelcontextprotocol/conformance@0.1.16 client \
-  --command "$client_command" \
-  --scenario tools_call \
-  --spec-version 2025-11-25 \
-  --timeout 30000
+git clone --quiet --depth 1 --branch v0.1.16 \
+  https://github.com/modelcontextprotocol/conformance.git "$fixture_root"
+
+actual_commit="$(git -C "$fixture_root" rev-parse HEAD)"
+if [[ "$actual_commit" != "$expected_commit" ]]; then
+  echo "unexpected MCP conformance source revision" >&2
+  exit 1
+fi
+
+git -C "$fixture_root" apply "$project_root/apps/vxpipe_mcp/conformance/patches/$patch"
+
+(
+  cd "$fixture_root"
+  npm ci --ignore-scripts --no-audit --no-fund
+  for scenario in "${scenarios[@]}"; do
+    npm start -- client \
+      --command "$project_root/bin/mcp-conformance-client" \
+      --scenario "$scenario" \
+      --spec-version 2025-11-25 \
+      --timeout 30000 2>&1 | tee "$fixture_root/scenario.log"
+    if ! grep -Fxq "Passed: $expected_checks/$expected_checks, 0 failed, 0 warnings" "$fixture_root/scenario.log"; then
+      echo "$scenario did not pass all $expected_checks required checks" >&2
+      exit 1
+    fi
+  done
+)

@@ -2,7 +2,7 @@ import type { CatalogCapability, ModelCatalog } from "../modelCatalog";
 import { editSource } from "./editSource";
 import { agent } from "./edits";
 import { recommendedSelection } from "./seed";
-import type { CallSpecSource, SourceDocument } from "./types";
+import type { AgentParticipant, CallSpecSource, SourceDocument } from "./types";
 
 export type AgentModelMode = "llm" | "speech_to_speech";
 export const agentModelKinds: Record<AgentModelMode, CatalogCapability[]> = {
@@ -10,9 +10,18 @@ export const agentModelKinds: Record<AgentModelMode, CatalogCapability[]> = {
   speech_to_speech: ["speech_to_speech"],
 };
 
+export function selectedAgentModelMode(target: AgentParticipant): AgentModelMode | "inherit" {
+  if (target.model_type) return target.model_type;
+  const caps = target.capabilities;
+  if (caps?.speech_to_speech || caps?.output_speech_to_text) return "speech_to_speech";
+  if (caps?.model_inference || caps?.text_to_speech) return "llm";
+  return "inherit";
+}
+
 export function agentModelMode(source: CallSpecSource, key: string): AgentModelMode {
-  return agent(source, key).capabilities?.speech_to_speech || source.defaults?.capabilities?.speech_to_speech
-    ? "speech_to_speech" : "llm";
+  const selected = selectedAgentModelMode(agent(source, key));
+  if (selected !== "inherit") return selected;
+  return source.defaults?.capabilities?.speech_to_speech ? "speech_to_speech" : "llm";
 }
 
 export function canSelectAgentModels(source: CallSpecSource, key: string, mode: AgentModelMode, catalog: ModelCatalog): boolean {
@@ -21,30 +30,19 @@ export function canSelectAgentModels(source: CallSpecSource, key: string, mode: 
     || Object.values(catalog[kind] ?? {}).some((models) => models.some((model) => model.default)));
 }
 
-/** A mode change keeps other agents' effective selections when removing conflicting defaults. */
-export function setAgentModelMode(document: SourceDocument, key: string, mode: AgentModelMode, catalog: ModelCatalog, credentialNames: Record<string, string[]> = {}): SourceDocument {
+export function setAgentModelMode(document: SourceDocument, key: string, mode: AgentModelMode | "inherit", catalog: ModelCatalog, credentialNames: Record<string, string[]> = {}): SourceDocument {
   return editSource(document, (source) => {
     const target = agent(source, key);
     const capabilities = target.capabilities ??= {};
-    const incompatible: CatalogCapability[] = mode === "speech_to_speech"
-      ? ["model_inference", "text_to_speech", "output_speech_to_text"]
-      : ["speech_to_speech", "output_speech_to_text"];
-
-    // The source contract has no per-participant "disable inherited capability" value.
-    // Move only conflicting defaults to the agents that still use them before clearing them.
-    for (const kind of incompatible) {
-      const inherited = source.defaults?.capabilities?.[kind];
-      if (inherited) {
-        for (const [otherKey, other] of Object.entries(source.participants)) {
-          if (otherKey !== key && other.type === "agent") {
-            other.capabilities ??= {};
-            other.capabilities[kind] ??= structuredClone(inherited);
-          }
-        }
-        delete source.defaults!.capabilities![kind];
-      }
-      delete capabilities[kind];
+    if (mode === "inherit") {
+      delete target.model_type;
+      for (const kind of [...agentModelKinds.llm, ...agentModelKinds.speech_to_speech, "output_speech_to_text"] as const) delete capabilities[kind];
+      if (!Object.keys(capabilities).length) delete target.capabilities;
+      return;
     }
+    target.model_type = mode;
+    const incompatible = mode === "llm" ? [...agentModelKinds.speech_to_speech, "output_speech_to_text" as const] : agentModelKinds.llm;
+    for (const kind of incompatible) delete capabilities[kind];
     delete capabilities.speech_to_text;
 
     for (const kind of agentModelKinds[mode]) {
@@ -54,8 +52,6 @@ export function setAgentModelMode(document: SourceDocument, key: string, mode: A
       capabilities[kind] = recommendedSelection(catalog, kind, provider, credentialNames);
     }
 
-    if (source.defaults?.capabilities && !Object.keys(source.defaults.capabilities).length) delete source.defaults.capabilities;
-    if (source.defaults && !Object.keys(source.defaults).length) delete source.defaults;
     if (!Object.keys(capabilities).length) delete target.capabilities;
   });
 }

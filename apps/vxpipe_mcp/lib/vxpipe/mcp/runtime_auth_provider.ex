@@ -1,18 +1,15 @@
 defmodule Vxpipe.MCP.RuntimeAuthProvider do
   @moduledoc """
-  Resolves pinned runtime credentials at ExMCP provider-controlled submission points.
+  Resolves pinned runtime credentials at transport submission and cleanup.
 
-  This adapter exits with a fixed rejection signal before HTTP work begins.
-  The fork returns a submission error for a rejected POST and closes the
-  event stream when its GET credentials are rejected.
+  Credential resolution failures use a fixed rejection signal. The transport
+  adapter translates it into an authorization failure before writing the request.
   Challenge callbacks never authorize a retry or start browser authentication.
   """
-  @behaviour ExMCP.Authorization.Provider
   @derive {Inspect, only: []}
   @enforce_keys [:tenant, :connection_id, :generation, :auth_method, :endpoint, :resolver]
   defstruct @enforce_keys ++ [session: nil]
 
-  @impl true
   def init(%__MODULE__{} = config), do: init(Map.from_struct(config))
 
   def init(
@@ -70,7 +67,6 @@ defmodule Vxpipe.MCP.RuntimeAuthProvider do
     end
   end
 
-  @impl true
   def get_token(%__MODULE__{auth_method: method, endpoint: endpoint} = state) do
     case resolve(state) do
       {:ok, %{auth_method: "oauth", endpoint: ^endpoint, token: token}} when method == "oauth" ->
@@ -157,11 +153,9 @@ defmodule Vxpipe.MCP.RuntimeAuthProvider do
     end
   end
 
-  @impl true
   def handle_unauthorized(_challenge, _scopes, state),
     do: {:error, :mcp_authorization_required, state}
 
-  @impl true
   def handle_forbidden(_challenge, _scopes, state),
     do: {:error, :mcp_authorization_required, state}
 

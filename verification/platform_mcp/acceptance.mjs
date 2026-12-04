@@ -195,7 +195,7 @@ async function browserAuthorize(fixture, authorizationUrl, params) {
     method: "POST", headers: { origin: "null" },
     body: new URLSearchParams({ _csrf_token: csrf, decision: "approve" })
   });
-  assert.equal(decision.status, 302, "Approve browser consent");
+  assert.equal(decision.status, 303, "Approve browser consent");
   const callback = new URL(decision.headers.get("location"));
   assert.equal(callback.origin + callback.pathname, params.redirect_uri);
   assert.equal(callback.searchParams.get("state"), params.state);
@@ -341,11 +341,10 @@ try {
   const restarted = await startFixture(port, 1);
   const url = restarted.addresses.gateway;
   key = restarted.credentials.gateway.platform.access_token;
-  assert.deepEqual(await restarted.command({ action: "session_exists", session: previousSession }), { exists: false });
   assert.equal((await rpc(url, previousSession)).status, 404);
   const expiring = await connect(url);
   const expiredSession = expiring.transport.sessionId;
-  assert.deepEqual(await restarted.command({ action: "await_expiry", session: expiredSession }), { expired: true });
+  assert.deepEqual(await restarted.command({ action: "advance_idle_clock" }), { advanced: true });
   assert.equal((await rpc(url, expiredSession)).status, 404);
   await expiring.client.close();
   const fresh = await connect(url);

@@ -1,7 +1,7 @@
 import { Fields, record, type ObjectValue } from "./validationFields";
 
 const common = ["type", "description", "capabilities", "while_present"];
-const agentFields = ["prompt", "first_message", "tools", "transfers", "transfer_history", "variable_permissions", "guardrails"];
+const agentFields = ["model_type", "prompt", "first_message", "tools", "transfers", "transfer_history", "variable_permissions", "guardrails"];
 const humanFields = ["connection", "transfer_notice"];
 const reservedTools = ["transfer", "read_variables", "update_variables", "update_variable"];
 
@@ -22,6 +22,7 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
     } else if (new TextEncoder().encode(item.prompt).length > 32768) {
       fields.issue([...path, "prompt"], "This prompt is too long. Shorten the instructions and try again.");
     }
+    if (item.model_type !== undefined) fields.enumeration(item.model_type, [...path, "model_type"], ["llm", "speech_to_speech"]);
     firstMessage(fields, item, path);
     tools(fields, item, path);
     transfers(fields, item, key, path, participants);
@@ -130,7 +131,7 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
     if ((event === "before_turn" || event === "after_turn") && questions.length > 0) {
       const capabilities = record(item.capabilities) ? item.capabilities : {};
       const defaults = record(source.defaults) && record(source.defaults.capabilities) ? source.defaults.capabilities : {};
-      const speechToSpeech = (capabilities as ObjectValue).speech_to_speech ?? (defaults as ObjectValue).speech_to_speech;
+      const speechToSpeech = item.model_type ? item.model_type === "speech_to_speech" : (capabilities as ObjectValue).speech_to_speech ?? (defaults as ObjectValue).speech_to_speech;
       if (speechToSpeech) fields.issue(eventPath, "is not supported for speech-to-speech agents");
     }
   }

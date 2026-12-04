@@ -77,7 +77,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     initialized = request(data.oauth.access_token, "initialize", 1, nil, initialize_params())
     assert json_response(initialized, 200)["result"]["protocolVersion"] == @version
     assert [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     catalog = request(data.oauth.access_token, "tools/list", 2, session)
 
@@ -142,7 +143,9 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
       initialized = request(oauth.access_token, "initialize", 1, nil, initialize_params())
       [session] = get_resp_header(initialized, "mcp-session-id")
-      on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+      Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
       expected = if secret == platform.secret, do: platform_tenants, else: [data.tenant]
 
       expected_keys = Enum.map(expected, & &1.key)
@@ -217,7 +220,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
     initialized = request(data.oauth.access_token, "initialize", 1, nil, initialize_params())
     [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     http = rest(data.key.secret, "/api/tenants") |> json_response(200)
 
@@ -265,7 +269,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
       initialized = request(oauth.access_token, "initialize", 1, nil, initialize_params())
       [session] = get_resp_header(initialized, "mcp-session-id")
-      on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+      Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
       created =
         tool(oauth.access_token, session, 2, "create_call_spec", %{
@@ -369,7 +374,9 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
     initialized = request(data.oauth.access_token, "initialize", 1, nil, initialize_params())
     [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
     assert rest(data.key.secret, base).status == 403
 
     assert request(data.oauth.access_token, "tools/call", 2, session, %{
@@ -667,7 +674,9 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
   defp session(secret) do
     initialized = request(secret, "initialize", 1, nil, initialize_params())
     [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
     session
   end
 
