@@ -101,7 +101,7 @@ defmodule Vxpipe.Persistence.AdminStore do
   end
 
   @impl true
-  def list_call_specs(repo, tenant_key, limit, offset) do
+  def list_flows(repo, tenant_key, limit, offset) do
     latest_numbers =
       from(revision in CallSpecRevision,
         group_by: revision.call_spec_id,

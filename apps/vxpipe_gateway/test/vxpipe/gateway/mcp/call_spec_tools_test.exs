@@ -18,7 +18,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
   alias Vxpipe.Gateway.MCP.{Admission, Endpoint}
 
   @version "2025-11-25"
-  @spec_tools ~w(list_call_specs get_call_spec create_call_spec update_call_spec publish_call_spec_revision list_services list_provider_models)
+  @spec_tools ~w(list_flows get_flow create_flow update_flow publish_flow_revision list_services list_provider_models)
 
   setup do
     repository = start_supervised!(TestMemoryRepository)
@@ -70,7 +70,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
       names = Enum.map(JSON.decode!(catalog.resp_body)["result"]["tools"], & &1["name"])
       refute Enum.any?(@spec_tools, &(&1 in names))
 
-      assert invoke(endpoint, session, 3, "list_call_specs", %{tenant_key: ctx.tenant.key}).status ==
+      assert invoke(endpoint, session, 3, "list_flows", %{tenant_key: ctx.tenant.key}).status ==
                403
     end
 
@@ -91,7 +91,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     session = initialize(ctx.endpoint)
 
     create =
-      invoke(ctx.endpoint, session, 2, "create_call_spec", %{
+      invoke(ctx.endpoint, session, 2, "create_flow", %{
         tenant_key: ctx.tenant.key,
         call_spec_definition: source()
       })
@@ -112,7 +112,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     updated_source = Map.put(source(), "name", "Updated")
 
     updated =
-      invoke(ctx.endpoint, session, 3, "update_call_spec", %{
+      invoke(ctx.endpoint, session, 3, "update_flow", %{
         tenant_key: ctx.tenant.key,
         call_spec_id: id,
         call_spec_definition: updated_source
@@ -122,7 +122,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     assert updated["structuredContent"]["revision"] == 2
 
     read =
-      invoke(ctx.endpoint, session, 4, "get_call_spec", %{
+      invoke(ctx.endpoint, session, 4, "get_flow", %{
         tenant_key: ctx.tenant.key,
         call_spec_id: id,
         revision: 1
@@ -141,7 +141,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     assert JSON.decode!(text) == read["structuredContent"]
 
     published =
-      invoke(ctx.endpoint, session, 5, "publish_call_spec_revision", %{
+      invoke(ctx.endpoint, session, 5, "publish_flow_revision", %{
         tenant_key: ctx.tenant.key,
         call_spec_id: id,
         revision: 1
@@ -155,7 +155,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
            }
 
     latest =
-      invoke(ctx.endpoint, session, 6, "get_call_spec", %{
+      invoke(ctx.endpoint, session, 6, "get_flow", %{
         tenant_key: ctx.tenant.key,
         call_spec_id: id
       })
@@ -165,7 +165,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     assert latest["structuredContent"]["published_revision"] == 1
 
     missing =
-      invoke(ctx.endpoint, session, 7, "update_call_spec", %{
+      invoke(ctx.endpoint, session, 7, "update_flow", %{
         tenant_key: ctx.tenant.key,
         call_spec_id: "missing",
         call_spec_definition: source()
@@ -183,7 +183,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     session = initialize(ctx.endpoint)
 
     listed =
-      invoke(ctx.endpoint, session, 2, "list_call_specs", %{
+      invoke(ctx.endpoint, session, 2, "list_flows", %{
         tenant_key: ctx.tenant.key,
         page: 2,
         page_size: 2
@@ -254,12 +254,12 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     }
 
     for {name, suffix, arguments, reason, status, code} <- [
-          {"list_call_specs", "", %{}, :tenant_not_found, 404, "tenant_not_found"},
-          {"list_call_specs", "", %{}, {:private, "storage-sentinel"}, 503,
+          {"list_flows", "", %{}, :tenant_not_found, 404, "tenant_not_found"},
+          {"list_flows", "", %{}, {:private, "storage-sentinel"}, 503,
            "call_spec_directory_unavailable"},
-          {"get_call_spec", "/missing", %{call_spec_id: "missing"}, :not_found, 404,
+          {"get_flow", "/missing", %{call_spec_id: "missing"}, :not_found, 404,
            "call_spec_not_found"},
-          {"get_call_spec", "/missing", %{call_spec_id: "missing"},
+          {"get_flow", "/missing", %{call_spec_id: "missing"},
            {:private, "storage-sentinel"}, 503, "call_spec_directory_unavailable"}
         ] do
       options =
@@ -297,12 +297,12 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     session = initialize(ctx.endpoint)
 
     for {name, arguments, id} <- [
-          {"list_call_specs", %{tenant_key: ctx.tenant.key, page_size: 51}, 2},
-          {"get_call_spec", %{tenant_key: ctx.tenant.key, call_spec_id: "1", revision: nil}, 3},
-          {"create_call_spec", %{tenant_key: ctx.tenant.key, call_spec_definition: nil}, 4},
-          {"create_call_spec",
+          {"list_flows", %{tenant_key: ctx.tenant.key, page_size: 51}, 2},
+          {"get_flow", %{tenant_key: ctx.tenant.key, call_spec_id: "1", revision: nil}, 3},
+          {"create_flow", %{tenant_key: ctx.tenant.key, call_spec_definition: nil}, 4},
+          {"create_flow",
            %{tenant_key: ctx.tenant.key, call_spec_definition: source(), api_key: "secret"}, 5},
-          {"publish_call_spec_revision",
+          {"publish_flow_revision",
            %{tenant_key: ctx.tenant.key, call_spec_id: "1", revision: "1"}, 6},
           {"list_services", %{tenant_key: ctx.tenant.key, capability: "unsupported"}, 7}
         ] do
@@ -311,7 +311,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
     end
 
     foreign =
-      invoke(ctx.endpoint, session, 8, "create_call_spec", %{
+      invoke(ctx.endpoint, session, 8, "create_flow", %{
         tenant_key: "ZZZZZZZZZZZZZZZZ",
         call_spec_definition: source()
       })
@@ -328,9 +328,9 @@ defmodule Vxpipe.Gateway.MCP.CallSpecToolsTest do
 
   def next_revision({:failure, reason}, _tenant, _id), do: {:error, reason}
 
-  def list_call_specs({:failure, reason}, _tenant, _limit, _offset), do: {:error, reason}
+  def list_flows({:failure, reason}, _tenant, _limit, _offset), do: {:error, reason}
 
-  def list_call_specs(owner, tenant, limit, offset) do
+  def list_flows(owner, tenant, limit, offset) do
     send(owner, {:list_specs, tenant, limit, offset})
 
     summary = %CallSpecSummary{

@@ -187,7 +187,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     catalog = request(c, session, 2, "tools/list", %{}) |> result()
     names = Enum.map(catalog["tools"], & &1["name"])
     assert "create_call" in names and "create_join_token" in names
-    refute "create_call_spec" in names
+    refute "create_flow" in names
 
     c = %{c | secret: "specs-oauth-token"}
     session = initialize(c)

@@ -23,27 +23,27 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
              enum:
                ~w(speech_to_text output_speech_to_text text_to_speech speech_to_speech model_inference)
            })
-  @write_names ~w(create_call_spec update_call_spec publish_call_spec_revision)
+  @write_names ~w(create_flow update_flow publish_flow_revision)
   @services put_in(
               @catalog,
               [:capability, :enum],
               @catalog.capability.enum ++ ~w(telephony tools)
             )
   @definitions [
-    {"list_call_specs", "List a tenant's flows with bounded pagination.",
+    {"list_flows", "List a tenant's flows with bounded pagination.",
      Map.merge(@tenant, @paging), ["tenant_key"]},
-    {"get_call_spec",
+    {"get_flow",
      "Read portable source and revision metadata; defaults to the latest saved revision.",
      Map.put(@identity, :revision, @revision), ["tenant_key", "call_spec_id"]},
-    {"create_call_spec",
+    {"create_flow",
      "Save a new draft with a server-generated ID. Does not publish or start a call.",
      Map.put(@tenant, :call_spec_definition, %{type: "object"}),
      ["tenant_key", "call_spec_definition"]},
-    {"update_call_spec",
+    {"update_flow",
      "Append a complete source replacement as a draft revision of an existing spec. Does not publish.",
      Map.put(@identity, :call_spec_definition, %{type: "object"}),
      ["tenant_key", "call_spec_id", "call_spec_definition"]},
-    {"publish_call_spec_revision",
+    {"publish_flow_revision",
      "Explicitly publish a saved, valid revision. Does not start a call.",
      Map.put(@identity, :revision, @revision), ["tenant_key", "call_spec_id", "revision"]},
     {"list_services",
@@ -90,7 +90,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
     end
   end
 
-  def call(actor, "list_call_specs", args, options) do
+  def call(actor, "list_flows", args, options) do
     paging = [page: args["page"], limit: args["page_size"]]
 
     with {:ok, page} <-
@@ -113,7 +113,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
     end
   end
 
-  def call(actor, "get_call_spec", args, options) do
+  def call(actor, "get_flow", args, options) do
     with {:ok, fetched} <-
            Calls.fetch_operator_call_spec(
              actor,
@@ -136,9 +136,9 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
     end
   end
 
-  def call(actor, name, args, options) when name in ["create_call_spec", "update_call_spec"] do
+  def call(actor, name, args, options) when name in ["create_flow", "update_flow"] do
     options =
-      if name == "update_call_spec",
+      if name == "update_flow",
         do: Keyword.put(options, :call_spec_id, args["call_spec_id"]),
         else: Keyword.delete(options, :call_spec_id)
 
@@ -162,7 +162,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
     end
   end
 
-  def call(actor, "publish_call_spec_revision", args, options) do
+  def call(actor, "publish_flow_revision", args, options) do
     with {:ok, revision} <-
            Calls.publish_authorized_call_spec(
              actor,
@@ -201,7 +201,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
          do: CatalogPage.paginate(models, args["page"], args["page_size"])
   end
 
-  def error(name, reason) when name in ["list_call_specs", "get_call_spec"] do
+  def error(name, reason) when name in ["list_flows", "get_flow"] do
     {_status, projected} = CallSpecErrors.read_response(reason)
     projected
   end

@@ -12,7 +12,7 @@ defmodule Vxpipe.Console.Test.AdminRepository do
   end
 
   @impl true
-  def list_call_specs({owner, result}, tenant_key, limit, offset) do
+  def list_flows({owner, result}, tenant_key, limit, offset) do
     send(owner, {:operator_call_specs_requested, tenant_key, limit, offset})
     result
   end

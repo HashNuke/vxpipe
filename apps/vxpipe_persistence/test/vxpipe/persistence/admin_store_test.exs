@@ -88,7 +88,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              AdminStore.list_tenants(TestUnavailableAdminRepo, 25, 0)
 
     assert {:error, :repository_unavailable} =
-             AdminStore.list_call_specs(TestUnavailableAdminRepo, "AAAAAAAAAAAAAAAA", 25, 0)
+             AdminStore.list_flows(TestUnavailableAdminRepo, "AAAAAAAAAAAAAAAA", 25, 0)
 
     assert {:error, :repository_unavailable} =
              AdminStore.list_calls(TestUnavailableAdminRepo, "AAAAAAAAAAAAAAAA", nil, 25, 0)
@@ -528,7 +528,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     )
 
     assert {:ok, {listed_tenant, [summary], 1}} =
-             AdminStore.list_call_specs(Repo, tenant.key, 25, 0)
+             AdminStore.list_flows(Repo, tenant.key, 25, 0)
 
     assert listed_tenant.key == tenant.key
     assert listed_tenant.name == "Example tenant"
@@ -540,10 +540,10 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     assert summary.updated_at == second.inserted_at
 
     assert {:ok, {^listed_tenant, [], 1}} =
-             AdminStore.list_call_specs(Repo, tenant.key, 25, 25)
+             AdminStore.list_flows(Repo, tenant.key, 25, 25)
 
     assert {:error, :tenant_not_found} =
-             AdminStore.list_call_specs(Repo, "BBBBBBBBBBBBBBBB", 25, 0)
+             AdminStore.list_flows(Repo, "BBBBBBBBBBBBBBBB", 25, 0)
   end
 
   test "recent calls are bounded and scoped with stable ties and no flow catalog" do

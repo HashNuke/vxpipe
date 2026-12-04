@@ -16,7 +16,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
     for secret <- ["full-key", @platform] do
       response = request(@path <> "?page=2&page_size=2", secret)
       assert response.status == 200
-      assert_received {:list_call_specs, @tenant, 2, 2}
+      assert_received {:list_flows, @tenant, 2, 2}
       assert get_resp_header(response, "cache-control") == ["no-store"]
 
       assert JSON.decode!(response.resp_body) == %{
@@ -225,7 +225,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
     assert request(@path, "calls-key").status == 403
     assert request(String.replace(@path, @tenant, @other), "full-key").status == 403
     assert request(@path <> "/example", "calls-key").status == 403
-    refute_received {:list_call_specs, _, _, _}
+    refute_received {:list_flows, _, _, _}
     refute_received {:fetch_revision, _, _, _}
     refute_received {:fetch_voice_summaries, _, _}
 
@@ -248,7 +248,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
       assert get_resp_header(response, "x-browser-response") == ["preserved"]
     end
 
-    refute_received {:list_call_specs, _, _, _}
+    refute_received {:list_flows, _, _, _}
 
     assert request(@path <> "?page=2", "full-key", empty: true).status == 422
     empty = request(@path, "full-key", empty: true)
@@ -315,8 +315,8 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
       else: {:error, :invalid_api_key}
   end
 
-  def list_call_specs(context, tenant, limit, offset) do
-    send(context.observer, {:list_call_specs, tenant, limit, offset})
+  def list_flows(context, tenant, limit, offset) do
+    send(context.observer, {:list_flows, tenant, limit, offset})
 
     case context.failure do
       :raised ->

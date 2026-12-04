@@ -273,7 +273,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
       created =
-        tool(oauth.access_token, session, 2, "create_call_spec", %{
+        tool(oauth.access_token, session, 2, "create_flow", %{
           tenant_key: data.tenant.key,
           call_spec_definition: spec_source()
         })
@@ -291,7 +291,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       read = rest(secret, base <> "/" <> id) |> json_response(200) |> Map.fetch!("call_spec")
 
       mcp =
-        tool(oauth.access_token, session, 3, "get_call_spec", %{
+        tool(oauth.access_token, session, 3, "get_flow", %{
           tenant_key: data.tenant.key,
           call_spec_id: id
         })[
@@ -309,7 +309,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       assert mcp["published_revision"] == nil
 
       publication =
-        tool(oauth.access_token, session, 4, "publish_call_spec_revision", %{
+        tool(oauth.access_token, session, 4, "publish_flow_revision", %{
           tenant_key: data.tenant.key,
           call_spec_id: id,
           revision: 1
@@ -336,7 +336,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       listed = rest(secret, base) |> json_response(200)
 
       mcp_list =
-        tool(oauth.access_token, session, 5, "list_call_specs", %{tenant_key: data.tenant.key})[
+        tool(oauth.access_token, session, 5, "list_flows", %{tenant_key: data.tenant.key})[
           "structuredContent"
         ]
 
@@ -345,11 +345,11 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       assert Enum.map(mcp_list["items"], & &1["call_spec_id"]) ==
                Enum.map(listed["call_specs"], & &1["id"])
 
-      for name <- ["get_call_spec", "update_call_spec"] do
+      for name <- ["get_flow", "update_flow"] do
         args = %{tenant_key: data.tenant.key, call_spec_id: foreign_spec.call_spec_id}
 
         args =
-          if name == "update_call_spec",
+          if name == "update_flow",
             do: Map.put(args, :call_spec_definition, source),
             else: args
 
@@ -357,7 +357,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
           tool(
             oauth.access_token,
             session,
-            if(name == "get_call_spec", do: 6, else: 7),
+            if(name == "get_flow", do: 6, else: 7),
             name,
             args
           )
@@ -380,7 +380,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     assert rest(data.key.secret, base).status == 403
 
     assert request(data.oauth.access_token, "tools/call", 2, session, %{
-             name: "list_call_specs",
+             name: "list_flows",
              arguments: %{tenant_key: data.tenant.key}
            }).status == 403
   end

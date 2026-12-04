@@ -51,7 +51,7 @@ defmodule Vxpipe.Calls.AdminRepository do
               {:ok, [CallDirectorySummary.t()]} | {:error, term()}
   @optional_callbacks recent_calls: 3
 
-  @callback list_call_specs(context(), String.t(), pos_integer(), non_neg_integer()) ::
+  @callback list_flows(context(), String.t(), pos_integer(), non_neg_integer()) ::
               {:ok, {Tenant.t(), [CallSpecSummary.t()], non_neg_integer()}} | {:error, term()}
 
   @doc "Literal tenant flow name/ID search, latest names, filtered before pagination."

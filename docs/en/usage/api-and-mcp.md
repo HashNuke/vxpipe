@@ -280,8 +280,8 @@ callback URL as a credential; do not share or log it.
 The tool catalog exposes:
 
 - Tenants: `list_tenants`, `get_tenant`.
-- Specs/catalogs: `list_call_specs`, `get_call_spec`, `create_call_spec`,
-  `update_call_spec`, `publish_call_spec_revision`, `list_services`,
+- Specs/catalogs: `list_flows`, `get_flow`, `create_flow`,
+  `update_flow`, `publish_flow_revision`, `list_services`,
   `list_provider_models`.
 - Calls: `create_call`, `create_join_token`, `hangup_call`.
 - Accounts: `list_users`, `create_user`, `update_user`, `disable_user`,
