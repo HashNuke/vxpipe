@@ -468,7 +468,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
   defp release_capability(state) do
     epoch = make_ref()
 
-    case Capability.release(state.speech_to_speech_capability.pid, epoch) do
+    case release_input(state, epoch) do
       :ok ->
         %{
           state
@@ -482,6 +482,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
     end
   catch
     :exit, _reason -> retire_caller_epoch(state)
+  end
+
+  @doc false
+  def release_input(state, epoch) do
+    binding = state.speech_to_speech_capability
+
+    case Map.get(state.connections, Map.get(binding, :connection_id)) do
+      %{output_generation: generation} -> Capability.release(binding.pid, epoch, generation)
+      _initial -> Capability.release(binding.pid, epoch)
+    end
   end
 
   defp retire_caller_epoch(state) do
@@ -743,6 +753,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
         provider: runtime.provider,
         provider_private: runtime.provider_private,
         sink: connection.output_sink,
+        output_generation: Map.get(connection, :output_generation, 0),
         frame_identity: %{
           tenant_id: state.snapshot.tenant_id,
           room_id: state.snapshot.room_id,
