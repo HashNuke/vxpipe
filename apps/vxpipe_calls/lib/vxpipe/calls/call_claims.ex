@@ -183,8 +183,7 @@ defmodule Vxpipe.Calls.CallClaims do
 
   defp digest(id, variables, to, _key) do
     # `to` joins the digest only when present, so keys stored before it existed still replay.
-    # Keep the preimage stable for idempotency keys issued before flows were renamed.
-    request = %{"call_spec_id" => id, "initial_variables" => variables}
+    request = %{"flow_id" => id, "initial_variables" => variables}
     request = if is_nil(to), do: request, else: Map.put(request, "to", to)
     value = CanonicalJSON.encode!(request)
 
