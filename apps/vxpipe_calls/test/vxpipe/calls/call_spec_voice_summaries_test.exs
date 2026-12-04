@@ -91,6 +91,14 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummariesTest do
       }
     }
 
+    explicit = put_in(source, ["participants", "assistant", "model_type"], "speech_to_speech")
+    fields = CallSpecVoiceSummaries.voice_fields(explicit)
+
+    refute Enum.any?(
+             fields,
+             &(&1.participant == "assistant" and &1.capability == "text_to_speech")
+           )
+
     assert CallSpecVoiceSummaries.voice_fields(source) == [
              %{
                field_key: CallSpecVoiceSummaries.field_key("assistant", "text_to_speech"),

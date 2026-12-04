@@ -83,6 +83,38 @@ defmodule Vxpipe.CallEngine.CallSpec.AgentTransferCompilerTest do
     refute inspect(descriptor) =~ billing.participant_id
   end
 
+  test "one agent can choose speech-to-speech while its peer follows call settings" do
+    input =
+      transfer_call_spec()
+      |> put_in([:participants, "billing", :model_type], "speech_to_speech")
+      |> put_in([:participants, "billing", :capabilities], %{
+        speech_to_speech: %{provider: "morse", model: "morse"}
+      })
+
+    assert {:ok, spec} = CallSpec.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation(), registries())
+    assert plan.participants["billing"].capabilities.speech_to_speech.provider == "morse"
+    assert plan.participants["billing"].capabilities.model_inference == nil
+    assert plan.participants["reception"].capabilities.model_inference.provider == "fixture"
+  end
+
+  test "a speech-to-speech call default applies only to agents following that path" do
+    source = transfer_call_spec()
+    voice = %{provider: "morse", model: "morse"}
+
+    input =
+      source
+      |> put_in([:defaults, :capabilities], %{speech_to_speech: voice})
+      |> put_in([:participants, "billing", :model_type], "llm")
+      |> put_in([:participants, "billing", :capabilities], source.defaults.capabilities)
+
+    assert {:ok, spec} = CallSpec.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation(), registries())
+    assert plan.participants["reception"].capabilities.speech_to_speech.provider == "morse"
+    assert plan.participants["billing"].capabilities.speech_to_speech == nil
+    assert plan.participants["billing"].capabilities.model_inference.provider == "fixture"
+  end
+
   test "an empty transfer list exposes no generated tool" do
     input = put_in(transfer_call_spec(), [:participants, "reception", :transfers], [])
 

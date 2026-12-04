@@ -7,7 +7,7 @@ import { ModelCatalogClientContext } from "./model-catalog-context";
 import type { SourceIssue } from "./types";
 
 type Props = {
-  value: AgentModelMode; path: string[]; issues?: SourceIssue[]; disabled?: boolean; hint?: string;
+  value: AgentModelMode | "inherit"; onInherit?: () => void; path: string[]; issues?: SourceIssue[]; disabled?: boolean; hint?: string;
   catalog: ModelCatalog; configured: (kind: CatalogCapability) => boolean;
   onSelect: (mode: AgentModelMode, catalog: ModelCatalog) => void;
 };
@@ -46,12 +46,24 @@ export function ModelTypeField(props: Props) {
       if (!controller.signal.aborted) setLoading(false);
     }
   }
+  function change(next: string) {
+    if (next === "inherit") {
+      pending.current?.abort();
+      setLoading(false);
+      setError(false);
+      props.onInherit?.();
+    } else if (next === "llm" || next === "speech_to_speech") {
+      void select(next);
+    }
+  }
+
   return <>
     <ChoiceField label="Model type" layout="inline" path={props.path} issues={props.issues} hint={props.hint}
       disabled={props.disabled} value={props.value} choices={[
+        ...(props.onInherit ? [{value: "inherit", label: "Inherit from call settings"}] : []),
         {value: "llm", label: "LLM + Text-to-Speech", disabled: !client && missing("llm").length > 0},
         {value: "speech_to_speech", label: "Speech-to-Speech", disabled: !client && missing("speech_to_speech").length > 0},
-      ]} onChange={next => { if (next === "llm" || next === "speech_to_speech") void select(next); }} />
+      ]} onChange={change} />
     {loading && <p role="status" className="text-xs text-muted-foreground">Loading models…</p>}
     {error && <p role="alert" className="text-xs text-destructive">No recommended model is available. Select the model type again to retry.</p>}
   </>;

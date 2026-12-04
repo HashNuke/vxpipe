@@ -72,10 +72,18 @@ seconds and accepts 5–60 seconds. See [Telephony](telephony.md).
 
 ## Models and speech
 
-Agents can use **LLM + Text-to-Speech** or **Speech-to-Speech**. Human participants
-can have speech-to-text. Call-wide capability defaults are inherited; an explicit
-participant selection replaces the whole selection, rather than merging provider
-options field by field.
+In an agent’s **Models** tab, choose **Inherit from call settings** to follow the
+call’s model type, model and voice. This is the default for new agents. Changing
+the call from **LLM + Text-to-Speech** to **Speech-to-Speech** also switches every
+agent set to inherit. Choosing a specific model type for one agent affects only
+that agent. Selecting **Inherit from call settings** again clears its model and
+voice overrides.
+
+In a call spec, an agent with no response-model selections and no `model_type`
+follows the call defaults. Set `model_type` to `llm` or `speech_to_speech` to
+choose a response path explicitly. Within that path, omitted capabilities use
+compatible call defaults. A participant selection replaces the whole capability,
+including its provider options. Human participants can have speech-to-text.
 
 Selections contain supported provider/model identifiers and public options.
 `credential_name`, where used, identifies a saved binding; it never contains an
