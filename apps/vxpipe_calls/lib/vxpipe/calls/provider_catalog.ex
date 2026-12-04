@@ -4,7 +4,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
   alias Vxpipe.CallEngine.ModelCatalog
 
   alias Vxpipe.Calls.{
-    CallSpecAuthorization,
+    FlowAuthorization,
     EffectiveServiceBindings,
     UserAuthorization
   }
@@ -20,7 +20,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
   # limited to public provider/model listings plus boolean availability.
   def providers(%UserPrincipal{} = principal, tenant_key, capability, options)
       when is_binary(tenant_key) and is_list(options) do
-    with :ok <- CallSpecAuthorization.authorize(principal, :read, tenant_key),
+    with :ok <- FlowAuthorization.authorize(principal, :read, tenant_key),
          {:ok, providers} <- ModelCatalog.providers(capability),
          {:ok, %{bindings: bindings}} <- EffectiveServiceBindings.list(tenant_key, options) do
       visible = visible_bindings(principal, bindings)
@@ -29,7 +29,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
   end
 
   def providers(authority, tenant_key, capability, options) do
-    with :ok <- CallSpecAuthorization.authorize(authority, :read, tenant_key),
+    with :ok <- FlowAuthorization.authorize(authority, :read, tenant_key),
          {:ok, providers} <- ModelCatalog.providers(capability),
          {:ok, %{bindings: bindings}} <- EffectiveServiceBindings.list(tenant_key, options) do
       {:ok, %{providers: Enum.map(providers, &availability(&1, bindings))}}
@@ -37,7 +37,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
   end
 
   def models(authority, tenant_key, provider, capability, options) do
-    with :ok <- CallSpecAuthorization.authorize(authority, :read, tenant_key),
+    with :ok <- FlowAuthorization.authorize(authority, :read, tenant_key),
          {:ok, models} <- ModelCatalog.models(provider, capability),
          {:ok, _directory} <- EffectiveServiceBindings.list(tenant_key, options) do
       {:ok, %{models: models}}

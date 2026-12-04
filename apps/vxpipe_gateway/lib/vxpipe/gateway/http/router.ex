@@ -46,7 +46,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
         |> Keyword.get(:account_management, [])
         |> Vxpipe.Gateway.HTTP.AccountManagement.init(),
       call_spec_reads:
-        options |> Keyword.get(:call_spec_reads, []) |> Vxpipe.Gateway.HTTP.CallSpecReads.init(),
+        options |> Keyword.get(:call_spec_reads, []) |> Vxpipe.Gateway.HTTP.FlowReads.init(),
       tenant_directory:
         options
         |> Keyword.get(:tenant_directory, [])
@@ -54,7 +54,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
       call_spec_authoring:
         options
         |> Keyword.get(:call_spec_authoring, [])
-        |> Vxpipe.Gateway.HTTP.CallSpecWrites.init(),
+        |> Vxpipe.Gateway.HTTP.FlowWrites.init(),
       operator_api:
         options |> Keyword.get(:operator_api, []) |> Vxpipe.Gateway.HTTP.OperatorAPI.init(),
       call_admission: CallAdmissions.init(call_admission),
@@ -103,7 +103,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
           conn,
         options
       ) do
-    Vxpipe.Gateway.HTTP.CallSpecWrites.route(
+    Vxpipe.Gateway.HTTP.FlowWrites.route(
       conn,
       options.call_spec_authoring,
       :operator,
@@ -132,14 +132,14 @@ defmodule Vxpipe.Gateway.HTTP.Router do
           conn,
         options
       ) do
-    Vxpipe.Gateway.HTTP.CallSpecReads.route(conn, options.call_spec_reads, tenant, segments)
+    Vxpipe.Gateway.HTTP.FlowReads.route(conn, options.call_spec_reads, tenant, segments)
   end
 
   def call(
         %Plug.Conn{path_info: ["api", "tenants", tenant, "flows" | segments]} = conn,
         options
       ) do
-    Vxpipe.Gateway.HTTP.CallSpecWrites.route(
+    Vxpipe.Gateway.HTTP.FlowWrites.route(
       conn,
       options.call_spec_authoring,
       :tenant,

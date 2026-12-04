@@ -17,7 +17,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
 
   alias Vxpipe.Persistence.{
     AccessKeyStore,
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialKeyring,
     CredentialStore,
@@ -67,7 +67,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
     options = [
       access_key_repository: {AccessKeyStore, Repo},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       mcp_connection_repository: {ConnectionStore, context},
       registries: %{host_tools: %{}}

@@ -3,7 +3,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
   import Phoenix.ConnTest
   import Plug.Conn
   alias Vxpipe.Console.Test.FakeUserIdentity
-  alias Vxpipe.Persistence.{Repo, CredentialStore, CallSpecStore, CallStore}
+  alias Vxpipe.Persistence.{Repo, CredentialStore, FlowStore, CallStore}
   @endpoint Vxpipe.Console.Endpoint
 
   setup do
@@ -48,7 +48,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]

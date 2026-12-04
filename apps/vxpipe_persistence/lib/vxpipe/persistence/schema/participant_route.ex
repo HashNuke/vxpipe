@@ -2,7 +2,7 @@ defmodule Vxpipe.Persistence.Schema.ParticipantRoute do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Vxpipe.Persistence.Schema.{CallSpecRevision, Tenant}
+  alias Vxpipe.Persistence.Schema.{FlowRevision, Tenant}
 
   schema "participant_routes" do
     field :public_id, Ecto.UUID
@@ -10,7 +10,7 @@ defmodule Vxpipe.Persistence.Schema.ParticipantRoute do
     field :published_at, :utc_datetime_usec
 
     belongs_to :tenant, Tenant
-    belongs_to :call_spec_revision, CallSpecRevision
+    belongs_to :call_spec_revision, FlowRevision
 
     timestamps(type: :utc_datetime_usec)
   end

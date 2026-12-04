@@ -3,7 +3,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
   alias Vxpipe.Calls
   alias Vxpipe.Calls.ConfiguredSamples
   alias Vxpipe.Identity.Principal
-  alias Vxpipe.Persistence.{Repo, CredentialStore, CallSpecStore, CallStore}
+  alias Vxpipe.Persistence.{Repo, CredentialStore, FlowStore, CallStore}
 
   setup do
     tenant =
@@ -16,7 +16,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -75,7 +75,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     assert {:error, :forbidden} = ConfiguredSamples.prepare(caller, c.config, c.options)
 
     assert {:error, :call_spec_not_published} =
-             CallSpecStore.fetch_published_revision(Repo, c.config.tenant_key, draft.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, c.config.tenant_key, draft.call_spec_id)
 
     assert Repo.aggregate(Vxpipe.Persistence.Schema.Call, :count) == 0
     assert {:ok, token} = ConfiguredSamples.prepare(c.actor, c.config, c.options)
@@ -84,7 +84,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     assert call.call_spec_revision == draft.revision
     assert draft.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
     assert call.plan.agent_protocol == draft.compiled_metadata["agent_protocol"]
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpecRevision, :count) == 1
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.FlowRevision, :count) == 1
   end
 
   test "inherited platform services require actual authoring permission but allow published call-only reuse",
@@ -128,7 +128,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
              ConfiguredSamples.prepare(c.actor, config, options)
 
     assert {:error, :call_spec_not_published} =
-             CallSpecStore.fetch_published_revision(Repo, config.tenant_key, draft.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, config.tenant_key, draft.call_spec_id)
 
     assert {:ok, _} = ConfiguredSamples.prepare(author, config, options)
     caller = %{c.actor | grants: MapSet.new(["calls.write"])}
@@ -180,7 +180,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     assert {:error, :sample_spec_conflict} =
              ConfiguredSamples.prepare(c.actor, c.config, c.options)
 
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpecRevision, :count) == 2
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.FlowRevision, :count) == 2
 
     assert {:ok, _} =
              Calls.save_authorized_call_spec(

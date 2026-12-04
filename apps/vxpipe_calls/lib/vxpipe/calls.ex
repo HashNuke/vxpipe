@@ -228,7 +228,7 @@ defmodule Vxpipe.Calls do
 
   def voice_summaries(authority, tenant_key, call_spec_id, revision, options \\ []),
     do:
-      Vxpipe.Calls.CallSpecVoiceSummaries.list(
+      Vxpipe.Calls.FlowVoiceSummaries.list(
         authority,
         tenant_key,
         call_spec_id,
@@ -255,10 +255,10 @@ defmodule Vxpipe.Calls do
     do: Vxpipe.Calls.TenantDashboard.fetch(principal, key, options)
 
   def authorize_call_specs(authority, action),
-    do: Vxpipe.Calls.CallSpecAuthorization.authorize(authority, action)
+    do: Vxpipe.Calls.FlowAuthorization.authorize(authority, action)
 
   def authorize_call_specs(authority, action, tenant_key),
-    do: Vxpipe.Calls.CallSpecAuthorization.authorize(authority, action, tenant_key)
+    do: Vxpipe.Calls.FlowAuthorization.authorize(authority, action, tenant_key)
 
   def list_operator_call_specs(authority, tenant_key, options \\ []),
     do: OperatorAdministration.list_flows(authority, tenant_key, options)
@@ -267,7 +267,7 @@ defmodule Vxpipe.Calls do
     do: Vxpipe.Calls.OperatorCallSpecs.fetch(authority, tenant_key, id, options)
 
   def list_call_spec_editor_lookups(authority, tenant_key, options \\ []),
-    do: Vxpipe.Calls.CallSpecEditorLookups.list(authority, tenant_key, options)
+    do: Vxpipe.Calls.FlowEditorLookups.list(authority, tenant_key, options)
 
   def list_operator_calls(authority, tenant_key, options \\ []),
     do: OperatorAdministration.list_calls(authority, tenant_key, options)
@@ -381,10 +381,10 @@ defmodule Vxpipe.Calls do
     do: CallSpecs.save(tenant_key, source, options)
 
   def save_authorized_call_spec(authority, tenant_key, source, options \\ []),
-    do: Vxpipe.Calls.CallSpecAuthoring.save(authority, tenant_key, source, options)
+    do: Vxpipe.Calls.FlowAuthoring.save(authority, tenant_key, source, options)
 
   def publish_authorized_call_spec(authority, tenant_key, id, revision, options \\ []),
-    do: Vxpipe.Calls.CallSpecAuthoring.publish(authority, tenant_key, id, revision, options)
+    do: Vxpipe.Calls.FlowAuthoring.publish(authority, tenant_key, id, revision, options)
 
   def fetch_call_spec(tenant_key, call_spec_id, revision, options \\ []),
     do: CallSpecs.fetch(tenant_key, call_spec_id, revision, options)

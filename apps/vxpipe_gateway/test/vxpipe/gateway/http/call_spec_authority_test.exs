@@ -11,7 +11,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
     TestMemoryRepository
   }
 
-  alias Vxpipe.Gateway.CallSpecAuthoring
+  alias Vxpipe.Gateway.FlowAuthoring
   alias Vxpipe.Gateway.HTTP.Endpoint
 
   @platform "vxpk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -33,7 +33,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
     {:ok, other, foreign} = Administration.bootstrap_tenant("Other", [:admin], options)
 
     endpoint =
-      Endpoint.init(call_spec_authoring: [enabled: true, backend: {CallSpecAuthoring, options}])
+      Endpoint.init(call_spec_authoring: [enabled: true, backend: {FlowAuthoring, options}])
 
     %{
       options: options,
@@ -78,7 +78,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
       Endpoint.init(
         call_spec_authoring: [
           enabled: true,
-          backend: {CallSpecAuthoring, Keyword.put(ctx.options, :recording_available, false)}
+          backend: {FlowAuthoring, Keyword.put(ctx.options, :recording_available, false)}
         ]
       )
 
@@ -127,16 +127,16 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
        ctx do
     assert {:ok,
             %InstallationOperator{credential_kind: :platform_api_key, api_key_id: "platform-key"}} =
-             CallSpecAuthoring.authenticate(ctx.options, :tenant, ctx.tenant.key, @platform)
+             FlowAuthoring.authenticate(ctx.options, :tenant, ctx.tenant.key, @platform)
 
     {:ok, calls} =
       Administration.issue_api_key(ctx.tenant.key, "Calls only", [:calls], ctx.options)
 
     assert {:error, :insufficient_scope} =
-             CallSpecAuthoring.authenticate(ctx.options, :tenant, ctx.tenant.key, calls.secret)
+             FlowAuthoring.authenticate(ctx.options, :tenant, ctx.tenant.key, calls.secret)
 
     assert {:error, :tenant_access_forbidden} =
-             CallSpecAuthoring.authenticate(
+             FlowAuthoring.authenticate(
                ctx.options,
                :tenant,
                ctx.tenant.key,
@@ -144,10 +144,10 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
              )
 
     assert {:error, :invalid_api_key} =
-             CallSpecAuthoring.authenticate(ctx.options, :tenant, ctx.tenant.key, @legacy)
+             FlowAuthoring.authenticate(ctx.options, :tenant, ctx.tenant.key, @legacy)
 
     assert {:ok, %InstallationOperator{credential_kind: :legacy_operator_api_key}} =
-             CallSpecAuthoring.authenticate(ctx.options, :operator, ctx.tenant.key, @legacy)
+             FlowAuthoring.authenticate(ctx.options, :operator, ctx.tenant.key, @legacy)
 
     refute_received {:revision_inserted, _}
   end

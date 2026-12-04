@@ -5,7 +5,7 @@ defmodule Vxpipe.Tools.LatencyReplay do
   alias Vxpipe.Calls.{Administration, LatencyRun, TurnDiagnostic}
   alias Vxpipe.Calls.Diagnostics.{Coverage, Handoff, Writer}
   alias Vxpipe.Calls.Diagnostics.Supervisor, as: WriterPool
-  alias Vxpipe.Persistence.{CallSpecStore, CallStore, CredentialStore, LatencyStore, Repo}
+  alias Vxpipe.Persistence.{FlowStore, CallStore, CredentialStore, LatencyStore, Repo}
   alias Vxpipe.Persistence.Schema.{Call, CallFact, Tenant}
 
   def main([mode]) when mode in ["write", "read"] do
@@ -225,7 +225,7 @@ defmodule Vxpipe.Tools.LatencyReplay do
   defp prepare_call(anchor) do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: anchor

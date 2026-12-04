@@ -44,7 +44,7 @@ defmodule Vxpipe.Calls.TestMemoryVoiceSummaries do
 
     updated =
       for {old, entry} <- current,
-          key = Vxpipe.Calls.CallSpecVoiceSummaries.moved_field_key(old, renames),
+          key = Vxpipe.Calls.FlowVoiceSummaries.moved_field_key(old, renames),
           key in keep,
           into: %{},
           do: {key, %{entry | field_key: key}}

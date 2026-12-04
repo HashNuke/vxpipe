@@ -5,9 +5,9 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
 
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, ProviderCredentials, TelephonyServices}
-  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, CallSpecStore}
+  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, FlowStore}
   alias Vxpipe.Persistence.{ProviderCredentialStore, TelephonyServiceStore}
-  alias Vxpipe.Persistence.Schema.{Call, CallSpecRevision, ParticipantRoute, ProviderCredential}
+  alias Vxpipe.Persistence.Schema.{Call, FlowRevision, ParticipantRoute, ProviderCredential}
 
   setup do
     {:ok, keyring} = CredentialKeyring.new("v1", %{"v1" => :crypto.strong_rand_bytes(32)})
@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
@@ -381,7 +381,7 @@ defmodule Vxpipe.Persistence.TelephonyCallSpecCredentialsTest do
       )
 
   defp row_counts,
-    do: Enum.map([CallSpecRevision, ParticipantRoute, Call], &Repo.aggregate(&1, :count))
+    do: Enum.map([FlowRevision, ParticipantRoute, Call], &Repo.aggregate(&1, :count))
 
   defp source do
     %{

@@ -6,7 +6,7 @@ defmodule Vxpipe.Persistence.Schema.Call do
     Admission,
     CallArtifact,
     CallDetailsPublication,
-    CallSpecRevision,
+    FlowRevision,
     JoinToken,
     TelephonyLeg,
     Tenant,
@@ -71,7 +71,7 @@ defmodule Vxpipe.Persistence.Schema.Call do
     )
 
     belongs_to(:tenant, Tenant)
-    belongs_to(:call_spec_revision, CallSpecRevision)
+    belongs_to(:call_spec_revision, FlowRevision)
     has_many(:join_tokens, JoinToken)
     has_many(:admissions, Admission)
     has_many(:telephony_legs, TelephonyLeg)

@@ -19,7 +19,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecIdentityTest do
 
     endpoint =
       Endpoint.init(
-        call_spec_authoring: [enabled: true, backend: {Vxpipe.Gateway.CallSpecAuthoring, options}]
+        call_spec_authoring: [enabled: true, backend: {Vxpipe.Gateway.FlowAuthoring, options}]
       )
 
     %{

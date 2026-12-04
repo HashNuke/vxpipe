@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.MCP.UserToolsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.Gateway.MCP.{AccountTools, CallSpecTools, CallTools}
+  alias Vxpipe.Gateway.MCP.{AccountTools, FlowTools, CallTools}
   alias Vxpipe.Gateway.Test.AccountStore
   alias Vxpipe.Identity.Principal
 
@@ -34,29 +34,29 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
   test "flow discovery separates reads from writes and honors membership caps" do
     reader = principal(~w(flows.read flows.write), :read)
     read_names = ~w(list_flows get_flow list_services list_provider_models)
-    assert names(CallSpecTools.list(reader)) == read_names
+    assert names(FlowTools.list(reader)) == read_names
 
     assert {:ok, _} =
-             CallSpecTools.authorize(reader, "list_flows", %{"tenant_key" => @tenant})
+             FlowTools.authorize(reader, "list_flows", %{"tenant_key" => @tenant})
 
     write_args = %{"tenant_key" => @tenant, "call_spec_definition" => %{}}
-    assert {:error, :forbidden} = CallSpecTools.authorize(reader, "create_flow", write_args)
-    assert {:error, :forbidden} = CallSpecTools.call(reader, "create_flow", write_args, [])
+    assert {:error, :forbidden} = FlowTools.authorize(reader, "create_flow", write_args)
+    assert {:error, :forbidden} = FlowTools.call(reader, "create_flow", write_args, [])
 
     writer = %{reader | assigned_tenants: %{@tenant => :read_write}}
-    assert length(CallSpecTools.list(writer)) == 7
-    assert {:ok, _} = CallSpecTools.authorize(writer, "create_flow", write_args)
+    assert length(FlowTools.list(writer)) == 7
+    assert {:ok, _} = FlowTools.authorize(writer, "create_flow", write_args)
 
     assert {:error, :forbidden} =
-             CallSpecTools.call(
+             FlowTools.call(
                writer,
                "create_flow",
                Map.put(write_args, "tenant_key", @other),
                []
              )
 
-    assert CallSpecTools.list(%{reader | assigned_tenants: %{}}) == []
-    assert CallSpecTools.list(principal(~w(calls.read calls.write))) == []
+    assert FlowTools.list(%{reader | assigned_tenants: %{}}) == []
+    assert FlowTools.list(principal(~w(calls.read calls.write))) == []
   end
 
   test "account readers see and invoke safe directories without mutation tools" do
@@ -118,7 +118,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
 
     assert CallTools.list(delegated) == []
 
-    assert names(CallSpecTools.list(delegated)) ==
+    assert names(FlowTools.list(delegated)) ==
              ~w(list_flows get_flow list_services list_provider_models)
 
     assert names(AccountTools.list(delegated)) == ~w(list_users list_role_options)
@@ -127,7 +127,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
              CallTools.authorize(delegated, "create_call", call_args())
 
     assert {:error, :forbidden} =
-             CallSpecTools.call(delegated, "list_flows", %{"tenant_key" => @other}, [])
+             FlowTools.call(delegated, "list_flows", %{"tenant_key" => @other}, [])
 
     assert {:ok, args} = AccountTools.authorize(delegated, "list_users", %{})
     assert {:ok, %{items: [_]}} = AccountTools.call(delegated, "list_users", args, options())

@@ -19,7 +19,7 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
   alias Vxpipe.Persistence.Schema.{
     Call,
     CallSpec,
-    CallSpecRevision,
+    FlowRevision,
     Tenant,
     UsageAmount,
     UsageObservation
@@ -692,8 +692,8 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
       |> Repo.insert!()
 
     revision =
-      %CallSpecRevision{}
-      |> CallSpecRevision.changeset(%{
+      %FlowRevision{}
+      |> FlowRevision.changeset(%{
         call_spec_id: call_spec.id,
         revision: 1,
         schema_version: "20260912.01",

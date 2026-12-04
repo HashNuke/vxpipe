@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     AdminStore,
     CredentialKeyring,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     ProviderCredentialStore,
     Repo,
     TelephonyServiceStore
@@ -25,7 +25,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     Call,
     CallSpec,
     CallDetailsPublication,
-    CallSpecRevision,
+    FlowRevision,
     ProviderCredential,
     Tenant
   }
@@ -474,7 +474,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
   test "lists one tenant's call_specs with latest and published versions and call totals" do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       tenant_key_generator: fn -> "AAAAAAAAAAAAAAAA" end,
       api_key_generator: fn -> "vxp_test-secret-value" end,
       uuid_generator:
@@ -508,7 +508,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              )
 
     call_spec = Repo.get_by!(CallSpec, id: first.call_spec_id)
-    revision = Repo.get_by!(CallSpecRevision, call_spec_id: call_spec.id, revision: 2)
+    revision = Repo.get_by!(FlowRevision, call_spec_id: call_spec.id, revision: 2)
 
     Repo.insert!(
       Call.changeset(%Call{}, %{
@@ -784,8 +784,8 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
   end
 
   defp insert_revision(call_spec, revision, name) do
-    %CallSpecRevision{}
-    |> CallSpecRevision.changeset(%{
+    %FlowRevision{}
+    |> FlowRevision.changeset(%{
       call_spec_id: call_spec.id,
       revision: revision,
       schema_version: "20260915.01",

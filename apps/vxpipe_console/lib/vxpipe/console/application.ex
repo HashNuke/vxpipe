@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.Application do
   alias Vxpipe.Console.RecordingConfiguration
   alias Vxpipe.Console.TelemetryReporter
   alias Vxpipe.Gateway.CallAdmission
-  alias Vxpipe.Gateway.CallSpecAuthoring
+  alias Vxpipe.Gateway.FlowAuthoring
   alias Vxpipe.Gateway.HTTP.Mount
 
   @impl true
@@ -147,7 +147,7 @@ defmodule Vxpipe.Console.Application do
     available? = Keyword.get(recording, :enabled, false) == true
 
     {module, backend_options} =
-      Keyword.get(authoring, :backend, {CallSpecAuthoring, []})
+      Keyword.get(authoring, :backend, {FlowAuthoring, []})
 
     if is_atom(module) and is_list(backend_options) do
       Keyword.put(

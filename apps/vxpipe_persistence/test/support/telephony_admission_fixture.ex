@@ -4,7 +4,7 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
   alias Vxpipe.CallEngine.Telephony.Event
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, ProviderCredentials, TelephonyServices}
-  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, CallSpecStore, Repo}
+  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, FlowStore, Repo}
   alias Vxpipe.Persistence.{ProviderCredentialStore, TelephonyServiceStore}
 
   def new do
@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},

@@ -7,7 +7,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
     Admissions,
     CallClaims,
     CallManagementAuthorization,
-    CallSpecAuthoring,
+    FlowAuthoring,
     CallSpecs,
     PreparedCall,
     Repositories
@@ -96,9 +96,9 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   end
 
   defp ensure_revision([], actor, tenant, source, _repository, options) do
-    with {:ok, draft} <- CallSpecAuthoring.save(actor, tenant, source, options),
+    with {:ok, draft} <- FlowAuthoring.save(actor, tenant, source, options),
          {:ok, published} <-
-           CallSpecAuthoring.publish(actor, tenant, draft.call_spec_id, draft.revision, options) do
+           FlowAuthoring.publish(actor, tenant, draft.call_spec_id, draft.revision, options) do
       {:ok, published}
     end
   end
@@ -126,7 +126,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant, id]),
          {:ok, %{tenant_key: ^tenant, call_spec_id: ^id, source: ^source} = draft} <-
            CallSpecs.fetch(tenant, id, next - 1, options),
-         {:ok, published} <- CallSpecAuthoring.publish(actor, tenant, id, draft.revision, options) do
+         {:ok, published} <- FlowAuthoring.publish(actor, tenant, id, draft.revision, options) do
       {:ok, published}
     else
       {:ok, _different} -> {:error, :sample_spec_conflict}

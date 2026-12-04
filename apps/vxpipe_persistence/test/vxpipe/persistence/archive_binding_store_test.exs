@@ -3,7 +3,7 @@ defmodule Vxpipe.Persistence.ArchiveBindingStoreTest do
 
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, CallFact, VariableSnapshot}
-  alias Vxpipe.Persistence.{ArchiveStore, CallSpecStore, CallStore, CredentialStore, Repo}
+  alias Vxpipe.Persistence.{ArchiveStore, FlowStore, CallStore, CredentialStore, Repo}
   alias Vxpipe.Persistence.Schema.Call
   alias Vxpipe.Persistence.Schema.CallFact, as: StoredFact
   alias Vxpipe.Persistence.Schema.VariableSnapshot, as: StoredSnapshot
@@ -13,7 +13,7 @@ defmodule Vxpipe.Persistence.ArchiveBindingStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: @now

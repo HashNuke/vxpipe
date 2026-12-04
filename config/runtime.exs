@@ -279,7 +279,7 @@ if database_enabled? do
     telephony_service_repository:
       {Vxpipe.Persistence.TelephonyServiceStore,
        [repo: Vxpipe.Persistence.Repo, keyring: credential_keyring]},
-    call_spec_repository: {Vxpipe.Persistence.CallSpecStore, Vxpipe.Persistence.Repo},
+    call_spec_repository: {Vxpipe.Persistence.FlowStore, Vxpipe.Persistence.Repo},
     call_repository: {Vxpipe.Persistence.CallStore, Vxpipe.Persistence.Repo},
     call_details_inspection_repository:
       {Vxpipe.Persistence.CallDetailsInspectionStore, Vxpipe.Persistence.Repo},

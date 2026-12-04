@@ -11,7 +11,7 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
     Repo,
     AccessKeyStore,
     CallStore,
-    CallSpecStore,
+    FlowStore,
     CredentialStore,
     CredentialKeyring,
     ProviderCredentialStore,
@@ -109,7 +109,7 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
     options = [
       access_key_repository: {AccessKeyStore, Repo},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{"wait_for_test" => CallEngine.TestBlockingTool}},

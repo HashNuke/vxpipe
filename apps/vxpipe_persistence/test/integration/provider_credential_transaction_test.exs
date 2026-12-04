@@ -10,7 +10,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
   alias Vxpipe.Persistence.{
     CredentialKeyring,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     ProviderCredentialStore,
     Repo
   }
@@ -30,7 +30,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -74,7 +74,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
             send(observer, {:credential_write_held, self()})
 
             receive do
-              :write -> CallSpecStore.insert_revision(Repo, ctx.tenant.key, revision, routes)
+              :write -> FlowStore.insert_revision(Repo, ctx.tenant.key, revision, routes)
             after
               2_000 -> {:error, :test_write_timeout}
             end

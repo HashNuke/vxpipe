@@ -3,14 +3,14 @@ defmodule Vxpipe.Persistence.LatencyStoreTest do
 
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, LatencyRun, TurnDiagnostic}
-  alias Vxpipe.Persistence.{CallSpecStore, CallStore, CredentialStore, LatencyStore, Repo}
+  alias Vxpipe.Persistence.{FlowStore, CallStore, CredentialStore, LatencyStore, Repo}
   alias Vxpipe.Persistence.Schema.Call
   @now ~U[2026-11-19 12:00:00.000000Z]
 
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: @now

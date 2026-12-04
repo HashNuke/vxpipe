@@ -2,14 +2,14 @@ defmodule Vxpipe.Persistence.Schema.CallSpec do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Vxpipe.Persistence.Schema.{CallSpecRevision, Tenant}
+  alias Vxpipe.Persistence.Schema.{FlowRevision, Tenant}
 
   schema "call_specs" do
     field(:published_at, :utc_datetime_usec)
     field(:published_version, :integer)
 
     belongs_to(:tenant, Tenant)
-    belongs_to(:published_revision, CallSpecRevision)
+    belongs_to(:published_revision, FlowRevision)
 
     timestamps(type: :utc_datetime_usec)
   end

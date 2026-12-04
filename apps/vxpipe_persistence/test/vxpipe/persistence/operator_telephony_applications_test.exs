@@ -14,7 +14,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
 
   alias Vxpipe.Persistence.{
     AdminStore,
-    CallSpecStore,
+    FlowStore,
     CredentialKeyring,
     CredentialStore,
     ProviderCredentialStore,
@@ -32,7 +32,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
       admin_repository: {AdminStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -237,7 +237,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
     spec = Repo.get_by!(Vxpipe.Persistence.Schema.CallSpec, id: duplicate.call_spec_id)
 
     revision =
-      Repo.get_by!(Vxpipe.Persistence.Schema.CallSpecRevision,
+      Repo.get_by!(Vxpipe.Persistence.Schema.FlowRevision,
         call_spec_id: spec.id,
         revision: duplicate.revision
       )

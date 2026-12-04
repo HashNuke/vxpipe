@@ -6,7 +6,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   alias Vxpipe.Persistence.{
     ArchiveStore,
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialStore,
     EctoStorage,
@@ -19,7 +19,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       inspection_repository: {InspectionStore, Repo},
@@ -601,7 +601,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert {:ok, second} = Calls.save_call_spec(c.principal.tenant_key, c.source, options)
 
     assert {:ok, selected} =
-             CallSpecStore.fetch_published_revision(
+             FlowStore.fetch_published_revision(
                Repo,
                c.principal.tenant_key,
                second.call_spec_id
@@ -616,7 +616,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
              Calls.publish_call_spec(c.principal.tenant_key, second.call_spec_id, 1, c.options)
 
     assert {:ok, selected} =
-             CallSpecStore.fetch_published_revision(
+             FlowStore.fetch_published_revision(
                Repo,
                c.principal.tenant_key,
                second.call_spec_id
@@ -626,13 +626,13 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert {:ok, draft} = Calls.save_call_spec(c.principal.tenant_key, c.source, c.options)
 
     assert {:error, :call_spec_not_published} =
-             CallSpecStore.fetch_published_revision(
+             FlowStore.fetch_published_revision(
                Repo,
                c.principal.tenant_key,
                draft.call_spec_id
              )
 
     assert {:error, :not_found} =
-             CallSpecStore.fetch_published_revision(Repo, "foreign", c.published.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, "foreign", c.published.call_spec_id)
   end
 end

@@ -22,7 +22,7 @@ defmodule Vxpipe.Persistence.CallDetailsPublicationStoreTest do
     Call,
     CallSpec,
     CallDetailsPublication,
-    CallSpecRevision,
+    FlowRevision,
     Tenant
   }
 
@@ -418,8 +418,8 @@ defmodule Vxpipe.Persistence.CallDetailsPublicationStoreTest do
       |> Repo.insert!()
 
     revision =
-      %CallSpecRevision{}
-      |> CallSpecRevision.changeset(%{
+      %FlowRevision{}
+      |> FlowRevision.changeset(%{
         call_spec_id: call_spec.id,
         revision: 1,
         schema_version: "20260912.01",

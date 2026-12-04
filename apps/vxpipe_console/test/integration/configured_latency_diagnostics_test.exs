@@ -26,7 +26,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
   alias Vxpipe.Console.Test.DiagnosticsResponseLatency
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialKeyring,
     CredentialStore,
@@ -270,7 +270,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]

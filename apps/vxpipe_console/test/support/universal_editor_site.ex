@@ -3,7 +3,7 @@ defmodule Vxpipe.Console.Test.UniversalEditorSite do
   @behaviour Plug
 
   import Plug.Conn
-  alias Vxpipe.Console.AdminCallSpecAuthoringController, as: Controller
+  alias Vxpipe.Console.AdminFlowAuthoringController, as: Controller
 
   def init(options), do: options
 

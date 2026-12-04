@@ -4,7 +4,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
   alias Vxpipe.CallEngine.Telephony.Event
   alias Vxpipe.Calls
   alias Vxpipe.Calls.Administration
-  alias Vxpipe.Persistence.{CallStore, CredentialStore, CallSpecStore, Repo}
+  alias Vxpipe.Persistence.{CallStore, CredentialStore, FlowStore, Repo}
   alias Vxpipe.Persistence.Schema.{Call, TelephonyLeg}
 
   @tenant_key "AAAAAAAAAAAAAAAA"
@@ -14,7 +14,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       tenant_key_generator: fn -> @tenant_key end,
       uuid_generator:

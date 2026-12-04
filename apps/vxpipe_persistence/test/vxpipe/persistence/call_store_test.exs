@@ -18,7 +18,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     ArtifactStore,
     CallStore,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     EctoStorage,
     InspectionStore,
     Repo,
@@ -48,7 +48,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
   setup context do
     repository_options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},

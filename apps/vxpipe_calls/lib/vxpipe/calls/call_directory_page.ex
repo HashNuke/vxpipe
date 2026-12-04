@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.CallDirectoryPage do
   @moduledoc "One bounded page of tenant calls and bounded flow filter options."
 
-  alias Vxpipe.Calls.{CallDirectorySummary, CallSpecFilter, Tenant}
+  alias Vxpipe.Calls.{CallDirectorySummary, FlowFilter, Tenant}
 
   @enforce_keys [
     :tenant,
@@ -18,7 +18,7 @@ defmodule Vxpipe.Calls.CallDirectoryPage do
 
   @type t :: %__MODULE__{
           tenant: Tenant.t(),
-          call_specs: [CallSpecFilter.t()],
+          call_specs: [FlowFilter.t()],
           call_specs_truncated: boolean(),
           selected_call_spec_id: String.t() | nil,
           calls: [CallDirectorySummary.t()],

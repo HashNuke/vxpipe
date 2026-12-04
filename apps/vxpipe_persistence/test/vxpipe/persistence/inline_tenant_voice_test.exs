@@ -5,9 +5,9 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
 
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, ProviderCredentials}
-  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, CallSpecStore}
+  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, FlowStore}
   alias Vxpipe.Persistence.ProviderCredentialStore
-  alias Vxpipe.Persistence.Schema.{CallSpec, CallSpecRevision, ParticipantRoute}
+  alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, ParticipantRoute}
 
   setup do
     {:ok, keyring} =
@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{}}
@@ -84,7 +84,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
         Calls.publish_call_spec(ctx.tenant.key, draft.call_spec_id, draft.revision, ctx.options)
 
       [route] = published.routes
-      row = Repo.one!(from(r in CallSpecRevision, where: r.source_digest == ^draft.source_digest))
+      row = Repo.one!(from(r in FlowRevision, where: r.source_digest == ^draft.source_digest))
 
       metadata =
         case unquote(version) do
@@ -95,7 +95,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       historical = Repo.update!(Ecto.Changeset.change(row, compiled_metadata: metadata))
       {:ok, call, _token} = Calls.prepare_call(ctx.principal, route.key, %{}, ctx.options)
       assert call.plan.agent_protocol == draft.compiled_metadata["agent_protocol"]
-      assert Repo.get!(CallSpecRevision, row.id) == historical
+      assert Repo.get!(FlowRevision, row.id) == historical
     end
   end
 
@@ -954,7 +954,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
   end
 
   defp row_counts do
-    Enum.map([CallSpec, CallSpecRevision, ParticipantRoute], &Repo.aggregate(&1, :count))
+    Enum.map([CallSpec, FlowRevision, ParticipantRoute], &Repo.aggregate(&1, :count))
   end
 
   defp source do

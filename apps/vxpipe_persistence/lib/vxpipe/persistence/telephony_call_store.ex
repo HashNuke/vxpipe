@@ -3,12 +3,12 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
 
   import Ecto.Query
 
-  alias Vxpipe.Persistence.CallSpecId
+  alias Vxpipe.Persistence.FlowId
   alias Ecto.Multi
   alias Vxpipe.Calls.TelephonyAdmissionClaim
   alias Vxpipe.Persistence.PreparedCallRecord
   alias Vxpipe.Persistence.Schema.{CallSpec, Tenant}
-  alias Vxpipe.Persistence.Schema.CallSpecRevision, as: StoredRevision
+  alias Vxpipe.Persistence.Schema.FlowRevision, as: StoredRevision
   alias Vxpipe.Persistence.Schema.TelephonyLeg, as: StoredTelephonyLeg
 
   @spec claim(module(), TelephonyAdmissionClaim.t(), (-> {:ok, :authorized} | {:error, term()})) ::
@@ -227,7 +227,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
         join: tenant in Tenant,
         on: tenant.id == call_spec.tenant_id,
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^CallSpecId.database_id(call_spec_id) and
+          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id) and
             revision.revision == ^revision_number,
         select: {tenant, call_spec, revision}
       )

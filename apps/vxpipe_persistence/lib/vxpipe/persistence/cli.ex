@@ -1,7 +1,7 @@
 defmodule Vxpipe.Persistence.CLI do
   @moduledoc false
 
-  alias Vxpipe.Calls.CallSpecRevision
+  alias Vxpipe.Calls.FlowRevision
   alias Vxpipe.Persistence.Repo
 
   def ensure_ready! do
@@ -77,7 +77,7 @@ defmodule Vxpipe.Persistence.CLI do
     Mix.raise("Vxpipe operation failed: #{format_reason(reason)}")
   end
 
-  def revision_summary(%CallSpecRevision{} = revision, include_source? \\ false) do
+  def revision_summary(%FlowRevision{} = revision, include_source? \\ false) do
     summary = %{
       "call_spec_id" => revision.call_spec_id,
       "revision" => revision.revision,

@@ -122,7 +122,7 @@ defmodule Vxpipe.PlatformMCPFixture do
         credential_repository: {Vxpipe.Persistence.CredentialStore, Repo},
         access_key_repository: {Vxpipe.Persistence.AccessKeyStore, Repo},
         admin_repository: {Vxpipe.Persistence.AdminStore, Repo},
-        call_spec_repository: {Vxpipe.Persistence.CallSpecStore, Repo},
+        call_spec_repository: {Vxpipe.Persistence.FlowStore, Repo},
         call_repository: {Vxpipe.Persistence.CallStore, Repo},
         provider_credential_repository:
           {Vxpipe.Persistence.ProviderCredentialStore, [repo: Repo, keyring: keyring]},

@@ -11,7 +11,7 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStoreTest do
     TestTelephonyServiceRepository
   }
 
-  alias Vxpipe.Persistence.{CallSpecStore, CallStore, CredentialStore, Repo}
+  alias Vxpipe.Persistence.{FlowStore, CallStore, CredentialStore, Repo}
   alias Vxpipe.Persistence.Schema.{Call, TelephonyLeg}
 
   @created ~U[2026-10-15 16:00:00.000000Z]
@@ -20,7 +20,7 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStoreTest do
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}},
       now: @created

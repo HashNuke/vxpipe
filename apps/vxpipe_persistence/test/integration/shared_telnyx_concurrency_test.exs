@@ -12,7 +12,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
   }
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialKeyring,
     CredentialStore,
@@ -42,7 +42,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]
@@ -267,7 +267,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
     assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 5_000
 
     assert {:ok, final} =
-             CallSpecStore.fetch_published_revision(Repo, data.first.key, first.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, data.first.key, first.call_spec_id)
 
     assert final.revision == first.revision
   end
