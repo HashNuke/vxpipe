@@ -68,9 +68,9 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
   defp prepare_sts(_binding, _track, false), do: {:ok, []}
 
   defp prepare_sts(binding, track, true) do
-    with {:ok, %{ingress: ingress}} <-
+    with {:ok, %{ingress: ingress, format: format}} <-
            CallEngine.speech_to_speech_input_configuration(binding.attachment),
-         :ok <- STSIngress.prepare_track(ingress, track),
+         :ok <- STSIngress.prepare_track(ingress, Map.put(format, :track_id, track.track_id)),
          {:ok, resource, :ready} <- STSIngress.readiness(ingress),
          do: {:ok, [resource]}
   end
@@ -102,24 +102,39 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
   defp await_output_preparation(_binding, _demand), do: :ok
 
   @impl true
-  def prepare_candidate(binding, _candidate, demand, options) do
+  def prepare_candidate(binding, candidate, demand, options) do
     {:ok, _resource, :ready} = readiness(binding.instance)
     await_output_preparation(binding, demand)
 
     track =
-      if demand.audio_input? or demand.speech_to_text?,
+      if demand.audio_input? or demand.speech_to_text? or demand.speech_to_speech?,
         do: Map.get(binding, :input_track, input_track())
 
-    if demand.speech_to_text? do
-      provider = Keyword.fetch!(options, :speech_to_text)
-      ingress = binding.attachment.media_ingress
-
-      with :ok <- Ingress.prepare_track(ingress, track, provider),
-           {:ok, resources} <- Ingress.readiness_resources(ingress, provider),
-           do: {:ok, [binding.resource | resources], track, []}
-    else
-      {:ok, [binding.resource], track, []}
+    with {:ok, speech} <- candidate_speech(binding, track, demand.speech_to_text?, options),
+         {:ok, sts} <- candidate_sts(candidate, track, demand.speech_to_speech?, options) do
+      {:ok, [binding.resource | speech ++ sts], track, []}
     end
+  end
+
+  defp candidate_speech(_binding, _track, false, _options), do: {:ok, []}
+
+  defp candidate_speech(binding, track, true, options) do
+    provider = Keyword.fetch!(options, :speech_to_text)
+    ingress = binding.attachment.media_ingress
+
+    with :ok <- Ingress.prepare_track(ingress, track, provider),
+         do: Ingress.readiness_resources(ingress, provider)
+  end
+
+  defp candidate_sts(_candidate, _track, false, _options), do: {:ok, []}
+
+  defp candidate_sts(candidate, track, true, options) do
+    ingress = Keyword.fetch!(options, :speech_to_speech_ingress)
+
+    with {:ok, format} <- STSIngress.media_format(ingress),
+         :ok <- STSIngress.prepare_track(ingress, Map.put(format, :track_id, track.track_id)),
+         {:ok, resource, :ready} <- STSIngress.prepare_candidate(ingress, candidate),
+         do: {:ok, [resource]}
   end
 
   @impl true

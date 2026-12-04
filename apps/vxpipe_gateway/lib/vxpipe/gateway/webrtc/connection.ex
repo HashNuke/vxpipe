@@ -205,6 +205,13 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
   end
 
   @impl true
+  def handle_call({:prepare_sts_handoff, scope, track, ingress}, _from, state) do
+    case STSInput.prepare_handoff(state, scope, track, ingress, :webrtc) do
+      {:ok, prepared} -> {:reply, :ok, prepared}
+      {:error, _reason} = error -> {:reply, error, state}
+    end
+  end
+
   def handle_call({:speech_to_speech_track, track}, _from, state) do
     case STSInput.prepare(state.attachment, track, state.sts_input, :webrtc) do
       {:ok, output, input} -> {:reply, {:ok, output}, %{state | sts_input: input}}

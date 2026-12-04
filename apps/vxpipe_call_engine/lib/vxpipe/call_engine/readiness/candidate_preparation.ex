@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.Readiness.CandidatePreparation do
 
   alias Vxpipe.CallEngine.Capability.SpeechToText
   alias Vxpipe.CallEngine.Media.ConnectionReadiness
+  alias Vxpipe.CallEngine.MediaPolicy.Effective
   alias Vxpipe.CallEngine.Readiness.ResourceQuery
   alias Vxpipe.CallEngine.{RoomMixer, TranscriptRouter}
 
@@ -19,6 +20,7 @@ defmodule Vxpipe.CallEngine.Readiness.CandidatePreparation do
     }
 
     [
+      &validate_destination_audio/1,
       &capture_bindings/1,
       &prepare_mixer/1,
       &prepare_router/1,
@@ -57,6 +59,46 @@ defmodule Vxpipe.CallEngine.Readiness.CandidatePreparation do
          attempt.deadline_ms == Keyword.fetch!(options, :deadline_ms),
        do: :ok,
        else: {:error, :wrong_attempt}
+  end
+
+  # A transferred STS agent has one duplex caller connection. Detect an
+  # unusable conversation before committing the change in room membership.
+  defp validate_destination_audio(%{captured: captured} = state) do
+    current = captured.candidate.base_snapshot.present_participant_ids
+
+    unavailable =
+      Enum.find_value(captured.participants, fn {agent, capabilities} ->
+        if Map.has_key?(capabilities, :speech_to_speech) and not MapSet.member?(current, agent) and
+             not duplex_caller?(captured, agent),
+           do: agent
+      end)
+
+    case unavailable do
+      nil ->
+        {:ok, state}
+
+      agent ->
+        {:error,
+         %{
+           kind: :speech_to_speech,
+           scope: {:participant, agent},
+           reason: :duplex_audio_unavailable
+         }, state}
+    end
+  end
+
+  defp duplex_caller?(captured, agent) do
+    policy = captured.candidate.snapshot.effective
+
+    Enum.any?(captured.inventory.connections, fn {id, request} ->
+      caller = request.participant_id
+      speech = Map.fetch!(captured.binding.connections, id).speech_to_speech
+
+      match?(%{participant_id: ^agent, ingress: ingress} when is_pid(ingress), speech) and
+        Keyword.fetch!(request.demand, :speech_to_speech?) and
+        Effective.audio_route_permitted?(policy, caller, agent) and
+        Effective.audio_route_permitted?(policy, agent, caller)
+    end)
   end
 
   defp capture_bindings(state) do
@@ -146,6 +188,7 @@ defmodule Vxpipe.CallEngine.Readiness.CandidatePreparation do
         state.options
         |> Keyword.put(:subscription, Map.get(state.subscriptions, key))
         |> Keyword.put(:speech_to_text, Map.get(state.speech, id))
+        |> Keyword.put(:speech_to_speech_ingress, sts_ingress(state, id))
 
       case ConnectionReadiness.prepare_candidate(
              request.instance,
@@ -167,6 +210,17 @@ defmodule Vxpipe.CallEngine.Readiness.CandidatePreparation do
           {:error, failure(:media_connection, request, reason), state}
       end
     end)
+  end
+
+  defp sts_ingress(state, id) do
+    case Map.fetch!(state.captured.binding.connections, id).speech_to_speech do
+      %{ingress: ingress, participant_id: agent} ->
+        if MapSet.member?(state.captured.candidate.snapshot.present_participant_ids, agent),
+          do: ingress
+
+      _missing ->
+        nil
+    end
   end
 
   defp observe_other_resources(state) do

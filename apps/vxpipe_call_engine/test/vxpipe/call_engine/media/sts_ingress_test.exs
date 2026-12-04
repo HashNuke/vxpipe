@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.Media.STSIngressTest do
   @moduletag :capture_log
 
   alias Vxpipe.CallEngine.Media.{AudioFrame, STSIngress}
-  alias Vxpipe.CallEngine.MediaPolicy.{Effective, Enforcer, Snapshot}
+  alias Vxpipe.CallEngine.MediaPolicy.{Candidate, Effective, Enforcer, Snapshot}
 
   @identity %{
     tenant_id: "sts-tenant",
@@ -13,6 +13,27 @@ defmodule Vxpipe.CallEngine.Media.STSIngressTest do
     connection_id: "source"
   }
   @track %{track_id: "microphone", codec: :linear16, sample_rate: 16_000, channels: 1}
+
+  test "a prepared destination track can be probed before policy commit without admitting audio" do
+    ingress = start_ingress([])
+
+    {:ok, base} =
+      Snapshot.prepare(%{policy(0) | present_participant_ids: MapSet.new(["human"])}, nil)
+
+    {:ok, destination} = Snapshot.prepare(policy(1), base)
+    candidate = %Candidate{authority: self(), base_snapshot: base, snapshot: destination}
+    assert :ok = Enforcer.apply(ingress, base, 500)
+    assert :ok = STSIngress.prepare_track(ingress, @track)
+    assert {:ok, prepared, :ready} = STSIngress.prepare_candidate(ingress, candidate)
+    assert {:ok, ^prepared, :ready} = STSIngress.readiness_binding(prepared)
+    assert {:ok, _, :preparing} = STSIngress.readiness(ingress)
+    assert :ok = STSIngress.push(ingress, frame(1))
+    refute_received {:vxpipe_sts_input, _, _, _, _}
+
+    assert :ok = Enforcer.apply(ingress, destination, 500)
+    assert {:ok, ^prepared, :ready} = STSIngress.readiness_binding(prepared)
+    assert {:ok, ^prepared, :ready} = STSIngress.readiness(ingress)
+  end
 
   test "starts closed and bounds queued frames independently of provider credit" do
     ingress = start_ingress(maximum_frames: 2, maximum_bytes: 4)
