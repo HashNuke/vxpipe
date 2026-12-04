@@ -85,14 +85,14 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
 
     File.write!(path, JSON.encode!(call_spec_input()))
 
-    Mix.Tasks.Vxpipe.CallSpec.Save.run(["--tenant", tenant.key, "--file", path])
+    Mix.Tasks.Vxpipe.Flow.Save.run(["--tenant", tenant.key, "--file", path])
     saved = receive_json!()
 
     assert saved["revision"] == 1
     assert saved["validation_errors"] == []
     assert [%{"participant_ref" => "caller"}] = saved["routes"]
 
-    Mix.Tasks.Vxpipe.CallSpec.Publish.run([
+    Mix.Tasks.Vxpipe.Flow.Publish.run([
       "--tenant",
       tenant.key,
       "--flow-id",
@@ -103,7 +103,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
 
     assert %{"published" => true} = receive_json!()
 
-    Mix.Tasks.Vxpipe.CallSpec.Show.run([
+    Mix.Tasks.Vxpipe.Flow.Show.run([
       "--tenant",
       tenant.key,
       "--flow-id",

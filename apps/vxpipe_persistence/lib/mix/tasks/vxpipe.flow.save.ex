@@ -1,4 +1,4 @@
-defmodule Mix.Tasks.Vxpipe.CallSpec.Save do
+defmodule Mix.Tasks.Vxpipe.Flow.Save do
   use Mix.Task
 
   alias Vxpipe.Persistence.CLI

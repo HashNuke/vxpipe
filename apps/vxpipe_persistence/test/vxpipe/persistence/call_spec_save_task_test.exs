@@ -2,7 +2,7 @@ defmodule Vxpipe.Persistence.CallSpecSaveTaskTest do
   use Vxpipe.Persistence.DataCase, async: false
   alias Vxpipe.Calls
   alias Vxpipe.Persistence.{CallSpecStore, CredentialStore}
-  alias Mix.Tasks.Vxpipe.CallSpec.Save
+  alias Mix.Tasks.Vxpipe.Flow.Save
 
   setup do
     previous = Application.get_env(:vxpipe_calls, Calls)
