@@ -1235,7 +1235,16 @@ defmodule Vxpipe.Providers.Google.STSSessionTest do
     assert [%{"functionDeclarations" => [%{"name" => "transfer", "behavior" => "BLOCKING"}]}] =
              JSON.decode!(setup)["setup"]["tools"]
 
-    assert :ok = Session.push_audio(session, <<0, 0>>, response_context: make_ref())
+    original = [response_context: make_ref()]
+    assert :ok = Session.push_audio(session, <<120, 0>>, original)
+    deliver(wire, %{"voiceActivity" => %{"type" => "ACTIVITY_START"}})
+    assert_receive {:vxpipe_speech, %Event{kind: :speech_started} = started}
+    assert :ok = Session.ack(session, started)
+    deliver(wire, %{"voiceActivity" => %{"type" => "ACTIVITY_END"}})
+    assert_receive {:vxpipe_speech, %Event{kind: :turn_ended} = ended}
+    assert :ok = Session.ack(session, ended)
+    caller_final(session, wire, "Transfer me")
+    assert :ok = Session.push_audio(session, <<1, 0>>, original)
 
     deliver(wire, %{
       "toolCall" => %{
