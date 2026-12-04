@@ -1,7 +1,6 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.Capability.SpeechToSpeech, as: Capability
   alias Vxpipe.CallEngine.Capability.SpeechToText
   alias Vxpipe.CallEngine.Media.{Ingress, STSIngress}
   alias Vxpipe.CallEngine.RoomAuthority.State
@@ -333,10 +332,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover do
 
   defp release_sts(%State{speech_to_speech_capability: nil} = state), do: state
 
-  defp release_sts(%State{speech_to_speech_capability: %{pid: capability}} = state) do
+  defp release_sts(%State{} = state) do
     epoch = make_ref()
 
-    case Capability.release(capability, epoch) do
+    case SpeechToSpeech.release_input(state, epoch) do
       :ok ->
         binding = Map.put(state.speech_to_speech_capability, :input_epoch, epoch)
         SpeechToSpeech.Tools.redeliver_pending(%{state | speech_to_speech_capability: binding})

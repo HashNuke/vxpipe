@@ -136,6 +136,15 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     :exit, _reason -> {:error, :unavailable}
   end
 
+  @spec release(pid(), reference(), non_neg_integer()) :: :ok | {:error, term()}
+  def release(capability, epoch, generation)
+      when is_pid(capability) and is_reference(epoch) and is_integer(generation) and
+             generation >= 0 do
+    GenServer.call(capability, {:release, epoch, generation}, @call_timeout)
+  catch
+    :exit, _reason -> {:error, :unavailable}
+  end
+
   def admit_tool(capability, call, mode),
     do: GenServer.call(capability, {:admit_tool, call, mode}, @call_timeout)
 
@@ -337,6 +346,15 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   def handle_call({:release, epoch}, _from, state) when is_reference(epoch),
     do: Hold.release(state, epoch)
+
+  def handle_call({:release, epoch, generation}, {owner, _tag}, %{owner: owner} = state)
+      when is_reference(epoch) and is_integer(generation) and
+             generation >= state.output_generation do
+    Hold.release(%{state | output_generation: generation}, epoch)
+  end
+
+  def handle_call({:release, _epoch, _generation}, _from, state),
+    do: {:reply, {:error, :invalid_release}, state}
 
   def handle_call({:apply_policy, policy}, _from, state), do: Policy.apply_direct(state, policy)
 

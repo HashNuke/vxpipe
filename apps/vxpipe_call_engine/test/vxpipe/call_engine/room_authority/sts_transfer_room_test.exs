@@ -74,6 +74,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     refute_received {:DOWN, ^provider_monitor, :process, _, _}
     refute :sys.get_state(context.provider).held?
     assert_source_resumed(context)
+
+    connection = :sys.get_state(context.authority).connections[context.command.connection_id]
+    generation = connection.output_generation
+    assert generation > 0
+
+    assert_receive {:test_audio_output, _,
+                    %{audio_scope: :conversation, output_generation: ^generation}},
+                   2_000
   end
 
   test "an STS transfer tool call commits and tears down its compiled source" do
