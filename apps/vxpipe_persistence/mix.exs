@@ -30,9 +30,6 @@ defmodule Vxpipe.Persistence.MixProject do
     [
       {:boruta, "== 2.3.8"},
       {:ecto_sql, "~> 3.13.5"},
-      {:ex_mcp,
-       git: "https://github.com/HashNuke/ex_mcp.git",
-       ref: "6d5360c329a9e97fbf058bb0849bfc31bb0c9634"},
       {:oban, "~> 2.24.2"},
       {:req, "~> 0.7.4"},
       {:jason, "~> 1.4"},
@@ -40,7 +37,8 @@ defmodule Vxpipe.Persistence.MixProject do
       {:postgrex, "~> 0.23.0"},
       {:vxpipe_artifacts, in_umbrella: true, runtime: false},
       {:vxpipe_calls, in_umbrella: true},
-      {:vxpipe_identity, in_umbrella: true}
+      {:vxpipe_identity, in_umbrella: true},
+      {:vxpipe_mcp, in_umbrella: true}
     ]
   end
 end

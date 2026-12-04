@@ -56,7 +56,11 @@ export function openedVoiceSelection(source: CallSpecSource, path: string[], cap
     const original = originalParticipantKey(path[1], openedKeys);
     const participant = original === undefined || !Object.hasOwn(source.participants, original)
       ? undefined : source.participants[original];
-    if (participant?.type === "agent") return participant.capabilities?.[capability] ?? fallback;
+    if (participant?.type === "agent") {
+      if (participant.model_type === "llm" && capability === "speech_to_speech") return;
+      if (participant.model_type === "speech_to_speech" && capability === "text_to_speech") return;
+      return participant.capabilities?.[capability] ?? fallback;
+    }
   }
 }
 

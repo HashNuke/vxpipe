@@ -39,6 +39,119 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     :ok
   end
 
+  test "a transferred speech-to-speech agent hears and answers the original caller" do
+    context = room(%{speech_to_speech: %{provider: "morse", model: "morse-duplex"}})
+    destination = context.destination.participant_id
+    source = context.capability
+    monitor = Process.monitor(source)
+
+    assert :ok =
+             Vxpipe.CallEngine.Capability.SpeechToSpeech.push_text(
+               source,
+               ~s(TOOL transfer {"destination":"billing"})
+             )
+
+    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallCompleted{name: "transfer"}},
+                   5_000
+
+    assert_receive {:DOWN, ^monitor, :process, ^source, _reason}, 5_000
+
+    speak_to_destination(context, destination)
+    caller = context.caller.participant_id
+
+    assert_receive {:vxpipe_event,
+                    %Vxpipe.CallEngine.Event.ParticipantTranscription{
+                      participant_id: ^caller,
+                      text: "HI",
+                      final: true
+                    }},
+                   5_000
+
+    assert_receive {:vxpipe_event,
+                    %Vxpipe.CallEngine.Event.AgentSpeechStarted{participant_id: ^destination}},
+                   5_000
+
+    assert_receive {:test_audio_output, _,
+                    %{audio_scope: :conversation, output_generation: generation}},
+                   2_000
+
+    assert generation > 0
+  end
+
+  test "a fixed destination opening waits for caller input to be armed" do
+    context =
+      morse_room(%{speech_to_speech: %{provider: "morse", model: "morse-duplex"}},
+        source_control?: true,
+        first_message: %{mode: "fixed", text: "HELLO"}
+      )
+
+    task = transfer(context)
+    assert_receive {:test_sts_source_hold, connection, hold}, 5_000
+
+    receipt = %{
+      attachment: hold.attachment,
+      token: hold.token,
+      receiver: self(),
+      old_epoch: make_ref(),
+      held_epoch: make_ref()
+    }
+
+    assert :ok = TestTransferConnection.complete_source_hold(connection, {:ok, receipt})
+    assert_receive {:test_sts_source_arm, ^connection, arm}, 5_000
+    refute_received {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallCompleted{name: "transfer"}}
+    assert :ok = TestTransferConnection.complete_source_arm(connection, {:ok, arm.active_epoch})
+    assert {:ok, %{"destination" => "billing"}} = Task.await(task, 5_000)
+
+    assert_receive {:test_audio_output, _,
+                    %{audio_scope: :conversation, output_generation: generation}},
+                   2_000
+
+    assert generation > 0
+  end
+
+  test "a transfer keeps the source when destination policy forbids the caller microphone" do
+    context =
+      morse_room(%{speech_to_speech: %{provider: "morse", model: "morse-duplex"}},
+        destination_policy: %{audio_routes: %{"billing" => ["caller"]}}
+      )
+
+    assert {:error, :unavailable} = Task.await(transfer(context), 5_000)
+    attachment = TestTransferConnection.attachment(context.command)
+
+    assert {:ok, %{ingress: ingress}} =
+             CallEngine.speech_to_speech_input_configuration(attachment)
+
+    assert ingress == :sys.get_state(context.capability).input
+  end
+
+  test "a speech destination that fails during preparation leaves the caller with the source" do
+    context = room(%{speech_to_speech: %{provider: "morse", model: "morse-duplex"}})
+    connection = TestTransferConnection.run(context.command, &self/0)
+    assert :ok = GenServer.call(connection, :defer_readiness)
+    task = transfer(context)
+    assert_receive {:test_transfer_readiness_waiting, ^connection}, 5_000
+
+    destination =
+      RoomCapabilitySupervisor.whereis_speech_to_speech(
+        context.opened.incarnation_id,
+        context.destination.participant_id
+      )
+
+    assert is_pid(destination)
+    monitor = Process.monitor(destination)
+    send(context.authority, {:vxpipe_sts_unavailable, destination, :session_failed})
+    assert_receive {:DOWN, ^monitor, :process, ^destination, _reason}, 5_000
+    assert :ok = GenServer.call(connection, :complete_readiness)
+    assert {:error, :unavailable} = Task.await(task, 5_000)
+    assert_source_resumed(context)
+
+    assert_receive {:test_audio_output, _,
+                    %{audio_scope: :conversation, output_generation: generation}},
+                   2_000
+
+    assert generation > 0
+  end
+
   test "compiled Morse transfer commits and tears down the source session" do
     context = room("test:scripted")
     provider = context.provider
@@ -74,6 +187,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     refute_received {:DOWN, ^provider_monitor, :process, _, _}
     refute :sys.get_state(context.provider).held?
     assert_source_resumed(context)
+
+    connection = :sys.get_state(context.authority).connections[context.command.connection_id]
+    generation = connection.output_generation
+    assert generation > 0
+
+    assert_receive {:test_audio_output, _,
+                    %{audio_scope: :conversation, output_generation: ^generation}},
+                   2_000
   end
 
   test "an STS transfer tool call commits and tears down its compiled source" do
@@ -217,7 +338,57 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     _ = :sys.get_state(authority)
   end
 
-  defp room(destination_model) do
+  defp speak_to_destination(context, destination) do
+    attachment = TestTransferConnection.attachment(context.command)
+    assert {:ok, config} = Vxpipe.CallEngine.Provider.MorseCode.Config.new()
+    assert {:ok, pcm} = Vxpipe.CallEngine.Provider.MorseCode.Encoder.encode(config, "HI")
+    chunks = for <<chunk::binary-size(320) <- pcm>>, do: chunk
+
+    capability =
+      RoomCapabilitySupervisor.whereis_speech_to_speech(
+        context.opened.incarnation_id,
+        destination
+      )
+
+    for {chunk, sequence} <- Enum.with_index(chunks) do
+      frame =
+        struct!(
+          Vxpipe.CallEngine.Media.AudioFrame,
+          Map.merge(
+            Map.take(context.command, [
+              :tenant_id,
+              :room_id,
+              :incarnation_id,
+              :participant_id,
+              :connection_id
+            ]),
+            %{
+              track_id: "microphone",
+              codec: :linear16,
+              sample_rate: 16_000,
+              channels: 1,
+              sequence_number: sequence,
+              timestamp: sequence * 160,
+              payload: chunk,
+              received_at: System.monotonic_time(:millisecond)
+            }
+          )
+        )
+
+      assert :ok =
+               TestTransferConnection.run(context.command, fn ->
+                 CallEngine.push_speech_to_speech_audio(attachment, frame)
+               end)
+
+      _ = :sys.get_state(capability)
+    end
+  end
+
+  defp room(%{} = capabilities), do: morse_room(capabilities)
+
+  defp room(model), do: morse_room(%{model_inference: %{provider: "fixture", model: model}})
+
+  defp morse_room(destination_capabilities, options \\ []) do
     configure_provider()
     speech = %{provider: "morse", model: "morse-duplex", options: %{}}
 
@@ -246,10 +417,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
           prompt: "Handle billing.",
           tools: %{},
           transfers: [],
-          first_message: %{mode: "wait_for_input"},
-          capabilities: %{
-            model_inference: %{provider: "fixture", model: destination_model}
-          }
+          first_message: Keyword.get(options, :first_message, %{mode: "wait_for_input"}),
+          while_present: Keyword.get(options, :destination_policy, %{}),
+          capabilities: destination_capabilities
         }
       }
     }
@@ -288,7 +458,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       channels: 1
     }
 
-    assert {:ok, _attachment} = TestTransferConnection.attach(command, sink, input_track: track)
+    assert {:ok, _attachment} =
+             TestTransferConnection.attach(
+               command,
+               sink,
+               [input_track: track] ++ Keyword.take(options, [:source_control?])
+             )
 
     TestCallStartup.await_ready(plan.room_id)
 

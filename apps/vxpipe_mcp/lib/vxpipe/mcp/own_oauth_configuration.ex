@@ -1,6 +1,6 @@
 defmodule Vxpipe.MCP.OwnOAuthConfiguration do
   @moduledoc "Validated registered-client configuration, separate from managed CIMD/DCR registration."
-  alias ExMCP.Authorization.EndpointPolicy
+  alias Vxpipe.MCP.OAuthEndpointPolicy
 
   alias Vxpipe.MCP.{
     ClientMetadata,
@@ -162,7 +162,7 @@ defmodule Vxpipe.MCP.OwnOAuthConfiguration do
         )
 
     with :ok <-
-           EndpointPolicy.validate_metadata(metadata, metadata["issuer"],
+           OAuthEndpointPolicy.validate_metadata(metadata, metadata["issuer"],
              allow_insecure_loopback: false
            ),
          true <- Enum.all?(endpoints, &valid_endpoint?/1),

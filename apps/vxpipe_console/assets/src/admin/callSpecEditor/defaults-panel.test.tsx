@@ -95,7 +95,8 @@ test("changing default AI type replaces incompatible models while retaining comp
   expect(saved().defaults.capabilities).toEqual({
     speech_to_speech: recommendedSelection(catalog, "speech_to_speech", "google"), speech_to_text: stt,
   });
-  expect(saved().participants.intake).not.toHaveProperty("capabilities");
+  expect(saved().participants.intake.model_type).toBe("llm");
+  expect(saved().participants.intake.capabilities.text_to_speech).toEqual(initial.source.defaults.capabilities!.text_to_speech);
   expect(saved().participants.reviewer.capabilities).toEqual({ speech_to_speech: sts });
   expect(saved().participants.caller).toEqual(initial.source.participants.caller);
   expect(saved().participants.specialist).toEqual(initial.source.participants.specialist);
@@ -105,7 +106,7 @@ test("changing default AI type replaces incompatible models while retaining comp
     model_inference: recommendedSelection(modelCatalogFixture, "model_inference", "deepseek"),
     text_to_speech: recommendedSelection(modelCatalogFixture, "text_to_speech", "assemblyai"), speech_to_text: stt,
   });
-  expect(saved().participants.reviewer).not.toHaveProperty("capabilities");
+  expect(saved().participants.reviewer.capabilities.speech_to_speech).toEqual(sts);
   expect(screen.queryByRole("region", { name: "Speech to speech" })).not.toBeInTheDocument();
 });
 

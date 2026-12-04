@@ -36,6 +36,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
       fence_output: 2,
       finish_output_stt_input: 1,
       settle_fenced_output: 2,
+      stop_audio_failure: 3,
       stop_unavailable: 2,
       audio_route_permitted?: 3
     ]
@@ -44,6 +45,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{
     CallerEvents,
+    Failure,
     HistoryBarrier,
     Hold,
     Input,
@@ -136,6 +138,15 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     :exit, _reason -> {:error, :unavailable}
   end
 
+  @spec release(pid(), reference(), non_neg_integer()) :: :ok | {:error, term()}
+  def release(capability, epoch, generation)
+      when is_pid(capability) and is_reference(epoch) and is_integer(generation) and
+             generation >= 0 do
+    GenServer.call(capability, {:release, epoch, generation}, @call_timeout)
+  catch
+    :exit, _reason -> {:error, :unavailable}
+  end
+
   def admit_tool(capability, call, mode),
     do: GenServer.call(capability, {:admit_tool, call, mode}, @call_timeout)
 
@@ -210,6 +221,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
             ),
           held?: Keyword.get(options, :input_required?, false),
           input_required?: Keyword.get(options, :input_required?, false),
+          private_destination?: Keyword.get(options, :private_destination?, false),
           input: nil,
           input_monitor: nil,
           input_epoch: nil,
@@ -338,6 +350,15 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   def handle_call({:release, epoch}, _from, state) when is_reference(epoch),
     do: Hold.release(state, epoch)
 
+  def handle_call({:release, epoch, generation}, {owner, _tag}, %{owner: owner} = state)
+      when is_reference(epoch) and is_integer(generation) and
+             generation >= state.output_generation do
+    Hold.release(%{state | output_generation: generation}, epoch)
+  end
+
+  def handle_call({:release, _epoch, _generation}, _from, state),
+    do: {:reply, {:error, :invalid_release}, state}
+
   def handle_call({:apply_policy, policy}, _from, state), do: Policy.apply_direct(state, policy)
 
   def handle_call({:vxpipe_apply_media_policy, %Snapshot{} = snapshot}, _from, state) do
@@ -444,10 +465,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
         {:vxpipe_speech_closed, session, reason},
         %{session: session, descriptor: %{continuity: :history_reseed}} = state
       )
-      when reason in [:reseed_failed, :moderation],
-      do: stop_unavailable(reason, state)
+      when reason in [:reseed_failed, :moderation] do
+    Failure.report(:session_closed, reason)
+    stop_unavailable(reason, state)
+  end
 
-  def handle_info({:vxpipe_speech_closed, session, _reason}, %{session: session} = state) do
+  def handle_info({:vxpipe_speech_closed, session, reason}, %{session: session} = state) do
+    Failure.report(:session_closed, reason)
     stop_unavailable(:provider_failed, state)
   end
 
@@ -526,9 +550,36 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     status
     |> Map.put(:state, :speech_to_speech_capability)
     |> Map.put(:message, :redacted)
-    |> Map.put(:reason, :redacted)
+    |> Map.update(:reason, :redacted, &reportable_reason/1)
     |> Map.put(:log, [])
   end
+
+  # Only locally defined failure codes are safe to include in a crash report.
+  defp reportable_reason(reason)
+       when reason in [
+              :audio_output_failed,
+              :duplicate_transcript_source,
+              :input_cutover,
+              :input_unavailable,
+              :invalid_provider_message,
+              :missing_output_transcript,
+              :moderation,
+              :output_stt_restart_failed,
+              :output_text_overflow,
+              :output_transcript_missing,
+              :output_transcript_timeout,
+              :pending_caller_overflow,
+              :pending_tool_overflow,
+              :pending_turn_overflow,
+              :provider_failed,
+              :reseed_failed,
+              :stale_tool_origin,
+              :tool_not_permitted,
+              :unsafe_hold
+            ],
+       do: reason
+
+  defp reportable_reason(_reason), do: :redacted
 
   defp handle_event(%Event{kind: :speech_started} = event, state) do
     with :ok <- Session.ack(state.session, event),
@@ -625,8 +676,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
                 :ok ->
                   OutputTranscript.generated(state)
 
-                {:error, _reason} ->
-                  stop_unavailable(:audio_output_failed, state)
+                {:error, _reason} = failure ->
+                  stop_audio_failure(:finish, failure, state)
               end
 
             {:error, reason} ->
@@ -641,8 +692,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
                     | active_output: %{output | generation_done?: true, stt_text: :failed}
                   })
 
-                {:error, _reason} ->
-                  stop_unavailable(:audio_output_failed, state)
+                {:error, _reason} = failure ->
+                  stop_audio_failure(:finish, failure, state)
               end
           end
 

@@ -5,6 +5,7 @@ import type { CallSpecSource } from "./types";
 const source = fixture.bases.incoming as CallSpecSource;
 
 const locations = [
+  [["participants", "assistant", "model_type"], "assistant", "voice", "Agent assistant › Model type"],
   [["participants", "assistant", "prompt"], "assistant", "prompt", "Agent assistant › Prompt"],
   [["participants", "assistant", "first_message", "text"], "assistant", "prompt", "Agent assistant › First message"],
   [["participants", "assistant", "capabilities", "text_to_speech", "model"], "assistant", "voice", "Agent assistant › Text to speech"],

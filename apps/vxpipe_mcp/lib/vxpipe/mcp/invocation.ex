@@ -6,7 +6,7 @@ defmodule Vxpipe.MCP.Invocation do
   boundary is called, transport ambiguity remains an explicit unknown outcome.
   """
 
-  alias Vxpipe.MCP.{ArgumentValidator, Catalog, ExMCPClient, Telemetry}
+  alias Vxpipe.MCP.{ArgumentValidator, Catalog, HouseClient, Telemetry}
 
   @default_deadline_ms 30_000
   @default_max_result_bytes 262_144
@@ -27,7 +27,7 @@ defmodule Vxpipe.MCP.Invocation do
           {:ok, map()} | {:error, error()}
   def call(client, %Catalog{} = catalog, name, arguments, opts \\ []) do
     started_at = Telemetry.started_at()
-    protocol = Keyword.get(opts, :protocol, ExMCPClient)
+    protocol = Keyword.get(opts, :protocol, HouseClient)
     deadline_ms = Keyword.get(opts, :deadline_ms, @default_deadline_ms)
     max_result_bytes = Keyword.get(opts, :max_result_bytes, @default_max_result_bytes)
 

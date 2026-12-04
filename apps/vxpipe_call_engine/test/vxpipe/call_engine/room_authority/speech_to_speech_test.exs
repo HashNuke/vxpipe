@@ -23,6 +23,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
   @agent "agent-sts"
   @human_connection "conn-human-sts"
 
+  test "an active STS destination of a text entry agent rejects a second caller attachment" do
+    plan = %{
+      entry_receiver: "entry",
+      participants: %{"entry" => %{capabilities: %{speech_to_speech: nil}}}
+    }
+
+    state = %{
+      state()
+      | startup_ready?: true,
+        participant_roles: %{@human => :human},
+        participant_transfer_runtime: %{plan: plan},
+        speech_to_speech_runtime: %{participant_id: @agent}
+    }
+
+    assert {:error, %Vxpipe.CallEngine.Error{code: :sts_source_already_attached}} =
+             SpeechToSpeech.authorize_connection(state, @human)
+  end
+
   test "STS input transcript publishes a caller transcription and agent turn publishes agent text plus completion" do
     state = state()
     capability = self()

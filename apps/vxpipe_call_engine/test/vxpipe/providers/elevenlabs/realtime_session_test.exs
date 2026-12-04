@@ -513,7 +513,104 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSessionTest do
     end
   end
 
-  test "fixed opening never releases audio when the spoken words differ" do
+  test "a mismatched fixed opening can retry once after its terminal event on the original turn" do
+    {session, wire, started, output, first_token} = mismatched_opening()
+    refute_received {:realtime_sent, ^wire, %{"type" => "response.create"}}
+    refute_received {:vxpipe_speech_audio, _}
+    finish_wire_response(wire, "opening", "completed")
+    retry_token = response_token(wire)
+    refute retry_token == first_token
+    response_created(session, wire, retry_token, "second")
+
+    deliver(session, wire, %{
+      "type" => "response.output_audio.delta",
+      "response_id" => "opening",
+      "delta" => "AQA="
+    })
+
+    deliver(session, wire, %{
+      "type" => "response.output_audio.delta",
+      "response_id" => "second",
+      "delta" => "AgA="
+    })
+
+    refute_received {:vxpipe_speech_audio, _}
+
+    deliver(session, wire, %{
+      "type" => "response.output_audio_transcript.done",
+      "response_id" => "second",
+      "transcript" => "Good day"
+    })
+
+    assert event(session, :output_transcript).turn_ref == started.turn_ref
+    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session, payload: <<2, 0>>} = audio}
+    assert :ok = Session.ack_audio(session, audio)
+    finish_wire_response(wire, "second", "completed")
+    assert event(session, :output_completed).turn_ref == started.turn_ref
+    assert :ok = Session.settle_output(session, output, 0)
+    refute_received {:vxpipe_speech, %Event{kind: :response_started}}
+    refute_received {:vxpipe_speech_audio, _}
+  end
+
+  test "an unannounced fixed response waits for its late final transcript before retry" do
+    {session, wire} = start_session()
+
+    assert :ok =
+             Session.begin_opening(session, {:fixed, "Good day"}, response_context: make_ref())
+
+    _ = event(session, :input_submitted)
+    response_created(session, wire, response_token(wire), "silent")
+    finish_wire_response(wire, "silent", "completed")
+
+    deliver(session, wire, %{
+      "type" => "response.output_audio_transcript.done",
+      "response_id" => "silent",
+      "transcript" => "Wrong words"
+    })
+
+    assert is_binary(response_token(wire))
+    refute_received {:vxpipe_speech, %Event{kind: :response_started}}
+  end
+
+  test "a mismatched fixed opening cannot submit another response across unresolved microphone input" do
+    {session, wire, _turn, _output, _first_token} = mismatched_opening()
+    context = :sys.get_state(Session.provider(session)).context
+    assert :ok = Session.push_audio(session, <<2, 0>>, response_context: context)
+    finish_wire_response(wire, "opening", "completed")
+    assert_receive {:vxpipe_speech_closed, ^session, _reason}, 1_000
+    refute_received {:realtime_sent, ^wire, %{"type" => "response.create"}}
+  end
+
+  test "a second opening mismatch closes without releasing either rendition" do
+    {session, wire, _turn, _output, _first_token} = mismatched_opening()
+    finish_wire_response(wire, "opening", "completed")
+    response_created(session, wire, response_token(wire), "second")
+
+    TestElevenLabsRealtimeTransport.deliver(wire, %{
+      "type" => "response.output_audio_transcript.done",
+      "response_id" => "second",
+      "transcript" => "Still wrong"
+    })
+
+    assert_receive {:vxpipe_speech_closed, ^session, _reason}
+    refute_received {:realtime_sent, ^wire, %{"type" => "response.create"}}
+    refute_received {:vxpipe_speech_audio, _}
+    refute_received {:vxpipe_speech, %Event{kind: :output_transcript}}
+  end
+
+  test "interrupting a rejected opening before its terminal event prevents a retry" do
+    {session, wire, started, output, _first_token} = mismatched_opening()
+    assert :ok = RealtimeSession.interrupt(Session.provider(session), started.turn_ref)
+    assert_receive {:realtime_sent, ^wire, %{"type" => "response.cancel"}}
+    finish_wire_response(wire, "opening", "cancelled")
+    assert event(session, :interrupted).turn_ref == started.turn_ref
+    _ = event(session, :output_completed)
+    assert :ok = Session.settle_output(session, output, 0)
+    refute_received {:realtime_sent, ^wire, %{"type" => "response.create"}}
+    refute_received {:vxpipe_speech_audio, _}
+  end
+
+  defp mismatched_opening do
     {session, wire} = start_session()
 
     assert :ok =
@@ -530,8 +627,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSessionTest do
     })
 
     started = event(session, :response_started)
-    assert {:ok, _output} = Session.admit_output(session, started.turn_ref)
-    refute_received {:vxpipe_speech_audio, _}
+    assert {:ok, output} = Session.admit_output(session, started.turn_ref)
 
     TestElevenLabsRealtimeTransport.deliver(wire, %{
       "type" => "response.output_audio_transcript.done",
@@ -539,9 +635,14 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSessionTest do
       "transcript" => "Wrong words"
     })
 
-    assert_receive {:vxpipe_speech_closed, ^session, _reason}
-    refute_received {:vxpipe_speech_audio, _}
-    refute_received {:vxpipe_speech, %Event{kind: :input_transcript}}
+    {session, wire, started, output, token}
+  end
+
+  defp finish_wire_response(wire, id, status) do
+    TestElevenLabsRealtimeTransport.deliver(wire, %{
+      "type" => "response.done",
+      "response" => %{"id" => id, "status" => status}
+    })
   end
 
   test "pre-admission rejection drops its tail and allows a fresh output" do

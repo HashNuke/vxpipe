@@ -5,19 +5,12 @@ defmodule Vxpipe.MCP.Authentication do
   @maximum_name_bytes 128
   @maximum_value_bytes 8_192
 
-  @transport_headers MapSet.new([
-                       "accept",
-                       "accept-encoding",
-                       "connection",
-                       "content-length",
-                       "content-type",
-                       "host",
-                       "last-event-id",
-                       "mcp-protocol-version",
-                       "mcp-session-id",
-                       "transfer-encoding",
-                       "user-agent"
-                     ])
+  @transport_headers MapSet.new(~w(
+    accept accept-encoding connection content-encoding content-length content-type expect
+    host keep-alive last-event-id mcp-method mcp-name mcp-protocol-version mcp-session-id
+    proxy-authenticate proxy-authorization proxy-connection te trailer transfer-encoding
+    upgrade user-agent
+  ))
 
   @type error :: :invalid_authentication
 
@@ -65,7 +58,7 @@ defmodule Vxpipe.MCP.Authentication do
         name = if is_binary(name), do: String.downcase(name), else: name
 
         if valid_header_name?(name) and valid_header_value?(value) and
-             not MapSet.member?(@transport_headers, name) do
+             not reserved_header?(name) do
           {:cont, {:ok, [{name, value} | normalized]}}
         else
           {:halt, {:error, :invalid_authentication}}
@@ -84,6 +77,39 @@ defmodule Vxpipe.MCP.Authentication do
     byte_size(token) in 1..@maximum_value_bytes and
       Regex.match?(~r/\A[A-Za-z0-9\-._~+\/]+=*\z/, token)
   end
+
+  @doc "Reports transport incompatibilities in persisted custom fields without returning their values."
+  def stored_header_issues(headers) when is_list(headers) do
+    Enum.flat_map(headers, &stored_header_issue/1)
+  end
+
+  def stored_header_issues(_headers), do: [%{reason: :invalid_headers}]
+
+  defp stored_header_issue(%{"name" => name, "value" => value}) when is_binary(name) do
+    normalized = String.downcase(name)
+
+    cond do
+      not valid_header_name?(normalized) ->
+        [%{reason: :invalid_name}]
+
+      reserved_header?(normalized) ->
+        [%{name: normalized, reason: :reserved}]
+
+      not valid_header_value?(value) ->
+        [%{name: normalized, reason: :invalid_value}]
+
+      :binary.first(value) in [9, 32] or :binary.last(value) in [9, 32] ->
+        [%{name: normalized, reason: :edge_whitespace}]
+
+      true ->
+        []
+    end
+  end
+
+  defp stored_header_issue(_entry), do: [%{reason: :invalid_entry}]
+
+  defp reserved_header?("mcp-param-" <> _parameter), do: true
+  defp reserved_header?(name), do: MapSet.member?(@transport_headers, name)
 
   defp valid_header_name?(name) when is_binary(name) do
     byte_size(name) in 1..@maximum_name_bytes and

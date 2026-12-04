@@ -6,7 +6,6 @@ defmodule Vxpipe.Gateway.MCP.RequestLifecycleTest do
 
   alias Vxpipe.Gateway.Test.MCPOAuth
   alias Vxpipe.Gateway.MCP.{Admission, Endpoint}
-  alias Vxpipe.Gateway.Test.MCPProbeHandler
 
   setup do
     admission = start_supervised!({Admission, name: nil, max_concurrency: 1})
@@ -44,24 +43,22 @@ defmodule Vxpipe.Gateway.MCP.RequestLifecycleTest do
     assert get(context.options).status == 405
   end
 
-  test "request-owner death stops its ExMCP callback and releases Gateway admission", context do
+  test "request-owner death stops its MCP callback and releases Gateway admission", context do
     owner = self()
 
-    # Only the callback is instrumented. Keep the protocol/security options chosen
-    # by Vxpipe's endpoint and exercise the real ExMCP request-worker boundary.
-    protocol =
-      Map.merge(context.options.protocol, %{
-        handler: MCPProbeHandler,
-        handler_opts: fn conn ->
-          %{actor: conn.assigns.mcp_identity, owner: owner, block: true}
-        end
-      })
+    # Block inside the real protocol worker while the request holds admission.
+    visibility = fn _name, _conn ->
+      send(owner, {:probe_blocked, self()})
+      receive do: (:release -> true)
+    end
 
+    protocol = %{context.options.protocol | visible?: visibility}
     options = %{context.options | protocol: protocol}
     initialized = request(options, "initialize", 1, nil, initialize_params())
     assert initialized.status == 200
     assert [session] = get_resp_header(initialized, "mcp-session-id")
-    on_exit(fn -> ExMCP.SessionManager.terminate_session(session) end)
+
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
 
     {:ok, request} =
       Task.Supervisor.start_child(context.tasks, fn ->
@@ -99,7 +96,7 @@ defmodule Vxpipe.Gateway.MCP.RequestLifecycleTest do
       )
       |> put_req_header("authorization", "Bearer synthetic-key")
       |> put_req_header("content-type", "application/json")
-      |> put_req_header("mcp-protocol-version", ExMCP.protocol_version())
+      |> put_req_header("mcp-protocol-version", "2025-11-25")
 
     conn = if session, do: put_req_header(conn, "mcp-session-id", session), else: conn
     Endpoint.call(conn, options)
@@ -113,7 +110,7 @@ defmodule Vxpipe.Gateway.MCP.RequestLifecycleTest do
 
   defp initialize_params do
     %{
-      protocolVersion: ExMCP.protocol_version(),
+      protocolVersion: "2025-11-25",
       capabilities: %{},
       clientInfo: %{name: "local-lifecycle-test", version: "1"}
     }

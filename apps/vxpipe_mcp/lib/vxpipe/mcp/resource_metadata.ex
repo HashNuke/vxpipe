@@ -1,6 +1,6 @@
 defmodule Vxpipe.MCP.ResourceMetadata do
   @moduledoc "Read-only protected-resource discovery; missing metadata is never anonymous access."
-  alias ExMCP.Authorization.MetadataFetcher
+  alias Vxpipe.MCP.OAuthHttp
   alias Vxpipe.MCP.{AuthenticationChallenge, OAuthCapabilities, StaticConfiguration}
 
   def authorization_scopes(%{"challenge_scope" => scope}) when is_binary(scope),
@@ -12,7 +12,7 @@ defmodule Vxpipe.MCP.ResourceMetadata do
     options = fetch_options(options)
 
     with {:ok, _canonical} <- StaticConfiguration.endpoint(endpoint),
-         {:ok, response} <- MetadataFetcher.fetch(endpoint, options),
+         {:ok, response} <- OAuthHttp.fetch(endpoint, options),
          {:ok, challenge} <- challenge(response),
          {:ok, metadata} <- fetch(metadata_urls(endpoint, challenge), endpoint, options) do
       {:ok, Map.put(metadata, "challenge_scope", challenge["scope"])}
@@ -73,7 +73,7 @@ defmodule Vxpipe.MCP.ResourceMetadata do
   defp fetch([], _endpoint, _options), do: {:error, :resource_metadata_missing}
 
   defp fetch([url | rest], endpoint, options) do
-    case MetadataFetcher.fetch(url, options) do
+    case OAuthHttp.fetch(url, options) do
       {:ok, %{status: 200, body: body}} -> validate(body, endpoint)
       {:ok, %{status: 404}} -> fetch(rest, endpoint, options)
       _failure -> {:error, :resource_metadata_unavailable}

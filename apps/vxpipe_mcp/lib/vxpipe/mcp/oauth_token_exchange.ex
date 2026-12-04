@@ -1,6 +1,6 @@
 defmodule Vxpipe.MCP.OAuthTokenExchange do
-  @moduledoc "Single-attempt OAuth token grants through ExMCP's pinned HTTP boundary."
-  alias ExMCP.Authorization.SecureHTTP
+  @moduledoc "Single-attempt OAuth token grants through the owned pinned HTTP boundary."
+  alias Vxpipe.MCP.{OAuthDns, OAuthHttp}
 
   alias Vxpipe.MCP.{
     Authentication,
@@ -190,7 +190,7 @@ defmodule Vxpipe.MCP.OAuthTokenExchange do
         {"accept", "application/json"} | headers
       ]
 
-      SecureHTTP.request(
+      OAuthHttp.request(
         :post,
         request.token_endpoint,
         headers,
@@ -247,7 +247,7 @@ defmodule Vxpipe.MCP.OAuthTokenExchange do
   defp owned_dns(http_options, options) do
     case Keyword.fetch(options, :mcp_session) do
       {:ok, integration} ->
-        resolver = http_options |> SecureHTTP.options() |> Keyword.fetch!(:dns_resolver)
+        resolver = http_options |> OAuthHttp.options() |> Keyword.fetch!(:dns_resolver)
 
         Keyword.put(http_options, :dns_resolver, fn host, timeout ->
           deadline = System.monotonic_time(:millisecond) + timeout
@@ -255,7 +255,9 @@ defmodule Vxpipe.MCP.OAuthTokenExchange do
           SessionOperation.run(
             integration,
             deadline,
-            fn -> resolve_dns(resolver, host, timeout) end, publish_ready?: false)
+            fn -> resolve_dns(resolver, host, timeout) end,
+            publish_ready?: false
+          )
         end)
 
       :error ->
@@ -263,8 +265,8 @@ defmodule Vxpipe.MCP.OAuthTokenExchange do
     end
   end
 
-  defp resolve_dns(ExMCP.Internal.DNSResolver, host, _timeout),
-    do: ExMCP.Internal.DNSResolver.resolve_direct(host)
+  defp resolve_dns(OAuthDns, host, _timeout),
+    do: OAuthDns.resolve_direct(host)
 
   defp resolve_dns(resolver, host, timeout) when is_function(resolver, 2),
     do: resolver.(host, timeout)

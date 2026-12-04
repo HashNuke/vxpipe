@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Media.ConnectionReadiness do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.Media.PreparedConnection
+  alias Vxpipe.CallEngine.Media.{PreparedConnection, STSIngress}
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Candidate, Snapshot}
   alias Vxpipe.CallEngine.Readiness.Resource
 
@@ -114,7 +114,7 @@ defmodule Vxpipe.CallEngine.Media.ConnectionReadiness do
   defp validate_result(graph, binding, policy, demand, preparation) do
     with :ok <- validate_input_track(graph.input_track, demand),
          :ok <- validate_resources(graph.resources, graph.instance, graph.identity),
-         :ok <- validate_sts(graph, binding, demand),
+         :ok <- validate_sts(graph, binding, demand, preparation),
          {:ok, current} <- read_binding(graph.instance),
          true <- current == binding,
          :ok <- validate_candidate(policy, graph.identity, preparation) do
@@ -127,12 +127,12 @@ defmodule Vxpipe.CallEngine.Media.ConnectionReadiness do
     :exit, _reason -> {:error, :unavailable}
   end
 
-  defp validate_sts(_graph, _binding, %{speech_to_speech?: false}), do: :ok
+  defp validate_sts(_graph, _binding, %{speech_to_speech?: false}, _preparation), do: :ok
 
-  defp validate_sts(graph, %{attachment: attachment}, %{speech_to_speech?: true}) do
+  defp validate_sts(graph, %{attachment: attachment}, %{speech_to_speech?: true}, nil) do
     with {:ok, %{ingress: ingress}} <-
            Vxpipe.CallEngine.speech_to_speech_input_configuration(attachment),
-         {:ok, resource, :ready} <- Vxpipe.CallEngine.Media.STSIngress.readiness(ingress),
+         {:ok, resource, :ready} <- STSIngress.readiness(ingress),
          true <- resource in graph.resources and resource.binding == graph.identity.connection_id do
       :ok
     else
@@ -140,7 +140,23 @@ defmodule Vxpipe.CallEngine.Media.ConnectionReadiness do
     end
   end
 
-  defp validate_sts(_graph, _binding, _demand), do: {:error, :speech_to_speech_unavailable}
+  defp validate_sts(graph, _binding, %{speech_to_speech?: true}, preparation)
+       when is_list(preparation) do
+    ingress = Keyword.get(preparation, :speech_to_speech_ingress)
+
+    with true <- is_pid(ingress),
+         %Resource{instance: ^ingress} = resource <-
+           Enum.find(graph.resources, &(&1.kind == :speech_to_speech_ingress)),
+         true <- resource.binding == graph.identity.connection_id,
+         {:ok, ^resource, :ready} <- STSIngress.readiness_binding(resource) do
+      :ok
+    else
+      _missing -> {:error, :speech_to_speech_unavailable}
+    end
+  end
+
+  defp validate_sts(_graph, _binding, _demand, _preparation),
+    do: {:error, :speech_to_speech_unavailable}
 
   defp read_binding(connection),
     do: GenServer.call(connection, :vxpipe_connection_readiness, 1_000)

@@ -35,16 +35,22 @@ defmodule Vxpipe.CallEngine.CallSpec.CapabilityRequirements do
         do: [:speech_to_text],
         else: [:speech_to_speech, :model_inference, :text_to_speech, :output_speech_to_text]
 
-    Enum.map(kinds, fn kind ->
-      case Capabilities.ref(participant.capabilities, kind) do
-        nil ->
-          {Capabilities.ref(defaults, kind), ["defaults", "capabilities", Atom.to_string(kind)]}
+    Enum.map(kinds, &effective_ref(participant, defaults, &1))
+  end
 
-        selection ->
-          {selection,
-           ["participants", participant.call_spec_key, "capabilities", Atom.to_string(kind)]}
-      end
-    end)
+  def effective_ref(participant, defaults, kind) do
+    case Capabilities.ref(participant.capabilities, kind) do
+      nil ->
+        inherited =
+          unless kind in CallSpec.Participant.excluded_model_kinds(participant.model_type),
+            do: Capabilities.ref(defaults, kind)
+
+        {inherited, ["defaults", "capabilities", Atom.to_string(kind)]}
+
+      selection ->
+        {selection,
+         ["participants", participant.call_spec_key, "capabilities", Atom.to_string(kind)]}
+    end
   end
 
   defp decisions_requirement(%CallSpec{} = call_spec) do

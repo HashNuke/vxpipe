@@ -1,6 +1,6 @@
 defmodule Vxpipe.Persistence.OAuth.ClientMetadata do
-  @moduledoc "Bounded, credentialless CIMD retrieval through ExMCP's public-address HTTP boundary."
-  alias ExMCP.Authorization.MetadataFetcher
+  @moduledoc "Bounded, credentialless CIMD retrieval through the owned public-address HTTP boundary."
+  alias Vxpipe.MCP.OAuthHttp
   alias Vxpipe.Identity.OAuth.Profile
 
   def fetch(identifier) do
@@ -21,7 +21,7 @@ defmodule Vxpipe.Persistence.OAuth.ClientMetadata do
 
     with true <- Profile.metadata_url?(identifier),
          {:ok, %{status: 200, body: body, headers: headers}} <-
-           MetadataFetcher.fetch(identifier, fetch_options),
+           OAuthHttp.fetch(identifier, fetch_options),
          true <- json?(headers),
          {:ok, document} <- JSON.decode(body),
          {:ok, metadata} <- Profile.client_metadata(document, identifier) do

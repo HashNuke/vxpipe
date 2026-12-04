@@ -125,6 +125,74 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     :ok
   end
 
+  test "a WebRTC caller speaks to the transferred speech agent through the same microphone" do
+    duplex = %{
+      provider: "morse",
+      model: "morse-duplex",
+      options: Map.new(Keyword.put(@morse_options, :sample_rate, 16_000))
+    }
+
+    reception = %{
+      type: "agent",
+      prompt: "Route callers.",
+      first_message: %{mode: "wait_for_input"},
+      capabilities: %{speech_to_speech: duplex},
+      tools: %{},
+      transfers: ["billing"]
+    }
+
+    billing_duplex = put_in(duplex.options.sample_rate, 24_000)
+
+    billing = %{
+      reception
+      | prompt: "Handle billing.",
+        capabilities: %{speech_to_speech: billing_duplex},
+        transfers: []
+    }
+
+    plan = compile_plan(extra_participants: %{"reception" => reception, "billing" => billing})
+
+    {:ok, room} =
+      CallEngine.TestCallStartup.start_call_raw(plan,
+        speech_runtime: [
+          speech_to_speech: [
+            providers: %{Vxpipe.Providers.MorseCode.DuplexSTSSession => [enabled: true]}
+          ]
+        ]
+      )
+
+    stop_room_on_exit(plan)
+    caller = Map.fetch!(plan.participants, "caller")
+
+    client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+      |> await_call_ready()
+      |> Map.put(:morse_opus, Decoder.Native.create(48_000, 1))
+
+    source =
+      CallEngine.RoomCapabilitySupervisor.whereis_speech_to_speech(
+        room.incarnation_id,
+        Map.fetch!(plan.participants, "reception").participant_id
+      )
+
+    monitor = Process.monitor(source)
+
+    assert :ok =
+             CallEngine.Capability.SpeechToSpeech.push_text(
+               source,
+               ~s(TOOL transfer {"destination":"billing"})
+             )
+
+    await_transfer_progress(client, "completed", nil, System.monotonic_time(:millisecond) + 5_000)
+    assert_receive {:DOWN, ^monitor, :process, ^source, _reason}, 2_000
+    drain_audio(client)
+
+    client = send_morse(client, "E")
+    assert :ok = await_tone(client, 700, 3_000)
+  end
+
   @tag morse: true
   test "native peers exchange Morse speech and transcripts before and after human transfer" do
     plan = compile_plan(morse: true, transfer_notice: "E")

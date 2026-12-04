@@ -18,7 +18,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     Phase,
     Preparation,
     Progress,
-    PrivateSpeech
+    PrivateSpeech,
+    STSDestination
   }
 
   @spec prepared(Pending.t(), HumanPreparation.t() | Preparation.t(), State.t()) ::
@@ -41,14 +42,58 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
       | text_to_speech: Startup.activate_text_to_speech(preparation.text_to_speech)
     }
 
+    pending = %{pending | preparation: preparation}
+
+    if preparation.destination.speech_to_speech do
+      case STSDestination.start(state, pending, preparation) do
+        {:ok, staged} ->
+          await_destination(pending, staged, state)
+
+        {:error, _reason} ->
+          failed(pending, :destination_media_unavailable, state)
+      end
+    else
+      prepare_media(pending, state)
+    end
+  end
+
+  def destination_signal(
+        message,
+        %State{
+          pending_participant_transfer:
+            %Pending{
+              preparation: %Preparation{speech_to_speech: staged}
+            } = pending
+        } = state
+      )
+      when not is_nil(staged) do
+    case STSDestination.signal(staged, message, state) do
+      {:ok, updated} -> {:handled, await_destination(pending, updated, state)}
+      {:error, _reason} -> {:handled, failed(pending, :destination_media_unavailable, state)}
+      :unmatched -> :unhandled
+    end
+  end
+
+  def destination_signal(_message, _state), do: :unhandled
+
+  defp await_destination(pending, staged, state) do
+    pending = %{pending | preparation: %{pending.preparation | speech_to_speech: staged}}
+
+    if staged.ready? and is_nil(pending.handoff) do
+      prepare_media(pending, state)
+    else
+      {:noreply, %{state | pending_participant_transfer: pending}}
+    end
+  end
+
+  defp prepare_media(pending, state) do
     :ok =
       Phase.handoff(pending.task.pid, :prepare, %{
         request: pending.request,
-        preparation: preparation
+        preparation: pending.preparation
       })
 
-    pending = %{pending | preparation: preparation, handoff: :preparing}
-    {:noreply, %{state | pending_participant_transfer: pending}}
+    {:noreply, %{state | pending_participant_transfer: %{pending | handoff: :preparing}}}
   end
 
   @spec attach_connection(

@@ -33,7 +33,7 @@ flowchart TD
   Activation --> Invocations[Invocation registry and workers]
   Activation --> Owner[Integration owner]
   Activation --> Sessions[MCP session supervisor]
-  Sessions --> Client[ExMCP client and owned transport work]
+  Sessions --> Client[MCP House client and owned transport work]
   Owner -. bindings .-> Client
 ```
 
@@ -50,21 +50,32 @@ sessions. Catalog/tool pins and alias execution limits remain independent.
 The owned tree includes asynchronous POST work, stream readers, reconnect/health
 work and relevant credential-operation observers. Vxpipe supplies the caller's
 ownership and authorization policy.
-The umbrella pins a commit on the
-[`vxp-1.8.1` ExMCP fork branch](https://github.com/HashNuke/ex_mcp/tree/vxp-1.8.1),
-which supplies the transport ownership and credential hooks.
+MCP House provides the session transport, per-phase deadlines and credential
+callbacks. Both the Gateway and outbound client track [MCP House main](https://github.com/HashNuke/mcp_house/tree/main). The umbrella’s `mix.lock` pins the same commit for both.
 
 Root registries and credential coordination remain shared. They do not pool live
 call sessions. Bounded connection checks, OAuth operations and background catalog
 refresh use explicit temporary operation owners outside calls.
 
+## Saved headers during the transport upgrade
+
+Run `mix vxpipe.mcp_credential.check_headers` from an operator session configured
+for the installation's database and credential keyring. It reads connected MCP
+records in batches and prints one JSON finding per affected connection followed
+by the number checked. Each finding identifies the connection by public ID.
+A reserved field needs removal or replacement. For leading or trailing spaces
+and tabs, check the value expected by the peer before updating the connection.
+An unreadable record requires a keyring check and a repeat scan. The inventory
+leaves credential values in place and omits them from its output.
+
 ## Startup, retirement and failure
 
-Vxpipe resolves the complete saved OAuth header set when ExMCP initializes its
-authorization provider. It refreshes tokens with
-five minutes or less remaining. POSTs and SSE reconnects reuse those headers for the
-activation. A running session can therefore present a token that has since expired or
-been revoked. Cleanup checks the current grant without refreshing it.
+Vxpipe resolves saved OAuth headers at each session handshake and refreshes tokens
+with five minutes or less remaining. POSTs and stream GETs reuse that session's
+headers. A running session can therefore present a token that has since expired
+or been revoked. If the server expires the session with HTTP 404, the replacement
+handshake resolves the credentials again. Cleanup checks the current grant
+without refreshing it.
 
 Initialization and current credential checks complete before bindings become
 ready. Failure opening a later integration must close every partially opened
@@ -82,8 +93,10 @@ binding pointing at a replacement client or automatically replay a submitted
 tool request. One activation's loss does not retire another call's session.
 
 Local cancellation cannot undo an external mutation. Distinguish known rejection
-before submission from an unknown result after submission. Credential revocation
-blocks subsequent requests; an already accepted operation can still finish.
+before submission from an unknown result after submission. Retirement prevents
+new submissions on the retired session. For credentials resolved on each request,
+revocation prevents the next submission. An already accepted operation can still
+finish.
 
 ## Completion and conversation behavior
 

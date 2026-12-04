@@ -3,7 +3,7 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
 
   alias Vxpipe.CallEngine.Media.{Ingress, OutputSink}
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase
-  alias Vxpipe.Gateway.Media.RoomAudioEgress
+  alias Vxpipe.Gateway.Media.{RoomAudioEgress, STSInput}
 
   def pending(state, authority, attempt_id, output) do
     if Map.get(state, :handoff_gate) do
@@ -59,6 +59,7 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
         do: RoomAudioEgress.release(binding.room_output, scope.generation),
         else: OutputSink.release(binding.output, scope.generation)
 
+    scope = Map.put(scope, :speech_to_speech?, Keyword.get(demand, :speech_to_speech?, false))
     with :ok <- result, do: request(binding, {:release, scope})
   end
 
@@ -126,19 +127,22 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
     end
   end
 
-  defp apply_control(:release, scope, _phase, %{handoff_gate: %{scope: scope} = gate} = state) do
-    result =
-      if state.attachment.media_ingress,
-        do: Ingress.open(state.attachment.media_ingress),
-        else: :ok
-
-    with :ok <- result do
+  defp apply_control(:release, scope, _phase, %{handoff_gate: %{scope: held} = gate} = state) do
+    with {required?, ^held} when is_boolean(required?) <- Map.pop(scope, :speech_to_speech?),
+         {:ok, sts_input} <- STSInput.release_handoff(state, required?),
+         :ok <- open_speech_ingress(state.attachment.media_ingress) do
       Process.demonitor(gate.monitor, [:flush])
-      {:ok, %{state | handoff_gate: nil}}
+      {:ok, %{state | handoff_gate: nil, sts_input: sts_input}}
+    else
+      {:error, _reason} = error -> error
+      _stale -> {:error, :stale_handoff}
     end
   end
 
   defp apply_control(_action, _scope, _phase, _state), do: {:error, :stale_handoff}
+
+  defp open_speech_ingress(nil), do: :ok
+  defp open_speech_ingress(ingress), do: Ingress.open(ingress)
 
   defp request(binding, {action, scope}),
     do: GenServer.call(binding.instance, {:vxpipe_handoff_gate, action, scope}, 1_000)

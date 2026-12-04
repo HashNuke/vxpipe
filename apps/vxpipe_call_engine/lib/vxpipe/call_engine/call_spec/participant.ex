@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
     :transfer_notice,
     :prompt,
     :first_message,
+    :model_type,
     :capabilities,
     :while_present,
     :tools,
@@ -41,6 +42,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
     :description,
     :prompt,
     :first_message,
+    :model_type,
     :capabilities,
     :while_present,
     :tools,
@@ -66,11 +68,12 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
     :transfer_history,
     :variable_permissions
   ]
-  defstruct @enforce_keys ++ [guardrails: %Guardrails{}]
+  defstruct @enforce_keys ++ [model_type: nil, guardrails: %Guardrails{}]
 
   @type t :: %__MODULE__{
           call_spec_key: String.t(),
           kind: :human | :agent,
+          model_type: nil | :llm | :speech_to_speech,
           description: nil | String.t(),
           connection: nil | ConnectionIntent.t(),
           transfer_notice: nil | String.t(),
@@ -104,7 +107,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
 
     fields =
       if Keyword.get(options, :inherit_entry_settings?),
-        do: @all_fields -- [:capabilities, :while_present],
+        do: @all_fields -- [:capabilities, :model_type, :while_present],
         else: @all_fields
 
     with {:ok, call_spec_key} <-
@@ -124,6 +127,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
          {:ok, description} <- optional_description(input, code, message, path),
          {:ok, capabilities} <-
            Capabilities.new(Map.get(input, :capabilities, %{}), path ++ ["capabilities"]),
+         {:ok, model_type} <- model_type(input, capabilities, code, message, path),
          {:ok, while_present} <-
            MediaPolicy.from_optional(
              Map.fetch(input, :while_present),
@@ -136,6 +140,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
          Map.merge(attributes, %{
            call_spec_key: call_spec_key,
            kind: kind,
+           model_type: model_type,
            description: description,
            capabilities: capabilities,
            while_present: while_present
@@ -143,6 +148,36 @@ defmodule Vxpipe.CallEngine.CallSpec.Participant do
        )}
     end
   end
+
+  defp model_type(%{model_type: value}, capabilities, code, message, path) do
+    with {:ok, mode} <-
+           CallSpecValidation.enum(
+             value,
+             [llm: "llm", speech_to_speech: "speech_to_speech"],
+             code,
+             message,
+             path ++ ["model_type"]
+           ) do
+      case Enum.find(excluded_model_kinds(mode), &Capabilities.ref(capabilities, &1)) do
+        nil ->
+          {:ok, mode}
+
+        kind ->
+          CallSpecValidation.invalid(
+            code,
+            message,
+            path ++ ["capabilities", Atom.to_string(kind)],
+            "is incompatible with model_type"
+          )
+      end
+    end
+  end
+
+  defp model_type(_input, _capabilities, _code, _message, _path), do: {:ok, nil}
+
+  def excluded_model_kinds(:llm), do: [:speech_to_speech, :output_speech_to_text]
+  def excluded_model_kinds(:speech_to_speech), do: [:model_inference, :text_to_speech]
+  def excluded_model_kinds(nil), do: []
 
   defp reject_kind_fields(input, kind, code, message, path) do
     allowed = if kind == :human, do: @human_fields, else: @agent_fields

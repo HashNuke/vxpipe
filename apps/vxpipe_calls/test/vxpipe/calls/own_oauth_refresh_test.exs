@@ -1,13 +1,12 @@
 defmodule Vxpipe.Calls.OwnOAuthRefreshTest do
   use ExUnit.Case, async: true
-  alias ExMCP.Authorization.JWT
   alias Vxpipe.Calls.MCPOAuthProtocol, as: MCPOAuthRefresh
 
   setup_all do
     rsa = :public_key.generate_key({:rsa, 2048, 65_537})
     pem = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, rsa)])
-    {:ok, key} = JWT.load_key(pem)
-    %{pem: pem, public: JWT.to_public_key(key)}
+    key = JOSE.JWK.from_pem(pem)
+    %{pem: pem, public: JOSE.JWK.to_public(key)}
   end
 
   test "refresh signs a fresh assertion with saved key configuration and keeps MCP headers away from tokens",
@@ -47,10 +46,11 @@ defmodule Vxpipe.Calls.OwnOAuthRefreshTest do
                end)
 
         assert {:ok, claims} =
-                 JWT.verify_and_validate(params["client_assertion"], data.public,
-                   iss: "registered",
-                   sub: "registered",
-                   aud: secrets["token_endpoint"]
+                 verify_assertion(
+                   params["client_assertion"],
+                   data.public,
+                   "registered",
+                   secrets["token_endpoint"]
                  )
 
         send(owner, {:grant, params["grant_type"], claims["jti"]})
@@ -83,5 +83,23 @@ defmodule Vxpipe.Calls.OwnOAuthRefreshTest do
     refute first == second
     assert tokens["access_token"] == "access"
     refute Map.has_key?(tokens, "private_key")
+  end
+
+  defp verify_assertion(assertion, public_key, client, audience) do
+    with {true, payload, _} <- JOSE.JWK.verify_strict(assertion, ["RS256"], public_key),
+         {:ok, claims} <- JSON.decode(payload),
+         true <- claims["iss"] == client,
+         true <- claims["sub"] == client,
+         true <- claims["aud"] == audience,
+         true <- is_binary(claims["jti"]),
+         true <- is_integer(claims["exp"]) and claims["exp"] > System.system_time(:second) - 30 do
+      {:ok, claims}
+    else
+      _ -> {:error, :invalid_assertion}
+    end
+  rescue
+    _ -> {:error, :invalid_assertion}
+  catch
+    _, _ -> {:error, :invalid_assertion}
   end
 end

@@ -9,6 +9,95 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
   alias Vxpipe.Gateway.Telephony.{MediaBinding, MediaSession}
   alias Vxpipe.Providers.Twilio.PCMU.Codec
 
+  for transport <- [:telephony, :webrtc] do
+    @transport transport
+    test "a held #{@transport} caller switches its microphone to the committed destination" do
+      identity = %{
+        tenant_id: "tenant",
+        room_id: "handoff",
+        incarnation_id: "incarnation",
+        participant_id: "caller",
+        connection_id: "source"
+      }
+
+      handle = STSInputHandle.new(identity, self())
+
+      attachment = %ConnectionAttachment{
+        room_monitor: make_ref(),
+        media_ingress: nil,
+        speech_to_speech_input: handle
+      }
+
+      [source, destination] =
+        for rate <- [16_000, 24_000] do
+          start_supervised!(
+            {STSIngress,
+             [
+               source_connection: self(),
+               capability: self(),
+               identity: identity,
+               agent_id: "agent-#{rate}",
+               format: %{codec: :linear16, sample_rate: rate, channels: 1}
+             ]},
+            id: rate
+          )
+        end
+
+      assert :ok = STSInputHandle.select(handle, source)
+      {track, payload} = source_audio(@transport)
+      {:ok, _output, original} = STSInput.prepare(attachment, track, nil, @transport)
+
+      scope = %{
+        attempt_id: "transfer",
+        generation: 1,
+        deadline_ms: System.monotonic_time(:millisecond) + 1_000
+      }
+
+      state = %{
+        attachment: attachment,
+        sts_input: original,
+        handoff_gate: %{scope: scope, held?: true}
+      }
+
+      assert {:error, :stale_handoff} =
+               STSInput.prepare_handoff(
+                 state,
+                 %{scope | generation: 2},
+                 track,
+                 destination,
+                 @transport
+               )
+
+      assert {:ok, staged} =
+               STSInput.prepare_handoff(state, scope, track, destination, @transport)
+
+      assert staged.sts_input == original
+      assert {:ok, ^original} = STSInput.release_handoff(staged, true)
+      assert :ok = STSInputHandle.select(handle, destination)
+
+      assert {:ok, %{ingress: ^destination, output: %{sample_rate: 24_000}} = selected} =
+               STSInput.release_handoff(staged, true)
+
+      policy = %Snapshot{
+        revision: 1,
+        present_participant_ids: MapSet.new(["caller", "agent-24000"]),
+        effective: %Effective{
+          audio_routes: :unrestricted,
+          transcript_routes: :unrestricted,
+          record_audio: false,
+          save_transcripts: false
+        }
+      }
+
+      assert :ok = Enforcer.apply(destination, policy, 500)
+      assert :ok = STSIngress.open(destination)
+      assert {:ok, _} = STSInput.push(attachment, frame(identity, track, payload, 12), selected)
+      assert_receive {:vxpipe_sts_input, ^destination, _, %{sample_rate: 24_000, payload: pcm}, 1}
+      assert byte_size(pcm) == 960
+      assert {:ok, nil} = STSInput.release_handoff(staged, false)
+    end
+  end
+
   test "WebRTC prepares STS without human STT and unwraps RTP sequence numbers" do
     {attachment, ingress, identity} = input()
     track = %{track_id: "microphone", codec: :opus, sample_rate: 48_000, channels: 2}
@@ -286,8 +375,8 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
     ack(ingress, ref)
   end
 
-  test "STS candidate handoff is explicitly unsupported before any media preparation" do
-    assert {:error, :unsupported_sts_handoff} =
+  test "STS candidate handoff needs the destination's private ingress before media preparation" do
+    assert {:error, :speech_to_speech_unavailable} =
              Vxpipe.Gateway.Media.ConnectionReadiness.prepare_candidate(
                %{},
                %{},

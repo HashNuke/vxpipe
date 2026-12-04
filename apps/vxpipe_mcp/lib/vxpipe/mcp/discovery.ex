@@ -5,7 +5,7 @@ defmodule Vxpipe.MCP.Discovery do
   A partial result is never returned as a usable catalog.
   """
 
-  alias Vxpipe.MCP.{Catalog, ExMCPClient, Telemetry}
+  alias Vxpipe.MCP.{Catalog, HouseClient, Telemetry}
 
   @default_deadline_ms 5_000
   @default_max_pages 20
@@ -24,7 +24,7 @@ defmodule Vxpipe.MCP.Discovery do
   @spec discover(term(), keyword()) :: {:ok, Catalog.t()} | {:error, error()}
   def discover(client, opts \\ []) do
     started_at = Telemetry.started_at()
-    protocol = Keyword.get(opts, :protocol, ExMCPClient)
+    protocol = Keyword.get(opts, :protocol, HouseClient)
     deadline_ms = Keyword.get(opts, :deadline_ms, @default_deadline_ms)
     max_pages = Keyword.get(opts, :max_pages, @default_max_pages)
     max_decoded_bytes = Keyword.get(opts, :max_decoded_bytes, @default_max_decoded_bytes)

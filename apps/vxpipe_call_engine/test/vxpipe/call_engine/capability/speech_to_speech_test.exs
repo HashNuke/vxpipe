@@ -84,6 +84,90 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
     end
   end
 
+  for {stage, reason} <- [
+        validation: :stale_audio,
+        push: :stale_output_generation,
+        push: :unknown,
+        credit: :closed,
+        finish: :wrong_turn
+      ] do
+    test "audio output reports #{stage} and bounded #{reason} before shutdown" do
+      {_tree, capability, sink} = start_contract_capability()
+      session = :sys.get_state(capability).session
+      provider = Vxpipe.CallEngine.Speech.Session.provider(session)
+      turn = make_ref()
+      monitor = Process.monitor(capability)
+      assert :ok = GenServer.call(sink, {:block_output, true})
+
+      assert :ok =
+               GenServer.call(
+                 provider,
+                 {:emit, :turn_ended,
+                  [turn_ref: turn, text: "CALLER", endpointing: :provider_gap]}
+               )
+
+      assert_receive {:sts_output_permitted, ^provider, _, ^turn, output}
+      assert {:ok, _credit} = GenServer.call(provider, {:output, output})
+      assert_receive {:test_audio_output, ^sink, _frame}
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          case unquote(stage) do
+            :validation ->
+              audio = :sys.get_state(capability).output_delivery.audio
+              send(capability, {:vxpipe_speech_audio, %{audio | ref: make_ref()}})
+
+            :push ->
+              failure =
+                if unquote(reason) == :unknown,
+                  do: {:private_sink_error, "private-sink-detail"},
+                  else: unquote(reason)
+
+              assert :ok = GenServer.call(sink, {:complete_output, {:error, failure}})
+
+            :credit ->
+              Vxpipe.CallEngine.Speech.Allocation.cancel(session)
+              assert :ok = GenServer.call(sink, {:complete_output, :ok})
+
+            :finish ->
+              assert :ok = GenServer.call(sink, {:complete_output, :ok})
+              assert_receive {:vxpipe_speech_credit, _, ^output, _, :ok}
+              assert :ok = TestAudioOutputSink.defer_finish(sink, true)
+
+              assert :ok =
+                       GenServer.call(
+                         provider,
+                         {:emit, :output_completed, [turn_ref: turn, request_ref: output]}
+                       )
+
+              assert_receive {:test_audio_output_finish, ^sink, _}
+              assert :ok = TestAudioOutputSink.complete_finish(sink, {:error, :wrong_turn})
+          end
+
+          assert_receive {:vxpipe_sts_unavailable, ^capability, :audio_output_failed}
+          assert_receive {:DOWN, ^monitor, :process, ^capability, :audio_output_failed}
+        end)
+
+      assert log =~ "stage=#{unquote(stage)} reason=#{unquote(reason)}"
+      refute log =~ "private-sink-detail"
+    end
+  end
+
+  test "a speech channel closing reports its bounded reason without changing the owner event" do
+    {_tree, capability, _sink} = start_contract_capability()
+    session = :sys.get_state(capability).session
+    monitor = Process.monitor(capability)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        send(capability, {:vxpipe_speech_closed, session, :command_timeout})
+        assert_receive {:vxpipe_sts_unavailable, ^capability, :provider_failed}
+        assert_receive {:DOWN, ^monitor, :process, ^capability, :provider_failed}
+      end)
+
+    assert log =~ "stage=session_closed reason=command_timeout"
+  end
+
   for rate <- [8_000, 16_000, 24_000, 48_000], report <- [40, 60] do
     test "#{rate} Hz source settlement excludes phone padding and validates #{report} ms playback" do
       {_tree, capability, sink} = start_contract_capability(sample_rate: unquote(rate))
@@ -527,6 +611,18 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
     assert Process.alive?(other_capability)
     push_morse(other_capability, "HI")
     assert_receive {:vxpipe_sts_turn_started, ^other_capability, @agent, _turn, _}
+  end
+
+  test "crash reports identify known capability failures while redacting arbitrary exit data" do
+    for reason <- [:stale_tool_origin, :provider_failed, :audio_output_failed] do
+      status = SpeechToSpeech.format_status(%{reason: reason, message: "caller transcript"})
+      assert status.reason == reason
+      assert status.message == :redacted
+    end
+
+    for reason <- [:private_provider_detail, {:error, "private provider detail"}] do
+      assert SpeechToSpeech.format_status(%{reason: reason}).reason == :redacted
+    end
   end
 
   test "status redacts transcripts and stores no credentials" do

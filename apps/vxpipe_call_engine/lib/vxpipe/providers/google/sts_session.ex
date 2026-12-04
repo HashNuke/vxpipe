@@ -27,6 +27,8 @@ defmodule Vxpipe.Providers.Google.STSSession do
     STSToolCall
   }
 
+  import Vxpipe.Providers.Google.STSFailure, only: [emit_failure: 2, transport_failure: 2]
+
   @setup_timeout 15_000
   import Vxpipe.Providers.Google.STSOutput,
     only: [
@@ -227,7 +229,7 @@ defmodule Vxpipe.Providers.Google.STSSession do
         from,
         %{response_start?: true} = state
       ) do
-    STSSubmission.submit({:context, context, operation}, from, state)
+    submit({:context, context, operation}, from, state)
   end
 
   def handle_call({:submit_input, _context, _operation}, _from, state),
@@ -241,7 +243,7 @@ defmodule Vxpipe.Providers.Google.STSSession do
              elem(command, 0) in [:push_audio, :push_text, :begin_opening, :input_activity] do
     if state.response_start?,
       do: {:reply, {:error, :unsupported_operation}, state},
-      else: STSSubmission.submit({:command, command}, from, state)
+      else: submit({:command, command}, from, state)
   end
 
   def handle_call({:interrupt, turn_ref}, _from, %{response_start?: true} = state)
@@ -341,13 +343,15 @@ defmodule Vxpipe.Providers.Google.STSSession do
       do: {:noreply, %{state | retry_pending?: true}}
 
   def handle_info(
-        {:vxpipe_sts_transport, wire, {:closed, _reason}},
+        {:vxpipe_sts_transport, wire, {:closed, reason}},
         %{pending_wire: wire} = state
-      ),
-      do: {:stop, {:shutdown, :session_failed}, state}
+      ) do
+    transport_failure(:resumption, reason)
+    {:stop, {:shutdown, :session_failed}, state}
+  end
 
-  def handle_info({:vxpipe_sts_transport, wire, {:closed, _reason}}, %{wire: wire} = state),
-    do: recover_connection(state)
+  def handle_info({:vxpipe_sts_transport, wire, {:closed, reason}}, %{wire: wire} = state),
+    do: recover_connection(state, reason)
 
   def handle_info(
         {:DOWN, monitor, :process, _owner, _reason},
@@ -385,16 +389,22 @@ defmodule Vxpipe.Providers.Google.STSSession do
         {:DOWN, monitor, :process, wire, _reason},
         %{wire_monitor: monitor, wire: wire} = state
       ),
-      do: recover_connection(state)
+      do: recover_connection(state, :socket_down)
 
-  def handle_info(:setup_timeout, %{ready?: false} = state),
-    do: {:stop, {:shutdown, :session_failed}, state}
+  def handle_info(:setup_timeout, %{ready?: false} = state) do
+    emit_failure(:setup, :timeout)
+    {:stop, {:shutdown, :session_failed}, state}
+  end
 
-  def handle_info({:resumption_timeout, attempt}, %{resume_attempt: attempt} = state),
-    do: {:stop, {:shutdown, :session_failed}, state}
+  def handle_info({:resumption_timeout, attempt}, %{resume_attempt: attempt} = state) do
+    emit_failure(:resumption, :timeout)
+    {:stop, {:shutdown, :session_failed}, state}
+  end
 
-  def handle_info(:resumption_unsafe, state),
-    do: {:stop, {:shutdown, :session_failed}, state}
+  def handle_info(:resumption_unsafe, state) do
+    emit_failure(:resumption, :unsafe_checkpoint)
+    {:stop, {:shutdown, :session_failed}, state}
+  end
 
   def handle_info(
         {:vxpipe_speech_output, channel, turn_ref, output_ref},
@@ -514,10 +524,19 @@ defmodule Vxpipe.Providers.Google.STSSession do
     {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
   end
 
-  defp recover_connection(state) do
-    if STSResumption.recoverable?(state),
-      do: {:noreply, STSResumption.request(state)},
-      else: {:stop, {:shutdown, :session_failed}, state}
+  defp submit(command, from, state) do
+    result = STSSubmission.submit(command, from, state)
+    if match?({:stop, _, _, _}, result), do: emit_failure(:input, :submission_failed)
+    result
+  end
+
+  defp recover_connection(state, reason) do
+    if STSResumption.recoverable?(state) do
+      {:noreply, STSResumption.request(state)}
+    else
+      transport_failure(:transport, reason)
+      {:stop, {:shutdown, :session_failed}, state}
+    end
   end
 
   @impl true
@@ -577,14 +596,6 @@ defmodule Vxpipe.Providers.Google.STSSession do
 
   defp event_kind(event) when is_tuple(event), do: elem(event, 0)
   defp event_kind(event) when is_atom(event), do: event
-
-  defp emit_failure(stage, reason) when is_atom(stage) and is_atom(reason) do
-    :telemetry.execute(
-      [:vxpipe, :providers, :google, :sts, :failure],
-      %{count: 1},
-      %{stage: stage, reason: reason}
-    )
-  end
 
   defp apply_session_event(:ready, %{ready?: false} = state) do
     Process.cancel_timer(state.setup_timer)

@@ -22,11 +22,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ToolStartup do
 
   def prepare(state, capability, runtime, deadline) do
     plan = state.participant_transfer_runtime.plan
-    participant = Map.fetch!(plan.participants, plan.entry_receiver)
     options = state.participant_transfer_runtime.startup_options
 
     with owner when is_pid(owner) <- Tree.remote_mcp_owner(capability),
-         true <- participant.participant_id == runtime.participant_id,
+         {_key, pinned} <-
+           Enum.find(plan.participants, fn {_key, agent} ->
+             agent.participant_id == runtime.participant_id
+           end),
+         {:ok, tools} <- Keyword.fetch(runtime.remote_mcp, :tools),
+         participant = %{pinned | activation_id: runtime.activation_id, tools: tools},
          {:ok, registry} <- SpeechToSpeechActivation.registry(plan, participant, options, owner) do
       {:ok, capability, %{runtime | tool_registry: registry}, deadline, owner}
     else

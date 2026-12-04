@@ -1,6 +1,5 @@
 defmodule Vxpipe.MCP.OAuthTokenAssertionTest do
   use ExUnit.Case, async: true
-  alias ExMCP.Authorization.JWT
   alias Vxpipe.MCP.{OAuthClientAssertion, OAuthTokenExchange}
 
   setup_all do
@@ -25,8 +24,8 @@ defmodule Vxpipe.MCP.OAuthTokenAssertionTest do
         metadata
       )
 
-    {:ok, jwk} = JWT.load_key(pem)
-    %{signing: signing, public: JWT.to_public_key(jwk), metadata: metadata}
+    jwk = JOSE.JWK.from_pem(pem)
+    %{signing: signing, public: JOSE.JWK.to_public(jwk), metadata: metadata}
   end
 
   test "authorization, refresh and machine grants authenticate with fresh assertions only",
@@ -54,7 +53,7 @@ defmodule Vxpipe.MCP.OAuthTokenAssertionTest do
         assert params["resource"] == "https://mcp.example.test/mcp"
 
         assert {:ok, claims} =
-                 JWT.verify_and_validate(params["client_assertion"], data.public,
+                 verify_assertion(params["client_assertion"], data.public,
                    iss: "client",
                    sub: "client",
                    aud: data.metadata["token_endpoint"]
@@ -136,4 +135,19 @@ defmodule Vxpipe.MCP.OAuthTokenAssertionTest do
       auth_method: :private_key_jwt,
       client_assertion: data.signing
     }
+
+  defp verify_assertion(token, public_jwk, expected) do
+    with {true, payload, _} <- JOSE.JWK.verify_strict(token, ["RS256"], public_jwk),
+         {:ok, claims} <- JSON.decode(payload),
+         true <- is_number(claims["exp"]),
+         true <- claims["iss"] == expected[:iss],
+         true <- claims["sub"] == expected[:sub],
+         true <- claims["aud"] == expected[:aud] do
+      {:ok, claims}
+    else
+      _ -> {:error, :verification_failed}
+    end
+  rescue
+    _ -> {:error, :verification_failed}
+  end
 end

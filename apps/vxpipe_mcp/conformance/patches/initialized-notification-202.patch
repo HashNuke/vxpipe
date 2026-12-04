@@ -1,0 +1,16 @@
+diff --git a/src/scenarios/client/initialize.ts b/src/scenarios/client/initialize.ts
+index 70fb0d1..7398694 100644
+--- a/src/scenarios/client/initialize.ts
++++ b/src/scenarios/client/initialize.ts
+@@ -76,5 +76,11 @@ export class InitializeScenario implements Scenario {
+         if (request.method === 'initialize') {
+           this.handleInitialize(request, res);
++        } else if (
++          request.method === 'notifications/initialized' &&
++          request.id === undefined
++        ) {
++          res.writeHead(202);
++          res.end();
+         } else if (request.method === 'tools/list') {
+           this.handleToolsList(request, res);
+         } else {
