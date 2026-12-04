@@ -10,7 +10,6 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     TestTransferConnection
   }
 
-  alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Command.AttachConnection
 
   alias Vxpipe.CallEngine.Event.{
@@ -22,8 +21,8 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     ToolCallStarted
   }
 
-  alias Vxpipe.CallEngine.Media.{AudioFrame, PCMResampler}
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
+  alias Vxpipe.Console.Test.STSTransferMicrophone
 
   alias Vxpipe.Persistence.{
     AccessKeyStore,
@@ -36,14 +35,17 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
   }
 
   alias Vxpipe.Providers.Deepgram.LiveFixture
-  alias Vxpipe.Providers.ElevenLabs.RealtimeSession
+  alias Vxpipe.Providers.ElevenLabs.{RealtimeSession, STTSession}
   alias Vxpipe.Providers.Google.STSSession
   alias Vxpipe.Providers.LiveModels
 
   @moduletag :live_providers
   @moduletag :live_gemini_elevenlabs_transfer
   @moduletag :capture_log
-  @moduletag timeout: 90_000
+  @moduletag timeout: 155_000
+  @minimum_source_ms 32_000
+  # Generated offline with Flite (slt voice), mono signed 16-bit PCM at 16 kHz.
+  @sales_request Path.expand("../fixtures/sts_transfer/request_sales_16k.s16le.gz", __DIR__)
   @sales_opening "Thanks for calling Northfield Garden Supply. What can I help you find today?"
 
   setup do
@@ -74,6 +76,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
         handler,
         [
           [:vxpipe, :elevenlabs, :realtime, :failure],
+          [:vxpipe, :providers, :google, :sts, :failure],
           [:vxpipe, :elevenlabs, :realtime, :opening_retry]
         ],
         &__MODULE__.provider_failure/4,
@@ -104,6 +107,8 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
 
     track = %{track_id: "microphone", codec: :linear16, sample_rate: 16_000, channels: 1}
     assert {:ok, attachment} = TestTransferConnection.attach(command, sink, input_track: track)
+    attached_at = System.monotonic_time(:millisecond)
+    {_welcome, _opening_duration} = receive_turn(sink, source, command.connection_id)
     assert_receive {:test_call_ready, ^room_id}, 20_000
 
     assert {:ok, %{format: %{sample_rate: 16_000}}} =
@@ -111,7 +116,63 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
 
     gemini = RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, source)
     monitor = Process.monitor(gemini)
-    assert :ok = SpeechToSpeech.push_text(gemini, "Please transfer me to sales now.")
+
+    microphone =
+      start_supervised!(
+        {STSTransferMicrophone, {command, TestTransferConnection.attachment(command)}}
+      )
+
+    # Keep sending microphone frames past the observed 28-second disconnect before intake.
+    reference = make_ref()
+    remaining = max(attached_at + @minimum_source_ms - System.monotonic_time(:millisecond), 0)
+    Process.send_after(self(), {:start_intake, reference}, remaining)
+    assert_receive {:start_intake, ^reference}, @minimum_source_ms + 1_000
+
+    product = File.read!(LiveFixture.pcm_path())
+    assert :ok = STSTransferMicrophone.speak(microphone, product)
+
+    for name <- ["read_variables", "update_variables"] do
+      assert_receive {:vxpipe_event,
+                      %ToolCallStarted{
+                        name: ^name,
+                        participant_id: ^source,
+                        tool_call_id: variable_id
+                      }},
+                     20_000
+
+      assert_receive {:vxpipe_event, %ToolCallCompleted{name: ^name, tool_call_id: ^variable_id}},
+                     10_000
+    end
+
+    {_intake, _duration} = receive_turn(sink, source, command.connection_id)
+    request = @sales_request |> File.read!() |> :zlib.gunzip()
+    # The QA caller started speaking 2.38 seconds after the source finished its turn.
+    assert :ok = STSTransferMicrophone.speak(microphone, request, 2_380)
+    caller_id = caller.participant_id
+
+    assert_receive {:vxpipe_event,
+                    %ParticipantTranscription{
+                      participant_id: ^caller_id,
+                      final: true,
+                      text: heard_intake
+                    }},
+                   15_000
+
+    assert String.downcase(heard_intake) =~ "telescope"
+
+    assert_receive {:vxpipe_event,
+                    %ParticipantTranscription{
+                      participant_id: ^caller_id,
+                      final: true,
+                      text: heard_request
+                    }},
+                   15_000
+
+    assert String.downcase(heard_request) =~ "sales"
+
+    IO.puts(
+      "Hosted Gemini with Scribe: completed read_variables and update_variables, acknowledged intake and transcribed the spoken sales request."
+    )
 
     assert_receive {:vxpipe_event,
                     %ToolCallStarted{
@@ -129,6 +190,8 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
                     }},
                    20_000
 
+    transfer_ms = System.monotonic_time(:millisecond) - attached_at
+    assert transfer_ms >= @minimum_source_ms
     assert_receive {:DOWN, ^monitor, :process, ^gemini, _reason}, 5_000
 
     assert {:ok, %{format: %{sample_rate: 24_000}}} =
@@ -144,13 +207,10 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
                     }},
                    5_000
 
-    # This checked-in recording says "The final word is telescope."
-    {utterance, 0} = PCMResampler.resample(File.read!(LiveFixture.pcm_path()), 0, 16_000, 24_000)
-    stream_utterance(command, attachment, utterance, 0)
+    assert :ok = STSTransferMicrophone.speak(microphone, product)
 
     {reply, reply_ms} = receive_turn(sink, sales, command.connection_id)
     refute reply == opening
-    caller_id = caller.participant_id
 
     assert_receive {:vxpipe_event,
                     %ParticipantTranscription{
@@ -176,7 +236,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
       end
 
     IO.puts(
-      "Hosted Gemini → ElevenLabs Realtime Mini transfer: caller received #{greeting_ms} ms of fixed greeting and #{reply_ms} ms of reply (#{retries} rejected opening renditions)."
+      "Hosted Gemini → ElevenLabs Realtime Mini transfer completed #{transfer_ms} ms after attachment: caller received #{greeting_ms} ms of fixed greeting and #{reply_ms} ms of reply (#{retries} rejected opening renditions)."
     )
   end
 
@@ -188,13 +248,21 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
       ),
       do: send(observer, :opening_retried)
 
+  def provider_failure(
+        [:vxpipe, :providers, :google, :sts, :failure],
+        _measurements,
+        %{stage: stage, reason: reason},
+        observer
+      ),
+      do: send(observer, {:gemini_failure, stage, reason})
+
   def provider_failure(_event, _measurements, %{reason: reason}, observer),
     do: send(observer, {:elevenlabs_failure, reason})
 
-  defp receive_turn(sink, sales, connection) do
+  defp receive_turn(sink, agent, connection) do
     assert_receive {:vxpipe_event,
                     %AgentSpeechStarted{
-                      participant_id: ^sales,
+                      participant_id: ^agent,
                       connection_id: ^connection,
                       correlation_id: response
                     }},
@@ -204,7 +272,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
       receive do
         {:test_audio_output, ^sink,
          %{
-           participant_id: ^sales,
+           participant_id: ^agent,
            connection_id: ^connection,
            audio_scope: :conversation,
            correlation_id: turn,
@@ -214,13 +282,16 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
           {turn, first}
 
         {:elevenlabs_failure, reason} ->
-          flunk("Realtime Mini failed before destination playback: #{inspect(reason)}")
+          flunk("Realtime Mini failed before agent playback: #{inspect(reason)}")
+
+        {:gemini_failure, stage, reason} ->
+          flunk("Gemini failed before agent playback at #{stage}: #{inspect(reason)}")
       after
-        10_000 -> flunk("No destination audio reached the caller.")
+        10_000 -> flunk("No agent audio reached the caller.")
       end
 
     audio =
-      collect_reply(sink, sales, turn, [first], System.monotonic_time(:millisecond) + 20_000)
+      collect_reply(sink, agent, turn, [first], System.monotonic_time(:millisecond) + 20_000)
 
     duration_ms = div(byte_size(audio), 96)
 
@@ -234,7 +305,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     assert :ok = TestAudioOutputSink.settle_playback(sink, turn, duration_ms)
 
     assert_receive {:vxpipe_event,
-                    %AgentTurnCompleted{participant_id: ^sales, correlation_id: ^response}},
+                    %AgentTurnCompleted{participant_id: ^agent, correlation_id: ^response}},
                    5_000
 
     {response, duration_ms}
@@ -267,6 +338,19 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     assert {:ok, prepared, _token} = Calls.prepare_call(principal, route.key, %{}, options)
 
     runtime = [
+      speech_to_text: [
+        providers: %{
+          STTSession => [
+            enabled: true,
+            media_ingress: [
+              maximum_frames: 50,
+              maximum_bytes: 262_144,
+              maximum_age_ms: 2_000,
+              maximum_consecutive_overflows: 5
+            ]
+          ]
+        }
+      ],
       speech_to_speech: [
         providers: %{STSSession => [enabled: true], RealtimeSession => [enabled: true]}
       ]
@@ -289,18 +373,44 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
       entry_receiver: "receptionist",
       wait_sounds: nil,
       defaults: %{capabilities: %{}},
+      call_variables: %{
+        sections: %{
+          "intake" => %{
+            schema: %{
+              "type" => "object",
+              "properties" => %{
+                "product" => %{"type" => "string"},
+                "stage" => %{"type" => "string"}
+              },
+              "additionalProperties" => false
+            }
+          }
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"}
+          connection: %{service: "web", mode: "receive", admission: "start_call"},
+          capabilities: %{
+            speech_to_text: %{
+              provider: "elevenlabs",
+              model: LiveModels.speech("elevenlabs", :stt),
+              vad: true,
+              credential_name: "voice",
+              options: %{language_code: "en"}
+            }
+          }
         },
         "receptionist" =>
           agent(
             "google",
             LiveModels.speech("google", :sts),
-            "When the caller asks for sales, invoke transfer immediately with destination sales. Do not speak before transferring.",
-            ["sales"]
-          ),
+            "When the caller tells you their final word, first use read_variables to look up the intake section. Then use update_variables to save that word as product and received as stage. After both tools complete say Recorded and wait. When the caller asks for sales, invoke transfer immediately with destination sales before speaking.",
+            ["sales"],
+            %{mode: "fixed", text: "Welcome. How can I help you today?"}
+          )
+          |> put_in([:capabilities, :speech_to_speech, :options], %{voice: "Kore"})
+          |> Map.put(:variable_permissions, %{"intake" => ["read", "write"]}),
         "sales" =>
           agent(
             "elevenlabs",
@@ -313,7 +423,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     }
   end
 
-  defp agent(provider, model, prompt, transfers, first_message \\ %{mode: "wait_for_input"}) do
+  defp agent(provider, model, prompt, transfers, first_message) do
     %{
       type: "agent",
       prompt: prompt,
@@ -326,57 +436,26 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     }
   end
 
-  defp stream_utterance(_command, _attachment, <<>>, _offset), do: :ok
-
-  defp stream_utterance(command, attachment, pcm, offset) do
-    size = min(byte_size(pcm), 960)
-    <<chunk::binary-size(size), rest::binary>> = pcm
-
-    frame = %AudioFrame{
-      tenant_id: command.tenant_id,
-      room_id: command.room_id,
-      incarnation_id: command.incarnation_id,
-      participant_id: command.participant_id,
-      connection_id: command.connection_id,
-      track_id: "microphone",
-      codec: :linear16,
-      sample_rate: 24_000,
-      channels: 1,
-      sequence_number: div(offset, 960),
-      timestamp: div(offset, 2),
-      payload: chunk,
-      received_at: System.monotonic_time(:millisecond)
-    }
-
-    assert :ok =
-             TestTransferConnection.run(command, fn ->
-               CallEngine.push_speech_to_speech_audio(attachment, frame)
-             end)
-
-    # Pace the captured microphone samples at their native rate.
-    reference = make_ref()
-    Process.send_after(self(), {:microphone_tick, reference}, div(size, 48))
-    assert_receive {:microphone_tick, ^reference}, 1_000
-    stream_utterance(command, attachment, rest, offset + size)
-  end
-
-  defp collect_reply(sink, sales, turn, chunks, deadline) do
+  defp collect_reply(sink, agent, turn, chunks, deadline) do
     receive do
       {:test_audio_output, ^sink,
-       %{participant_id: ^sales, correlation_id: ^turn, payload: chunk}} ->
-        collect_reply(sink, sales, turn, [chunk | chunks], deadline)
+       %{participant_id: ^agent, correlation_id: ^turn, payload: chunk}} ->
+        collect_reply(sink, agent, turn, [chunk | chunks], deadline)
 
       {:elevenlabs_failure, reason} ->
-        flunk("Realtime Mini failed during destination playback: #{inspect(reason)}")
+        flunk("Realtime Mini failed during agent playback: #{inspect(reason)}")
+
+      {:gemini_failure, stage, reason} ->
+        flunk("Gemini failed during agent playback at #{stage}: #{inspect(reason)}")
 
       {:test_audio_output_interrupt, ^sink, ^turn, _played} ->
-        flunk("Destination playback was interrupted.")
+        flunk("Agent playback was interrupted.")
 
       {:test_audio_output_finish, ^sink, ^turn} ->
         chunks |> Enum.reverse() |> IO.iodata_to_binary()
     after
       max(deadline - System.monotonic_time(:millisecond), 0) ->
-        flunk("destination reply did not finish")
+        flunk("agent reply did not finish")
     end
   end
 end

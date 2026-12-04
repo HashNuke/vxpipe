@@ -545,9 +545,36 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     status
     |> Map.put(:state, :speech_to_speech_capability)
     |> Map.put(:message, :redacted)
-    |> Map.put(:reason, :redacted)
+    |> Map.update(:reason, :redacted, &reportable_reason/1)
     |> Map.put(:log, [])
   end
+
+  # Only locally defined failure codes are safe to include in a crash report.
+  defp reportable_reason(reason)
+       when reason in [
+              :audio_output_failed,
+              :duplicate_transcript_source,
+              :input_cutover,
+              :input_unavailable,
+              :invalid_provider_message,
+              :missing_output_transcript,
+              :moderation,
+              :output_stt_restart_failed,
+              :output_text_overflow,
+              :output_transcript_missing,
+              :output_transcript_timeout,
+              :pending_caller_overflow,
+              :pending_tool_overflow,
+              :pending_turn_overflow,
+              :provider_failed,
+              :reseed_failed,
+              :stale_tool_origin,
+              :tool_not_permitted,
+              :unsafe_hold
+            ],
+       do: reason
+
+  defp reportable_reason(_reason), do: :redacted
 
   defp handle_event(%Event{kind: :speech_started} = event, state) do
     with :ok <- Session.ack(state.session, event),
