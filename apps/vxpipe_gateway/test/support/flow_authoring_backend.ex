@@ -27,7 +27,7 @@ defmodule Vxpipe.Gateway.TestFlowAuthoringBackend do
   def save({observer, result}, author, tenant, source, id, renames \\ %{}) do
     send(observer, {:save, author, tenant, source, id, renames})
     if result == :crash, do: raise("private backend failure")
-    result || {:ok, revision(tenant, id || "generated-spec", if(id, do: 2, else: 1))}
+    result || {:ok, revision(tenant, id || "generated-flow", if(id, do: 2, else: 1))}
   end
 
   def publish({observer, result}, author, tenant, id, version) do

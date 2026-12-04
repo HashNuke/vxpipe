@@ -32,8 +32,8 @@ defmodule Vxpipe.QA.ConfiguredDecisionsTest do
 
     samples =
       TestGuardrailDecisionsScenario.run(tenant, selection,
-        prepare_plan: fn spec, plan ->
-          case FlowCredentials.pin(spec, plan, []) do
+        prepare_plan: fn flow, plan ->
+          case FlowCredentials.pin(flow, plan, []) do
             {:ok, pinned} ->
               pinned
 
