@@ -2,7 +2,7 @@ defmodule Vxpipe.Providers.Google.STSInput do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Speech.Event
-  alias Vxpipe.Providers.Google.STSResumption
+  alias Vxpipe.Providers.Google.{STSResponses, STSResumption}
 
   def context_command({:audio, pcm}) when is_binary(pcm), do: {:ok, {:push_audio, pcm}}
 
@@ -51,11 +51,33 @@ defmodule Vxpipe.Providers.Google.STSInput do
       when is_reference(context),
       do: {:ok, state}
 
-  def bind_context(state, context, {:tool_result, call, _result}) when is_reference(context) do
-    if STSResumption.tool_result_boundary?(state, call),
-      do: {:ok, %{state | interaction_context: context}},
-      else: {:error, :busy}
+  # A declared blocking transfer pauses Gemini until the correlated result is
+  # sent. Waiting for IDLE here can deadlock the restored receptionist. Only
+  # retire the tool-only wire record; media from the old epoch cannot move.
+  def bind_context(
+        %{
+          ready?: true,
+          resuming?: false,
+          resumption_ambiguous?: false,
+          caller: nil,
+          awaiting_audio_final?: false,
+          pending_tools: tools
+        } = state,
+        context,
+        {:tool_result, call, _result}
+      )
+      when is_reference(context) and map_size(tools) == 1 do
+    with {:ok, %{name: "transfer", turn_ref: turn}} <- Map.fetch(tools, call),
+         true <- Enum.any?(state.config.tools, &(&1["name"] == "transfer")),
+         {:ok, responses} <- STSResponses.finish_tool_only(state.responses, turn) do
+      {:ok, %{state | interaction_context: context, responses: responses}}
+    else
+      _other -> bind_settled_tool(state, context, call)
+    end
   end
+
+  def bind_context(state, context, {:tool_result, call, _result}) when is_reference(context),
+    do: bind_settled_tool(state, context, call)
 
   def bind_context(%{interaction_context: previous} = state, context, operation)
       when is_reference(previous) and is_reference(context) do
@@ -68,6 +90,12 @@ defmodule Vxpipe.Providers.Google.STSInput do
   end
 
   def bind_context(_state, _context, _operation), do: {:error, :busy}
+
+  defp bind_settled_tool(state, context, call) do
+    if STSResumption.tool_result_boundary?(state, call),
+      do: {:ok, %{state | interaction_context: context}},
+      else: {:error, :busy}
+  end
 
   # The pinned profile has one final per audio caller, but no correlation ID, and some caller
   # activity (noise, a cut-off word) never receives a final. Failing the session there ended

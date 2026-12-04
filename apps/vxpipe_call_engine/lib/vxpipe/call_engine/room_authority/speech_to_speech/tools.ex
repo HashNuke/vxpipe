@@ -38,6 +38,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
 
   @max_tool_result_bytes 65_536
   @maximum_pending 16
+  @transfer_result_retry_ms 100
+  @transfer_result_timeout_ms 5_000
 
   @spec handle_tool_call(State.t(), pid(), String.t(), reference(), turn_ref(), String.t(), map()) ::
           State.t()
@@ -377,12 +379,36 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           {:error, :held} ->
             state
 
+          {:error, :busy} when pending.name == "transfer" ->
+            retry_transfer_result(state, capability, call_ref, pending)
+
           {:error, _reason} ->
             exit(:tool_result_unavailable)
         end
 
       :error ->
         exit(:tool_result_unavailable)
+    end
+  end
+
+  # Retry the retained completion lease. The invocation itself has already run.
+  defp retry_transfer_result(state, capability, call_ref, pending) do
+    now = System.monotonic_time(:millisecond)
+    deadline = Map.get(pending, :delivery_deadline, now + @transfer_result_timeout_ms)
+
+    cond do
+      now >= deadline ->
+        exit(:tool_result_unavailable)
+
+      Map.get(pending, :next_delivery, now) > now ->
+        state
+
+      true ->
+        bridge = Tree.tool_completions(capability)
+        delay = min(@transfer_result_retry_ms, deadline - now)
+        ToolCompletions.redeliver_after(bridge, pending.tool_call_id, delay)
+        pending = Map.merge(pending, %{delivery_deadline: deadline, next_delivery: now + delay})
+        %{state | sts_tool_calls: Map.put(state.sts_tool_calls, call_ref, pending)}
     end
   end
 
@@ -435,6 +461,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
 
           {:error, :held} ->
             state
+
+          {:error, :busy} when pending.name == "transfer" ->
+            retry_transfer_result(state, capability, call_ref, pending)
 
           {:error, _reason} ->
             exit(:tool_result_unavailable)

@@ -15,6 +15,10 @@ defmodule Vxpipe.Providers.Google.STSSubmission do
     with {:ok, command} <- STSInput.context_command(operation),
          {:ok, bound} <- STSInput.bind_context(state, context, operation) do
       case STSCommands.execute(command, bound) do
+        {:reply, {:error, _reason} = error, _next} when elem(command, 0) == :tool_result ->
+          # A rejected send leaves the original tool and its wire record pending.
+          {:reply, error, state}
+
         {:reply, {:error, _reason} = error, next} ->
           {:reply, error, %{next | interaction_context: state.interaction_context}}
 

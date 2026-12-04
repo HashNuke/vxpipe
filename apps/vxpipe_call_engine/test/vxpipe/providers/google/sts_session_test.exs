@@ -1217,6 +1217,49 @@ defmodule Vxpipe.Providers.Google.STSSessionTest do
     end
   end
 
+  test "a blocking transfer can report failure to the restored caller before Gemini sends idle" do
+    transfer = %{
+      name: "transfer",
+      description: "Transfer the caller",
+      input_schema: %{"type" => "object"}
+    }
+
+    activation = %Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation{
+      system_prompt: "Answer the caller.",
+      tools: [transfer]
+    }
+
+    {session, wire} = start_session(activation: activation, response_start?: true)
+    assert_receive {:test_google_sts_control, ^wire, setup}
+
+    assert [%{"functionDeclarations" => [%{"name" => "transfer", "behavior" => "BLOCKING"}]}] =
+             JSON.decode!(setup)["setup"]["tools"]
+
+    assert :ok = Session.push_audio(session, <<0, 0>>, response_context: make_ref())
+
+    deliver(wire, %{
+      "toolCall" => %{
+        "functionCalls" => [
+          %{"id" => "handoff", "name" => "transfer", "args" => %{}}
+        ]
+      }
+    })
+
+    assert_receive {:vxpipe_speech, %Event{kind: :tool_call} = call}
+    assert :ok = Session.ack(session, call)
+    restored = make_ref()
+
+    assert :ok =
+             Session.send_tool_result(session, call.call_ref, %{"error" => "tool_failed"},
+               response_context: restored
+             )
+
+    assert_receive {:test_google_sts_control, ^wire, response}
+    assert drain_until_tool_response(wire, response) =~ "handoff"
+    deliver(wire, audio_message(7))
+    assert_receive {:vxpipe_speech, %Event{kind: :response_started, response_context: ^restored}}
+  end
+
   @tag :fresh_tool_result_context
   test "a pending tool can resume with a fresh context only after the old speech settles" do
     {session, wire} = start_session(response_start?: true)
