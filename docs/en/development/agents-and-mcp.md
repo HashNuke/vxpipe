@@ -51,7 +51,7 @@ The owned tree includes asynchronous POST work, stream readers, reconnect/health
 work and relevant credential-operation observers. Vxpipe supplies the caller's
 ownership and authorization policy.
 MCP House provides the session transport, per-phase deadlines and credential
-callbacks. Both the Gateway and outbound client use the [same pinned revision](https://github.com/HashNuke/mcp_house/tree/8d676104cfc39d346a9eb24297a51d85de68a380).
+callbacks. Both the Gateway and outbound client track [MCP House main](https://github.com/HashNuke/mcp_house/tree/main). The umbrella’s `mix.lock` pins the same commit for both.
 
 Root registries and credential coordination remain shared. They do not pool live
 call sessions. Bounded connection checks, OAuth operations and background catalog
