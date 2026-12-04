@@ -2,7 +2,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
   use Vxpipe.Persistence.DataCase, async: false
 
   alias Vxpipe.Calls.Administration
-  alias Vxpipe.Persistence.{CredentialStore, CallSpecStore, Repo}
+  alias Vxpipe.Persistence.{CredentialStore, FlowStore, Repo}
 
   setup do
     previous_shell = Mix.shell()
@@ -12,7 +12,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
 
     Application.put_env(:vxpipe_calls, Vxpipe.Calls,
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       registries: %{
         host_tools: %{}
       }

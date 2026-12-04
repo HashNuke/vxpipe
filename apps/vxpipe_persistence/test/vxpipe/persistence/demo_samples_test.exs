@@ -8,7 +8,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     Repo,
     CredentialKeyring,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     DemoTenantStore,
     ProviderCredentialStore
   }
@@ -18,7 +18,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       demo_tenant_repository: {DemoTenantStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]}
     ]
@@ -82,10 +82,10 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
         context.options
       )
 
-    assert {:ok, ids} = CallSpecStore.find_by_original_name(Repo, context.tenant.key, entry.name)
+    assert {:ok, ids} = FlowStore.find_by_original_name(Repo, context.tenant.key, entry.name)
     assert ids == [first.call_spec_id, second.call_spec_id]
-    assert {:ok, []} = CallSpecStore.find_by_original_name(Repo, "OTHERabcdefgh123", entry.name)
-    assert {:ok, []} = CallSpecStore.find_by_original_name(Repo, context.tenant.key, "Renamed")
+    assert {:ok, []} = FlowStore.find_by_original_name(Repo, "OTHERabcdefgh123", entry.name)
+    assert {:ok, []} = FlowStore.find_by_original_name(Repo, context.tenant.key, "Renamed")
 
     assert {:ok, [conflict | _]} =
              DemoSamples.install(context.actor, context.tenant.key, context.options)
@@ -141,7 +141,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     assert conflict.status == :conflict
 
     assert {:ok, published} =
-             CallSpecStore.fetch_published_revision(Repo, context.tenant.key, sample.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, context.tenant.key, sample.call_spec_id)
 
     assert published.revision == 1
     assert published.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
@@ -168,7 +168,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       assert Enum.all?(installed, &(&1.status == :installed and &1.revision == 1))
 
       assert {:ok, source} =
-               CallSpecStore.fetch_revision(
+               FlowStore.fetch_revision(
                  Repo,
                  context.tenant.key,
                  hd(installed).call_spec_id,
@@ -216,7 +216,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     assert resumed.revision == 2
 
     assert {:ok, %{revision: 1, publication: %{version: 1, unpublished_changes: false}}} =
-             CallSpecStore.fetch_published_revision(Repo, context.tenant.key, id)
+             FlowStore.fetch_published_revision(Repo, context.tenant.key, id)
   end
 
   test "missing, alternate-named and unreadable shadow credentials cannot satisfy prerequisites",

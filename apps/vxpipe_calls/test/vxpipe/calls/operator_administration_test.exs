@@ -4,9 +4,9 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
   alias Vxpipe.Calls.{
     CallDirectoryPage,
     CallDirectorySummary,
-    CallSpecFilter,
-    CallSpecPage,
-    CallSpecSummary,
+    FlowFilter,
+    FlowPage,
+    FlowSummary,
     InstallationOperator,
     Principal,
     ProviderCredential,
@@ -111,7 +111,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     }
 
     call_specs = [
-      %CallSpecSummary{
+      %FlowSummary{
         id: "delivery-rescheduling",
         name: "Delivery rescheduling",
         latest_revision: 4,
@@ -128,7 +128,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
           %Principal{tenant_key: tenant.key, api_key_id: "key", scopes: MapSet.new([:admin])}
         ] do
       assert {:ok,
-              %CallSpecPage{
+              %FlowPage{
                 tenant: ^tenant,
                 call_specs: ^call_specs,
                 page: 2,
@@ -241,7 +241,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     }
 
     call_specs = [
-      %CallSpecFilter{id: "delivery-rescheduling", name: "Delivery rescheduling"}
+      %FlowFilter{id: "delivery-rescheduling", name: "Delivery rescheduling"}
     ]
 
     calls = [

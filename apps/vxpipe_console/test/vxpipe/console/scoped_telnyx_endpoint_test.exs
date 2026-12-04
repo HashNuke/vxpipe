@@ -9,7 +9,7 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
   alias Vxpipe.Gateway.HTTP.Mount
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CredentialKeyring,
     CredentialStore,
     ProviderCredentialStore,
@@ -31,7 +31,7 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 

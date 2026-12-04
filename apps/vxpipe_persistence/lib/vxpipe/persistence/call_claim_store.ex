@@ -4,9 +4,9 @@ defmodule Vxpipe.Persistence.CallClaimStore do
   import Ecto.Query
   alias Ecto.Multi
   alias Vxpipe.Calls.PreparedCall
-  alias Vxpipe.Persistence.{CallSpecId, PreparedCallRecord}
+  alias Vxpipe.Persistence.{FlowId, PreparedCallRecord}
   alias Vxpipe.Persistence.Schema.Call
-  alias Vxpipe.Persistence.Schema.CallSpecRevision, as: StoredRevision
+  alias Vxpipe.Persistence.Schema.FlowRevision, as: StoredRevision
 
   def fetch_by_key(repo, tenant_key, key) when is_binary(key) do
     query =
@@ -67,7 +67,7 @@ defmodule Vxpipe.Persistence.CallClaimStore do
         join: tenant in assoc(specification, :tenant),
         where:
           tenant.key == ^call.tenant_key and
-            specification.id == ^CallSpecId.database_id(call.call_spec_id) and
+            specification.id == ^FlowId.database_id(call.call_spec_id) and
             revision.revision == ^call.call_spec_revision,
         select: {tenant, specification, revision}
       )

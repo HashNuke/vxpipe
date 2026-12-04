@@ -5,7 +5,7 @@ defmodule Vxpipe.Calls.CallSpecCredentials do
   alias Vxpipe.CallEngine.CallSpec.CapabilityRequirements
 
   alias Vxpipe.Calls.{
-    CallSpecRevision,
+    FlowRevision,
     ProviderAuth,
     ProviderCredential,
     ProviderCredentials,
@@ -15,7 +15,7 @@ defmodule Vxpipe.Calls.CallSpecCredentials do
     TelephonyServices
   }
 
-  def with_active(%CallSpecRevision{} = revision, options, operation) do
+  def with_active(%FlowRevision{} = revision, options, operation) do
     with {:ok, call_spec} <-
            CallSpec.new(revision.source,
              resource_id: revision.call_spec_id,
@@ -26,7 +26,7 @@ defmodule Vxpipe.Calls.CallSpecCredentials do
   end
 
   def with_active(
-        %CallSpecRevision{} = revision,
+        %FlowRevision{} = revision,
         %ResolvedCallPlan{} = plan,
         options,
         operation

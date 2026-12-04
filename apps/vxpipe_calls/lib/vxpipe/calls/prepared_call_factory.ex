@@ -6,14 +6,14 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
   alias Vxpipe.Calls.{
     CallPlanCompiler,
     CallSpecCredentials,
-    CallSpecRevision,
+    FlowRevision,
     PreparedCall,
     PublicId
   }
 
-  @spec build(CallSpecRevision.t(), map(), :web | :telephony, keyword()) ::
+  @spec build(FlowRevision.t(), map(), :web | :telephony, keyword()) ::
           {:ok, PreparedCall.t()} | {:error, term()}
-  def build(%CallSpecRevision{} = revision, initial_variables, transport, options)
+  def build(%FlowRevision{} = revision, initial_variables, transport, options)
       when is_map(initial_variables) and transport in [:web, :telephony] and is_list(options) do
     with {:ok, call_spec} <-
            CallSpec.new(revision.source,

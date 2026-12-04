@@ -13,7 +13,7 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
   alias Vxpipe.Persistence.{
     AccessKeyStore,
     ArchiveStore,
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialStore,
     Repo
@@ -35,7 +35,7 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       access_key_repository: {AccessKeyStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       registries: %{host_tools: %{}},

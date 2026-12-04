@@ -5,8 +5,8 @@ defmodule Vxpipe.Persistence.AdminStore do
 
   import Ecto.Query
 
-  alias Vxpipe.Persistence.CallSpecId
-  alias Vxpipe.Calls.{CallDirectorySummary, CallSpecFilter, CallSpecSummary}
+  alias Vxpipe.Persistence.FlowId
+  alias Vxpipe.Calls.{CallDirectorySummary, FlowFilter, FlowSummary}
   alias Vxpipe.Calls.ProviderCredential, as: DomainProviderCredential
   alias Vxpipe.Calls.TelephonyService, as: DomainTelephonyService
   alias Vxpipe.Calls.Tenant, as: DomainTenant
@@ -15,7 +15,7 @@ defmodule Vxpipe.Persistence.AdminStore do
     Call,
     CallSpec,
     CallDetailsPublication,
-    CallSpecRevision,
+    FlowRevision,
     ProviderCredential,
     TelephonyService,
     Tenant
@@ -103,7 +103,7 @@ defmodule Vxpipe.Persistence.AdminStore do
   @impl true
   def list_flows(repo, tenant_key, limit, offset) do
     latest_numbers =
-      from(revision in CallSpecRevision,
+      from(revision in FlowRevision,
         group_by: revision.call_spec_id,
         select: %{
           call_spec_id: revision.call_spec_id,
@@ -113,7 +113,7 @@ defmodule Vxpipe.Persistence.AdminStore do
 
     call_counts =
       from(call in Call,
-        join: revision in CallSpecRevision,
+        join: revision in FlowRevision,
         on: revision.id == call.call_spec_revision_id,
         group_by: revision.call_spec_id,
         select: %{call_spec_id: revision.call_spec_id, value: count(call.id)}
@@ -125,11 +125,11 @@ defmodule Vxpipe.Persistence.AdminStore do
         on: tenant.id == call_spec.tenant_id,
         join: latest_number in subquery(latest_numbers),
         on: latest_number.call_spec_id == call_spec.id,
-        join: latest in CallSpecRevision,
+        join: latest in FlowRevision,
         on:
           latest.call_spec_id == call_spec.id and
             latest.revision == latest_number.revision,
-        left_join: published in CallSpecRevision,
+        left_join: published in FlowRevision,
         on: published.id == call_spec.published_revision_id,
         left_join: calls in subquery(call_counts),
         on: calls.call_spec_id == call_spec.id,
@@ -206,7 +206,7 @@ defmodule Vxpipe.Persistence.AdminStore do
       from(call in Call,
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
-        join: revision in CallSpecRevision,
+        join: revision in FlowRevision,
         on: revision.id == call.call_spec_revision_id,
         join: call_spec in CallSpec,
         on: call_spec.id == revision.call_spec_id,
@@ -230,7 +230,7 @@ defmodule Vxpipe.Persistence.AdminStore do
       with {:ok, {tenant, tenant_id}} <- fetch_tenant(repo, tenant_key) do
         query =
           from(call in Call,
-            join: revision in CallSpecRevision,
+            join: revision in FlowRevision,
             on: revision.id == call.call_spec_revision_id,
             join: call_spec in CallSpec,
             on: call_spec.id == revision.call_spec_id,
@@ -428,7 +428,7 @@ defmodule Vxpipe.Persistence.AdminStore do
       Enum.map(rows, fn {_key, _tenant_name, _tenant_inserted_at, id, name, latest_revision,
                          published_revision, published_version, unpublished_changes, call_count,
                          updated_at, ^total} ->
-        %CallSpecSummary{
+        %FlowSummary{
           id: id,
           name: name,
           latest_revision: latest_revision,
@@ -481,7 +481,7 @@ defmodule Vxpipe.Persistence.AdminStore do
         {visible, rest} = Enum.split(rows, limit)
 
         {:ok,
-         {Enum.map(visible, fn {id, name} -> %CallSpecFilter{id: id, name: name} end), rest != []}}
+         {Enum.map(visible, fn {id, name} -> %FlowFilter{id: id, name: name} end), rest != []}}
       end
     end)
   end
@@ -491,7 +491,7 @@ defmodule Vxpipe.Persistence.AdminStore do
     |> join(:inner, [call_spec], latest_number in subquery(latest_revision_numbers()),
       on: latest_number.call_spec_id == call_spec.id
     )
-    |> join(:inner, [call_spec, latest_number], latest in CallSpecRevision,
+    |> join(:inner, [call_spec, latest_number], latest in FlowRevision,
       on:
         latest.call_spec_id == call_spec.id and
           latest.revision == latest_number.revision
@@ -515,7 +515,7 @@ defmodule Vxpipe.Persistence.AdminStore do
 
     call_specs =
       Enum.map(visible_rows, fn {id, name} ->
-        %CallSpecFilter{id: id, name: name}
+        %FlowFilter{id: id, name: name}
       end)
 
     include_selected_call_spec(
@@ -532,7 +532,7 @@ defmodule Vxpipe.Persistence.AdminStore do
 
   defp include_selected_call_spec(repo, tenant_id, call_specs, truncated, selected_id) do
     case Enum.find(call_specs, &(&1.id == selected_id)) do
-      %CallSpecFilter{} ->
+      %FlowFilter{} ->
         {:ok, {call_specs, truncated}}
 
       nil ->
@@ -540,13 +540,13 @@ defmodule Vxpipe.Persistence.AdminStore do
           from(call_spec in CallSpec,
             join: latest_number in subquery(latest_revision_numbers()),
             on: latest_number.call_spec_id == call_spec.id,
-            join: latest in CallSpecRevision,
+            join: latest in FlowRevision,
             on:
               latest.call_spec_id == call_spec.id and
                 latest.revision == latest_number.revision,
             where:
               call_spec.tenant_id == ^tenant_id and
-                call_spec.id == ^CallSpecId.database_id(selected_id),
+                call_spec.id == ^FlowId.database_id(selected_id),
             select: {type(call_spec.id, :string), fragment("?->>'name'", latest.source)}
           )
 
@@ -555,7 +555,7 @@ defmodule Vxpipe.Persistence.AdminStore do
             {:error, :call_spec_not_found}
 
           {id, name} ->
-            {:ok, {call_specs ++ [%CallSpecFilter{id: id, name: name}], truncated}}
+            {:ok, {call_specs ++ [%FlowFilter{id: id, name: name}], truncated}}
         end
     end
   end
@@ -563,7 +563,7 @@ defmodule Vxpipe.Persistence.AdminStore do
   defp call_page(repo, tenant_id, call_spec_id, limit, offset) do
     base_query =
       from(call in Call,
-        join: revision in CallSpecRevision,
+        join: revision in FlowRevision,
         on: revision.id == call.call_spec_revision_id,
         join: call_spec in CallSpec,
         on: call_spec.id == revision.call_spec_id,
@@ -626,7 +626,7 @@ defmodule Vxpipe.Persistence.AdminStore do
 
   defp call_spec_filter(query, call_spec_id) do
     from([_call, _revision, call_spec, _publication] in query,
-      where: call_spec.id == ^CallSpecId.database_id(call_spec_id)
+      where: call_spec.id == ^FlowId.database_id(call_spec_id)
     )
   end
 
@@ -681,7 +681,7 @@ defmodule Vxpipe.Persistence.AdminStore do
   end
 
   defp latest_revision_numbers do
-    from(revision in CallSpecRevision,
+    from(revision in FlowRevision,
       group_by: revision.call_spec_id,
       select: %{
         call_spec_id: revision.call_spec_id,

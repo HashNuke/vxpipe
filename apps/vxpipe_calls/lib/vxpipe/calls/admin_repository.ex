@@ -3,8 +3,8 @@ defmodule Vxpipe.Calls.AdminRepository do
 
   alias Vxpipe.Calls.{
     CallDirectorySummary,
-    CallSpecFilter,
-    CallSpecSummary,
+    FlowFilter,
+    FlowSummary,
     ProviderCredential,
     TelephonyService,
     Tenant
@@ -52,11 +52,11 @@ defmodule Vxpipe.Calls.AdminRepository do
   @optional_callbacks recent_calls: 3
 
   @callback list_flows(context(), String.t(), pos_integer(), non_neg_integer()) ::
-              {:ok, {Tenant.t(), [CallSpecSummary.t()], non_neg_integer()}} | {:error, term()}
+              {:ok, {Tenant.t(), [FlowSummary.t()], non_neg_integer()}} | {:error, term()}
 
   @doc "Literal tenant flow name/ID search, latest names, filtered before pagination."
   @callback search_call_specs(context(), String.t(), String.t(), pos_integer(), non_neg_integer()) ::
-              {:ok, {[CallSpecFilter.t()], boolean()}} | {:error, term()}
+              {:ok, {[FlowFilter.t()], boolean()}} | {:error, term()}
   @optional_callbacks search_call_specs: 5
 
   @callback list_calls(
@@ -67,7 +67,7 @@ defmodule Vxpipe.Calls.AdminRepository do
               non_neg_integer()
             ) ::
               {:ok,
-               {Tenant.t(), [CallSpecFilter.t()], boolean(), [CallDirectorySummary.t()],
+               {Tenant.t(), [FlowFilter.t()], boolean(), [CallDirectorySummary.t()],
                 non_neg_integer()}}
               | {:error, term()}
 

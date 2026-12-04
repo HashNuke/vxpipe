@@ -578,7 +578,7 @@ defmodule Vxpipe.Console.Router do
     get "/tenants/:tenant_key/dashboard", Vxpipe.Console.TenantDashboardController, :show
 
     get "/tenants/:tenant_key/flow-editor-lookups",
-        Vxpipe.Console.AdminCallSpecLookupsController,
+        Vxpipe.Console.AdminFlowLookupsController,
         :index
   end
 
@@ -612,22 +612,22 @@ defmodule Vxpipe.Console.Router do
         Vxpipe.Console.VoiceCatalogController,
         :show
 
-    get "/tenants/:tenant_key/flows", Vxpipe.Console.AdminCallSpecsController, :index
+    get "/tenants/:tenant_key/flows", Vxpipe.Console.AdminFlowsController, :index
 
     get "/tenants/:tenant_key/flows/:id",
-        Vxpipe.Console.AdminCallSpecAuthoringController,
+        Vxpipe.Console.AdminFlowAuthoringController,
         :show
 
     post "/tenants/:tenant_key/flows",
-         Vxpipe.Console.AdminCallSpecAuthoringController,
+         Vxpipe.Console.AdminFlowAuthoringController,
          :create
 
     put "/tenants/:tenant_key/flows/:id",
-        Vxpipe.Console.AdminCallSpecAuthoringController,
+        Vxpipe.Console.AdminFlowAuthoringController,
         :update
 
     post "/tenants/:tenant_key/flows/:id/revisions/:revision/publish",
-         Vxpipe.Console.AdminCallSpecAuthoringController,
+         Vxpipe.Console.AdminFlowAuthoringController,
          :publish
   end
 

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.CallSpecsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.Calls.{Administration, CallSpecAuthoring, CallSpecs, InstallationOperator}
+  alias Vxpipe.Calls.{Administration, FlowAuthoring, CallSpecs, InstallationOperator}
   alias Vxpipe.Calls.TestMemoryRepository
 
   test "authorized saves and publishes require an explicit voice for a voice-capable TTS model",
@@ -21,23 +21,23 @@ defmodule Vxpipe.Calls.CallSpecsTest do
 
     assert {:error,
             %Vxpipe.CallEngine.Error{code: :invalid_call_spec, details: %{"path" => ^path}}} =
-             CallSpecAuthoring.save(authority, tenant.key, source, options)
+             FlowAuthoring.save(authority, tenant.key, source, options)
 
     assert {:ok, draft} = CallSpecs.save(tenant.key, source, options)
 
     assert {:error,
             %Vxpipe.CallEngine.Error{code: :invalid_call_spec, details: %{"path" => ^path}}} =
-             CallSpecAuthoring.publish(authority, tenant.key, draft.call_spec_id, 1, options)
+             FlowAuthoring.publish(authority, tenant.key, draft.call_spec_id, 1, options)
 
     picked =
       put_in(source, [:defaults, :capabilities, :text_to_speech, :options], %{
         voice: "Kore"
       })
 
-    assert {:ok, saved} = CallSpecAuthoring.save(authority, tenant.key, picked, options)
+    assert {:ok, saved} = FlowAuthoring.save(authority, tenant.key, picked, options)
 
     assert {:ok, _} =
-             CallSpecAuthoring.publish(authority, tenant.key, saved.call_spec_id, 1, options)
+             FlowAuthoring.publish(authority, tenant.key, saved.call_spec_id, 1, options)
   end
 
   test "an agent's TTS override requires its model's own voice option", %{
@@ -52,7 +52,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
     path = ["participants", "assistant", "capabilities", "text_to_speech", "options", "speaker"]
 
     assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
-             CallSpecAuthoring.save(InstallationOperator.authority(), tenant.key, source, options)
+             FlowAuthoring.save(InstallationOperator.authority(), tenant.key, source, options)
   end
 
   test "authorized saves and publishes reject guardrails without call-wide Decisions",
@@ -76,12 +76,12 @@ defmodule Vxpipe.Calls.CallSpecsTest do
       ]
     }
 
-    assert {:ok, valid} = CallSpecAuthoring.save(authority, tenant.key, source, options)
+    assert {:ok, valid} = FlowAuthoring.save(authority, tenant.key, source, options)
     invalid_source = put_in(valid.source, ["participants", "assistant", "guardrails"], guardrails)
     path = ["defaults", "capabilities", "decisions"]
 
     assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
-             CallSpecAuthoring.save(authority, tenant.key, invalid_source, options)
+             FlowAuthoring.save(authority, tenant.key, invalid_source, options)
 
     {TestMemoryRepository, repository} = options[:call_spec_repository]
 
@@ -96,7 +96,7 @@ defmodule Vxpipe.Calls.CallSpecsTest do
              TestMemoryRepository.insert_revision(repository, tenant.key, invalid_revision, [])
 
     assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
-             CallSpecAuthoring.publish(authority, tenant.key, valid.call_spec_id, 2, options)
+             FlowAuthoring.publish(authority, tenant.key, valid.call_spec_id, 2, options)
   end
 
   test "published sources retain distinct default and participant recognition languages", %{

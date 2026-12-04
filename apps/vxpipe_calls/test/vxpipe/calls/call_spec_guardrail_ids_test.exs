@@ -3,7 +3,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
 
   alias Vxpipe.Calls.{
     Administration,
-    CallSpecAuthoring,
+    FlowAuthoring,
     CallSpecs,
     InstallationOperator,
     Principal
@@ -317,12 +317,12 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
       scopes: MapSet.new([:admin])
     }
 
-    assert {:ok, draft} = CallSpecAuthoring.save(principal, tenant.key, guarded_input(), options)
+    assert {:ok, draft} = FlowAuthoring.save(principal, tenant.key, guarded_input(), options)
     ids = question_ids(draft.source)
     assert length(ids) == 2
 
     assert {:ok, published} =
-             CallSpecAuthoring.publish(principal, tenant.key, draft.call_spec_id, 1, options)
+             FlowAuthoring.publish(principal, tenant.key, draft.call_spec_id, 1, options)
 
     assert question_ids(published.source) == ids
 
@@ -330,7 +330,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIdsTest do
     authority = InstallationOperator.authority()
 
     assert {:ok, second} =
-             CallSpecAuthoring.save(authority, tenant.key, guarded_input(), options)
+             FlowAuthoring.save(authority, tenant.key, guarded_input(), options)
 
     assert length(question_ids(second.source)) == 2
   end

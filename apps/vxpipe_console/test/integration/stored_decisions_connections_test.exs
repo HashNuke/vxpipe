@@ -7,7 +7,7 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
   alias Vxpipe.Console.Test.FakeUserIdentity
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialKeyring,
     CredentialStore,
@@ -33,7 +33,7 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
     options = [
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]

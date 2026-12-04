@@ -20,7 +20,7 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
   alias Vxpipe.Persistence.{
     ArchiveStore,
     ArtifactStore,
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialStore,
     Repo
@@ -51,7 +51,7 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},

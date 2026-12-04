@@ -5,12 +5,12 @@ defmodule Vxpipe.Persistence.CallStore do
 
   import Ecto.Query
 
-  alias Vxpipe.Persistence.CallSpecId
+  alias Vxpipe.Persistence.FlowId
   alias Ecto.Multi
   alias Vxpipe.Calls.{AdmissionClaim, JoinToken, TelephonyAdmissionClaim}
   alias Vxpipe.Persistence.{PreparedCallRecord, TelephonyCallStore}
   alias Vxpipe.Persistence.Schema.{Admission, Call, CallSpec, Tenant}
-  alias Vxpipe.Persistence.Schema.CallSpecRevision, as: StoredRevision
+  alias Vxpipe.Persistence.Schema.FlowRevision, as: StoredRevision
   alias Vxpipe.Persistence.Schema.JoinToken, as: StoredToken
 
   @impl true
@@ -274,7 +274,7 @@ defmodule Vxpipe.Persistence.CallStore do
         join: tenant in Tenant,
         on: tenant.id == call_spec.tenant_id,
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^CallSpecId.database_id(call_spec_id) and
+          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id) and
             revision.revision == ^revision_number,
         select: {tenant, call_spec, revision}
       )

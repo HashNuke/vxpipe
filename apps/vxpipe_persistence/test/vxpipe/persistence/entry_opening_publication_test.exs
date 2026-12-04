@@ -5,14 +5,14 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
 
   alias Vxpipe.Calls.{
     Administration,
-    CallSpecAuthoring,
+    FlowAuthoring,
     InstallationOperator,
     ProviderCredentials
   }
 
   alias Vxpipe.Persistence.{
     CallStore,
-    CallSpecStore,
+    FlowStore,
     CredentialKeyring,
     CredentialStore,
     ProviderCredentialStore
@@ -23,7 +23,7 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{}}
@@ -46,9 +46,9 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
       )
 
     legacy = legacy_source()
-    assert {:ok, old} = CallSpecAuthoring.save(author, tenant.key, legacy, options)
+    assert {:ok, old} = FlowAuthoring.save(author, tenant.key, legacy, options)
     id = old.call_spec_id
-    assert {:ok, published} = CallSpecAuthoring.publish(author, tenant.key, id, 1, options)
+    assert {:ok, published} = FlowAuthoring.publish(author, tenant.key, id, 1, options)
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert {:ok, historical, _token} = Calls.prepare_call(author, route.key, %{}, options)
     assert historical.plan.opening_audio.text_to_speech.provider == "morse"
@@ -65,16 +65,16 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
               code: :provider_service_forbidden,
               details: %{"path" => ["defaults", "capabilities", "text_to_speech"]}
             }} =
-             CallSpecAuthoring.save(author, tenant.key, upgraded, update_options)
+             FlowAuthoring.save(author, tenant.key, upgraded, update_options)
 
     assert {:ok, %{revision: 2}} =
-             CallSpecAuthoring.save(operator, tenant.key, upgraded, update_options)
+             FlowAuthoring.save(operator, tenant.key, upgraded, update_options)
 
     assert {:error, %{code: :provider_service_forbidden}} =
-             CallSpecAuthoring.publish(author, tenant.key, id, 2, options)
+             FlowAuthoring.publish(author, tenant.key, id, 2, options)
 
-    assert {:ok, _} = CallSpecAuthoring.publish(operator, tenant.key, id, 2, options)
-    assert {:ok, restored} = CallSpecAuthoring.publish(author, tenant.key, id, 1, options)
+    assert {:ok, _} = FlowAuthoring.publish(operator, tenant.key, id, 2, options)
+    assert {:ok, restored} = FlowAuthoring.publish(author, tenant.key, id, 1, options)
     assert restored.source["opening_audio"]["text_to_speech"]["provider"] == "morse"
   end
 

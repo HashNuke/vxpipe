@@ -14,7 +14,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
   alias Vxpipe.Persistence.{
     AccessKeyStore,
     AdminStore,
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialStore,
     Repo
@@ -43,7 +43,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
         credential_repository: {CredentialStore, Repo},
         access_key_repository: {AccessKeyStore, Repo},
         admin_repository: {AdminStore, Repo},
-        call_spec_repository: {CallSpecStore, Repo},
+        call_spec_repository: {FlowStore, Repo},
         call_repository: {CallStore, Repo},
         registries: %{host_tools: %{}}
       )

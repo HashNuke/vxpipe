@@ -11,7 +11,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceStore do
     UsageStore
   }
 
-  alias Vxpipe.Persistence.Schema.{Call, CallSpec, CallSpecRevision, TelephonyLeg, Tenant}
+  alias Vxpipe.Persistence.Schema.{Call, CallSpec, FlowRevision, TelephonyLeg, Tenant}
 
   @spec read(module(), String.t(), String.t()) ::
           {:ok, CallDetailsSourceRead.t()} | {:error, term()}
@@ -41,7 +41,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceStore do
       from(call in Call,
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
-        join: revision in CallSpecRevision,
+        join: revision in FlowRevision,
         on: revision.id == call.call_spec_revision_id,
         join: call_spec in CallSpec,
         on: call_spec.id == revision.call_spec_id,

@@ -146,7 +146,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
 
         kept_keys =
           Enum.map(
-            Vxpipe.Calls.CallSpecVoiceSummaries.voice_fields(revision.source),
+            Vxpipe.Calls.FlowVoiceSummaries.voice_fields(revision.source),
             & &1.field_key
           )
 

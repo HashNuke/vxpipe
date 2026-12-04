@@ -135,7 +135,7 @@ defmodule Vxpipe.Gateway.HTTP.ProviderCatalogTest do
         call_spec_authoring: [
           enabled: true,
           browser_auth: browser_auth,
-          backend: {Vxpipe.Gateway.TestCallSpecAuthoringBackend, {self(), result}}
+          backend: {Vxpipe.Gateway.TestFlowAuthoringBackend, {self(), result}}
         ]
       )
 

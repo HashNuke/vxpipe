@@ -3,7 +3,7 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
 
   import Phoenix.ConnTest
 
-  alias Vxpipe.Calls.{CallDirectorySummary, CallSpecFilter, Tenant}
+  alias Vxpipe.Calls.{CallDirectorySummary, FlowFilter, Tenant}
   alias Vxpipe.Console.Test.FakeUserIdentity
 
   @endpoint Vxpipe.Console.Endpoint
@@ -33,7 +33,7 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
     }
 
     call_specs = [
-      %CallSpecFilter{id: "delivery-rescheduling", name: "Delivery rescheduling"}
+      %FlowFilter{id: "delivery-rescheduling", name: "Delivery rescheduling"}
     ]
 
     calls = [
@@ -146,7 +146,7 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
   end
 
   test "searches tenant flow choices with a bounded page" do
-    configure_admin_repository({:ok, {[%CallSpecFilter{id: "intake", name: "Intake"}], true}})
+    configure_admin_repository({:ok, {[%FlowFilter{id: "intake", name: "Intake"}], true}})
 
     conn =
       authenticate()

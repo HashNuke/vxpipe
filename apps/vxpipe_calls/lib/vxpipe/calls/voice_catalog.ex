@@ -3,7 +3,7 @@ defmodule Vxpipe.Calls.VoiceCatalog do
   alias Vxpipe.CallEngine.VoiceCatalog, as: Catalog
 
   alias Vxpipe.Calls.{
-    CallSpecAuthorization,
+    FlowAuthorization,
     CallSpecCredentials,
     EffectiveServiceBindings,
     Principal,
@@ -13,7 +13,7 @@ defmodule Vxpipe.Calls.VoiceCatalog do
   alias Vxpipe.Identity.Principal, as: UserPrincipal
 
   def request(authority, tenant, scope, operation, query, options \\ []) do
-    with :ok <- CallSpecAuthorization.authorize(authority, :read, tenant),
+    with :ok <- FlowAuthorization.authorize(authority, :read, tenant),
          :ok <- Catalog.validate(scope, operation),
          {:ok, payload} <- credential(authority, tenant, scope, options) do
       dispatch(tenant, scope, operation, query, payload, options)

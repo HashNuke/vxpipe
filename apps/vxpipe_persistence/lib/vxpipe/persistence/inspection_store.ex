@@ -7,7 +7,7 @@ defmodule Vxpipe.Persistence.InspectionStore do
 
   alias Vxpipe.Calls.{ArchiveStatus, CallListCursor, CallSummary, HistoryCursor}
   alias Vxpipe.Persistence.ArchiveRecordCodec
-  alias Vxpipe.Persistence.Schema.{Call, CallSpec, CallSpecRevision, Tenant}
+  alias Vxpipe.Persistence.Schema.{Call, CallSpec, FlowRevision, Tenant}
   alias Vxpipe.Persistence.Schema.CallFact, as: StoredFact
   alias Vxpipe.Persistence.Schema.VariableSnapshot, as: StoredSnapshot
 
@@ -17,7 +17,7 @@ defmodule Vxpipe.Persistence.InspectionStore do
       from(call in Call,
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
-        join: revision in CallSpecRevision,
+        join: revision in FlowRevision,
         on: revision.id == call.call_spec_revision_id,
         join: call_spec in CallSpec,
         on: call_spec.id == revision.call_spec_id,
@@ -45,7 +45,7 @@ defmodule Vxpipe.Persistence.InspectionStore do
       from(call in Call,
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
-        join: revision in CallSpecRevision,
+        join: revision in FlowRevision,
         on: revision.id == call.call_spec_revision_id,
         join: call_spec in CallSpec,
         on: call_spec.id == revision.call_spec_id,

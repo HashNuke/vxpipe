@@ -15,7 +15,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
 
   alias Vxpipe.Persistence.{
     AccessKeyStore,
-    CallSpecStore,
+    FlowStore,
     CallStore,
     CredentialKeyring,
     CredentialStore,
@@ -71,7 +71,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
       options = [
         access_key_repository: {AccessKeyStore, Repo},
         credential_repository: {CredentialStore, Repo},
-        call_spec_repository: {CallSpecStore, Repo},
+        call_spec_repository: {FlowStore, Repo},
         call_repository: {CallStore, Repo},
         provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
         speech_runtime: [

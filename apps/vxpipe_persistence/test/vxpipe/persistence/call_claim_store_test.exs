@@ -10,13 +10,13 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
     TestTelephonyServiceRepository
   }
 
-  alias Vxpipe.Persistence.{CallSpecStore, CallStore, CredentialStore, Repo}
+  alias Vxpipe.Persistence.{FlowStore, CallStore, CredentialStore, Repo}
   alias Vxpipe.Persistence.Schema.{Call, JoinToken}
 
   setup do
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       registries: %{host_tools: %{}}
     ]

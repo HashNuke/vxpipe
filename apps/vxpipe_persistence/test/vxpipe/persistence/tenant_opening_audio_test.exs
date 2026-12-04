@@ -18,9 +18,9 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
 
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, ProviderCredentials}
-  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, CallSpecStore}
+  alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, FlowStore}
   alias Vxpipe.Persistence.ProviderCredentialStore
-  alias Vxpipe.Persistence.Schema.{CallSpec, CallSpecRevision, ParticipantRoute}
+  alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, ParticipantRoute}
 
   @moduletag capture_log: true
 
@@ -30,7 +30,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{}}
@@ -316,7 +316,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
   defp row_counts,
     do:
       Enum.map(
-        [CallSpec, CallSpecRevision, ParticipantRoute],
+        [CallSpec, FlowRevision, ParticipantRoute],
         &Repo.aggregate(&1, :count)
       )
 

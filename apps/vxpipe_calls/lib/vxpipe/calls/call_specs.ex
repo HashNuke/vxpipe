@@ -2,7 +2,7 @@ defmodule Vxpipe.Calls.CallSpecs do
   @moduledoc """
   Trusted host flow revision and participant-route workflows.
 
-  External authors must enter through `Vxpipe.Calls.CallSpecAuthoring`, which
+  External authors must enter through `Vxpipe.Calls.FlowAuthoring`, which
   establishes the writing principal's service permissions before delegating here.
   A tenant key argument by itself is a resource locator, not authentication.
   """
@@ -14,9 +14,9 @@ defmodule Vxpipe.Calls.CallSpecs do
     CallPlanCompiler,
     CallSpecCredentials,
     CallSpecGuardrailIds,
-    CallSpecRevision,
-    CallSpecVoiceRequirements,
-    CallSpecVoiceSummaries,
+    FlowRevision,
+    FlowVoiceRequirements,
+    FlowVoiceSummaries,
     ParticipantRoute,
     PrivateMaterial,
     PublicId,
@@ -26,7 +26,7 @@ defmodule Vxpipe.Calls.CallSpecs do
 
   @maximum_attempts 4
 
-  @spec save(String.t(), map(), keyword()) :: {:ok, CallSpecRevision.t()} | {:error, term()}
+  @spec save(String.t(), map(), keyword()) :: {:ok, FlowRevision.t()} | {:error, term()}
   def save(tenant_key, source, options \\ [])
 
   def save(tenant_key, source, options) when is_map(source) do
@@ -69,7 +69,7 @@ defmodule Vxpipe.Calls.CallSpecs do
   def save(_tenant_key, _source, _options), do: {:error, :invalid_call_spec_source}
 
   @spec fetch(String.t(), String.t(), pos_integer(), keyword()) ::
-          {:ok, CallSpecRevision.t()} | {:error, term()}
+          {:ok, FlowRevision.t()} | {:error, term()}
   def fetch(tenant_key, call_spec_id, revision, options \\ []) do
     with {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
          {:ok, stored} <-
@@ -79,7 +79,7 @@ defmodule Vxpipe.Calls.CallSpecs do
   end
 
   @spec publish(String.t(), String.t(), pos_integer(), keyword()) ::
-          {:ok, CallSpecRevision.t()} | {:error, term()}
+          {:ok, FlowRevision.t()} | {:error, term()}
   def publish(tenant_key, call_spec_id, revision, options \\ []) do
     with {:ok, repository} <- Repositories.fetch(options, :call_spec_repository),
          {:ok, stored} <-
@@ -217,7 +217,7 @@ defmodule Vxpipe.Calls.CallSpecs do
       routes = participant_routes(call_spec, tenant_key, options)
       telephony_routes = telephony_routes(call_spec, tenant_key)
 
-      revision = %CallSpecRevision{
+      revision = %FlowRevision{
         tenant_key: tenant_key,
         call_spec_id: call_spec_id,
         revision: revision_number,
@@ -234,7 +234,7 @@ defmodule Vxpipe.Calls.CallSpecs do
       }
 
       renames =
-        CallSpecVoiceSummaries.normalize_renames(Keyword.get(options, :participant_renames))
+        FlowVoiceSummaries.normalize_renames(Keyword.get(options, :participant_renames))
 
       result =
         CallSpecCredentials.with_active(call_spec, tenant_key, options, fn ->
@@ -274,7 +274,7 @@ defmodule Vxpipe.Calls.CallSpecs do
 
   defp validate_voice_requirements(source, options) do
     if Keyword.get(options, :require_explicit_tts_voice, false),
-      do: CallSpecVoiceRequirements.validate(source),
+      do: FlowVoiceRequirements.validate(source),
       else: :ok
   end
 
@@ -361,7 +361,7 @@ defmodule Vxpipe.Calls.CallSpecs do
     end
   end
 
-  defp with_current_warnings(%CallSpecRevision{} = stored, options) do
+  defp with_current_warnings(%FlowRevision{} = stored, options) do
     case CallSpec.new(stored.source,
            resource_id: stored.call_spec_id,
            revision: stored.revision
@@ -502,9 +502,9 @@ defmodule Vxpipe.Calls.CallSpecs do
     end
   end
 
-  defp publishable(%CallSpecRevision{validation_errors: []}), do: :ok
+  defp publishable(%FlowRevision{validation_errors: []}), do: :ok
 
-  defp publishable(%CallSpecRevision{validation_errors: errors}),
+  defp publishable(%FlowRevision{validation_errors: errors}),
     do: {:error, {:call_spec_not_publishable, errors}}
 
   defp now(options), do: Keyword.get_lazy(options, :now, &DateTime.utc_now/0)

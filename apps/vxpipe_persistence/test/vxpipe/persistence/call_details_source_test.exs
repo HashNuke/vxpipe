@@ -20,7 +20,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     CallDetailsPublicationStore,
     CallStore,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     Repo,
     TestPublicationArtifactWriter,
     TestPublicationClock,
@@ -923,7 +923,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
   defp repository_options do
     [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       archive_repository: {ArchiveStore, Repo},
       artifact_repository: {ArtifactStore, Repo},

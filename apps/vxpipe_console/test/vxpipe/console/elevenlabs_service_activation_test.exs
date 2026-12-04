@@ -7,7 +7,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
   alias Vxpipe.Persistence.{
     CredentialKeyring,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     ProviderCredentialStore,
     Repo
   }
@@ -25,7 +25,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
     options = [
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-      call_spec_repository: {CallSpecStore, Repo}
+      call_spec_repository: {FlowStore, Repo}
     ]
 
     %{options: options}

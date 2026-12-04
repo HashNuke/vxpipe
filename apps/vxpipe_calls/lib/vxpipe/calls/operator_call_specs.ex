@@ -1,8 +1,8 @@
 defmodule Vxpipe.Calls.OperatorCallSpecs do
   @moduledoc "Authorized source reads with current revision and publication metadata."
   alias Vxpipe.Calls.{
-    CallSpecAuthorization,
-    CallSpecVoiceSummaries,
+    FlowAuthorization,
+    FlowVoiceSummaries,
     CallSpecs,
     Repositories
   }
@@ -36,7 +36,7 @@ defmodule Vxpipe.Calls.OperatorCallSpecs do
 
   defp maybe_include_voice_summaries(result, repository, options) do
     with true <- Keyword.get(options, :include_voice_summaries, false),
-         {:ok, summaries} <- CallSpecVoiceSummaries.cached(result.call_spec, repository) do
+         {:ok, summaries} <- FlowVoiceSummaries.cached(result.call_spec, repository) do
       Map.put(result, :voice_summaries, summaries)
     else
       _unavailable -> result
@@ -44,7 +44,7 @@ defmodule Vxpipe.Calls.OperatorCallSpecs do
   end
 
   defp authorize(authority, tenant) do
-    case CallSpecAuthorization.authorize(authority, :read, tenant) do
+    case FlowAuthorization.authorize(authority, :read, tenant) do
       {:error, :authoring_authority_required} -> {:error, :installation_operator_required}
       result -> result
     end

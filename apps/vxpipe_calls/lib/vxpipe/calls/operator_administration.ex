@@ -4,8 +4,8 @@ defmodule Vxpipe.Calls.OperatorAdministration do
   alias Vxpipe.Calls.{
     CallDirectoryPage,
     CallDirectorySummary,
-    CallSpecAuthorization,
-    CallSpecPage,
+    FlowAuthorization,
+    FlowPage,
     InstallationOperator,
     OperatorCallContext,
     Principal,
@@ -99,7 +99,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
           String.t(),
           keyword()
         ) ::
-          {:ok, CallSpecPage.t()} | {:error, term()}
+          {:ok, FlowPage.t()} | {:error, term()}
   def list_flows(principal, tenant_key, options)
       when (is_struct(principal, UserPrincipal) or is_struct(principal, Principal) or
               is_struct(principal, InstallationOperator)) and
@@ -114,7 +114,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
            Repositories.call(repository, :list_flows, [tenant_key, limit, offset]),
          {:ok, total_pages} <- page_range(page, total, limit, :call_spec_page_out_of_range) do
       {:ok,
-       %CallSpecPage{
+       %FlowPage{
          tenant: tenant,
          call_specs: call_specs,
          page: page,
@@ -133,7 +133,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
     do: {:error, :installation_operator_required}
 
   defp authorize_spec_list(principal, tenant_key) do
-    case CallSpecAuthorization.authorize(principal, :read, tenant_key) do
+    case FlowAuthorization.authorize(principal, :read, tenant_key) do
       {:error, :authoring_authority_required} -> {:error, :installation_operator_required}
       result -> result
     end

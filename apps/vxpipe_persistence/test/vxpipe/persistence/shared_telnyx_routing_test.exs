@@ -11,7 +11,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
   }
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CredentialKeyring,
     CredentialStore,
     ProviderCredentialStore,
@@ -26,7 +26,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
       credential_repository: {CredentialStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       registries: %{host_tools: %{}}
     ]
 
@@ -314,10 +314,10 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
   # Simulate pre-guard data so ingress proves its own ambiguity boundary.
   defp force_publish(draft) do
     import Ecto.Query
-    alias Vxpipe.Persistence.Schema.{CallSpec, CallSpecRevision, TelephonyRoute}
+    alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, TelephonyRoute}
 
     revision =
-      Repo.get_by!(CallSpecRevision, call_spec_id: draft.call_spec_id, revision: draft.revision)
+      Repo.get_by!(FlowRevision, call_spec_id: draft.call_spec_id, revision: draft.revision)
 
     now = DateTime.utc_now()
 

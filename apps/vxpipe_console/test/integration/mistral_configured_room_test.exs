@@ -13,7 +13,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
   alias Vxpipe.Console.Test.{PCMOutput, SpeechConnection}
 
   alias Vxpipe.Persistence.{
-    CallSpecStore,
+    FlowStore,
     CredentialKeyring,
     CredentialStore,
     ProviderCredentialStore,
@@ -30,7 +30,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
       options: [
         credential_repository: {CredentialStore, Repo},
         provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
-        call_spec_repository: {CallSpecStore, Repo}
+        call_spec_repository: {FlowStore, Repo}
       ]
     }
   end

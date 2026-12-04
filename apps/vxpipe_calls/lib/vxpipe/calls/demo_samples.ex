@@ -2,7 +2,7 @@ defmodule Vxpipe.Calls.DemoSamples do
   @moduledoc "Checked-in first-call catalog and explicit tenant installer."
 
   alias Vxpipe.Calls.{
-    CallSpecAuthoring,
+    FlowAuthoring,
     CallSpecs,
     EffectiveServiceBindings,
     ProviderAuth,
@@ -137,9 +137,9 @@ defmodule Vxpipe.Calls.DemoSamples do
   end
 
   defp create_entry(entry, actor, tenant_key, options) do
-    with {:ok, draft} <- CallSpecAuthoring.save(actor, tenant_key, entry.source, options),
+    with {:ok, draft} <- FlowAuthoring.save(actor, tenant_key, entry.source, options),
          {:ok, published} <-
-           CallSpecAuthoring.publish(
+           FlowAuthoring.publish(
              actor,
              tenant_key,
              draft.call_spec_id,
@@ -174,7 +174,7 @@ defmodule Vxpipe.Calls.DemoSamples do
         {:ok, latest}
 
       {:ok, _older} ->
-        CallSpecAuthoring.publish(
+        FlowAuthoring.publish(
           actor,
           tenant_key,
           latest.call_spec_id,
@@ -183,7 +183,7 @@ defmodule Vxpipe.Calls.DemoSamples do
         )
 
       {:error, :call_spec_not_published} ->
-        CallSpecAuthoring.publish(
+        FlowAuthoring.publish(
           actor,
           tenant_key,
           latest.call_spec_id,

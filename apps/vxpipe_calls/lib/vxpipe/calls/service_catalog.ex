@@ -4,7 +4,7 @@ defmodule Vxpipe.Calls.ServiceCatalog do
   alias Vxpipe.CallEngine.ModelCatalog
 
   alias Vxpipe.Calls.{
-    CallSpecAuthorization,
+    FlowAuthorization,
     EffectiveServiceBindings,
     SavedMCPCatalog,
     UserAuthorization
@@ -23,7 +23,7 @@ defmodule Vxpipe.Calls.ServiceCatalog do
   }
 
   def list(authority, tenant, capability, options) do
-    with :ok <- CallSpecAuthorization.authorize(authority, :read, tenant),
+    with :ok <- FlowAuthorization.authorize(authority, :read, tenant),
          :ok <- validate_capability(capability),
          {:ok, %{bindings: bindings}} <- EffectiveServiceBindings.list(tenant, options),
          {:ok, mcps} <- SavedMCPCatalog.records(tenant, options) do

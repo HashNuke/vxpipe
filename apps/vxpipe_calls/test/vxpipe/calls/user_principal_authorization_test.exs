@@ -4,8 +4,8 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
   alias Vxpipe.Calls.{
     CallDirectorySummary,
     CallReadAccess,
-    CallSpecAuthoring,
-    CallSpecSummary,
+    FlowAuthoring,
+    FlowSummary,
     InstallationOperator,
     OperatorAdministration,
     OperatorCallSpecs,
@@ -230,7 +230,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
     tenant = tenant_fixture(@tenant)
 
     specs = [
-      %CallSpecSummary{
+      %FlowSummary{
         id: "s",
         name: "S",
         latest_revision: 1,
@@ -676,7 +676,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
         all_tenant_actions: MapSet.new()
       })
 
-    assert {:error, _reason} = CallSpecAuthoring.save(writer, tenant_key, %{}, [])
+    assert {:error, _reason} = FlowAuthoring.save(writer, tenant_key, %{}, [])
 
     reader =
       base_principal(%{
@@ -685,8 +685,8 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
         all_tenant_actions: MapSet.new()
       })
 
-    assert {:error, :forbidden} = CallSpecAuthoring.save(reader, tenant_key, %{}, [])
-    assert {:error, :forbidden} = CallSpecAuthoring.publish(reader, tenant_key, "spec", 1, [])
+    assert {:error, :forbidden} = FlowAuthoring.save(reader, tenant_key, %{}, [])
+    assert {:error, :forbidden} = FlowAuthoring.publish(reader, tenant_key, "spec", 1, [])
 
     foreign_writer =
       base_principal(%{
@@ -695,7 +695,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
         all_tenant_actions: MapSet.new()
       })
 
-    assert {:error, :forbidden} = CallSpecAuthoring.save(foreign_writer, tenant_key, %{}, [])
+    assert {:error, :forbidden} = FlowAuthoring.save(foreign_writer, tenant_key, %{}, [])
 
     # Platform-allowed authors drop the tenant restriction; others keep it.
     privileged =
@@ -715,8 +715,8 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
     assert {:error, :unknown_permission} =
              Vxpipe.Identity.Permission.fetch("call_specs.use_platform_services")
     platform_reader = base_principal(%{grants: MapSet.new(["platform_services.read"])})
-    assert {:error, :forbidden} = CallSpecAuthoring.save(platform_reader, tenant_key, %{}, [])
-    assert {:error, :forbidden} = CallSpecAuthoring.publish(platform_reader, tenant_key, "spec", 1, [])
+    assert {:error, :forbidden} = FlowAuthoring.save(platform_reader, tenant_key, %{}, [])
+    assert {:error, :forbidden} = FlowAuthoring.publish(platform_reader, tenant_key, "spec", 1, [])
     assert {:error, :forbidden} = UserAuthorization.authorize_credential_write(platform_reader, :platform)
   end
 
@@ -935,6 +935,6 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
                admin_repository: TestAdminRepository.admin_repository(specs_repo)
              )
 
-    assert {:error, :forbidden} = CallSpecAuthoring.save(member, @tenant, %{}, [])
+    assert {:error, :forbidden} = FlowAuthoring.save(member, @tenant, %{}, [])
   end
 end

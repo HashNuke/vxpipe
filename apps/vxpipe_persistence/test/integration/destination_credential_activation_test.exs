@@ -16,7 +16,7 @@ defmodule Vxpipe.Persistence.Integration.DestinationCredentialActivationTest do
     CredentialCipher,
     CredentialKeyring,
     CredentialStore,
-    CallSpecStore,
+    FlowStore,
     ProviderCredentialStore,
     TestTenantGoogleStream
   }
@@ -32,7 +32,7 @@ defmodule Vxpipe.Persistence.Integration.DestinationCredentialActivationTest do
 
     options = [
       credential_repository: {CredentialStore, Repo},
-      call_spec_repository: {CallSpecStore, Repo},
+      call_spec_repository: {FlowStore, Repo},
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, [repo: Repo, keyring: keyring]},
       registries: %{host_tools: %{}}
