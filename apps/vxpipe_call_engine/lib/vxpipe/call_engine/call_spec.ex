@@ -359,10 +359,10 @@ defmodule Vxpipe.CallEngine.CallSpec do
   end
 
   defp effective_capability(participant, defaults, kind) do
-    case Capabilities.ref(participant.capabilities, kind) do
-      nil -> Capabilities.ref(defaults, kind)
-      selection -> selection
-    end
+    {selection, _path} =
+      __MODULE__.CapabilityRequirements.effective_ref(participant, defaults, kind)
+
+    selection
   end
 
   defp validate_media_policies(media_policy, participants) do

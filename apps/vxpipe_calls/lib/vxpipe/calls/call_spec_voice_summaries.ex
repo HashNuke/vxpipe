@@ -51,7 +51,7 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
     agents =
       for {id, agent} <- Enum.sort(participants),
           value(agent, "type") == "agent",
-          kind <- @capabilities,
+          kind <- agent_voice_kinds(value(agent, "model_type")),
           selection = value(value(agent, "capabilities"), kind) || value(defaults, kind),
           field = voice_field(selection, kind, field_key(id, kind), id),
           do: field
@@ -73,6 +73,10 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
   end
 
   def voice_fields(_), do: []
+
+  defp agent_voice_kinds("llm"), do: ["text_to_speech"]
+  defp agent_voice_kinds("speech_to_speech"), do: ["speech_to_speech"]
+  defp agent_voice_kinds(_), do: @capabilities
 
   @doc "Projects cached voice summaries for an already authorized revision."
   def cached(%CallSpecRevision{} = stored, repository) do
@@ -398,7 +402,7 @@ defmodule Vxpipe.Calls.CallSpecVoiceSummaries do
 
   # Portable JSON has string keys; installed adapters return the same fields with atom keys.
   @keys Map.new(
-          ~w(defaults participants capabilities text_to_speech speech_to_speech opening_audio
+          ~w(defaults participants model_type capabilities text_to_speech speech_to_speech opening_audio
                   type provider model credential_name options voice speaker voice_id id name attributes key label value)a,
           &{Atom.to_string(&1), &1}
         )
