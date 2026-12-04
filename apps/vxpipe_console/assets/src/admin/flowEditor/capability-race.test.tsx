@@ -168,10 +168,10 @@ test("new drafts fetch only the seeded provider models", async () => {
   const onCreate = vi.fn();
   render(<NewFlow catalog={{}} modelClient={client} services={[]} servicesHref="#services" onCreate={onCreate} onCancel={vi.fn()} />);
   fireEvent.click(screen.getByRole("radio", { name: /incoming call/i }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Create call spec" })).not.toBeDisabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Create flow" })).not.toBeDisabled());
   expect(models).toHaveBeenCalledTimes(1);
   expect(String(models.mock.calls[0]?.[0])).toBe("google");
-  fireEvent.click(screen.getByRole("button", { name: "Create call spec" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
   expect(onCreate).toHaveBeenCalledTimes(1);
   expect(models.mock.calls.every(([provider]) => provider === "google")).toBe(true);
 });
@@ -182,7 +182,7 @@ test("a new draft uses the next runnable provider when Google's model list is em
   const onCreate = vi.fn();
   render(<NewFlow catalog={{}} modelClient={client} services={[]} servicesHref="#" onCreate={onCreate} onCancel={vi.fn()} />);
   fireEvent.click(screen.getByRole("radio", {name: /incoming call/i}));
-  const create = screen.getByRole("button", {name: "Create call spec"});
+  const create = screen.getByRole("button", {name: "Create flow"});
   await waitFor(() => expect(create).toBeEnabled());
   fireEvent.click(create);
   expect(onCreate.mock.calls[0]?.[0].source.defaults.capabilities.model_inference).toEqual({provider: "openai", model: "usable"});

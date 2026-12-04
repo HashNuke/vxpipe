@@ -24,11 +24,11 @@ The proof expires after 15 minutes; this command refuses after setup is complete
 | Superadmin | All operational resources and all account categories. Retain at least one enabled Superadmin. |
 | Admin | All operational resources; can manage ordinary accounts, but not Admins or Superadmins. |
 | Tenant Manager template | Read/write operational resources within assigned tenants. |
-| Tenant Member template | Read calls and call specs within assigned tenants. |
+| Tenant Member template | Read calls and flows within assigned tenants. |
 
 Ordinary roles can be edited. Authorization uses their registered permissions,
 not their names. A Read or ReadWrite tenant assignment caps a role's assigned-
-tenant grants; it never adds a missing permission. Calls and call specs always
+tenant grants; it never adds a missing permission. Calls and flows always
 belong to a tenant, even when a role can access every tenant.
 
 Use the tenant directory to create tenants, then assign users the access they

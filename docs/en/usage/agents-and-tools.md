@@ -20,7 +20,7 @@ translate the wire protocol. They do not own tool policy or MCP credentials.
 | MCP | Invoke a selected tool on a tenant-owned connected server. |
 | Host | Application-defined tools registered by an embedding host. |
 
-Configure an agent's tools in its call spec. A public alias is the name shown to
+Configure an agent's tools in its flow. A public alias is the name shown to
 the model; the binding identifies the actual operation. For example, these
 entries belong inside an agent's `tools` map:
 
@@ -72,7 +72,7 @@ caller confirms they are finished. Configure a platform hangup binding for
 agents that should end calls themselves.
 
 At agent activation, Vxpipe loads the deployed shared instructions and combines
-them with the agent prompt from the call spec. This also applies to previously
+them with the agent prompt from the flow. This also applies to previously
 published revisions. Keep business-specific facts, tone and workflows in the
 agent prompt. The dialogue format and conversation-summary instructions remain
 part of the saved protocol revision.
@@ -82,7 +82,7 @@ part of the saved protocol revision.
 First [connect the server](integrations.md#connect-an-mcp) in the same tenant.
 Select the required tool from its cached catalog. The published/prepared plan
 pins the tool's descriptor and connection identity, without storing credentials
-in the call spec or model input.
+in the flow or model input.
 
 Different tenants can see different catalogs at the same endpoint. A directory
 listing is a setup template, not an authorized account. New tools discovered by a

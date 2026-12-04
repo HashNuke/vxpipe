@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallSpecGuardrailIds do
-  @moduledoc "Assigns guardrail question IDs when saving a call-spec revision."
+  @moduledoc "Assigns guardrail question IDs when saving a flow revision."
 
   alias Vxpipe.CallEngine.Error
 
@@ -55,7 +55,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIds do
   end
 
   # Leave malformed participants, event lists and questions intact for the
-  # call-spec validator. Both validation and assignment visit the same paths.
+  # flow validator. Both validation and assignment visit the same paths.
   defp rows(source) do
     for {owner, %{"guardrails" => guardrails}} <- Enum.sort(people(source)),
         is_map(guardrails),
@@ -162,7 +162,7 @@ defmodule Vxpipe.Calls.CallSpecGuardrailIds do
     ]
 
     {:error,
-     Error.new(:invalid_call_spec, "The call spec is invalid.",
+     Error.new(:invalid_call_spec, "The flow is invalid.",
        details: %{"path" => path, "reason" => reason}
      )}
   end

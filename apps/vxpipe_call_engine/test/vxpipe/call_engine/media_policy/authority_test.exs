@@ -1085,7 +1085,7 @@ defmodule Vxpipe.CallEngine.MediaPolicy.AuthorityTest do
       end)
 
     %ResolvedCallPlan{
-      call_spec_id: "call-spec-policy-authority",
+      call_spec_id: "flow-policy-authority",
       call_spec_revision: 1,
       schema_version: "20260913.01",
       tenant_id: "tenant-policy",

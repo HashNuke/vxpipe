@@ -12,7 +12,7 @@ test("lists key names and only the final four characters", () => {
   expect(within(table).getByRole("cell", { name: "Backend" })).toBeVisible();
   expect(within(table).getByRole("cell", { name: "••••••••9x2a" })).toBeVisible();
   expect(screen.queryByText(/Give your application access/)).not.toBeInTheDocument();
-  expect(screen.queryByText(/You can now set up call specs/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/You can now set up flows/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Continue to Setup/ })).not.toBeInTheDocument();
 });
 

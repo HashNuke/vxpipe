@@ -4,14 +4,14 @@ import { AdminLayoutContext } from "./AdminLayoutContext";
 import type { TenantContext } from "./flowTypes";
 import { shouldInterceptNavigation } from "./shouldInterceptNavigation";
 
-export type TenantDestination = "call-specs" | "calls" | "services";
+export type TenantDestination = "flows" | "calls" | "services";
 
 export function TenantWorkspaceNavigation({
   active,
   actions,
   tenant,
   onSelect,
-  destinations = ["call-specs", "calls", "services"],
+  destinations = ["flows", "calls", "services"],
 }: {
   active: TenantDestination;
   actions?: ReactNode;
@@ -26,7 +26,7 @@ export function TenantWorkspaceNavigation({
       <nav aria-label="Tenant workspace" className="min-w-0 sm:flex-1">
         <div className="flex gap-6">
           {destinations.map((destination) => {
-            const label = destination === "call-specs" ? "Call Specs" : destination === "calls" ? "Calls" : "Services";
+            const label = destination === "flows" ? "Flows" : destination === "calls" ? "Calls" : "Services";
             const href = `/admin/tenants/${encodeURIComponent(tenant.key)}/${destination}`;
 
             return (

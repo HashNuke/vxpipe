@@ -78,7 +78,7 @@ test("uses the existing header labels as return links without adding workspace t
   expect(screen.getByTestId("console-header")).toHaveTextContent("Delivery rescheduling");
   expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Tenants" })).toHaveAttribute("href", "/admin");
-  expect(screen.getByRole("link", { name: "Demo workspace" })).toHaveAttribute("href", "/admin/tenants/tn_demo_01/call-specs");
+  expect(screen.getByRole("link", { name: "Demo workspace" })).toHaveAttribute("href", "/admin/tenants/tn_demo_01/flows");
   expect(screen.getByRole("link", { name: "Delivery rescheduling" })).toHaveAttribute("href", "/admin/tenants/tn_demo_01/calls?call_spec_id=delivery-rescheduling");
   expect(screen.queryByRole("navigation", { name: "Tenant workspace" })).not.toBeInTheDocument();
   expect(screen.getByText("call-1")).toBeVisible();
@@ -155,13 +155,13 @@ test("the individual story return links load working admin previews", () => {
   expect(screen.getByText("Delivery rescheduling")).toBeVisible();
   for (const [name, path] of [
     ["Calls", "/admin/tenants/tn_demo_01/calls"],
-    ["Demo workspace", "/admin/tenants/tn_demo_01/call-specs"],
+    ["Demo workspace", "/admin/tenants/tn_demo_01/flows"],
     ["Delivery rescheduling", "/admin/tenants/tn_demo_01/calls?call_spec_id=delivery-rescheduling"],
   ]) {
     const link = screen.getByRole("link", { name });
     const url = new URL(link.getAttribute("href")!, window.location.origin);
     expect(url.pathname).toBe("/iframe.html");
-    expect(url.searchParams.get("id")).toMatch(/^vxpipe-console-(tenants-directory|call-specs-call-specs|calls-calls)--populated$/);
+    expect(url.searchParams.get("id")).toMatch(/^vxpipe-console-(tenants-directory|flows-flows|calls-calls)--populated$/);
     expect(url.hash).toBe(`#${path}`);
   }
 });

@@ -1,6 +1,6 @@
 defmodule Vxpipe.Calls.CallSpecErrors do
   @moduledoc """
-  Shared, value-free public errors for call-spec reading and authoring transports.
+  Shared, value-free public errors for flow reading and authoring transports.
 
   Only validator/compiler details supply reason text. Service failures use fixed
   explanations; exception messages, provider payloads and arbitrary details never
@@ -10,7 +10,7 @@ defmodule Vxpipe.Calls.CallSpecErrors do
 
   @failures %{
     phone_number_in_use:
-      {409, "This phone number is already assigned to another published call spec."},
+      {409, "This phone number is already assigned to another published flow."},
     provider_service_forbidden: {403, "This tenant cannot use the selected provider service."},
     provider_credential_unavailable:
       {422, "No usable credential is available for this provider."},
@@ -18,7 +18,7 @@ defmodule Vxpipe.Calls.CallSpecErrors do
     invalid_telephony_route:
       {422, "The phone number is not routable through the selected service."},
     private_call_spec_material: {422, "must not contain credentials or secrets"},
-    revision_conflict: {409, "The call spec changed while saving. Reload the latest revision."}
+    revision_conflict: {409, "The flow changed while saving. Reload the latest revision."}
   }
 
   @spec response(term()) :: {pos_integer(), map()}
@@ -120,7 +120,7 @@ defmodule Vxpipe.Calls.CallSpecErrors do
     do: protocol_error(details)
 
   defp project(_error),
-    do: field_error(:invalid_call_spec, %{}, "The call spec could not be validated.")
+    do: field_error(:invalid_call_spec, %{}, "The flow could not be validated.")
 
   defp protocol_error(details) do
     path = if is_map(details), do: Map.get(details, "path", []), else: []
@@ -142,12 +142,12 @@ defmodule Vxpipe.Calls.CallSpecErrors do
 
   defp validator_error(code, details) when is_map(details) do
     reason = Map.get(details, "reason")
-    reason = if is_binary(reason), do: reason, else: "The call spec could not be validated."
+    reason = if is_binary(reason), do: reason, else: "The flow could not be validated."
     field_error(code, details, reason)
   end
 
   defp validator_error(code, _details),
-    do: field_error(code, %{}, "The call spec could not be validated.")
+    do: field_error(code, %{}, "The flow could not be validated.")
 
   defp field_error(code, details, reason) do
     path = if is_map(details), do: Map.get(details, "path", []), else: []

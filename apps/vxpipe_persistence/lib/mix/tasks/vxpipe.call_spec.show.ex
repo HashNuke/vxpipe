@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Vxpipe.CallSpec.Show do
 
   alias Vxpipe.Persistence.CLI
 
-  @shortdoc "Reads one immutable call-spec revision"
+  @shortdoc "Reads one immutable flow revision"
   @requirements ["app.config"]
 
   @impl true

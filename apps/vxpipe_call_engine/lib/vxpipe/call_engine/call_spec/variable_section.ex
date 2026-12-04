@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.CallSpec.VariableSection do
 
   def new(name, value, path) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, name} <- CallSpecValidation.identifier(name, code, message, path),
          {:ok, input} <-

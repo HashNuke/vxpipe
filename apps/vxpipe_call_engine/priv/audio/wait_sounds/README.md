@@ -1,6 +1,6 @@
 # Bundled wait-sound sources
 
-Call Engine packages these assets for web, phone and embedded participants. Call specs
+Call Engine packages these assets for web, phone and embedded participants. Flows
 select defaults by omission, silence with null / Elixir `nil`, or a custom HTTP(S) file URL.
 Authored configuration never selects these local filenames. See the
 [transfer readiness milestone](https://github.com/HashNuke/notes/blob/main/vxpipe/milestones/transfer-readiness-and-wait-sounds.md).

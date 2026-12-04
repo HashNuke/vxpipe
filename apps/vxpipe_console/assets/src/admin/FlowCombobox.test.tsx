@@ -11,7 +11,7 @@ test("searches the remote directory and loads subsequent pages", async () => {
   render(<FlowCombobox options={[]} selectedId={null} unknownSelection={false} search={search} onSelect={select} />);
   fireEvent.click(screen.getByRole("combobox"));
   expect(await screen.findByRole("option", { name: "Initial" })).toBeVisible();
-  fireEvent.change(screen.getByPlaceholderText("Search call specs…"), { target: { value: "intake" } });
+  fireEvent.change(screen.getByPlaceholderText("Search flows…"), { target: { value: "intake" } });
   expect(await screen.findByRole("option", { name: "Result 1" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   expect(await screen.findByRole("option", { name: "Result 2" })).toBeVisible();
@@ -27,11 +27,11 @@ test("ignores stale searches and distinguishes errors from no matches", async ()
   render(<FlowCombobox options={[]} selectedId={null} unknownSelection={false} search={search} />);
   fireEvent.click(screen.getByRole("combobox"));
   await waitFor(() => expect(resolveOld).toBeDefined());
-  fireEvent.change(screen.getByPlaceholderText("Search call specs…"), { target: { value: "missing" } });
-  expect(await screen.findByText("No call specs found.")).toBeVisible();
+  fireEvent.change(screen.getByPlaceholderText("Search flows…"), { target: { value: "missing" } });
+  expect(await screen.findByText("No flows found.")).toBeVisible();
   resolveOld?.({ options: [{ id: "stale", name: "Stale" }], hasMore: false });
   expect(screen.queryByRole("option", { name: "Stale" })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByPlaceholderText("Search call specs…"), { target: { value: "broken" } });
-  expect(await screen.findByRole("alert")).toHaveTextContent("Call specs could not be loaded.");
-  expect(screen.queryByText("No call specs found.")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText("Search flows…"), { target: { value: "broken" } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Flows could not be loaded.");
+  expect(screen.queryByText("No flows found.")).not.toBeInTheDocument();
 });

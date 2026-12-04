@@ -273,7 +273,7 @@ function TelnyxConnectionForm({
             aria-describedby={`${id}-application-hint`}
             onChange={event => { setApplication(event.target.value); setApplicationError(false); clearFeedback(); }} /></label>
           <p id={`${id}-application-hint`} className="connection-hint">
-            {inheritedApplication || !tenant ? "Shared across tenants. Each phone number routes to its assigned call spec." : "Use a separate voice application for this tenant."}
+            {inheritedApplication || !tenant ? "Shared across tenants. Each phone number routes to its assigned flow." : "Use a separate voice application for this tenant."}
           </p>
           {webhookUrl ? <div className="connection-webhook"><TelnyxWebhookField key={webhookUrl} url={webhookUrl} /></div> : null}
         </section>

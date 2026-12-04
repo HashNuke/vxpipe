@@ -37,8 +37,8 @@ const expectDraftDisabled = () => {
 };
 const fill = (name: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
 const rename = (value: string) => {
-  click("Edit call spec name");
-  fireEvent.change(within(screen.getByRole("dialog", { name: "Edit call spec name" })).getByRole("textbox", { name: "Call spec name" }), { target: { value } });
+  click("Edit flow name");
+  fireEvent.change(within(screen.getByRole("dialog", { name: "Edit flow name" })).getByRole("textbox", { name: "Flow name" }), { target: { value } });
   click("Save name");
 };
 
@@ -50,7 +50,7 @@ test("Storybook breadcrumb navigation preserves the unsaved-changes confirmation
   expect(props.onNavigate).not.toHaveBeenCalled();
   click("Leave page");
   expect(props.onNavigate).toHaveBeenCalledWith("/t/demo/dashboard");
-  expect(screen.queryByRole("link", { name: "Back to call specs" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Back to flows" })).not.toBeInTheDocument();
 });
 
 test("new agents require a user-written prompt before saving", async () => {
@@ -73,7 +73,7 @@ test("new agents require a user-written prompt before saving", async () => {
 test("source edits save exactly, update revision badges and publish the saved revision", async () => {
   const props = properties(); render(<FlowEditor {...props} />);
   rename("Renamed call");
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Renamed call");
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Renamed call");
   expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
   saveDraft();
   expect(await screen.findByText("Draft saved")).toBeVisible();
@@ -89,12 +89,12 @@ test("name issues open the header rename dialog with the error and can be correc
   const props = properties();
   props.execute.mockResolvedValueOnce({ status: 422, error: { code: "invalid_call_spec", path: ["name"], reason: "Choose a different name" } });
   render(<FlowEditor {...props} />); saveDraft();
-  await screen.findByText("Couldn't save: Call spec name Choose a different name"); click("Show");
-  const name = within(screen.getByRole("dialog", { name: "Edit call spec name" })).getByRole("textbox", { name: "Call spec name" });
+  await screen.findByText("Couldn't save: Flow name Choose a different name"); click("Show");
+  const name = within(screen.getByRole("dialog", { name: "Edit flow name" })).getByRole("textbox", { name: "Flow name" });
   await waitFor(() => expect(name).toHaveFocus());
   expect(name).toHaveAccessibleDescription("Choose a different name");
   fireEvent.change(name, { target: { value: "Updated name" } }); click("Save name");
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Updated name");
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Updated name");
   expect(screen.queryByText("Choose a different name")).not.toBeInTheDocument();
 });
 
@@ -106,7 +106,7 @@ test("blocked save shows the first issue, selects its inspector and focuses the 
   click("Show first issue");
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveFocus());
   click("1 issue");
-  expect(screen.getByRole("dialog", { name: "Call spec issues" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Flow issues" })).toBeVisible();
 });
 
 test("backend field errors survive unrelated edits and disappear when their field changes", async () => {
@@ -133,10 +133,10 @@ test("retry uses current source and replaces the previous notification", async (
 
 test("back navigation retains edits until the operator confirms leaving", () => {
   const props = properties(); render(<FlowEditor {...props} />); rename("Keep me");
-  fireEvent.click(screen.getByRole("link", { name: "Back to call specs" }));
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
   expect(props.onNavigate).not.toHaveBeenCalled();
-  click("Keep editing"); expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Keep me");
-  fireEvent.click(screen.getByRole("link", { name: "Back to call specs" })); click("Leave page");
+  click("Keep editing"); expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Keep me");
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" })); click("Leave page");
   expect(props.onNavigate).toHaveBeenCalledWith("/specs");
 });
 
@@ -148,7 +148,7 @@ test("conflict reload asks before discarding changes and replaces them only afte
   await screen.findByText("This spec changed while saving. Reload to see the latest revision"); click("Reload");
   expect(props.onReload).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reload latest revision" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent(snapshot.document.source.name!));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent(snapshot.document.source.name!));
 });
 
 test.each([{ width: 1440, readOnly: false }, { width: 390, readOnly: false }, { width: 1440, readOnly: true }])("a transfer edge opens its source's Transfers tab at $width px with readOnly=$readOnly", ({ width, readOnly }) => {
@@ -190,8 +190,8 @@ test("Show opens the whole-call JSON for an entry-specific override without a fo
   const props = properties();
   props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_call_spec", path: ["participants", "caller", "while_present"], reason: "Review the entry override" } });
   render(<FlowEditor {...props} />); saveDraft();
-  await screen.findByText("Couldn't save: Call spec JSON › Caller Review the entry override"); click("Show");
-  expect(screen.getByRole("textbox", { name: "Call spec JSON" })).toBeVisible();
+  await screen.findByText("Couldn't save: Flow JSON › Caller Review the entry override"); click("Show");
+  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toBeVisible();
 });
 
 test("add, connect, rename and remove a transfer keep the portable source in sync", () => {
@@ -199,7 +199,7 @@ test("add, connect, rename and remove a transfer keep the portable source in syn
   expect(screen.getByRole("textbox", { name: "Participant key" })).toHaveValue("agent");
   click("Connect intake to agent"); click("Select agent"); fill("Participant key", "helper"); fireEvent.blur(screen.getByRole("textbox", { name: "Participant key" }));
   click("Select transfer:intake:helper"); click("Remove transfer to helper"); openJsonEditor();
-  const source = JSON.parse((screen.getByRole("textbox", { name: "Call spec JSON" }) as HTMLTextAreaElement).value);
+  const source = JSON.parse((screen.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
   expect(source.participants.helper.type).toBe("agent");
   expect(source.participants.intake.transfers).toEqual(["specialist"]);
   expect(source).not.toHaveProperty("nodes"); expect(source).not.toHaveProperty("edges");
@@ -234,7 +234,7 @@ test("a failed reload keeps the current draft and offers another reload", async 
   render(<FlowEditor {...props} />); rename("Keep draft"); saveDraft();
   await screen.findByText("This spec changed while saving. Reload to see the latest revision"); click("Reload"); click("Reload latest revision");
   await screen.findByText("Couldn't reload. Your changes are still here.");
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Keep draft");
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Keep draft");
   expect(screen.getByText("Draft")).toBeVisible();
   expect(screen.getByRole("button", { name: "Reload" })).toBeEnabled();
 });
@@ -266,7 +266,7 @@ test("Show opens the phone inspector and focuses the requested field", async () 
 test("an unmapped backend error opens the issues drawer through Show", async () => {
   const props = properties(); props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_call_spec", path: ["new_field"], reason: "unsupported field" } });
   render(<FlowEditor {...props} />); saveDraft(); await screen.findByText("Couldn't save: unsupported field"); click("Show");
-  const drawer = screen.getByRole("dialog", { name: "Call spec issues" });
+  const drawer = screen.getByRole("dialog", { name: "Flow issues" });
   expect(within(drawer).getByText("unsupported field")).toBeVisible();
   fireEvent.click(within(drawer).getByRole("button", { name: "Show" }));
   expect(drawer).toBeVisible();
@@ -295,11 +295,11 @@ test("an old recovery action cannot reload while a new save is pending", async (
 });
 
 
-test("call spec JSON applies to the draft and saves through the existing revision flow", async () => {
+test("flow JSON applies to the draft and saves through the existing revision flow", async () => {
   const props = properties(); render(<FlowEditor {...props} />);
   openJsonEditor();
   const next = { ...snapshot.document.source, name: "Edited in JSON" };
-  fill("Call spec JSON", JSON.stringify(next));
+  fill("Flow JSON", JSON.stringify(next));
   expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
   click("Apply JSON");
   expect(screen.getByRole("heading", { name: "Edited in JSON" })).toBeInTheDocument();
@@ -314,7 +314,7 @@ test("unapplied participant JSON survives switching participants and guards depa
   click("Select specialist"); click("Select intake");
   expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue('{');
   expectDraftDisabled();
-  fireEvent.click(screen.getByRole("link", { name: "Back to call specs" }));
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
   expect(props.onNavigate).not.toHaveBeenCalled(); click("Keep editing");
   click("Discard JSON changes");
   expect(screen.getByRole("button", { name: "More actions" })).toBeEnabled();
@@ -339,7 +339,7 @@ test.each(["removed", "made the call entry"])("a participant's JSON draft remain
     delete next.participants.caller;
   }
   if (next.participants.intake.type === "agent") delete next.participants.intake.transfers;
-  fill("Call spec JSON", JSON.stringify(next)); fireEvent.click(within(screen.getByRole("dialog", { name: "Call spec source" })).getByRole("button", { name: "Apply JSON" })); click("Close");
+  fill("Flow JSON", JSON.stringify(next)); fireEvent.click(within(screen.getByRole("dialog", { name: "Flow source" })).getByRole("button", { name: "Apply JSON" })); click("Close");
   click("Review JSON edits");
   expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue('{');
   click("Discard JSON changes");
@@ -368,7 +368,7 @@ test("an invalid reply configuration error opens the participant Models tab, not
   expect(screen.getByRole("tab", { name: "Models" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByText(reason)).toBeVisible();
   expect(screen.queryByRole("combobox", { name: "Default tool visibility" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Edit call spec name" })).toHaveTextContent("Changed before rejection");
+  expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Changed before rejection");
 });
 
 test("a written opening survives a switch to speech-to-speech and can be saved as a draft", async () => {

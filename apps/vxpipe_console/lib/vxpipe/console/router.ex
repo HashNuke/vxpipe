@@ -169,7 +169,7 @@ defmodule Vxpipe.Console.Router do
     get "/platform/installation", Vxpipe.Console.InstallationController, :page
     get "/t/:tenant_key/dashboard", Vxpipe.Console.CanonicalPageController, :index
     get "/t/:tenant_key/calls", Vxpipe.Console.CanonicalPageController, :index
-    get "/t/:tenant_key/call-specs", Vxpipe.Console.CanonicalPageController, :index
+    get "/t/:tenant_key/flows", Vxpipe.Console.CanonicalPageController, :index
     get "/t/:tenant_key/services", Vxpipe.Console.CanonicalPageController, :index
     get "/t/:tenant_key/services/:category", Vxpipe.Console.CanonicalPageController, :index
   end
@@ -230,7 +230,7 @@ defmodule Vxpipe.Console.Router do
 
     get "/", Vxpipe.Console.AdminCallsController, :index, metadata: %{console_product_api: true}
 
-    get "/spec-options", Vxpipe.Console.AdminCallsController, :spec_options,
+    get "/flow-options", Vxpipe.Console.AdminCallsController, :flow_options,
       metadata: %{console_product_api: true}
 
     get "/:call_id", Vxpipe.Console.AdminCallDetailsController, :show,
@@ -268,9 +268,9 @@ defmodule Vxpipe.Console.Router do
 
     get "/tenants/:tenant_key/calls", Vxpipe.Console.AdminCallsController, :index
 
-    get "/tenants/:tenant_key/calls/spec-options",
+    get "/tenants/:tenant_key/calls/flow-options",
         Vxpipe.Console.AdminCallsController,
-        :spec_options
+        :flow_options
 
     get "/tenants/:tenant_key/calls/:call_id", Vxpipe.Console.AdminCallDetailsController, :show
   end
@@ -577,7 +577,7 @@ defmodule Vxpipe.Console.Router do
 
     get "/tenants/:tenant_key/dashboard", Vxpipe.Console.TenantDashboardController, :show
 
-    get "/tenants/:tenant_key/call-spec-editor-lookups",
+    get "/tenants/:tenant_key/flow-editor-lookups",
         Vxpipe.Console.AdminCallSpecLookupsController,
         :index
   end
@@ -612,21 +612,21 @@ defmodule Vxpipe.Console.Router do
         Vxpipe.Console.VoiceCatalogController,
         :show
 
-    get "/tenants/:tenant_key/call-specs", Vxpipe.Console.AdminCallSpecsController, :index
+    get "/tenants/:tenant_key/flows", Vxpipe.Console.AdminCallSpecsController, :index
 
-    get "/tenants/:tenant_key/call-specs/:id",
+    get "/tenants/:tenant_key/flows/:id",
         Vxpipe.Console.AdminCallSpecAuthoringController,
         :show
 
-    post "/tenants/:tenant_key/call-specs",
+    post "/tenants/:tenant_key/flows",
          Vxpipe.Console.AdminCallSpecAuthoringController,
          :create
 
-    put "/tenants/:tenant_key/call-specs/:id",
+    put "/tenants/:tenant_key/flows/:id",
         Vxpipe.Console.AdminCallSpecAuthoringController,
         :update
 
-    post "/tenants/:tenant_key/call-specs/:id/revisions/:revision/publish",
+    post "/tenants/:tenant_key/flows/:id/revisions/:revision/publish",
          Vxpipe.Console.AdminCallSpecAuthoringController,
          :publish
   end

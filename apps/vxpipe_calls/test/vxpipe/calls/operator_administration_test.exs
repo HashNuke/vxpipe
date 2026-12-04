@@ -103,7 +103,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
              )
   end
 
-  test "lists one tenant's bounded call spec summaries" do
+  test "lists one tenant's bounded flow summaries" do
     tenant = %Tenant{
       key: "AAAAAAAAAAAAAAAA",
       name: "Example tenant",
@@ -148,7 +148,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     end
   end
 
-  test "keeps missing call spec tenants and unavailable storage distinct" do
+  test "keeps missing flow tenants and unavailable storage distinct" do
     missing = start_supervised!({TestAdminRepository, {:error, :tenant_not_found}}, id: :missing)
 
     failed =
@@ -233,7 +233,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
              )
   end
 
-  test "lists one tenant's calls with an exact optional call spec filter" do
+  test "lists one tenant's calls with an exact optional flow filter" do
     tenant = %Tenant{
       key: "AAAAAAAAAAAAAAAA",
       name: "Example tenant",

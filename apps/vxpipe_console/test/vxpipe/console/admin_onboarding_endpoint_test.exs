@@ -142,7 +142,7 @@ defmodule Vxpipe.Console.AdminOnboardingEndpointTest do
            }
   end
 
-  test "sample installation requires call-spec write access to the demo tenant" do
+  test "sample installation requires flow write access to the demo tenant" do
     tenant = %Tenant{
       key: "DEMOabcdefgh1234",
       name: "DemoTenant",

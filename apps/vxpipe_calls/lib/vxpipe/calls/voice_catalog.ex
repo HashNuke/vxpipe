@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.VoiceCatalog do
-  @moduledoc "Tenant-authorized voice discovery using the call spec's effective credential binding."
+  @moduledoc "Tenant-authorized voice discovery using the flow's effective credential binding."
   alias Vxpipe.CallEngine.VoiceCatalog, as: Catalog
 
   alias Vxpipe.Calls.{

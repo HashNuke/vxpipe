@@ -20,29 +20,29 @@ defmodule Vxpipe.Gateway.CallCreationErrors do
           {403, "not_authorized", "The actor cannot manage calls.", false}
 
         :not_found ->
-          {404, "call_spec_not_found", "The call spec does not exist.", false}
+          {404, "call_spec_not_found", "The flow does not exist.", false}
 
         :unsupported_call_entry ->
-          {422, "unsupported_call_entry", "The call spec needs a web entry or an outgoing entry.",
+          {422, "unsupported_call_entry", "The flow needs a web entry or an outgoing entry.",
            false}
 
         :invalid_tenant_key ->
           {400, "invalid_request", "The request is invalid.", false}
 
         :call_spec_not_published ->
-          {422, "call_spec_not_published", "The call spec has no published revision.", false}
+          {422, "call_spec_not_published", "The flow has no published revision.", false}
 
         :call_spec_not_outgoing ->
-          {422, "call_spec_not_outgoing", "The call spec cannot start an outgoing call.", false}
+          {422, "call_spec_not_outgoing", "The flow cannot start an outgoing call.", false}
 
         :to_required ->
-          {422, "to_required", "This call spec needs a to number in E.164 form.", false}
+          {422, "to_required", "This flow needs a to number in E.164 form.", false}
 
         :invalid_to ->
           {422, "invalid_to", "The to number must be in E.164 form, such as +14155550123.", false}
 
         :to_not_allowed ->
-          {422, "to_not_allowed", "This call spec fixes the number it dials; omit to.", false}
+          {422, "to_not_allowed", "This flow fixes the number it dials; omit to.", false}
 
         :idempotency_conflict ->
           {409, "idempotency_conflict", "The key was used for a different request.", false}

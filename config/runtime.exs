@@ -44,7 +44,7 @@ else
     raise "invalid VXPIPE_INTEGRATIONS_DIRECTORY_ORIGIN: expected an HTTPS origin"
 end
 
-# Kept private to provider startup; saved services and call specs contain no origin.
+# Kept private to provider startup; saved services and flows contain no origin.
 # Missing hosted configuration is reported only when the Morse API is selected.
 config :vxpipe_providers, :morse_code_api,
   base_url:
@@ -239,7 +239,7 @@ if database_enabled? do
     credential_source: {Vxpipe.Calls.ProviderCredentialSource, :configured}
 
   # Recording is available whenever the shared artifact destination is
-  # configured. Whether a call is recorded is decided per call spec.
+  # configured. Whether a call is recorded is decided per flow.
   publication_recording = if storage_bucket, do: :configured, else: :unconfigured
 
   config :vxpipe_calls, Vxpipe.Calls,
@@ -317,7 +317,7 @@ end
 
 # Recording settings come from the same shared artifact destination as call
 # details, in every non-test environment. Recording is available when storage
-# and persistence are configured; each call spec decides per call.
+# and persistence are configured; each flow decides per call.
 if config_env() != :test do
   config :vxpipe_console,
          :recording,

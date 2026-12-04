@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.CallSpec do
   @moduledoc """
-  A validated, versioned call spec of reusable call behavior.
+  A validated, versioned flow of reusable call behavior.
   """
 
   alias Vxpipe.CallEngine.CallSpec.{
@@ -107,7 +107,7 @@ defmodule Vxpipe.CallEngine.CallSpec do
   @spec new(map(), keyword()) :: {:ok, t()} | {:error, Vxpipe.CallEngine.Error.t()}
   def new(value, options) when is_list(options) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, resource_id_input} <- trusted_option(options, :resource_id, code, message),
          {:ok, resource_id} <-
@@ -624,7 +624,7 @@ defmodule Vxpipe.CallEngine.CallSpec do
   defp invalid(path, reason) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       reason
     )

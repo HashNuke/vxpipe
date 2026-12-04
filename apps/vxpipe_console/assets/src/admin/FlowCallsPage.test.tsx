@@ -70,8 +70,8 @@ test("shows tenant navigation and opens call links in separate tabs", () => {
     "/admin/tenants/tn_demo_01",
   );
   expect(
-    screen.getByRole("link", { name: "Call Specs" }),
-  ).toHaveAttribute("href", "/admin/tenants/tn_demo_01/call-specs");
+    screen.getByRole("link", { name: "Flows" }),
+  ).toHaveAttribute("href", "/admin/tenants/tn_demo_01/flows");
   expect(screen.getByRole("link", { name: "Calls" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -95,7 +95,7 @@ test("shows tenant navigation and opens call links in separate tabs", () => {
   expect(call).toHaveAccessibleName(/opens in a new tab/i);
 });
 
-test("searches, selects, and resets a call spec filter through injected actions", async () => {
+test("searches, selects, and resets a flow filter through injected actions", async () => {
   const selectFlow = vi.fn();
 
   const view = render(
@@ -105,11 +105,11 @@ test("searches, selects, and resets a call spec filter through injected actions"
     />,
   );
 
-  fireEvent.click(screen.getByRole("combobox", { name: "Call spec" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
   const search = within(await screen.findByRole("dialog")).getByPlaceholderText(
-    "Search call specs…",
+    "Search flows…",
   );
-  expect(search).toHaveAttribute("aria-label", "Search call specs");
+  expect(search).toHaveAttribute("aria-label", "Search flows");
   fireEvent.change(search, {
     target: { value: "appointment" },
   });
@@ -134,15 +134,15 @@ test("searches, selects, and resets a call spec filter through injected actions"
   expect(selectFlow).toHaveBeenLastCalledWith(null);
 });
 
-test("discloses when the call spec filter contains only the bounded first page", () => {
+test("discloses when the flow filter contains only the bounded first page", () => {
   render(
     <FlowCallsPage
       state={{ ...populated, flowsTruncated: true }}
     />,
   );
 
-  expect(screen.getByText(/first 100 call specs/i)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Call Specs" })).toBeVisible();
+  expect(screen.getByText(/first 100 flows/i)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Flows" })).toBeVisible();
 });
 
 test("keeps valid empty filters distinct from unknown filters", () => {
@@ -163,7 +163,7 @@ test("keeps valid empty filters distinct from unknown filters", () => {
     <FlowCallsPage
       state={{
         ...populated,
-        selectedFlowId: "missing-call-spec",
+        selectedFlowId: "missing-flow",
         calls: [],
         pagination: null,
       }}
@@ -171,7 +171,7 @@ test("keeps valid empty filters distinct from unknown filters", () => {
   );
 
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "This call spec is not available",
+    "This flow is not available",
   );
 });
 
@@ -179,7 +179,7 @@ test("shows the compact call directory columns and only public lifecycle states"
   render(<FlowCallsPage state={populated} />);
 
   expect(screen.getByText("Call info")).toBeVisible();
-  expect(screen.getAllByText("Call spec")).toHaveLength(1);
+  expect(screen.getAllByText("Flow")).toHaveLength(1);
   expect(screen.getByText("State")).toBeVisible();
   expect(screen.getByText("Time")).toBeVisible();
   expect(screen.getByText("Ongoing")).toBeVisible();
@@ -335,14 +335,14 @@ test("call story links to a standalone journey tab while preserving the director
   expect(window.location.hash).toBe("");
 
   fireEvent.click(screen.getByRole("link", { name: "Demo workspace" }));
-  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/call-specs");
+  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/flows");
 });
 
-test("call story keeps the selected call spec in its URL and visible results", async () => {
+test("call story keeps the selected flow in its URL and visible results", async () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-calls--populated");
   render(<FlowCallsStory scenario="populated" theme="dark" />);
 
-  fireEvent.click(screen.getByRole("combobox", { name: "Call spec" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
   fireEvent.click(
     await screen.findByRole("option", { name: "Appointment reminders" }),
   );
@@ -353,10 +353,10 @@ test("call story keeps the selected call spec in its URL and visible results", a
   expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(2);
 });
 
-test("call story clears stale pagination when its call spec filter changes", async () => {
+test("call story clears stale pagination when its flow filter changes", async () => {
   render(<FlowCallsStory scenario="paginated" theme="dark" />);
 
-  fireEvent.click(screen.getByRole("combobox", { name: "Call spec" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
   fireEvent.click(
     await screen.findByRole("option", { name: "Appointment reminders" }),
   );

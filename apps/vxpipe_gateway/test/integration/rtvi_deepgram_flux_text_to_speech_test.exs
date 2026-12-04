@@ -24,7 +24,7 @@ defmodule Vxpipe.Gateway.Integration.RTVIDeepgramFluxTextToSpeechTest do
                         trusted_call: [
                           call_spec:
                             TestTurnCall.call_spec(speech_to_text: false, text_to_speech: true),
-                          resource_id: "live-speech-call-spec",
+                          resource_id: "live-speech-flow",
                           revision: 1,
                           host_tools: %{}
                         ],

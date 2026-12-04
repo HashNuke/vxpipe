@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.CallSpec.TransferHistory do
 
   def new(value, path) when is_map(value) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, input} <-
            CallSpecValidation.normalize_map(value, [:mode, :turns], code, message, path),
@@ -43,7 +43,7 @@ defmodule Vxpipe.CallEngine.CallSpec.TransferHistory do
   def new(_value, path) do
     CallSpecValidation.invalid(
       :invalid_call_spec,
-      "The call spec is invalid.",
+      "The flow is invalid.",
       path,
       "must be an object"
     )

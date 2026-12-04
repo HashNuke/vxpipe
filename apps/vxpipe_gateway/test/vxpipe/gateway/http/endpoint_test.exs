@@ -139,8 +139,8 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
            } = JSON.decode!(conn.resp_body)
   end
 
-  test "starts a trusted call from a call spec and issues its entry caller session" do
-    room_id = "room-call-spec-#{System.unique_integer([:positive, :monotonic])}"
+  test "starts a trusted call from a flow and issues its entry caller session" do
+    room_id = "room-flow-#{System.unique_integer([:positive, :monotonic])}"
 
     conn =
       :post

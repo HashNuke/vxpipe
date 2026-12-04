@@ -534,7 +534,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
     }
 
     %ResolvedCallPlan{
-      call_spec_id: unique_id("call-spec"),
+      call_spec_id: unique_id("flow"),
       call_spec_revision: 1,
       schema_version: "20260913.01",
       tenant_id: tenant_id,

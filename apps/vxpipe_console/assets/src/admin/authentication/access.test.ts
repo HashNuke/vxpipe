@@ -104,12 +104,12 @@ describe("operational capabilities derived from the server principal", () => {
   });
   it("derives workspace destinations from effective tenant reads", () => {
     expect(workspaceDestinationsFor(roles[0], undefined)).toEqual([
-      "call-specs",
+      "flows",
       "calls",
       "services",
     ]);
     expect(workspaceDestinationsFor(roles[3], "read")).toEqual([
-      "call-specs",
+      "flows",
       "calls",
     ]);
     expect(workspaceDestinationsFor(roles[3], undefined)).toEqual([]);

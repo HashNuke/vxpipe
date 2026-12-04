@@ -17,7 +17,7 @@ export function FlowList({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[760px] table-fixed border-collapse text-left">
-        <caption className="sr-only">Call specs</caption>
+        <caption className="sr-only">Flows</caption>
         <colgroup>
           <col className="w-[34%]" />
           <col className="w-[10%]" />

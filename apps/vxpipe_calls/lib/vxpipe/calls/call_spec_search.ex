@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallSpecSearch do
-  @moduledoc "Tenant-scoped, paginated call spec choices for the calls directory."
+  @moduledoc "Tenant-scoped, paginated flow choices for the calls directory."
 
   alias Vxpipe.Calls.{ProviderAuth, Repositories, UserAuthorization}
   alias Vxpipe.Identity.Principal

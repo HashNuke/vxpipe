@@ -4,8 +4,8 @@ import { adminStoryPath, adminStoryRoute } from "./adminStoryRoute";
 
 test("uses explicit tenant workspace destinations", () => {
   expect(
-    adminStoryPath({ page: "call-specs", tenantKey: "tn demo" }),
-  ).toBe("/admin/tenants/tn%20demo/call-specs");
+    adminStoryPath({ page: "flows", tenantKey: "tn demo" }),
+  ).toBe("/admin/tenants/tn%20demo/flows");
   expect(adminStoryPath({ page: "calls", tenantKey: "tn demo" })).toBe(
     "/admin/tenants/tn%20demo/calls",
   );
@@ -18,7 +18,7 @@ test("uses explicit tenant workspace destinations", () => {
   });
 });
 
-test("round trips an optional call spec filter on tenant calls", () => {
+test("round trips an optional flow filter on tenant calls", () => {
   const path = adminStoryPath({
     page: "calls",
     tenantKey: "tn_demo_01",
@@ -35,13 +35,13 @@ test("round trips an optional call spec filter on tenant calls", () => {
   });
 });
 
-test("treats the tenant root as the call specs workspace entry", () => {
+test("treats the tenant root as the flows workspace entry", () => {
   expect(adminStoryRoute("#/admin/tenants/tn_demo_01")).toEqual({
-    page: "call-specs",
+    page: "flows",
     tenantKey: "tn_demo_01",
   });
-  expect(adminStoryRoute("#/admin/tenants/tn_demo_01/call-specs")).toEqual({
-    page: "call-specs",
+  expect(adminStoryRoute("#/admin/tenants/tn_demo_01/flows")).toEqual({
+    page: "flows",
     tenantKey: "tn_demo_01",
   });
 });

@@ -1,6 +1,6 @@
 ---
 title: Core concepts
-description: How installations, tenants, call specs, participants and integrations fit together.
+description: How installations, tenants, flows, participants and integrations fit together.
 sidebar:
   order: 3
 ---
@@ -8,7 +8,7 @@ sidebar:
 ## Installation and tenants
 
 An **installation** is one Vxpipe deployment with its accounts, public URL and
-platform settings. A **tenant** owns its call specs, calls and saved connections.
+platform settings. A **tenant** owns its flows, calls and saved connections.
 One installation can serve several tenants. A user's role and tenant assignments
 determine which resources they can use.
 
@@ -18,9 +18,9 @@ services belong to one tenant. Outbound MCP connections are tenant-owned.
 The public integration directory describes available services. It contains no
 tenant credentials and is separate from a connected MCP's tool catalog.
 
-## Call specs, revisions and calls
+## Flows, revisions and calls
 
-A **call spec** is a reusable conversation definition. It selects participants,
+A **flow** is a reusable conversation definition. It selects participants,
 the initial receiver, model/speech services, tools, variables and transfer rules.
 Saving creates an immutable revision; publishing selects the revision for new
 calls. A running call keeps its prepared revision when the spec is edited.
@@ -47,7 +47,7 @@ shown by the integration, rather than assuming every upstream option is exposed.
 
 ## State and visibility
 
-**Call variables** hold structured state shared according to the call spec's
+**Call variables** hold structured state shared according to the flow's
 visibility rules. **History** records permitted events and transcripts.
 **Model context** is the selected conversation state supplied to an agent; it can
 be compacted without rewriting stored history or expanding access to private data.

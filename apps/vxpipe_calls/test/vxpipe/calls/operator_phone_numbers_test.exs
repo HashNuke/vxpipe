@@ -13,7 +13,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
   alias Vxpipe.Identity.Principal, as: UserPrincipal
   @tenant "AAAAAAAAAAAAAAAA"
   @other "BBBBBBBBBBBBBBBB"
-  test "authorized inventory annotates current publications and permits the same call spec's number" do
+  test "authorized inventory annotates current publications and permits the same flow's number" do
     tenant = %Tenant{key: @tenant, name: "Example", inserted_at: DateTime.utc_now()}
 
     reader = fn snapshot, query ->
@@ -65,7 +65,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
              )
   end
 
-  test "assigned call spec author lists tenant numbers without tenant_services.read" do
+  test "assigned flow author lists tenant numbers without tenant_services.read" do
     tenant = %Tenant{key: @tenant, name: "Example", inserted_at: DateTime.utc_now()}
 
     reader = fn snapshot, query ->

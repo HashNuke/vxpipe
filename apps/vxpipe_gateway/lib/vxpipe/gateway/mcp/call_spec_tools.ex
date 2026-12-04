@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.MCP.CallSpecTools do
-  @moduledoc "MCP schemas and projections over the shared call-spec operations."
+  @moduledoc "MCP schemas and projections over the shared flow operations."
 
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{CallSpecErrors, ProviderCatalogErrors}
@@ -30,7 +30,7 @@ defmodule Vxpipe.Gateway.MCP.CallSpecTools do
               @catalog.capability.enum ++ ~w(telephony tools)
             )
   @definitions [
-    {"list_call_specs", "List a tenant's call specs with bounded pagination.",
+    {"list_call_specs", "List a tenant's flows with bounded pagination.",
      Map.merge(@tenant, @paging), ["tenant_key"]},
     {"get_call_spec",
      "Read portable source and revision metadata; defaults to the latest saved revision.",

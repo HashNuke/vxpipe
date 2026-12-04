@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallSpecAuthorization do
-  @moduledoc "Shared read/write policy for call specs and their authoring catalogs."
+  @moduledoc "Shared read/write policy for flows and their authoring catalogs."
 
   alias Vxpipe.Calls.{InstallationOperator, Principal, ProviderAuth, UserAuthorization}
   alias Vxpipe.Identity.Principal, as: UserPrincipal

@@ -49,7 +49,7 @@ test("production consent submits the opaque request with CSRF and the selected d
 test("consent keeps all-tenant actions distinct from assigned-tenant authority", () => {
   render(<OAuthConsent consent={consent} requestId="id" csrfToken="csrf" />);
   expect(screen.getByText("Read calls", { selector: "h3" })).toBeInTheDocument();
-  expect(screen.getByText("Write call specs", { selector: "h3" })).toBeInTheDocument();
+  expect(screen.getByText("Write flows", { selector: "h3" })).toBeInTheDocument();
   expect(screen.getByText("All tenants, including future tenants")).toBeInTheDocument();
   expect(screen.getByText("Read calls", { selector: ".oauth-preview-scope strong" })).toBeInTheDocument();
   expect(screen.getByText("tenant-one")).toBeInTheDocument();

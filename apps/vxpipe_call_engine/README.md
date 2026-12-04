@@ -165,7 +165,7 @@ opaque output sink. Raw audio still bypasses the room authority. Provider
 completion and sink playout completion are distinct; room-sequenced agent
 speaking/completion events follow sink acknowledgements.
 
-Inline agent call specs select a provider-neutral conversational model and prompt.
+Inline agent flows select a provider-neutral conversational model and prompt.
 Hosted Google selections resolve tenant credentials and use ReqLLM internally;
 local fixtures require no provider key. Agent Runtime retains bounded conversation
 history and serializes provider work outside the room authority.
@@ -179,7 +179,7 @@ and playout work before the participant audio turn begins. `EndOfTurn` commits
 that same turn without repeating interruption. The engine runs no local VAD and
 still contains no WebRTC or RTVI types.
 
-The call-spec-driven compiler's current schema is `20260915.01`. It selects upstream
+The flow-driven compiler's current schema is `20260915.01`. It selects upstream
 providers and provider-local models inline, with tenant credentials supplied at capability
 creation through an injected source. See [inline selections](../../docs/en/usage/configuration.md). It retains web human transfer
 destinations alongside the normal call-wide `media_policy` and each participant's optional
@@ -188,7 +188,7 @@ destinations alongside the normal call-wide `media_policy` and each participant'
 generated transfer tool require a bounded private briefing reason. Each independently
 optional policy field preserves omission as `:inherit`; explicit audio/transcript route maps are
 complete direct participant-key allowlists, including meaningful empty maps and recipient arrays.
-Unknown or duplicate references and malformed storage booleans fail at their exact call spec path.
+Unknown or duplicate references and malformed storage booleans fail at their exact flow path.
 Compilation pins every route to runtime participant IDs so later admission and media enforcement do
 not reinterpret public JSON. This checkpoint does not yet apply or intersect those policies at
 runtime. Planned rooms now supervise a separate, significant media-policy authority. It owns the
@@ -207,7 +207,7 @@ continues to select only a compiler-allowlisted participant ref, never a service
 the definition/compiler boundary; provider adapters and live phone legs are implemented by the
 telephony milestone rather than inferred from accepting the schema.
 
-The schema also accepts validated call-spec-local participant transfer allowlists, derives one
+The schema also accepts validated flow-local participant transfer allowlists, derives one
 private default-blocking transfer binding for each non-empty list, and pins the call-level total
 transfer-attempt deadline. Transfer-capable
 activations ensure their supervised tool timeout encloses that configured budget. Destination setup
@@ -217,7 +217,7 @@ commit, retains the source through preparation, cleans up failure/expiry, reject
 then routes successful later turns through the destination and tears the source subtree down.
 Every successful transfer to an agent starts a fresh conversation with its own instructions.
 Each Agent Runtime generation receives a bounded projection of the destination's readable Call
-Variables. Older call specs may still contain `transfer_history` settings. The compiler resolves
+Variables. Older flows may still contain `transfer_history` settings. The compiler resolves
 these to `fresh`, and the same conversation boundary applies when executing an older prepared
 plan. A private reason in a previously prepared transfer request goes only to a human destination
 for its briefing. Re-entry preserves participant identity with a fresh activation. Failed
@@ -228,7 +228,7 @@ added explicitly selected platform
 tools to the participant's unified `tools` map. The fixed initial catalog contains
 `get_current_time` and
 immediate `hangup`; local aliases and conversation mode are pinned into the resolved plan without
-accepting modules from call spec input. Schema `20260910.02` added
+accepting modules from flow input. Schema `20260910.02` added
 an optional, closed `opening_audio` source that is pinned into the resolved call plan. A text
 source carries fixed text and a file source carries an HTTPS URL without embedded credentials or a fragment;
 configured values are omitted from routine struct inspection. The preceding `20260910.01`
@@ -238,7 +238,7 @@ operation remains pending. This is independent of execution placement: every ope
 handed to an independently supervised Call Engine worker. The schema retains the pinned
 client tool-visibility policy from the earlier `20260909.01` shape. Trusted
 hosts supply resource and tenant identity separately
-from JSON-safe call spec and invocation maps. The compiler validates a closed
+from JSON-safe flow and invocation maps. The compiler validates a closed
 supported participant/transport combinations and pins inline capability selections, host-tool bindings,
 typed Call Variables schemas/grants/partial initial values, runtime participant
 identities, call limits, and resolved participant-local visibility overrides into
@@ -251,7 +251,7 @@ the application-configured bounded HTTPS/WAV asset pipeline and a temporary room
 so it does not require TTS. Both forms keep caller text and audio closed until the attached output
 sink confirms actual playout completion; required playback failure ends the room.
 
-Each call-spec-driven room with declared Call Variables starts one authoritative
+Each flow-driven room with declared Call Variables starts one authoritative
 `CallVariables` process beside `RoomAuthority`. Generated `read_variables`,
 `update_variables`, and `update_variable` Actions call that owner directly with
 engine-bound identity, section grants, revisions, schema checks, deadlines, and size bounds.
@@ -261,7 +261,7 @@ Public tool events are hidden by default and are filtered to configured metadata
 detail at the gateway before delivery. The trusted Console sample selects full visibility and
 prefills a synthetic read-only order so this path can be exercised on the shared Phoenix port.
 
-Call-Spec-driven agent participants run through the standalone `Vxpipe.AgentRuntime`; the Call
+Flow-driven agent participants run through the standalone `Vxpipe.AgentRuntime`; the Call
 Engine no longer starts or depends on Jido. Each activation owns one request supervisor,
 coordinator, `Tool.InvocationSupervisor`, invocation registry, and Agent Runtime Session under one
 bounded one-for-all restart budget. A participant supervisor owns that activation unit, so
@@ -297,7 +297,7 @@ Authority applies the effect and terminates the room. It never ends the call inl
 agent/runtime process or before the tool lifecycle can be archived.
 
 `CreateRoom` supports empty rooms and deterministic text. Model and speech calls use a compiled
-inline call spec and `start_call`; the legacy model preset and automatic global speech readers
+inline flow and `start_call`; the legacy model preset and automatic global speech readers
 have been removed. Embedded fixture/Morse selections remain available without provider credentials.
 See [credential reader boundaries](https://github.com/HashNuke/notes/blob/main/vxpipe/labnotes/20260915-1521-credential-reader-boundaries.md).
 
@@ -326,7 +326,7 @@ TTS, gateway projection, and Telemetry paths without a hosted model request. It 
 a fixed set of success, delayed success, provider failure, and invalid no-output outcomes.
 An armed outcome is consumed atomically by one request and resets to the configured
 default. The fixture is disabled in base configuration; its control never appears in a
-call spec, invocation, command, or RTVI message.
+flow, invocation, command, or RTVI message.
 
 ## Local Morse audio providers
 
@@ -334,8 +334,8 @@ call spec, invocation, command, or RTVI message.
 implementations used for controlled audio. They encode and decode International Morse tones;
 they do not recognize spoken language, run VAD, or use a hosted API. Register each session under
 its speech setting's closed `:providers` map. Neither direction has a public transport setting.
-The call spec selects `%{provider: "morse", model: "morse"}` with optional public signal settings
-under `options`; modules never enter call spec input.
+The flow selects `%{provider: "morse", model: "morse"}` with optional public signal settings
+under `options`; modules never enter flow input.
 
 ```elixir
 speech_to_text: [
@@ -389,7 +389,7 @@ attributed transcript, runs a local model response, collects real TTS output, an
 decodes it. It requires no speech credential or network access. Browser microphone audio is
 currently Opus and is outside this decoder's direct-PCM contract; no lossy-codec, acoustic echo,
 ordinary microphone, or general noise-robustness claim is made. Embedded hosts select Morse
-explicitly in inline call specs; the Console has no speech-profile switch.
+explicitly in inline flows; the Console has no speech-profile switch.
 
 ## Embedded telemetry consumer
 

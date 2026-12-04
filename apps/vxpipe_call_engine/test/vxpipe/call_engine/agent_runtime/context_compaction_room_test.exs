@@ -164,12 +164,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
     }
 
     assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "compaction-call-spec", revision: 1)
+             CallSpec.new(input, resource_id: "compaction-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "compaction-call-spec", revision: 1},
+                 call_spec: %{id: "compaction-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

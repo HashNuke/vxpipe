@@ -1,11 +1,11 @@
 export function FlowListSkeleton() {
   return (
     <div
-      aria-label="Loading call specs"
+      aria-label="Loading flows"
       className="animate-pulse motion-reduce:animate-none"
       role="status"
     >
-      <span className="sr-only">Loading call specs</span>
+      <span className="sr-only">Loading flows</span>
       <div className="h-10 border-b border-[var(--admin-line)] bg-[var(--admin-panel)]" />
       {[0, 1, 2, 3].map((row) => (
         <div

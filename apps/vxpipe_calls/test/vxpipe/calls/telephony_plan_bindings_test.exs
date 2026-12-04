@@ -12,7 +12,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: "call-spec-pinned", revision: 1},
+          call_spec: %{id: "flow-pinned", revision: 1},
           initial_variables: %{},
           transport: %{type: "web"}
         },
@@ -83,7 +83,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
   end
 
   defp call_spec(input),
-    do: CallSpec.new(input, resource_id: "call-spec-pinned", revision: 1)
+    do: CallSpec.new(input, resource_id: "flow-pinned", revision: 1)
 
   defp source do
     phone = %{

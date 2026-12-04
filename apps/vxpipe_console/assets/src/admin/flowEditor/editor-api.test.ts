@@ -16,7 +16,7 @@ test("reads immutable source and historical metadata with scoped, abortable requ
   expect(snapshot.document.source).toEqual(editorFixture.source);
   expect(snapshot.document.readOnly).toBe(true);
   expect(snapshot.saved).toEqual({ flowId: "hello", revision: 2, publishedRevision: 1 });
-  expect(fetch).toHaveBeenCalledWith("/api/tenants/tenant%20%2F%20one/call-specs/hello?revision=2", expect.objectContaining({ signal, credentials: "same-origin", cache: "no-store" }));
+  expect(fetch).toHaveBeenCalledWith("/api/tenants/tenant%20%2F%20one/flows/hello?revision=2", expect.objectContaining({ signal, credentials: "same-origin", cache: "no-store" }));
 });
 
 test("create, append and publish use exact bodies and CSRF; failures retain field paths", async () => {
@@ -25,9 +25,9 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
   const signal = new AbortController().signal;
   const request = { id: 1, action: "save" as const, source: editorFixture.source };
   expect(await api.execute(request, signal)).toEqual({ status: 201, flowId: "hello", revision: 2 });
-  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/call-specs", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.source }) }));
+  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.source }) }));
   await api.execute({ ...request, flowId: "hello" }, signal);
-  expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/call-specs/hello"), expect.objectContaining({ method: "PUT" }));
+  expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/flows/hello"), expect.objectContaining({ method: "PUT" }));
   await api.execute({ ...request, action: "publish", flowId: "hello", revision: 2 }, signal);
   expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/hello/revisions/2/publish"), expect.objectContaining({ method: "POST", body: "{}" }));
   const error = { code: "invalid_call_spec", path: ["participants", "intake", "prompt"], reason: "required" };

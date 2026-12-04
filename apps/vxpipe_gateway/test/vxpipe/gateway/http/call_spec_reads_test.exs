@@ -9,7 +9,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecReadsTest do
 
   @tenant "AAAAAAAAAAAAAAAA"
   @other "BBBBBBBBBBBBBBBB"
-  @path "/api/tenants/#{@tenant}/call-specs"
+  @path "/api/tenants/#{@tenant}/flows"
   @platform "vxpk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
   test "full tenant and platform keys receive rich bounded summaries" do

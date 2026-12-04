@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.ServiceCatalog do
-  @moduledoc "Configured services visible to a call-spec author in one tenant."
+  @moduledoc "Configured services visible to a flow author in one tenant."
 
   alias Vxpipe.CallEngine.ModelCatalog
 

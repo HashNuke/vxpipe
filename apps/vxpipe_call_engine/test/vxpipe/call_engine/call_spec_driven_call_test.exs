@@ -1012,7 +1012,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                room_id: room_id,
                incarnation_id: room.incarnation_id,
                participant_id: caller.participant_id,
-               connection_id: "conn-call-spec-test",
+               connection_id: "conn-flow-test",
                deadline: future_deadline()
              )
 
@@ -1027,7 +1027,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
                incarnation_id: room.incarnation_id,
                participant_id: caller.participant_id,
                connection_id: attach.connection_id,
-               correlation_id: "turn-call-spec-test",
+               correlation_id: "turn-flow-test",
                content: "What time is it?",
                deadline: future_deadline()
              )
@@ -1266,7 +1266,7 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
     assert_receive {:DOWN, ^archive_monitor, :process, _subscriber, :normal}
   end
 
-  test "executes generated variable actions through the call-spec-driven Agent Runtime loop" do
+  test "executes generated variable actions through the flow-driven Agent Runtime loop" do
     configure_agent_runtime_provider(self())
     room_id = unique_id("room-variable-actions")
     plan = compile_variables_plan(room_id)
@@ -2144,14 +2144,14 @@ defmodule Vxpipe.CallEngine.CallSpecDrivenCallTest do
   defp compile_plan_from(room_id, input, options \\ []) do
     assert {:ok, call_spec} =
              CallSpec.new(input,
-               resource_id: "call-spec-test",
+               resource_id: "flow-test",
                revision: 1
              )
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "call-spec-test", revision: 1},
+                 call_spec: %{id: "flow-test", revision: 1},
                  initial_variables: Keyword.get(options, :initial_variables, %{}),
                  transport: %{type: "web"}
                },

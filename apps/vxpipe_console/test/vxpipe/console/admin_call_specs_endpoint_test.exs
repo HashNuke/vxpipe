@@ -33,7 +33,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
     :ok
   end
 
-  test "returns one tenant-scoped call spec page to an installation operator" do
+  test "returns one tenant-scoped flow page to an installation operator" do
     tenant = %Tenant{
       key: @tenant_key,
       name: "Example tenant",
@@ -56,7 +56,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
     conn =
       authenticate()
       |> recycle()
-      |> get("/admin/api/tenants/#{@tenant_key}/call-specs?page=2")
+      |> get("/admin/api/tenants/#{@tenant_key}/flows?page=2")
 
     assert json_response(conn, 200) == %{
              "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
@@ -85,7 +85,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
     configure_admin_repository({:error, :tenant_not_found})
 
     missing =
-      authenticate() |> recycle() |> https_get("/admin/api/tenants/BBBBBBBBBBBBBBBB/call-specs")
+      authenticate() |> recycle() |> https_get("/admin/api/tenants/BBBBBBBBBBBBBBBB/flows")
 
     assert json_response(missing, 404) == %{"error" => %{"code" => "tenant_not_found"}}
     assert_received {:operator_call_specs_requested, "BBBBBBBBBBBBBBBB", 25, 0}
@@ -93,7 +93,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
     configure_admin_repository({:error, :database_unavailable})
 
     unavailable =
-      authenticate() |> recycle() |> https_get("/admin/api/tenants/#{@tenant_key}/call-specs")
+      authenticate() |> recycle() |> https_get("/admin/api/tenants/#{@tenant_key}/flows")
 
     assert json_response(unavailable, 503) == %{
              "error" => %{"code" => "call_spec_directory_unavailable"}
@@ -109,12 +109,12 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
     invalid =
       authenticate()
       |> recycle()
-      |> get("/admin/api/tenants/#{@tenant_key}/call-specs?page[]=1")
+      |> get("/admin/api/tenants/#{@tenant_key}/flows?page[]=1")
 
     assert json_response(invalid, 422) == %{"error" => %{"code" => "invalid_page"}}
     refute_received {:operator_call_specs_requested, _, _, _}
 
-    anonymous = https_get("/admin/api/tenants/#{@tenant_key}/call-specs")
+    anonymous = https_get("/admin/api/tenants/#{@tenant_key}/flows")
     assert json_response(anonymous, 401) == %{"error" => %{"code" => "session_required"}}
   end
 
@@ -133,10 +133,10 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
     legacy =
       auth
       |> recycle()
-      |> https_get("/admin/api/tenants/#{@tenant_key}/call-specs")
+      |> https_get("/admin/api/tenants/#{@tenant_key}/flows")
       |> json_response(200)
 
-    path = "/api/tenants/#{@tenant_key}/call-specs"
+    path = "/api/tenants/#{@tenant_key}/flows"
     assert auth |> recycle() |> https_get(path) |> json_response(200) == legacy
     assert_received {:operator_call_specs_requested, @tenant_key, 25, 0}
     assert_received {:operator_call_specs_requested, @tenant_key, 25, 0}
@@ -251,7 +251,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
             "credential_name" => "modern"
           })
 
-        path = "/api/tenants/#{tenant.key}/call-specs"
+        path = "/api/tenants/#{tenant.key}/flows"
         saved = write(auth, :post, path, %{"source" => source}) |> json_response(201)
         id = saved["call_spec"]["call_spec_id"]
 
@@ -324,7 +324,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       tenant: tenant,
       authenticated: auth
     } do
-      path = "/api/tenants/#{tenant.key}/call-specs"
+      path = "/api/tenants/#{tenant.key}/flows"
       source = editor_source()
       {:ok, key} = Vxpipe.Calls.issue_api_key(tenant.key, "canonical writer", [:admin])
 
@@ -374,7 +374,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       )
 
       denied =
-        write(auth, :post, "/api/tenants/#{tenant.key}/call-specs", %{"source" => editor_source()})
+        write(auth, :post, "/api/tenants/#{tenant.key}/flows", %{"source" => editor_source()})
 
       assert json_response(denied, 403)["error"]["code"] == "authoring_forbidden"
     end
@@ -387,11 +387,11 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       source = editor_source()
 
       created =
-        write(auth, :post, "/api/tenants/#{tenant.key}/call-specs", %{"source" => source})
+        write(auth, :post, "/api/tenants/#{tenant.key}/flows", %{"source" => source})
         |> json_response(201)
 
       id = created["call_spec"]["call_spec_id"]
-      suffix = "/tenants/#{tenant.key}/call-specs/#{id}?revision=1"
+      suffix = "/tenants/#{tenant.key}/flows/#{id}?revision=1"
       legacy = auth |> recycle() |> https_get("/admin/api" <> suffix) |> json_response(200)
       {:ok, key} = Vxpipe.Calls.issue_api_key(tenant.key, "source reader", [:admin])
 
@@ -421,7 +421,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       tenant: tenant,
       authenticated: auth
     } do
-      path = "/api/tenants/#{tenant.key}/call-specs"
+      path = "/api/tenants/#{tenant.key}/flows"
 
       assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
         auth
@@ -445,7 +445,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       other: other,
       authenticated: auth
     } do
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
       source = Map.put(editor_source(), "conversation_languages", ["en-GB", "en-US", "es-MX"])
       created = write(auth, :post, path, %{"source" => source})
       first = json_response(created, 201)["call_spec"]
@@ -478,7 +478,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       assert historical["call_spec"]["published"]
       assert historical["call_spec"]["published_revision"] == 1
 
-      foreign = "/admin/api/tenants/#{other.key}/call-specs/#{id}"
+      foreign = "/admin/api/tenants/#{other.key}/flows/#{id}"
 
       for response <- [
             auth |> recycle() |> https_get(foreign),
@@ -493,7 +493,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       tenant: tenant,
       authenticated: auth
     } do
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
       invalid = put_in(editor_source(), ["participants", "assistant", "prompt"], "")
       response = write(auth, :post, path, %{"source" => invalid})
 
@@ -530,7 +530,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
           }
         })
 
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
       saved = write(auth, :post, path, %{"source" => source}) |> json_response(201)
       assert saved["call_spec"]["source"] == source
       assert saved["call_spec"]["validation_errors"] == []
@@ -543,7 +543,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       tenant: tenant,
       authenticated: auth
     } do
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
 
       for id <- ["new", "11111111-1111-4111-8111-111111111111"] do
         assert {:error, :not_found} =
@@ -568,7 +568,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       tenant: tenant,
       authenticated: auth
     } do
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
       created = write(auth, :post, path, %{"source" => editor_source()}) |> json_response(201)
       id = created["call_spec"]["call_spec_id"]
 
@@ -668,7 +668,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       response =
         auth
         |> recycle()
-        |> https_get("/admin/api/tenants/#{tenant.key}/call-spec-editor-lookups")
+        |> https_get("/admin/api/tenants/#{tenant.key}/flow-editor-lookups")
 
       data = json_response(response, 200)
       assert data["tenant"]["key"] == tenant.key
@@ -747,7 +747,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       anonymous = https_get(path)
       assert json_response(anonymous, 401)["error"]["code"] == "session_required"
       refute response.resp_body =~ "foreign"
-      anonymous = https_get("/admin/api/tenants/#{tenant.key}/call-spec-editor-lookups")
+      anonymous = https_get("/admin/api/tenants/#{tenant.key}/flow-editor-lookups")
       assert json_response(anonymous, 401)["error"]["code"] == "session_required"
     end
 
@@ -756,7 +756,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
            tenant: tenant,
            authenticated: auth
          } do
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
 
       source =
         put_in(editor_source(), ["participants", "assistant", "tools"], %{
@@ -804,7 +804,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
-          assert write(auth, :post, "/admin/api/tenants/#{tenant.key}/call-specs", %{
+          assert write(auth, :post, "/admin/api/tenants/#{tenant.key}/flows", %{
                    "source" => source
                  })
                  |> json_response(201)
@@ -817,7 +817,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
       tenant: tenant,
       authenticated: auth
     } do
-      path = "/admin/api/tenants/#{tenant.key}/call-specs"
+      path = "/admin/api/tenants/#{tenant.key}/flows"
       anonymous = post(build_conn(), "https://localhost" <> path, %{"source" => editor_source()})
       assert json_response(anonymous, 401)["error"]["code"] == "session_required"
 

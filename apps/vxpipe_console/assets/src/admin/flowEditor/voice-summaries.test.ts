@@ -54,7 +54,7 @@ test("a missing credential defaults to default without raw ids", () => {
   expect(summaryMatchesSelection(summary, { provider: "elevenlabs", voiceId: "other" })).toBe(false);
 });
 
-test("fetches summaries once per call spec revision with a scoped abortable request", async () => {
+test("fetches summaries once per flow revision with a scoped abortable request", async () => {
   const voice = { id: "river", name: "River", attributes: [], provider: "elevenlabs", credential_name: "office" };
   const key = participantVoiceFieldKey("assistant", "text_to_speech");
   const fetch = vi.fn(async () => new Response(JSON.stringify({ summaries: { [key]: voice } })));
@@ -63,7 +63,7 @@ test("fetches summaries once per call spec revision with a scoped abortable requ
   expect(await client.fetchSummaries("spec-1", 2, signal)).toEqual({ [key]: voice });
   const [path, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
   const url = new URL(path, "https://console.test");
-  expect(url.pathname).toBe("/api/tenants/tenant%2Fone/call-specs/spec-1/voice-summaries");
+  expect(url.pathname).toBe("/api/tenants/tenant%2Fone/flows/spec-1/voice-summaries");
   expect(url.searchParams.get("revision")).toBe("2");
   expect(init).toMatchObject({ signal, cache: "no-store", credentials: "same-origin" });
 });

@@ -22,7 +22,7 @@ defmodule Vxpipe.CallEngine.CallSpec.WaitSounds do
         }
 
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
 
   @spec from_optional(:error | {:ok, term()}) ::
           {:ok, t()} | {:error, Vxpipe.CallEngine.Error.t()}

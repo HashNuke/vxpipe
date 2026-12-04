@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Vxpipe.CallSpec.Publish do
 
   alias Vxpipe.Persistence.CLI
 
-  @shortdoc "Publishes one validated call-spec revision"
+  @shortdoc "Publishes one validated flow revision"
   @requirements ["app.config"]
 
   @impl true

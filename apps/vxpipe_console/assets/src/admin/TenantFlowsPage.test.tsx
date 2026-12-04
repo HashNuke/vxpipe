@@ -46,7 +46,7 @@ const populated: TenantFlowsPageState = {
   },
 };
 
-test("keeps tenant context and real call spec links visible", () => {
+test("keeps tenant context and real flow links visible", () => {
   const selectFlow = vi.fn();
 
   render(
@@ -56,7 +56,7 @@ test("keeps tenant context and real call spec links visible", () => {
     />,
   );
 
-  expect(screen.getByRole("heading", { name: "Call Specs" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Flows" })).toBeVisible();
   expect(screen.getByRole("columnheader", { name: "Name" })).toBeVisible();
   expect(screen.queryByRole("columnheader", { name: "Version" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "Calls" })).toBeVisible();
@@ -67,7 +67,7 @@ test("keeps tenant context and real call spec links visible", () => {
     "/admin",
   );
   expect(screen.getByText("Demo workspace")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Call Specs" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Flows" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -97,11 +97,11 @@ test("shows publication versions with saved-change status", () => {
   expect(screen.queryByText("Draft changes")).not.toBeInTheDocument();
   expect(screen.getByText("Draft")).toBeVisible();
   expect(
-    screen.getByRole("link", { name: "View 1 calls for Untitled call spec" }),
+    screen.getByRole("link", { name: "View 1 calls for Untitled flow" }),
   ).toBeVisible();
 });
 
-test("keeps empty and unavailable call spec results distinct", () => {
+test("keeps empty and unavailable flow results distinct", () => {
   const { rerender } = render(
     <TenantFlowsPage
       state={{
@@ -113,7 +113,7 @@ test("keeps empty and unavailable call spec results distinct", () => {
     />,
   );
 
-  expect(screen.getByText("No call specs yet")).toBeVisible();
+  expect(screen.getByText("No flows yet")).toBeVisible();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
   rerender(
@@ -121,18 +121,18 @@ test("keeps empty and unavailable call spec results distinct", () => {
       state={{
         status: "unavailable",
         tenant: populated.tenant,
-        message: "Call specs could not be loaded.",
+        message: "Flows could not be loaded.",
       }}
     />,
   );
 
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Call specs could not be loaded.",
+    "Flows could not be loaded.",
   );
-  expect(screen.queryByText("No call specs yet")).not.toBeInTheDocument();
+  expect(screen.queryByText("No flows yet")).not.toBeInTheDocument();
 });
 
-test("call spec pagination invokes only valid actions", () => {
+test("flow pagination invokes only valid actions", () => {
   const previous = vi.fn();
   const next = vi.fn();
 
@@ -151,7 +151,7 @@ test("call spec pagination invokes only valid actions", () => {
   expect(next).toHaveBeenCalledOnce();
 });
 
-test("loading removes stale call spec actions", () => {
+test("loading removes stale flow actions", () => {
   render(
     <TenantFlowsPage
       state={{ status: "loading", tenant: populated.tenant }}
@@ -162,7 +162,7 @@ test("loading removes stale call spec actions", () => {
   expect(screen.queryByRole("link", { name: /^view .* calls for /i })).not.toBeInTheDocument();
 });
 
-test("the paginated call spec story reaches its advertised final page", () => {
+test("the paginated flow story reaches its advertised final page", () => {
   render(
     <TenantFlowsStory scenario="paginated" theme="dark" />,
   );
@@ -174,11 +174,11 @@ test("the paginated call spec story reaches its advertised final page", () => {
   expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
 });
 
-test("call spec story links record forward and back destinations without replacing the preview", () => {
+test("flow story links record forward and back destinations without replacing the preview", () => {
   window.history.replaceState(
     {},
     "",
-    "/iframe.html?id=admin-tenant-call-specs--populated",
+    "/iframe.html?id=admin-tenant-flows--populated",
   );
   render(<TenantFlowsStory scenario="populated" theme="dark" />);
 
@@ -199,14 +199,14 @@ test("call spec story links record forward and back destinations without replaci
 test("offers new and edit links while preserving the separate calls link", () => {
   const navigate = vi.fn();
   render(<TenantFlowsPage state={populated} onEditFlow={navigate} onNewFlow={() => navigate("new")} />);
-  expect(screen.getByRole("link", { name: "New call spec" })).toHaveAttribute("href", "/admin/tenants/tn_demo_01/call-specs/new");
+  expect(screen.getByRole("link", { name: "New flow" })).toHaveAttribute("href", "/admin/tenants/tn_demo_01/flows/new");
   const edit = screen.getByRole("link", { name: "Delivery rescheduling" });
-  expect(edit).toHaveAttribute("href", "/admin/tenants/tn_demo_01/call-specs/delivery-rescheduling");
+  expect(edit).toHaveAttribute("href", "/admin/tenants/tn_demo_01/flows/delivery-rescheduling");
   fireEvent.click(edit); expect(navigate).toHaveBeenCalledWith("delivery-rescheduling");
   expect(screen.getByRole("link", { name: "View 5 calls for Delivery rescheduling" })).toHaveAttribute("href", "/t/tn_demo_01/calls?call_spec_id=delivery-rescheduling");
 });
 
-test("call spec list omits identifiers from visible columns", () => {
+test("flow list omits identifiers from visible columns", () => {
   render(<TenantFlowsPage state={populated} />);
   expect(screen.queryByRole("columnheader", { name: "ID" })).not.toBeInTheDocument();
   expect(screen.queryByText("delivery-rescheduling", { exact: true })).not.toBeInTheDocument();

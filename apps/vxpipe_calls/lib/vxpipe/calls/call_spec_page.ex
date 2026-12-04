@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.CallSpecPage do
-  @moduledoc "One bounded page of a tenant's call spec summaries."
+  @moduledoc "One bounded page of a tenant's flow summaries."
 
   alias Vxpipe.Calls.{CallSpecSummary, Tenant}
 

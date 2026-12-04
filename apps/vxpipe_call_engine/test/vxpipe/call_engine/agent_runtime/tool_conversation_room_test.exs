@@ -639,14 +639,14 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       end
 
     assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "tool-mode-call-spec", revision: 1)
+             CallSpec.new(input, resource_id: "tool-mode-flow", revision: 1)
 
     room_id = unique_id("room-agent-runtime-tool-mode")
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "tool-mode-call-spec", revision: 1},
+                 call_spec: %{id: "tool-mode-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },

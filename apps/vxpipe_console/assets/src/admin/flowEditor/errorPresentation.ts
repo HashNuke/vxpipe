@@ -45,14 +45,14 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
   const entry = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller;
   const entryLabel = source.outgoing_call ? "Callee" : "Caller";
   const location = (nodeId: string, tab: string, label: string): IssueLocation => ({ nodeId, tab, field: path, label });
-  if (root === "name") return location("$header", "name", "Call spec name");
+  if (root === "name") return location("$header", "name", "Flow name");
   if (!root) return location("$settings", "advanced", "Call settings");
   if (root === "participants" && key) {
     if (!Object.hasOwn(source.participants, key)) return null;
     const participant = source.participants[key]!;
     if (key === entry) {
       if (field === "connection") return location("$settings", "connection", "Call settings › Connection");
-      return location("$source", "json", `Call spec JSON › ${entryLabel}`);
+      return location("$source", "json", `Flow JSON › ${entryLabel}`);
     }
     const title = `${participant.type === "agent" ? "Agent" : "Human"} ${key}`;
     if (!field) return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Key`);
@@ -104,11 +104,11 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
   if (result.status === 401) return failure("Your session expired. Changes in this tab are kept until you leave the page", undefined, { sessionExpired: true });
   switch (error?.code) {
     case "phone_number_in_use":
-      return failure("This phone number is already assigned to another published call spec. Choose a different number.");
+      return failure("This phone number is already assigned to another published flow. Choose a different number.");
     case "invalid_call_spec":
     case "unsupported_call_plan":
     case "call_spec_not_publishable":
-      return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The call spec could not be validated."}`, "show", placed);
+      return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The flow could not be validated."}`, "show", placed);
     case "provider_credential_unavailable":
       return failure(`No usable ${selectionName(source, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);
     case "provider_service_forbidden":
@@ -118,13 +118,13 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
     case "invalid_telephony_route":
       return failure(`The phone number isn't routable through ${selectionName(source, path, "service") ?? "the selected phone service"}`, "show", placed);
     case "private_call_spec_material":
-      return failure(`Remove credentials or secrets from ${location?.label ?? "the call spec"}`, "show", placed);
+      return failure(`Remove credentials or secrets from ${location?.label ?? "the flow"}`, "show", placed);
     case "revision_conflict":
       return failure("This spec changed while saving. Reload to see the latest revision", "reload");
     case "call_spec_not_found":
-      return failure("This call spec no longer exists", undefined, { disableSave: true });
+      return failure("This flow no longer exists", undefined, { disableSave: true });
     case "authoring_forbidden":
-      return failure("You don't have permission to change call specs", undefined, { disableAuthoring: true });
+      return failure("You don't have permission to change flows", undefined, { disableAuthoring: true });
     case "invalid_request":
       return failure(`Couldn't ${action}: the editor sent an invalid request`);
     default:

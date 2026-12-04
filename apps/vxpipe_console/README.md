@@ -49,7 +49,7 @@ start their owning umbrella applications.
 ## Development recording composition
 
 Recording is available whenever PostgreSQL and the shared artifact bucket are
-configured, and each call spec decides per call whether to record. To select
+configured, and each flow decides per call whether to record. To select
 the implemented multipart S3-compatible writer for repository development,
 configure PostgreSQL and storage:
 
@@ -65,7 +65,7 @@ requests for a compatible local object store. ExAws obtains credentials from its
 standard provider chain, including `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 For supplied temporary credentials, also set `AWS_SESSION_TOKEN`; ordinary long-lived keys
 leave it unset. See the visible root [`env.sample`](../../env.sample) for all platform settings.
-Do not put credentials, bucket settings, or endpoint settings in call specs or
+Do not put credentials, bucket settings, or endpoint settings in flows or
 client requests.
 
 ## Call-details publication composition
@@ -86,8 +86,8 @@ The former per-artifact S3 variables are removed and ignored. A configured datab
 finalization plus pending-revision recovery; without either one, automatic publication remains
 disabled. The endpoint accepts only a root HTTP(S) origin and uses path-style access. ExAws obtains
 credentials from its standard provider chain. A configured database and bucket also
-make recording available; each call spec decides per call whether to record. None of
-the bucket, endpoint, or credentials belong in a call spec or browser request.
+make recording available; each flow decides per call whether to record. None of
+the bucket, endpoint, or credentials belong in a flow or browser request.
 
 Renaming variables does not move stored objects. Set the new bucket and endpoint to the existing
 artifact location to preserve recording playback: stored recording references contain object keys,

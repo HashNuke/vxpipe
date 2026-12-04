@@ -151,7 +151,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
     assert {:ok, published} =
              Calls.publish_call_spec(c.tenant, draft.call_spec_id, draft.revision, c.options)
 
-    create_path = "/api/tenants/#{c.tenant}/call-specs/#{published.call_spec_id}/calls"
+    create_path = "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls"
     prepare_existing_web_call(c, create_path)
   end
 

@@ -15,7 +15,7 @@ selected MCP descriptors.
 
 Plans contain safe identities, not provider secrets or executable user-selected
 modules. Activation resolves private credentials again. Editing a published spec
-does not rewrite prepared plans or running calls. Numeric-string call-spec IDs
+does not rewrite prepared plans or running calls. Numeric-string flow IDs
 identify records; tenant scope and actor permissions still authorize every access.
 
 ## Admission and room identity

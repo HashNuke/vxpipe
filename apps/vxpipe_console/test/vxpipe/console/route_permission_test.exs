@@ -12,7 +12,7 @@ defmodule Vxpipe.Console.RoutePermissionTest do
              "api",
              "tenants",
              "tenant-a",
-             "call-specs"
+             "flows"
            ]) ==
              {:tenant, "flows.write", "tenant-a"}
 
@@ -59,7 +59,7 @@ defmodule Vxpipe.Console.RoutePermissionTest do
              {:tenant, "tenant_services.read", "tenant-a"}
   end
 
-  test "call spec editor lookups require spec read access, not service administration" do
+  test "flow editor lookups require spec read access, not service administration" do
     for resource <- [
           ["providers"],
           ["providers", "openai", "models"]

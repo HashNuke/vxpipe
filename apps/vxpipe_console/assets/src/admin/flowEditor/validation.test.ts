@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import fixture from "../../../../../../examples/contracts/call-spec-editor-validation.json";
+import fixture from "../../../../../../examples/contracts/flow-editor-validation.json";
 import { validateSource } from "./validation";
 
 type Change = { path: string[]; value?: unknown; delete?: boolean; repeat?: number };

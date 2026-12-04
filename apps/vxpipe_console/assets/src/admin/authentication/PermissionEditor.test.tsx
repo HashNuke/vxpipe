@@ -86,11 +86,11 @@ test("platform service read replaces the separate authoring checkbox", () => {
   }
 
   render(<ModifierEditor />);
-  fireEvent.click(screen.getByRole("checkbox", { name: "Write Call specs" }));
-  expect(screen.queryByRole("checkbox", { name: "Allow platform services in call specs" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Write Flows" }));
+  expect(screen.queryByRole("checkbox", { name: "Allow platform services in flows" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Read Platform services" }));
   expect(screen.getByTestId("grants")).toHaveTextContent('"permission":"platform_services.read","scope":"installation"');
-  fireEvent.change(screen.getByRole("combobox", { name: "Read scope for Call specs" }), {
+  fireEvent.change(screen.getByRole("combobox", { name: "Read scope for Flows" }), {
     target: { value: "all_tenants" },
   });
   expect(screen.getByTestId("grants")).toHaveTextContent('"permission":"platform_services.read","scope":"installation"');

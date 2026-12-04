@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.ProductCallReadsTest do
   @base "/tenants/AAAAAAAAAAAAAAAA/calls"
   @canonical [
     @base,
-    @base <> "/spec-options",
+    @base <> "/flow-options",
     @base <> "/call",
     @base <> "/call/inspection",
     @base <> "/call/details/publication",
@@ -16,7 +16,7 @@ defmodule Vxpipe.Console.ProductCallReadsTest do
   ]
   @legacy [
     "/admin/api" <> @base,
-    "/admin/api" <> @base <> "/spec-options",
+    "/admin/api" <> @base <> "/flow-options",
     "/admin/api" <> @base <> "/call",
     @base <> "/call/inspection",
     @base <> "/call/details/publication",

@@ -705,7 +705,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
   defp post(c, input, key \\ nil, options \\ []) do
     url =
-      "/api/tenants/#{Keyword.get(options, :tenant, c.tenant.key)}/call-specs/#{Keyword.get(options, :spec, c.published.call_spec_id)}/#{Keyword.get(options, :path, "calls")}"
+      "/api/tenants/#{Keyword.get(options, :tenant, c.tenant.key)}/flows/#{Keyword.get(options, :spec, c.published.call_spec_id)}/#{Keyword.get(options, :path, "calls")}"
 
     connection =
       conn(:post, url, JSON.encode!(input))

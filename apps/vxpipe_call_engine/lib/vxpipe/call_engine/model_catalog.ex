@@ -1,5 +1,5 @@
 defmodule Vxpipe.CallEngine.ModelCatalog do
-  @moduledoc "Installed provider and public model listings for call-spec capabilities."
+  @moduledoc "Installed provider and public model listings for flow capabilities."
 
   alias Vxpipe.CallEngine.Speech.CatalogLanguages
   alias Vxpipe.Providers.Registry

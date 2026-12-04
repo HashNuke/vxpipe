@@ -22,7 +22,7 @@ const availableTool = (value: unknown): value is AvailableTool => record(value) 
 export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch) {
   const base = `/api/tenants/${encodeURIComponent(tenant)}`;
   const browserBase = `/admin/api/tenants/${encodeURIComponent(tenant)}`;
-  const specPath = (id: string) => `${base}/call-specs/${encodeURIComponent(id)}`;
+  const specPath = (id: string) => `${base}/flows/${encodeURIComponent(id)}`;
   const options = (signal: AbortSignal): RequestInit => ({ signal, credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
   async function get(path: string, signal: AbortSignal): Promise<Record<string, unknown>> {
     const response = await fetch(path, options(signal));
@@ -46,7 +46,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       saved: { flowId: id, revision: saved.revision, publishedRevision: saved.published_revision, ...(publication ? { publication } : {}) } };
   }
   const execute: ExecuteEditorRequest = async (request, signal) => {
-    const writes = `/api/tenants/${encodeURIComponent(tenant)}/call-specs`;
+    const writes = `/api/tenants/${encodeURIComponent(tenant)}/flows`;
     const target = request.flowId ? `${writes}/${encodeURIComponent(request.flowId)}` : writes;
     const path = request.action === "publish"
       ? `${target}/revisions/${request.revision}/publish`
@@ -90,7 +90,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     return { status: response.status, flowId: saved.call_spec_id, revision: saved.revision, ...(savedSource ? { savedSource } : {}), ...(questionIdsUnavailable ? { questionIdsUnavailable } : {}), ...(publication ? { publication } : {}), ...(validationWarnings ? { validationWarnings } : {}) };
   };
   async function lookups(signal: AbortSignal): Promise<EditorLookups> {
-    const value = await get(`${browserBase}/call-spec-editor-lookups`, signal);
+    const value = await get(`${browserBase}/flow-editor-lookups`, signal);
     if (!record(value.credential_names) || !Object.values(value.credential_names).every(names) || !names(value.mcp_integrations) ||
       !Array.isArray(value.telephony_services) || !value.telephony_services.every((service) => record(service) && typeof service.key === "string" && typeof service.name === "string")) throw new Error("Invalid editor lookups");
     const catalog = value.tool_catalog;

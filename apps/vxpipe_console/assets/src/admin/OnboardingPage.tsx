@@ -90,7 +90,7 @@ export function OnboardingPage({
           <h1 className="text-2xl font-bold tracking-[-0.03em]">Set up your first call</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--admin-muted)]">
             Vxpipe creates Demo, checks the services you choose, then can load three sample
-            call specs. You can rename the tenant later.
+            flows. You can rename the tenant later.
           </p>
         </header>
 
@@ -110,7 +110,7 @@ export function OnboardingPage({
           />
           <ProgressStep
             complete={state.samples.status === "complete"}
-            label="Sample call specs"
+            label="Sample flows"
             value={
               state.samples.status === "complete"
                 ? "Loaded"
@@ -405,14 +405,14 @@ function SampleSection({
     <section aria-labelledby="samples-heading" className="border-t border-[var(--admin-line)] p-4 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="max-w-[65ch]">
-          <h2 className="text-lg font-bold" id="samples-heading">Start with sample call specs</h2>
+          <h2 className="text-lg font-bold" id="samples-heading">Start with sample flows</h2>
           <p className="mt-1 text-sm leading-6 text-[var(--admin-muted)]">
             Load three versioned examples into Demo. This is optional and never overwrites
-            an edited call spec.
+            an edited flow.
           </p>
         </div>
         {samples.status === "ready" || samples.status === "error" ? (
-          <Button onClick={onInstall}>Load sample call specs</Button>
+          <Button onClick={onInstall}>Load sample flows</Button>
         ) : null}
         {samples.status === "loading" ? (
           <Button disabled>Loading samples…</Button>

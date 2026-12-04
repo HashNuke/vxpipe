@@ -5,7 +5,7 @@ import { StoryPageBreadcrumbs } from "./StoryPageBreadcrumbs";
 export function StoryCallBreadcrumbs({ state, theme }: { state: CallDetailsPageState; theme: "dark" | "light" }) {
   const base = `/admin/tenants/${encodeURIComponent(state.tenant.key)}`;
   return <div className="story-call-breadcrumbs"><StoryPageBreadcrumbs tenant
-    root={{ label: state.tenant.name ?? state.tenant.key, href: adminStoryHref(`${base}/call-specs`, theme) }}
+    root={{ label: state.tenant.name ?? state.tenant.key, href: adminStoryHref(`${base}/flows`, theme) }}
     items={[
       { label: "Calls", href: adminStoryHref(`${base}/calls`, theme) },
       ...(state.flow ? [{ label: state.flow.name ?? state.flow.id, href: adminStoryHref(`${base}/calls?call_spec_id=${encodeURIComponent(state.flow.id)}`, theme) }] : []),

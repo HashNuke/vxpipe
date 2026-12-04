@@ -1,6 +1,6 @@
 export type AdminStoryRoute =
   | { page: "tenants" }
-  | { page: "call-specs"; tenantKey: string }
+  | { page: "flows"; tenantKey: string }
   | { page: "calls"; tenantKey: string; flowId?: string }
   | { page: "services"; tenantKey: string }
   | { page: "call-details"; tenantKey: string; callId: string };
@@ -9,8 +9,8 @@ export function adminStoryPath(route: AdminStoryRoute) {
   switch (route.page) {
     case "tenants":
       return "/admin";
-    case "call-specs":
-      return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/call-specs`;
+    case "flows":
+      return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/flows`;
     case "calls":
       return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/calls${route.flowId ? `?call_spec_id=${encodeURIComponent(route.flowId)}` : ""}`;
     case "services":
@@ -63,11 +63,11 @@ export function adminStoryRoute(hash: string): AdminStoryRoute {
     }
   }
 
-  const match = hash.match(/^#\/admin\/tenants\/([^/]+)(?:\/call-specs)?$/);
+  const match = hash.match(/^#\/admin\/tenants\/([^/]+)(?:\/flows)?$/);
   if (!match) return { page: "tenants" };
 
   try {
-    return { page: "call-specs", tenantKey: decodeURIComponent(match[1]) };
+    return { page: "flows", tenantKey: decodeURIComponent(match[1]) };
   } catch {
     return { page: "tenants" };
   }

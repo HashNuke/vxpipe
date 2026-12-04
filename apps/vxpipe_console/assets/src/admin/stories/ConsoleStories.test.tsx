@@ -7,7 +7,7 @@ vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }
 vi.mock("../flowEditor/flow-canvas", () => ({ FlowCanvas: () => <div>Editor canvas</div> }));
 beforeEach(() => { vi.spyOn(window, "scrollTo").mockImplementation(() => undefined); });
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
-test.each([["Calls", calls], ["Call Specs", specs], ["Integrations", services]] as const)("%s page states use the shared sidebar", (title, meta) => {
+test.each([["Calls", calls], ["Flows", specs], ["Integrations", services]] as const)("%s page states use the shared sidebar", (title, meta) => {
   const Story = meta.render;
   render(<Story scenario="populated" theme="dark" />);
   expect(screen.getAllByRole("complementary", { name: "Console navigation" })).toHaveLength(1);
@@ -50,12 +50,12 @@ test("shared controls are isolated from page navigation", async () => {
   expect(screen.getByLabelText("Password", { exact: true })).toBeVisible();
 });
 
-test("call history return links retain the call spec filter", async () => {
+test("call history return links retain the flow filter", async () => {
   const { flows } = await import("../flowFixtures");
   const { CallsPageStory } = await import("./ResourceStories");
   window.history.replaceState({}, "", `#/admin/tenants/tn_demo_01/calls?call_spec_id=${flows[1].id}`);
   render(<CallsPageStory scenario="populated" theme="dark" />);
-  expect(screen.getByRole("combobox", { name: "Call spec" })).toHaveTextContent("Appointment reminders");
+  expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent("Appointment reminders");
 });
 
 test.each(["choose-services"] as const)("%s identifies the tenant above its content", async scenario => {

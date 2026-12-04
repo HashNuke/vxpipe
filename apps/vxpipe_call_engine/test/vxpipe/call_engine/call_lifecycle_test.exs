@@ -121,7 +121,7 @@ defmodule Vxpipe.CallEngine.CallLifecycleTest do
 
   defp plan do
     %ResolvedCallPlan{
-      call_spec_id: "call-spec-lifecycle",
+      call_spec_id: "flow-lifecycle",
       call_spec_revision: 1,
       schema_version: "20260913.01",
       tenant_id: "tenant-lifecycle",

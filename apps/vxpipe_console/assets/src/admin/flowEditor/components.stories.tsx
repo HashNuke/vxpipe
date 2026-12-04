@@ -19,7 +19,7 @@ function StoryProviders({ children }: { children: ReactNode }) {
 }
 
 const header = {
-  backHref: "#call-specs",
+  backHref: "#flows",
   flowName: "New Patient Appointment Intake",
   revision: 3,
   publishedRevision: 2,
@@ -29,7 +29,7 @@ const header = {
   onShowIssues: () => {},
 };
 const meta = {
-  title: "Vxpipe/Console/Call spec editor/components/Canvas controls",
+  title: "Vxpipe/Console/Flow editor/components/Canvas controls",
   parameters: { layout: "fullscreen" },
 } satisfies Meta;
 export default meta;
@@ -39,7 +39,7 @@ export const Header: Story = {
   render: () => <StoryProviders><FlowEditorHeader {...header} dirty issueCount={2} /></StoryProviders>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Edit call spec name" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Edit flow name" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "More actions" })).toBeEnabled();
     await expect(canvas.getByText("v2 · Unpublished changes")).toBeVisible();
   },
@@ -60,8 +60,8 @@ export const NameDialog: Story = {
   render: () => <NameDialogStory />,
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    const dialog = await body.findByRole("dialog", { name: "Edit call spec name" });
-    const input = within(dialog).getByRole("textbox", { name: "Call spec name" });
+    const dialog = await body.findByRole("dialog", { name: "Edit flow name" });
+    const input = within(dialog).getByRole("textbox", { name: "Flow name" });
     await userEvent.clear(input);
     await userEvent.type(input, "Reception");
     await expect(input).toHaveValue("Reception");
@@ -71,7 +71,7 @@ export const Toolbar: Story = {
   render: () => <StoryProviders><FlowEditorToolbar onAddNode={() => {}} onArrangeNodes={() => {}} onOpenCallSettings={() => {}} /></StoryProviders>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("toolbar", { name: "Call spec tools" })).toBeVisible();
+    await expect(canvas.getByRole("toolbar", { name: "Flow tools" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add agent" })).toBeEnabled();
   },
 };

@@ -18,7 +18,7 @@ filters and directory search in URL state. Cancel or ignore superseded requests;
 Back/Forward must restore the selected view without stale data winning a race.
 
 Canonical pages include `/getting-started`, `/tenants`, `/t/:tenant_key/calls`,
-`/t/:tenant_key/call-specs`, `/t/:tenant_key/services`, `/users`, `/roles`,
+`/t/:tenant_key/flows`, `/t/:tenant_key/services`, `/users`, `/roles`,
 `/api-keys` and `/platform/installation`. The current route table is in
 [`App.tsx`](../../../apps/vxpipe_console/assets/src/App.tsx); Phoenix must serve
 its document on direct loads of every supported client route.
@@ -29,7 +29,7 @@ their controls are not proof that a production route starts calls.
 
 ## Editor source is authoritative
 
-Framework-free editor functions hold the portable call-spec source. Canvas,
+Framework-free editor functions hold the portable flow source. Canvas,
 selection and inspector state are projections; saving serializes only source.
 Preserve omitted fields, explicit nulls and supported advanced options when
 editing unrelated fields. A read-only historical revision cannot be made
@@ -43,7 +43,7 @@ validation problem; it does not invent a new phone destination.
 Client validation accumulates backend-shaped paths and byte-bound errors.
 The backend remains authoritative for credentials, provider options, compilation
 and route conflicts. The shared
-[editor validation fixture](../../../examples/contracts/call-spec-editor-validation.json)
+[editor validation fixture](../../../examples/contracts/flow-editor-validation.json)
 checks drift for specified cases; it does not make TypeScript a second compiler.
 
 ## Client boundaries

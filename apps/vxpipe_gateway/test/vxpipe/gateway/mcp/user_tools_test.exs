@@ -31,7 +31,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
     assert names(CallTools.list(all_tenants)) == names(CallTools.list(writer))
   end
 
-  test "call-spec discovery separates reads from writes and honors membership caps" do
+  test "flow discovery separates reads from writes and honors membership caps" do
     reader = principal(~w(flows.read flows.write), :read)
     read_names = ~w(list_call_specs get_call_spec list_services list_provider_models)
     assert names(CallSpecTools.list(reader)) == read_names

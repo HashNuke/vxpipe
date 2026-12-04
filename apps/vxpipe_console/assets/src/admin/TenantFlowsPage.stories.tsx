@@ -3,14 +3,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FlowsPageStory } from "./stories/ResourceStories";
 
 const meta = {
-  title: "Vxpipe/Console/Call Specs/Call specs",
+  title: "Vxpipe/Console/Flows/Flows",
   component: FlowsPageStory,
   parameters: {
     layout: "fullscreen",
     docs: {
       description: {
         component:
-          "Call specs for one tenant, including publication state, latest saved version, all-version call totals, and filtered Calls links.",
+          "Flows for one tenant, including publication state, latest saved version, all-version call totals, and filtered Calls links.",
       },
     },
   },

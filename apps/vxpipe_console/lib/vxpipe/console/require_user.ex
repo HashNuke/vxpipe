@@ -84,7 +84,7 @@ defmodule Vxpipe.Console.RequireUser do
        do: permitted?(principal, ["admin", section | rest])
 
   defp permitted?(principal, ["t", tenant, resource])
-       when resource in ["calls", "call-specs", "services"],
+       when resource in ["calls", "flows", "services"],
        do: permitted?(principal, ["admin", "tenants", tenant, resource])
 
   defp permitted?(_principal, ["admin", "account"]), do: true
@@ -113,7 +113,7 @@ defmodule Vxpipe.Console.RequireUser do
   defp permitted?(principal, ["admin", "samples" | _]),
     do: installed?(principal, "tenants.write")
 
-  defp permitted?(principal, ["admin", "tenants", tenant, "call-specs" | _]),
+  defp permitted?(principal, ["admin", "tenants", tenant, "flows" | _]),
     do: tenant?(principal, "flows.read", tenant)
 
   defp permitted?(principal, ["admin", "tenants", tenant, "calls" | _]),

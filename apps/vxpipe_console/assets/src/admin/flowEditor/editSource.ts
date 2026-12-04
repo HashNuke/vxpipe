@@ -6,7 +6,7 @@ export const editableSchemaVersions = [guardrailsSchemaVersion, "20261125.01"];
 
 export function editSource(document: SourceDocument, change: (source: FlowSource) => void): SourceDocument {
   if (document.readOnly || !editableSchemaVersions.includes(document.source.schema_version)) {
-    throw new Error("This historical call spec is read-only.");
+    throw new Error("This historical flow is read-only.");
   }
   const source = copyEditableSource(document.source);
   change(source);

@@ -32,7 +32,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Capabilities do
 
   def new(value, path, options \\ []) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
     decisions? = Keyword.get(options, :decisions?, false)
 
     allowed = if decisions?, do: @kinds ++ @decisions_kind, else: @kinds
@@ -82,7 +82,7 @@ defmodule Vxpipe.CallEngine.CallSpec.Capabilities do
     if Map.has_key?(input, :decisions) do
       CallSpecValidation.invalid(
         :invalid_call_spec,
-        "The call spec is invalid.",
+        "The flow is invalid.",
         path ++ ["decisions"],
         "is not supported for this participant"
       )

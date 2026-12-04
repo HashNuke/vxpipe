@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.CallSpec.TelephonyConnectionCompilerTest do
   alias Vxpipe.CallEngine.CallSpec.NumberFromVariable
   alias Vxpipe.CallEngine.Error
 
-  test "Telnyx call specs refer to the service, never to an application ID or name" do
+  test "Telnyx flows refer to the service, never to an application ID or name" do
     input =
       put_in(base_call_spec(), [:participants, "caller", :connection], %{
         service: "telnyx",

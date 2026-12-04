@@ -41,7 +41,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionsTest do
     %{tenant: tenant, options: options}
   end
 
-  test "atomically claims one incoming provider leg for the pinned published call spec",
+  test "atomically claims one incoming provider leg for the pinned published flow",
        context do
     event = incoming_event()
 

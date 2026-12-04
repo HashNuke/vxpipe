@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { setupMeta } from "./setupMeta";
 
-const meta = { ...setupMeta, title: "Vxpipe/Console/Call Specs/Sample call specs" } satisfies Meta<typeof setupMeta.component>;
+const meta = { ...setupMeta, title: "Vxpipe/Console/Flows/Sample flows" } satisfies Meta<typeof setupMeta.component>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

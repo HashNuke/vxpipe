@@ -22,7 +22,7 @@ defmodule Vxpipe.CallEngine.CallSpec.OpeningAudio do
           | %__MODULE__{type: :file_url, text: nil, url: String.t(), text_to_speech: nil}
 
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
   @path ["opening_audio"]
   @inline_voice_path @path ++ ["text_to_speech"]
   @default_voice_path ["defaults", "capabilities", "text_to_speech"]

@@ -288,7 +288,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
     assert descriptor.hold == :mute
   end
 
-  test "a morse-duplex call spec rejects test-only clock and yield options" do
+  test "a morse-duplex flow rejects test-only clock and yield options" do
     for options <- [%{"clock" => "manual"}, %{"yield?" => false}] do
       assert {:error, error} =
                compile_result(%{

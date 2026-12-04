@@ -18,7 +18,7 @@ export function FlowRow({
   onEdit?: (flowId: string) => void;
   linkCalls?: boolean;
 }) {
-  const label = flow.name ?? "Untitled call spec";
+  const label = flow.name ?? "Untitled flow";
   const href = `/t/${encodeURIComponent(tenant.key)}/calls?call_spec_id=${encodeURIComponent(flow.id)}`;
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -30,7 +30,7 @@ export function FlowRow({
   return (
     <tr className="border-t border-[var(--admin-row-line)] transition-colors first:border-t-0 hover:bg-[var(--admin-soft)]">
       <th className="truncate px-4 py-4 text-sm font-semibold" scope="row" title={label}>
-        <a className="rounded-sm text-[var(--admin-blue)] underline-offset-4 hover:underline" href={`/admin/tenants/${encodeURIComponent(tenant.key)}/call-specs/${encodeURIComponent(flow.id)}`} onClick={(event) => { if (onEdit && shouldInterceptNavigation(event)) { event.preventDefault(); onEdit(flow.id); } }}>{label}</a>
+        <a className="rounded-sm text-[var(--admin-blue)] underline-offset-4 hover:underline" href={`/admin/tenants/${encodeURIComponent(tenant.key)}/flows/${encodeURIComponent(flow.id)}`} onClick={(event) => { if (onEdit && shouldInterceptNavigation(event)) { event.preventDefault(); onEdit(flow.id); } }}>{label}</a>
       </th>
       <td className="px-4 py-4 text-right font-mono text-xs tabular-nums">
         {linkCalls ? (

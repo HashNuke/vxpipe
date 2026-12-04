@@ -1,9 +1,9 @@
 ---
-title: Call spec publications
+title: Flow publications
 description: Separate working drafts and published version numbers while preserving immutable call identities.
 ---
 
-# Call spec publications
+# Flow publications
 
 The editor presents one working draft and numbered publications. Saving updates the visible working draft; publishing changed content advances the published version. Unsaved browser edits, saved unpublished changes and live publication are distinct states.
 
@@ -17,4 +17,4 @@ Migration preserves the known current publication's existing number and date. Pr
 
 The UI uses `v6 Published` or `v6 · Unpublished changes`, and `Draft` before the first publication. The badge opens a reference-only history of at most three publications, plus the latest saved changes and save date if they differ from live. History contains no source, credentials or editing controls. Existing revision APIs remain the source-retrieval interface.
 
-Implementation and verification evidence lives in the [milestone](https://github.com/HashNuke/notes/blob/main/vxpipe/milestones/call-spec-drafts-and-publications.md).
+Implementation and verification evidence lives in the [milestone](https://github.com/HashNuke/notes/blob/main/vxpipe/milestones/flow-drafts-and-publications.md).

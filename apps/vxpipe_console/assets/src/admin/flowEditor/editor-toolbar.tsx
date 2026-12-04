@@ -15,7 +15,7 @@ export function FlowEditorToolbar({ onAddNode, onArrangeNodes, onOpenCallSetting
     <TooltipProvider><div
       data-flow-editor-toolbar
       role="toolbar"
-      aria-label={"Call spec tools"}
+      aria-label={"Flow tools"}
       aria-orientation="horizontal"
       className="flex min-w-0 items-stretch rounded-b-md border-t border-border bg-[color-mix(in_oklch,var(--background)_50%,var(--muted))] text-foreground"
     >

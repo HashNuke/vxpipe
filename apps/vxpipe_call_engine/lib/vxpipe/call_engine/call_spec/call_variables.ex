@@ -10,7 +10,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CallVariables do
 
   def new(value) do
     code = :invalid_call_spec
-    message = "The call spec is invalid."
+    message = "The flow is invalid."
 
     with {:ok, input} <-
            CallSpecValidation.normalize_map(value, [:sections], code, message, [
@@ -35,7 +35,7 @@ defmodule Vxpipe.CallEngine.CallSpec.CallVariables do
         {:halt,
          CallSpecValidation.invalid(
            :invalid_call_spec,
-           "The call spec is invalid.",
+           "The flow is invalid.",
            ["call_variables", "sections", "<invalid-key>"],
            "section names must be strings"
          )}

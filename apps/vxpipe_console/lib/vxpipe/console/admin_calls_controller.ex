@@ -43,7 +43,7 @@ defmodule Vxpipe.Console.AdminCallsController do
     end
   end
 
-  def spec_options(conn, %{"tenant_key" => tenant_key} = params) do
+  def flow_options(conn, %{"tenant_key" => tenant_key} = params) do
     with {:ok, page} <- AdminPageParameter.parse(params),
          {:ok, {options, has_more}} <-
            Vxpipe.Calls.CallSpecSearch.search(

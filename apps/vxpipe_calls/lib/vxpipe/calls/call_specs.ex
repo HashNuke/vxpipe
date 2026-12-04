@@ -1,6 +1,6 @@
 defmodule Vxpipe.Calls.CallSpecs do
   @moduledoc """
-  Trusted host call-spec revision and participant-route workflows.
+  Trusted host flow revision and participant-route workflows.
 
   External authors must enter through `Vxpipe.Calls.CallSpecAuthoring`, which
   establishes the writing principal's service permissions before delegating here.
@@ -292,7 +292,7 @@ defmodule Vxpipe.Calls.CallSpecs do
          Error.new(:invalid_call_spec, "Call direction cannot be changed.",
            details: %{
              "path" => ["#{call_spec.direction}_call"],
-             "reason" => "cannot be changed after creation; create a new call spec"
+             "reason" => "cannot be changed after creation; create a new flow"
            }
          )}
       end
@@ -486,7 +486,7 @@ defmodule Vxpipe.Calls.CallSpecs do
 
       path ->
         {:error,
-         Error.new(:private_call_spec_material, "The call spec contains private material.",
+         Error.new(:private_call_spec_material, "The flow contains private material.",
            details: %{"path" => path, "reason" => "must not contain credentials or secrets"}
          )}
     end

@@ -156,7 +156,7 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
 
   defp start_call(c) do
     created =
-      request(c.secret, :post, "/api/tenants/#{c.tenant}/call-specs/#{c.spec}/calls", %{})
+      request(c.secret, :post, "/api/tenants/#{c.tenant}/flows/#{c.spec}/calls", %{})
       |> json_response(201)
 
     id = created["call"]["id"]

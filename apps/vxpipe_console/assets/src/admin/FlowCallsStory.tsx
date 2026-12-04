@@ -116,7 +116,7 @@ export function FlowCallsStory({
         window.history.pushState(
           { tenantKey: state.tenant.key },
           "",
-          `#/admin/tenants/${encodeURIComponent(state.tenant.key)}/call-specs`,
+          `#/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows`,
         );
       }}
       onSelectTenants={() => onNavigate ? onNavigate("/tenants") : window.history.pushState({}, "", "#/admin")}

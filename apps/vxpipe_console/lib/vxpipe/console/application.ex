@@ -141,7 +141,7 @@ defmodule Vxpipe.Console.Application do
     end
   end
 
-  # Call-spec authoring warns (never blocks) when a revision requests
+  # Flow authoring warns (never blocks) when a revision requests
   # recording on an installation without recording storage.
   defp configure_authoring_recording(authoring, recording) do
     available? = Keyword.get(recording, :enabled, false) == true

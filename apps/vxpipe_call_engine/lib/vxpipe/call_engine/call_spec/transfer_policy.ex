@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.CallSpec.TransferPolicy do
   @maximum_attempt_timeout_ms 120_000
   @path ["transfer_policy"]
   @code :invalid_call_spec
-  @message "The call spec is invalid."
+  @message "The flow is invalid."
 
   @enforce_keys [:attempt_timeout_ms]
   defstruct @enforce_keys ++ [recovery_destination: nil]

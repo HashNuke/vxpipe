@@ -35,7 +35,7 @@ function Field({ fetchImpl, get }: { fetchImpl: EditorFetch; get: VoiceCatalogCl
   </main></EditorTheme>;
 }
 
-const meta = { title: "Vxpipe/Console/Call spec editor/Voice summaries", component: Field } satisfies Meta<typeof Field>;
+const meta = { title: "Vxpipe/Console/Flow editor/Voice summaries", component: Field } satisfies Meta<typeof Field>;
 export default meta;
 
 /** The summaries request is inflight: every voice field shows a skeleton, never the raw voice id. */

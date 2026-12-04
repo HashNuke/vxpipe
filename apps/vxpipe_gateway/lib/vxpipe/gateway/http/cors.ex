@@ -48,7 +48,7 @@ defmodule Vxpipe.Gateway.HTTP.Cors do
          "api",
          "tenants",
          _tenant,
-         "call-specs",
+         "flows",
          _specification,
          "calls"
        ]),

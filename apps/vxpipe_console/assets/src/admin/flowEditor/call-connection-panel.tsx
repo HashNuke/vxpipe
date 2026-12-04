@@ -12,7 +12,7 @@ export function CallConnectionPanel({ lookups, onOpenModels, ...props }: Inspect
   const { document, onChange, issues } = props;
   const { source, readOnly } = document;
   const key = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller;
-  if (!key || !Object.hasOwn(source.participants, key)) return <p className="text-sm">The Entry participant is missing. Restore it in the call spec JSON.</p>;
+  if (!key || !Object.hasOwn(source.participants, key)) return <p className="text-sm">The Entry participant is missing. Restore it in the flow JSON.</p>;
   return <div className="space-y-5 text-sm">
     <EntryHandlerField {...props} />
     <ConnectionFields {...props} participantKey={key} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />

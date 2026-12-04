@@ -34,7 +34,7 @@ a second evergreen provider-support table in prose.
 
 ## Configured-service authority
 
-The saved call spec selects the provider, model, voice and public options. Private
+The saved flow selects the provider, model, voice and public options. Private
 startup resolves its named tenant or inherited platform credential from the
 configured database credential source. Removing or revoking that credential still
 blocks startup. The installed provider registry maps IDs to executable drivers;
@@ -44,12 +44,12 @@ STT, TTS and STS do not read application-configured provider lists or `enabled`
 flags. Development and production use the same startup path. Keeping a second
 release-level enablement list was rejected because a service configured through
 the UI could otherwise validate successfully and fail only when a call started.
-The old development call spec embedded in configuration is also retired; use
-`examples/call-specs/` and save/publish the chosen spec in the database.
+The old development flow embedded in configuration is also retired; use
+`examples/flows/` and save/publish the chosen spec in the database.
 
 `SpeechRuntimeOptions` owns bounded transport defaults (STT ingress and TTS request
 limits). Tests can pass `speech_runtime` explicitly to inject local transports;
-this is a trusted internal startup option, not call-spec data or service
+this is a trusted internal startup option, not flow data or service
 configuration. Legacy test fixtures are captured by the test startup helper only.
 These overrides cannot replace the selected provider/model or credential source.
 
@@ -266,6 +266,6 @@ The operator can exercise all three selections and a configured room with `bin/l
 
 Connect an API key in **Integrations → AI models → ZenMux**. New connections use the name `zenmux` automatically. Existing connections keep their name when you replace the key. The connection check establishes access to the model list. The same connection can serve model inference and text to speech. Your account needs access to the selected model for each operation.
 
-For synthesis, select **Gemini 3.1 Flash TTS Preview** and choose a named voice. The default is **Kore**. A call spec saves the exact voice ID separately from `google/gemini-3.1-flash-tts-preview`. ZenMux uses the language of the input text. Other models in the same call still use their supported conversation language preferences. Vxpipe submits each completed phrase and receives streaming 24 kHz mono signed little-endian PCM. See the [speech API](https://docs.zenmux.ai/api/openai/create-audio-speech).
+For synthesis, select **Gemini 3.1 Flash TTS Preview** and choose a named voice. The default is **Kore**. A flow saves the exact voice ID separately from `google/gemini-3.1-flash-tts-preview`. ZenMux uses the language of the input text. Other models in the same call still use their supported conversation language preferences. Vxpipe submits each completed phrase and receives streaming 24 kHz mono signed little-endian PCM. See the [speech API](https://docs.zenmux.ai/api/openai/create-audio-speech).
 
 To check the adapter with your account, configure `ZENMUX_API_KEY` and run `bin/livetests run --only live_zenmux`. The speech case uses Puck, checks credited audio and interruption, and synthesizes a short Spanish phrase.

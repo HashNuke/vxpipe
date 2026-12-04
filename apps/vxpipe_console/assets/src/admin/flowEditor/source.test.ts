@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { parseSource, serializeSource } from "./source";
 import { projectGraph } from "./graph";
 
-const examples = import.meta.glob<string>("../../../../../../examples/call-specs/*.json", {
+const examples = import.meta.glob<string>("../../../../../../examples/flows/*.json", {
   eager: true, query: "?raw", import: "default",
 });
 

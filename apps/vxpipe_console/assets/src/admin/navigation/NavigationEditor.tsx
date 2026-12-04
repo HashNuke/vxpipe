@@ -12,7 +12,7 @@ export function NavigationEditor({ tenant, theme, backPath, onNavigate, readOnly
   const snapshot = pageSnapshot("default");
   snapshot.document = { ...snapshot.document, readOnly };
   return <StoryNavigationContext value={storyNavigation(`/t/${tenant.key}/editor`, onNavigate, tenant)}><VoiceCatalogContext.Provider value={storyVoiceCatalog}><EditorTheme theme={theme}>
-    <FlowEditor snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: async () => ({ numbers: [], nextPage: null }), telephonyServices: [], credentialNames: {}, mcpIntegrations: [] }} onReload={async () => pageSnapshot("default")} backHref={`#${backPath}`} servicesHref={`#${backPath.replace(/call-specs$/, "services")}`} onNavigate={path => onNavigate(path.replace(/^#/, ""))}
+    <FlowEditor snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: async () => ({ numbers: [], nextPage: null }), telephonyServices: [], credentialNames: {}, mcpIntegrations: [] }} onReload={async () => pageSnapshot("default")} backHref={`#${backPath}`} servicesHref={`#${backPath.replace(/flows$/, "services")}`} onNavigate={path => onNavigate(path.replace(/^#/, ""))}
       execute={async request => { if (request.action === "publish") return { status: 200, revision: request.revision }; const next = revision + 1; setRevision(next); return { status: 201, revision: next, flowId: "appointments" }; }} />
   </EditorTheme></VoiceCatalogContext.Provider></StoryNavigationContext>;
 }

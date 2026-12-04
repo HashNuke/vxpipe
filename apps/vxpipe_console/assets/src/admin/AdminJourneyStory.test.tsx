@@ -24,7 +24,7 @@ afterEach(() => {
   window.history.replaceState({}, "", "/");
 });
 
-test("links the tenant directory to call specs and back", () => {
+test("links the tenant directory to flows and back", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-full-journey");
   render(<AdminJourneyStory theme="dark" />);
 
@@ -32,9 +32,9 @@ test("links the tenant directory to call specs and back", () => {
   fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }));
 
   expect(
-    screen.getByRole("heading", { name: "Call Specs" }),
+    screen.getByRole("heading", { name: "Flows" }),
   ).toBeVisible();
-  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/call-specs");
+  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/flows");
 
   fireEvent.click(
     screen.getByRole("link", {
@@ -58,7 +58,7 @@ test("links the tenant directory to call specs and back", () => {
 
   fireEvent.click(screen.getByRole("link", { name: "Demo workspace" }));
   expect(
-    screen.getByRole("heading", { name: "Call Specs" }),
+    screen.getByRole("heading", { name: "Flows" }),
   ).toBeVisible();
 
   fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
@@ -67,7 +67,7 @@ test("links the tenant directory to call specs and back", () => {
   expect(window.location.hash).toBe("#/admin");
 });
 
-test("keeps a non-default call spec context when a call route is reloaded", () => {
+test("keeps a non-default flow context when a call route is reloaded", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-full-journey");
   const view = render(<AdminJourneyStory theme="dark" />);
 
@@ -102,7 +102,7 @@ test("keeps a non-default call spec context when a call route is reloaded", () =
   expect(screen.queryByText("Delivery rescheduling")).not.toBeInTheDocument();
 });
 
-test("does not substitute the default call spec for an unknown call route", () => {
+test("does not substitute the default flow for an unknown call route", () => {
   window.history.replaceState(
     {},
     "",
@@ -122,7 +122,7 @@ test("does not substitute the default call spec for an unknown call route", () =
   expect(screen.getByRole("link", { name: "Demo workspace" })).toBeVisible();
 });
 
-test("moves between sibling call specs and all tenant calls", () => {
+test("moves between sibling flows and all tenant calls", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-full-journey");
   render(<AdminJourneyStory theme="dark" />);
 
@@ -130,15 +130,15 @@ test("moves between sibling call specs and all tenant calls", () => {
   fireEvent.click(screen.getByRole("link", { name: "Calls" }));
 
   expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/calls");
-  expect(screen.getByRole("combobox", { name: "Call spec" })).toHaveTextContent(
-    "All call specs",
+  expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent(
+    "All flows",
   );
   expect(
     screen.getAllByRole("link", { name: /^open call/i }).length,
   ).toBeGreaterThan(5);
 
-  fireEvent.click(screen.getByRole("link", { name: "Call Specs" }));
-  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/call-specs");
+  fireEvent.click(screen.getByRole("link", { name: "Flows" }));
+  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/flows");
 });
 
 test("reaches services through the tenant workspace", () => {

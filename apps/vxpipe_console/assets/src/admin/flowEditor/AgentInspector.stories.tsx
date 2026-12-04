@@ -42,7 +42,7 @@ delete emptyVariables.source.call_variables;
 const intake = emptyVariables.source.participants.intake;
 if (intake?.type === "agent") delete intake.variable_permissions;
 const meta = {
-  title: "Vxpipe/Console/Call spec editor/components/Agent inspector",
+  title: "Vxpipe/Console/Flow editor/components/Agent inspector",
   component: AgentInspectorStory,
   parameters: { layout: "fullscreen" },
   args: { theme: "dark", initial, initialTab: "prompt" },

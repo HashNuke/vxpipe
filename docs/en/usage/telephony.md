@@ -33,10 +33,10 @@ for new calls.
    enable **Call cost in webhooks** on the application (`webhook_api_version: "2"`,
    `call_cost_in_webhooks: true`). Vxpipe does not change Telnyx settings.
    See the [Telnyx application settings](https://developers.telnyx.com/api-reference/call-control-applications/update-a-call-control-application).
-4. Select **Telnyx** and a number on the incoming call spec's Entry connection,
+4. Select **Telnyx** and a number on the incoming flow's Entry connection,
    then publish it. In JSON, use `"service": "telnyx"`. The Voice API application
    ID belongs only in the Telnyx connection settings; never put an application ID
-   or application name in a call spec.
+   or application name in a flow.
 
 A tenant can use the platform connection directly without registering a separate
 phone service. A tenant application override takes precedence over the platform
@@ -95,7 +95,7 @@ after a lost response; a new key can create another real call.
 
 ## Transfers
 
-An agent may transfer only to destinations explicitly allowed by its call spec.
+An agent may transfer only to destinations explicitly allowed by its flow.
 The platform transfer tool requests the operation; spoken text such as “I am
 transferring you” does not perform it.
 

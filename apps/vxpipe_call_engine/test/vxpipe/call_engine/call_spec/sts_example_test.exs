@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.CallSpec.STSExampleTest do
 
   alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler}
 
-  test "morse STS call-spec example compiles to an agent STS selection without a text model" do
+  test "morse STS flow example compiles to an agent STS selection without a text model" do
     source = %{
       schema_version: "20260915.01",
       name: "Morse STS example",
@@ -45,7 +45,7 @@ defmodule Vxpipe.CallEngine.CallSpec.STSExampleTest do
     assert assistant.capabilities.text_to_speech == nil
 
     assert File.exists?(
-             Path.join([File.cwd!(), "..", "..", "examples", "call-specs", "sts-morse.json"])
+             Path.join([File.cwd!(), "..", "..", "examples", "flows", "sts-morse.json"])
            )
   end
 end

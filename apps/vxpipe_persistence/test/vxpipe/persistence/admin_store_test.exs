@@ -546,7 +546,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              AdminStore.list_call_specs(Repo, "BBBBBBBBBBBBBBBB", 25, 0)
   end
 
-  test "recent calls are bounded and scoped with stable ties and no call-spec catalog" do
+  test "recent calls are bounded and scoped with stable ties and no flow catalog" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Dashboard")
     other = insert_tenant("BBBBBBBBBBBBBBBB", "Hidden")
     revision = tenant |> insert_call_spec() |> insert_revision(1, "Dashboard call")
@@ -575,7 +575,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     assert {:ok, []} = AdminStore.recent_calls(Repo, "CCCCCCCCCCCCCCCC", 5)
   end
 
-  test "lists tenant calls across immutable call spec revisions with exact filtering" do
+  test "lists tenant calls across immutable flow revisions with exact filtering" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
     other_tenant = insert_tenant("BBBBBBBBBBBBBBBB", "Other tenant")
 
@@ -585,7 +585,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     other_call_spec = insert_call_spec(tenant)
     reminder_revision = insert_revision(other_call_spec, 1, "Appointment reminders")
     foreign_call_spec = insert_call_spec(other_tenant)
-    foreign_revision = insert_revision(foreign_call_spec, 1, "Foreign call spec")
+    foreign_revision = insert_revision(foreign_call_spec, 1, "Foreign flow")
 
     older =
       insert_call(
@@ -682,13 +682,13 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              AdminStore.list_calls(Repo, "CCCCCCCCCCCCCCCC", nil, 25, 0)
   end
 
-  test "bounds call spec filter options and reports truncation without breaking a deep link" do
+  test "bounds flow filter options and reports truncation without breaking a deep link" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
 
     specs =
       for number <- 1..101 do
         call_spec = insert_call_spec(tenant)
-        insert_revision(call_spec, 1, "Call spec #{number}")
+        insert_revision(call_spec, 1, "Flow #{number}")
         call_spec
       end
 
@@ -706,7 +706,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     assert Enum.any?(selected_call_specs, &(&1.id == selected_id))
   end
 
-  test "searches all tenant call specs by literal name or ID before paging" do
+  test "searches all tenant flows by literal name or ID before paging" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
     foreign = insert_tenant("BBBBBBBBBBBBBBBB", "Other tenant")
 

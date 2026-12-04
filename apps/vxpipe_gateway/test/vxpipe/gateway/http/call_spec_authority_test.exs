@@ -48,7 +48,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
 
   test "canonical writes preserve platform-service authority and tenant writes cannot store that source",
        ctx do
-    path = "/api/tenants/#{ctx.tenant.key}/call-specs"
+    path = "/api/tenants/#{ctx.tenant.key}/flows"
     denied = request(ctx, :post, path, ctx.key.secret)
     assert denied.status == 403
     assert JSON.decode!(denied.resp_body)["error"]["code"] == "provider_service_forbidden"
@@ -83,7 +83,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
       )
 
     source = Map.put(source(), "media_policy", %{"record_audio" => true})
-    path = "/api/tenants/#{ctx.tenant.key}/call-specs"
+    path = "/api/tenants/#{ctx.tenant.key}/flows"
 
     created =
       conn(:post, path, JSON.encode!(%{"source" => source}))
@@ -111,7 +111,7 @@ defmodule Vxpipe.Gateway.HTTP.CallSpecAuthorityTest do
 
   test "requesting recording with installation storage stays silent", ctx do
     source = Map.put(source(), "media_policy", %{"record_audio" => true})
-    path = "/api/tenants/#{ctx.tenant.key}/call-specs"
+    path = "/api/tenants/#{ctx.tenant.key}/flows"
 
     created =
       conn(:post, path, JSON.encode!(%{"source" => source}))

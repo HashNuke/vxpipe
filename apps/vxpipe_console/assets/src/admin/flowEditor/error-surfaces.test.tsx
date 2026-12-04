@@ -11,7 +11,7 @@ const issue: SourceIssue = { code: "invalid_call_spec", path: ["participants", "
 test("the issues drawer lists operator locations and delegates Show without changing source", () => {
   const show = vi.fn();
   render(<IssuesDrawer open onOpenChange={vi.fn()} source={editorFixture.source} issues={[issue, { ...issue, path: ["future"], reason: "Unknown setting" }]} onShow={show} />);
-  expect(screen.getByRole("dialog", { name: "Call spec issues" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Flow issues" })).toBeInTheDocument();
   expect(screen.getByText("Agent intake › Prompt")).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: "Show" })[0]!);
   expect(show).toHaveBeenCalledWith(issue);
@@ -43,8 +43,8 @@ test("source view is read-only and copies and downloads the exact portable sourc
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   render(<SourceView open onOpenChange={vi.fn()} source={editorFixture.source} onFeedback={feedback} />);
   const text = JSON.stringify(editorFixture.source, null, 2);
-  expect(screen.getByRole("textbox", { name: "Call spec JSON" })).toHaveValue(text);
-  expect(screen.getByRole("textbox", { name: "Call spec JSON" })).toHaveAttribute("readonly");
+  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveValue(text);
+  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveAttribute("readonly");
   fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
   await waitFor(() => expect(copy).toHaveBeenCalledWith(text));
   expect(screen.getByRole("button", { name: "Copy JSON" })).toHaveTextContent("Copied");
@@ -60,7 +60,7 @@ test("clipboard failure appears beside the copy action with source retained", as
   fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Copy failed. Select the JSON and copy it manually.");
   expect(feedback).not.toHaveBeenCalled();
-  expect(screen.getByRole("textbox", { name: "Call spec JSON" })).toHaveValue(JSON.stringify(editorFixture.source, null, 2));
+  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveValue(JSON.stringify(editorFixture.source, null, 2));
 });
 
 test("an unmappable Show keeps the drawer open and Close restores its opener", async () => {

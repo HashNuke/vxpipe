@@ -36,7 +36,7 @@ export function CallDetailsPage({
         { label: "Tenants", href: contextHref("/admin") },
         {
           label: state.tenant.name ?? state.tenant.key,
-          href: contextHref(`/admin/tenants/${encodeURIComponent(state.tenant.key)}/call-specs`),
+          href: contextHref(`/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows`),
         },
         ...(state.flow && flowLabel
           ? [{

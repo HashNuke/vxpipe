@@ -32,7 +32,7 @@ test("source parsing, validation, revision tracking and export preserve distinct
   state = editorReducer(state, { type: "complete", id: state.pending!.id, result: { status: 201, flowId: "large", revision: 2 } });
   expect(isDirty(state)).toBe(false);
   render(<SourceView open onOpenChange={() => {}} source={state.document.source} onFeedback={() => {}} />);
-  expect(screen.getByRole("textbox", { name: "Call spec JSON" })).toHaveValue(serializeSource(state.document));
+  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveValue(serializeSource(state.document));
 });
 
 test.each(["-9007199254740993", "999999999999999999999999999999999999", "9007199254740991"])("nested option integer %s stays numeric and exact", (integer) => {

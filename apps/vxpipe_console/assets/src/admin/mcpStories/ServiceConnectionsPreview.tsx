@@ -486,7 +486,7 @@ export function ServiceConnectionsPreview({
                   />
                   <h3>{current.name} is connected</h3>
                   <p>
-                    {current.tools.length ? `${current.tools.length} tools are available. Choose which ones an agent can use in its call spec.` : "This server currently provides no tools. You can refresh its tools from the connection settings when they become available."}
+                    {current.tools.length ? `${current.tools.length} tools are available. Choose which ones an agent can use in its flow.` : "This server currently provides no tools. You can refresh its tools from the connection settings when they become available."}
                   </p>
                   <div className="mcp-tool-preview">
                     {current.tools.map((tool) => (

@@ -190,25 +190,25 @@ defmodule Vxpipe.Console.RoutePermission do
   defp tenant_requirement("GET", tenant, ["providers", _provider, "voices", _operation]),
     do: {:tenant, "flows.read", tenant}
 
-  defp tenant_requirement("GET", tenant, ["call-spec-editor-lookups"]),
+  defp tenant_requirement("GET", tenant, ["flow-editor-lookups"]),
     do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["telephony-services", _service, "numbers"]),
     do: {:tenant, "flows.write", tenant}
 
-  defp tenant_requirement("GET", tenant, ["call-specs"]),
+  defp tenant_requirement("GET", tenant, ["flows"]),
     do: {:tenant, "flows.read", tenant}
 
-  defp tenant_requirement("GET", tenant, ["call-specs", _id]),
+  defp tenant_requirement("GET", tenant, ["flows", _id]),
     do: {:tenant, "flows.read", tenant}
 
-  defp tenant_requirement("POST", tenant, ["call-specs"]),
+  defp tenant_requirement("POST", tenant, ["flows"]),
     do: {:tenant, "flows.write", tenant}
 
-  defp tenant_requirement("PUT", tenant, ["call-specs", _id]),
+  defp tenant_requirement("PUT", tenant, ["flows", _id]),
     do: {:tenant, "flows.write", tenant}
 
-  defp tenant_requirement("POST", tenant, ["call-specs", _id, "revisions", _revision, "publish"]),
+  defp tenant_requirement("POST", tenant, ["flows", _id, "revisions", _revision, "publish"]),
     do: {:tenant, "flows.write", tenant}
 
   defp tenant_requirement("GET", tenant, ["calls"]),

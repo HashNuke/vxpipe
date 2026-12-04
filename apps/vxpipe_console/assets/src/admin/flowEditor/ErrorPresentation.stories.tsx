@@ -46,7 +46,7 @@ function ErrorPresentationStory({ theme, initial, result, drawer = false, source
   }
   const props = { document, onChange: change, issues, focusRequest: request, catalog: modelCatalogFixture, lookups: { telephonyServices: [], credentialNames: {}, mcpIntegrations: ["calendar"] } };
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted sm:p-6"><div className="mx-auto flex h-dvh w-full max-w-[34rem] flex-col overflow-hidden border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <FlowEditorHeader backHref="#call-specs" layout="settings" flowName={document.source.name} revision={3} readOnly={document.readOnly} issueCount={client.length}
+    <FlowEditorHeader backHref="#flows" layout="settings" flowName={document.source.name} revision={3} readOnly={document.readOnly} issueCount={client.length}
       onEditFlowName={() => { setSettings(true); setTab("defaults"); }} onShowSource={() => setJsonOpen(true)} onShowIssues={() => setIssuesOpen(true)}
       onSaveDraft={() => setFeedback(actionOutcome(document.source, "save", client.length ? { clientIssues: client } : result ?? { status: 201, revision: 4 }))}
       onPublish={() => setFeedback(actionOutcome(document.source, "publish", { status: 200, revision: 3 }))} />
@@ -60,7 +60,7 @@ function ErrorPresentationStory({ theme, initial, result, drawer = false, source
     }} />
   </div></main></EditorTheme>;
 }
-const meta = { title: "Vxpipe/Console/Call spec editor/components/Error presentation", component: ErrorPresentationStory, parameters: { layout: "fullscreen" }, args: { theme: "dark", initial } } satisfies Meta<typeof ErrorPresentationStory>;
+const meta = { title: "Vxpipe/Console/Flow editor/components/Error presentation", component: ErrorPresentationStory, parameters: { layout: "fullscreen" }, args: { theme: "dark", initial } } satisfies Meta<typeof ErrorPresentationStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const FieldErrors: Story = { args: { initial: invalid } };

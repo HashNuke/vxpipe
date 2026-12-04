@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import fixture from "../../../../../../examples/contracts/call-spec-editor-validation.json";
+import fixture from "../../../../../../examples/contracts/flow-editor-validation.json";
 import { locateIssue, actionOutcome } from "./errorPresentation";
 import type { FlowSource } from "./types";
 const source = fixture.bases.incoming as FlowSource;
@@ -20,10 +20,10 @@ const locations = [
   [["wait_sounds", "call_setup"], "$settings", "media", "Call settings › Wait sounds"],
   [["media_policy", "record_audio"], "$settings", "media", "Call settings › Media"],
   [["opening_audio", "url"], "$settings", "connection", "Call settings › Opening audio"],
-  [["participants", "caller", "capabilities", "speech_to_text"], "$source", "json", "Call spec JSON › Caller"],
-  [["participants", "caller", "while_present", "record_audio"], "$source", "json", "Call spec JSON › Caller"],
-  [["participants", "caller", "description"], "$source", "json", "Call spec JSON › Caller"],
-  [["participants", "caller", "transfer_notice"], "$source", "json", "Call spec JSON › Caller"],
+  [["participants", "caller", "capabilities", "speech_to_text"], "$source", "json", "Flow JSON › Caller"],
+  [["participants", "caller", "while_present", "record_audio"], "$source", "json", "Flow JSON › Caller"],
+  [["participants", "caller", "description"], "$source", "json", "Flow JSON › Caller"],
+  [["participants", "caller", "transfer_notice"], "$source", "json", "Flow JSON › Caller"],
   [["tool_visibility_overrides", "assistant", "lookup"], "$settings", "advanced", "Call settings › Tool visibility"],
 ] as const;
 for (const [path, nodeId, tab, label] of locations) test(`issue placement: ${path.join(".")}`, () => {
@@ -58,8 +58,8 @@ const failures = [
   [422, "invalid_telephony_route", "The phone number isn't routable through the selected phone service", "show"],
   [422, "private_call_spec_material", "Remove credentials or secrets from Agent assistant › Prompt", "show"],
   [409, "revision_conflict", "This spec changed while saving. Reload to see the latest revision", "reload"],
-  [404, "call_spec_not_found", "This call spec no longer exists", undefined],
-  [403, "authoring_forbidden", "You don't have permission to change call specs", undefined],
+  [404, "call_spec_not_found", "This flow no longer exists", undefined],
+  [403, "authoring_forbidden", "You don't have permission to change flows", undefined],
   [401, "invalid_api_key", "Your session expired. Changes in this tab are kept until you leave the page", undefined],
   [400, "invalid_request", "Couldn't save: the editor sent an invalid request", undefined],
   [503, "call_spec_authoring_unavailable", "Couldn't save. Try again", "retry"],
@@ -80,6 +80,6 @@ test("provider failures identify the selection without leaking option values", (
 
 test("an occupied number blocks publishing with a useful message while drafts remain editable", () => {
   expect(actionOutcome(source, "publish", { status: 409, error: { code: "phone_number_in_use" } })).toMatchObject({
-    tone: "error", message: "This phone number is already assigned to another published call spec. Choose a different number.",
+    tone: "error", message: "This phone number is already assigned to another published flow. Choose a different number.",
   });
 });

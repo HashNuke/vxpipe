@@ -4253,7 +4253,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   end
 
   defp compile_plan(options) do
-    resource_id = unique_id("human-transfer-call-spec")
+    resource_id = unique_id("human-transfer-flow")
 
     assert {:ok, call_spec} =
              CallSpec.new(

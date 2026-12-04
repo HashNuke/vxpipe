@@ -41,7 +41,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
 
   @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
 
-  # An outgoing callee either has a fixed number in its call spec or takes the request's
+  # An outgoing callee either has a fixed number in its flow or takes the request's
   # `to`. The resolved number is pinned into the plan, so the dial and the plan digest
   # agree on whom this call reaches.
   defp outgoing_destination(%CallSpec{direction: :outgoing} = call_spec, to) do
