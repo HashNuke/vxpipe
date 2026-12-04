@@ -1,29 +1,29 @@
 import type { CallConsoleController } from "@vxpipe/core";
 
-import type { CallSpecContext } from "./callTypes";
-import type { TenantContext } from "./callSpecTypes";
+import type { FlowContext } from "./callTypes";
+import type { TenantContext } from "./flowTypes";
 
 type CallDetailsIdentity = {
   tenant: TenantContext;
   callId: string;
 };
 
-type KnownCallSpec = {
-  callSpec: Pick<CallSpecContext, "id" | "name">;
-  callSpecRevision: number;
+type KnownFlow = {
+  flow: Pick<FlowContext, "id" | "name">;
+  flowRevision: number;
 };
 
-type OptionalCallSpec = {
-  callSpec: Pick<CallSpecContext, "id" | "name"> | null;
-  callSpecRevision: number | null;
+type OptionalFlow = {
+  flow: Pick<FlowContext, "id" | "name"> | null;
+  flowRevision: number | null;
 };
 
 export type CallDetailsPageState = CallDetailsIdentity &
   (
-    | (OptionalCallSpec & { status: "loading" })
-    | (OptionalCallSpec & { status: "unavailable"; message: string })
-    | (OptionalCallSpec & { status: "malformed"; message: string })
-    | (KnownCallSpec & {
+    | (OptionalFlow & { status: "loading" })
+    | (OptionalFlow & { status: "unavailable"; message: string })
+    | (OptionalFlow & { status: "malformed"; message: string })
+    | (KnownFlow & {
         status: "ready";
         controller: CallConsoleController;
         completeness: "complete" | "incomplete" | "unconfirmed";

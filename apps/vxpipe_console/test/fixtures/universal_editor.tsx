@@ -1,20 +1,20 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { CallSpecEditor } from "../../assets/src/admin/callSpecEditor/flow-editor";
-import { EditorTheme } from "../../assets/src/admin/callSpecEditor/EditorTheme";
-import { createEditorApi } from "../../assets/src/admin/callSpecEditor/editor-api";
-import { parseSource } from "../../assets/src/admin/callSpecEditor/source";
+import { FlowEditor } from "../../assets/src/admin/flowEditor/flow-editor";
+import { EditorTheme } from "../../assets/src/admin/flowEditor/EditorTheme";
+import { createEditorApi } from "../../assets/src/admin/flowEditor/editor-api";
+import { parseSource } from "../../assets/src/admin/flowEditor/source";
 
 const bootstrap = await fetch("/__editor/bootstrap").then(response => response.json());
 const api = createEditorApi(bootstrap.tenant, "local-browser-acceptance", fetch);
 let savedId: string | undefined;
 createRoot(document.getElementById("root")!).render(
-  <EditorTheme theme="dark"><CallSpecEditor
+  <EditorTheme theme="dark"><FlowEditor
     snapshot={{ document: parseSource(JSON.stringify(bootstrap.source)) }}
     catalog={bootstrap.catalog} lookups={bootstrap.lookups}
     execute={api.execute} backHref="/" servicesHref="/"
     onNavigate={() => {}}
-    onSaved={saved => { savedId = saved.callSpecId; Object.assign(window, { universalEditorSaved: saved }); }}
+    onSaved={saved => { savedId = saved.flowId; Object.assign(window, { universalEditorSaved: saved }); }}
     onReload={signal => api.read(savedId!, signal)}
   /></EditorTheme>,
 );

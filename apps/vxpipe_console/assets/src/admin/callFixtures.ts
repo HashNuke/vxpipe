@@ -1,24 +1,24 @@
 import type {
   CallDirectoryItem,
   CallSummary,
-  CallSpecCallsPageState,
-  CallSpecContext,
+  FlowCallsPageState,
+  FlowContext,
 } from "./callTypes";
-import { callSpecs, demoTenant } from "./callSpecFixtures";
+import { flows, demoTenant } from "./flowFixtures";
 
-export const demoCallSpec: CallSpecContext = {
-  id: callSpecs[0].id,
-  name: callSpecs[0].name,
-  latestRevision: callSpecs[0].latestRevision,
-  publishedRevision: callSpecs[0].publishedRevision,
+export const demoFlow: FlowContext = {
+  id: flows[0].id,
+  name: flows[0].name,
+  latestRevision: flows[0].latestRevision,
+  publishedRevision: flows[0].publishedRevision,
 };
 
 export const calls: CallSummary[] = [
   {
     id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-    callSpecId: callSpecs[0].id,
-    callSpecName: callSpecs[0].name,
-    callSpecRevision: 3,
+    flowId: flows[0].id,
+    flowName: flows[0].name,
+    flowRevision: 3,
     state: "running",
     createdAt: "2026-09-17T02:20:00.000Z",
     startedAt: "2026-09-17T02:20:03.000Z",
@@ -28,9 +28,9 @@ export const calls: CallSummary[] = [
   },
   {
     id: "018f27a2-51d5-77c9-a44f-e5c648bf8495",
-    callSpecId: callSpecs[0].id,
-    callSpecName: callSpecs[0].name,
-    callSpecRevision: 2,
+    flowId: flows[0].id,
+    flowName: flows[0].name,
+    flowRevision: 2,
     state: "ended",
     createdAt: "2026-09-16T08:00:00.000Z",
     startedAt: "2026-09-16T08:00:02.000Z",
@@ -40,9 +40,9 @@ export const calls: CallSummary[] = [
   },
   {
     id: "018f2791-f803-781c-9e96-35cc46d612cc",
-    callSpecId: callSpecs[0].id,
-    callSpecName: callSpecs[0].name,
-    callSpecRevision: 4,
+    flowId: flows[0].id,
+    flowName: flows[0].name,
+    flowRevision: 4,
     state: "failed",
     createdAt: "2026-09-16T06:10:00.000Z",
     startedAt: null,
@@ -52,9 +52,9 @@ export const calls: CallSummary[] = [
   },
   {
     id: "018f271e-4f94-7209-a69c-3df2d1523a3f",
-    callSpecId: callSpecs[0].id,
-    callSpecName: callSpecs[0].name,
-    callSpecRevision: 3,
+    flowId: flows[0].id,
+    flowName: flows[0].name,
+    flowRevision: 3,
     state: "admitting",
     createdAt: "2026-09-15T12:00:00.000Z",
     startedAt: null,
@@ -64,9 +64,9 @@ export const calls: CallSummary[] = [
   },
   {
     id: "018f2708-76d2-72f5-885c-d2d62a8a8ea1",
-    callSpecId: callSpecs[0].id,
-    callSpecName: callSpecs[0].name,
-    callSpecRevision: 1,
+    flowId: flows[0].id,
+    flowName: flows[0].name,
+    flowRevision: 1,
     state: "prepared",
     createdAt: "2026-09-15T09:30:00.000Z",
     startedAt: null,
@@ -76,55 +76,55 @@ export const calls: CallSummary[] = [
   },
 ];
 
-const callSpecCalls: Record<string, CallSummary[]> = {
-  [callSpecs[0].id]: calls,
-  [callSpecs[1].id]: [
+const flowCalls: Record<string, CallSummary[]> = {
+  [flows[0].id]: calls,
+  [flows[1].id]: [
     {
       ...calls[1],
       id: "018f26f2-3bd6-73cd-b778-03150883006a",
-      callSpecId: callSpecs[1].id,
-      callSpecName: callSpecs[1].name,
-      callSpecRevision: 2,
+      flowId: flows[1].id,
+      flowName: flows[1].name,
+      flowRevision: 2,
     },
     {
       ...calls[4],
       id: "018f26d9-1f04-7e4e-81c9-362cbab1d5f8",
-      callSpecId: callSpecs[1].id,
-      callSpecName: callSpecs[1].name,
-      callSpecRevision: 1,
+      flowId: flows[1].id,
+      flowName: flows[1].name,
+      flowRevision: 1,
     },
   ],
-  [callSpecs[2].id]: [
+  [flows[2].id]: [
     {
       ...calls[4],
       id: "018f26a1-76e8-74f0-bc09-f65a2f7e3002",
-      callSpecId: callSpecs[2].id,
-      callSpecName: callSpecs[2].name,
-      callSpecRevision: 1,
+      flowId: flows[2].id,
+      flowName: flows[2].name,
+      flowRevision: 1,
     },
   ],
-  [callSpecs[3].id]: [
+  [flows[3].id]: [
     {
       ...calls[1],
       id: "018f2677-b50a-75d7-9267-bd72827f4aa2",
-      callSpecId: callSpecs[3].id,
-      callSpecName: callSpecs[3].name,
-      callSpecRevision: 7,
+      flowId: flows[3].id,
+      flowName: flows[3].name,
+      flowRevision: 7,
     },
   ],
 };
 
-function callSpecContext(callSpecId: string): CallSpecContext | null {
-  const callSpec = callSpecs.find(
-    (candidate) => candidate.id === callSpecId,
+function flowContext(flowId: string): FlowContext | null {
+  const flow = flows.find(
+    (candidate) => candidate.id === flowId,
   );
 
-  return callSpec
+  return flow
     ? {
-        id: callSpec.id,
-        name: callSpec.name,
-        latestRevision: callSpec.latestRevision,
-        publishedRevision: callSpec.publishedRevision,
+        id: flow.id,
+        name: flow.name,
+        latestRevision: flow.latestRevision,
+        publishedRevision: flow.publishedRevision,
       }
     : null;
 }
@@ -132,9 +132,9 @@ function callSpecContext(callSpecId: string): CallSpecContext | null {
 function directoryItem(call: CallSummary): CallDirectoryItem {
   return {
     id: call.id,
-    callSpecId: call.callSpecId,
-    callSpecName: call.callSpecName,
-    callSpecRevision: call.callSpecRevision,
+    flowId: call.flowId,
+    flowName: call.flowName,
+    flowRevision: call.flowRevision,
     state:
       call.state === "ended" || call.state === "failed" ? "ended" : "ongoing",
     createdAt: call.createdAt,
@@ -142,12 +142,12 @@ function directoryItem(call: CallSummary): CallDirectoryItem {
   };
 }
 
-export function callsForCallSpec(callSpecId: string): CallDirectoryItem[] {
-  return (callSpecCalls[callSpecId] ?? []).map(directoryItem);
+export function callsForFlow(flowId: string): CallDirectoryItem[] {
+  return (flowCalls[flowId] ?? []).map(directoryItem);
 }
 
 export function callsForTenant(): CallDirectoryItem[] {
-  return Object.values(callSpecCalls)
+  return Object.values(flowCalls)
     .flat()
     .map(directoryItem)
     .sort(
@@ -156,15 +156,15 @@ export function callsForTenant(): CallDirectoryItem[] {
 }
 
 export function callContext(callId: string): {
-  callSpec: CallSpecContext;
+  flow: FlowContext;
   calls: CallSummary[];
 } | null {
-  for (const [callSpecId, callSpecCallList] of Object.entries(
-    callSpecCalls,
+  for (const [flowId, flowCallList] of Object.entries(
+    flowCalls,
   )) {
-    if (callSpecCallList.some((call) => call.id === callId)) {
-      const callSpec = callSpecContext(callSpecId);
-      return callSpec ? { callSpec, calls: callSpecCallList } : null;
+    if (flowCallList.some((call) => call.id === callId)) {
+      const flow = flowContext(flowId);
+      return flow ? { flow, calls: flowCallList } : null;
     }
   }
 
@@ -185,11 +185,11 @@ export type CallFixtureScenario =
 
 export function callFixture(
   scenario: CallFixtureScenario,
-): CallSpecCallsPageState {
+): FlowCallsPageState {
   const context = {
     tenant: demoTenant,
-    callSpecs: callSpecs.map(({ id, name }) => ({ id, name })),
-    selectedCallSpecId: null,
+    flows: flows.map(({ id, name }) => ({ id, name })),
+    selectedFlowId: null,
   };
   switch (scenario) {
     case "loading":
@@ -200,15 +200,15 @@ export function callFixture(
       return {
         status: "ready",
         ...context,
-        selectedCallSpecId: callSpecs[1].id,
-        calls: callsForCallSpec(callSpecs[1].id),
+        selectedFlowId: flows[1].id,
+        calls: callsForFlow(flows[1].id),
         pagination: null,
       };
     case "no-filter-matches":
       return {
         status: "ready",
         ...context,
-        selectedCallSpecId: callSpecs[1].id,
+        selectedFlowId: flows[1].id,
         calls: [],
         pagination: null,
       };
@@ -216,7 +216,7 @@ export function callFixture(
       return {
         status: "ready",
         ...context,
-        selectedCallSpecId: "removed-call-spec",
+        selectedFlowId: "removed-call-spec",
         calls: [],
         pagination: null,
       };
@@ -231,7 +231,7 @@ export function callFixture(
       return {
         status: "ready",
         ...context,
-        callSpecsTruncated: true,
+        flowsTruncated: true,
         calls: callsForTenant(),
         pagination: null,
       };
@@ -242,13 +242,13 @@ export function callFixture(
           key: "tn_international_customer_experience_operations_southeast_asia_2026",
           name: "International customer experience and delivery operations",
         },
-        callSpecs: [
+        flows: [
           {
             id: "international-priority-delivery-rescheduling-and-exception-resolution",
             name: "International priority delivery rescheduling and exception resolution",
           },
         ],
-        selectedCallSpecId: null,
+        selectedFlowId: null,
         calls: callsForTenant().slice(0, 4),
         pagination: null,
       };
@@ -260,9 +260,9 @@ export function callFixture(
           .slice(0, 4)
           .map((call) => ({
             ...call,
-            callSpecId:
+            flowId:
               "international-priority-delivery-rescheduling-and-exception-resolution",
-            callSpecName:
+            flowName:
               "International priority delivery rescheduling and exception resolution",
           })),
         pagination: {

@@ -614,7 +614,7 @@ export function OnboardingStory({
                   platformConnections,
                   progress.connections,
                 ),
-                hasCallSpecs: progress.installed.length > 0,
+                hasFlows: progress.installed.length > 0,
               };
             })}
             onOpen={selectTenant}

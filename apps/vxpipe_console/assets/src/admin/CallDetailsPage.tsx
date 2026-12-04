@@ -27,8 +27,8 @@ export function CallDetailsPage({
   initialHistoryFilters?: Partial<HistoryFilters>;
   initialTab?: "chat" | "variables" | "metrics" | "participants";
 }) {
-  const callSpecLabel = state.callSpec
-    ? state.callSpec.name ?? state.callSpec.id
+  const flowLabel = state.flow
+    ? state.flow.name ?? state.flow.id
     : null;
   const header = renderNavigationHeader?.(state) ?? (
     <CallDetailsConsoleHeader
@@ -38,10 +38,10 @@ export function CallDetailsPage({
           label: state.tenant.name ?? state.tenant.key,
           href: contextHref(`/admin/tenants/${encodeURIComponent(state.tenant.key)}/call-specs`),
         },
-        ...(state.callSpec && callSpecLabel
+        ...(state.flow && flowLabel
           ? [{
-              label: callSpecLabel,
-              href: contextHref(`/admin/tenants/${encodeURIComponent(state.tenant.key)}/calls?call_spec_id=${encodeURIComponent(state.callSpec.id)}`),
+              label: flowLabel,
+              href: contextHref(`/admin/tenants/${encodeURIComponent(state.tenant.key)}/calls?call_spec_id=${encodeURIComponent(state.flow.id)}`),
             }]
           : []),
       ]}
@@ -50,7 +50,7 @@ export function CallDetailsPage({
   const callIdentity = (
     <CallIdentity
       callId={state.callId}
-      callSpecRevision={state.callSpecRevision}
+      flowRevision={state.flowRevision}
     />
   );
   const callContext = (

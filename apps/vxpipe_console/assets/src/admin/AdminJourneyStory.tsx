@@ -2,19 +2,19 @@ import { StoryCallBreadcrumbs } from "./stories/StoryCallBreadcrumbs";
 import {
   callContext,
   callFixture,
-  callsForCallSpec,
+  callsForFlow,
   callsForTenant,
 } from "./callFixtures";
 import { CallDetailsPage } from "./CallDetailsPage";
 import { callDetailsFixtureForCall } from "./callDetailsFixtures";
 import { adminStoryHref, callDetailsStoryHref } from "./adminStoryHref";
-import { CallSpecCallsPage } from "./CallSpecCallsPage";
-import { callSpecFixture, callSpecs } from "./callSpecFixtures";
-import { TenantCallSpecsPage } from "./TenantCallSpecsPage";
+import { FlowCallsPage } from "./FlowCallsPage";
+import { flowFixture, flows } from "./flowFixtures";
+import { TenantFlowsPage } from "./TenantFlowsPage";
 import { applyCredentialCreation, serviceFixture } from "./serviceFixtures";
 import { TenantServicesPage } from "./TenantServicesPage";
 import type { AdminStoryRoute } from "./adminStoryRoute";
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 import { tenantFixture, tenants } from "./tenantFixtures";
 import { TenantsPage } from "./TenantsPage";
 import { useAdminStoryNavigation } from "./useAdminStoryNavigation";
@@ -78,9 +78,9 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
           state={{
             status: "unavailable",
             tenant: selectedTenant,
-            callSpec: null,
+            flow: null,
             callId: route.callId,
-            callSpecRevision: null,
+            flowRevision: null,
             message: "The selected call is not available in this review fixture.",
           }}
           theme={theme}
@@ -94,7 +94,7 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
         contextHref={(path) => adminStoryHref(path, theme)}
         state={callDetailsFixtureForCall(
           selectedCall,
-          pendingCallContext.callSpec,
+          pendingCallContext.flow,
           selectedTenant,
         )}
         theme={theme}
@@ -108,18 +108,18 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
       name: route.tenantKey,
     };
 
-    const callSpecId = route.callSpecId;
+    const flowId = route.flowId;
     const fixture = callFixture("populated");
     const state = {
       ...fixture,
       tenant: selectedTenant,
-      callSpecs: callSpecs.map(({ id, name }) => ({ id, name })),
-      selectedCallSpecId: callSpecId ?? null,
-      calls: callSpecId ? callsForCallSpec(callSpecId) : callsForTenant(),
+      flows: flows.map(({ id, name }) => ({ id, name })),
+      selectedFlowId: flowId ?? null,
+      calls: flowId ? callsForFlow(flowId) : callsForTenant(),
     };
 
     return (
-      <CallSpecCallsPage
+      <FlowCallsPage
         callHref={(callId) => callDetailsStoryHref(route.tenantKey, callId, theme)}
         onSelectTenant={() =>
           navigate({ page: "call-specs", tenantKey: route.tenantKey })
@@ -127,11 +127,11 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
         onSelectWorkspace={(destination) =>
           navigate({ page: destination, tenantKey: route.tenantKey })
         }
-        onSelectCallSpec={(nextCallSpecId) =>
+        onSelectFlow={(nextFlowId) =>
           navigate({
             page: "calls",
             tenantKey: route.tenantKey,
-            ...(nextCallSpecId ? { callSpecId: nextCallSpecId } : {}),
+            ...(nextFlowId ? { flowId: nextFlowId } : {}),
           })
         }
         onSelectTenants={() => navigate({ page: "tenants" })}
@@ -146,16 +146,16 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
       key: route.tenantKey,
       name: route.tenantKey,
     };
-    const fixture = callSpecFixture("populated");
+    const fixture = flowFixture("populated");
     const state = { ...fixture, tenant: selectedTenant };
 
     return (
-      <TenantCallSpecsPage
-        onSelectCallSpec={(callSpecId) =>
+      <TenantFlowsPage
+        onSelectFlow={(flowId) =>
           navigate({
             page: "calls",
             tenantKey: route.tenantKey,
-            callSpecId,
+            flowId,
           })
         }
         onSelectWorkspace={(destination) =>

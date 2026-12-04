@@ -17,10 +17,10 @@ import { TenantCreationForm } from "./TenantCreationPage";
 import { canCreateTenants, canWritePlatformServices } from "../authentication/access";
 import { Button } from "../Button";
 import { CallList } from "../CallList";
-import { CallSpecList } from "../CallSpecList";
-import { CallSpecCombobox } from "../CallSpecCombobox";
+import { FlowList } from "../FlowList";
+import { FlowCombobox } from "../FlowCombobox";
 import { callsForTenant } from "../callFixtures";
-import { callSpecs } from "../callSpecFixtures";
+import { flows } from "../flowFixtures";
 import { CallDetailsStory } from "../CallDetailsStory";
 import type { TenantApiKey } from "../tenantApiKeys";
 import { NavigationAuxiliary } from "./NavigationAuxiliary";
@@ -115,7 +115,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const leaf = path.split("/")[3];
   const nav = navigationItems(role, user, tenant).tenant;
   const canCalls = tenantAccess(role, user, tenant, "calls") !== "none";
-  const list = callsForTenant().filter(call => !filter || call.callSpecId === filter);
+  const list = callsForTenant().filter(call => !filter || call.flowId === filter);
   const callHref = (id: string) => `?id=vxpipe-console-calls-history--ended&viewMode=story#/t/${tenant.key}/calls/${id}`;
   const calls = leaf === "dashboard" ? <RecentCalls calls={list.slice(0, 5)} callHref={callHref} /> : <CallList calls={list} tenant={tenant} callHref={callHref} />;
   if (leaf !== "dashboard" && !["api-keys", "samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
@@ -125,8 +125,8 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const title = leaf === "dashboard" ? "Dashboard" : leaf === "calls" ? "Calls" : "Call Specs";
   return shell(<main>{context}{heading(title, undefined,
     leaf === "call-specs" && tenantAccess(role, user, tenant, "call_specs") === "write" ? <Button onClick={() => window.open("?id=vxpipe-console-call-spec-editor-page--new-spec&viewMode=story", "_blank", "noopener")}>New call spec</Button> : undefined)}
-    {leaf === "calls" ? <div className="mb-6 flex max-w-md items-center gap-3"><span className="shrink-0 text-sm text-[var(--admin-muted)]" id="navigation-call-filter">Call spec</span><CallSpecCombobox options={callSpecs} selectedId={filter} unknownSelection={false} onSelect={setFilter} /></div> : null}
+    {leaf === "calls" ? <div className="mb-6 flex max-w-md items-center gap-3"><span className="shrink-0 text-sm text-[var(--admin-muted)]" id="navigation-call-filter">Call spec</span><FlowCombobox options={flows} selectedId={filter} unknownSelection={false} onSelect={setFilter} /></div> : null}
     {leaf === "dashboard" && canCalls ? <div className="navigation-section-title"><h2>Recent calls</h2>{link(`/t/${tenant.key}/calls`, "View all calls")}</div> : null}
-    {phase === "loading" ? <DirectorySkeleton label={leaf === "dashboard" ? "Loading dashboard" : leaf === "call-specs" ? "Loading call specs" : "Loading calls"} /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : leaf === "call-specs" ? <CallSpecList callSpecs={callSpecs} tenant={tenant} onSelectCallSpec={id => { navigate(`/t/${tenant.key}/calls`); setFilter(id); }} onEditCallSpec={() => navigate(`/t/${tenant.key}/editor`)} /> : canCalls ? calls : null}
+    {phase === "loading" ? <DirectorySkeleton label={leaf === "dashboard" ? "Loading dashboard" : leaf === "call-specs" ? "Loading call specs" : "Loading calls"} /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : leaf === "call-specs" ? <FlowList flows={flows} tenant={tenant} onSelectFlow={id => { navigate(`/t/${tenant.key}/calls`); setFilter(id); }} onEditFlow={() => navigate(`/t/${tenant.key}/editor`)} /> : canCalls ? calls : null}
   </main>);
 }

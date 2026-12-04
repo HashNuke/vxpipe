@@ -91,11 +91,11 @@ test("keeps a non-default call spec context when a call route is reloaded", () =
 
   expect(screen.getByRole("heading", { name: "Call details" })).toBeVisible();
   expect(screen.getByText("Appointment reminders")).toBeVisible();
-  const callSpec = screen.getByRole("link", {
+  const flow = screen.getByRole("link", {
     name: "Appointment reminders",
   });
   expect(
-    new URL(callSpec.getAttribute("href")!, window.location.origin).hash,
+    new URL(flow.getAttribute("href")!, window.location.origin).hash,
   ).toBe(
     "#/admin/tenants/tn_demo_01/calls?call_spec_id=appointment-reminders",
   );

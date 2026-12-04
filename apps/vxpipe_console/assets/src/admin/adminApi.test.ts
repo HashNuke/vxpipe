@@ -4,7 +4,7 @@ import {
   parseCallPage,
   parseCallDirectoryItem,
   parseCreatedCredential,
-  parseCallSpecPage,
+  parseFlowPage,
   parseDemoTenant,
   parseInstalledSamples,
   parseServiceDirectory,
@@ -135,7 +135,7 @@ test("rejects pagination metadata that contradicts the returned page", () => {
 
 test("validates and maps a tenant call spec page", () => {
   expect(
-    parseCallSpecPage({
+    parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
       call_specs: [
         {
@@ -151,7 +151,7 @@ test("validates and maps a tenant call spec page", () => {
     }),
   ).toEqual({
     tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-    callSpecs: [
+    flows: [
       {
         id: "delivery-rescheduling",
         name: "Delivery rescheduling",
@@ -167,7 +167,7 @@ test("validates and maps a tenant call spec page", () => {
 
 test("rejects malformed call spec summaries and contradictory call spec pages", () => {
   expect(() =>
-    parseCallSpecPage({
+    parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
       call_specs: [],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
@@ -175,7 +175,7 @@ test("rejects malformed call spec summaries and contradictory call spec pages", 
   ).toThrow("Invalid call spec directory response");
 
   expect(() =>
-    parseCallSpecPage({
+    parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
       call_specs: [
         {
@@ -215,17 +215,17 @@ test("validates and maps a filtered tenant call page", () => {
     }),
   ).toEqual({
     tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-    callSpecs: [
+    flows: [
       { id: "delivery-rescheduling", name: "Delivery rescheduling" },
     ],
-    callSpecsTruncated: false,
-    selectedCallSpecId: "delivery-rescheduling",
+    flowsTruncated: false,
+    selectedFlowId: "delivery-rescheduling",
     calls: [
       {
         id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-        callSpecId: "delivery-rescheduling",
-        callSpecName: "Delivery rescheduling",
-        callSpecRevision: 3,
+        flowId: "delivery-rescheduling",
+        flowName: "Delivery rescheduling",
+        flowRevision: 3,
         state: "ongoing",
         createdAt: "2026-09-17T02:20:00Z",
       },

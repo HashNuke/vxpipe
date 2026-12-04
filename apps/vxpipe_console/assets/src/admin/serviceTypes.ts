@@ -1,4 +1,4 @@
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 
 export type CredentialField =
   | "apiKey"

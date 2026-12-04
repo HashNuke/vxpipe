@@ -6,12 +6,12 @@ import {
   type LocalSessionSnapshot,
 } from "@vxpipe/core";
 
-import { calls, demoCallSpec } from "./callFixtures";
-import type { CallSummary, CallSpecContext } from "./callTypes";
+import { calls, demoFlow } from "./callFixtures";
+import type { CallSummary, FlowContext } from "./callTypes";
 import type { CallDetailsPageState } from "./callDetailsTypes";
-import { demoTenant } from "./callSpecFixtures";
+import { demoTenant } from "./flowFixtures";
 import { callMetricsFixture } from "./callMetricsFixture";
-import type { TenantContext } from "./callSpecTypes";
+import type { TenantContext } from "./flowTypes";
 
 export type CallDetailsFixtureScenario =
   | "ongoing"
@@ -30,8 +30,8 @@ const longTenant: TenantContext = {
   name: "Regional delivery and customer experience operations — Southeast Asia",
 };
 
-const longCallSpec: CallSpecContext = {
-  ...demoCallSpec,
+const longFlow: FlowContext = {
+  ...demoFlow,
   id: "international-delivery-rescheduling-and-customer-resolution",
   name: "International delivery rescheduling and customer resolution",
 };
@@ -326,7 +326,7 @@ function liveController(
 function readyState(
   selectedCall: CallSummary,
   completeness: "complete" | "incomplete" | "unconfirmed",
-  callSpec: CallSpecContext = demoCallSpec,
+  flow: FlowContext = demoFlow,
   tenant: TenantContext = demoTenant,
   content: "default" | "long" | "metrics" = "default",
   recording: CallRecordingStatus = { status: "not_requested" },
@@ -342,9 +342,9 @@ function readyState(
   return {
     status: "ready",
     tenant,
-    callSpec,
+    flow,
     callId: details.call.id,
-    callSpecRevision: selectedCall.callSpecRevision,
+    flowRevision: selectedCall.flowRevision,
     controller,
     completeness,
   };
@@ -356,26 +356,26 @@ export function callDetailsFixture(
   if (scenario === "ongoing") return readyState(calls[0], "unconfirmed");
   if (scenario === "ended") return readyState(calls[1], "complete");
   if (scenario === "recorded")
-    return readyState(calls[1], "complete", demoCallSpec, demoTenant, "default", {
+    return readyState(calls[1], "complete", demoFlow, demoTenant, "default", {
       status: "recorded",
     });
   if (scenario === "recording-unavailable")
-    return readyState(calls[1], "complete", demoCallSpec, demoTenant, "default", {
+    return readyState(calls[1], "complete", demoFlow, demoTenant, "default", {
       status: "unavailable",
       reason: "storage_unconfigured",
     });
-  if (scenario === "metrics") return readyState(calls[1], "complete", demoCallSpec, demoTenant, "metrics");
+  if (scenario === "metrics") return readyState(calls[1], "complete", demoFlow, demoTenant, "metrics");
   if (scenario === "partial-archive") return readyState(calls[1], "incomplete");
   if (scenario === "long-content") {
-    return readyState(calls[0], "unconfirmed", longCallSpec, longTenant, "long");
+    return readyState(calls[0], "unconfirmed", longFlow, longTenant, "long");
   }
 
   const call = calls[0];
   const context = {
     tenant: demoTenant,
-    callSpec: demoCallSpec,
+    flow: demoFlow,
     callId: call.id,
-    callSpecRevision: call.callSpecRevision,
+    flowRevision: call.flowRevision,
   };
   if (scenario === "loading") return { status: "loading", ...context };
   if (scenario === "unavailable") {
@@ -394,8 +394,8 @@ export function callDetailsFixture(
 
 export function callDetailsFixtureForCall(
   call: CallSummary,
-  callSpec: CallSpecContext,
+  flow: FlowContext,
   tenant: TenantContext,
 ): CallDetailsPageState {
-  return readyState(call, call.archiveState, callSpec, tenant);
+  return readyState(call, call.archiveState, flow, tenant);
 }

@@ -6,7 +6,7 @@ import type { SetupProvider, SetupConnection, SetupTenant } from "./setupCatalog
 // and its permission projection live in WorkspacePages.
 export function TenantSetupOverview({ items, onOpen, onCreate }: {
   providers?: SetupProvider[];
-  items: Array<{ tenant: SetupTenant; connections: SetupConnection[]; hasCallSpecs: boolean }>;
+  items: Array<{ tenant: SetupTenant; connections: SetupConnection[]; hasFlows: boolean }>;
   onOpen: (tenant: SetupTenant) => void; onCreate: () => void;
 }) {
   const [query, setQuery] = useState("");

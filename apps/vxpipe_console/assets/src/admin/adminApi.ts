@@ -1,7 +1,7 @@
 import type { TenantSummary } from "./tenantTypes";
 import type { OnboardingSample } from "./onboardingTypes";
-import type { CallSpecSummary, TenantContext } from "./callSpecTypes";
-import type { CallDirectoryItem, CallSpecContext } from "./callTypes";
+import type { FlowSummary, TenantContext } from "./flowTypes";
+import type { CallDirectoryItem, FlowContext } from "./callTypes";
 import type {
   CredentialPreview,
   ServiceInventoryItem,
@@ -18,17 +18,17 @@ export type TenantDirectoryPage = {
   };
 };
 
-export type CallSpecDirectoryPage = {
+export type FlowDirectoryPage = {
   tenant: TenantContext;
-  callSpecs: CallSpecSummary[];
+  flows: FlowSummary[];
   pagination: TenantDirectoryPage["pagination"];
 };
 
 export type CallDirectoryPage = {
   tenant: TenantContext;
-  callSpecs: Array<Pick<CallSpecContext, "id" | "name">>;
-  callSpecsTruncated: boolean;
-  selectedCallSpecId: string | null;
+  flows: Array<Pick<FlowContext, "id" | "name">>;
+  flowsTruncated: boolean;
+  selectedFlowId: string | null;
   calls: CallDirectoryItem[];
   pagination: TenantDirectoryPage["pagination"];
 };
@@ -116,7 +116,7 @@ export function parseTenantPage(value: unknown): TenantDirectoryPage {
   return { tenants, pagination: { page, pageSize, total, totalPages } };
 }
 
-export function parseCallSpecPage(value: unknown): CallSpecDirectoryPage {
+export function parseFlowPage(value: unknown): FlowDirectoryPage {
   if (
     !isRecord(value) ||
     !isRecord(value.tenant) ||
@@ -127,10 +127,10 @@ export function parseCallSpecPage(value: unknown): CallSpecDirectoryPage {
     typeof value.tenant.name !== "string" ||
     value.tenant.name.length === 0
   ) {
-    throw invalidCallSpecResponse();
+    throw invalidFlowResponse();
   }
 
-  const callSpecs = value.call_specs.map(parseCallSpec);
+  const flows = value.call_specs.map(parseFlow);
   const {
     page,
     page_size: pageSize,
@@ -138,13 +138,13 @@ export function parseCallSpecPage(value: unknown): CallSpecDirectoryPage {
     total_pages: totalPages,
   } = value.pagination;
 
-  if (!validPagination(page, pageSize, total, totalPages, callSpecs.length)) {
-    throw invalidCallSpecResponse();
+  if (!validPagination(page, pageSize, total, totalPages, flows.length)) {
+    throw invalidFlowResponse();
   }
 
   return {
     tenant: { key: value.tenant.key, name: value.tenant.name },
-    callSpecs,
+    flows,
     pagination: {
       page: Number(page),
       pageSize: Number(pageSize),
@@ -174,15 +174,15 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
     throw invalidCallResponse();
   }
 
-  const callSpecs = value.call_specs.map(parseCallSpecOption);
-  const selectedCallSpecId = value.selected_call_spec_id;
+  const flows = value.call_specs.map(parseFlowOption);
+  const selectedFlowId = value.selected_call_spec_id;
 
   if (
     !(
-      selectedCallSpecId === null ||
-      (typeof selectedCallSpecId === "string" &&
-        selectedCallSpecId.length > 0 &&
-        callSpecs.some(({ id }) => id === selectedCallSpecId))
+      selectedFlowId === null ||
+      (typeof selectedFlowId === "string" &&
+        selectedFlowId.length > 0 &&
+        flows.some(({ id }) => id === selectedFlowId))
     )
   ) {
     throw invalidCallResponse();
@@ -191,8 +191,8 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
   const calls = value.calls.map(parseCall);
 
   if (
-    selectedCallSpecId !== null &&
-    calls.some(({ callSpecId }) => callSpecId !== selectedCallSpecId)
+    selectedFlowId !== null &&
+    calls.some(({ flowId }) => flowId !== selectedFlowId)
   ) {
     throw invalidCallResponse();
   }
@@ -210,9 +210,9 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
 
   return {
     tenant: { key: value.tenant.key, name: value.tenant.name },
-    callSpecs,
-    callSpecsTruncated: value.call_specs_truncated,
-    selectedCallSpecId,
+    flows,
+    flowsTruncated: value.call_specs_truncated,
+    selectedFlowId,
     calls,
     pagination: {
       page: Number(page),
@@ -490,9 +490,9 @@ function providerLabel(provider: ServiceProvider) {
   }[provider];
 }
 
-function parseCallSpecOption(
+function parseFlowOption(
   value: unknown,
-): Pick<CallSpecContext, "id" | "name"> {
+): Pick<FlowContext, "id" | "name"> {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -539,16 +539,16 @@ function parseCall(value: unknown): CallDirectoryItem {
 
   return {
     id: value.id,
-    callSpecId: value.call_spec_id,
-    callSpecName: value.call_spec_name,
-    callSpecRevision: value.call_spec_revision,
+    flowId: value.call_spec_id,
+    flowName: value.call_spec_name,
+    flowRevision: value.call_spec_revision,
     state: value.state,
     createdAt: value.created_at,
     ...(Object.hasOwn(value, "duration_ms") ? { durationMs: value.duration_ms as number | null } : {}),
   };
 }
 
-function parseCallSpec(value: unknown): CallSpecSummary {
+function parseFlow(value: unknown): FlowSummary {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -569,7 +569,7 @@ function parseCallSpec(value: unknown): CallSpecSummary {
     typeof value.updated_at !== "string" ||
     Number.isNaN(Date.parse(value.updated_at))
   ) {
-    throw invalidCallSpecResponse();
+    throw invalidFlowResponse();
   }
 
   return {
@@ -667,7 +667,7 @@ function invalidSampleInstallationResponse() {
   return new Error("Invalid sample installation response");
 }
 
-function invalidCallSpecResponse() {
+function invalidFlowResponse() {
   return new Error("Invalid call spec directory response");
 }
 

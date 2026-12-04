@@ -82,7 +82,7 @@ to the Decisions endpoint and model you intend to support.
   native speech agents. Empty event lists send zero requests. With outgoing
   transfer questions, reject multiple proposed transfers before checking the
   response. Verify invalid tool arguments also fail before Decisions runs.
-  [Editor validation](../../../apps/vxpipe_console/assets/src/admin/callSpecEditor/validationPolicies.ts),
+  [Editor validation](../../../apps/vxpipe_console/assets/src/admin/flowEditor/validationPolicies.ts),
   [transfer checks](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/guardrails/transfer_admission.ex),
   [stored connection test](../../../apps/vxpipe_console/test/integration/stored_decisions_connections_test.exs)
 

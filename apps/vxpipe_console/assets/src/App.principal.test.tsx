@@ -16,7 +16,7 @@ const tenantDirectory = {
   pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
 };
 
-const callSpecPage = {
+const flowPage = {
   tenant: { key: "acme_demo_000001", name: "Acme" },
   call_specs: [],
   pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 },
@@ -33,7 +33,7 @@ function pendingSessionFetch(path: string) {
   if (path.startsWith("/admin/api/navigation")) return new Promise<Response>(() => undefined);
   if (path === "/admin/api/session") return new Promise<Response>(() => undefined);
   if (path.startsWith("/api/tenants?")) return response(tenantDirectory);
-  if (path.includes("/call-specs")) return response(callSpecPage);
+  if (path.includes("/call-specs")) return response(flowPage);
   if (path.endsWith("/services") || path.includes("/service-bindings"))
     return response(serviceDirectory);
   return response({}, 404);

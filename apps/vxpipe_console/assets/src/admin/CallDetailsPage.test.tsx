@@ -43,14 +43,14 @@ afterEach(() => {
 
 const context = {
   tenant: { key: "tn_demo_01", name: "Demo workspace" },
-  callSpec: {
+  flow: {
     id: "delivery-rescheduling",
     name: "Delivery rescheduling",
     latestRevision: 4,
     publishedRevision: 3,
   },
   callId: "call-1",
-  callSpecRevision: 3,
+  flowRevision: 3,
 };
 
 const readySnapshot = { call: { id: "call-1" }, completeness: { state: "complete" } };

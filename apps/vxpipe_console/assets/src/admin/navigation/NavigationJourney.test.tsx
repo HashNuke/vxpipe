@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SetupStory } from "../stories/SetupStory";
 import { NavigationJourney } from "./NavigationJourney";
 vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }));
-vi.mock("../callSpecEditor/flow-canvas", () => ({ FlowCanvas: () => <div>Editor canvas</div> }));
+vi.mock("../flowEditor/flow-canvas", () => ({ FlowCanvas: () => <div>Editor canvas</div> }));
 beforeEach(() => { vi.spyOn(window, "scrollTo").mockImplementation(() => undefined); });
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
 test("single-tenant entry shows dashboard with only permitted links", () => {

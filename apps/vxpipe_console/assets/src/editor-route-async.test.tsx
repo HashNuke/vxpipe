@@ -3,13 +3,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./test/ResourceApp";
 import { modelCatalogFixture } from "./admin/modelCatalogFixtures";
 import type { CatalogCapability } from "./admin/modelCatalog";
-import { newCallSpec } from "./admin/callSpecEditor/seed";
-import type { FlowCanvasProps } from "./admin/callSpecEditor/flow-canvas";
+import { newFlow } from "./admin/flowEditor/seed";
+import type { FlowCanvasProps } from "./admin/flowEditor/flow-canvas";
 
-vi.mock("./admin/callSpecEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode("assistant")}>Select assistant</button></div> }));
+vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode("assistant")}>Select assistant</button></div> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 
-const source = { ...newCallSpec(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
+const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
 const stored = { call_spec_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 

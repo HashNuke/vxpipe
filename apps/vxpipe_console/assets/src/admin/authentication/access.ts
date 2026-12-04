@@ -175,6 +175,6 @@ export function workspaceDestinationsFor(
   return destinations;
 }
 
-export function canCreateCallSpecs(role: Role, access?: AccessLevel): boolean {
+export function canCreateFlows(role: Role, access?: AccessLevel): boolean {
   return effectiveAccess(role, "call_specs", access) === "write";
 }
