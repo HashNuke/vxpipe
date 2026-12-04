@@ -69,7 +69,7 @@ defmodule Vxpipe.Calls.CallSpecAuthorizationTest do
       user_public_id: "user",
       session_public_id: "session",
       account_kind: :member,
-      grants: MapSet.new(["call_specs.read", "call_specs.write"]),
+      grants: MapSet.new(["flows.read", "flows.write"]),
       assigned_tenants: %{@tenant => :read},
       all_tenant_actions: MapSet.new()
     }

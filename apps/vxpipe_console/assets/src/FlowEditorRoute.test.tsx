@@ -267,7 +267,7 @@ test.each([
     const url = new URL(String(input), "https://console.test");
     if (tenant && url.pathname === "/admin/api/session") return reply({
       user: { id: "author", email: "author@example.test", roleId: "author", enabled: true, memberships: [{ tenantId: "AAAAAAAAAAAAAAAA", access: "read_write" }] },
-      role: { id: "author", name: "Author", kind: null, grants: ["call_specs.read", "call_specs.write"].map(permission => ({ permission, scope: "assigned_tenants" })) },
+      role: { id: "author", name: "Author", kind: null, grants: ["flows.read", "flows.write"].map(permission => ({ permission, scope: "assigned_tenants" })) },
     });
     if (url.pathname.endsWith("/voice-summaries")) {
       expect(url.searchParams.get("revision")).toBe(String(persisted.revision));

@@ -8,7 +8,7 @@ const consent: Consent = {
   logo_uri: "https://client.example/logo.png", user_email: "member@real.test",
   resource: "https://vxpipe.example/mcp", redirect_uri: "http://127.0.0.1:1455/callback",
   grant_lifetime_seconds: 2592000,
-  authority: { grants: ["calls.read", "call_specs.write"], all_tenant_actions: ["calls.read"], assigned_tenants: { "tenant-one": "read_write" } },
+  authority: { grants: ["calls.read", "flows.write"], all_tenant_actions: ["calls.read"], assigned_tenants: { "tenant-one": "read_write" } },
 };
 
 test("native submission stays in the same tab and suppresses duplicate decisions", () => {

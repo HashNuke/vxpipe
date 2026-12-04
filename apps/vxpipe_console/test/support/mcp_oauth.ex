@@ -159,7 +159,7 @@ defmodule Vxpipe.Console.Test.MCPOAuth do
 
     grants =
       if(MapSet.member?(scopes, :calls), do: ~w(calls.read calls.write), else: []) ++
-        if MapSet.member?(scopes, :admin), do: ~w(call_specs.read call_specs.write), else: []
+        if MapSet.member?(scopes, :admin), do: ~w(flows.read flows.write), else: []
 
     for grant <- grants do
       Repo.insert_all(IdentityRolePermission, [

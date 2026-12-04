@@ -354,7 +354,7 @@ defmodule Vxpipe.Calls.VoiceCatalogTest do
       user_public_id: "user",
       session_public_id: "session",
       account_kind: :member,
-      grants: MapSet.new(["call_specs.read" | extra]),
+      grants: MapSet.new(["flows.read" | extra]),
       assigned_tenants: %{@tenant => :read},
       all_tenant_actions: MapSet.new()
     }

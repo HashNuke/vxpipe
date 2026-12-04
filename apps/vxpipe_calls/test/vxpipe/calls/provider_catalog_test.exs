@@ -98,7 +98,7 @@ defmodule Vxpipe.Calls.ProviderCatalogTest do
              )
   end
 
-  test "assigned member with call_specs.read uses safe authoring catalogs without tenant_services.read" do
+  test "assigned member with flows.read uses safe authoring catalogs without tenant_services.read" do
     bindings = [
       binding("deepgram", :tenant, :connected),
       binding("google", :platform, :connected)
@@ -172,7 +172,7 @@ defmodule Vxpipe.Calls.ProviderCatalogTest do
     refute encoded =~ "credential_id"
   end
 
-  defp member_principal(tenant, grants \\ ["call_specs.read", "call_specs.write"]) do
+  defp member_principal(tenant, grants \\ ["flows.read", "flows.write"]) do
     %UserPrincipal{
       user_public_id: "11111111-1111-4111-8111-111111111111",
       session_public_id: "22222222-2222-4222-8222-222222222222",
@@ -188,7 +188,7 @@ defmodule Vxpipe.Calls.ProviderCatalogTest do
       user_public_id: "11111111-1111-4111-8111-111111111111",
       session_public_id: "22222222-2222-4222-8222-222222222222",
       account_kind: :admin,
-      grants: MapSet.new(["call_specs.read", "platform_services.read"]),
+      grants: MapSet.new(["flows.read", "platform_services.read"]),
       assigned_tenants: %{tenant => :read_write},
       all_tenant_actions: MapSet.new()
     }

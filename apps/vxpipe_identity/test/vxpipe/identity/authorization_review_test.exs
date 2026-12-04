@@ -34,8 +34,8 @@ defmodule Vxpipe.Identity.AuthorizationReviewTest do
     operational = [
       "calls.read",
       "calls.write",
-      "call_specs.read",
-      "call_specs.write",
+      "flows.read",
+      "flows.write",
       "platform_services.read",
       "platform_services.write",
       "tenant_services.read",
@@ -81,8 +81,8 @@ defmodule Vxpipe.Identity.AuthorizationReviewTest do
         MapSet.new([
           "calls.read",
           "calls.write",
-          "call_specs.read",
-          "call_specs.write",
+          "flows.read",
+          "flows.write",
           "tenant_services.read",
           "tenant_services.write",
           "tenant_api_keys.write"
@@ -92,8 +92,8 @@ defmodule Vxpipe.Identity.AuthorizationReviewTest do
     for key <- [
           "calls.read",
           "calls.write",
-          "call_specs.read",
-          "call_specs.write",
+          "flows.read",
+          "flows.write",
           "tenant_services.read",
           "tenant_api_keys.write"
         ] do

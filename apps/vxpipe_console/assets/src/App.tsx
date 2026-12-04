@@ -1255,7 +1255,7 @@ function RoutedApp({
   const capabilities = navigation?.data.tenant?.capabilities;
   const gatedDestinations = capabilities ? [
     ...(capabilities.calls.read ? ["calls" as const] : []),
-    ...(capabilities.call_specs.read ? ["call-specs" as const] : []),
+    ...(capabilities.flows.read ? ["call-specs" as const] : []),
     ...(capabilities.services.read || capabilities.api_keys.read ? ["services" as const] : []),
   ] : principal ? workspaceDestinationsFor(principal.role, tenantAccess) : undefined;
   const [tenants, setTenants] = useState<TenantsPageState>({ status: "loading" });
@@ -1593,7 +1593,7 @@ function RoutedApp({
   }
 
   if (route.kind === "call-specs") {
-    const canCreate = capabilities ? capabilities.call_specs.write : !!principal && canCreateFlows(principal.role, tenantAccess);
+    const canCreate = capabilities ? capabilities.flows.write : !!principal && canCreateFlows(principal.role, tenantAccess);
     return (
       <TenantFlowsPage
         onNewFlow={canCreate ? () => routerNavigate(`/admin/tenants/${encodeURIComponent(route.tenantKey)}/call-specs/new`) : undefined}

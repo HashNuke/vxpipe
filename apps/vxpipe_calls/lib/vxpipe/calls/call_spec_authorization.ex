@@ -45,6 +45,6 @@ defmodule Vxpipe.Calls.CallSpecAuthorization do
   defp tenant_authority(%Principal{}, _action, _tenant), do: {:error, :tenant_access_forbidden}
   defp tenant_authority(_authority, _action, _tenant), do: {:error, :authoring_authority_required}
 
-  defp permission(:read), do: "call_specs.read"
-  defp permission(:write), do: "call_specs.write"
+  defp permission(:read), do: "flows.read"
+  defp permission(:write), do: "flows.write"
 end

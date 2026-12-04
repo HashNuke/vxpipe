@@ -70,7 +70,7 @@ test("all-tenant write does not enable assignment write without an assigned gran
     grants: [
       { permission: "calls.read", scope: "assigned_tenants" as const },
       { permission: "calls.write", scope: "all_tenants" as const },
-      { permission: "call_specs.read", scope: "assigned_tenants" as const },
+      { permission: "flows.read", scope: "assigned_tenants" as const },
     ],
   };
   render(

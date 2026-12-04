@@ -14,7 +14,7 @@ defmodule Vxpipe.Console.RoutePermissionTest do
              "tenant-a",
              "call-specs"
            ]) ==
-             {:tenant, "call_specs.write", "tenant-a"}
+             {:tenant, "flows.write", "tenant-a"}
 
     assert RoutePermission.for_request("POST", [
              "admin",
@@ -67,7 +67,7 @@ defmodule Vxpipe.Console.RoutePermissionTest do
       assert RoutePermission.for_request(
                "GET",
                ["admin", "api", "tenants", "tenant-a" | resource]
-             ) == {:tenant, "call_specs.read", "tenant-a"}
+             ) == {:tenant, "flows.read", "tenant-a"}
     end
 
     assert RoutePermission.for_request(
@@ -81,7 +81,7 @@ defmodule Vxpipe.Console.RoutePermissionTest do
                "service-id",
                "numbers"
              ]
-           ) == {:tenant, "call_specs.write", "tenant-a"}
+           ) == {:tenant, "flows.write", "tenant-a"}
   end
 
   test "does not grant unknown or sample routes by a prefix" do

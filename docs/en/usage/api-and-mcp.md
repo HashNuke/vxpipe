@@ -288,7 +288,7 @@ The tool catalog exposes:
   `list_role_options`.
 
 `list_services` lists saved, connected services for the requested `tenant_key`,
-including tenant MCP connections. It requires `call_specs.read` for that tenant;
+including tenant MCP connections. It requires `flows.read` for that tenant;
 inherited platform services additionally require `platform_services.read`.
 Unconfigured providers are excluded. The optional `capability` filter accepts the
 speech/model capabilities, `telephony`, or `tools`; paging applies after visibility

@@ -114,7 +114,7 @@ defmodule Vxpipe.Console.RequireUser do
     do: installed?(principal, "tenants.write")
 
   defp permitted?(principal, ["admin", "tenants", tenant, "call-specs" | _]),
-    do: tenant?(principal, "call_specs.read", tenant)
+    do: tenant?(principal, "flows.read", tenant)
 
   defp permitted?(principal, ["admin", "tenants", tenant, "calls" | _]),
     do: tenant?(principal, "calls.read", tenant)

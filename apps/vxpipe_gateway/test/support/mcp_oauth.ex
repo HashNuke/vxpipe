@@ -22,6 +22,6 @@ defmodule Vxpipe.Gateway.Test.MCPOAuth do
 
   defp grants(:platform), do: Permission.builtin_grants(:superadmin)
   defp grants(:calls), do: MapSet.new(~w(calls.read calls.write))
-  defp grants(:specs), do: MapSet.new(~w(call_specs.read call_specs.write))
+  defp grants(:specs), do: MapSet.new(~w(flows.read flows.write))
   defp grants(:full), do: MapSet.union(grants(:calls), grants(:specs))
 end

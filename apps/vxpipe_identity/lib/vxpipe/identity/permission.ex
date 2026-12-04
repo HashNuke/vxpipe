@@ -32,19 +32,19 @@ defmodule Vxpipe.Identity.Permission do
       reserved: false
     },
     %{
-      key: "call_specs.read",
-      resource: :call_specs,
+      key: "flows.read",
+      resource: :flows,
       scopes: [:all_tenants, :assigned_tenants],
       mutating: false,
       requires_read: nil,
       reserved: false
     },
     %{
-      key: "call_specs.write",
-      resource: :call_specs,
+      key: "flows.write",
+      resource: :flows,
       scopes: [:all_tenants, :assigned_tenants],
       mutating: true,
-      requires_read: "call_specs.read",
+      requires_read: "flows.read",
       reserved: false
     },
     %{
@@ -213,8 +213,8 @@ defmodule Vxpipe.Identity.Permission do
   @operational_grants [
     "calls.read",
     "calls.write",
-    "call_specs.read",
-    "call_specs.write",
+    "flows.read",
+    "flows.write",
     "platform_services.read",
     "platform_services.write",
     "tenant_services.read",
