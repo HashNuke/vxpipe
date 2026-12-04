@@ -13,7 +13,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
 
   # Safe authoring catalogs for assigned members.
   #
-  # Requires exact `call_specs.read` tenant authority (never broad
+  # Requires exact `flows.read` tenant authority (never broad
   # `tenant_services.read`) and never returns credentials, secrets, or
   # management metadata. Availability only reflects tenant-owned bindings
   # unless the author is allowed to reference platform services. Output is

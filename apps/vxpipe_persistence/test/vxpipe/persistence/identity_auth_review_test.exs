@@ -329,8 +329,8 @@ defmodule Vxpipe.Persistence.IdentityAuthReviewTest do
              MapSet.new([
                {"calls.read", :assigned_tenants},
                {"calls.write", :assigned_tenants},
-               {"call_specs.read", :assigned_tenants},
-               {"call_specs.write", :assigned_tenants},
+               {"flows.read", :assigned_tenants},
+               {"flows.write", :assigned_tenants},
                {"tenant_services.read", :assigned_tenants},
                {"tenant_services.write", :assigned_tenants},
                {"tenant_api_keys.write", :assigned_tenants},
@@ -342,7 +342,7 @@ defmodule Vxpipe.Persistence.IdentityAuthReviewTest do
     assert member_grants ==
              MapSet.new([
                {"calls.read", :assigned_tenants},
-               {"call_specs.read", :assigned_tenants}
+               {"flows.read", :assigned_tenants}
              ])
 
     for role <- [by_slug["tenant-manager"], by_slug["tenant-member"]] do

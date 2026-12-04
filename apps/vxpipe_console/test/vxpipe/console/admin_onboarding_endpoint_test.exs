@@ -161,7 +161,7 @@ defmodule Vxpipe.Console.AdminOnboardingEndpointTest do
     put_member(["tenants.write"], %{})
     assert json_response(install_samples(), 403) == %{"error" => %{"code" => "forbidden"}}
 
-    put_member(["tenants.write", "call_specs.read", "call_specs.write"], %{
+    put_member(["tenants.write", "flows.read", "flows.write"], %{
       tenant.key => :read_write
     })
 

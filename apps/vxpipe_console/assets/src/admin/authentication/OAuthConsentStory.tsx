@@ -18,7 +18,7 @@ const dcr: ClientMetadata = {
   client_id: "example-registered-client",
   client_name: "Research assistant",
 };
-const grants = ["calls.read", "call_specs.read", "call_specs.write"];
+const grants = ["calls.read", "flows.read", "flows.write"];
 const resource = "https://voice.example.test/mcp";
 export type OAuthConsentStoryProps = {
   theme?: Theme;

@@ -25,7 +25,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
       user_public_id: "user",
       session_public_id: "session",
       account_kind: :member,
-      grants: MapSet.new(["calls.write", "call_specs.write"]),
+      grants: MapSet.new(["calls.write", "flows.write"]),
       assigned_tenants: %{tenant.key => :read_write},
       all_tenant_actions: MapSet.new()
     }

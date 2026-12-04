@@ -11,7 +11,7 @@ defmodule Vxpipe.Console.RequireUserTest do
        %{
          user_public_id: "member",
          account_kind: :member,
-         grants: MapSet.new(["calls.read", "call_specs.read"]),
+         grants: MapSet.new(["calls.read", "flows.read"]),
          assigned_tenants: %{"north" => :read},
          all_tenant_actions: MapSet.new()
        }}

@@ -78,7 +78,7 @@ defmodule Vxpipe.Calls.DemoSamples do
   def install(%Principal{} = actor, tenant_key, options) when is_list(options) do
     with :ok <- UserAuthorization.authorize_installation(actor, "tenants.write"),
          :ok <- ProviderAuth.tenant_key(tenant_key),
-         :ok <- UserAuthorization.authorize_tenant(actor, "call_specs.write", tenant_key),
+         :ok <- UserAuthorization.authorize_tenant(actor, "flows.write", tenant_key),
          :ok <- existing_demo(tenant_key, options) do
       :global.trans({{__MODULE__, tenant_key}, self()}, fn ->
         install_locked(actor, tenant_key, options)

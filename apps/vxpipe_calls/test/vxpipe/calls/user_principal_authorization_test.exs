@@ -78,8 +78,8 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
           "tenants.read",
           "calls.read",
           "calls.write",
-          "call_specs.read",
-          "call_specs.write",
+          "flows.read",
+          "flows.write",
           "platform_services.read",
           "platform_services.write",
           "tenant_services.read",
@@ -87,14 +87,14 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
           "tenant_api_keys.write"
         ]),
       all_tenant_actions:
-        MapSet.new(["calls.read", "calls.write", "call_specs.read", "call_specs.write",
+        MapSet.new(["calls.read", "calls.write", "flows.read", "flows.write",
           "tenant_services.read", "tenant_services.write", "tenant_api_keys.write"])
     })
   end
 
   defp member_principal(tenant, level \\ :read_write) do
     base_principal(%{
-      grants: MapSet.new(["calls.read", "calls.write", "call_specs.read", "call_specs.write"]),
+      grants: MapSet.new(["calls.read", "calls.write", "flows.read", "flows.write"]),
       assigned_tenants: %{tenant => level},
       all_tenant_actions: MapSet.new()
     })
@@ -226,7 +226,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
              )
   end
 
-  test "call spec listing and fetch enforce call_specs.read on the resolved tenant" do
+  test "call spec listing and fetch enforce flows.read on the resolved tenant" do
     tenant = tenant_fixture(@tenant)
 
     specs = [
@@ -344,8 +344,8 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
       MapSet.new([
         "calls.read",
         "calls.write",
-        "call_specs.read",
-        "call_specs.write",
+        "flows.read",
+        "flows.write",
         "tenant_services.read",
         "tenant_services.write",
         "tenant_api_keys.write" | extra_grants
@@ -360,7 +360,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
 
   defp tenant_member_read_principal(tenant) do
     base_principal(%{
-      grants: MapSet.new(["calls.read", "call_specs.read"]),
+      grants: MapSet.new(["calls.read", "flows.read"]),
       assigned_tenants: %{tenant => :read},
       all_tenant_actions: MapSet.new()
     })
@@ -425,7 +425,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
              OperatorTelephonyApplications.create(writer, @tenant, %{}, [])
   end
 
-  test "phone numbers require call_specs.write and provider catalog requires call_specs.read" do
+  test "phone numbers require flows.write and provider catalog requires flows.read" do
     service_manager = base_principal(%{grants: MapSet.new(["tenant_services.read"])})
     denied = base_principal(%{grants: MapSet.new()})
 
@@ -666,12 +666,12 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
              )
   end
 
-  test "authoring requires call_specs.write and uses platform service read" do
+  test "authoring requires flows.write and uses platform service read" do
     tenant_key = @tenant
 
     writer =
       base_principal(%{
-        grants: MapSet.new(["call_specs.read", "call_specs.write"]),
+        grants: MapSet.new(["flows.read", "flows.write"]),
         assigned_tenants: %{tenant_key => :read_write},
         all_tenant_actions: MapSet.new()
       })
@@ -680,7 +680,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
 
     reader =
       base_principal(%{
-        grants: MapSet.new(["call_specs.read"]),
+        grants: MapSet.new(["flows.read"]),
         assigned_tenants: %{tenant_key => :read},
         all_tenant_actions: MapSet.new()
       })
@@ -690,7 +690,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
 
     foreign_writer =
       base_principal(%{
-        grants: MapSet.new(["call_specs.read", "call_specs.write"]),
+        grants: MapSet.new(["flows.read", "flows.write"]),
         assigned_tenants: %{@other => :read_write},
         all_tenant_actions: MapSet.new()
       })
@@ -702,8 +702,8 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
       base_principal(%{
         grants:
           MapSet.new([
-            "call_specs.read",
-            "call_specs.write",
+            "flows.read",
+            "flows.write",
             "platform_services.read"
           ]),
         assigned_tenants: %{tenant_key => :read_write},

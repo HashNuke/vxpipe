@@ -301,7 +301,7 @@ defmodule Vxpipe.Console.AdminCallSpecsEndpointTest do
                    source
                  )
 
-        grants = MapSet.new(["call_specs.write"])
+        grants = MapSet.new(["flows.write"])
         writer = %{FakeUserIdentity.principal() | grants: grants, all_tenant_actions: grants}
         assert {:error, :forbidden} = Vxpipe.Calls.authorize_call_specs(writer, :read, tenant.key)
         assert :ok = Vxpipe.Calls.authorize_call_specs(writer, :write, tenant.key)

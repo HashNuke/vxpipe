@@ -85,12 +85,12 @@ defmodule Vxpipe.Identity.OAuth.DelegationTest do
       role()
       | grants: [
           %{permission: "calls.read", scope: :assigned_tenants},
-          %{permission: "call_specs.read", scope: :all_tenants}
+          %{permission: "flows.read", scope: :all_tenants}
         ]
     }
 
     authority = %{
-      "grants" => ["calls.read", "call_specs.read"],
+      "grants" => ["calls.read", "flows.read"],
       "assigned_tenants" => %{@tenant_a => "read_write"},
       "all_tenant_actions" => ["calls.read"],
       "account_kind" => "member"
@@ -101,8 +101,8 @@ defmodule Vxpipe.Identity.OAuth.DelegationTest do
 
     assert :ok = authorize(principal, "calls.read", @tenant_b)
     assert {:error, :forbidden} = authorize(principal, "calls.read", @tenant_a)
-    assert :ok = authorize(principal, "call_specs.read", @tenant_a)
-    assert {:error, :forbidden} = authorize(principal, "call_specs.read", @tenant_b)
+    assert :ok = authorize(principal, "flows.read", @tenant_a)
+    assert {:error, :forbidden} = authorize(principal, "flows.read", @tenant_b)
   end
 
   test "approved read caps and permissions restrict a currently more privileged user" do
@@ -137,7 +137,7 @@ defmodule Vxpipe.Identity.OAuth.DelegationTest do
       grants: [
         %{permission: "calls.read", scope: :assigned_tenants},
         %{permission: "calls.write", scope: :assigned_tenants},
-        %{permission: "call_specs.read", scope: :assigned_tenants}
+        %{permission: "flows.read", scope: :assigned_tenants}
       ]
     }
   end
@@ -150,7 +150,7 @@ defmodule Vxpipe.Identity.OAuth.DelegationTest do
       role_public_id: @role_id,
       role_revision: 3,
       authority: %{
-        "grants" => ["calls.read", "calls.write", "call_specs.read"],
+        "grants" => ["calls.read", "calls.write", "flows.read"],
         "assigned_tenants" => %{@tenant_a => "read_write"},
         "all_tenant_actions" => [],
         "account_kind" => "member"

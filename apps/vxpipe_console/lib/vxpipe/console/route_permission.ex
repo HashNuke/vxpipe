@@ -179,37 +179,37 @@ defmodule Vxpipe.Console.RoutePermission do
   defp tenant_requirement("GET", _tenant, ["dashboard"]), do: :authenticated
 
   defp tenant_requirement("GET", tenant, ["providers"]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["providers", _provider, "models"]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["providers", _provider, "voices"]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["providers", _provider, "voices", _operation]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["call-spec-editor-lookups"]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["telephony-services", _service, "numbers"]),
-    do: {:tenant, "call_specs.write", tenant}
+    do: {:tenant, "flows.write", tenant}
 
   defp tenant_requirement("GET", tenant, ["call-specs"]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("GET", tenant, ["call-specs", _id]),
-    do: {:tenant, "call_specs.read", tenant}
+    do: {:tenant, "flows.read", tenant}
 
   defp tenant_requirement("POST", tenant, ["call-specs"]),
-    do: {:tenant, "call_specs.write", tenant}
+    do: {:tenant, "flows.write", tenant}
 
   defp tenant_requirement("PUT", tenant, ["call-specs", _id]),
-    do: {:tenant, "call_specs.write", tenant}
+    do: {:tenant, "flows.write", tenant}
 
   defp tenant_requirement("POST", tenant, ["call-specs", _id, "revisions", _revision, "publish"]),
-    do: {:tenant, "call_specs.write", tenant}
+    do: {:tenant, "flows.write", tenant}
 
   defp tenant_requirement("GET", tenant, ["calls"]),
     do: {:tenant, "calls.read", tenant}

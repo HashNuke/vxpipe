@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.OAuthTenantScopeTest do
   end
 
   test "mixed all/assigned grants retain separate current and approved contexts" do
-    actor = principal(:member, %{@b => :read_write}, ["call_specs.read"])
+    actor = principal(:member, %{@b => :read_write}, ["flows.read"])
 
     actor = %{
       actor
@@ -31,8 +31,8 @@ defmodule Vxpipe.Calls.OAuthTenantScopeTest do
     assert keys == Enum.sort([@a, @b])
     assert :ok = UserAuthorization.authorize_tenant(actor, "calls.read", @b)
     assert {:error, :forbidden} = UserAuthorization.authorize_tenant(actor, "calls.read", @a)
-    assert :ok = UserAuthorization.authorize_tenant(actor, "call_specs.read", @a)
-    assert {:error, :forbidden} = UserAuthorization.authorize_tenant(actor, "call_specs.read", @b)
+    assert :ok = UserAuthorization.authorize_tenant(actor, "flows.read", @a)
+    assert {:error, :forbidden} = UserAuthorization.authorize_tenant(actor, "flows.read", @b)
   end
 
   test "approved all-tenant access covers future tenants and empty directories" do
@@ -62,7 +62,7 @@ defmodule Vxpipe.Calls.OAuthTenantScopeTest do
       credential_kind: :oauth,
       oauth_grant_public_id: "22222222-2222-4222-8222-222222222222",
       account_kind: kind,
-      grants: MapSet.new(["calls.read", "call_specs.read"]),
+      grants: MapSet.new(["calls.read", "flows.read"]),
       assigned_tenants: assigned,
       all_tenant_actions: MapSet.new(all),
       delegation: %{assigned_tenants: %{@a => :read_write}, all_tenant_actions: MapSet.new()}

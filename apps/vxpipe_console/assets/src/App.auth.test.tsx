@@ -705,7 +705,7 @@ const readMemberRole = {
   kind: null,
   grants: [
     { permission: "calls.read", scope: "assigned_tenants" },
-    { permission: "call_specs.read", scope: "assigned_tenants" },
+    { permission: "flows.read", scope: "assigned_tenants" },
   ],
   revision: 2,
 };

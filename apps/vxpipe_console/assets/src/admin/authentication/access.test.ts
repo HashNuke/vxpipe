@@ -48,7 +48,7 @@ describe("account authority shown in the prototype", () => {
       ...manager,
       grants: [
         { permission: "calls.read", scope: "all_tenants" as const },
-        { permission: "call_specs.read", scope: "assigned_tenants" as const },
+        { permission: "flows.read", scope: "assigned_tenants" as const },
       ],
     };
     expect(effectiveAccess(mixed, "calls")).toBe("read");

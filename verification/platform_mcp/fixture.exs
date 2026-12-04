@@ -419,7 +419,7 @@ defmodule Vxpipe.PlatformMCPFixture do
   defp scoped_actor(actor, tenant, kind) do
     permissions =
       ~w(calls.read calls.write) ++
-        if(kind == "full", do: ~w(call_specs.read call_specs.write), else: [])
+        if(kind == "full", do: ~w(flows.read flows.write), else: [])
 
     {:ok, role} =
       Roles.create_role(dependencies(), actor, %{

@@ -13,8 +13,8 @@ defmodule Vxpipe.Calls.UserAuthorization do
   @tenant_actions [
     "calls.read",
     "calls.write",
-    "call_specs.read",
-    "call_specs.write",
+    "flows.read",
+    "flows.write",
     "tenant_services.read",
     "tenant_services.write",
     "tenant_api_keys.write",

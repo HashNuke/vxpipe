@@ -14,17 +14,17 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
           InstallationOperator.authority(),
           principal([]),
           principal(["tenants.write"]),
-          principal(["call_specs.write"])
+          principal(["flows.write"])
         ] do
       assert {:error, :forbidden} = DemoSamples.install(actor, @tenant, options)
     end
 
-    actor = %{principal(["tenants.write", "call_specs.write"]) | assigned_tenants: %{}}
+    actor = %{principal(["tenants.write", "flows.write"]) | assigned_tenants: %{}}
     assert {:error, :forbidden} = DemoSamples.install(actor, @tenant, options)
   end
 
   test "rejects an invalid tenant locator before repository access" do
-    actor = principal(["tenants.write", "call_specs.write"])
+    actor = principal(["tenants.write", "flows.write"])
     assert {:error, :invalid_tenant_key} = DemoSamples.install(actor, "", [])
   end
 

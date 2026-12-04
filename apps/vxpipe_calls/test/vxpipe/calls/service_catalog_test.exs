@@ -110,7 +110,7 @@ defmodule Vxpipe.Calls.ServiceCatalogTest do
       user_public_id: "11111111-1111-4111-8111-111111111111",
       session_public_id: "22222222-2222-4222-8222-222222222222",
       account_kind: :member,
-      grants: MapSet.new(["call_specs.read" | extra]),
+      grants: MapSet.new(["flows.read" | extra]),
       assigned_tenants: %{@tenant => :read},
       all_tenant_actions: MapSet.new()
     }

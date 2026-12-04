@@ -56,7 +56,7 @@ defmodule Vxpipe.Calls.CallSpecEditorLookupsTest do
 
   defp member_principal(
          tenant,
-         grants \\ ["calls.read", "calls.write", "call_specs.read", "call_specs.write"]
+         grants \\ ["calls.read", "calls.write", "flows.read", "flows.write"]
        ) do
     %UserPrincipal{
       user_public_id: "11111111-1111-4111-8111-111111111111",
@@ -77,8 +77,8 @@ defmodule Vxpipe.Calls.CallSpecEditorLookupsTest do
         MapSet.new([
           "calls.read",
           "calls.write",
-          "call_specs.read",
-          "call_specs.write",
+          "flows.read",
+          "flows.write",
           "platform_services.read"
         ]),
       assigned_tenants: %{tenant => :read_write},
@@ -202,7 +202,7 @@ defmodule Vxpipe.Calls.CallSpecEditorLookupsTest do
     }
   end
 
-  test "assigned member with call_specs.read loads tenant-owned editor lookups without tenant_services.read" do
+  test "assigned member with flows.read loads tenant-owned editor lookups without tenant_services.read" do
     opts =
       options(bindings_fixture(@tenant), services_fixture(@tenant), applications_fixture(@tenant))
 
@@ -254,7 +254,7 @@ defmodule Vxpipe.Calls.CallSpecEditorLookupsTest do
     refute Enum.any?(lookups.tool_catalog.tools, &(&1.type == "mcp"))
   end
 
-  test "editor lookups still enforce call_specs.read, tenant pinning and key format" do
+  test "editor lookups still enforce flows.read, tenant pinning and key format" do
     opts =
       options(bindings_fixture(@tenant), services_fixture(@tenant), applications_fixture(@tenant))
 

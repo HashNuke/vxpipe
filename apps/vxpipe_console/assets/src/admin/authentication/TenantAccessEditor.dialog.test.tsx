@@ -12,7 +12,7 @@ test("Add tenants opens a dialog without expanding the form", () => {
     ...role,
     grants: [
       { permission: "calls.read", scope: "assigned_tenants" as const },
-      { permission: "call_specs.read", scope: "assigned_tenants" as const },
+      { permission: "flows.read", scope: "assigned_tenants" as const },
     ],
   };
 

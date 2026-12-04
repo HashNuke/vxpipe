@@ -2,7 +2,7 @@ defmodule Vxpipe.Calls.ApiKeyAccess do
   @moduledoc "Permission scopes for Vxpipe access-key management and delegation."
   alias Vxpipe.Calls.UserAuthorization
 
-  @full_actions ~w(calls.read calls.write call_specs.read call_specs.write tenant_services.read tenant_services.write tenant_api_keys.write access_keys.read access_keys.write)
+  @full_actions ~w(calls.read calls.write flows.read flows.write tenant_services.read tenant_services.write tenant_api_keys.write access_keys.read access_keys.write)
 
   def scope(principal, mode) when mode in [:read, :write, :calls, :full] do
     actions = actions(mode)

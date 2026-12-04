@@ -21,7 +21,7 @@ defmodule Vxpipe.Calls.CallSpecEditorLookups do
     privileged = UserAuthorization.platform_authoring_allowed?(principal)
 
     with :ok <- ProviderAuth.tenant_key(tenant),
-         :ok <- UserAuthorization.authorize_tenant(principal, "call_specs.read", tenant),
+         :ok <- UserAuthorization.authorize_tenant(principal, "flows.read", tenant),
          {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
          {:ok, telephony} <- list_member_services(tenant, options, privileged),
          {:ok, applications} <- list_member_applications(tenant, options, privileged),

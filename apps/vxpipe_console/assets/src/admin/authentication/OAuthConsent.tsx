@@ -27,8 +27,8 @@ export type ConsentStep = "consent" | "unavailable";
 
 const permissionDetails: Record<string, string> = {
   "calls.read": "View calls and their details.",
-  "call_specs.read": "View your voice-agent configurations.",
-  "call_specs.write": "Create and change voice-agent configurations.",
+  "flows.read": "View your voice-agent configurations.",
+  "flows.write": "Create and change voice-agent configurations.",
 };
 
 function permissionLabel(key: string) {

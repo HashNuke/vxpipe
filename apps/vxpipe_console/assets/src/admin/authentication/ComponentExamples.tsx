@@ -33,8 +33,8 @@ export function ComponentExamples({
   const mixedScopeGrants: Grant[] = [
     { permission: "calls.read", scope: "all_tenants" },
     { permission: "calls.write", scope: "assigned_tenants" },
-    { permission: "call_specs.read", scope: "assigned_tenants" },
-    { permission: "call_specs.write", scope: "assigned_tenants" },
+    { permission: "flows.read", scope: "assigned_tenants" },
+    { permission: "flows.write", scope: "assigned_tenants" },
   ];
   const [grants, setGrants] = useState<Grant[]>(
     variant === "empty" ? [] : variant === "mixed-scopes" ? mixedScopeGrants : roles[2].grants,

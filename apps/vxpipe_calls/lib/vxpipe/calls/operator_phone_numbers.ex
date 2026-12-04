@@ -12,7 +12,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
 
   # Safe authoring number choices for assigned members.
   #
-  # Requires exact `call_specs.write` tenant authority (never broad
+  # Requires exact `flows.write` tenant authority (never broad
   # `tenant_services.read`). The resolved service must be tenant-pinned and
   # tenant-owned unless the author may reference platform services. The
   # credential payload stays inside the reader closure; output is limited to
@@ -20,7 +20,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
   # ingress keys, or credential ids.
   def list(%UserPrincipal{} = principal, tenant, service, query, options) when is_list(options) do
     with :ok <- ProviderAuth.tenant_key(tenant),
-         :ok <- UserAuthorization.authorize_tenant(principal, "call_specs.write", tenant),
+         :ok <- UserAuthorization.authorize_tenant(principal, "flows.write", tenant),
          :ok <- validate_query(query),
          {:ok, snapshot} <- TelephonyServices.resolve(tenant, service, options),
          true <- snapshot.service.tenant_key == tenant,

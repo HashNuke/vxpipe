@@ -96,7 +96,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
     assert {:error, :forbidden} =
              OperatorPhoneNumbers.list(no_grant, @tenant, "primary-phone", query, options)
 
-    read_only = member_principal(@tenant, ["call_specs.read"])
+    read_only = member_principal(@tenant, ["flows.read"])
 
     assert {:error, :forbidden} =
              OperatorPhoneNumbers.list(read_only, @tenant, "primary-phone", query, options)
@@ -176,7 +176,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
     def resolve(_context, _tenant, _name), do: {:error, :telephony_service_not_found}
   end
 
-  defp member_principal(tenant, grants \\ ["call_specs.read", "call_specs.write"]) do
+  defp member_principal(tenant, grants \\ ["flows.read", "flows.write"]) do
     %UserPrincipal{
       user_public_id: "11111111-1111-4111-8111-111111111111",
       session_public_id: "22222222-2222-4222-8222-222222222222",
@@ -193,7 +193,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
       session_public_id: "22222222-2222-4222-8222-222222222222",
       account_kind: :admin,
       grants:
-        MapSet.new(["call_specs.read", "call_specs.write", "platform_services.read"]),
+        MapSet.new(["flows.read", "flows.write", "platform_services.read"]),
       assigned_tenants: %{tenant => :read_write},
       all_tenant_actions: MapSet.new()
     }

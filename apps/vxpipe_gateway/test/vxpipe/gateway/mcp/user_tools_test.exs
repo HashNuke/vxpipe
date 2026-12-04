@@ -32,7 +32,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
   end
 
   test "call-spec discovery separates reads from writes and honors membership caps" do
-    reader = principal(~w(call_specs.read call_specs.write), :read)
+    reader = principal(~w(flows.read flows.write), :read)
     read_names = ~w(list_call_specs get_call_spec list_services list_provider_models)
     assert names(CallSpecTools.list(reader)) == read_names
 
@@ -99,7 +99,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
   end
 
   test "OAuth tools respect the approved tenant ceiling even for an administrator" do
-    grants = ~w(calls.read calls.write call_specs.read call_specs.write users.read)
+    grants = ~w(calls.read calls.write flows.read flows.write users.read)
     actor = principal(grants)
 
     delegated = %{

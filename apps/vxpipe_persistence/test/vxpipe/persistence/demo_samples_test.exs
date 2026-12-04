@@ -29,7 +29,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       user_public_id: "user",
       session_public_id: "session",
       account_kind: :member,
-      grants: MapSet.new(["tenants.write", "call_specs.write"]),
+      grants: MapSet.new(["tenants.write", "flows.write"]),
       assigned_tenants: %{tenant.key => :read_write},
       all_tenant_actions: MapSet.new()
     }
