@@ -21,7 +21,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
       assert JSON.decode!(response.resp_body) == %{
                "tenant" => %{"key" => @tenant, "name" => "Example"},
-               "call_specs" => [
+               "flows" => [
                  %{
                    "id" => "example",
                    "name" => "Example spec",
@@ -41,8 +41,8 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       response = request(@path <> "/example" <> suffix, "full-key")
       assert response.status == 200
       assert_received {:fetch_revision, @tenant, "example", ^expected}
-      result = JSON.decode!(response.resp_body)["call_spec"]
-      assert result["call_spec_id"] == "example"
+      result = JSON.decode!(response.resp_body)["flow"]
+      assert result["flow_id"] == "example"
       assert result["source"] == %{"schema_version" => "20261004.01", "name" => "Portable"}
       assert result["revision"] == expected
       assert result["latest_revision"] == 3
@@ -95,7 +95,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       )
 
     assert response.status == 200
-    spec = JSON.decode!(response.resp_body)["call_spec"]
+    spec = JSON.decode!(response.resp_body)["flow"]
     assert spec["source"] == source
     assert spec["source_digest"] == "digest"
     assert spec["revision"] == 1
@@ -157,7 +157,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
   defp detail(conn) do
     assert conn.status == 200
-    JSON.decode!(conn.resp_body)["call_spec"]
+    JSON.decode!(conn.resp_body)["flow"]
   end
 
   test "voice summaries require read access to the tenant and an explicit revision" do
@@ -355,7 +355,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
     {:ok,
      %FlowRevision{
        tenant_key: tenant,
-       call_spec_id: "voice-spec",
+       flow_id: "voice-spec",
        revision: version,
        schema_version: "20261004.01",
        source: %{
@@ -391,7 +391,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
     {:ok,
      %FlowRevision{
        tenant_key: tenant,
-       call_spec_id: id,
+       flow_id: id,
        revision: version,
        schema_version: "20261004.01",
        source:

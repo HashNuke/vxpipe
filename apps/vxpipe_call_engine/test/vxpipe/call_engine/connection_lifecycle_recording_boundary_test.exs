@@ -53,7 +53,7 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
         {
           key,
           %ResolvedCallPlan.Participant{
-            call_spec_key: key,
+            flow_key: key,
             participant_id: participant_id,
             activation_id: nil,
             kind: :human,
@@ -84,8 +84,8 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
         else: participants |> Map.keys() |> List.first()
 
     %ResolvedCallPlan{
-      call_spec_id: "spec-rec-bound",
-      call_spec_revision: 1,
+      flow_id: "spec-rec-bound",
+      flow_revision: 1,
       schema_version: "1",
       tenant_id: context.tenant,
       actor_id: "actor-rec-bound",
@@ -102,7 +102,7 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
         save_transcripts: :inherit
       },
       participants: participants,
-      transfer_policy: %Vxpipe.CallEngine.CallSpec.TransferPolicy{attempt_timeout_ms: 30_000},
+      transfer_policy: %Vxpipe.CallEngine.Flow.TransferPolicy{attempt_timeout_ms: 30_000},
       call_variables: %{},
       tool_visibility: %{},
       max_duration_ms: 60_000

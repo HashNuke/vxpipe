@@ -46,7 +46,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     owner = self()
 
     {:ok, policy} =
-      Vxpipe.CallEngine.CallSpec.Guardrails.new(
+      Vxpipe.CallEngine.Flow.Guardrails.new(
         %{
           "before_turn" => [
             %{
@@ -137,7 +137,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
         ]
       }
 
-      {:ok, policy} = Vxpipe.CallEngine.CallSpec.Guardrails.new(questions, [])
+      {:ok, policy} = Vxpipe.CallEngine.Flow.Guardrails.new(questions, [])
 
       tasks =
         start_supervised!({Task.Supervisor, name: {:global, {:literal_tasks, make_ref()}}},
@@ -1234,7 +1234,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     owner = self()
 
     {:ok, policy} =
-      Vxpipe.CallEngine.CallSpec.Guardrails.new(
+      Vxpipe.CallEngine.Flow.Guardrails.new(
         %{
           "after_turn" => [
             %{"id" => "safe", "question" => "Appropriate?", "required_answer" => "yes"}

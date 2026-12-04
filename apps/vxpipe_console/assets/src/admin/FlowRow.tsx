@@ -19,7 +19,7 @@ export function FlowRow({
   linkCalls?: boolean;
 }) {
   const label = flow.name ?? "Untitled flow";
-  const href = `/t/${encodeURIComponent(tenant.key)}/calls?call_spec_id=${encodeURIComponent(flow.id)}`;
+  const href = `/t/${encodeURIComponent(tenant.key)}/calls?flow_id=${encodeURIComponent(flow.id)}`;
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     if (!onSelect || !shouldInterceptNavigation(event)) return;

@@ -284,7 +284,7 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStoreTest do
 
   defp subject(c, kind) do
     {:ok, draft} = Calls.save_flow(c.tenant, source(kind), c.options)
-    {:ok, published} = Calls.publish_flow(c.tenant, draft.call_spec_id, 1, c.options)
+    {:ok, published} = Calls.publish_flow(c.tenant, draft.flow_id, 1, c.options)
 
     if kind == :incoming do
       unique = Integer.to_string(System.unique_integer([:positive]))
@@ -308,7 +308,7 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStoreTest do
       claim
     else
       {:ok, call} =
-        Calls.claim_call(c.actor, c.tenant, published.call_spec_id, %{}, nil, nil, c.options)
+        Calls.claim_call(c.actor, c.tenant, published.flow_id, %{}, nil, nil, c.options)
 
       if kind == :web, do: web_claim(c, call), else: call
     end

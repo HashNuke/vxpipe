@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, RemoteMCPFixture, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, RemoteMCPFixture, RoomCapabilitySupervisor}
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.AttachConnection
@@ -715,11 +715,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
         source
       end
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "native-mcp", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "native-mcp", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "native-mcp", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "native-mcp", revision: 1}, transport: %{type: "web"}},
                tenant_id: tenant,
                actor_id: "actor"
              )

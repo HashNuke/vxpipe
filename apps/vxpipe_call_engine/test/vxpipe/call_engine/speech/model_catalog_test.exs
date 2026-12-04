@@ -86,7 +86,7 @@ defmodule Vxpipe.CallEngine.Speech.ModelCatalogTest do
         source = %{"provider" => provider, "model" => model.id, "options" => options}
 
         assert {:ok, _selection} =
-                 Vxpipe.CallEngine.CallSpec.CapabilitySelection.new(
+                 Vxpipe.CallEngine.Flow.CapabilitySelection.new(
                    source,
                    Map.fetch!(kinds, capability),
                    ["selection"]

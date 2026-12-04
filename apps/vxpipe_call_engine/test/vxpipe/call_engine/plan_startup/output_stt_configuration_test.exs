@@ -5,12 +5,12 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTConfigurationTest do
   alias Vxpipe.CallEngine.{
     CapabilityCatalog,
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     PlanStartup
   }
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.TestTenantCredentialSource
   alias Vxpipe.Providers.Google.{STT, STTSession}
   alias Vxpipe.Providers.MorseCode.STSSession
@@ -311,16 +311,16 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTConfigurationTest do
       }
     }
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "output-config", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "output-config", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "output-config", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "output-config", revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant-output-config",
                actor_id: "actor-output-config"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 

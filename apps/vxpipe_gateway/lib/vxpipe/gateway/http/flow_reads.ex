@@ -4,7 +4,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReads do
   import Plug.Conn
 
   alias Vxpipe.Calls
-  alias Vxpipe.Calls.{CallSpecErrors, FlowPage}
+  alias Vxpipe.Calls.{FlowErrors, FlowPage}
   alias Vxpipe.Gateway.FlowJSON
   alias Vxpipe.Gateway.HTTP.{PageQuery, ProductAuthentication}
 
@@ -104,7 +104,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReads do
   defp respond(conn, {:ok, body}), do: json(conn, 200, body)
 
   defp respond(conn, {:error, reason}) do
-    {status, error} = CallSpecErrors.read_response(reason)
+    {status, error} = FlowErrors.read_response(reason)
     json(conn, status, %{error: error})
   end
 

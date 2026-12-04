@@ -3,7 +3,7 @@ defmodule Vxpipe.Calls.DemoSamples do
 
   alias Vxpipe.Calls.{
     FlowAuthoring,
-    CallSpecs,
+    Flows,
     EffectiveServiceBindings,
     ProviderAuth,
     Repositories,
@@ -142,7 +142,7 @@ defmodule Vxpipe.Calls.DemoSamples do
            FlowAuthoring.publish(
              actor,
              tenant_key,
-             draft.call_spec_id,
+             draft.flow_id,
              draft.revision,
              options
            ) do
@@ -154,8 +154,8 @@ defmodule Vxpipe.Calls.DemoSamples do
 
   defp resume_entry(entry, actor, tenant_key, id, repository, options) do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant_key, id]),
-         {:ok, latest} <- CallSpecs.fetch(tenant_key, id, next - 1, options),
-         true <- latest.tenant_key == tenant_key and latest.call_spec_id == id,
+         {:ok, latest} <- Flows.fetch(tenant_key, id, next - 1, options),
+         true <- latest.tenant_key == tenant_key and latest.flow_id == id,
          true <- latest.source_digest == source_digest(entry.source),
          {:ok, published} <- publish_if_needed(actor, tenant_key, latest, repository, options) do
       installed(entry, published)
@@ -168,7 +168,7 @@ defmodule Vxpipe.Calls.DemoSamples do
   defp publish_if_needed(actor, tenant_key, latest, repository, options) do
     case Repositories.call(repository, :fetch_published_revision, [
            tenant_key,
-           latest.call_spec_id
+           latest.flow_id
          ]) do
       {:ok, %{revision: revision}} when revision == latest.revision ->
         {:ok, latest}
@@ -177,16 +177,16 @@ defmodule Vxpipe.Calls.DemoSamples do
         FlowAuthoring.publish(
           actor,
           tenant_key,
-          latest.call_spec_id,
+          latest.flow_id,
           latest.revision,
           options
         )
 
-      {:error, :call_spec_not_published} ->
+      {:error, :flow_not_published} ->
         FlowAuthoring.publish(
           actor,
           tenant_key,
-          latest.call_spec_id,
+          latest.flow_id,
           latest.revision,
           options
         )
@@ -201,7 +201,7 @@ defmodule Vxpipe.Calls.DemoSamples do
       id: entry.id,
       name: entry.name,
       status: :installed,
-      call_spec_id: revision.call_spec_id,
+      flow_id: revision.flow_id,
       revision: revision.revision
     }
   end

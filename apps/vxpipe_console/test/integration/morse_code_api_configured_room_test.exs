@@ -6,7 +6,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
   @moduletag timeout: 60_000
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
   alias Vxpipe.CallEngine.Diagnostics.{AgentRuntimeModelProvider, ModelFixture}
 
@@ -205,7 +205,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
     assert {:ok, publication} =
              Vxpipe.Calls.publish_flow(
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                options
              )
@@ -213,22 +213,22 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
     refute :erlang.term_to_binary(publication) =~ "configured room compatibility key"
 
     assert {:ok, spec} =
-             CallSpec.new(publication.source,
-               resource_id: publication.call_spec_id,
+             Flow.new(publication.source,
+               resource_id: publication.flow_id,
                revision: publication.revision
              )
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: publication.call_spec_id, revision: publication.revision},
+                 flow: %{id: publication.flow_id, revision: publication.revision},
                  transport: %{type: "web"}
                },
                tenant_id: tenant.key,
                actor_id: "morse-room-test"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,

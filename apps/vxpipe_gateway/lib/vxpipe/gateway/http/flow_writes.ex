@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.HTTP.FlowWrites do
   @moduledoc false
   import Plug.Conn
-  alias Vxpipe.Calls.{CallSpecErrors, FlowRevision, ProviderAuth}
+  alias Vxpipe.Calls.{FlowErrors, FlowRevision, ProviderAuth}
   alias Vxpipe.Gateway.HTTP.ProductAuthentication
   alias Vxpipe.Gateway.FlowJSON
 
@@ -45,7 +45,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
          {:ok, function, arguments, status} <- input(operation, conn.body_params),
          {:ok, %FlowRevision{tenant_key: ^tenant} = revision} <-
            backend(options, function, [author, tenant | arguments]) do
-      json(conn, status, %{call_spec: FlowJSON.write_revision(revision)})
+      json(conn, status, %{flow: FlowJSON.write_revision(revision)})
     else
       {:error, reason} -> error(conn, reason)
       _invalid_result -> error(conn, :authoring_unavailable)
@@ -115,7 +115,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
   end
 
   defp error(conn, reason) do
-    {status, error} = CallSpecErrors.response(reason)
+    {status, error} = FlowErrors.response(reason)
     json(conn, status, %{error: error})
   end
 

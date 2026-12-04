@@ -55,8 +55,8 @@ defmodule Vxpipe.Persistence.OutgoingCallStore do
     query =
       from(call in Call,
         join: tenant in assoc(call, :tenant),
-        join: revision in assoc(call, :call_spec_revision),
-        join: specification in assoc(revision, :call_spec),
+        join: revision in assoc(call, :flow_revision),
+        join: specification in assoc(revision, :flow),
         where: tenant.key == ^expected.tenant_key and call.public_id == ^expected.id,
         lock: "FOR UPDATE OF c0",
         select: {call, {tenant, specification, revision}}

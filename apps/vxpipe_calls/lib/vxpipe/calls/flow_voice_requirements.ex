@@ -26,7 +26,7 @@ defmodule Vxpipe.Calls.FlowVoiceRequirements do
          %{voices: %{parameter: parameter}} <- Enum.find(adapter.models(), &(&1.id == model)),
          false <- selected?(field(field(selection, "options"), parameter)) do
       {:error,
-       Error.new(:invalid_call_spec, "The flow is invalid.",
+       Error.new(:invalid_flow, "The flow is invalid.",
          details: %{
            "path" => path ++ ["options", parameter],
            "reason" => "Choose a voice before saving or publishing."

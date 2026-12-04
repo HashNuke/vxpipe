@@ -1,11 +1,11 @@
 defmodule Vxpipe.Calls.PreparedCallFactory do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, ResolvedCallPlan}
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
-    CallSpecCredentials,
+    FlowCredentials,
     FlowRevision,
     PreparedCall,
     PublicId
@@ -15,17 +15,17 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
           {:ok, PreparedCall.t()} | {:error, term()}
   def build(%FlowRevision{} = revision, initial_variables, transport, options)
       when is_map(initial_variables) and transport in [:web, :telephony] and is_list(options) do
-    with {:ok, call_spec} <-
-           CallSpec.new(revision.source,
-             resource_id: revision.call_spec_id,
+    with {:ok, flow} <-
+           Flow.new(revision.source,
+             resource_id: revision.flow_id,
              revision: revision.revision
            ),
-         {:ok, call_spec} <- outgoing_destination(call_spec, Keyword.get(options, :outgoing_to)),
-         :ok <- CallSpecCredentials.check(call_spec, revision.tenant_key, options),
+         {:ok, flow} <- outgoing_destination(flow, Keyword.get(options, :outgoing_to)),
+         :ok <- FlowCredentials.check(flow, revision.tenant_key, options),
          {:ok, invocation} <- invocation(revision, initial_variables, transport, options),
          {:ok, plan} <-
            CallPlanCompiler.compile(
-             call_spec,
+             flow,
              invocation,
              Keyword.put(
                options,
@@ -33,7 +33,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
                Map.get(revision.compiled_metadata, "agent_protocol")
              )
            ),
-         {:ok, plan} <- CallSpecCredentials.pin(call_spec, plan, options),
+         {:ok, plan} <- FlowCredentials.pin(flow, plan, options),
          {:ok, plan} <- Vxpipe.CallEngine.prepare_call_audio(plan, options) do
       {:ok, prepared_call(plan, revision.routes, initial_variables, options)}
     end
@@ -44,8 +44,8 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
   # An outgoing callee either has a fixed number in its flow or takes the request's
   # `to`. The resolved number is pinned into the plan, so the dial and the plan digest
   # agree on whom this call reaches.
-  defp outgoing_destination(%CallSpec{direction: :outgoing} = call_spec, to) do
-    callee = Map.fetch!(call_spec.participants, call_spec.entry_caller)
+  defp outgoing_destination(%Flow{direction: :outgoing} = flow, to) do
+    callee = Map.fetch!(flow.participants, flow.entry_caller)
 
     case {callee.connection.number, to} do
       {nil, nil} ->
@@ -57,28 +57,28 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
 
           {:ok,
            %{
-             call_spec
-             | participants: Map.put(call_spec.participants, callee.call_spec_key, callee)
+             flow
+             | participants: Map.put(flow.participants, callee.flow_key, callee)
            }}
         else
           {:error, :invalid_to}
         end
 
       {_fixed, nil} ->
-        {:ok, call_spec}
+        {:ok, flow}
 
       {_fixed, _to} ->
         {:error, :to_not_allowed}
     end
   end
 
-  defp outgoing_destination(call_spec, nil), do: {:ok, call_spec}
-  defp outgoing_destination(_call_spec, _to), do: {:error, :to_not_allowed}
+  defp outgoing_destination(flow, nil), do: {:ok, flow}
+  defp outgoing_destination(_flow, _to), do: {:error, :to_not_allowed}
 
   defp invocation(revision, initial_variables, transport, options) do
     CallInvocation.new(
       %{
-        call_spec: %{id: revision.call_spec_id, revision: revision.revision},
+        flow: %{id: revision.flow_id, revision: revision.revision},
         initial_variables: initial_variables,
         transport: %{type: Atom.to_string(transport)}
       },
@@ -93,8 +93,8 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
     %PreparedCall{
       id: plan.call_id,
       tenant_key: plan.tenant_id,
-      call_spec_id: plan.call_spec_id,
-      call_spec_revision: plan.call_spec_revision,
+      flow_id: plan.flow_id,
+      flow_revision: plan.flow_revision,
       schema_version: plan.schema_version,
       participant_routes: Map.new(routes, &{&1.key, &1.participant_ref}),
       entry_caller: plan.entry_caller,

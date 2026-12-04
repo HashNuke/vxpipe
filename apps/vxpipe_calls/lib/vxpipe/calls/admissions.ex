@@ -3,7 +3,7 @@ defmodule Vxpipe.Calls.Admissions do
 
   alias Vxpipe.Calls.{
     AdmissionClaim,
-    CallSpecCredentials,
+    FlowCredentials,
     CallManagementAuthorization,
     IssuedJoinToken,
     JoinToken,
@@ -36,15 +36,15 @@ defmodule Vxpipe.Calls.Admissions do
          {:ok, revision} <-
            Repositories.call(flow_repository, :fetch_revision, [
              principal.tenant_key,
-             route.call_spec_id,
-             route.call_spec_revision
+             route.flow_id,
+             route.flow_revision
            ]),
          {:ok, call} <- PreparedCallFactory.build(revision, initial_variables, :web, options),
          :ok <- entry_caller(route.participant_ref, call.entry_caller),
          {:ok, token_pair} <-
            build_token(call.plan, participant_key, route.participant_ref, options),
          {:ok, stored_call, _stored_token} <-
-           CallSpecCredentials.with_active(revision, call.plan, options, fn ->
+           FlowCredentials.with_active(revision, call.plan, options, fn ->
              Repositories.call(call_repository, :insert_prepared_call, [call, token_pair.stored])
            end) do
       {:ok, stored_call, token_pair.issued}

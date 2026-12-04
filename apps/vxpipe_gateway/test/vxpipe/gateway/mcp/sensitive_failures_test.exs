@@ -86,10 +86,10 @@ defmodule Vxpipe.Gateway.MCP.SensitiveFailuresTest do
 
     {:ok, actor} = Calls.authenticate_api_key(key.secret, calls_options)
     {:ok, revision} = Calls.save_flow(tenant.key, source(), calls_options)
-    {:ok, _} = Calls.publish_flow(tenant.key, revision.call_spec_id, 1, calls_options)
+    {:ok, _} = Calls.publish_flow(tenant.key, revision.flow_id, 1, calls_options)
 
     {:ok, call} =
-      Calls.claim_call(actor, tenant.key, revision.call_spec_id, %{}, nil, nil, calls_options)
+      Calls.claim_call(actor, tenant.key, revision.flow_id, %{}, nil, nil, calls_options)
 
     args = %{tenant_key: tenant.key, call_id: call.id}
     options = Endpoint.init(Keyword.put(c.options, :call_options, calls_options))

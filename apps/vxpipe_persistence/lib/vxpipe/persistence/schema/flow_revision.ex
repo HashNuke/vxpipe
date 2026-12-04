@@ -2,9 +2,9 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Vxpipe.Persistence.Schema.{CallSpec, ParticipantRoute, TelephonyRoute}
+  alias Vxpipe.Persistence.Schema.{Flow, ParticipantRoute, TelephonyRoute}
 
-  schema "call_spec_revisions" do
+  schema "flow_revisions" do
     field(:revision, :integer)
     field(:schema_version, :string)
     field(:source, :map)
@@ -13,7 +13,7 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
     field(:validation_errors, {:array, :map})
     field(:validation_warnings, {:array, :map})
 
-    belongs_to(:call_spec, CallSpec)
+    belongs_to(:flow, Flow)
     has_many(:participant_routes, ParticipantRoute)
     has_many(:telephony_routes, TelephonyRoute)
 
@@ -30,7 +30,7 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
       :compiled_metadata,
       :validation_errors,
       :validation_warnings,
-      :call_spec_id
+      :flow_id
     ])
     |> validate_required([
       :revision,
@@ -39,14 +39,14 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
       :source_digest,
       :compiled_metadata,
       :validation_errors,
-      :call_spec_id
+      :flow_id
     ])
     |> validate_number(:revision, greater_than: 0)
     |> validate_length(:schema_version, is: 11)
     |> validate_length(:source_digest, is: 64)
-    |> foreign_key_constraint(:call_spec_id)
+    |> foreign_key_constraint(:flow_id)
     |> unique_constraint(:revision,
-      name: :call_spec_revisions_call_spec_id_revision_index
+      name: :flow_revisions_flow_id_revision_index
     )
   end
 end

@@ -64,7 +64,7 @@ defmodule Vxpipe.Console.GuardrailInspectionEndpointTest do
     {:ok, other, _} = Administration.bootstrap_tenant("Separate", [:calls], options)
     {:ok, principal} = Administration.authenticate(tenant.key, key.secret, :calls, options)
     {:ok, draft} = Calls.save_flow(tenant.key, spec(), options)
-    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     {:ok, prepared, token} = Calls.prepare_call(principal, route.key, %{}, options)
     scope = %{tenant_key: tenant.key, call_id: prepared.id, participant_key: route.key}

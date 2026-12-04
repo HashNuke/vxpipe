@@ -118,7 +118,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
       assert {:ok, published} =
                Calls.publish_flow(
                  tenant.key,
-                 revision.call_spec_id,
+                 revision.flow_id,
                  revision.revision,
                  options
                )

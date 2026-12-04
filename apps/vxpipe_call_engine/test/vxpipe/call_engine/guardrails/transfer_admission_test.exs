@@ -107,7 +107,7 @@ defmodule Vxpipe.CallEngine.Guardrails.TransferAdmissionTest do
     assert bind.invocation_id == @transfer_call_id
     assert bind.verdict == :passed
     assert bind.source_activation_id == "activation-1"
-    assert bind.destination_call_spec_key == "billing"
+    assert bind.destination_flow_key == "billing"
     assert bind.incarnation_id == "incarnation-1"
     assert is_binary(bind.policy_digest)
     assert bind.policy_revision == 4

@@ -30,10 +30,10 @@ defmodule Vxpipe.Calls.CallCleanupCompletionTest do
     }
 
     {:ok, draft} = Calls.save_flow(tenant.key, source, options)
-    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     {:ok, call} =
-      Calls.claim_call(actor, tenant.key, published.call_spec_id, %{}, nil, nil, options)
+      Calls.claim_call(actor, tenant.key, published.flow_id, %{}, nil, nil, options)
 
     {:ok, token} = Calls.issue_call_join_token(actor, tenant.key, call.id, nil, options)
 

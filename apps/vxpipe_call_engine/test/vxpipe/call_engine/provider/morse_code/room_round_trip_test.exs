@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.RoomRoundTripTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     Diagnostics.AgentRuntimeModelProvider,
     Diagnostics.ModelFixture
   }
@@ -246,8 +246,8 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.RoomRoundTripTest do
   end
 
   defp compile_plan do
-    assert {:ok, call_spec} =
-             CallSpec.new(call_spec_input(),
+    assert {:ok, flow} =
+             Flow.new(flow_input(),
                resource_id: "morse-round-trip",
                revision: 1
              )
@@ -255,7 +255,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.RoomRoundTripTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "morse-round-trip", revision: 1},
+                 flow: %{id: "morse-round-trip", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -265,11 +265,11 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.RoomRoundTripTest do
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: "20260915.01",
       wait_sounds: %{call_setup: nil},

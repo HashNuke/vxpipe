@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Guardrails.ParticipantTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec.Guardrails
+  alias Vxpipe.CallEngine.Flow.Guardrails
   alias Vxpipe.CallEngine.Guardrails.Participant
 
   setup do

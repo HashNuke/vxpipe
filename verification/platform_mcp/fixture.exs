@@ -286,14 +286,14 @@ defmodule Vxpipe.PlatformMCPFixture do
         )
 
       {:ok, spec} =
-        Vxpipe.CallEngine.CallSpec.new(outbound_source(), resource_id: "ownership", revision: 1)
+        Vxpipe.CallEngine.Flow.new(outbound_source(), resource_id: "ownership", revision: 1)
 
       id = "acceptance-#{System.unique_integer([:positive])}"
 
       {:ok, invocation} =
         Vxpipe.CallEngine.CallInvocation.new(
           %{
-            call_spec: %{id: "ownership", revision: 1},
+            flow: %{id: "ownership", revision: 1},
             initial_variables: %{},
             transport: %{type: "web"}
           },

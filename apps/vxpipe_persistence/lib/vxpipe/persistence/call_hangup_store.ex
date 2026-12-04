@@ -19,8 +19,8 @@ defmodule Vxpipe.Persistence.CallHangupStore do
       query =
         from(call in Call,
           join: tenant in assoc(call, :tenant),
-          join: revision in assoc(call, :call_spec_revision),
-          join: specification in assoc(revision, :call_spec),
+          join: revision in assoc(call, :flow_revision),
+          join: specification in assoc(revision, :flow),
           where: tenant.key == ^tenant and call.public_id == ^id,
           lock: "FOR UPDATE OF c0",
           select: {call, {tenant, specification, revision}}

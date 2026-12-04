@@ -11,12 +11,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.TerminalDescriptorTest do
       type: :participant_transfer,
       conversation_mode: :blocking,
       transfer: %ParticipantTransfer.Binding{
-        source_call_spec_key: "reception",
+        source_flow_key: "reception",
         source_participant_id: "participant-reception",
         source_activation_id: "activation-reception",
         targets: %{
           "sales" => %{
-            call_spec_key: "sales",
+            flow_key: "sales",
             participant_id: "participant-sales",
             description: "Sales",
             reason_required: false

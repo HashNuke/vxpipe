@@ -8,8 +8,8 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
       %{
         tenants: %{},
         keys: %{},
-        call_specs: %{},
-        next_call_spec_id: 1,
+        flows: %{},
+        next_flow_id: 1,
         published_specs: %{},
         routes: %{},
         telephony_routes: [],
@@ -116,28 +116,28 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
 
   def allocate_id(agent) do
     Agent.get_and_update(agent, fn state ->
-      {{:ok, Integer.to_string(state.next_call_spec_id)},
-       %{state | next_call_spec_id: state.next_call_spec_id + 1}}
+      {{:ok, Integer.to_string(state.next_flow_id)},
+       %{state | next_flow_id: state.next_flow_id + 1}}
     end)
   end
 
-  def next_revision(agent, tenant_key, call_spec_id) do
+  def next_revision(agent, tenant_key, flow_id) do
     Agent.get(agent, fn state ->
-      revisions = Map.get(state.call_specs, {tenant_key, call_spec_id}, %{})
+      revisions = Map.get(state.flows, {tenant_key, flow_id}, %{})
       {:ok, revisions |> Map.keys() |> Enum.max(fn -> 0 end) |> Kernel.+(1)}
     end)
   end
 
   def insert_revision(agent, tenant_key, revision, routes, renames \\ %{}) do
     Agent.get_and_update(agent, fn state ->
-      key = {tenant_key, revision.call_spec_id}
-      revisions = Map.get(state.call_specs, key, %{})
+      key = {tenant_key, revision.flow_id}
+      revisions = Map.get(state.flows, key, %{})
 
       if Map.has_key?(revisions, revision.revision) do
         {{:error, :revision_conflict}, state}
       else
-        call_specs =
-          Map.put(state.call_specs, key, Map.put(revisions, revision.revision, revision))
+        flows =
+          Map.put(state.flows, key, Map.put(revisions, revision.revision, revision))
 
         route_records =
           Map.new(routes, fn route ->
@@ -161,7 +161,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
         {{:ok, %{revision | routes: routes}},
          %{
            state
-           | call_specs: call_specs,
+           | flows: flows,
              voice_summaries: summaries,
              routes: Map.merge(state.routes, route_records),
              telephony_routes: state.telephony_routes ++ revision.telephony_routes
@@ -170,14 +170,14 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end)
   end
 
-  def fetch_revision(agent, tenant_key, call_spec_id, revision_number) do
+  def fetch_revision(agent, tenant_key, flow_id, revision_number) do
     Agent.get(agent, fn state ->
-      with {:ok, revisions} <- Map.fetch(state.call_specs, {tenant_key, call_spec_id}),
+      with {:ok, revisions} <- Map.fetch(state.flows, {tenant_key, flow_id}),
            {:ok, revision} <- Map.fetch(revisions, revision_number) do
-        routes = routes_for(state, tenant_key, call_spec_id, revision_number)
+        routes = routes_for(state, tenant_key, flow_id, revision_number)
 
         telephony_routes =
-          telephony_routes_for(state, tenant_key, call_spec_id, revision_number)
+          telephony_routes_for(state, tenant_key, flow_id, revision_number)
 
         {:ok, %{revision | routes: routes, telephony_routes: telephony_routes}}
       else
@@ -186,36 +186,36 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end)
   end
 
-  def fetch_voice_summaries(agent, tenant_key, call_spec_id),
-    do: Vxpipe.Calls.TestMemoryVoiceSummaries.fetch(agent, tenant_key, call_spec_id)
+  def fetch_voice_summaries(agent, tenant_key, flow_id),
+    do: Vxpipe.Calls.TestMemoryVoiceSummaries.fetch(agent, tenant_key, flow_id)
 
-  def upsert_voice_summary(agent, tenant_key, call_spec_id, revision, entry),
+  def upsert_voice_summary(agent, tenant_key, flow_id, revision, entry),
     do:
       Vxpipe.Calls.TestMemoryVoiceSummaries.upsert(
         agent,
         tenant_key,
-        call_spec_id,
+        flow_id,
         revision,
         entry
       )
 
-  def fetch_published_revision(agent, tenant_key, call_spec_id) do
+  def fetch_published_revision(agent, tenant_key, flow_id) do
     selected =
       Agent.get(agent, fn state ->
-        case Map.fetch(state.call_specs, {tenant_key, call_spec_id}) do
+        case Map.fetch(state.flows, {tenant_key, flow_id}) do
           :error ->
             {:error, :not_found}
 
           {:ok, _revisions} ->
-            case Map.fetch(state.published_specs, {tenant_key, call_spec_id}) do
+            case Map.fetch(state.published_specs, {tenant_key, flow_id}) do
               {:ok, revision} -> {:ok, revision}
-              :error -> {:error, :call_spec_not_published}
+              :error -> {:error, :flow_not_published}
             end
         end
       end)
 
     with {:ok, revision} <- selected,
-         do: fetch_revision(agent, tenant_key, call_spec_id, revision)
+         do: fetch_revision(agent, tenant_key, flow_id, revision)
   end
 
   def fetch_call_by_key(agent, tenant, key), do: fetch_outgoing_by_key(agent, tenant, key)
@@ -307,21 +307,21 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end
   end
 
-  def publish_revision(agent, tenant_key, call_spec_id, revision_number, published_at) do
+  def publish_revision(agent, tenant_key, flow_id, revision_number, published_at) do
     Agent.get_and_update(agent, fn state ->
-      with {:ok, revisions} <- Map.fetch(state.call_specs, {tenant_key, call_spec_id}),
+      with {:ok, revisions} <- Map.fetch(state.flows, {tenant_key, flow_id}),
            {:ok, revision} <- Map.fetch(revisions, revision_number) do
         routes =
           Map.new(state.routes, fn {route_key, route} ->
-            same_call_spec? =
-              route.tenant_key == tenant_key and route.call_spec_id == call_spec_id
+            same_flow? =
+              route.tenant_key == tenant_key and route.flow_id == flow_id
 
             route =
               cond do
-                same_call_spec? and route.call_spec_revision == revision_number ->
+                same_flow? and route.flow_revision == revision_number ->
                   %{route | published_at: published_at}
 
-                same_call_spec? ->
+                same_flow? ->
                   %{route | published_at: nil}
 
                 true ->
@@ -333,14 +333,14 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
 
         telephony_routes =
           Enum.map(state.telephony_routes, fn route ->
-            same_call_spec? =
-              route.tenant_key == tenant_key and route.call_spec_id == call_spec_id
+            same_flow? =
+              route.tenant_key == tenant_key and route.flow_id == flow_id
 
             cond do
-              same_call_spec? and route.call_spec_revision == revision_number ->
+              same_flow? and route.flow_revision == revision_number ->
                 %{route | published_at: published_at}
 
-              same_call_spec? ->
+              same_flow? ->
                 %{route | published_at: nil}
 
               true ->
@@ -350,21 +350,21 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
 
         published = %{revision | published_at: revision.published_at || published_at}
 
-        call_specs =
+        flows =
           Map.put(
-            state.call_specs,
-            {tenant_key, call_spec_id},
+            state.flows,
+            {tenant_key, flow_id},
             Map.put(revisions, revision_number, published)
           )
 
         result_routes =
-          routes_for(%{state | routes: routes}, tenant_key, call_spec_id, revision_number)
+          routes_for(%{state | routes: routes}, tenant_key, flow_id, revision_number)
 
         result_telephony_routes =
           telephony_routes_for(
             %{state | telephony_routes: telephony_routes},
             tenant_key,
-            call_spec_id,
+            flow_id,
             revision_number
           )
 
@@ -376,9 +376,9 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
           }},
          %{
            state
-           | call_specs: call_specs,
+           | flows: flows,
              published_specs:
-               Map.put(state.published_specs, {tenant_key, call_spec_id}, revision_number),
+               Map.put(state.published_specs, {tenant_key, flow_id}, revision_number),
              routes: routes,
              telephony_routes: telephony_routes
          }}
@@ -636,21 +636,21 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end)
   end
 
-  defp routes_for(state, tenant_key, call_spec_id, revision_number) do
+  defp routes_for(state, tenant_key, flow_id, revision_number) do
     state.routes
     |> Map.values()
     |> Enum.filter(fn route ->
-      route.tenant_key == tenant_key and route.call_spec_id == call_spec_id and
-        route.call_spec_revision == revision_number
+      route.tenant_key == tenant_key and route.flow_id == flow_id and
+        route.flow_revision == revision_number
     end)
     |> Enum.sort_by(& &1.participant_ref)
   end
 
-  defp telephony_routes_for(state, tenant_key, call_spec_id, revision_number) do
+  defp telephony_routes_for(state, tenant_key, flow_id, revision_number) do
     state.telephony_routes
     |> Enum.filter(fn route ->
-      route.tenant_key == tenant_key and route.call_spec_id == call_spec_id and
-        route.call_spec_revision == revision_number
+      route.tenant_key == tenant_key and route.flow_id == flow_id and
+        route.flow_revision == revision_number
     end)
     |> Enum.sort_by(& &1.participant_ref)
   end

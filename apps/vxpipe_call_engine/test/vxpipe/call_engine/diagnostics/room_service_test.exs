@@ -23,7 +23,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomServiceTest do
   alias Vxpipe.CallEngine.{DiagnosticRoomProbe, ResolvedCallPlan}
   alias Vxpipe.CallEngine.TestElevenLabsScribeTransport, as: Wire
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.ResolvedCallPlan.{Capabilities, Participant}
   alias Vxpipe.CallEngine.RoomAuthority.{State, ParticipantTransfer.Runtime}
   alias Vxpipe.CallEngine.Room.Snapshot

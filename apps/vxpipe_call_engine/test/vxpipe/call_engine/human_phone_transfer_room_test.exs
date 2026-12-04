@@ -5,10 +5,10 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
     ConnectionAttachment,
-    CallSpecCompiler,
+    FlowCompiler,
     TestAudioOutputSink,
     TestTransferConnection,
     TestOutboundLegConnector,
@@ -290,8 +290,8 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
   defp compile_plan(options \\ []) do
     transfer_timeout_ms = Keyword.get(options, :transfer_timeout_ms, 30_000)
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  wait_sounds: %{call_setup: nil},
@@ -361,7 +361,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "phone-transfer-flow", revision: 1},
+                 flow: %{id: "phone-transfer-flow", revision: 1},
                  initial_variables: %{
                    "routing" => %{"support_number" => "+15550001001"}
                  },
@@ -374,7 +374,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 
@@ -416,7 +416,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
              )
 
     with {:ok, attachment} <- TestTransferConnection.attach(command, output_sink) do
-      if participant.call_spec_key == plan.entry_caller,
+      if participant.flow_key == plan.entry_caller,
         do: Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
 
       {:ok, attachment}

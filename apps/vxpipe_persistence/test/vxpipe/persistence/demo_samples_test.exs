@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
         context.actor,
         context.tenant.key,
         Map.put(entry.source, :name, "Renamed"),
-        Keyword.put(context.options, :call_spec_id, first.call_spec_id)
+        Keyword.put(context.options, :flow_id, first.flow_id)
       )
 
     {:ok, second} =
@@ -83,7 +83,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       )
 
     assert {:ok, ids} = FlowStore.find_by_original_name(Repo, context.tenant.key, entry.name)
-    assert ids == [first.call_spec_id, second.call_spec_id]
+    assert ids == [first.flow_id, second.flow_id]
     assert {:ok, []} = FlowStore.find_by_original_name(Repo, "OTHERabcdefgh123", entry.name)
     assert {:ok, []} = FlowStore.find_by_original_name(Repo, context.tenant.key, "Renamed")
 
@@ -99,7 +99,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     assert {:error, :forbidden} =
              DemoSamples.install(context.actor, context.tenant.key, context.options)
 
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 0
     actor = %{context.actor | grants: MapSet.put(context.actor.grants, "platform_services.read")}
     assert {:ok, installed} = DemoSamples.install(actor, context.tenant.key, context.options)
     assert Enum.all?(installed, &(&1.status == :installed and &1.revision == 1))
@@ -124,7 +124,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     end
 
     assert {:ok, ^first} = DemoSamples.install(context.actor, context.tenant.key, context.options)
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 104
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 104
     [sample | _] = first
 
     {:ok, _} =
@@ -132,7 +132,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
         context.actor,
         context.tenant.key,
         Map.put(entry.source, :name, "Customized"),
-        Keyword.put(context.options, :call_spec_id, sample.call_spec_id)
+        Keyword.put(context.options, :flow_id, sample.flow_id)
       )
 
     assert {:ok, [conflict | _]} =
@@ -141,7 +141,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     assert conflict.status == :conflict
 
     assert {:ok, published} =
-             FlowStore.fetch_published_revision(Repo, context.tenant.key, sample.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, context.tenant.key, sample.flow_id)
 
     assert published.revision == 1
     assert published.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
@@ -154,7 +154,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
              DemoSamples.install(context.actor, context.tenant.key, context.options)
 
     assert {:error, :not_found} = DemoTenantStore.fetch(Repo)
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 0
   end
 
   for provider <- ["zenmux", "deepseek", "openrouter", "fireworks", "mistral"] do
@@ -171,7 +171,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
                FlowStore.fetch_revision(
                  Repo,
                  context.tenant.key,
-                 hd(installed).call_spec_id,
+                 hd(installed).flow_id,
                  1
                )
 
@@ -196,9 +196,9 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     [first, second] = results
     assert first == second
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 3
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 3
     [entry | _] = DemoSamples.catalog("google")
-    id = hd(first).call_spec_id
+    id = hd(first).flow_id
 
     assert {:ok, %{revision: 2}} =
              Vxpipe.Calls.save_authorized_flow(
@@ -206,13 +206,13 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
                context.tenant.key,
                entry.source,
                context.options
-               |> Keyword.put(:call_spec_id, id)
+               |> Keyword.put(:flow_id, id)
              )
 
     assert {:ok, [resumed | _]} =
              DemoSamples.install(context.actor, context.tenant.key, context.options)
 
-    assert resumed.call_spec_id == id
+    assert resumed.flow_id == id
     assert resumed.revision == 2
 
     assert {:ok, %{revision: 1, publication: %{version: 1, unpublished_changes: false}}} =
@@ -263,7 +263,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     assert {:error, :sample_prerequisites_missing} =
              DemoSamples.install(actor, context.tenant.key, context.options)
 
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 0
     assert :ok = ProviderCredentials.delete(context.tenant.key, own.id, context.options)
     assert {:ok, installed} = DemoSamples.install(actor, context.tenant.key, context.options)
     assert Enum.all?(installed, &(&1.status == :installed))

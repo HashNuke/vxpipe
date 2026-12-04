@@ -11,9 +11,9 @@ defmodule Vxpipe.CallEngine do
     SendText
   }
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
   alias Vxpipe.CallEngine.ConnectionAttachment
-  alias Vxpipe.CallEngine.CallSpecValidation
+  alias Vxpipe.CallEngine.FlowValidation
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Media.{AudioFrame, Ingress, NormalizedFrame}
   alias Vxpipe.CallEngine.LiveInspection.Buffer, as: LiveInspectionBuffer
@@ -23,12 +23,12 @@ defmodule Vxpipe.CallEngine do
   alias Vxpipe.CallEngine.RoomAudioHandle
   alias Vxpipe.CallEngine.RoomMixer.Subscription
 
-  @spec compile_flow(CallSpec.t(), CallInvocation.t(), map(), keyword()) ::
+  @spec compile_flow(Flow.t(), CallInvocation.t(), map(), keyword()) ::
           {:ok, ResolvedCallPlan.t()} | {:error, Error.t()}
-  def compile_flow(call_spec, invocation, registries, options \\ [])
+  def compile_flow(flow, invocation, registries, options \\ [])
 
   def compile_flow(
-        %CallSpec{} = call_spec,
+        %Flow{} = flow,
         %CallInvocation{} = invocation,
         registries,
         options
@@ -39,7 +39,7 @@ defmodule Vxpipe.CallEngine do
 
     with {:ok, integrations} <- catalog_snapshot(catalog_store) do
       registries = Map.put(registries, :mcp_integrations, integrations)
-      CallSpecCompiler.compile(call_spec, invocation, registries, compiler_options)
+      FlowCompiler.compile(flow, invocation, registries, compiler_options)
     end
   end
 
@@ -449,8 +449,8 @@ defmodule Vxpipe.CallEngine do
   end
 
   defp unavailable_catalog do
-    CallSpecValidation.invalid(
-      :call_spec_resolution_failed,
+    FlowValidation.invalid(
+      :flow_resolution_failed,
       "The flow could not be resolved.",
       ["registries", "mcp_integrations"],
       "is unavailable"

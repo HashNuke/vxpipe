@@ -5,7 +5,7 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
   alias Vxpipe.Calls.{CallDurationSettings, SavedMCPCompilationCatalog, TelephonyPlanBindings}
 
   @spec compile(
-          Vxpipe.CallEngine.CallSpec.t(),
+          Vxpipe.CallEngine.Flow.t(),
           Vxpipe.CallEngine.CallInvocation.t(),
           keyword()
         ) ::
@@ -15,14 +15,14 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
              | :call_duration_settings_unavailable
              | :registries_unavailable
              | :mcp_catalog_unavailable}
-  def compile(call_spec, invocation, options) when is_list(options) do
+  def compile(flow, invocation, options) when is_list(options) do
     with {:ok, registries} <- registries(options),
          {:ok, duration_options} <-
            CallDurationSettings.compiler_options(invocation.tenant_id, options),
-         {:ok, engine_options} <- engine_options(call_spec, invocation.tenant_id, options),
+         {:ok, engine_options} <- engine_options(flow, invocation.tenant_id, options),
          {:ok, plan} <-
            CallEngine.compile_flow(
-             call_spec,
+             flow,
              invocation,
              registries,
              engine_options ++ duration_options
@@ -42,16 +42,16 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
     end
   end
 
-  defp engine_options(call_spec, tenant, options) do
+  defp engine_options(flow, tenant, options) do
     case Keyword.fetch(options, :mcp_catalog_store) do
       {:ok, catalog_store} -> {:ok, [mcp_catalog_store: catalog_store]}
-      :error -> saved_catalog_options(call_spec, tenant, options)
+      :error -> saved_catalog_options(flow, tenant, options)
     end
   end
 
-  defp saved_catalog_options(call_spec, tenant, options) do
+  defp saved_catalog_options(flow, tenant, options) do
     remote? =
-      Enum.any?(call_spec.participants, fn {_key, participant} ->
+      Enum.any?(flow.participants, fn {_key, participant} ->
         Enum.any?(participant.tools, fn {_name, selection} -> selection.type == :mcp end)
       end)
 

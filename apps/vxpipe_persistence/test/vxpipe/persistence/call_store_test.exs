@@ -34,7 +34,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
 
   @tenant_key "AAAAAAAAAAAAAAAA"
   @key_id "11111111-1111-4111-8111-111111111111"
-  @call_spec_id "22222222-2222-4222-8222-222222222222"
+  @flow_id "22222222-2222-4222-8222-222222222222"
   @route_id "33333333-3333-4333-8333-333333333333"
   @support_route_id "34343434-3434-4434-8434-343434343434"
   @call_id "44444444-4444-4444-8444-444444444444"
@@ -55,7 +55,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
       inspection_repository: {InspectionStore, Repo},
       usage_repository: {UsageStore, Repo},
       tenant_key_generator: fn -> @tenant_key end,
-      uuid_generator: sequence([@key_id, @call_spec_id, @route_id, @support_route_id]),
+      uuid_generator: sequence([@key_id, @flow_id, @route_id, @support_route_id]),
       api_key_generator: fn -> @api_key end,
       registries: registries()
     ]
@@ -73,19 +73,19 @@ defmodule Vxpipe.Persistence.CallStoreTest do
 
     input =
       if context[:opening_audio] do
-        Map.put(call_spec_input(), :opening_audio, %{
+        Map.put(flow_input(), :opening_audio, %{
           type: "text",
           text: "A private opening.",
           text_to_speech: %{provider: "morse", model: "morse"}
         })
       else
-        call_spec_input()
+        flow_input()
       end
 
     assert {:ok, draft} = Calls.save_flow(tenant.key, input, repository_options)
 
     assert {:ok, published} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, repository_options)
+             Calls.publish_flow(tenant.key, draft.flow_id, 1, repository_options)
 
     assert route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert support_route = Enum.find(published.routes, &(&1.participant_ref == "support"))
@@ -178,10 +178,10 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     assert {:ok, principal} =
              Administration.authenticate(other.key, issued.secret, :calls, other_options)
 
-    assert {:ok, draft} = Calls.save_flow(other.key, call_spec_input(), other_options)
+    assert {:ok, draft} = Calls.save_flow(other.key, flow_input(), other_options)
 
     assert {:ok, published} =
-             Calls.publish_flow(other.key, draft.call_spec_id, 1, other_options)
+             Calls.publish_flow(other.key, draft.flow_id, 1, other_options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
 
@@ -276,8 +276,8 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     assert {:ok, first_page} = Calls.list_calls(context.principal, context.options ++ [limit: 1])
     assert [summary] = first_page.calls
     assert summary.id == second.id
-    assert summary.call_spec_id == second.call_spec_id
-    assert summary.call_spec_revision == second.call_spec_revision
+    assert summary.flow_id == second.flow_id
+    assert summary.flow_revision == second.flow_revision
     assert summary.state == :prepared
     assert summary.created_at == DateTime.add(@now, 30, :second)
     refute inspect(summary) =~ "must-not-appear-in-summary"
@@ -1293,7 +1293,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     }
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: "20260915.01",
       name: "Persistence admission",

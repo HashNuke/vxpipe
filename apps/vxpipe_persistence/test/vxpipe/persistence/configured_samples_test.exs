@@ -32,7 +32,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
 
     config = %{
       tenant_key: tenant.key,
-      call_spec: source(),
+      flow: source(),
       initial_variables: %{"order" => %{"id" => "synthetic-order"}},
       transfer_participant: "support"
     }
@@ -48,11 +48,11 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
   test "call-only actors reuse a publication but cannot create it; no hidden keys", c do
     caller = %{c.actor | grants: MapSet.new(["calls.write"])}
     assert {:error, :forbidden} = ConfiguredSamples.prepare(caller, c.config, c.options)
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 0
     assert {:ok, first} = ConfiguredSamples.prepare(c.actor, c.config, c.options)
     assert {:ok, second} = ConfiguredSamples.prepare(caller, c.config, c.options)
     refute first.call_id == second.call_id
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 1
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 1
     assert Repo.aggregate(Vxpipe.Persistence.Schema.ApiKey, :count) == c.key_count
     assert {:ok, call} = Calls.fetch_call(c.config.tenant_key, first.call_id, c.options)
     assert call.initial_variables == c.config.initial_variables
@@ -68,20 +68,20 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
              Calls.save_authorized_flow(
                c.actor,
                c.config.tenant_key,
-               c.config.call_spec,
+               c.config.flow,
                c.options
              )
 
     assert {:error, :forbidden} = ConfiguredSamples.prepare(caller, c.config, c.options)
 
-    assert {:error, :call_spec_not_published} =
-             FlowStore.fetch_published_revision(Repo, c.config.tenant_key, draft.call_spec_id)
+    assert {:error, :flow_not_published} =
+             FlowStore.fetch_published_revision(Repo, c.config.tenant_key, draft.flow_id)
 
     assert Repo.aggregate(Vxpipe.Persistence.Schema.Call, :count) == 0
     assert {:ok, token} = ConfiguredSamples.prepare(c.actor, c.config, c.options)
     assert {:ok, call} = Calls.fetch_call(c.config.tenant_key, token.call_id, c.options)
-    assert call.call_spec_id == draft.call_spec_id
-    assert call.call_spec_revision == draft.revision
+    assert call.flow_id == draft.flow_id
+    assert call.flow_revision == draft.revision
     assert draft.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
     assert call.plan.agent_protocol == draft.compiled_metadata["agent_protocol"]
     assert Repo.aggregate(Vxpipe.Persistence.Schema.FlowRevision, :count) == 1
@@ -110,7 +110,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
              )
 
     config =
-      put_in(c.config, [:call_spec, :defaults, :capabilities, :model_inference], %{
+      put_in(c.config, [:flow, :defaults, :capabilities, :model_inference], %{
         provider: "openai",
         model: "gpt-6-luna"
       })
@@ -118,17 +118,17 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
     assert {:error, %{code: :provider_service_forbidden}} =
              ConfiguredSamples.prepare(c.actor, config, options)
 
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 0
     author = %{c.actor | grants: MapSet.put(c.actor.grants, "platform_services.read")}
 
     assert {:ok, draft} =
-             Calls.save_authorized_flow(author, config.tenant_key, config.call_spec, options)
+             Calls.save_authorized_flow(author, config.tenant_key, config.flow, options)
 
     assert {:error, %{code: :provider_service_forbidden}} =
              ConfiguredSamples.prepare(c.actor, config, options)
 
-    assert {:error, :call_spec_not_published} =
-             FlowStore.fetch_published_revision(Repo, config.tenant_key, draft.call_spec_id)
+    assert {:error, :flow_not_published} =
+             FlowStore.fetch_published_revision(Repo, config.tenant_key, draft.flow_id)
 
     assert {:ok, _} = ConfiguredSamples.prepare(author, config, options)
     caller = %{c.actor | grants: MapSet.new(["calls.write"])}
@@ -158,21 +158,21 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
   test "edited or ambiguous configured sources are never overwritten", c do
     assert {:ok, token} = ConfiguredSamples.prepare(c.actor, c.config, c.options)
     assert {:ok, call} = Calls.fetch_call(c.config.tenant_key, token.call_id, c.options)
-    changed = put_in(c.config.call_spec, [:participants, "assistant", :prompt], "Edited")
+    changed = put_in(c.config.flow, [:participants, "assistant", :prompt], "Edited")
 
     assert {:ok, draft} =
              Calls.save_authorized_flow(
                c.actor,
                c.config.tenant_key,
                changed,
-               Keyword.put(c.options, :call_spec_id, call.call_spec_id)
+               Keyword.put(c.options, :flow_id, call.flow_id)
              )
 
     assert {:ok, _} =
              Calls.publish_authorized_flow(
                c.actor,
                c.config.tenant_key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                c.options
              )
@@ -186,7 +186,7 @@ defmodule Vxpipe.Persistence.ConfiguredSamplesTest do
              Calls.save_authorized_flow(
                c.actor,
                c.config.tenant_key,
-               c.config.call_spec,
+               c.config.flow,
                c.options
              )
 

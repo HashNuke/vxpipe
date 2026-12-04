@@ -29,7 +29,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
   }
   source.defaults!.capabilities!.text_to_speech = selection;
   source.opening_audio = { type: "text", text: "Welcome to our office" };
-  let saved = { source, call_spec_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
+  let saved = { source, flow_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
   const storageKey = "storybook-mistral-reception-draft";
   const previous = mistral && sessionStorage.getItem(storageKey);
   if (previous) saved = JSON.parse(previous);
@@ -101,9 +101,9 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
     if (init?.method === "PUT") saved = { ...saved, source: JSON.parse(String(init.body)).source, revision: saved.revision + 1, latest_revision: saved.revision + 1 };
     if (init?.method === "POST") saved = { ...saved, published_revision: saved.revision };
     if (mistral && init?.method === "PUT") sessionStorage.setItem(storageKey, JSON.stringify(saved));
-    if (init?.method === "PUT" || init?.method === "POST") return reply({ call_spec: saved });
+    if (init?.method === "PUT" || init?.method === "POST") return reply({ flow: saved });
     const voice = selectedVoice();
-    return reply({ call_spec: { ...saved, voice_summaries: {
+    return reply({ flow: { ...saved, voice_summaries: {
       defaults: { text_to_speech: voice },
       participants: { assistant: { text_to_speech: participantCached ? voice : null } },
       opening_audio: voice,

@@ -175,9 +175,9 @@ defmodule Vxpipe.Calls.PublicationFinalizerTest do
         "identity" => %{
           "call_id" => @call_id,
           "tenant_key" => @tenant_key,
-          "call_spec_id" => "support",
-          "call_spec_revision" => 3,
-          "call_spec_schema_version" => "20260908.01",
+          "flow_id" => "support",
+          "flow_revision" => 3,
+          "flow_schema_version" => "20260908.01",
           "plan_digest" => "sha256:0123456789abcdef"
         },
         "lifecycle" => %{

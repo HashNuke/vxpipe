@@ -333,7 +333,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     assert draft.validation_errors == []
 
     assert {:ok, %{routes: [route]}} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(tenant.key, draft.flow_id, draft.revision, options)
 
     assert {:ok, prepared, _token} = Calls.prepare_call(principal, route.key, %{}, options)
 

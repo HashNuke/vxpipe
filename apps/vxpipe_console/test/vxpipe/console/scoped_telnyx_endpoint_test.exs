@@ -173,7 +173,7 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
              Vxpipe.Calls.publish_authorized_flow(
                operator,
                tenant,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                options
              )

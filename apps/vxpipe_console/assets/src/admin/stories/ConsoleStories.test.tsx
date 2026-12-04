@@ -53,7 +53,7 @@ test("shared controls are isolated from page navigation", async () => {
 test("call history return links retain the flow filter", async () => {
   const { flows } = await import("../flowFixtures");
   const { CallsPageStory } = await import("./ResourceStories");
-  window.history.replaceState({}, "", `#/admin/tenants/tn_demo_01/calls?call_spec_id=${flows[1].id}`);
+  window.history.replaceState({}, "", `#/admin/tenants/tn_demo_01/calls?flow_id=${flows[1].id}`);
   render(<CallsPageStory scenario="populated" theme="dark" />);
   expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent("Appointment reminders");
 });

@@ -79,11 +79,11 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
 
   @tag :tmp_dir
   test "saves, publishes, and reads a flow through trusted commands", %{tmp_dir: tmp_dir} do
-    {:ok, tenant, _issued} = Administration.bootstrap_tenant("CallSpecs tenant", [:admin])
+    {:ok, tenant, _issued} = Administration.bootstrap_tenant("Flows tenant", [:admin])
 
     path = Path.join(tmp_dir, "flow.json")
 
-    File.write!(path, JSON.encode!(call_spec_input()))
+    File.write!(path, JSON.encode!(flow_input()))
 
     Mix.Tasks.Vxpipe.Flow.Save.run(["--tenant", tenant.key, "--file", path])
     saved = receive_json!()
@@ -96,7 +96,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
       "--tenant",
       tenant.key,
       "--flow-id",
-      saved["call_spec_id"],
+      saved["flow_id"],
       "--revision",
       "1"
     ])
@@ -107,7 +107,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
       "--tenant",
       tenant.key,
       "--flow-id",
-      saved["call_spec_id"],
+      saved["flow_id"],
       "--revision",
       "1"
     ])
@@ -122,7 +122,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
     JSON.decode!(message)
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: "20260915.01",
       name: "Operator example",

@@ -195,8 +195,8 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
           on: settings.id == 1,
           join: route in TelephonyRoute,
           on: route.tenant_id == service.tenant_id and route.service == service.name,
-          join: revision in assoc(route, :call_spec_revision),
-          join: spec in assoc(revision, :call_spec),
+          join: revision in assoc(route, :flow_revision),
+          join: spec in assoc(revision, :flow),
           where:
             service.provider == "telnyx" and service.credential_name == "telnyx" and
               fragment("coalesce(?, ?)", service.provider_connection_id, settings.application_id) ==

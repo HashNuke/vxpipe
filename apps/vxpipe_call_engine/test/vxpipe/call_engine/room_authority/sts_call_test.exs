@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
@@ -481,16 +481,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
       }
     }
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "sts-room", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "sts-room", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "sts-room", revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant-sts-room",
                actor_id: "actor-sts-room"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

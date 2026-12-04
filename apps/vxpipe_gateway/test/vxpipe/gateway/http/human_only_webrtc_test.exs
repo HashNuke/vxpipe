@@ -8,7 +8,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
   alias ExWebRTC.{ICECandidate, MediaStreamTrack, PeerConnection, SessionDescription}
   alias Membrane.Opus.{Decoder, Encoder}
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.Gateway.HTTP.Endpoint
   alias Vxpipe.Gateway.{CallCleanup, CallCleanupSupervisor, SessionSupervisor}
@@ -732,13 +732,13 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
       limits: %{max_duration_ms: 30_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: resource_id, revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -748,7 +748,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 
@@ -783,13 +783,13 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
       limits: %{max_duration_ms: 30_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: resource_id, revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -799,7 +799,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 
@@ -829,13 +829,13 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
       limits: %{max_duration_ms: 30_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: resource_id, revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -845,7 +845,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 

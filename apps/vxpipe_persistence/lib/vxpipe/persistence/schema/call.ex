@@ -71,7 +71,7 @@ defmodule Vxpipe.Persistence.Schema.Call do
     )
 
     belongs_to(:tenant, Tenant)
-    belongs_to(:call_spec_revision, FlowRevision)
+    belongs_to(:flow_revision, FlowRevision)
     has_many(:join_tokens, JoinToken)
     has_many(:admissions, Admission)
     has_many(:telephony_legs, TelephonyLeg)
@@ -116,7 +116,7 @@ defmodule Vxpipe.Persistence.Schema.Call do
       :incarnation_id,
       :terminal_reason,
       :tenant_id,
-      :call_spec_revision_id
+      :flow_revision_id
     ])
     |> validate_required([
       :public_id,
@@ -130,7 +130,7 @@ defmodule Vxpipe.Persistence.Schema.Call do
       :room_id,
       :created_at,
       :tenant_id,
-      :call_spec_revision_id
+      :flow_revision_id
     ])
     |> validate_length(:entry_caller, min: 1, max: 128)
     |> validate_length(:entry_receiver, min: 1, max: 128)
@@ -146,7 +146,7 @@ defmodule Vxpipe.Persistence.Schema.Call do
     |> check_constraint(:to_number, name: :calls_outgoing_numbers)
     |> unique_constraint(:idempotency_key, name: :calls_tenant_idempotency_key_index)
     |> foreign_key_constraint(:tenant_id)
-    |> foreign_key_constraint(:call_spec_revision_id)
+    |> foreign_key_constraint(:flow_revision_id)
     |> unique_constraint(:public_id)
   end
 

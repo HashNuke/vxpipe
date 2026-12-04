@@ -5,7 +5,7 @@ defmodule Vxpipe.Calls.FlowRevision do
 
   @enforce_keys [
     :tenant_key,
-    :call_spec_id,
+    :flow_id,
     :revision,
     :schema_version,
     :source,
@@ -21,7 +21,7 @@ defmodule Vxpipe.Calls.FlowRevision do
 
   @type t :: %__MODULE__{
           tenant_key: String.t(),
-          call_spec_id: String.t(),
+          flow_id: String.t(),
           revision: pos_integer(),
           publication: map() | nil,
           schema_version: String.t(),

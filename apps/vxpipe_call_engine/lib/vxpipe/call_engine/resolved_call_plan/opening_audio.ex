@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
 
   @derive {Inspect, only: [:type]}
   @enforce_keys [:type, :text, :url, :text_to_speech]

@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, TestCallStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, TestCallStartup}
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.TranscriptRouter
   alias Vxpipe.CallEngine.TestTenantCredentialSource
@@ -175,14 +175,14 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       end
 
     {:ok, spec} =
-      CallSpec.new(source,
+      Flow.new(source,
         resource_id: "guarded-#{System.unique_integer([:positive])}",
         revision: 3
       )
 
     {:ok, invocation} =
       CallInvocation.new(
-        %{call_spec: %{id: spec.resource_id, revision: 3}, transport: %{type: "web"}},
+        %{flow: %{id: spec.resource_id, revision: 3}, transport: %{type: "web"}},
         tenant_id: tenant,
         actor_id: "operator"
       )
@@ -195,7 +195,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
         },
         else: %{}
 
-    {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: host_tools})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: host_tools})
     plan
   end
 
@@ -960,7 +960,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                       kind: :participant_transfer_completed,
                       command_id: ^next_command_id,
                       tool_call_id: ^next_invocation,
-                      payload: %{"destination_call_spec_key" => "billing"}
+                      payload: %{"destination_flow_key" => "billing"}
                     }},
                    2_000
 
@@ -1001,7 +1001,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                     %{
                       kind: :participant_transfer_completed,
                       tool_call_id: ^invocation,
-                      payload: %{"destination_call_spec_key" => "billing"}
+                      payload: %{"destination_flow_key" => "billing"}
                     }},
                    2_000
 

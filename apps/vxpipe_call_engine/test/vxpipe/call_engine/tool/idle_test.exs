@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Tool.IdleTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec.ToolSelection
+  alias Vxpipe.CallEngine.Flow.ToolSelection
   alias Vxpipe.CallEngine.{Error, ResolvedCallPlan}
 
   alias Vxpipe.CallEngine.Tool.{
@@ -169,18 +169,18 @@ defmodule Vxpipe.CallEngine.Tool.IdleTest do
     alias Vxpipe.CallEngine.{
       AgentProtocol,
       CallInvocation,
-      CallSpec,
-      CallSpecCompiler,
+      Flow,
+      FlowCompiler,
       TestTurnCall
     }
 
-    input = TestTurnCall.call_spec(tools: %{"idle" => %{type: "platform", tool: "idle"}})
-    assert {:ok, spec} = CallSpec.new(input, resource_id: "idle-profile", revision: 1)
+    input = TestTurnCall.flow(tools: %{"idle" => %{type: "platform", tool: "idle"}})
+    assert {:ok, spec} = Flow.new(input, resource_id: "idle-profile", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "idle-profile", revision: 1},
+                 flow: %{id: "idle-profile", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -188,7 +188,7 @@ defmodule Vxpipe.CallEngine.Tool.IdleTest do
                actor_id: "actor"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     assert {:ok, modern} = AgentProtocol.capture()
     legacy = Map.put(modern, "version", "legacy")
     assert {:ok, _} = AgentProtocol.pin(plan, modern)

@@ -62,20 +62,20 @@ defmodule Vxpipe.Persistence.TelnyxRouting do
 
   def validate_application(_repo, _service), do: :ok
 
-  def publication_conflict?(repo, call_spec, revision) do
+  def publication_conflict?(repo, flow, revision) do
     numbers =
       from(r in TelephonyRoute,
         join: s in TelephonyService,
         on: s.tenant_id == r.tenant_id and s.name == r.service,
         where:
-          r.call_spec_revision_id == ^revision.id and s.provider == "telnyx" and
+          r.flow_revision_id == ^revision.id and s.provider == "telnyx" and
             s.credential_name == "telnyx" and is_nil(s.provider_connection_id),
         select: r.number
       )
 
     repo.exists?(
       from([r, _service, _revision, spec] in shared_routes(),
-        where: spec.id != ^call_spec.id and r.number in subquery(numbers)
+        where: spec.id != ^flow.id and r.number in subquery(numbers)
       )
     )
   end
@@ -84,8 +84,8 @@ defmodule Vxpipe.Persistence.TelnyxRouting do
     from(r in TelephonyRoute,
       join: s in TelephonyService,
       on: s.tenant_id == r.tenant_id and s.name == r.service,
-      join: v in assoc(r, :call_spec_revision),
-      join: spec in assoc(v, :call_spec),
+      join: v in assoc(r, :flow_revision),
+      join: spec in assoc(v, :flow),
       where:
         s.provider == "telnyx" and s.credential_name == "telnyx" and
           is_nil(s.provider_connection_id) and not is_nil(r.published_at) and
@@ -95,8 +95,8 @@ defmodule Vxpipe.Persistence.TelnyxRouting do
 
   defp published_routes do
     from(r in TelephonyRoute,
-      join: v in assoc(r, :call_spec_revision),
-      join: s in assoc(v, :call_spec),
+      join: v in assoc(r, :flow_revision),
+      join: s in assoc(v, :flow),
       where: not is_nil(r.published_at) and s.published_revision_id == v.id
     )
   end

@@ -348,7 +348,7 @@ test("call story keeps the selected flow in its URL and visible results", async 
   );
 
   expect(window.location.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls?call_spec_id=appointment-reminders",
+    "#/admin/tenants/tn_demo_01/calls?flow_id=appointment-reminders",
   );
   expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(2);
 });

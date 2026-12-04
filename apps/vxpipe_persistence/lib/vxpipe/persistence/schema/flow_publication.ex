@@ -1,10 +1,10 @@
 defmodule Vxpipe.Persistence.Schema.FlowPublication do
   use Ecto.Schema
 
-  schema "call_spec_publications" do
+  schema "flow_publications" do
     field(:version, :integer)
     field(:published_at, :utc_datetime_usec)
-    belongs_to(:call_spec, Vxpipe.Persistence.Schema.CallSpec)
-    belongs_to(:call_spec_revision, Vxpipe.Persistence.Schema.FlowRevision)
+    belongs_to(:flow, Vxpipe.Persistence.Schema.Flow)
+    belongs_to(:flow_revision, Vxpipe.Persistence.Schema.FlowRevision)
   end
 end

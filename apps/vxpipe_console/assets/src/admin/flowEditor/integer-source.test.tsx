@@ -21,7 +21,7 @@ test("source parsing, validation, revision tracking and export preserve distinct
   expect(validateSource(document.source)).toEqual([]);
   let state = createEditorState({ document, saved: { flowId: "large", revision: 1, publishedRevision: null } });
   expect(isDirty(state)).toBe(false);
-  const issue = { code: "invalid_call_spec", path: ["call_variables"], reason: "Example error" };
+  const issue = { code: "invalid_flow", path: ["call_variables"], reason: "Example error" };
   const next = { ...document, source: { ...document.source, name: "Renamed" } };
   expect(retainBackendIssue(issue, document.source, next.source)).toEqual(issue);
   state = editorReducer(state, { type: "edit", document: next });

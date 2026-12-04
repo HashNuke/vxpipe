@@ -93,14 +93,14 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     create =
       invoke(ctx.endpoint, session, 2, "create_flow", %{
         tenant_key: ctx.tenant.key,
-        call_spec_definition: source()
+        flow_definition: source()
       })
       |> result()
 
     assert create["isError"] == false
 
     assert %{
-             "call_spec_id" => id,
+             "flow_id" => id,
              "revision" => 1,
              "validation_errors" => [],
              "validation_warnings" => []
@@ -114,8 +114,8 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     updated =
       invoke(ctx.endpoint, session, 3, "update_flow", %{
         tenant_key: ctx.tenant.key,
-        call_spec_id: id,
-        call_spec_definition: updated_source
+        flow_id: id,
+        flow_definition: updated_source
       })
       |> result()
 
@@ -124,17 +124,17 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     read =
       invoke(ctx.endpoint, session, 4, "get_flow", %{
         tenant_key: ctx.tenant.key,
-        call_spec_id: id,
+        flow_id: id,
         revision: 1
       })
       |> result()
 
     assert read["structuredContent"] == %{
-             "call_spec_id" => id,
+             "flow_id" => id,
              "revision" => 1,
              "latest_revision" => 2,
              "published_revision" => nil,
-             "call_spec_definition" => source()
+             "flow_definition" => source()
            }
 
     assert [%{"type" => "text", "text" => text}] = read["content"]
@@ -143,13 +143,13 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     published =
       invoke(ctx.endpoint, session, 5, "publish_flow_revision", %{
         tenant_key: ctx.tenant.key,
-        call_spec_id: id,
+        flow_id: id,
         revision: 1
       })
       |> result()
 
     assert published["structuredContent"] == %{
-             "call_spec_id" => id,
+             "flow_id" => id,
              "published_revision" => 1,
              "validation_warnings" => []
            }
@@ -157,23 +157,23 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     latest =
       invoke(ctx.endpoint, session, 6, "get_flow", %{
         tenant_key: ctx.tenant.key,
-        call_spec_id: id
+        flow_id: id
       })
       |> result()
 
-    assert latest["structuredContent"]["call_spec_definition"] == updated_source
+    assert latest["structuredContent"]["flow_definition"] == updated_source
     assert latest["structuredContent"]["published_revision"] == 1
 
     missing =
       invoke(ctx.endpoint, session, 7, "update_flow", %{
         tenant_key: ctx.tenant.key,
-        call_spec_id: "missing",
-        call_spec_definition: source()
+        flow_id: "missing",
+        flow_definition: source()
       })
       |> result()
 
     assert missing["isError"] == true
-    assert missing["structuredContent"]["error"]["code"] == "call_spec_not_found"
+    assert missing["structuredContent"]["error"]["code"] == "flow_not_found"
 
     assert {:error, :not_found} =
              Calls.fetch_flow(ctx.tenant.key, "missing", 1, ctx.calls_options)
@@ -192,7 +192,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
     assert listed["structuredContent"] == %{
              "items" => [
-               %{"call_spec_id" => "3", "latest_revision" => 2, "published_revision" => 1}
+               %{"flow_id" => "3", "latest_revision" => 2, "published_revision" => 1}
              ],
              "pagination" => %{"page" => 2, "page_size" => 2, "total" => 3, "total_pages" => 2}
            }
@@ -256,11 +256,10 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     for {name, suffix, arguments, reason, status, code} <- [
           {"list_flows", "", %{}, :tenant_not_found, 404, "tenant_not_found"},
           {"list_flows", "", %{}, {:private, "storage-sentinel"}, 503,
-           "call_spec_directory_unavailable"},
-          {"get_flow", "/missing", %{call_spec_id: "missing"}, :not_found, 404,
-           "call_spec_not_found"},
-          {"get_flow", "/missing", %{call_spec_id: "missing"},
-           {:private, "storage-sentinel"}, 503, "call_spec_directory_unavailable"}
+           "flow_directory_unavailable"},
+          {"get_flow", "/missing", %{flow_id: "missing"}, :not_found, 404, "flow_not_found"},
+          {"get_flow", "/missing", %{flow_id: "missing"}, {:private, "storage-sentinel"}, 503,
+           "flow_directory_unavailable"}
         ] do
       options =
         ctx.calls_options
@@ -298,12 +297,12 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
     for {name, arguments, id} <- [
           {"list_flows", %{tenant_key: ctx.tenant.key, page_size: 51}, 2},
-          {"get_flow", %{tenant_key: ctx.tenant.key, call_spec_id: "1", revision: nil}, 3},
-          {"create_flow", %{tenant_key: ctx.tenant.key, call_spec_definition: nil}, 4},
+          {"get_flow", %{tenant_key: ctx.tenant.key, flow_id: "1", revision: nil}, 3},
+          {"create_flow", %{tenant_key: ctx.tenant.key, flow_definition: nil}, 4},
           {"create_flow",
-           %{tenant_key: ctx.tenant.key, call_spec_definition: source(), api_key: "secret"}, 5},
-          {"publish_flow_revision",
-           %{tenant_key: ctx.tenant.key, call_spec_id: "1", revision: "1"}, 6},
+           %{tenant_key: ctx.tenant.key, flow_definition: source(), api_key: "secret"}, 5},
+          {"publish_flow_revision", %{tenant_key: ctx.tenant.key, flow_id: "1", revision: "1"},
+           6},
           {"list_services", %{tenant_key: ctx.tenant.key, capability: "unsupported"}, 7}
         ] do
       response = invoke(ctx.endpoint, session, id, name, arguments)
@@ -313,7 +312,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     foreign =
       invoke(ctx.endpoint, session, 8, "create_flow", %{
         tenant_key: "ZZZZZZZZZZZZZZZZ",
-        call_spec_definition: source()
+        flow_definition: source()
       })
       |> result()
 

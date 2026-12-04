@@ -20,7 +20,7 @@ defmodule Vxpipe.Gateway.CallCreationErrors do
           {403, "not_authorized", "The actor cannot manage calls.", false}
 
         :not_found ->
-          {404, "call_spec_not_found", "The flow does not exist.", false}
+          {404, "flow_not_found", "The flow does not exist.", false}
 
         :unsupported_call_entry ->
           {422, "unsupported_call_entry", "The flow needs a web entry or an outgoing entry.",
@@ -29,11 +29,11 @@ defmodule Vxpipe.Gateway.CallCreationErrors do
         :invalid_tenant_key ->
           {400, "invalid_request", "The request is invalid.", false}
 
-        :call_spec_not_published ->
-          {422, "call_spec_not_published", "The flow has no published revision.", false}
+        :flow_not_published ->
+          {422, "flow_not_published", "The flow has no published revision.", false}
 
-        :call_spec_not_outgoing ->
-          {422, "call_spec_not_outgoing", "The flow cannot start an outgoing call.", false}
+        :flow_not_outgoing ->
+          {422, "flow_not_outgoing", "The flow cannot start an outgoing call.", false}
 
         :to_required ->
           {422, "to_required", "This flow needs a to number in E.164 form.", false}

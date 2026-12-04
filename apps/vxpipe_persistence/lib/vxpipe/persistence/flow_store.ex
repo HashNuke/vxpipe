@@ -8,7 +8,7 @@ defmodule Vxpipe.Persistence.FlowStore do
   alias Vxpipe.Persistence.{FlowId, FlowPublications, TelnyxRouting}
   alias Ecto.Multi
   alias Vxpipe.Calls.{FlowRevision, FlowVoiceSummaries, ParticipantRoute, TelephonyRoute}
-  alias Vxpipe.Persistence.Schema.{CallSpec, Tenant}
+  alias Vxpipe.Persistence.Schema.{Flow, Tenant}
   alias Vxpipe.Persistence.Schema.FlowRevision, as: StoredRevision
   alias Vxpipe.Persistence.Schema.FlowVoiceSummary, as: StoredVoiceSummary
   alias Vxpipe.Persistence.Schema.ParticipantRoute, as: StoredRoute
@@ -16,9 +16,9 @@ defmodule Vxpipe.Persistence.FlowStore do
 
   @impl true
   def allocate_id(repo) do
-    case repo.query("SELECT nextval(pg_get_serial_sequence('call_specs', 'id'))") do
+    case repo.query("SELECT nextval(pg_get_serial_sequence('flows', 'id'))") do
       {:ok, %{rows: [[id]]}} -> {:ok, Integer.to_string(id)}
-      {:error, _reason} -> {:error, :call_spec_id_unavailable}
+      {:error, _reason} -> {:error, :flow_id_unavailable}
     end
   end
 
@@ -28,14 +28,14 @@ defmodule Vxpipe.Persistence.FlowStore do
       repo.all(
         from(r in StoredTelephonyRoute,
           join: t in assoc(r, :tenant),
-          join: v in assoc(r, :call_spec_revision),
-          join: s in assoc(v, :call_spec),
+          join: v in assoc(r, :flow_revision),
+          join: s in assoc(v, :flow),
           where:
             t.key == ^tenant_key and r.number in ^numbers and not is_nil(r.published_at) and
               s.published_revision_id == v.id,
           select: %{
             number: r.number,
-            call_spec_id: type(s.id, :string),
+            flow_id: type(s.id, :string),
             name: fragment("?->>'name'", v.source)
           }
         )
@@ -49,7 +49,7 @@ defmodule Vxpipe.Persistence.FlowStore do
     ids =
       repo.all(
         from(first in StoredRevision,
-          join: spec in assoc(first, :call_spec),
+          join: spec in assoc(first, :flow),
           join: tenant in assoc(spec, :tenant),
           where:
             tenant.key == ^tenant_key and first.revision == 1 and
@@ -64,13 +64,13 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   @impl true
-  def next_revision(repo, tenant_key, call_spec_id) do
+  def next_revision(repo, tenant_key, flow_id) do
     query =
       from(revision in StoredRevision,
-        join: call_spec in assoc(revision, :call_spec),
-        join: tenant in assoc(call_spec, :tenant),
+        join: flow in assoc(revision, :flow),
+        join: tenant in assoc(flow, :tenant),
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id),
+          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
         select: max(revision.revision)
       )
 
@@ -82,15 +82,15 @@ defmodule Vxpipe.Persistence.FlowStore do
     multi =
       Multi.new()
       |> Multi.run(:tenant, fn repo, _changes -> fetch_tenant(repo, tenant_key) end)
-      |> Multi.run(:call_spec, fn repo, %{tenant: tenant} ->
-        fetch_or_insert_flow(repo, tenant, revision.call_spec_id)
+      |> Multi.run(:flow, fn repo, %{tenant: tenant} ->
+        fetch_or_insert_flow(repo, tenant, revision.flow_id)
       end)
-      |> Multi.run(:spec_lock, fn repo, %{call_spec: call_spec} ->
-        {:ok, lock_flow(repo, call_spec.id)}
+      |> Multi.run(:spec_lock, fn repo, %{flow: flow} ->
+        {:ok, lock_flow(repo, flow.id)}
       end)
-      |> Multi.insert(:revision, fn %{call_spec: call_spec} ->
+      |> Multi.insert(:revision, fn %{flow: flow} ->
         StoredRevision.changeset(%StoredRevision{}, %{
-          call_spec_id: call_spec.id,
+          flow_id: flow.id,
           revision: revision.revision,
           schema_version: revision.schema_version,
           source: revision.source,
@@ -106,7 +106,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       |> Multi.run(:telephony_routes, fn repo, %{tenant: tenant, revision: stored_revision} ->
         insert_telephony_routes(repo, tenant, stored_revision, revision.telephony_routes)
       end)
-      |> Multi.run(:voice_summaries, fn repo, %{call_spec: spec} ->
+      |> Multi.run(:voice_summaries, fn repo, %{flow: spec} ->
         if revision.revision > 1 do
           keys = Enum.map(FlowVoiceSummaries.voice_fields(revision.source), & &1.field_key)
           replace_voice_summaries(repo, spec.id, renames, keys)
@@ -118,7 +118,7 @@ defmodule Vxpipe.Persistence.FlowStore do
     case repo.transaction(multi) do
       {:ok,
        %{
-         call_spec: call_spec,
+         flow: flow,
          revision: stored_revision,
          routes: stored_routes,
          telephony_routes: stored_telephony_routes
@@ -126,7 +126,7 @@ defmodule Vxpipe.Persistence.FlowStore do
         {:ok,
          to_revision(
            repo,
-           call_spec,
+           flow,
            stored_revision,
            stored_routes,
            stored_telephony_routes,
@@ -146,27 +146,27 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   @impl true
-  def fetch_revision(repo, tenant_key, call_spec_id, revision_number) do
+  def fetch_revision(repo, tenant_key, flow_id, revision_number) do
     query =
       from(revision in StoredRevision,
-        join: call_spec in assoc(revision, :call_spec),
-        join: tenant in assoc(call_spec, :tenant),
+        join: flow in assoc(revision, :flow),
+        join: tenant in assoc(flow, :tenant),
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id) and
+          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id) and
             revision.revision == ^revision_number,
         preload: [:participant_routes, :telephony_routes],
-        select: {call_spec, revision}
+        select: {flow, revision}
       )
 
     case repo.one(query) do
       nil ->
         {:error, :not_found}
 
-      {call_spec, revision} ->
+      {flow, revision} ->
         {:ok,
          to_revision(
            repo,
-           call_spec,
+           flow,
            revision,
            revision.participant_routes,
            revision.telephony_routes,
@@ -176,34 +176,34 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   @impl true
-  def fetch_published_revision(repo, tenant_key, call_spec_id) do
+  def fetch_published_revision(repo, tenant_key, flow_id) do
     query =
-      from(call_spec in CallSpec,
-        join: tenant in assoc(call_spec, :tenant),
+      from(flow in Flow,
+        join: tenant in assoc(flow, :tenant),
         left_join: revision in StoredRevision,
-        on: revision.id == call_spec.published_revision_id,
+        on: revision.id == flow.published_revision_id,
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id),
-        select: {call_spec, revision}
+          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id),
+        select: {flow, revision}
       )
 
     case repo.one(query) do
       nil -> {:error, :not_found}
-      {_call_spec, nil} -> {:error, :call_spec_not_published}
-      {_call_spec, revision} -> fetch_revision(repo, tenant_key, call_spec_id, revision.revision)
+      {_flow, nil} -> {:error, :flow_not_published}
+      {_flow, revision} -> fetch_revision(repo, tenant_key, flow_id, revision.revision)
     end
   end
 
   @impl true
-  def publish_revision(repo, tenant_key, call_spec_id, revision_number, published_at) do
+  def publish_revision(repo, tenant_key, flow_id, revision_number, published_at) do
     multi =
       Multi.new()
       |> Multi.run(:telnyx_publish_lock, fn repo, _changes ->
         if repo.exists?(
              from(r in StoredTelephonyRoute,
-               join: revision in assoc(r, :call_spec_revision),
+               join: revision in assoc(r, :flow_revision),
                where:
-                 revision.call_spec_id == ^FlowId.database_id(call_spec_id) and
+                 revision.flow_id == ^FlowId.database_id(flow_id) and
                    revision.revision == ^revision_number
              )
            ) do
@@ -219,12 +219,12 @@ defmodule Vxpipe.Persistence.FlowStore do
         end
       end)
       |> Multi.run(:selection, fn repo, _changes ->
-        fetch_stored_revision(repo, tenant_key, call_spec_id, revision_number)
+        fetch_stored_revision(repo, tenant_key, flow_id, revision_number)
       end)
-      |> Multi.run(:changed?, fn repo, %{selection: {call_spec, revision}} ->
+      |> Multi.run(:changed?, fn repo, %{selection: {flow, revision}} ->
         live =
-          if call_spec.published_revision_id,
-            do: repo.get!(StoredRevision, call_spec.published_revision_id)
+          if flow.published_revision_id,
+            do: repo.get!(StoredRevision, flow.published_revision_id)
 
         {:ok, is_nil(live) or live.source != revision.source}
       end)
@@ -234,32 +234,32 @@ defmodule Vxpipe.Persistence.FlowStore do
 
     case repo.transaction(multi) do
       {:ok, %{selection: {selected_spec, revision}} = changes} ->
-        call_spec = Map.get(changes, :call_spec, selected_spec)
+        flow = Map.get(changes, :flow, selected_spec)
 
         routes =
-          repo.all(from(route in StoredRoute, where: route.call_spec_revision_id == ^revision.id))
+          repo.all(from(route in StoredRoute, where: route.flow_revision_id == ^revision.id))
 
         telephony_routes =
           repo.all(
             from(route in StoredTelephonyRoute,
-              where: route.call_spec_revision_id == ^revision.id
+              where: route.flow_revision_id == ^revision.id
             )
           )
 
-        {:ok, to_revision(repo, call_spec, revision, routes, telephony_routes, tenant_key)}
+        {:ok, to_revision(repo, flow, revision, routes, telephony_routes, tenant_key)}
 
       {:error, _operation, reason, _changes} ->
         {:error, reason}
     end
   end
 
-  defp publication_changes({call_spec, revision}, published_at) do
+  defp publication_changes({flow, revision}, published_at) do
     Multi.new()
     |> Multi.run(:number_assignments, fn repo, _changes ->
       numbers =
         repo.all(
           from(r in StoredTelephonyRoute,
-            where: r.call_spec_revision_id == ^revision.id,
+            where: r.flow_revision_id == ^revision.id,
             select: r.number
           )
         )
@@ -267,32 +267,32 @@ defmodule Vxpipe.Persistence.FlowStore do
       conflict? =
         repo.exists?(
           from(r in StoredTelephonyRoute,
-            join: v in assoc(r, :call_spec_revision),
-            join: s in assoc(v, :call_spec),
+            join: v in assoc(r, :flow_revision),
+            join: s in assoc(v, :flow),
             where:
-              r.tenant_id == ^call_spec.tenant_id and r.number in ^numbers and
-                s.id != ^call_spec.id and not is_nil(r.published_at) and
+              r.tenant_id == ^flow.tenant_id and r.number in ^numbers and
+                s.id != ^flow.id and not is_nil(r.published_at) and
                 s.published_revision_id == v.id
           )
         )
 
-      if conflict? or TelnyxRouting.publication_conflict?(repo, call_spec, revision),
+      if conflict? or TelnyxRouting.publication_conflict?(repo, flow, revision),
         do: {:error, :phone_number_in_use},
         else: {:ok, :available}
     end)
     |> Multi.run(:disable_old_routes, fn repo, _changes ->
-      route_query = routes_for_call_spec(call_spec.id)
+      route_query = routes_for_flow(flow.id)
       {count, _rows} = repo.update_all(route_query, set: [published_at: nil])
       {:ok, count}
     end)
     |> Multi.run(:disable_old_telephony_routes, fn repo, _changes ->
-      route_query = telephony_routes_for_call_spec(call_spec.id)
+      route_query = telephony_routes_for_flow(flow.id)
       {count, _rows} = repo.update_all(route_query, set: [published_at: nil])
       {:ok, count}
     end)
     |> Multi.run(:enable_routes, fn repo, _changes ->
       route_query =
-        from(route in StoredRoute, where: route.call_spec_revision_id == ^revision.id)
+        from(route in StoredRoute, where: route.flow_revision_id == ^revision.id)
 
       {count, _rows} = repo.update_all(route_query, set: [published_at: published_at])
       {:ok, count}
@@ -300,24 +300,24 @@ defmodule Vxpipe.Persistence.FlowStore do
     |> Multi.run(:enable_telephony_routes, fn repo, _changes ->
       route_query =
         from(route in StoredTelephonyRoute,
-          where: route.call_spec_revision_id == ^revision.id
+          where: route.flow_revision_id == ^revision.id
         )
 
       {count, _rows} = repo.update_all(route_query, set: [published_at: published_at])
       {:ok, count}
     end)
-    |> Multi.update(:call_spec, fn _changes ->
-      CallSpec.changeset(call_spec, %{
+    |> Multi.update(:flow, fn _changes ->
+      Flow.changeset(flow, %{
         published_revision_id: revision.id,
-        published_version: (call_spec.published_version || 0) + 1,
+        published_version: (flow.published_version || 0) + 1,
         published_at: published_at
       })
     end)
-    |> Multi.run(:publication, fn repo, %{call_spec: call_spec} ->
+    |> Multi.run(:publication, fn repo, %{flow: flow} ->
       repo.insert(%Vxpipe.Persistence.Schema.FlowPublication{
-        call_spec_id: call_spec.id,
-        call_spec_revision_id: revision.id,
-        version: call_spec.published_version,
+        flow_id: flow.id,
+        flow_revision_id: revision.id,
+        version: flow.published_version,
         published_at: published_at
       })
     end)
@@ -328,30 +328,30 @@ defmodule Vxpipe.Persistence.FlowStore do
     query =
       from(route in StoredRoute,
         join: tenant in assoc(route, :tenant),
-        join: revision in assoc(route, :call_spec_revision),
-        join: call_spec in assoc(revision, :call_spec),
+        join: revision in assoc(route, :flow_revision),
+        join: flow in assoc(revision, :flow),
         where:
           tenant.key == ^tenant_key and route.public_id == ^route_key and
-            not is_nil(route.published_at) and call_spec.published_revision_id == revision.id,
-        select: {route, tenant.key, type(call_spec.id, :string), revision.revision}
+            not is_nil(route.published_at) and flow.published_revision_id == revision.id,
+        select: {route, tenant.key, type(flow.id, :string), revision.revision}
       )
 
     case repo.one(query) do
       nil ->
         {:error, :route_unavailable}
 
-      {route, key, call_spec_id, call_spec_revision} ->
-        {:ok, to_route(route, key, call_spec_id, call_spec_revision)}
+      {route, key, flow_id, flow_revision} ->
+        {:ok, to_route(route, key, flow_id, flow_revision)}
     end
   end
 
   @impl true
-  def fetch_voice_summaries(repo, tenant_key, call_spec_id) do
-    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, call_spec_id) do
+  def fetch_voice_summaries(repo, tenant_key, flow_id) do
+    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, flow_id) do
       rows =
         repo.all(
           from(summary in StoredVoiceSummary,
-            where: summary.call_spec_id == ^spec_id,
+            where: summary.flow_id == ^spec_id,
             order_by: summary.field_key
           )
         )
@@ -361,8 +361,8 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   @impl true
-  def upsert_voice_summary(repo, tenant_key, call_spec_id, revision, entry) do
-    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, call_spec_id) do
+  def upsert_voice_summary(repo, tenant_key, flow_id, revision, entry) do
+    with {:ok, spec_id} <- scoped_spec_id(repo, tenant_key, flow_id) do
       case repo.transaction(fn -> guarded_voice_upsert(repo, spec_id, revision, entry) end) do
         {:ok, :ok} -> :ok
         {:ok, {:error, reason}} -> {:error, reason}
@@ -381,7 +381,7 @@ defmodule Vxpipe.Persistence.FlowStore do
     latest =
       repo.one(
         from(revision in StoredRevision,
-          where: revision.call_spec_id == ^spec_id,
+          where: revision.flow_id == ^spec_id,
           select: max(revision.revision)
         )
       ) || 0
@@ -390,13 +390,13 @@ defmodule Vxpipe.Persistence.FlowStore do
       changeset =
         StoredVoiceSummary.changeset(
           %StoredVoiceSummary{},
-          Map.put(entry, :call_spec_id, spec_id)
+          Map.put(entry, :flow_id, spec_id)
         )
 
       case repo.insert(changeset,
              on_conflict:
                {:replace, [:provider, :credential_name, :voice_id, :summary, :updated_at]},
-             conflict_target: [:call_spec_id, :field_key]
+             conflict_target: [:flow_id, :field_key]
            ) do
         {:ok, _stored} -> :ok
         {:error, _changeset} -> {:error, :voice_summary_unavailable}
@@ -407,7 +407,7 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   defp lock_flow(repo, spec_id) do
-    repo.one(from(spec in CallSpec, where: spec.id == ^spec_id, lock: "FOR UPDATE"))
+    repo.one(from(spec in Flow, where: spec.id == ^spec_id, lock: "FOR UPDATE"))
   end
 
   # The revision transaction holds the spec lock. Delete vacated keys before
@@ -415,13 +415,13 @@ defmodule Vxpipe.Persistence.FlowStore do
   defp replace_voice_summaries(repo, spec_id, renames, keep_keys) when map_size(renames) == 0 do
     repo.delete_all(
       from(s in StoredVoiceSummary,
-        where: s.call_spec_id == ^spec_id and s.field_key not in ^keep_keys
+        where: s.flow_id == ^spec_id and s.field_key not in ^keep_keys
       )
     )
   end
 
   defp replace_voice_summaries(repo, spec_id, renames, keep_keys) do
-    query = from(s in StoredVoiceSummary, where: s.call_spec_id == ^spec_id)
+    query = from(s in StoredVoiceSummary, where: s.flow_id == ^spec_id)
     keep = MapSet.new(keep_keys)
 
     {removed, moved} =
@@ -438,7 +438,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           true ->
             entry =
               Map.take(row, [
-                :call_spec_id,
+                :flow_id,
                 :provider,
                 :credential_name,
                 :voice_id,
@@ -454,11 +454,11 @@ defmodule Vxpipe.Persistence.FlowStore do
     repo.insert_all(StoredVoiceSummary, moved)
   end
 
-  defp scoped_spec_id(repo, tenant_key, call_spec_id) do
+  defp scoped_spec_id(repo, tenant_key, flow_id) do
     query =
-      from(spec in CallSpec,
+      from(spec in Flow,
         join: tenant in assoc(spec, :tenant),
-        where: tenant.key == ^tenant_key and spec.id == ^FlowId.database_id(call_spec_id),
+        where: tenant.key == ^tenant_key and spec.id == ^FlowId.database_id(flow_id),
         select: spec.id
       )
 
@@ -484,20 +484,20 @@ defmodule Vxpipe.Persistence.FlowStore do
     query =
       from(route in StoredTelephonyRoute,
         join: tenant in assoc(route, :tenant),
-        join: revision in assoc(route, :call_spec_revision),
-        join: call_spec in assoc(revision, :call_spec),
+        join: revision in assoc(route, :flow_revision),
+        join: flow in assoc(revision, :flow),
         where:
           route.service == ^service and route.number == ^number and
-            not is_nil(route.published_at) and call_spec.published_revision_id == revision.id,
-        select: {route, tenant.key, type(call_spec.id, :string), revision.revision},
+            not is_nil(route.published_at) and flow.published_revision_id == revision.id,
+        select: {route, tenant.key, type(flow.id, :string), revision.revision},
         limit: 2
       )
 
     matches = repo.all(scope_telephony_routes(query, scope))
 
     case matches do
-      [{route, tenant_key, call_spec_id, call_spec_revision}] ->
-        {:ok, to_telephony_route(route, tenant_key, call_spec_id, call_spec_revision)}
+      [{route, tenant_key, flow_id, flow_revision}] ->
+        {:ok, to_telephony_route(route, tenant_key, flow_id, flow_revision)}
 
       _none_or_ambiguous ->
         {:error, :route_unavailable}
@@ -511,16 +511,16 @@ defmodule Vxpipe.Persistence.FlowStore do
     end
   end
 
-  defp fetch_or_insert_flow(repo, tenant, call_spec_id) do
-    id = FlowId.database_id(call_spec_id)
+  defp fetch_or_insert_flow(repo, tenant, flow_id) do
+    id = FlowId.database_id(flow_id)
 
     if id == 0 do
       {:error, :not_found}
     else
-      changeset = CallSpec.changeset(%CallSpec{id: id}, %{tenant_id: tenant.id})
+      changeset = Flow.changeset(%Flow{id: id}, %{tenant_id: tenant.id})
 
       with {:ok, _stored} <- repo.insert(changeset, on_conflict: :nothing, conflict_target: [:id]) do
-        case repo.get_by(CallSpec, tenant_id: tenant.id, id: id) do
+        case repo.get_by(Flow, tenant_id: tenant.id, id: id) do
           nil -> {:error, :not_found}
           stored -> {:ok, stored}
         end
@@ -536,7 +536,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           participant_ref: route.participant_ref,
           published_at: nil,
           tenant_id: tenant.id,
-          call_spec_revision_id: revision.id
+          flow_revision_id: revision.id
         })
 
       case repo.insert(changeset) do
@@ -567,7 +567,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           number: route.number,
           published_at: nil,
           tenant_id: tenant.id,
-          call_spec_revision_id: revision.id
+          flow_revision_id: revision.id
         })
 
       case repo.insert(changeset) do
@@ -584,15 +584,15 @@ defmodule Vxpipe.Persistence.FlowStore do
     end
   end
 
-  defp fetch_stored_revision(repo, tenant_key, call_spec_id, revision_number) do
+  defp fetch_stored_revision(repo, tenant_key, flow_id, revision_number) do
     query =
       from(revision in StoredRevision,
-        join: call_spec in assoc(revision, :call_spec),
-        join: tenant in assoc(call_spec, :tenant),
+        join: flow in assoc(revision, :flow),
+        join: tenant in assoc(flow, :tenant),
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id) and
+          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id) and
             revision.revision == ^revision_number,
-        select: {call_spec, revision}
+        select: {flow, revision}
       )
 
     case repo.one(query) do
@@ -601,26 +601,26 @@ defmodule Vxpipe.Persistence.FlowStore do
     end
   end
 
-  defp routes_for_call_spec(call_spec_id) do
+  defp routes_for_flow(flow_id) do
     from(route in StoredRoute,
-      join: revision in assoc(route, :call_spec_revision),
-      where: revision.call_spec_id == ^call_spec_id
+      join: revision in assoc(route, :flow_revision),
+      where: revision.flow_id == ^flow_id
     )
   end
 
-  defp telephony_routes_for_call_spec(call_spec_id) do
+  defp telephony_routes_for_flow(flow_id) do
     from(route in StoredTelephonyRoute,
-      join: revision in assoc(route, :call_spec_revision),
-      where: revision.call_spec_id == ^call_spec_id
+      join: revision in assoc(route, :flow_revision),
+      where: revision.flow_id == ^flow_id
     )
   end
 
-  defp to_revision(repo, call_spec, revision, routes, telephony_routes, tenant_key) do
-    published? = call_spec.published_revision_id == revision.id
+  defp to_revision(repo, flow, revision, routes, telephony_routes, tenant_key) do
+    published? = flow.published_revision_id == revision.id
 
     %FlowRevision{
       tenant_key: tenant_key,
-      call_spec_id: Integer.to_string(call_spec.id),
+      flow_id: Integer.to_string(flow.id),
       revision: revision.revision,
       schema_version: revision.schema_version,
       source: revision.source,
@@ -630,36 +630,36 @@ defmodule Vxpipe.Persistence.FlowStore do
       validation_warnings: revision.validation_warnings || [],
       routes:
         routes
-        |> Enum.map(&to_route(&1, tenant_key, Integer.to_string(call_spec.id), revision.revision))
+        |> Enum.map(&to_route(&1, tenant_key, Integer.to_string(flow.id), revision.revision))
         |> Enum.sort_by(& &1.participant_ref),
       telephony_routes:
         telephony_routes
         |> Enum.map(
-          &to_telephony_route(&1, tenant_key, Integer.to_string(call_spec.id), revision.revision)
+          &to_telephony_route(&1, tenant_key, Integer.to_string(flow.id), revision.revision)
         )
         |> Enum.sort_by(& &1.participant_ref),
-      published_at: if(published?, do: call_spec.published_at),
-      publication: FlowPublications.read(repo, call_spec.id),
+      published_at: if(published?, do: flow.published_at),
+      publication: FlowPublications.read(repo, flow.id),
       inserted_at: revision.inserted_at
     }
   end
 
-  defp to_route(route, tenant_key, call_spec_id, call_spec_revision) do
+  defp to_route(route, tenant_key, flow_id, flow_revision) do
     %ParticipantRoute{
       key: route.public_id,
       tenant_key: tenant_key,
-      call_spec_id: call_spec_id,
-      call_spec_revision: call_spec_revision,
+      flow_id: flow_id,
+      flow_revision: flow_revision,
       participant_ref: route.participant_ref,
       published_at: route.published_at
     }
   end
 
-  defp to_telephony_route(route, tenant_key, call_spec_id, call_spec_revision) do
+  defp to_telephony_route(route, tenant_key, flow_id, flow_revision) do
     %TelephonyRoute{
       tenant_key: tenant_key,
-      call_spec_id: call_spec_id,
-      call_spec_revision: call_spec_revision,
+      flow_id: flow_id,
+      flow_revision: flow_revision,
       participant_ref: route.participant_ref,
       service: route.service,
       number: route.number,
@@ -668,7 +668,7 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   defp scope_telephony_routes(query, {:tenant, tenant_key}) do
-    from([_route, tenant, _revision, _call_spec] in query,
+    from([_route, tenant, _revision, _flow] in query,
       where: tenant.key == ^tenant_key
     )
   end

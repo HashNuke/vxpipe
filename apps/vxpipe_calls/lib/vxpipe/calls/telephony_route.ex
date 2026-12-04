@@ -3,8 +3,8 @@ defmodule Vxpipe.Calls.TelephonyRoute do
 
   @enforce_keys [
     :tenant_key,
-    :call_spec_id,
-    :call_spec_revision,
+    :flow_id,
+    :flow_revision,
     :participant_ref,
     :service,
     :number,
@@ -14,8 +14,8 @@ defmodule Vxpipe.Calls.TelephonyRoute do
 
   @type t :: %__MODULE__{
           tenant_key: String.t(),
-          call_spec_id: String.t(),
-          call_spec_revision: pos_integer(),
+          flow_id: String.t(),
+          flow_revision: pos_integer(),
           participant_ref: String.t(),
           service: String.t(),
           number: String.t(),

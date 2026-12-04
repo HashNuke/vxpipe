@@ -61,18 +61,18 @@ export async function exerciseProducts(client, { tenant, mount, secrets, progres
       assistant: { type: "agent", prompt: "Synthetic acceptance only; no provider invocation." }
     }
   };
-  const draft = await tool("create_flow", { tenant_key: tenant, call_spec_definition: source });
+  const draft = await tool("create_flow", { tenant_key: tenant, flow_definition: source });
   assert.equal(draft.revision, 1);
-  const identity = { tenant_key: tenant, call_spec_id: draft.call_spec_id };
-  const revised = await tool("update_flow", { ...identity, call_spec_definition: { ...source, name: `${source.name} revised` } });
+  const identity = { tenant_key: tenant, flow_id: draft.flow_id };
+  const revised = await tool("update_flow", { ...identity, flow_definition: { ...source, name: `${source.name} revised` } });
   assert.equal(revised.revision, 2);
   const published = await tool("publish_flow_revision", { ...identity, revision: 2 });
   assert.equal(published.published_revision, 2);
   const historical = await tool("get_flow", { ...identity, revision: 1 });
-  assert.equal(historical.call_spec_definition.name, source.name);
+  assert.equal(historical.flow_definition.name, source.name);
   assert.equal(historical.published_revision, 2);
   const specs = await tool("list_flows", { tenant_key: tenant, page_size: 50 });
-  assert.ok(specs.items.some(item => item.call_spec_id === draft.call_spec_id && item.latest_revision === 2));
+  assert.ok(specs.items.some(item => item.flow_id === draft.flow_id && item.latest_revision === 2));
   const services = await tool("list_services", { tenant_key: tenant, capability: "text_to_speech", page_size: 1 });
   assert.equal(services.items.length, 0);
   assert.equal(services.pagination.total, 0);

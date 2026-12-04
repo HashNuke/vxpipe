@@ -71,7 +71,7 @@ defmodule Vxpipe.Providers.Mistral.STTSessionTest do
 
   test "local turn control waits for the native timeout and delayed words" do
     alias Vxpipe.CallEngine.Speech.{ConversationalSTT, SileroPoolFixture}
-    alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+    alias Vxpipe.CallEngine.Flow.CapabilitySelection
     server = start_supervised!({Wire, owner: self()})
     tree = start_supervised!({CapabilityTree, owner: self()})
     {:ok, config} = STT.new(api_key: "test-only")

@@ -20,7 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
           verdict: :passed,
           source_activation_id: String.t(),
           source_participant_id: String.t(),
-          destination_call_spec_key: String.t(),
+          destination_flow_key: String.t(),
           policy_digest: binary(),
           policy_revision: non_neg_integer(),
           incarnation_id: String.t(),
@@ -150,7 +150,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
       entry.incarnation_id == request.incarnation_id and
       entry.source_activation_id == request.source_activation_id and
       entry.source_participant_id == request.source_participant_id and
-      entry.destination_call_spec_key == request.destination_call_spec_key and
+      entry.destination_flow_key == request.destination_flow_key and
       entry.policy_digest == digest and entry.policy_revision == revision
   end
 
@@ -177,10 +177,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
 
   defp current_policy(state, request) do
     with %{participant_transfer_runtime: %{plan: %{participants: participants} = plan}} <- state,
-         %{guardrails: guardrails} <- Map.get(participants, request.source_call_spec_key, %{}),
+         %{guardrails: guardrails} <- Map.get(participants, request.source_flow_key, %{}),
          questions when is_list(questions) <- guardrails_before_transfer(guardrails),
          digest when is_binary(digest) <- TransferAdmission.policy_digest(questions) do
-      {Map.get(plan, :call_spec_revision), digest}
+      {Map.get(plan, :flow_revision), digest}
     else
       _unavailable -> nil
     end
@@ -195,7 +195,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
       :invocation_id,
       :source_activation_id,
       :source_participant_id,
-      :destination_call_spec_key,
+      :destination_flow_key,
       :incarnation_id
     ]
 

@@ -5,9 +5,9 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     Error,
     TestSelectiveAgentRuntimeModelProvider,
     TestBlockingTool,
@@ -573,13 +573,13 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
       limits: %{max_duration_ms: max_duration_ms}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "lifecycle-flow", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: "lifecycle-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "lifecycle-flow", revision: 1},
+                 flow: %{id: "lifecycle-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -593,7 +593,7 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
       host_tools: %{"wait_for_test" => TestBlockingTool}
     }
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

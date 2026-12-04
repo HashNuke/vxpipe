@@ -87,7 +87,7 @@ test("source edits save exactly, update revision badges and publish the saved re
 
 test("name issues open the header rename dialog with the error and can be corrected", async () => {
   const props = properties();
-  props.execute.mockResolvedValueOnce({ status: 422, error: { code: "invalid_call_spec", path: ["name"], reason: "Choose a different name" } });
+  props.execute.mockResolvedValueOnce({ status: 422, error: { code: "invalid_flow", path: ["name"], reason: "Choose a different name" } });
   render(<FlowEditor {...props} />); saveDraft();
   await screen.findByText("Couldn't save: Flow name Choose a different name"); click("Show");
   const name = within(screen.getByRole("dialog", { name: "Edit flow name" })).getByRole("textbox", { name: "Flow name" });
@@ -111,7 +111,7 @@ test("blocked save shows the first issue, selects its inspector and focuses the 
 
 test("backend field errors survive unrelated edits and disappear when their field changes", async () => {
   const props = properties();
-  props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_call_spec", path: ["participants", "intake", "prompt"], reason: "needs a greeting" } });
+  props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "needs a greeting" } });
   render(<FlowEditor {...props} />); saveDraft();
   await screen.findByText("Couldn't save: Agent intake › Prompt needs a greeting"); click("Show");
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveAttribute("aria-invalid", "true");
@@ -188,7 +188,7 @@ test.each(["Select $entry-edge", "Select $entry", "Call settings"])("%s opens th
 
 test("Show opens the whole-call JSON for an entry-specific override without a form control", async () => {
   const props = properties();
-  props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_call_spec", path: ["participants", "caller", "while_present"], reason: "Review the entry override" } });
+  props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_flow", path: ["participants", "caller", "while_present"], reason: "Review the entry override" } });
   render(<FlowEditor {...props} />); saveDraft();
   await screen.findByText("Couldn't save: Flow JSON › Caller Review the entry override"); click("Show");
   expect(screen.getByRole("textbox", { name: "Flow JSON" })).toBeVisible();
@@ -264,7 +264,7 @@ test("Show opens the phone inspector and focuses the requested field", async () 
 });
 
 test("an unmapped backend error opens the issues drawer through Show", async () => {
-  const props = properties(); props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_call_spec", path: ["new_field"], reason: "unsupported field" } });
+  const props = properties(); props.execute.mockResolvedValue({ status: 422, error: { code: "invalid_flow", path: ["new_field"], reason: "unsupported field" } });
   render(<FlowEditor {...props} />); saveDraft(); await screen.findByText("Couldn't save: unsupported field"); click("Show");
   const drawer = screen.getByRole("dialog", { name: "Flow issues" });
   expect(within(drawer).getByText("unsupported field")).toBeVisible();

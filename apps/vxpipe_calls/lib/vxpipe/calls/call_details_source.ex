@@ -8,9 +8,9 @@ defmodule Vxpipe.Calls.CallDetailsSource do
   @identity_fields [
     "call_id",
     "tenant_key",
-    "call_spec_id",
-    "call_spec_revision",
-    "call_spec_schema_version",
+    "flow_id",
+    "flow_revision",
+    "flow_schema_version",
     "plan_digest"
   ]
   @lifecycle_fields [

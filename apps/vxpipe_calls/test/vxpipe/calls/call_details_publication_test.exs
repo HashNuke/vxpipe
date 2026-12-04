@@ -51,7 +51,7 @@ defmodule Vxpipe.Calls.CallDetailsPublicationTest do
 
     document = JSON.decode!(snapshot.contents)
 
-    assert document["schema_version"] == "20260912.01"
+    assert document["schema_version"] == "20261204.01"
     assert document["publication"]["id"] == "publication-1"
     assert document["publication"]["recorded_at"] == "2026-09-08T12:34:56.789Z"
     assert document["publication"]["completeness"] == "complete"
@@ -200,9 +200,9 @@ defmodule Vxpipe.Calls.CallDetailsPublicationTest do
         "identity" => %{
           "call_id" => "call-1",
           "tenant_key" => "TENANT001",
-          "call_spec_id" => "support",
-          "call_spec_revision" => 3,
-          "call_spec_schema_version" => "20260908.01",
+          "flow_id" => "support",
+          "flow_revision" => 3,
+          "flow_schema_version" => "20260908.01",
           "plan_digest" => "sha256:0123456789abcdef"
         },
         "lifecycle" => %{

@@ -6,7 +6,7 @@ defmodule Vxpipe.Gateway.FlowJSONTest do
     stored =
       struct!(Vxpipe.Calls.FlowRevision, %{
         tenant_key: "tenant",
-        call_spec_id: "123",
+        flow_id: "123",
         revision: 9,
         schema_version: "20261004.01",
         source: %{},
@@ -50,7 +50,7 @@ defmodule Vxpipe.Gateway.FlowJSONTest do
     stored =
       struct!(Vxpipe.Calls.FlowRevision, %{
         tenant_key: "tenant",
-        call_spec_id: "123",
+        flow_id: "123",
         revision: 9,
         schema_version: "20261004.01",
         source: %{},

@@ -56,7 +56,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
     Application.put_env(:vxpipe_console, :sample_call,
       enabled: true,
       tenant_key: tenant.key,
-      call_spec: source,
+      flow: source,
       initial_variables: %{},
       transfer_participant: "support",
       calls_options: options
@@ -122,7 +122,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
     end
 
     assert Repo.aggregate(Vxpipe.Persistence.Schema.ApiKey, :count) == c.key_count
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 1
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 1
   end
 
   test "canonical and legacy sample routes reject credentials before parsing and enforce CSRF",
@@ -147,7 +147,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
       end
     end
 
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 0
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 0
   end
 
   test "known inherited-service authoring denial remains a policy response" do

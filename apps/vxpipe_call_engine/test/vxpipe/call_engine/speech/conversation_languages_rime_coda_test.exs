@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Speech.ConversationLanguagesRimeCodaTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.Speech.ConversationLanguages
   alias Vxpipe.CallEngine.Speech.ModelLanguages
@@ -85,7 +85,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguagesRimeCodaTest do
     }
 
     participant = %ResolvedCallPlan.Participant{
-      call_spec_key: "assistant",
+      flow_key: "assistant",
       participant_id: "participant-rime",
       activation_id: nil,
       kind: :agent,
@@ -104,8 +104,8 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguagesRimeCodaTest do
     }
 
     %ResolvedCallPlan{
-      call_spec_id: "spec-rime",
-      call_spec_revision: 1,
+      flow_id: "spec-rime",
+      flow_revision: 1,
       schema_version: "test",
       tenant_id: "tenant-rime",
       actor_id: "actor-rime",

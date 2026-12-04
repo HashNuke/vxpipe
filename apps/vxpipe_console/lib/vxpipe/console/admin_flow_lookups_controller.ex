@@ -20,5 +20,5 @@ defmodule Vxpipe.Console.AdminFlowLookupsController do
   end
 
   defp unavailable(conn),
-    do: conn |> put_status(503) |> json(%{error: %{code: "call_spec_lookups_unavailable"}})
+    do: conn |> put_status(503) |> json(%{error: %{code: "flow_lookups_unavailable"}})
 end

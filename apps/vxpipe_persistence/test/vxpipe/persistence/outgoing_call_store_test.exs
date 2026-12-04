@@ -53,7 +53,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     }
 
     assert {:ok, draft} = Calls.save_flow(tenant.key, source, options)
-    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
     %{options: options, principal: principal, published: published, source: source}
   end
 
@@ -62,7 +62,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     archive_stream_closed: %{"source_reason" => ["shutdown", ["outgoing_call", "machine"]]}
   ] do
     test "#{kind} preserves physical answer time and classifies the machine", c do
-      assert {:ok, call} = Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+      assert {:ok, call} = Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
       started = DateTime.utc_now()
       assert {:ok, call} = Calls.mark_outgoing_call_started(call, "rinc-machine", started, c.options)
       submitted = lifecycle_fact(call, 1, :outgoing_dial_submitted, %{}, DateTime.add(started, 1, :second))
@@ -83,12 +83,12 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, source, c.options)
 
     assert {:ok, _} =
-             Calls.publish_flow(c.principal.tenant_key, draft.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, draft.flow_id, 1, c.options)
 
     assert {:ok, call} =
              Calls.claim_outgoing_call(
                c.principal,
-               draft.call_spec_id,
+               draft.flow_id,
                %{},
                "+15550001009",
                nil,
@@ -105,7 +105,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "projects outgoing lifecycle once through archived facts and bounded inspection", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -187,7 +187,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
   test "terminal evidence survives HTTP failure projection and cannot be replaced by an answer",
        c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -241,7 +241,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "rejects outgoing facts with foreign incarnation, private payload or inverted time", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -265,7 +265,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "closure completes an answered dial after unexpected room termination", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -315,7 +315,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "closure without an answer leaves an interrupted dial unknown", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -350,7 +350,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "failed preparation records its bounded outcome without fabricating dial times", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     assert {:ok, failed} = Calls.mark_outgoing_call_failed(call, :room_start_failed, c.options)
     assert failed.outgoing_outcome == :failed
@@ -362,7 +362,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "preparation closure records failure even when it reaches storage before HTTP", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -395,7 +395,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
 
   test "SQL rejects an answer timestamp without its answered outcome", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
     assert {:ok, _call} = Calls.mark_outgoing_call_started(call, "rinc-sql", started, c.options)
@@ -416,7 +416,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
       assert {:ok, call} =
                Calls.claim_outgoing_call(
                  c.principal,
-                 c.published.call_spec_id,
+                 c.published.flow_id,
                  %{},
                  nil,
                  c.options
@@ -485,7 +485,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert {:ok, call} =
              Calls.claim_outgoing_call(
                c.principal,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                "start-once",
                c.options
@@ -532,7 +532,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert {:ok, first} =
              Calls.claim_outgoing_call(
                c.principal,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                "db-key",
                c.options
@@ -544,7 +544,7 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
     assert {:duplicate, ^first} =
              Calls.claim_outgoing_call(
                c.principal,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                "db-key",
                c.options
@@ -597,42 +597,42 @@ defmodule Vxpipe.Persistence.OutgoingCallStoreTest do
   end
 
   test "the selected published revision survives later drafts and republication", c do
-    options = Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
+    options = Keyword.put(c.options, :flow_id, c.published.flow_id)
     assert {:ok, second} = Calls.save_flow(c.principal.tenant_key, c.source, options)
 
     assert {:ok, selected} =
              FlowStore.fetch_published_revision(
                Repo,
                c.principal.tenant_key,
-               second.call_spec_id
+               second.flow_id
              )
 
     assert selected.revision == 1
 
     assert {:ok, _} =
-             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 2, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.flow_id, 2, c.options)
 
     assert {:ok, _} =
-             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.flow_id, 1, c.options)
 
     assert {:ok, selected} =
              FlowStore.fetch_published_revision(
                Repo,
                c.principal.tenant_key,
-               second.call_spec_id
+               second.flow_id
              )
 
     assert selected.revision == 1
     assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, c.source, c.options)
 
-    assert {:error, :call_spec_not_published} =
+    assert {:error, :flow_not_published} =
              FlowStore.fetch_published_revision(
                Repo,
                c.principal.tenant_key,
-               draft.call_spec_id
+               draft.flow_id
              )
 
     assert {:error, :not_found} =
-             FlowStore.fetch_published_revision(Repo, "foreign", c.published.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, "foreign", c.published.flow_id)
   end
 end

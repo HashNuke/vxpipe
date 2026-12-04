@@ -18,11 +18,11 @@ defmodule Vxpipe.Gateway.MCP.CallTools do
     {"create_call",
      "Create a call from its published spec. Web calls remain prepared; outgoing calls submit a dial. Reuse idempotency_key when retrying the same request.",
      Map.merge(@tenant, %{
-       call_spec_id: @id,
+       flow_id: @id,
        variables: %{type: "object", default: %{}},
        to: %{type: "string", minLength: 1, maxLength: 16},
        idempotency_key: %{type: "string", minLength: 1, maxLength: 256}
-     }), ["tenant_key", "call_spec_id"], true},
+     }), ["tenant_key", "flow_id"], true},
     {"create_join_token",
      "Issue a single-use web join token for an existing call. Omit participant_key only for an eligible pinned web entry. Keep the returned token secret.",
      Map.merge(@tenant, %{
@@ -79,7 +79,7 @@ defmodule Vxpipe.Gateway.MCP.CallTools do
              options,
              actor,
              args["tenant_key"],
-             args["call_spec_id"],
+             args["flow_id"],
              args["variables"],
              args["to"],
              args["idempotency_key"]

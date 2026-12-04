@@ -137,7 +137,7 @@ test("validates and maps a tenant flow page", () => {
   expect(
     parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-      call_specs: [
+      flows: [
         {
           id: "delivery-rescheduling",
           name: "Delivery rescheduling",
@@ -169,7 +169,7 @@ test("rejects malformed flow summaries and contradictory flow pages", () => {
   expect(() =>
     parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-      call_specs: [],
+      flows: [],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     }),
   ).toThrow("Invalid flow directory response");
@@ -177,7 +177,7 @@ test("rejects malformed flow summaries and contradictory flow pages", () => {
   expect(() =>
     parseFlowPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-      call_specs: [
+      flows: [
         {
           id: "delivery-rescheduling",
           name: "Delivery rescheduling",
@@ -196,17 +196,17 @@ test("validates and maps a filtered tenant call page", () => {
   expect(
     parseCallPage({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-      call_specs: [
+      flows: [
         { id: "delivery-rescheduling", name: "Delivery rescheduling" },
       ],
-      call_specs_truncated: false,
-      selected_call_spec_id: "delivery-rescheduling",
+      flows_truncated: false,
+      selected_flow_id: "delivery-rescheduling",
       calls: [
         {
           id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-          call_spec_id: "delivery-rescheduling",
-          call_spec_name: "Delivery rescheduling",
-          call_spec_revision: 3,
+          flow_id: "delivery-rescheduling",
+          flow_name: "Delivery rescheduling",
+          flow_revision: 3,
           state: "ongoing",
           created_at: "2026-09-17T02:20:00Z",
         },
@@ -237,17 +237,17 @@ test("validates and maps a filtered tenant call page", () => {
 test("rejects malformed calls, unknown selected flows, and contradictory call pages", () => {
   const base = {
     tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-    call_specs: [
+    flows: [
       { id: "delivery-rescheduling", name: "Delivery rescheduling" },
     ],
-    call_specs_truncated: false,
-    selected_call_spec_id: "delivery-rescheduling",
+    flows_truncated: false,
+    selected_flow_id: "delivery-rescheduling",
     calls: [],
     pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 },
   };
 
   expect(() =>
-    parseCallPage({ ...base, selected_call_spec_id: "missing-flow" }),
+    parseCallPage({ ...base, selected_flow_id: "missing-flow" }),
   ).toThrow("Invalid call directory response");
 
   expect(() =>
@@ -271,9 +271,9 @@ test("rejects malformed calls, unknown selected flows, and contradictory call pa
       calls: [
         {
           id: "call",
-          call_spec_id: "other-flow",
-          call_spec_name: "Other flow",
-          call_spec_revision: 1,
+          flow_id: "other-flow",
+          flow_name: "Other flow",
+          flow_revision: 1,
           state: "ended",
           created_at: "2026-09-17T02:20:00Z",
         },
@@ -283,7 +283,7 @@ test("rejects malformed calls, unknown selected flows, and contradictory call pa
   ).toThrow("Invalid call directory response");
 
   expect(() =>
-    parseCallPage({ ...base, call_specs_truncated: "yes" }),
+    parseCallPage({ ...base, flows_truncated: "yes" }),
   ).toThrow("Invalid call directory response");
 });
 
@@ -493,7 +493,7 @@ test(`keeps saved ${name} credentials readable in the tenant service inventory`,
 
 test("maps finalized call duration and rejects malformed duration values", () => {
   const call = {
-    id: "call", call_spec_id: "spec", call_spec_name: "Intake", call_spec_revision: 14,
+    id: "call", flow_id: "spec", flow_name: "Intake", flow_revision: 14,
     state: "ended", created_at: "2026-09-17T02:20:00Z",
   };
   expect(parseCallDirectoryItem({ ...call, duration_ms: 724000 }).durationMs).toBe(724000);

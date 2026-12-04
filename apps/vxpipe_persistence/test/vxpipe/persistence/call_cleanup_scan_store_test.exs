@@ -20,8 +20,8 @@ defmodule Vxpipe.Persistence.CallCleanupScanStoreTest do
     {:ok, tenant, key} = Administration.bootstrap_tenant("Cleanup scan", [:calls], options)
     {:ok, actor} = Calls.authenticate(tenant.key, key.secret, :calls, options)
     {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
-    %{tenant: tenant.key, actor: actor, spec: published.call_spec_id, options: options}
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
+    %{tenant: tenant.key, actor: actor, spec: published.flow_id, options: options}
   end
 
   test "scans unresolved intent and managed cleanup without loading plans or secrets", c do

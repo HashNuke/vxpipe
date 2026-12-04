@@ -14,28 +14,28 @@ export type AdminCallDetails = {
 export function parseAdminCallDetails(value: unknown): AdminCallDetails {
   if (
     !record(value) ||
-    !exactKeys(value, ["tenant", "call_spec", "call_spec_revision", "inspection"]) ||
+    !exactKeys(value, ["tenant", "flow", "flow_revision", "inspection"]) ||
     !record(value.tenant) ||
     !exactKeys(value.tenant, ["key", "name"]) ||
     typeof value.tenant.key !== "string" ||
     value.tenant.key.length === 0 ||
     typeof value.tenant.name !== "string" ||
     value.tenant.name.length === 0 ||
-    !record(value.call_spec) ||
-    !exactKeys(value.call_spec, ["id", "name"]) ||
-    typeof value.call_spec.id !== "string" ||
-    value.call_spec.id.length === 0 ||
-    !(value.call_spec.name === null || typeof value.call_spec.name === "string") ||
-    !Number.isSafeInteger(value.call_spec_revision) ||
-    Number(value.call_spec_revision) <= 0
+    !record(value.flow) ||
+    !exactKeys(value.flow, ["id", "name"]) ||
+    typeof value.flow.id !== "string" ||
+    value.flow.id.length === 0 ||
+    !(value.flow.name === null || typeof value.flow.name === "string") ||
+    !Number.isSafeInteger(value.flow_revision) ||
+    Number(value.flow_revision) <= 0
   ) {
     throw new Error("Invalid admin call details response");
   }
 
   return {
     tenant: { key: value.tenant.key, name: value.tenant.name },
-    flow: { id: value.call_spec.id, name: value.call_spec.name },
-    flowRevision: Number(value.call_spec_revision),
+    flow: { id: value.flow.id, name: value.flow.name },
+    flowRevision: Number(value.flow_revision),
     snapshot: parseCallInspectionResponse(value.inspection),
   };
 }

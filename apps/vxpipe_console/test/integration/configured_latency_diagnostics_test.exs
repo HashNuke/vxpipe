@@ -3559,10 +3559,10 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
     assert draft.validation_errors == []
 
     assert {:ok, publication} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(tenant.key, draft.flow_id, draft.revision, options)
 
     assert {:ok, prepared} =
-             Calls.claim_call(actor, tenant.key, publication.call_spec_id, %{}, nil, nil, options)
+             Calls.claim_call(actor, tenant.key, publication.flow_id, %{}, nil, nil, options)
 
     assert {:ok, token} =
              Calls.issue_call_join_token(actor, tenant.key, prepared.id, nil, options)

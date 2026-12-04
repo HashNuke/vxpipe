@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     Error,
     RoomMixer,
     TranscriptRouter
@@ -97,13 +97,13 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
       limits: %{max_duration_ms: 30_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: resource_id, revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -114,7 +114,7 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

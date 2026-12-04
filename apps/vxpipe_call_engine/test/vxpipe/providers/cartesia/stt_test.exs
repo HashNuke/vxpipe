@@ -2,7 +2,7 @@ defmodule Vxpipe.Providers.Cartesia.STTTest do
   use ExUnit.Case, async: true
   alias Vxpipe.Providers.Cartesia.STT
   alias Vxpipe.CallEngine.{CapabilityCatalog, SpeechToTextRuntime}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Providers.Cartesia.STTSession
   alias Vxpipe.Providers.Registry
 

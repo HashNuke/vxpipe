@@ -11,8 +11,8 @@ defmodule Mix.Tasks.Vxpipe.Flow.Show do
     options =
       CLI.options!(
         arguments,
-        [tenant: :string, call_spec_id: :string, revision: :string],
-        [:tenant, :call_spec_id, :revision]
+        [tenant: :string, flow_id: :string, revision: :string],
+        [:tenant, :flow_id, :revision]
       )
 
     CLI.ensure_ready!()
@@ -21,7 +21,7 @@ defmodule Mix.Tasks.Vxpipe.Flow.Show do
     revision =
       Vxpipe.Calls.fetch_flow(
         Keyword.fetch!(options, :tenant),
-        Keyword.fetch!(options, :call_spec_id),
+        Keyword.fetch!(options, :flow_id),
         revision_number
       )
       |> CLI.unwrap!()

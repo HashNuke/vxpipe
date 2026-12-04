@@ -12,7 +12,7 @@ export function adminStoryPath(route: AdminStoryRoute) {
     case "flows":
       return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/flows`;
     case "calls":
-      return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/calls${route.flowId ? `?call_spec_id=${encodeURIComponent(route.flowId)}` : ""}`;
+      return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/calls${route.flowId ? `?flow_id=${encodeURIComponent(route.flowId)}` : ""}`;
     case "services":
       return `/admin/tenants/${encodeURIComponent(route.tenantKey)}/services`;
     case "call-details":
@@ -35,7 +35,7 @@ export function adminStoryRoute(hash: string): AdminStoryRoute {
   }
 
   const callsMatch = hash.match(
-    /^#\/admin\/tenants\/([^/]+)\/calls(?:\?call_spec_id=([^&]+))?$/,
+    /^#\/admin\/tenants\/([^/]+)\/calls(?:\?flow_id=([^&]+))?$/,
   );
   if (callsMatch) {
     try {

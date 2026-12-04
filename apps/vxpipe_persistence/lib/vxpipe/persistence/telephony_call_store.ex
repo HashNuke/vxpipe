@@ -7,7 +7,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
   alias Ecto.Multi
   alias Vxpipe.Calls.TelephonyAdmissionClaim
   alias Vxpipe.Persistence.PreparedCallRecord
-  alias Vxpipe.Persistence.Schema.{CallSpec, Tenant}
+  alias Vxpipe.Persistence.Schema.{Flow, Tenant}
   alias Vxpipe.Persistence.Schema.FlowRevision, as: StoredRevision
   alias Vxpipe.Persistence.Schema.TelephonyLeg, as: StoredTelephonyLeg
 
@@ -102,8 +102,8 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
       from(leg in StoredTelephonyLeg,
         join: call in assoc(leg, :call),
         join: tenant in assoc(call, :tenant),
-        join: revision in assoc(call, :call_spec_revision),
-        join: spec in assoc(revision, :call_spec),
+        join: revision in assoc(call, :flow_revision),
+        join: spec in assoc(revision, :flow),
         where:
           leg.provider == "telnyx" and leg.tenant_id == tenant.id and
             leg.provider_connection_id == ^event.provider_connection_id and
@@ -185,14 +185,14 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
     multi =
       Multi.new()
       |> Multi.run(:selection, fn repo, _changes ->
-        fetch_selection(repo, call.tenant_key, call.call_spec_id, call.call_spec_revision)
+        fetch_selection(repo, call.tenant_key, call.flow_id, call.flow_revision)
       end)
       |> Multi.run(:credentials, fn _repo, _changes -> authorize.() end)
-      |> Multi.insert(:call, fn %{selection: {tenant, _call_spec, revision}} ->
+      |> Multi.insert(:call, fn %{selection: {tenant, _flow, revision}} ->
         PreparedCallRecord.changeset(call, tenant, revision)
       end)
       |> Multi.insert(:telephony_leg, fn %{
-                                           selection: {tenant, _call_spec, _revision},
+                                           selection: {tenant, _flow, _revision},
                                            call: stored_call
                                          } ->
         leg_changeset(claim, tenant, stored_call)
@@ -219,21 +219,21 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
     end
   end
 
-  defp fetch_selection(repo, tenant_key, call_spec_id, revision_number) do
+  defp fetch_selection(repo, tenant_key, flow_id, revision_number) do
     query =
       from(revision in StoredRevision,
-        join: call_spec in CallSpec,
-        on: call_spec.id == revision.call_spec_id,
+        join: flow in Flow,
+        on: flow.id == revision.flow_id,
         join: tenant in Tenant,
-        on: tenant.id == call_spec.tenant_id,
+        on: tenant.id == flow.tenant_id,
         where:
-          tenant.key == ^tenant_key and call_spec.id == ^FlowId.database_id(call_spec_id) and
+          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id) and
             revision.revision == ^revision_number,
-        select: {tenant, call_spec, revision}
+        select: {tenant, flow, revision}
       )
 
     case repo.one(query) do
-      nil -> {:error, :call_spec_revision_not_found}
+      nil -> {:error, :flow_revision_not_found}
       selection -> {:ok, selection}
     end
   end
@@ -306,11 +306,11 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
       from(leg in StoredTelephonyLeg,
         join: call in assoc(leg, :call),
         join: tenant in assoc(call, :tenant),
-        join: revision in assoc(call, :call_spec_revision),
-        join: call_spec in assoc(revision, :call_spec),
+        join: revision in assoc(call, :flow_revision),
+        join: flow in assoc(revision, :flow),
         where:
           leg.provider == ^Atom.to_string(claim.provider) and field(leg, ^field_name) == ^value,
-        select: {leg, call, {tenant, call_spec, revision}}
+        select: {leg, call, {tenant, flow, revision}}
       )
 
     query =
@@ -376,8 +376,8 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
       from(leg in StoredTelephonyLeg,
         join: call in assoc(leg, :call),
         join: tenant in assoc(call, :tenant),
-        join: revision in assoc(call, :call_spec_revision),
-        join: call_spec in assoc(revision, :call_spec),
+        join: revision in assoc(call, :flow_revision),
+        join: flow in assoc(revision, :flow),
         where:
           tenant.key == ^claim.call.tenant_key and leg.tenant_id == tenant.id and
             leg.service_id == ^claim.service_id and
@@ -385,13 +385,13 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
             leg.service == ^claim.service and
             leg.provider_call_leg_id == ^claim.provider_call_leg_id,
         lock: "FOR UPDATE",
-        select: {leg, call, {tenant, call_spec, revision}}
+        select: {leg, call, {tenant, flow, revision}}
       )
 
     repo.one(query)
   end
 
-  defp matching_claim(leg, call, {tenant, _call_spec, _revision}, claim) do
+  defp matching_claim(leg, call, {tenant, _flow, _revision}, claim) do
     if leg.provider_event_id == claim.provider_event_id and
          leg.provider_connection_id == claim.provider_connection_id and
          leg.provider_call_control_id == claim.provider_call_control_id and

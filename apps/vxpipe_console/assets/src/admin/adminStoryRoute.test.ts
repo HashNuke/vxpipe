@@ -26,7 +26,7 @@ test("round trips an optional flow filter on tenant calls", () => {
   });
 
   expect(path).toBe(
-    "/admin/tenants/tn_demo_01/calls?call_spec_id=delivery%2Frescheduling",
+    "/admin/tenants/tn_demo_01/calls?flow_id=delivery%2Frescheduling",
   );
   expect(adminStoryRoute(`#${path}`)).toEqual({
     page: "calls",

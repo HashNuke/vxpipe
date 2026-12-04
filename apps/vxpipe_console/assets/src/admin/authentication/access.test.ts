@@ -52,7 +52,7 @@ describe("account authority shown in the prototype", () => {
       ],
     };
     expect(effectiveAccess(mixed, "calls")).toBe("read");
-    expect(effectiveAccess(mixed, "call_specs", "read_write")).toBe("read");
+    expect(effectiveAccess(mixed, "flows", "read_write")).toBe("read");
   });
   it("validates the chosen password and confirmation without trimming it", () => {
     expect(

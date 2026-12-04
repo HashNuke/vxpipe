@@ -1,7 +1,7 @@
 defmodule Vxpipe.Providers.Deepgram.FluxQueryHintsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.CapabilityCatalog
   alias Vxpipe.CallEngine.SpeechToTextRuntime
   alias Vxpipe.Providers.Deepgram.Flux

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.Calls.{Administration, FlowVoiceSummaries, CallSpecs, Repositories}
+  alias Vxpipe.Calls.{Administration, FlowVoiceSummaries, Flows, Repositories}
   alias Vxpipe.Calls.TestMemoryRepository
 
   @tts %{
@@ -186,7 +186,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
   end
 
   test "misses are not cached forever", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.defaults_field_key("text_to_speech")
 
     options =
@@ -196,13 +196,13 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
 
     refute Map.has_key?(summaries, key)
-    assert fetch_all(options, tenant.key, draft.call_spec_id) == %{}
+    assert fetch_all(options, tenant.key, draft.flow_id) == %{}
 
     # A second read resolves again instead of trusting a cached miss.
     parent = self()
@@ -217,7 +217,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                again_options
              )
@@ -230,7 +230,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
     tenant: tenant,
     options: options
   } do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.defaults_field_key("text_to_speech")
 
     options =
@@ -248,7 +248,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
@@ -261,7 +261,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
              "credential_name" => "default"
            } = summaries[key]
 
-    stored = fetch_all(options, tenant.key, draft.call_spec_id)
+    stored = fetch_all(options, tenant.key, draft.flow_id)
     decoded = JSON.decode!(stored[key].summary)
     assert Enum.sort(Map.keys(decoded)) == ["attributes", "name"]
     assert decoded["name"] == "Morse"
@@ -272,7 +272,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
   end
 
   test "historical reads never mutate current rows", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
 
     options2 =
       Keyword.put(options, :voice_resolver, fn _a, _t, _s, id, _o ->
@@ -283,12 +283,12 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options2
              )
 
-    before = fetch_all(options, tenant.key, draft.call_spec_id)
+    before = fetch_all(options, tenant.key, draft.flow_id)
 
     pruned =
       voice_source(%{})
@@ -299,14 +299,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
       })
 
     assert {:ok, saved} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                pruned,
-               options |> Keyword.put(:call_spec_id, draft.call_spec_id)
+               options |> Keyword.put(:flow_id, draft.flow_id)
              )
 
     assert saved.revision == 2
-    assert fetch_all(options, tenant.key, draft.call_spec_id) == %{}
+    assert fetch_all(options, tenant.key, draft.flow_id) == %{}
 
     historical_options =
       Keyword.put(options, :voice_resolver, fn _a, _t, _s, id, _o ->
@@ -317,14 +317,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                historical_options
              )
 
     assert summaries == %{} or map_size(summaries) >= 0
     # Current rows must stay pruned even though revision 1 still resolves.
-    assert fetch_all(options, tenant.key, draft.call_spec_id) == %{}
+    assert fetch_all(options, tenant.key, draft.flow_id) == %{}
     assert before != %{}
   end
 
@@ -393,11 +393,11 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
     }
   end
 
-  defp fetch_all(options, tenant_key, call_spec_id) do
+  defp fetch_all(options, tenant_key, flow_id) do
     {:ok, repository} = Repositories.fetch(options, :flow_repository)
 
     {:ok, rows} =
-      Repositories.call(repository, :fetch_voice_summaries, [tenant_key, call_spec_id])
+      Repositories.call(repository, :fetch_voice_summaries, [tenant_key, flow_id])
 
     Map.new(rows, &{&1.field_key, &1})
   end

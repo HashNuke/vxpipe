@@ -2,9 +2,9 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
   @moduledoc false
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler
+    FlowCompiler
   }
 
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
@@ -22,8 +22,8 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
   @twilio_stream_sid "MZ00000000000000000000000000000001"
 
   def compile_plan(provider \\ :telnyx) do
-    {:ok, call_spec} =
-      CallSpec.new(
+    {:ok, flow} =
+      Flow.new(
         %{
           schema_version: "20260915.01",
           wait_sounds: %{call_setup: nil},
@@ -77,7 +77,7 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: "outbound-phone-transfer-flow", revision: 1},
+          flow: %{id: "outbound-phone-transfer-flow", revision: 1},
           initial_variables: %{},
           transport: %{type: "web"}
         },
@@ -88,7 +88,7 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
       )
 
     {:ok, plan} =
-      CallSpecCompiler.compile(call_spec, invocation, %{
+      FlowCompiler.compile(flow, invocation, %{
         host_tools: %{}
       })
 

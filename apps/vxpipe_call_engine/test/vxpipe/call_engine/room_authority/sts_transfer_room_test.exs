@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, RoomAuthority}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomAuthority}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.RoomCapabilitySupervisor
   alias Vxpipe.CallEngine.Speech.Session
@@ -424,16 +424,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       }
     }
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "sts-transfer", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-transfer", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "sts-transfer", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "sts-transfer", revision: 1}, transport: %{type: "web"}},
                tenant_id: @tenant,
                actor_id: "actor-sts-transfer"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     caller = Map.fetch!(plan.participants, "caller")
     agent = Map.fetch!(plan.participants, "assistant")
     destination = Map.fetch!(plan.participants, "billing")
@@ -495,7 +495,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       tenant_id: context.plan.tenant_id,
       room_id: context.plan.room_id,
       incarnation_id: context.opened.incarnation_id,
-      source_call_spec_key: "assistant",
+      source_flow_key: "assistant",
       source_participant_id: context.agent.participant_id,
       source_activation_id: context.agent.activation_id,
       source_capability: context.capability,
@@ -504,7 +504,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       command_id: "sts-transfer-command",
       correlation_id: "sts-transfer-turn",
       tool_call_id: "sts-transfer-tool",
-      destination_call_spec_key: "billing",
+      destination_flow_key: "billing",
       destination_participant_id: context.destination.participant_id,
       reason: nil
     }
@@ -583,16 +583,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       }
     }
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "sts-transfer", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-transfer", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "sts-transfer", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "sts-transfer", revision: 1}, transport: %{type: "web"}},
                tenant_id: @tenant,
                actor_id: "actor-sts-transfer"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     caller = Map.fetch!(plan.participants, "caller")
     agent = Map.fetch!(plan.participants, "assistant")
     destination = Map.fetch!(plan.participants, "billing")

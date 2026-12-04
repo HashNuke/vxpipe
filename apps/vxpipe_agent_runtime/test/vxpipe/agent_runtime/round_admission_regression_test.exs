@@ -379,7 +379,7 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
              invocation_id: "transfer-1",
              verdict: :passed,
              source_activation_id: "activation-1",
-             destination_call_spec_key: "billing",
+             destination_flow_key: "billing",
              policy_digest: nil,
              incarnation_id: "incarnation-1",
              checked_at_ms: 0,

@@ -114,7 +114,7 @@ const flowPage = (
   flowName: string,
 ) => ({
   tenant: { key: tenantKey, name: tenantName },
-  call_specs: [
+  flows: [
     {
       id: "delivery-rescheduling",
       name: flowName,
@@ -133,21 +133,21 @@ const callPage = (
   page = 1,
 ) => ({
   tenant: { key: tenantKey, name: "Example tenant" },
-  call_specs: [
+  flows: [
     { id: "delivery-rescheduling", name: "Delivery rescheduling" },
     { id: "appointment-reminders", name: "Appointment reminders" },
   ],
-  call_specs_truncated: false,
-  selected_call_spec_id: selectedFlowId,
+  flows_truncated: false,
+  selected_flow_id: selectedFlowId,
   calls:
     selectedFlowId === "appointment-reminders"
       ? []
       : [
           {
             id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-            call_spec_id: "delivery-rescheduling",
-            call_spec_name: "Delivery rescheduling",
-            call_spec_revision: 3,
+            flow_id: "delivery-rescheduling",
+            flow_name: "Delivery rescheduling",
+            flow_revision: 3,
             state: "ongoing",
             created_at: "2026-09-17T02:20:00Z",
           },
@@ -199,8 +199,8 @@ test("retires tenant setup services in favor of the service inventory", async ()
 
 const callDetailsResponse = (state: "running" | "ended" = "running") => ({
   tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-  call_spec: { id: "delivery-rescheduling", name: "Delivery rescheduling" },
-  call_spec_revision: 3,
+  flow: { id: "delivery-rescheduling", name: "Delivery rescheduling" },
+  flow_revision: 3,
   inspection: {
     schema_version: 1,
     call: {
@@ -466,7 +466,7 @@ test("opens a tenant's approved flows page and canonicalizes the workspace URL",
     }),
   ).toHaveAttribute(
     "href",
-    "/t/tenant1000000000/calls?call_spec_id=delivery-rescheduling",
+    "/t/tenant1000000000/calls?flow_id=delivery-rescheduling",
   );
 
   fireEvent.click(
@@ -476,7 +476,7 @@ test("opens a tenant's approved flows page and canonicalizes the workspace URL",
   );
   expect(await screen.findByRole("heading", { name: "Calls" })).toBeVisible();
   expect(window.location.pathname + window.location.search).toBe(
-    "/t/tenant1000000000/calls?call_spec_id=delivery-rescheduling",
+    "/t/tenant1000000000/calls?flow_id=delivery-rescheduling",
   );
 });
 
@@ -484,7 +484,7 @@ test("loads filtered tenant calls and updates the URL when the filter changes", 
   window.history.replaceState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/calls?call_spec_id=delivery-rescheduling&page=2",
+    "/t/AAAAAAAAAAAAAAAA/calls?flow_id=delivery-rescheduling&page=2",
   );
 
   const fetchImpl = vi.fn((input: RequestInfo | URL) => {
@@ -510,7 +510,7 @@ test("loads filtered tenant calls and updates the URL when the filter changes", 
     screen.getByRole("link", { name: /open call 018f27cb/i }),
   ).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith(
-    "/api/tenants/AAAAAAAAAAAAAAAA/calls?page=2&call_spec_id=delivery-rescheduling",
+    "/api/tenants/AAAAAAAAAAAAAAAA/calls?page=2&flow_id=delivery-rescheduling",
     expect.any(Object),
   );
   expect(fetchImpl).toHaveBeenCalledWith("/admin/api/session", expect.any(Object));
@@ -523,7 +523,7 @@ test("loads filtered tenant calls and updates the URL when the filter changes", 
   expect(fetchImpl).toHaveBeenCalledWith("/api/tenants/AAAAAAAAAAAAAAAA/calls/flow-options?q=&page=1", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(await screen.findByText("No matching calls")).toBeVisible();
   expect(window.location.pathname + window.location.search).toBe(
-    "/t/AAAAAAAAAAAAAAAA/calls?call_spec_id=appointment-reminders",
+    "/t/AAAAAAAAAAAAAAAA/calls?flow_id=appointment-reminders",
   );
 });
 
@@ -696,7 +696,7 @@ test("ignores an obsolete call response after the flow filter changes", async ()
   window.history.replaceState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/calls?call_spec_id=delivery-rescheduling",
+    "/t/AAAAAAAAAAAAAAAA/calls?flow_id=delivery-rescheduling",
   );
   let resolveFirst: ((value: Response) => void) | undefined;
   const first = new Promise<Response>((resolve) => {
@@ -715,7 +715,7 @@ test("ignores an obsolete call response after the flow filter changes", async ()
   window.history.pushState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/calls?call_spec_id=appointment-reminders",
+    "/t/AAAAAAAAAAAAAAAA/calls?flow_id=appointment-reminders",
   );
   window.dispatchEvent(new PopStateEvent("popstate"));
   expect(await screen.findByText("No matching calls")).toBeVisible();
@@ -739,7 +739,7 @@ test("recovers an out-of-range call page without losing its flow filter", async 
   window.history.replaceState(
     {},
     "",
-    "/t/AAAAAAAAAAAAAAAA/calls?page=999&call_spec_id=delivery-rescheduling",
+    "/t/AAAAAAAAAAAAAAAA/calls?page=999&flow_id=delivery-rescheduling",
   );
   let operationalCalls = 0;
   const fetchImpl = vi.fn((input: RequestInfo | URL) => {
@@ -756,7 +756,7 @@ test("recovers an out-of-range call page without losing its flow filter", async 
     await screen.findByText("018f27cb-6f87-7d1c-a61f-8873cb667342"),
   ).toBeVisible();
   expect(window.location.pathname + window.location.search).toBe(
-    "/t/AAAAAAAAAAAAAAAA/calls?call_spec_id=delivery-rescheduling",
+    "/t/AAAAAAAAAAAAAAAA/calls?flow_id=delivery-rescheduling",
   );
   expect(fetchImpl).toHaveBeenNthCalledWith(
     1,
@@ -765,12 +765,12 @@ test("recovers an out-of-range call page without losing its flow filter", async 
   );
   expect(fetchImpl).toHaveBeenNthCalledWith(
     2,
-    "/api/tenants/AAAAAAAAAAAAAAAA/calls?page=999&call_spec_id=delivery-rescheduling",
+    "/api/tenants/AAAAAAAAAAAAAAAA/calls?page=999&flow_id=delivery-rescheduling",
     expect.any(Object),
   );
   expect(fetchImpl).toHaveBeenNthCalledWith(
     3,
-    "/api/tenants/AAAAAAAAAAAAAAAA/calls?page=1&call_spec_id=delivery-rescheduling",
+    "/api/tenants/AAAAAAAAAAAAAAAA/calls?page=1&flow_id=delivery-rescheduling",
     expect.any(Object),
   );
 });
@@ -893,7 +893,7 @@ test("keeps empty, missing, and unavailable flow states distinct", async () => {
   );
   const empty = {
     tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-    call_specs: [],
+    flows: [],
     pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 },
   };
   const { rerender } = render(
@@ -1297,7 +1297,7 @@ test("rejects a service directory for a different tenant", async () => {
 
 function dashboard(key: string) {
   const capability = { read: true, write: true };
-  return { tenant: { key, name: "Example tenant", dashboard_path: `/t/${key}/dashboard`, capabilities: { calls: capability, call_specs: capability, services: capability, api_keys: capability } }, recent_calls: { status: "ready", calls: [] } };
+  return { tenant: { key, name: "Example tenant", dashboard_path: `/t/${key}/dashboard`, capabilities: { calls: capability, flows: capability, services: capability, api_keys: capability } }, recent_calls: { status: "ready", calls: [] } };
 }
 
 function rolePage(roles: unknown[]) {

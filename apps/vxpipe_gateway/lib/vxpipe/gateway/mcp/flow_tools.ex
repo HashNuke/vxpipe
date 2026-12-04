@@ -2,11 +2,11 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   @moduledoc "MCP schemas and projections over the shared flow operations."
 
   alias Vxpipe.Calls
-  alias Vxpipe.Calls.{CallSpecErrors, ProviderCatalogErrors}
+  alias Vxpipe.Calls.{FlowErrors, ProviderCatalogErrors}
   alias Vxpipe.Gateway.{FlowJSON, CatalogPage}
 
   @tenant %{tenant_key: %{type: "string", pattern: "^[A-Za-z0-9_-]{16}$"}}
-  @identity Map.put(@tenant, :call_spec_id, %{
+  @identity Map.put(@tenant, :flow_id, %{
               type: "string",
               minLength: 1,
               maxLength: 128,
@@ -30,22 +30,21 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
               @catalog.capability.enum ++ ~w(telephony tools)
             )
   @definitions [
-    {"list_flows", "List a tenant's flows with bounded pagination.",
-     Map.merge(@tenant, @paging), ["tenant_key"]},
+    {"list_flows", "List a tenant's flows with bounded pagination.", Map.merge(@tenant, @paging),
+     ["tenant_key"]},
     {"get_flow",
      "Read portable source and revision metadata; defaults to the latest saved revision.",
-     Map.put(@identity, :revision, @revision), ["tenant_key", "call_spec_id"]},
+     Map.put(@identity, :revision, @revision), ["tenant_key", "flow_id"]},
     {"create_flow",
      "Save a new draft with a server-generated ID. Does not publish or start a call.",
-     Map.put(@tenant, :call_spec_definition, %{type: "object"}),
-     ["tenant_key", "call_spec_definition"]},
+     Map.put(@tenant, :flow_definition, %{type: "object"}), ["tenant_key", "flow_definition"]},
     {"update_flow",
      "Append a complete source replacement as a draft revision of an existing spec. Does not publish.",
-     Map.put(@identity, :call_spec_definition, %{type: "object"}),
-     ["tenant_key", "call_spec_id", "call_spec_definition"]},
+     Map.put(@identity, :flow_definition, %{type: "object"}),
+     ["tenant_key", "flow_id", "flow_definition"]},
     {"publish_flow_revision",
      "Explicitly publish a saved, valid revision. Does not start a call.",
-     Map.put(@identity, :revision, @revision), ["tenant_key", "call_spec_id", "revision"]},
+     Map.put(@identity, :revision, @revision), ["tenant_key", "flow_id", "revision"]},
     {"list_services",
      "List configured services visible in this tenant. Includes permitted platform connections and saved tenant MCPs. Optionally filter by capability. Native service values are provider IDs (for example telnyx); MCP service values identify tool integrations.",
      @services, ["tenant_key"]},
@@ -99,14 +98,14 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
 
       items =
         Enum.map(
-          projected.call_specs,
+          projected.flows,
           &(Map.take(&1, [
               :latest_revision,
               :published_revision,
               :published_version,
               :unpublished_changes
             ])
-            |> Map.put(:call_spec_id, &1.id))
+            |> Map.put(:flow_id, &1.id))
         )
 
       {:ok, %{items: items, pagination: projected.pagination}}
@@ -118,42 +117,42 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
            Calls.fetch_operator_flow(
              actor,
              args["tenant_key"],
-             args["call_spec_id"],
+             args["flow_id"],
              Keyword.put(options, :revision, args["revision"])
            ) do
-      %{call_spec: spec} = FlowJSON.read(fetched)
+      %{flow: spec} = FlowJSON.read(fetched)
 
       result =
         Map.take(spec, [
-          :call_spec_id,
+          :flow_id,
           :revision,
           :latest_revision,
           :published_revision,
           :publication
         ])
 
-      {:ok, Map.put(result, :call_spec_definition, spec.source)}
+      {:ok, Map.put(result, :flow_definition, spec.source)}
     end
   end
 
   def call(actor, name, args, options) when name in ["create_flow", "update_flow"] do
     options =
       if name == "update_flow",
-        do: Keyword.put(options, :call_spec_id, args["call_spec_id"]),
-        else: Keyword.delete(options, :call_spec_id)
+        do: Keyword.put(options, :flow_id, args["flow_id"]),
+        else: Keyword.delete(options, :flow_id)
 
     with {:ok, revision} <-
            Calls.save_authorized_flow(
              actor,
              args["tenant_key"],
-             args["call_spec_definition"],
+             args["flow_definition"],
              options
            ) do
       {:ok,
        revision
        |> FlowJSON.write_revision()
        |> Map.take([
-         :call_spec_id,
+         :flow_id,
          :revision,
          :validation_errors,
          :validation_warnings,
@@ -167,7 +166,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
            Calls.publish_authorized_flow(
              actor,
              args["tenant_key"],
-             args["call_spec_id"],
+             args["flow_id"],
              args["revision"],
              options
            ) do
@@ -178,7 +177,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
 
       {:ok,
        projection
-       |> Map.take([:call_spec_id, :publication, :validation_warnings])
+       |> Map.take([:flow_id, :publication, :validation_warnings])
        |> Map.put(:published_revision, published_revision)}
     end
   end
@@ -202,11 +201,11 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   end
 
   def error(name, reason) when name in ["list_flows", "get_flow"] do
-    {_status, projected} = CallSpecErrors.read_response(reason)
+    {_status, projected} = FlowErrors.read_response(reason)
     projected
   end
 
-  def error(_name, reason) when reason in [:call_spec_page_out_of_range, :page_out_of_range],
+  def error(_name, reason) when reason in [:flow_page_out_of_range, :page_out_of_range],
     do: %{code: "page_out_of_range"}
 
   def error(name, reason) when name in ["list_services", "list_provider_models"] do
@@ -215,7 +214,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   end
 
   def error(_name, reason) do
-    {_status, projected} = CallSpecErrors.response(reason)
+    {_status, projected} = FlowErrors.response(reason)
     projected
   end
 

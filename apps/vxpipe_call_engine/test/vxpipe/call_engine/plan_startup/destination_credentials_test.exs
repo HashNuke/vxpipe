@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, PlanStartup}
   alias Vxpipe.Providers.Deepgram.TTSSession, as: TTSFluxSession
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{DestinationPreparer, Runtime}
@@ -309,7 +309,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
 
   defp plan(tenant) do
     source =
-      TestTurnCall.call_spec()
+      TestTurnCall.flow()
       |> put_in([:defaults, :capabilities], %{
         model_inference: %{
           provider: "google",
@@ -344,17 +344,17 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
       })
       |> put_in([:participants, "receiver", :transfers], ["agent", "human"])
 
-    assert {:ok, call_spec} =
-             CallSpec.new(source, resource_id: "destinations", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(source, resource_id: "destinations", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "destinations", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "destinations", revision: 1}, transport: %{type: "web"}},
                tenant_id: tenant,
                actor_id: "operator"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 
@@ -374,7 +374,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
       tenant_id: plan.tenant_id,
       room_id: plan.room_id,
       incarnation_id: "not-started",
-      source_call_spec_key: source.call_spec_key,
+      source_flow_key: source.flow_key,
       source_participant_id: source.participant_id,
       source_activation_id: source.activation_id,
       source_capability: self(),
@@ -383,7 +383,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
       command_id: "command-destination",
       correlation_id: "turn-destination",
       tool_call_id: "transfer",
-      destination_call_spec_key: destination.call_spec_key,
+      destination_flow_key: destination.flow_key,
       destination_participant_id: destination.participant_id,
       reason: "Help the caller."
     }

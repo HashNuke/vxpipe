@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.DurationLimit do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpecValidation
+  alias Vxpipe.CallEngine.FlowValidation
 
   @platform_default_ms 1_800_000
   @minimum_ms 1_000
@@ -9,11 +9,11 @@ defmodule Vxpipe.CallEngine.DurationLimit do
 
   @spec resolve(nil | pos_integer(), keyword()) ::
           {:ok, pos_integer()} | {:error, Vxpipe.CallEngine.Error.t()}
-  def resolve(call_spec_value, options) when is_list(options) do
+  def resolve(flow_value, options) when is_list(options) do
     with {:ok, limits} <- limits(options),
          {:ok, tenant_value} <- optional_duration(limits, :tenant),
          {:ok, application_value} <- optional_duration(limits, :application) do
-      {:ok, call_spec_value || tenant_value || application_value || @platform_default_ms}
+      {:ok, flow_value || tenant_value || application_value || @platform_default_ms}
     end
   end
 
@@ -49,8 +49,8 @@ defmodule Vxpipe.CallEngine.DurationLimit do
   end
 
   defp invalid(path, reason) do
-    CallSpecValidation.invalid(
-      :call_spec_resolution_failed,
+    FlowValidation.invalid(
+      :flow_resolution_failed,
       "The flow could not be resolved.",
       path,
       reason

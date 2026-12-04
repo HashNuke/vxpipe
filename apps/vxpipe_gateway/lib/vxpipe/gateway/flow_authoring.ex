@@ -20,8 +20,8 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
   def save(options, author, tenant, source, id, renames \\ %{}) do
     options =
       if id,
-        do: Keyword.put(options, :call_spec_id, id),
-        else: Keyword.delete(options, :call_spec_id)
+        do: Keyword.put(options, :flow_id, id),
+        else: Keyword.delete(options, :flow_id)
 
     options =
       if is_map(renames) and map_size(renames) > 0,

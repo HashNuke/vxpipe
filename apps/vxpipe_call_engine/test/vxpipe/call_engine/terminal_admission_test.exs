@@ -318,7 +318,7 @@ defmodule Vxpipe.CallEngine.TerminalAdmissionTest do
 
   defp transfer_binding_fields do
     [
-      source_call_spec_key: "reception",
+      source_flow_key: "reception",
       source_participant_id: "agent-reception",
       source_activation_id: "act_reception",
       targets: %{}

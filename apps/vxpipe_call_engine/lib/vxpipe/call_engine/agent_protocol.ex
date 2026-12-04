@@ -32,7 +32,7 @@ defmodule Vxpipe.CallEngine.AgentProtocol do
           Error.new(
             :unsupported_agent_protocol,
             "Native idle requires an LLM agent with the structured dialogue protocol.",
-            details: %{"path" => ["participants", participant.call_spec_key, "tools"]}
+            details: %{"path" => ["participants", participant.flow_key, "tools"]}
           )}}
       else
         {:cont, :ok}

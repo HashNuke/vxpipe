@@ -1,7 +1,7 @@
 defmodule Vxpipe.Persistence.CallDetailsCallProjection do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
   alias Vxpipe.CallEngine.ResolvedCallPlan.Participant
   alias Vxpipe.Calls.PreparedCall
 
@@ -21,9 +21,9 @@ defmodule Vxpipe.Persistence.CallDetailsCallProjection do
       "identity" => %{
         "call_id" => call.id,
         "tenant_key" => call.tenant_key,
-        "call_spec_id" => call.call_spec_id,
-        "call_spec_revision" => call.call_spec_revision,
-        "call_spec_schema_version" => call.schema_version,
+        "flow_id" => call.flow_id,
+        "flow_revision" => call.flow_revision,
+        "flow_schema_version" => call.schema_version,
         "plan_digest" => "sha256:" <> Base.encode16(call.plan_digest, case: :lower)
       },
       "lifecycle" => %{
@@ -46,13 +46,13 @@ defmodule Vxpipe.Persistence.CallDetailsCallProjection do
   def participants(%CallDetailsSourceRead{} = read) do
     read.call.plan.participants
     |> Map.values()
-    |> Enum.sort_by(& &1.call_spec_key)
+    |> Enum.sort_by(& &1.flow_key)
     |> Enum.map(&participant(&1, read))
   end
 
   defp participant(%Participant{} = participant, read) do
     compact(%{
-      "call_spec_key" => participant.call_spec_key,
+      "flow_key" => participant.flow_key,
       "participant_id" => participant.participant_id,
       "type" => Atom.to_string(participant.kind),
       "description" => participant.description,
@@ -103,9 +103,9 @@ defmodule Vxpipe.Persistence.CallDetailsCallProjection do
     participant.connection
     |> connection()
     |> Map.merge(%{
-      "participant" => participant.call_spec_key,
+      "participant" => participant.flow_key,
       "participant_id" => participant.participant_id,
-      "participant_key" => Map.get(call.participant_routes, participant.call_spec_key)
+      "participant_key" => Map.get(call.participant_routes, participant.flow_key)
     })
     |> compact()
   end

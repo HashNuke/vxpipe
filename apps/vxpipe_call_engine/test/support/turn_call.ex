@@ -3,9 +3,9 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
 
   import ExUnit.Assertions
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler, TestCallStartup}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, TestCallStartup}
 
-  def call_spec(options \\ []) do
+  def flow(options \\ []) do
     input =
       case Keyword.get(options, :speech_to_text, false) do
         false -> %{}
@@ -73,13 +73,13 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
   end
 
   def start(room_id, options \\ []) do
-    assert {:ok, call_spec} =
-             CallSpec.new(call_spec(options), resource_id: "turn-flow", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(flow(options), resource_id: "turn-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "turn-flow", revision: 1},
+                 flow: %{id: "turn-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -90,7 +90,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: Keyword.get(options, :host_tools, %{})
              })
 

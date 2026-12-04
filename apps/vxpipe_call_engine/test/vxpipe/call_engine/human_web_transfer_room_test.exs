@@ -7,11 +7,11 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
   alias Vxpipe.CallEngine.{
     AgentActivationSupervisor,
-    CallSpec,
+    Flow,
     CallInvocation,
     CallVariables,
     ConnectionAttachment,
-    CallSpecCompiler,
+    FlowCompiler,
     TestAudioOutputSink,
     TestTransferConnection,
     TestCollectingArchiveWriter,
@@ -1939,7 +1939,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                  fact.activation_id == nil and
                  fact.payload["provider"]["name"] == "deepgram" and
                  fact.payload["provider"]["integration_id"] ==
-                   Vxpipe.CallEngine.CallSpec.CapabilitySelection.identity(
+                   Vxpipe.CallEngine.Flow.CapabilitySelection.identity(
                      plan.participants[plan.entry_receiver].capabilities.text_to_speech,
                      plan.tenant_id
                    ) and
@@ -2581,8 +2581,8 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         policy -> Map.put(support, :while_present, policy)
       end
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  wait_sounds:
@@ -2639,7 +2639,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "human-transfer-flow", revision: 1},
+                 flow: %{id: "human-transfer-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -2650,7 +2650,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 
@@ -2663,7 +2663,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     source
     |> Map.drop([:entry_caller, :entry_receiver])
     |> Map.merge(%{
-      schema_version: CallSpec.schema_version(),
+      schema_version: Flow.schema_version(),
       name: "Guarded human handoff",
       incoming_call: %{caller: "caller", handled_by: "reception"}
     })
@@ -2690,7 +2690,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
              attachment_command(plan, room, participant, connection_id),
              output_sink
            ) do
-      if participant.call_spec_key == plan.entry_caller,
+      if participant.flow_key == plan.entry_caller,
         do: Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
 
       {:ok, attachment}

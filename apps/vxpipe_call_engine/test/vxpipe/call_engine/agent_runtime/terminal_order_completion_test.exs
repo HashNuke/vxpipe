@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.TerminalOrderCompletionTest do
 
   alias Vxpipe.AgentRuntime.{ModelResponse, Session, ToolCall, ToolDescriptor}
   alias Vxpipe.CallEngine.AgentRuntime.{Coordinator, InvocationExecutor, PendingContextSource}
-  alias Vxpipe.CallEngine.CallSpec.Guardrails
+  alias Vxpipe.CallEngine.Flow.Guardrails
   alias Vxpipe.CallEngine.Guardrails.{Participant, RuntimeAdmission}
   alias Vxpipe.CallEngine.Command.SendText
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding

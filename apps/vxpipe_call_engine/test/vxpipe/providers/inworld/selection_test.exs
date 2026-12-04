@@ -2,7 +2,7 @@ defmodule Vxpipe.Providers.Inworld.SelectionTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{CapabilityCatalog, ModelCatalog, SpeechRuntimeOptions}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
 
   test "saved Inworld chat selections tell the operator to choose another provider" do
     assert {:error, error} =

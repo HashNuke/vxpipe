@@ -24,7 +24,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
 
     {:ok, tenant, key} = Administration.bootstrap_tenant("MCP calls", [:calls], options)
     {:ok, revision} = Calls.save_flow(tenant.key, source(), options)
-    {:ok, _} = Calls.publish_flow(tenant.key, revision.call_spec_id, 1, options)
+    {:ok, _} = Calls.publish_flow(tenant.key, revision.flow_id, 1, options)
     admission = start_supervised!({Admission, name: nil})
 
     endpoint =
@@ -46,7 +46,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
       secret: "calls-oauth-token",
       http_secret: key.secret,
       tenant: tenant.key,
-      spec: revision.call_spec_id,
+      spec: revision.flow_id,
       options: options
     }
   end
@@ -56,7 +56,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
 
     arguments = %{
       tenant_key: c.tenant,
-      call_spec_id: c.spec,
+      flow_id: c.spec,
       variables: %{data: %{private: "pinned-sentinel"}},
       idempotency_key: "web-call"
     }
@@ -97,7 +97,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     session = initialize(c)
 
     created =
-      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, call_spec_id: c.spec})
+      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, flow_id: c.spec})
       |> result()
 
     id = created["structuredContent"]["call_id"]
@@ -135,7 +135,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     session = initialize(c)
 
     created =
-      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, call_spec_id: c.spec})
+      invoke(c, session, 2, "create_call", %{tenant_key: c.tenant, flow_id: c.spec})
       |> result()
 
     id = created["structuredContent"]["call_id"]
@@ -163,8 +163,8 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
     assert {:error, :token_already_claimed} = Calls.claim_join_token(secret, scope, c.options)
 
     for {name, args} <- [
-          {"create_call", %{tenant_key: c.tenant, call_spec_id: c.spec, variables: []}},
-          {"create_call", %{tenant_key: c.tenant, call_spec_id: c.spec, tenant_id: 1}},
+          {"create_call", %{tenant_key: c.tenant, flow_id: c.spec, variables: []}},
+          {"create_call", %{tenant_key: c.tenant, flow_id: c.spec, tenant_id: 1}},
           {"create_join_token",
            %{tenant_key: c.tenant, call_id: id, join_token_ttl_seconds: "300"}},
           {"create_join_token", %{tenant_key: c.tenant, call_id: id, join_token_ttl_seconds: 299}}
@@ -200,7 +200,7 @@ defmodule Vxpipe.Gateway.MCP.CallToolsTest do
 
     refute "create_call" in names or "create_join_token" in names
 
-    assert invoke(c, session, 3, "create_call", %{tenant_key: c.tenant, call_spec_id: c.spec}).status ==
+    assert invoke(c, session, 3, "create_call", %{tenant_key: c.tenant, flow_id: c.spec}).status ==
              403
   end
 

@@ -1,8 +1,8 @@
 defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Effective, Snapshot}
   alias Vxpipe.CallEngine.Readiness.{Collector, Inventory, Preparation, Resource, RoomInventory}
   alias Vxpipe.CallEngine.ResolvedCallPlan.Capabilities
@@ -401,7 +401,7 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
     plan = %{
       plan
       | participants: participants,
-        wait_sounds: %Vxpipe.CallEngine.CallSpec.WaitSounds{call_setup: nil}
+        wait_sounds: %Vxpipe.CallEngine.Flow.WaitSounds{call_setup: nil}
     }
 
     assert {:ok, plan} = Vxpipe.CallEngine.prepare_call_audio(plan)
@@ -835,8 +835,8 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
          %{type: "human", connection: %{service: "web", mode: "receive", admission: "start_call"}}}
       end)
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  entry_caller: "one",
@@ -850,13 +850,13 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "inventory", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "inventory", revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant",
                actor_id: "actor"
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

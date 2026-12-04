@@ -183,8 +183,8 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
     sink = start_supervised!({Vxpipe.CallEngine.TestAudioOutputSink, observer: self()})
 
     plan = %ResolvedCallPlan{
-      call_spec_id: "spec-revoke",
-      call_spec_revision: 1,
+      flow_id: "spec-revoke",
+      flow_revision: 1,
       schema_version: "1",
       tenant_id: tenant,
       actor_id: "actor-revoke",
@@ -202,7 +202,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
       },
       participants: %{
         "caller" => %ResolvedCallPlan.Participant{
-          call_spec_key: "caller",
+          flow_key: "caller",
           participant_id: "part-caller",
           activation_id: nil,
           kind: :human,
@@ -225,7 +225,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
           variable_permissions: %{}
         }
       },
-      transfer_policy: %Vxpipe.CallEngine.CallSpec.TransferPolicy{attempt_timeout_ms: 30_000},
+      transfer_policy: %Vxpipe.CallEngine.Flow.TransferPolicy{attempt_timeout_ms: 30_000},
       call_variables: %{},
       tool_visibility: %{},
       max_duration_ms: 60_000

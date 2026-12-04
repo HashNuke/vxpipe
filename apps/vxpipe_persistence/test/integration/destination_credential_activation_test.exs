@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.Integration.DestinationCredentialActivationTest do
     assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
 
     assert {:ok, published} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     assert [route] = published.routes
     assert {:ok, prepared, _token} = Calls.prepare_call(principal, route.key, %{}, options)
@@ -292,7 +292,7 @@ defmodule Vxpipe.Persistence.Integration.DestinationCredentialActivationTest do
   end
 
   defp source do
-    TestTurnCall.call_spec()
+    TestTurnCall.flow()
     |> put_in([:participants, "receiver", :transfers], ["destination"])
     |> put_in([:participants, "destination"], %{
       type: "agent",

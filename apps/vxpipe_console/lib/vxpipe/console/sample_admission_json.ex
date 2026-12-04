@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.SampleAdmissionJSON do
   def error_response(:invalid_sample_target, _kind), do: {422, "invalid_sample_target"}
 
   def error_response(reason, _kind)
-      when reason in [:sample_spec_conflict, :call_spec_revision_conflict],
+      when reason in [:sample_spec_conflict, :flow_revision_conflict],
       do: {409, "sample_spec_conflict"}
 
   def error_response(reason, _kind) when reason in [:not_found, :participant_not_found],

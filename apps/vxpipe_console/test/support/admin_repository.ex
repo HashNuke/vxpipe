@@ -13,19 +13,19 @@ defmodule Vxpipe.Console.Test.AdminRepository do
 
   @impl true
   def list_flows({owner, result}, tenant_key, limit, offset) do
-    send(owner, {:operator_call_specs_requested, tenant_key, limit, offset})
+    send(owner, {:operator_flows_requested, tenant_key, limit, offset})
     result
   end
 
   @impl true
   def search_flows({owner, result}, tenant_key, query, limit, offset) do
-    send(owner, {:call_spec_search, tenant_key, query, limit, offset})
+    send(owner, {:flow_search, tenant_key, query, limit, offset})
     result
   end
 
   @impl true
-  def list_calls({owner, result}, tenant_key, call_spec_id, limit, offset) do
-    send(owner, {:operator_calls_requested, tenant_key, call_spec_id, limit, offset})
+  def list_calls({owner, result}, tenant_key, flow_id, limit, offset) do
+    send(owner, {:operator_calls_requested, tenant_key, flow_id, limit, offset})
     result
   end
 

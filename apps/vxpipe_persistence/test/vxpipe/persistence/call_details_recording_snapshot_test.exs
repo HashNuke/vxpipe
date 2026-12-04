@@ -109,8 +109,8 @@ defmodule Vxpipe.Persistence.CallDetailsRecordingSnapshotTest do
       call: %PreparedCall{
         id: @call,
         tenant_key: @tenant,
-        call_spec_id: "spec",
-        call_spec_revision: 1,
+        flow_id: "spec",
+        flow_revision: 1,
         schema_version: "20260915.01",
         participant_routes: %{},
         entry_caller: "caller",
@@ -137,8 +137,8 @@ defmodule Vxpipe.Persistence.CallDetailsRecordingSnapshotTest do
 
   defp plan_record_audio(record_audio) do
     %ResolvedCallPlan{
-      call_spec_id: "spec",
-      call_spec_revision: 1,
+      flow_id: "spec",
+      flow_revision: 1,
       schema_version: "20260915.01",
       tenant_id: @tenant,
       actor_id: "actor",
@@ -151,12 +151,12 @@ defmodule Vxpipe.Persistence.CallDetailsRecordingSnapshotTest do
       media_policy: %{record_audio: record_audio},
       participants: %{
         "caller" => %ResolvedCallPlan.Participant{
-          call_spec_key: "caller",
+          flow_key: "caller",
           participant_id: "caller-runtime",
           activation_id: nil,
           kind: :human,
           description: nil,
-          connection: %Vxpipe.CallEngine.CallSpec.ConnectionIntent{
+          connection: %Vxpipe.CallEngine.Flow.ConnectionIntent{
             service: :web,
             mode: :receive,
             admission: :start_call

@@ -3,7 +3,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
   use Phoenix.Controller, formats: [:json]
 
   alias Vxpipe.Calls
-  alias Vxpipe.Calls.{CallSpecErrors}
+  alias Vxpipe.Calls.{FlowErrors}
   alias Vxpipe.Console.FlowRevisionJSON
 
   def show(conn, %{"tenant_key" => tenant, "id" => id} = params) do
@@ -12,7 +12,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
            {:ok, result} <- read(conn.assigns.user_principal, tenant, id, revision) do
         {:ok,
          Map.merge(
-           FlowRevisionJSON.render(result.call_spec),
+           FlowRevisionJSON.render(result.flow),
            Map.take(result, [:latest_revision, :published_revision])
          )}
       end
@@ -33,9 +33,7 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
     respond(conn, 201, fn ->
       with {:ok, source} <- source(conn.body_params),
            {:ok, stored} <-
-             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, source,
-               call_spec_id: id
-             ) do
+             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, source, flow_id: id) do
         {:ok, FlowRevisionJSON.render(stored)}
       end
     end)
@@ -82,10 +80,10 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
   defp respond(conn, status, operation) do
     case safely(operation) do
       {:ok, result} ->
-        conn |> put_status(status) |> json(%{call_spec: result})
+        conn |> put_status(status) |> json(%{flow: result})
 
       {:error, reason} ->
-        {status, error} = CallSpecErrors.response(reason)
+        {status, error} = FlowErrors.response(reason)
         conn |> put_status(status) |> json(%{error: error})
     end
   end

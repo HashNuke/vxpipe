@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
     {:ok, initial} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
 
     routes =
-      Enum.map(initial.routes, &%{&1 | key: Vxpipe.Calls.PublicId.uuid(), call_spec_revision: 2})
+      Enum.map(initial.routes, &%{&1 | key: Vxpipe.Calls.PublicId.uuid(), flow_revision: 2})
 
     revision = %{initial | revision: 2, routes: routes}
 
@@ -108,7 +108,7 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
     assert {:error, %{code: :provider_credential_unavailable}} =
              Calls.publish_flow(
                ctx.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                ctx.options
              )

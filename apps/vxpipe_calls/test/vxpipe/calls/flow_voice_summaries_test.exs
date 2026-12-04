@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.Calls.{Administration, FlowVoiceSummaries, CallSpecs, Repositories}
+  alias Vxpipe.Calls.{Administration, FlowVoiceSummaries, Flows, Repositories}
   alias Vxpipe.Calls.TestMemoryRepository
 
   @tts %{
@@ -140,11 +140,11 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   end
 
   test "stored summaries are returned without resolving", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
 
     for field <- FlowVoiceSummaries.voice_fields(draft.source) do
       :ok =
-        upsert(options, tenant.key, draft.call_spec_id, field.field_key, field.voice_id, %{
+        upsert(options, tenant.key, draft.flow_id, field.field_key, field.voice_id, %{
           "id" => field.voice_id,
           "name" => "Stored",
           "attributes" => []
@@ -160,7 +160,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
@@ -176,7 +176,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   end
 
   test "a miss resolves through the voice path and upserts", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
     opening = FlowVoiceSummaries.opening_audio_key()
 
@@ -190,7 +190,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
@@ -209,18 +209,18 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     assert %{"id" => "morse", "name" => "Voice morse"} = summaries[defaults]
     assert_received {:resolved, %{provider: "morse_code_api"}, "morse"}
 
-    stored = fetch_all(options, tenant.key, draft.call_spec_id)
+    stored = fetch_all(options, tenant.key, draft.flow_id)
     assert %{^key => %{voice_id: "morse"}} = stored
     assert %{^opening => %{voice_id: "morse"}} = stored
     assert %{^defaults => %{voice_id: "morse"}} = stored
   end
 
   test "a mismatched row is resolved again and overwritten", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, key, "stale", %{
+      upsert(options, tenant.key, draft.flow_id, key, "stale", %{
         "id" => "stale",
         "name" => "Stale",
         "attributes" => []
@@ -235,7 +235,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
@@ -250,7 +250,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
                summary: summary
              }
            } =
-             fetch_all(options, tenant.key, draft.call_spec_id)
+             fetch_all(options, tenant.key, draft.flow_id)
 
     assert %{"name" => "Fresh", "attributes" => []} ==
              JSON.decode!(summary)
@@ -260,7 +260,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     tenant: tenant,
     options: options
   } do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
 
     options =
@@ -272,13 +272,13 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
 
     refute Map.has_key?(summaries, key)
-    refute Map.has_key?(fetch_all(options, tenant.key, draft.call_spec_id), key)
+    refute Map.has_key?(fetch_all(options, tenant.key, draft.flow_id), key)
 
     resolved =
       Keyword.put(options, :voice_resolver, fn _authority, _tenant, _scope, voice_id, _options ->
@@ -289,7 +289,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                resolved
              )
@@ -298,7 +298,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   end
 
   test "an unpresentable voice is omitted without upserting", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
 
     options =
@@ -310,17 +310,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
 
     refute Map.has_key?(summaries, key)
-    refute Map.has_key?(fetch_all(options, tenant.key, draft.call_spec_id), key)
+    refute Map.has_key?(fetch_all(options, tenant.key, draft.flow_id), key)
   end
 
   test "a resolver failure omits the field without upserting", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
 
     options =
       Keyword.put(options, :voice_resolver, fn _authority, _tenant, _scope, _id, _options ->
@@ -331,20 +331,20 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author(tenant.key),
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
 
     assert summaries == %{}
-    assert fetch_all(options, tenant.key, draft.call_spec_id) == %{}
+    assert fetch_all(options, tenant.key, draft.flow_id) == %{}
   end
 
   test "other tenants and missing readers are rejected before any resolve", %{
     tenant: tenant,
     options: options
   } do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
 
     options =
       Keyword.put(options, :voice_resolver, fn _authority, _tenant, _scope, _id, _options ->
@@ -355,7 +355,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                author("BBBBBBBBBBBBBBBB"),
                "BBBBBBBBBBBBBBBB",
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
@@ -364,7 +364,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
              FlowVoiceSummaries.list(
                %{author(tenant.key) | scopes: MapSet.new([:calls])},
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                options
              )
@@ -374,11 +374,11 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     tenant: tenant,
     options: options
   } do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     tts = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
     sts = FlowVoiceSummaries.field_key("assistant", "speech_to_speech")
-    :ok = upsert(options, tenant.key, draft.call_spec_id, tts, "morse", %{"id" => "morse"})
-    :ok = upsert(options, tenant.key, draft.call_spec_id, sts, "morse", %{"id" => "morse"})
+    :ok = upsert(options, tenant.key, draft.flow_id, tts, "morse", %{"id" => "morse"})
+    :ok = upsert(options, tenant.key, draft.flow_id, sts, "morse", %{"id" => "morse"})
 
     flunking =
       Keyword.put(options, :voice_resolver, fn _authority, _tenant, _scope, _id, _options ->
@@ -394,14 +394,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
       })
 
     assert {:ok, saved} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                source,
-               flunking |> Keyword.put(:call_spec_id, draft.call_spec_id)
+               flunking |> Keyword.put(:flow_id, draft.flow_id)
              )
 
     assert saved.revision == 2
-    assert fetch_all(options, tenant.key, draft.call_spec_id) == %{}
+    assert fetch_all(options, tenant.key, draft.flow_id) == %{}
   end
 
   test "renaming a participant moves its summaries with no lookup and no orphan", %{
@@ -409,17 +409,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     options: options
   } do
     source = voice_source(%{"helper" => agent()})
-    {:ok, draft} = CallSpecs.save(tenant.key, source, options)
+    {:ok, draft} = Flows.save(tenant.key, source, options)
 
     tts = fn name -> FlowVoiceSummaries.field_key(name, "text_to_speech") end
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, tts.("assistant"), "morse", %{
+      upsert(options, tenant.key, draft.flow_id, tts.("assistant"), "morse", %{
         "id" => "morse"
       })
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, tts.("helper"), "morse", %{"id" => "morse"})
+      upsert(options, tenant.key, draft.flow_id, tts.("helper"), "morse", %{"id" => "morse"})
 
     renamed =
       update_in(source, [:participants], fn participants ->
@@ -432,16 +432,16 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
       end)
 
     assert {:ok, saved} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                renamed,
                flunking
-               |> Keyword.put(:call_spec_id, draft.call_spec_id)
+               |> Keyword.put(:flow_id, draft.flow_id)
                |> Keyword.put(:participant_renames, %{"helper" => "aide"})
              )
 
     assert saved.revision == 2
-    stored = fetch_all(options, tenant.key, draft.call_spec_id)
+    stored = fetch_all(options, tenant.key, draft.flow_id)
     assert %{voice_id: "morse"} = stored[tts.("assistant")]
     assert %{voice_id: "morse"} = stored[tts.("aide")]
     refute Map.has_key?(stored, tts.("helper"))
@@ -455,17 +455,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     source = put_in(source, [:participants, "alpha"], source.participants["assistant"])
     source = update_in(source, [:participants], &Map.delete(&1, "assistant"))
     source = Map.put(source, :entry_receiver, "alpha")
-    {:ok, draft} = CallSpecs.save(tenant.key, source, options)
+    {:ok, draft} = Flows.save(tenant.key, source, options)
 
     tts = fn name -> FlowVoiceSummaries.field_key(name, "text_to_speech") end
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, tts.("alpha"), "morse", %{
+      upsert(options, tenant.key, draft.flow_id, tts.("alpha"), "morse", %{
         "id" => "alpha-voice"
       })
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, tts.("bravo"), "morse", %{
+      upsert(options, tenant.key, draft.flow_id, tts.("bravo"), "morse", %{
         "id" => "bravo-voice"
       })
 
@@ -475,15 +475,15 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
       end)
 
     assert {:ok, _} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                source,
                flunking
-               |> Keyword.put(:call_spec_id, draft.call_spec_id)
+               |> Keyword.put(:flow_id, draft.flow_id)
                |> Keyword.put(:participant_renames, %{"alpha" => "bravo", "bravo" => "alpha"})
              )
 
-    stored = fetch_all(options, tenant.key, draft.call_spec_id)
+    stored = fetch_all(options, tenant.key, draft.flow_id)
     assert %{summary: alpha} = stored[tts.("alpha")]
     assert %{summary: bravo} = stored[tts.("bravo")]
     assert JSON.decode!(alpha)["id"] == "bravo-voice"
@@ -492,15 +492,15 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
 
   test "deleting a participant prunes its summaries", %{tenant: tenant, options: options} do
     source = voice_source(%{"helper" => agent()})
-    {:ok, draft} = CallSpecs.save(tenant.key, source, options)
+    {:ok, draft} = Flows.save(tenant.key, source, options)
 
     tts = fn name -> FlowVoiceSummaries.field_key(name, "text_to_speech") end
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, tts.("helper"), "morse", %{"id" => "morse"})
+      upsert(options, tenant.key, draft.flow_id, tts.("helper"), "morse", %{"id" => "morse"})
 
     :ok =
-      upsert(options, tenant.key, draft.call_spec_id, tts.("assistant"), "morse", %{
+      upsert(options, tenant.key, draft.flow_id, tts.("assistant"), "morse", %{
         "id" => "morse"
       })
 
@@ -512,14 +512,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
       end)
 
     assert {:ok, saved} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                pruned,
-               flunking |> Keyword.put(:call_spec_id, draft.call_spec_id)
+               flunking |> Keyword.put(:flow_id, draft.flow_id)
              )
 
     assert saved.revision == 2
-    stored = fetch_all(options, tenant.key, draft.call_spec_id)
+    stored = fetch_all(options, tenant.key, draft.flow_id)
     assert Map.keys(stored) -- [tts.("helper")] == Map.keys(stored)
     assert %{voice_id: "morse"} = stored[tts.("assistant")]
   end
@@ -570,14 +570,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     }
   end
 
-  defp upsert(options, tenant_key, call_spec_id, field_key, voice_id, voice) do
+  defp upsert(options, tenant_key, flow_id, field_key, voice_id, voice) do
     {:ok, repository} = Repositories.fetch(options, :flow_repository)
-    {:ok, next} = Repositories.call(repository, :next_revision, [tenant_key, call_spec_id])
+    {:ok, next} = Repositories.call(repository, :next_revision, [tenant_key, flow_id])
 
     :ok =
       Repositories.call(repository, :upsert_voice_summary, [
         tenant_key,
-        call_spec_id,
+        flow_id,
         next - 1,
         %{
           field_key: field_key,
@@ -590,11 +590,11 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
       ])
   end
 
-  defp fetch_all(options, tenant_key, call_spec_id) do
+  defp fetch_all(options, tenant_key, flow_id) do
     {:ok, repository} = Repositories.fetch(options, :flow_repository)
 
     {:ok, rows} =
-      Repositories.call(repository, :fetch_voice_summaries, [tenant_key, call_spec_id])
+      Repositories.call(repository, :fetch_voice_summaries, [tenant_key, flow_id])
 
     Map.new(rows, &{&1.field_key, &1})
   end

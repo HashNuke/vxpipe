@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec
+  alias Vxpipe.CallEngine.Flow
   alias Vxpipe.Console.Test.ConfiguredTelephonyFixture
 
   test "transfer publication publishes three distinct sources before any dial" do
@@ -13,13 +13,13 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
       ConfiguredTelephonyFixture.publish_transfer(fixture, fn ^fixture, source ->
         id = make_ref()
         send(self(), {:published_transfer_source, id, source})
-        %{call_spec_id: id, source: source}
+        %{flow_id: id, source: source}
       end)
 
     assert MapSet.new(Map.keys(publication)) == MapSet.new([:caller, :reception, :destination])
 
     for {_role, published} <- publication do
-      id = published.call_spec_id
+      id = published.flow_id
       source = published.source
       assert_receive {:published_transfer_source, ^id, ^source}
     end
@@ -38,7 +38,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.sts_sources(fixture, "twilio", "telnyx")
 
     for {name, source} <- sources do
-      assert {:ok, _spec} = CallSpec.new(source, resource_id: "live-sts-#{name}", revision: 1)
+      assert {:ok, _spec} = Flow.new(source, resource_id: "live-sts-#{name}", revision: 1)
     end
 
     assistant = sources.outgoing.participants["assistant"]
@@ -68,7 +68,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.sts_sources(fixture, "twilio", "telnyx", :barge_in)
 
     for {name, source} <- sources do
-      assert {:ok, _spec} = CallSpec.new(source, resource_id: "live-barge-#{name}", revision: 1)
+      assert {:ok, _spec} = Flow.new(source, resource_id: "live-barge-#{name}", revision: 1)
     end
 
     model = sources.outgoing.participants["assistant"]
@@ -97,7 +97,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
       )
 
     for {name, source} <- sources do
-      assert {:ok, _spec} = CallSpec.new(source, resource_id: "live-long-#{name}", revision: 1)
+      assert {:ok, _spec} = Flow.new(source, resource_id: "live-long-#{name}", revision: 1)
       assert source.limits.max_duration_ms == 780_000
     end
 
@@ -142,7 +142,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
         ConfiguredTelephonyFixture.sts_sources(fixture, "twilio", "telnyx", scenario, "google")
 
       for {name, source} <- sources do
-        assert {:ok, _spec} = CallSpec.new(source, resource_id: "gemini-#{name}", revision: 1)
+        assert {:ok, _spec} = Flow.new(source, resource_id: "gemini-#{name}", revision: 1)
       end
 
       model = sources.outgoing.participants["assistant"]
@@ -190,7 +190,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.sts_sources(fixture, "telnyx", "telnyx-b")
 
     for {name, source} <- sources do
-      assert {:ok, _spec} = CallSpec.new(source, resource_id: "telnyx-pair-#{name}", revision: 1)
+      assert {:ok, _spec} = Flow.new(source, resource_id: "telnyx-pair-#{name}", revision: 1)
     end
 
     assert sources.outgoing.participants["human"].connection.service == "live-telnyx"
@@ -207,7 +207,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.transfer_sources(fixture)
 
     for {name, source} <- sources do
-      assert {:ok, _spec} = CallSpec.new(source, resource_id: "live-#{name}", revision: 1)
+      assert {:ok, _spec} = Flow.new(source, resource_id: "live-#{name}", revision: 1)
       refute Map.has_key?(source, :wait_sounds)
       assert source.media_policy == %{save_transcripts: true, record_audio: false}
       assert source.limits.max_duration_ms == 90_000

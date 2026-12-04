@@ -105,7 +105,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
       assert stored.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
 
       assert {:ok, published} =
-               FlowStore.fetch_published_revision(Repo, tenant.key, stored.call_spec_id)
+               FlowStore.fetch_published_revision(Repo, tenant.key, stored.flow_id)
 
       assert published.revision == 1
       assert_receive {:universal_editor_write, _saved}

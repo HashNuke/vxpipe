@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     TestCallLifecycleTimer
   }
 
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
   end
 
   defp compile_plan do
-    call_spec_input = %{
+    flow_input = %{
       schema_version: "20260915.01",
       entry_caller: "caller",
       entry_receiver: "assistant",
@@ -73,8 +73,8 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
       limits: %{max_duration_ms: 1_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(call_spec_input,
+    assert {:ok, flow} =
+             Flow.new(flow_input,
                resource_id: "inbound-phone",
                revision: 1
              )
@@ -82,7 +82,7 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "inbound-phone", revision: 1},
+                 flow: %{id: "inbound-phone", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "telephony"}
                },
@@ -96,7 +96,7 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 end

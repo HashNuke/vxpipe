@@ -10,7 +10,7 @@ defmodule Vxpipe.Persistence.PreparedCallRecord do
     Call.changeset(%Call{}, %{
       public_id: call.id,
       tenant_id: tenant.id,
-      call_spec_revision_id: revision.id,
+      flow_revision_id: revision.id,
       participant_routes: call.participant_routes,
       entry_caller: call.entry_caller,
       entry_receiver: call.entry_receiver,
@@ -43,14 +43,14 @@ defmodule Vxpipe.Persistence.PreparedCallRecord do
 
   @spec load(Call.t(), {struct(), struct(), struct()}) ::
           {:ok, PreparedCall.t()} | {:error, term()}
-  def load(call, {tenant, call_spec, revision}) do
+  def load(call, {tenant, flow, revision}) do
     with {:ok, plan} <- ResolvedPlanCodec.decode(call.resolved_plan) do
       {:ok,
        %PreparedCall{
          id: call.public_id,
          tenant_key: tenant.key,
-         call_spec_id: Integer.to_string(call_spec.id),
-         call_spec_revision: revision.revision,
+         flow_id: Integer.to_string(flow.id),
+         flow_revision: revision.revision,
          schema_version: revision.schema_version,
          participant_routes: call.participant_routes,
          entry_caller: call.entry_caller,

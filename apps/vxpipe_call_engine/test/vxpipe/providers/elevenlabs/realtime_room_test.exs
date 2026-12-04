@@ -3,7 +3,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
   @moduletag :capture_log
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTenantCredentialSource}
   alias Vxpipe.CallEngine.{TestElevenLabsRealtimeAPI, TestTransferConnection}
   alias Vxpipe.CallEngine.TestElevenLabsRealtimeRoomPing
@@ -662,17 +662,17 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
     }
 
     assert {:ok, spec} =
-             CallSpec.new(source, resource_id: "elevenlabs-realtime-room", revision: 1)
+             Flow.new(source, resource_id: "elevenlabs-realtime-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: spec.resource_id, revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: spec.resource_id, revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant-elevenlabs-realtime-room",
                actor_id: "actor-elevenlabs-realtime-room"
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(spec, invocation, %{
+             FlowCompiler.compile(spec, invocation, %{
                host_tools: %{"ping" => TestElevenLabsRealtimeRoomPing}
              })
 

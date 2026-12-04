@@ -12,8 +12,8 @@ defmodule Vxpipe.Persistence.CallClaimStore do
     query =
       from(call in Call,
         join: tenant in assoc(call, :tenant),
-        join: revision in assoc(call, :call_spec_revision),
-        join: specification in assoc(revision, :call_spec),
+        join: revision in assoc(call, :flow_revision),
+        join: specification in assoc(revision, :flow),
         where: tenant.key == ^tenant_key and call.idempotency_key == ^key,
         select: {call, {tenant, specification, revision}}
       )
@@ -63,17 +63,17 @@ defmodule Vxpipe.Persistence.CallClaimStore do
   defp selection(repo, call) do
     query =
       from(revision in StoredRevision,
-        join: specification in assoc(revision, :call_spec),
+        join: specification in assoc(revision, :flow),
         join: tenant in assoc(specification, :tenant),
         where:
           tenant.key == ^call.tenant_key and
-            specification.id == ^FlowId.database_id(call.call_spec_id) and
-            revision.revision == ^call.call_spec_revision,
+            specification.id == ^FlowId.database_id(call.flow_id) and
+            revision.revision == ^call.flow_revision,
         select: {tenant, specification, revision}
       )
 
     case repo.one(query) do
-      nil -> {:error, :call_spec_revision_not_found}
+      nil -> {:error, :flow_revision_not_found}
       selection -> {:ok, selection}
     end
   end

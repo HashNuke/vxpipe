@@ -76,8 +76,8 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
       call: %CallSummary{
         id: "call-public-id",
         tenant_key: @tenant,
-        call_spec_id: "spec",
-        call_spec_revision: 1,
+        flow_id: "spec",
+        flow_revision: 1,
         state: :ended,
         created_at: ~U[2026-09-16 09:00:00Z],
         started_at: ~U[2026-09-16 09:00:01Z],
@@ -88,8 +88,8 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
       prepared_call: %PreparedCall{
         id: "call-public-id",
         tenant_key: @tenant,
-        call_spec_id: "spec",
-        call_spec_revision: 1,
+        flow_id: "spec",
+        flow_revision: 1,
         schema_version: "20260915.01",
         participant_routes: %{},
         entry_caller: "caller",
@@ -113,8 +113,8 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
 
   defp plan(record_audio) do
     %ResolvedCallPlan{
-      call_spec_id: "spec",
-      call_spec_revision: 1,
+      flow_id: "spec",
+      flow_revision: 1,
       schema_version: "20260915.01",
       tenant_id: @tenant,
       actor_id: "actor",

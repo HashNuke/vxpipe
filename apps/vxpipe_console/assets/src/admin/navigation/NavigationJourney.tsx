@@ -51,7 +51,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const [signedOut, setSignedOut] = useState(false);
   const [query, setQuery] = useState("");
   const [directoryPage, setDirectoryPage] = useState(1);
-  const [filter, setFilter] = useState<string | null>(new URLSearchParams(initialPath.split("?")[1]).get("call_spec_id"));
+  const [filter, setFilter] = useState<string | null>(new URLSearchParams(initialPath.split("?")[1]).get("flow_id"));
   const [phase] = useState(state);
   const [pickerPhase, setPickerPhase] = useState(pickerState);
   const key = path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
@@ -64,7 +64,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   function navigate(next: string) {
     if (tenant) setSelection(tenant.key);
     const resolved = next === "/" ? landing : next;
-    setPath(resolved.split("?")[0]); setQuery(""); setFilter(new URLSearchParams(resolved.split("?")[1]).get("call_spec_id"));
+    setPath(resolved.split("?")[0]); setQuery(""); setFilter(new URLSearchParams(resolved.split("?")[1]).get("flow_id"));
     window.history.pushState({}, "", `#${resolved}`);
     window.dispatchEvent(new Event("storynavigate"));
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -78,7 +78,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (/^\/(users|roles)(\/|$)/.test(path) || path === "/platform/installation") return <AuthenticationJourney key={`${persona}-${path}`} actor={role.kind === "superadmin" ? "superadmin" : role.kind === "admin" ? "admin" : "member"} initialPath={path} theme={theme} followLocation={false} renderFrame={(content, authPath) => shell(content, authPath.replace(/^\/admin/, ""))} />;
   if (path === "/account/connections") return shell(<div className="access-ui"><ConnectedClientsPage api={connectionsApi} /></div>);
   if (path === "/account") return shell(<div className="access-ui"><AccountPage user={user} role={role} onSave={async (email, _currentPassword, newPassword) => { setAccountEmail(email); if (newPassword) setSignedOut(true); return {}; }} /></div>);
-  if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "call_specs") !== "none") return <NavigationEditor tenant={tenant} readOnly={tenantAccess(role, user, tenant, "call_specs") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
+  if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "flows") !== "none") return <NavigationEditor tenant={tenant} readOnly={tenantAccess(role, user, tenant, "flows") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
   if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices tenant={tenants[0]} platform canManagePlatform={canWritePlatformServices(role)} readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);
@@ -120,11 +120,11 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const calls = leaf === "dashboard" ? <RecentCalls calls={list.slice(0, 5)} callHref={callHref} /> : <CallList calls={list} tenant={tenant} callHref={callHref} />;
   if (leaf !== "dashboard" && !["api-keys", "samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
   if (leaf === "services") return shell(<main><NavigationServices key={tenant.key} tenant={tenant} canManagePlatform={canWritePlatformServices(role)} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} /></main>);
-  if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "api-keys" && tenantAccess(role, user, tenant, "tenant_api_keys") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "call_specs") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
+  if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "api-keys" && tenantAccess(role, user, tenant, "tenant_api_keys") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (["api-keys", "samples", "legacy-services"].includes(leaf)) return shell(<>{!["api-keys", "legacy-services"].includes(leaf) ? context : null}<NavigationAuxiliary keys={tenantKeys[tenant.key] ?? []} onKeysChange={keys => setTenantKeys(current => ({ ...current, [tenant.key]: keys }))} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
   const title = leaf === "dashboard" ? "Dashboard" : leaf === "calls" ? "Calls" : "Flows";
   return shell(<main>{context}{heading(title, undefined,
-    leaf === "flows" && tenantAccess(role, user, tenant, "call_specs") === "write" ? <Button onClick={() => window.open("?id=vxpipe-console-flow-editor-page--new-spec&viewMode=story", "_blank", "noopener")}>New flow</Button> : undefined)}
+    leaf === "flows" && tenantAccess(role, user, tenant, "flows") === "write" ? <Button onClick={() => window.open("?id=vxpipe-console-flow-editor-page--new-spec&viewMode=story", "_blank", "noopener")}>New flow</Button> : undefined)}
     {leaf === "calls" ? <div className="mb-6 flex max-w-md items-center gap-3"><span className="shrink-0 text-sm text-[var(--admin-muted)]" id="navigation-call-filter">Flow</span><FlowCombobox options={flows} selectedId={filter} unknownSelection={false} onSelect={setFilter} /></div> : null}
     {leaf === "dashboard" && canCalls ? <div className="navigation-section-title"><h2>Recent calls</h2>{link(`/t/${tenant.key}/calls`, "View all calls")}</div> : null}
     {phase === "loading" ? <DirectorySkeleton label={leaf === "dashboard" ? "Loading dashboard" : leaf === "flows" ? "Loading flows" : "Loading calls"} /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : leaf === "flows" ? <FlowList flows={flows} tenant={tenant} onSelectFlow={id => { navigate(`/t/${tenant.key}/calls`); setFilter(id); }} onEditFlow={() => navigate(`/t/${tenant.key}/editor`)} /> : canCalls ? calls : null}

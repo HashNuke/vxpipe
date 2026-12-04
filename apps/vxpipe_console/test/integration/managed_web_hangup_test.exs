@@ -63,9 +63,9 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
     {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
 
     {:ok, published} =
-      Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
+      Calls.publish_flow(tenant.key, draft.flow_id, draft.revision, options)
 
-    %{tenant: tenant.key, secret: key.secret, spec: published.call_spec_id, options: configured}
+    %{tenant: tenant.key, secret: key.secret, spec: published.flow_id, options: configured}
   end
 
   test "persisted web admission and connected WebRTC finish through authorized durable hangup",

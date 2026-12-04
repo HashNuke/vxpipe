@@ -3,7 +3,7 @@ defmodule Vxpipe.Providers.Google.STTTest do
 
   alias Vxpipe.Providers.Google.STT
   alias Vxpipe.CallEngine.{CapabilityCatalog, SpeechToTextRuntime}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Providers.Registry
 
   test "the Live transcription wire contract accepts only 16 kHz mono PCM" do

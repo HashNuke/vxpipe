@@ -40,7 +40,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       inserted_at: ~U[2026-09-17 01:00:00Z]
     }
 
-    call_specs = [
+    flows = [
       %FlowSummary{
         id: "delivery-rescheduling",
         name: "Delivery rescheduling",
@@ -51,7 +51,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       }
     ]
 
-    configure_admin_repository({:ok, {tenant, call_specs, 26}})
+    configure_admin_repository({:ok, {tenant, flows, 26}})
 
     conn =
       authenticate()
@@ -60,7 +60,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
     assert json_response(conn, 200) == %{
              "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
-             "call_specs" => [
+             "flows" => [
                %{
                  "id" => "delivery-rescheduling",
                  "name" => "Delivery rescheduling",
@@ -78,7 +78,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
              }
            }
 
-    assert_received {:operator_call_specs_requested, @tenant_key, 25, 25}
+    assert_received {:operator_flows_requested, @tenant_key, 25, 25}
   end
 
   test "distinguishes missing tenant, unavailable storage, invalid pages, and anonymous access" do
@@ -88,7 +88,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       authenticate() |> recycle() |> https_get("/admin/api/tenants/BBBBBBBBBBBBBBBB/flows")
 
     assert json_response(missing, 404) == %{"error" => %{"code" => "tenant_not_found"}}
-    assert_received {:operator_call_specs_requested, "BBBBBBBBBBBBBBBB", 25, 0}
+    assert_received {:operator_flows_requested, "BBBBBBBBBBBBBBBB", 25, 0}
 
     configure_admin_repository({:error, :database_unavailable})
 
@@ -96,10 +96,10 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       authenticate() |> recycle() |> https_get("/admin/api/tenants/#{@tenant_key}/flows")
 
     assert json_response(unavailable, 503) == %{
-             "error" => %{"code" => "call_spec_directory_unavailable"}
+             "error" => %{"code" => "flow_directory_unavailable"}
            }
 
-    assert_received {:operator_call_specs_requested, @tenant_key, 25, 0}
+    assert_received {:operator_flows_requested, @tenant_key, 25, 0}
 
     configure_admin_repository(
       {:ok,
@@ -112,7 +112,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       |> get("/admin/api/tenants/#{@tenant_key}/flows?page[]=1")
 
     assert json_response(invalid, 422) == %{"error" => %{"code" => "invalid_page"}}
-    refute_received {:operator_call_specs_requested, _, _, _}
+    refute_received {:operator_flows_requested, _, _, _}
 
     anonymous = https_get("/admin/api/tenants/#{@tenant_key}/flows")
     assert json_response(anonymous, 401) == %{"error" => %{"code" => "session_required"}}
@@ -138,8 +138,8 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
     path = "/api/tenants/#{@tenant_key}/flows"
     assert auth |> recycle() |> https_get(path) |> json_response(200) == legacy
-    assert_received {:operator_call_specs_requested, @tenant_key, 25, 0}
-    assert_received {:operator_call_specs_requested, @tenant_key, 25, 0}
+    assert_received {:operator_flows_requested, @tenant_key, 25, 0}
+    assert_received {:operator_flows_requested, @tenant_key, 25, 0}
 
     invalid =
       auth
@@ -149,7 +149,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
     assert json_response(invalid, 401)["error"]["code"] == "invalid_api_key"
     assert json_response(https_get(path), 401)["error"]["code"] == "session_required"
-    refute_received {:operator_call_specs_requested, _, _, _}
+    refute_received {:operator_flows_requested, _, _, _}
   end
 
   describe "editor authoring" do
@@ -253,12 +253,12 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
         path = "/api/tenants/#{tenant.key}/flows"
         saved = write(auth, :post, path, %{"source" => source}) |> json_response(201)
-        id = saved["call_spec"]["call_spec_id"]
+        id = saved["flow"]["flow_id"]
 
         published =
           write(auth, :post, path <> "/#{id}/revisions/1/publish", %{}) |> json_response(200)
 
-        assert published["call_spec"]["published"]
+        assert published["flow"]["published"]
         assert {:ok, revision} = Vxpipe.Calls.fetch_flow(tenant.key, id, 1)
         assert revision.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
         assert revision.source == source
@@ -279,9 +279,9 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
           assert rejected["error"]["path"] != []
           current = auth |> recycle() |> https_get(path <> "/#{id}") |> json_response(200)
-          assert current["call_spec"]["latest_revision"] == 1
-          assert current["call_spec"]["published_revision"] == 1
-          assert current["call_spec"]["source"] == source
+          assert current["flow"]["latest_revision"] == 1
+          assert current["flow"]["published_revision"] == 1
+          assert current["flow"]["source"] == source
         end
 
         refute_received :authoring_inference
@@ -306,7 +306,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         assert {:error, :forbidden} = Vxpipe.Calls.authorize_flows(writer, :read, tenant.key)
         assert :ok = Vxpipe.Calls.authorize_flows(writer, :write, tenant.key)
 
-        params = %{"tenant_key" => tenant.key, "id" => stored.call_spec_id, "revision" => "1"}
+        params = %{"tenant_key" => tenant.key, "id" => stored.flow_id, "revision" => "1"}
         body = if unquote(action) == :update, do: %{"source" => source}, else: %{}
 
         conn =
@@ -316,7 +316,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
           apply(Vxpipe.Console.AdminFlowAuthoringController, unquote(action), [conn, params])
 
         expected = if unquote(action) == :update, do: 201, else: 200
-        assert json_response(response, expected)["call_spec"]["source"] == source
+        assert json_response(response, expected)["flow"]["source"] == source
       end
     end
 
@@ -337,10 +337,10 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         |> json_response(201)
 
       for result <- [session_result, key_result] do
-        assert result["call_spec"]["revision"] == 1
-        assert result["call_spec"]["published"] == false
-        refute Map.has_key?(result["call_spec"], "source")
-        id = result["call_spec"]["call_spec_id"]
+        assert result["flow"]["revision"] == 1
+        assert result["flow"]["published"] == false
+        refute Map.has_key?(result["flow"], "source")
+        id = result["flow"]["flow_id"]
         assert {:ok, stored} = Vxpipe.Calls.fetch_flow(tenant.key, id, 1)
         assert stored.source == source
       end
@@ -390,7 +390,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         write(auth, :post, "/api/tenants/#{tenant.key}/flows", %{"source" => source})
         |> json_response(201)
 
-      id = created["call_spec"]["call_spec_id"]
+      id = created["flow"]["flow_id"]
       suffix = "/tenants/#{tenant.key}/flows/#{id}?revision=1"
       legacy = auth |> recycle() |> https_get("/admin/api" <> suffix) |> json_response(200)
       {:ok, key} = Vxpipe.Calls.issue_api_key(tenant.key, "source reader", [:admin])
@@ -403,18 +403,18 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         |> https_get("/api" <> suffix)
 
       expected =
-        put_in(legacy, ["call_spec", "voice_summaries"], %{
+        put_in(legacy, ["flow", "voice_summaries"], %{
           "participants" => %{},
           "defaults" => %{}
         })
 
       assert json_response(browser, 200) == expected
       assert json_response(machine, 200) == expected
-      refute Map.has_key?(legacy["call_spec"], "voice_summaries")
-      assert legacy["call_spec"]["source"] == source
-      assert legacy["call_spec"]["latest_revision"] == 1
-      assert legacy["call_spec"]["published_revision"] == nil
-      refute Map.has_key?(created["call_spec"], "source")
+      refute Map.has_key?(legacy["flow"], "voice_summaries")
+      assert legacy["flow"]["source"] == source
+      assert legacy["flow"]["latest_revision"] == 1
+      assert legacy["flow"]["published_revision"] == nil
+      refute Map.has_key?(created["flow"], "source")
     end
 
     test "canonical browser writes enforce CSRF and explicit credentials never fall back", %{
@@ -448,35 +448,35 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       path = "/admin/api/tenants/#{tenant.key}/flows"
       source = Map.put(editor_source(), "conversation_languages", ["en-GB", "en-US", "es-MX"])
       created = write(auth, :post, path, %{"source" => source})
-      first = json_response(created, 201)["call_spec"]
+      first = json_response(created, 201)["flow"]
       assert first["revision"] == 1
       assert first["source"] == source
       assert first["validation_errors"] == []
       assert [%{"participant_ref" => "caller", "published" => false}] = first["routes"]
       assert Plug.Conn.get_resp_header(created, "cache-control") == ["private, no-store"]
-      id = first["call_spec_id"]
+      id = first["flow_id"]
       assert id =~ ~r/\A[1-9][0-9]*\z/
 
       published = write(auth, :post, path <> "/#{id}/revisions/1/publish", %{})
-      assert json_response(published, 200)["call_spec"]["published"]
+      assert json_response(published, 200)["flow"]["published"]
 
       changed =
         Map.merge(source, %{"name" => "Changed in editor", "conversation_languages" => []})
 
       second = write(auth, :put, path <> "/#{id}", %{"source" => changed})
-      assert json_response(second, 201)["call_spec"]["revision"] == 2
+      assert json_response(second, 201)["flow"]["revision"] == 2
       latest = auth |> recycle() |> https_get(path <> "/#{id}") |> json_response(200)
-      assert latest["call_spec"]["source"] == changed
-      assert latest["call_spec"]["published_revision"] == 1
-      assert latest["call_spec"]["latest_revision"] == 2
+      assert latest["flow"]["source"] == changed
+      assert latest["flow"]["published_revision"] == 1
+      assert latest["flow"]["latest_revision"] == 2
 
       historical =
         auth |> recycle() |> https_get(path <> "/#{id}?revision=1") |> json_response(200)
 
-      assert historical["call_spec"]["source"] == source
-      assert historical["call_spec"]["source_digest"] == first["source_digest"]
-      assert historical["call_spec"]["published"]
-      assert historical["call_spec"]["published_revision"] == 1
+      assert historical["flow"]["source"] == source
+      assert historical["flow"]["source_digest"] == first["source_digest"]
+      assert historical["flow"]["published"]
+      assert historical["flow"]["published_revision"] == 1
 
       foreign = "/admin/api/tenants/#{other.key}/flows/#{id}"
 
@@ -485,7 +485,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
             write(auth, :put, foreign, %{"source" => source}),
             write(auth, :post, foreign <> "/revisions/1/publish", %{})
           ] do
-        assert json_response(response, 404)["error"]["code"] == "call_spec_not_found"
+        assert json_response(response, 404)["error"]["code"] == "flow_not_found"
       end
     end
 
@@ -499,7 +499,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
       assert %{
                "error" => %{
-                 "code" => "invalid_call_spec",
+                 "code" => "invalid_flow",
                  "path" => ["participants", "assistant", "prompt"],
                  "reason" => reason
                }
@@ -508,7 +508,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       assert is_binary(reason)
       private = Map.put(editor_source(), "api_key", "private-editor-sentinel")
       response = write(auth, :post, path, %{"source" => private})
-      assert json_response(response, 422)["error"]["code"] == "private_call_spec_material"
+      assert json_response(response, 422)["error"]["code"] == "private_flow_material"
       refute response.resp_body =~ "private-editor-sentinel"
     end
 
@@ -532,11 +532,11 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
       path = "/admin/api/tenants/#{tenant.key}/flows"
       saved = write(auth, :post, path, %{"source" => source}) |> json_response(201)
-      assert saved["call_spec"]["source"] == source
-      assert saved["call_spec"]["validation_errors"] == []
-      id = saved["call_spec"]["call_spec_id"]
+      assert saved["flow"]["source"] == source
+      assert saved["flow"]["validation_errors"] == []
+      id = saved["flow"]["flow_id"]
       read = auth |> recycle() |> https_get(path <> "/#{id}") |> json_response(200)
-      assert read["call_spec"]["source"] == source
+      assert read["flow"]["source"] == source
     end
 
     test "identity is generated on creation and cannot be assigned through authoring input", %{
@@ -551,14 +551,14 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
                    Vxpipe.Calls.InstallationOperator.authority(),
                    tenant.key,
                    editor_source(),
-                   call_spec_id: id
+                   flow_id: id
                  )
 
         response = write(auth, :put, path <> "/" <> id, %{"source" => editor_source()})
-        assert json_response(response, 404)["error"]["code"] == "call_spec_not_found"
+        assert json_response(response, 404)["error"]["code"] == "flow_not_found"
       end
 
-      for field <- ["id", "public_id", "call_spec_id"] do
+      for field <- ["id", "public_id", "flow_id"] do
         response = write(auth, :post, path, %{"source" => editor_source(), field => "new"})
         assert json_response(response, 400)["error"]["code"] == "invalid_request"
       end
@@ -570,7 +570,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
     } do
       path = "/admin/api/tenants/#{tenant.key}/flows"
       created = write(auth, :post, path, %{"source" => editor_source()}) |> json_response(201)
-      id = created["call_spec"]["call_spec_id"]
+      id = created["flow"]["flow_id"]
 
       for body <- [%{}, %{"source" => []}, %{"source" => editor_source(), "revision" => 12}] do
         assert write(auth, :post, path, body) |> json_response(400) == %{
@@ -584,7 +584,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       end
 
       assert auth |> recycle() |> https_get(path <> "/#{id}?revision=99") |> json_response(404) ==
-               %{"error" => %{"code" => "call_spec_not_found"}}
+               %{"error" => %{"code" => "flow_not_found"}}
 
       response = write(auth, :post, path <> "/#{id}/revisions/1/publish", %{"unexpected" => true})
       assert json_response(response, 400)["error"]["code"] == "invalid_request"
@@ -727,7 +727,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
                Vxpipe.Calls.publish_authorized_flow(
                  authority,
                  tenant.key,
-                 stored.call_spec_id,
+                 stored.flow_id,
                  stored.revision
                )
 
@@ -738,7 +738,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       page =
         auth
         |> recycle()
-        |> https_get(path <> "?call_spec_id=#{stored.call_spec_id}")
+        |> https_get(path <> "?flow_id=#{stored.flow_id}")
         |> json_response(200)
 
       assert [%{"available" => true}] = page["numbers"]
@@ -764,7 +764,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         })
 
       saved = write(auth, :post, path, %{"source" => editor_source()}) |> json_response(201)
-      id = saved["call_spec"]["call_spec_id"]
+      id = saved["flow"]["flow_id"]
       rejected = write(auth, :put, path <> "/#{id}", %{"source" => source}) |> json_response(422)
       assert rejected["error"]["path"] != []
 
@@ -772,7 +772,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
              |> recycle()
              |> https_get(path <> "/#{id}")
              |> json_response(200)
-             |> get_in(["call_spec", "latest_revision"]) == 1
+             |> get_in(["flow", "latest_revision"]) == 1
 
       settings = Application.fetch_env!(:vxpipe_calls, Vxpipe.Calls)
 
@@ -787,7 +787,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
             write(auth, :post, path, %{"source" => editor_source()})
           ] do
         assert json_response(response, 503) == %{
-                 "error" => %{"code" => "call_spec_authoring_unavailable"}
+                 "error" => %{"code" => "flow_authoring_unavailable"}
                }
 
         refute response.resp_body =~ "private-failure-sentinel"

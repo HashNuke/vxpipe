@@ -48,7 +48,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextRuntime do
 
   @doc false
   def conversation(
-        %Vxpipe.CallEngine.CallSpec.CapabilitySelection{kind: :speech_to_text, vad: vad},
+        %Vxpipe.CallEngine.Flow.CapabilitySelection{kind: :speech_to_text, vad: vad},
         {provider, options},
         private
       )

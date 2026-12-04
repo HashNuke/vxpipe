@@ -69,7 +69,7 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
     {:ok, draft} = Vxpipe.Calls.save_flow(tenant.key, spec_source(), options)
 
     {:ok, published} =
-      Vxpipe.Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
+      Vxpipe.Calls.publish_flow(tenant.key, draft.flow_id, draft.revision, options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     {:ok, prepared, _token} = Vxpipe.Calls.prepare_call(principal, route.key, %{}, options)

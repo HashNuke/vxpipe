@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
   @moduledoc "Owns in-flight guardrail checks for one participant activation."
   use GenServer
 
-  alias Vxpipe.CallEngine.CallSpec.Guardrails
+  alias Vxpipe.CallEngine.Flow.Guardrails
   alias Vxpipe.CallEngine.Guardrails.{Attempts, Emission, Evidence}
   alias Vxpipe.CallEngine.TranscriptRouter
   alias Vxpipe.CallEngine.TranscriptRouter.Projection

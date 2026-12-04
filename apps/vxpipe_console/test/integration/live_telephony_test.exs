@@ -93,7 +93,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         incoming =
           await("incoming room", 20_000, fn ->
             assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
-            Enum.find(page.calls, &(&1.call_spec_id == pair.incoming.call_spec_id))
+            Enum.find(page.calls, &(&1.flow_id == pair.incoming.flow_id))
           end)
 
         assert {:ok, incoming} =
@@ -515,7 +515,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
             assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
 
             Enum.find_value(page.calls, fn candidate ->
-              if candidate.call_spec_id == reception.call_spec_id and candidate.state == :running do
+              if candidate.flow_id == reception.flow_id and candidate.state == :running do
                 {:ok, call} = Calls.fetch_call(fixture.tenant.key, candidate.id, fixture.options)
                 if remote_phrase?(fixture, call, "transfer test"), do: call
               end
@@ -784,7 +784,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         incoming =
           await("incoming room", 20_000, fn ->
             assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
-            Enum.find(page.calls, &(&1.call_spec_id == pair.incoming.call_spec_id))
+            Enum.find(page.calls, &(&1.flow_id == pair.incoming.flow_id))
           end)
 
         assert {:ok, incoming} =
@@ -861,7 +861,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         incoming =
           await("incoming room", 20_000, fn ->
             assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
-            Enum.find(page.calls, &(&1.call_spec_id == pair.incoming.call_spec_id))
+            Enum.find(page.calls, &(&1.flow_id == pair.incoming.flow_id))
           end)
 
         assert {:ok, incoming} =
@@ -926,7 +926,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         incoming =
           await("incoming room", 20_000, fn ->
             assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
-            Enum.find(page.calls, &(&1.call_spec_id == pair.incoming.call_spec_id))
+            Enum.find(page.calls, &(&1.flow_id == pair.incoming.flow_id))
           end)
 
         assert {:ok, incoming} =
@@ -1147,7 +1147,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     incoming =
       await("published incoming transfer room", 20_000, fn ->
         assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
-        Enum.find(page.calls, &(&1.call_spec_id == publication.call_spec_id))
+        Enum.find(page.calls, &(&1.flow_id == publication.flow_id))
       end)
 
     assert {:ok, call} = Calls.fetch_call(fixture.tenant.key, incoming.id, fixture.options)
@@ -1324,7 +1324,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       assert {:ok, call} =
                Calls.claim_outgoing_call(
                  fixture.principal,
-                 pair.outgoing.call_spec_id,
+                 pair.outgoing.flow_id,
                  %{},
                  pair.to,
                  nil,
@@ -1352,7 +1352,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert health.status == 200
 
     url =
-      "/api/tenants/#{fixture.tenant.key}/flows/#{pair.outgoing.call_spec_id}/calls"
+      "/api/tenants/#{fixture.tenant.key}/flows/#{pair.outgoing.flow_id}/calls"
 
     response =
       Plug.Test.conn(:post, url, "{}")
@@ -1372,7 +1372,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert {:ok, call} =
              Calls.claim_outgoing_call(
                fixture.principal,
-               pair.outgoing.call_spec_id,
+               pair.outgoing.flow_id,
                %{},
                pair.to,
                nil,
@@ -1452,7 +1452,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       )
 
     path =
-      "/api/tenants/#{fixture.tenant.key}/flows/#{pair.outgoing.call_spec_id}/calls"
+      "/api/tenants/#{fixture.tenant.key}/flows/#{pair.outgoing.flow_id}/calls"
 
     response =
       Plug.Test.conn(:post, path, JSON.encode!(%{"to" => pair.to}))
@@ -1571,8 +1571,8 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert response.body =~ "<Connect><Stream"
     assert_receive {:test_twilio_answer, _request}, 1_000
     assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
-    assert [%{id: call_id, call_spec_id: id, state: :admitting}] = page.calls
-    assert id == pair.incoming.call_spec_id
+    assert [%{id: call_id, flow_id: id, state: :admitting}] = page.calls
+    assert id == pair.incoming.flow_id
     assert {:ok, call} = Calls.fetch_call(fixture.tenant.key, call_id, fixture.options)
     monitor = monitor_call(fixture, %{call | incarnation_id: nil})
     cleanup(fixture.tenant.key)
@@ -1713,7 +1713,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
 
   defp submit(fixture, publication, to \\ nil) do
     path =
-      "/api/tenants/#{fixture.tenant.key}/flows/#{publication.call_spec_id}/calls"
+      "/api/tenants/#{fixture.tenant.key}/flows/#{publication.flow_id}/calls"
 
     assert {:ok, response} =
              PublicTelephonyEndpoint.request(fixture.settings.endpoint, :post, path,

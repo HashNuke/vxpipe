@@ -45,8 +45,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
         options
         |> Keyword.get(:account_management, [])
         |> Vxpipe.Gateway.HTTP.AccountManagement.init(),
-      flow_reads:
-        options |> Keyword.get(:flow_reads, []) |> Vxpipe.Gateway.HTTP.FlowReads.init(),
+      flow_reads: options |> Keyword.get(:flow_reads, []) |> Vxpipe.Gateway.HTTP.FlowReads.init(),
       tenant_directory:
         options
         |> Keyword.get(:tenant_directory, [])

@@ -1,0 +1,53 @@
+defmodule Vxpipe.CallEngine.Flow.CallVariables do
+  @moduledoc false
+
+  alias Vxpipe.CallEngine.Flow.VariableSection
+  alias Vxpipe.CallEngine.FlowValidation
+
+  defstruct sections: %{}
+
+  @type t :: %__MODULE__{sections: %{optional(String.t()) => VariableSection.t()}}
+
+  def new(value) do
+    code = :invalid_flow
+    message = "The flow is invalid."
+
+    with {:ok, input} <-
+           FlowValidation.normalize_map(value, [:sections], code, message, [
+             "call_variables"
+           ]),
+         {:ok, sections} <- sections(Map.get(input, :sections, %{}), code, message) do
+      {:ok, %__MODULE__{sections: sections}}
+    end
+  end
+
+  defp sections(value, _code, _message) when is_map(value) do
+    Enum.reduce_while(value, {:ok, %{}}, fn
+      {name, section_input}, {:ok, sections} when is_binary(name) ->
+        path = ["call_variables", "sections", name]
+
+        case VariableSection.new(name, section_input, path) do
+          {:ok, section} -> {:cont, {:ok, Map.put(sections, name, section)}}
+          {:error, _error} = error -> {:halt, error}
+        end
+
+      {_name, _section_input}, _acc ->
+        {:halt,
+         FlowValidation.invalid(
+           :invalid_flow,
+           "The flow is invalid.",
+           ["call_variables", "sections", "<invalid-key>"],
+           "section names must be strings"
+         )}
+    end)
+  end
+
+  defp sections(_value, code, message) do
+    FlowValidation.invalid(
+      code,
+      message,
+      ["call_variables", "sections"],
+      "must be an object"
+    )
+  end
+end

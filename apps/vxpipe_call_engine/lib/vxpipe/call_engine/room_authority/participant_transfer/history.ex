@@ -89,9 +89,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
 
   defp identity_payload(request) do
     %{
-      "destination_call_spec_key" => request.destination_call_spec_key,
+      "destination_flow_key" => request.destination_flow_key,
       "destination_participant_id" => request.destination_participant_id,
-      "source_call_spec_key" => request.source_call_spec_key
+      "source_flow_key" => request.source_flow_key
     }
   end
 

@@ -7,7 +7,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
   alias Vxpipe.Calls.{Administration, ProviderCredentials}
   alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, FlowStore}
   alias Vxpipe.Persistence.ProviderCredentialStore
-  alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, ParticipantRoute}
+  alias Vxpipe.Persistence.Schema.{Flow, FlowRevision, ParticipantRoute}
 
   setup do
     {:ok, keyring} =
@@ -50,7 +50,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, published} =
              Calls.publish_flow(
                ctx.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                ctx.options
              )
@@ -81,7 +81,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       {:ok, draft} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
 
       {:ok, published} =
-        Calls.publish_flow(ctx.tenant.key, draft.call_spec_id, draft.revision, ctx.options)
+        Calls.publish_flow(ctx.tenant.key, draft.flow_id, draft.revision, ctx.options)
 
       [route] = published.routes
       row = Repo.one!(from(r in FlowRevision, where: r.source_digest == ^draft.source_digest))
@@ -149,7 +149,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       assert {:ok, published} =
                Calls.publish_flow(
                  ctx.tenant.key,
-                 draft.call_spec_id,
+                 draft.flow_id,
                  draft.revision,
                  options
                )
@@ -163,7 +163,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       refute :erlang.term_to_binary(call) =~ "synthetic-modern-private-marker"
 
       before = row_counts()
-      update_options = Keyword.put(options, :call_spec_id, draft.call_spec_id)
+      update_options = Keyword.put(options, :flow_id, draft.flow_id)
 
       for invalid <- [
             put_in(modern, [:defaults, :capabilities, :model_inference, :options], %{
@@ -180,7 +180,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       end
 
       assert {:ok, current} =
-               Calls.fetch_flow(ctx.tenant.key, draft.call_spec_id, 1, options)
+               Calls.fetch_flow(ctx.tenant.key, draft.flow_id, 1, options)
 
       assert current.source == draft.source
       refute_received :authoring_inference
@@ -229,7 +229,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_flow(ctx.tenant.key, draft.call_spec_id, 1, ctx.options)
+             Calls.publish_flow(ctx.tenant.key, draft.flow_id, 1, ctx.options)
 
     assert [route] = published.routes
     assert {:ok, prepared, token} = Calls.prepare_call(ctx.principal, route.key, %{}, ctx.options)
@@ -367,7 +367,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, draft} =
              Calls.save_authorized_flow(operator, ctx.other.key, source(), ctx.options)
 
-    update_options = Keyword.put(ctx.options, :call_spec_id, draft.call_spec_id)
+    update_options = Keyword.put(ctx.options, :flow_id, draft.flow_id)
 
     assert {:error, %{code: :provider_service_forbidden}} =
              Calls.save_authorized_flow(
@@ -381,7 +381,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
              Calls.publish_authorized_flow(
                author,
                ctx.other.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                ctx.options
              )
@@ -390,7 +390,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
              Calls.publish_authorized_flow(
                operator,
                ctx.other.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                ctx.options
              )
@@ -449,7 +449,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, draft} = Calls.save_flow(ctx.other.key, source(), ctx.options)
 
     assert {:ok, published} =
-             Calls.publish_flow(ctx.other.key, draft.call_spec_id, 1, ctx.options)
+             Calls.publish_flow(ctx.other.key, draft.flow_id, 1, ctx.options)
 
     assert [route] = published.routes
     assert {:ok, prepared, _token} = Calls.prepare_call(principal, route.key, %{}, ctx.options)
@@ -482,7 +482,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
              Vxpipe.CallEngine.CredentialSource.resolve(ctx.other.key, selection, runtime)
 
     assert {:error, %{code: :provider_credential_unavailable}} =
-             Vxpipe.Calls.CallSpecCredentials.with_active(
+             Vxpipe.Calls.FlowCredentials.with_active(
                published,
                prepared.plan,
                ctx.options,
@@ -589,7 +589,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, draft} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
 
     assert {:ok, published} =
-             Calls.publish_flow(ctx.tenant.key, draft.call_spec_id, 1, ctx.options)
+             Calls.publish_flow(ctx.tenant.key, draft.flow_id, 1, ctx.options)
 
     assert [route] = published.routes
 
@@ -639,7 +639,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:error, error} =
              Calls.publish_flow(
                ctx.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                ctx.options
              )
@@ -657,7 +657,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, published} =
              Calls.publish_flow(
                ctx.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                ctx.options
              )
@@ -673,10 +673,10 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
 
   test "runtime source resolves exact tenant bindings and checks revocation on every activation",
        ctx do
-    {:ok, call_spec} =
-      Vxpipe.CallEngine.CallSpec.new(source(), resource_id: "source-test", revision: 1)
+    {:ok, flow} =
+      Vxpipe.CallEngine.Flow.new(source(), resource_id: "source-test", revision: 1)
 
-    selection = call_spec.default_capabilities.model_inference
+    selection = flow.default_capabilities.model_inference
     options = [credential_source: {Vxpipe.Calls.ProviderCredentialSource, ctx.options}]
 
     assert {:ok, credential} =
@@ -704,7 +704,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, draft} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
 
     assert {:ok, published} =
-             Calls.publish_flow(ctx.tenant.key, draft.call_spec_id, 1, ctx.options)
+             Calls.publish_flow(ctx.tenant.key, draft.flow_id, 1, ctx.options)
 
     assert [route] = published.routes
     assert {:ok, prepared, token} = Calls.prepare_call(ctx.principal, route.key, %{}, ctx.options)
@@ -790,7 +790,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert {:ok, draft} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
 
     assert {:ok, published} =
-             Calls.publish_flow(ctx.tenant.key, draft.call_spec_id, 1, ctx.options)
+             Calls.publish_flow(ctx.tenant.key, draft.flow_id, 1, ctx.options)
 
     assert [route] = published.routes
 
@@ -954,7 +954,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
   end
 
   defp row_counts do
-    Enum.map([CallSpec, FlowRevision, ParticipantRoute], &Repo.aggregate(&1, :count))
+    Enum.map([Flow, FlowRevision, ParticipantRoute], &Repo.aggregate(&1, :count))
   end
 
   defp source do

@@ -44,8 +44,8 @@ defmodule Vxpipe.CallEngine.RoomRecordingSnapshotTest do
 
   defp resolved_plan do
     %ResolvedCallPlan{
-      call_spec_id: "spec",
-      call_spec_revision: 1,
+      flow_id: "spec",
+      flow_revision: 1,
       schema_version: "20260915.01",
       tenant_id: "tenant-1",
       actor_id: "actor-1",

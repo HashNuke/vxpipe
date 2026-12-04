@@ -48,6 +48,8 @@ Open **Filters** to change the view. By default, Conversation shows messages, to
 
 Open **Metrics** and expand the participant’s **Decisions** row to inspect a check and its provider attempts. An evaluation can block a proposal even when its API request succeeded. A transport retry adds a request to the same check. A rewritten reply contributes to the conversational LLM. Gate delay and API request duration are measured separately. Reported tokens and settled costs appear when available, with costs in their original currency. Use the evaluation’s conversation link to return to its message or private activity.
 
+Call-details JSON published with schema version `20261204.01` identifies the flow with `flow_id`, `flow_revision` and `flow_schema_version`. Previously published downloads keep their original schema version and checksum.
+
 The published call-details JSON includes private `decisions` facts. Match question results, feedback dispatches and attempts by their recorded identities. The dispatch receipt records which feedback lines reached the model. The delivery record identifies the response that reached the caller. A denied or unknown storage interval withholds the question text, scores, feedback and draft. Older call histories can lack these records.
 
 ## Passive latency diagnostics

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.TelephonyCallScenario do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
   alias Vxpipe.Calls.{PreparedCall, TelephonyAdmissionClaim}
 
   alias Vxpipe.Gateway.Telephony.{
@@ -92,8 +92,8 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
         {%{}, %{}}
       end
 
-    {:ok, call_spec} =
-      CallSpec.new(
+    {:ok, flow} =
+      Flow.new(
         %{
           schema_version: "20260915.01",
           entry_caller: "caller",
@@ -157,7 +157,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: "telephony-harness-flow", revision: 1},
+          flow: %{id: "telephony-harness-flow", revision: 1},
           initial_variables: %{},
           transport: %{type: "telephony"}
         },
@@ -168,7 +168,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
       )
 
     {:ok, plan} =
-      CallSpecCompiler.compile(call_spec, invocation, %{
+      FlowCompiler.compile(flow, invocation, %{
         host_tools: host_tools
       })
 
@@ -195,8 +195,8 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
     call = %PreparedCall{
       id: plan.call_id,
       tenant_key: plan.tenant_id,
-      call_spec_id: plan.call_spec_id,
-      call_spec_revision: plan.call_spec_revision,
+      flow_id: plan.flow_id,
+      flow_revision: plan.flow_revision,
       schema_version: plan.schema_version,
       participant_routes: %{},
       entry_caller: plan.entry_caller,

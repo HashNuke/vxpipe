@@ -110,7 +110,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
       inserted_at: ~U[2026-09-17 01:00:00Z]
     }
 
-    call_specs = [
+    flows = [
       %FlowSummary{
         id: "delivery-rescheduling",
         name: "Delivery rescheduling",
@@ -121,7 +121,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
       }
     ]
 
-    repository = start_supervised!({TestAdminRepository, {:ok, {tenant, call_specs, 3}}})
+    repository = start_supervised!({TestAdminRepository, {:ok, {tenant, flows, 3}}})
 
     for authority <- [
           InstallationOperator.authority(),
@@ -130,7 +130,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
       assert {:ok,
               %FlowPage{
                 tenant: ^tenant,
-                call_specs: ^call_specs,
+                flows: ^flows,
                 page: 2,
                 page_size: 2,
                 total: 3,
@@ -144,7 +144,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
                  admin_repository: TestAdminRepository.admin_repository(repository)
                )
 
-      assert_received {:admin_repository_list_call_specs, "AAAAAAAAAAAAAAAA", 2, 2}
+      assert_received {:admin_repository_list_flows, "AAAAAAAAAAAAAAAA", 2, 2}
     end
   end
 
@@ -205,7 +205,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
 
     repository = start_supervised!({TestAdminRepository, {:ok, {foreign_tenant, [], 0}}})
 
-    assert {:error, :call_spec_page_unavailable} =
+    assert {:error, :flow_page_unavailable} =
              Vxpipe.Calls.list_operator_flows(principal, principal.tenant_key,
                admin_repository: TestAdminRepository.admin_repository(repository)
              )
@@ -227,7 +227,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
 
     repository = start_supervised!({TestAdminRepository, {:ok, {foreign, [], 0}}})
 
-    assert {:error, :call_spec_page_unavailable} =
+    assert {:error, :flow_page_unavailable} =
              Vxpipe.Calls.list_operator_flows(operator, "AAAAAAAAAAAAAAAA",
                admin_repository: TestAdminRepository.admin_repository(repository)
              )
@@ -240,16 +240,16 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
       inserted_at: ~U[2026-09-17 01:00:00Z]
     }
 
-    call_specs = [
+    flows = [
       %FlowFilter{id: "delivery-rescheduling", name: "Delivery rescheduling"}
     ]
 
     calls = [
       %CallDirectorySummary{
         id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-        call_spec_id: "delivery-rescheduling",
-        call_spec_name: "Delivery rescheduling",
-        call_spec_revision: 3,
+        flow_id: "delivery-rescheduling",
+        flow_name: "Delivery rescheduling",
+        flow_revision: 3,
         state: :running,
         created_at: ~U[2026-09-17 02:20:00Z],
         started_at: ~U[2026-09-17 02:20:03Z],
@@ -260,14 +260,14 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     ]
 
     repository =
-      start_supervised!({TestAdminRepository, {:ok, {tenant, call_specs, false, calls, 3}}})
+      start_supervised!({TestAdminRepository, {:ok, {tenant, flows, false, calls, 3}}})
 
     assert {:ok,
             %CallDirectoryPage{
               tenant: ^tenant,
-              call_specs: ^call_specs,
-              call_specs_truncated: false,
-              selected_call_spec_id: "delivery-rescheduling",
+              flows: ^flows,
+              flows_truncated: false,
+              selected_flow_id: "delivery-rescheduling",
               calls: ^calls,
               page: 2,
               page_size: 2,
@@ -277,7 +277,7 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
              Vxpipe.Calls.list_operator_calls(
                InstallationOperator.authority(),
                tenant.key,
-               call_spec_id: "delivery-rescheduling",
+               flow_id: "delivery-rescheduling",
                page: 2,
                limit: 2,
                admin_repository: TestAdminRepository.admin_repository(repository)
@@ -291,9 +291,9 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
     missing_tenant =
       start_supervised!({TestAdminRepository, {:error, :tenant_not_found}}, id: :call_tenant)
 
-    missing_call_spec =
-      start_supervised!({TestAdminRepository, {:error, :call_spec_not_found}},
-        id: :call_spec
+    missing_flow =
+      start_supervised!({TestAdminRepository, {:error, :flow_not_found}},
+        id: :flow
       )
 
     failed =
@@ -301,14 +301,14 @@ defmodule Vxpipe.Calls.OperatorAdministrationTest do
 
     for {repository, expected} <- [
           {missing_tenant, :tenant_not_found},
-          {missing_call_spec, :call_spec_not_found},
+          {missing_flow, :flow_not_found},
           {failed, :database_unavailable}
         ] do
       assert {:error, ^expected} =
                Vxpipe.Calls.list_operator_calls(
                  InstallationOperator.authority(),
                  "AAAAAAAAAAAAAAAA",
-                 call_spec_id: "delivery-rescheduling",
+                 flow_id: "delivery-rescheduling",
                  admin_repository: TestAdminRepository.admin_repository(repository)
                )
     end

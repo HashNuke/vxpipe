@@ -13,9 +13,9 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     TestSelectiveAgentRuntimeModelProvider,
     TestTextToSpeechTransport,
     TestSpeechToTextTransport
@@ -4255,8 +4255,8 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   defp compile_plan(options) do
     resource_id = unique_id("human-transfer-flow")
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  media_policy: %{record_audio: Keyword.get(options, :record_audio, false)},
@@ -4372,7 +4372,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -4383,7 +4383,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{"test_agent_tool" => CallEngine.TestAgentTool},
                mcp_integrations: Keyword.get(options, :mcp_integrations)
              })

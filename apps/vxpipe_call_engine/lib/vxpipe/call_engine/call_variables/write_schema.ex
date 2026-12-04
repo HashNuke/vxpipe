@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.CallVariables.WriteSchema do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.VariableSchema
+  alias Vxpipe.CallEngine.Flow.VariableSchema
   alias Vxpipe.CallEngine.Tool.{UpdateVariable, UpdateVariables}
 
   def details(tool_name, arguments, writable_schemas) do

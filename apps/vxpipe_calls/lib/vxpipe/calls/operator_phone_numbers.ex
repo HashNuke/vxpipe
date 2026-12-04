@@ -35,11 +35,11 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
              Enum.map(numbers, & &1.number)
            ]),
          {:ok, valid_assignments} <- validate_assignments(assignments) do
-      excluded = Map.get(query, :call_spec_id)
+      excluded = Map.get(query, :flow_id)
 
       by_number =
         valid_assignments
-        |> Enum.reject(&(&1.call_spec_id == excluded))
+        |> Enum.reject(&(&1.flow_id == excluded))
         |> Enum.group_by(& &1.number)
 
       safe_numbers =
@@ -75,10 +75,10 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
              tenant,
              Enum.map(page.numbers, & &1.number)
            ]) do
-      excluded = Map.get(query, :call_spec_id)
+      excluded = Map.get(query, :flow_id)
 
       by_number =
-        assignments |> Enum.reject(&(&1.call_spec_id == excluded)) |> Enum.group_by(& &1.number)
+        assignments |> Enum.reject(&(&1.flow_id == excluded)) |> Enum.group_by(& &1.number)
 
       numbers =
         Enum.map(page.numbers, fn number ->
@@ -98,8 +98,8 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
   defp validate_query(%{search: search, page: page} = query)
        when is_binary(search) and byte_size(search) <= 64 do
     if (is_nil(page) or (is_binary(page) and byte_size(page) in 1..256)) and
-         (is_nil(Map.get(query, :call_spec_id)) or
-            (is_binary(query.call_spec_id) and byte_size(query.call_spec_id) <= 128)),
+         (is_nil(Map.get(query, :flow_id)) or
+            (is_binary(query.flow_id) and byte_size(query.flow_id) <= 128)),
        do: :ok,
        else: {:error, :invalid_request}
   end
@@ -138,7 +138,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
 
   defp validate_assignments(assignments) when is_list(assignments) do
     if Enum.all?(assignments, &valid_assignment?/1) do
-      {:ok, Enum.map(assignments, &Map.take(&1, [:number, :call_spec_id, :name]))}
+      {:ok, Enum.map(assignments, &Map.take(&1, [:number, :flow_id, :name]))}
     else
       {:error, :phone_numbers_unavailable}
     end
@@ -146,7 +146,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbers do
 
   defp validate_assignments(_invalid), do: {:error, :phone_numbers_unavailable}
 
-  defp valid_assignment?(%{number: number, call_spec_id: id, name: name}) do
+  defp valid_assignment?(%{number: number, flow_id: id, name: name}) do
     is_binary(number) and byte_size(number) in 2..16 and is_binary(id) and
       byte_size(id) in 1..128 and is_binary(name) and byte_size(name) in 1..128
   end

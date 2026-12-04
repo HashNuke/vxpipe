@@ -81,7 +81,7 @@ test("keeps tenant context and real flow links visible", () => {
   });
   expect(flowCalls).toHaveAttribute(
     "href",
-    "/t/tn_demo_01/calls?call_spec_id=delivery-rescheduling",
+    "/t/tn_demo_01/calls?flow_id=delivery-rescheduling",
   );
 
   fireEvent.click(flowCalls);
@@ -189,7 +189,7 @@ test("flow story links record forward and back destinations without replacing th
   );
   expect(window.location.pathname).toBe("/iframe.html");
   expect(window.location.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls?call_spec_id=delivery-rescheduling",
+    "#/admin/tenants/tn_demo_01/calls?flow_id=delivery-rescheduling",
   );
 
   fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
@@ -203,7 +203,7 @@ test("offers new and edit links while preserving the separate calls link", () =>
   const edit = screen.getByRole("link", { name: "Delivery rescheduling" });
   expect(edit).toHaveAttribute("href", "/admin/tenants/tn_demo_01/flows/delivery-rescheduling");
   fireEvent.click(edit); expect(navigate).toHaveBeenCalledWith("delivery-rescheduling");
-  expect(screen.getByRole("link", { name: "View 5 calls for Delivery rescheduling" })).toHaveAttribute("href", "/t/tn_demo_01/calls?call_spec_id=delivery-rescheduling");
+  expect(screen.getByRole("link", { name: "View 5 calls for Delivery rescheduling" })).toHaveAttribute("href", "/t/tn_demo_01/calls?flow_id=delivery-rescheduling");
 });
 
 test("flow list omits identifiers from visible columns", () => {

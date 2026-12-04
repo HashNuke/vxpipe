@@ -5,7 +5,7 @@ import { TextField } from "./editor-fields";
 import type { SourceIssue } from "./types";
 afterEach(cleanup);
 const lookups = { telephonyServices: [] };
-const issue: SourceIssue = { code: "invalid_call_spec", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
+const issue: SourceIssue = { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
 function Fields({ issues = [issue], request, showPrompt = true }: { showPrompt?: boolean; issues?: SourceIssue[]; request?: { id: number; path: string[] } }) {
   return <IssueScope issues={issues} request={request}><UnplacedIssues />{showPrompt && <TextField label="Prompt" path={issue.path} value="" onChange={vi.fn()} />}<TextField label="Other" path={["other"]} value="" onChange={vi.fn()} /></IssueScope>;
 }

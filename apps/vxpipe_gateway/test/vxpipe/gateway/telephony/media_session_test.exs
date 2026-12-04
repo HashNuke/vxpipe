@@ -6,9 +6,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
   alias Vxpipe.CallEngine.ConnectionAttachment
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler
+    FlowCompiler
   }
 
   alias Vxpipe.CallEngine.Media.AudioOutputFrame
@@ -620,7 +620,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
   end
 
   defp compile_plan(options \\ []) do
-    call_spec_input = %{
+    flow_input = %{
       schema_version: "20260915.01",
       wait_sounds: %{call_setup: nil},
       entry_caller: "caller",
@@ -650,20 +650,20 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    call_spec_input =
+    flow_input =
       if Keyword.get(options, :sts?, false) do
-        call_spec_input
+        flow_input
         |> put_in([:defaults, :capabilities], %{})
         |> put_in(
           [:participants, "assistant", :capabilities],
           %{speech_to_speech: %{provider: "morse", model: "morse", options: %{}}}
         )
       else
-        call_spec_input
+        flow_input
       end
 
-    assert {:ok, call_spec} =
-             CallSpec.new(call_spec_input,
+    assert {:ok, flow} =
+             Flow.new(flow_input,
                resource_id: unique_id("flow"),
                revision: 1
              )
@@ -671,7 +671,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: call_spec.resource_id, revision: 1},
+                 flow: %{id: flow.resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "telephony"}
                },
@@ -685,7 +685,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 
@@ -694,8 +694,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
       call: %PreparedCall{
         id: plan.call_id,
         tenant_key: plan.tenant_id,
-        call_spec_id: plan.call_spec_id,
-        call_spec_revision: plan.call_spec_revision,
+        flow_id: plan.flow_id,
+        flow_revision: plan.flow_revision,
         schema_version: plan.schema_version,
         participant_routes: %{},
         entry_caller: plan.entry_caller,

@@ -508,8 +508,8 @@ defmodule Vxpipe.Console.NavigationEndpointTest do
 
     assert conn
            |> recycle()
-           |> get("/admin/tenants/#{@key}/calls?page=2&call_spec_id=delivery")
-           |> redirected_to() == "/t/#{@key}/calls?call_spec_id=delivery&page=2"
+           |> get("/admin/tenants/#{@key}/calls?page=2&flow_id=delivery")
+           |> redirected_to() == "/t/#{@key}/calls?flow_id=delivery&page=2"
 
     assert conn |> recycle() |> get("/admin/users/new") |> redirected_to() == "/users/new"
 

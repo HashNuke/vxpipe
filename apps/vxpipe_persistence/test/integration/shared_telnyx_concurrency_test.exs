@@ -221,7 +221,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
         InstallationOperator.authority(),
         data.first.key,
         input,
-        Keyword.put(data.options, :call_spec_id, first.call_spec_id)
+        Keyword.put(data.options, :flow_id, first.flow_id)
       )
 
     observer = self()
@@ -267,7 +267,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
     assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 5_000
 
     assert {:ok, final} =
-             FlowStore.fetch_published_revision(Repo, data.first.key, first.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, data.first.key, first.flow_id)
 
     assert final.revision == first.revision
   end
@@ -277,7 +277,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxConcurrencyTest do
       Calls.publish_authorized_flow(
         InstallationOperator.authority(),
         draft.tenant_key,
-        draft.call_spec_id,
+        draft.flow_id,
         draft.revision,
         data.options
       )

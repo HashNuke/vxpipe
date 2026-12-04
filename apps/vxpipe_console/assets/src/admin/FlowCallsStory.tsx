@@ -105,7 +105,7 @@ export function FlowCallsStory({
         window.history.pushState(
           { flowId },
           "",
-          `#/admin/tenants/${encodeURIComponent(state.tenant.key)}/calls${flowId ? `?call_spec_id=${encodeURIComponent(flowId)}` : ""}`,
+          `#/admin/tenants/${encodeURIComponent(state.tenant.key)}/calls${flowId ? `?flow_id=${encodeURIComponent(flowId)}` : ""}`,
         );
       }}
       callHref={(callId) =>

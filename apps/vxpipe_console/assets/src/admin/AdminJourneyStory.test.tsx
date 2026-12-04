@@ -43,7 +43,7 @@ test("links the tenant directory to flows and back", () => {
   );
   expect(window.location.pathname).toBe("/iframe.html");
   expect(window.location.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls?call_spec_id=delivery-rescheduling",
+    "#/admin/tenants/tn_demo_01/calls?flow_id=delivery-rescheduling",
   );
   expect(screen.getByRole("heading", { name: "Calls" })).toBeVisible();
   expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(5);
@@ -52,7 +52,7 @@ test("links the tenant directory to flows and back", () => {
   expect(call).toHaveAttribute("target", "_blank");
   fireEvent.click(call);
   expect(window.location.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls?call_spec_id=delivery-rescheduling",
+    "#/admin/tenants/tn_demo_01/calls?flow_id=delivery-rescheduling",
   );
   expect(screen.getByRole("heading", { name: "Calls" })).toBeVisible();
 
@@ -97,7 +97,7 @@ test("keeps a non-default flow context when a call route is reloaded", () => {
   expect(
     new URL(flow.getAttribute("href")!, window.location.origin).hash,
   ).toBe(
-    "#/admin/tenants/tn_demo_01/calls?call_spec_id=appointment-reminders",
+    "#/admin/tenants/tn_demo_01/calls?flow_id=appointment-reminders",
   );
   expect(screen.queryByText("Delivery rescheduling")).not.toBeInTheDocument();
 });

@@ -45,7 +45,7 @@ export function TenantAccessEditor({
     `${tenant.name} ${tenant.key}`.toLowerCase().includes(search.toLowerCase()),
   );
   const summary = (access?: Membership["access"]) => {
-    const resources = [["calls", "calls"], ["call_specs", "Flows"], ["tenant_services", "Services"], ["tenant_api_keys", "provider credentials"], ["access_keys", "API keys"]];
+    const resources = [["calls", "calls"], ["flows", "Flows"], ["tenant_services", "Services"], ["tenant_api_keys", "provider credentials"], ["access_keys", "API keys"]];
     return resources.flatMap(([resource, name]) => {
       const level = effectiveAccess(role, resource, access);
       if (resource === "tenant_api_keys") return level === "write" ? ["Write provider credentials"] : [];

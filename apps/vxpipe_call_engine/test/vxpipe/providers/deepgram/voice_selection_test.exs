@@ -1,7 +1,7 @@
 defmodule Vxpipe.Providers.Deepgram.VoiceSelectionTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CapabilityCatalog, CallSpec.CapabilitySelection}
+  alias Vxpipe.CallEngine.{CapabilityCatalog, Flow.CapabilitySelection}
   alias Vxpipe.Providers.Deepgram.FluxTextToSpeech
 
   test "a flow selects a Flux voice while Deepgram builds the wire model" do

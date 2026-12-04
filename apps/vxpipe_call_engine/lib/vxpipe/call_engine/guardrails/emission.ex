@@ -537,7 +537,7 @@ defmodule Vxpipe.CallEngine.Guardrails.Emission do
   defp tool_call_id(_report), do: nil
 
   defp question_feedback(question, %{outcome: :failed}, %{outcome: :blocked}) do
-    Vxpipe.CallEngine.CallSpec.GuardrailQuestion.feedback(
+    Vxpipe.CallEngine.Flow.GuardrailQuestion.feedback(
       question_text(question),
       question.required_answer,
       question_response(question)

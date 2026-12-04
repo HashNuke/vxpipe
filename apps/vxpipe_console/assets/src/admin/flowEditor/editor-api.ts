@@ -33,8 +33,8 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
   }
   async function read(id: string, signal: AbortSignal, requestedRevision?: number): Promise<EditorSnapshot> {
     const body = await get(specPath(id) + (requestedRevision === undefined ? "" : `?revision=${requestedRevision}`), signal);
-    const saved = body.call_spec;
-    if (!record(saved) || saved.call_spec_id !== id || !revision(saved.revision) || !revision(saved.latest_revision) ||
+    const saved = body.flow;
+    if (!record(saved) || saved.flow_id !== id || !revision(saved.revision) || !revision(saved.latest_revision) ||
       !(saved.published_revision === null || revision(saved.published_revision))) throw new Error("Invalid saved revision");
     const document = parseSource(stringifySourceJson(saved.source)!);
     if (requestedRevision !== undefined) {
@@ -67,8 +67,8 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       } : undefined;
       return { status: response.status, ...(error ? { error } : {}) };
     }
-    const saved = record(body) ? body.call_spec : undefined;
-    if (!record(saved) || typeof saved.call_spec_id !== "string" || !saved.call_spec_id || !revision(saved.revision)) throw new Error("Invalid saved revision");
+    const saved = record(body) ? body.flow : undefined;
+    if (!record(saved) || typeof saved.flow_id !== "string" || !saved.flow_id || !revision(saved.revision)) throw new Error("Invalid saved revision");
     const publication = parseFlowPublication(saved.publication);
     const validationWarnings = Array.isArray(saved.validation_warnings)
       ? saved.validation_warnings.filter((warning: unknown) =>
@@ -79,7 +79,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     if (request.action === "save" && hasUnsavedQuestions(request.source)) {
       try {
         const source = record(saved.source) ? parseSource(stringifySourceJson(saved.source)!).source
-          : (await read(saved.call_spec_id, signal, saved.revision)).document.source;
+          : (await read(saved.flow_id, signal, saved.revision)).document.source;
         if (savedIdsMatch(request.source, source)) savedSource = source;
         else questionIdsUnavailable = true;
       } catch {
@@ -87,7 +87,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
         questionIdsUnavailable = true;
       }
     }
-    return { status: response.status, flowId: saved.call_spec_id, revision: saved.revision, ...(savedSource ? { savedSource } : {}), ...(questionIdsUnavailable ? { questionIdsUnavailable } : {}), ...(publication ? { publication } : {}), ...(validationWarnings ? { validationWarnings } : {}) };
+    return { status: response.status, flowId: saved.flow_id, revision: saved.revision, ...(savedSource ? { savedSource } : {}), ...(questionIdsUnavailable ? { questionIdsUnavailable } : {}), ...(publication ? { publication } : {}), ...(validationWarnings ? { validationWarnings } : {}) };
   };
   async function lookups(signal: AbortSignal): Promise<EditorLookups> {
     const value = await get(`${browserBase}/flow-editor-lookups`, signal);
@@ -101,7 +101,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
   async function phoneNumbers(service: string, search: string, page: string | null, signal: AbortSignal, flowId?: string): Promise<PhoneNumberPage> {
     const query = new URLSearchParams({ search });
     if (page) query.set("page", page);
-    if (flowId) query.set("call_spec_id", flowId);
+    if (flowId) query.set("flow_id", flowId);
     const value = await get(`${base}/telephony-services/${encodeURIComponent(service)}/numbers?${query}`, signal);
     if (!Array.isArray(value.numbers) || value.numbers.length > 50 || !value.numbers.every((item) => record(item) && typeof item.id === "string" && typeof item.number === "string" && typeof item.name === "string" && typeof item.available === "boolean" && names(item.assigned_to)) || !(value.next_page === null || typeof value.next_page === "string")) throw new Error("Invalid phone number inventory");
     return { numbers: value.numbers.map((item) => ({ id: item.id, number: item.number, name: item.name, available: item.available, assignedTo: item.assigned_to })), nextPage: value.next_page };

@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.Decisions do
   probabilities. Pass an absolute monotonic deadline in milliseconds as `:deadline_ms`.
   """
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.{CapabilityCatalog, CredentialSource, ProviderCredential}
 
   @enforce_keys [:provider, :adapter, :config]

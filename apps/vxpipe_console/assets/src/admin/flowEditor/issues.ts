@@ -21,11 +21,11 @@ export function issueCounts(source: FlowSource, issues: SourceIssue[]) {
   }
   return { nodes: Object.fromEntries(nodes), tabs: Object.fromEntries([...tabs].map(([node, counts]) => [node, Object.fromEntries(counts)])) };
 }
-const fieldCodes = new Set(["invalid_call_spec", "unsupported_call_plan", "call_spec_not_publishable", "provider_credential_unavailable", "provider_service_forbidden", "telephony_caller_id_missing", "invalid_telephony_route", "private_call_spec_material"]);
+const fieldCodes = new Set(["invalid_flow", "unsupported_call_plan", "flow_not_publishable", "provider_credential_unavailable", "provider_service_forbidden", "telephony_caller_id_missing", "invalid_telephony_route", "private_flow_material"]);
 export function backendIssue(source: FlowSource, result: ActionResult): SourceIssue | undefined {
   const error = result.error;
   if (result.status === 401 || !error || !fieldCodes.has(error.code)) return undefined;
-  return { code: error.code, path: error.path ?? [], reason: error.code === "private_call_spec_material" ? actionOutcome(source, "save", result).message : error.reason || actionOutcome(source, "save", result).message };
+  return { code: error.code, path: error.path ?? [], reason: error.code === "private_flow_material" ? actionOutcome(source, "save", result).message : error.reason || actionOutcome(source, "save", result).message };
 }
 export function retainBackendIssue(issue: SourceIssue | undefined, previous: FlowSource, next: FlowSource): SourceIssue | undefined {
   return issue && stringifySourceJson(pathValue(previous, issue.path)) === stringifySourceJson(pathValue(next, issue.path)) ? issue : undefined;

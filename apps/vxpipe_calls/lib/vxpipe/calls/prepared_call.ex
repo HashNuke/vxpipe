@@ -20,8 +20,8 @@ defmodule Vxpipe.Calls.PreparedCall do
   @enforce_keys [
     :id,
     :tenant_key,
-    :call_spec_id,
-    :call_spec_revision,
+    :flow_id,
+    :flow_revision,
     :schema_version,
     :participant_routes,
     :entry_caller,
@@ -65,8 +65,8 @@ defmodule Vxpipe.Calls.PreparedCall do
   @type t :: %__MODULE__{
           id: String.t(),
           tenant_key: String.t(),
-          call_spec_id: String.t(),
-          call_spec_revision: pos_integer(),
+          flow_id: String.t(),
+          flow_revision: pos_integer(),
           schema_version: String.t(),
           participant_routes: %{String.t() => String.t()},
           entry_caller: String.t(),

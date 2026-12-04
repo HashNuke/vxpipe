@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
   @moduledoc "Resolves pinned speech selections into privately authenticated provider configuration."
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.{CapabilityCatalog, CredentialSource, SpeechRuntimeOptions}
 
   def resolve_provider(nil, _tenant_id, _options, _kind), do: {:ok, nil}

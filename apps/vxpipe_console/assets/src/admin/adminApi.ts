@@ -120,7 +120,7 @@ export function parseFlowPage(value: unknown): FlowDirectoryPage {
   if (
     !isRecord(value) ||
     !isRecord(value.tenant) ||
-    !Array.isArray(value.call_specs) ||
+    !Array.isArray(value.flows) ||
     !isRecord(value.pagination) ||
     typeof value.tenant.key !== "string" ||
     value.tenant.key.length === 0 ||
@@ -130,7 +130,7 @@ export function parseFlowPage(value: unknown): FlowDirectoryPage {
     throw invalidFlowResponse();
   }
 
-  const flows = value.call_specs.map(parseFlow);
+  const flows = value.flows.map(parseFlow);
   const {
     page,
     page_size: pageSize,
@@ -162,10 +162,10 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
   if (
     !isRecord(value) ||
     !isRecord(value.tenant) ||
-    !Array.isArray(value.call_specs) ||
+    !Array.isArray(value.flows) ||
     !Array.isArray(value.calls) ||
     !isRecord(value.pagination) ||
-    typeof value.call_specs_truncated !== "boolean" ||
+    typeof value.flows_truncated !== "boolean" ||
     typeof value.tenant.key !== "string" ||
     value.tenant.key.length === 0 ||
     typeof value.tenant.name !== "string" ||
@@ -174,8 +174,8 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
     throw invalidCallResponse();
   }
 
-  const flows = value.call_specs.map(parseFlowOption);
-  const selectedFlowId = value.selected_call_spec_id;
+  const flows = value.flows.map(parseFlowOption);
+  const selectedFlowId = value.selected_flow_id;
 
   if (
     !(
@@ -211,7 +211,7 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
   return {
     tenant: { key: value.tenant.key, name: value.tenant.name },
     flows,
-    flowsTruncated: value.call_specs_truncated,
+    flowsTruncated: value.flows_truncated,
     selectedFlowId,
     calls,
     pagination: {
@@ -513,23 +513,23 @@ function parseCall(value: unknown): CallDirectoryItem {
     !isRecord(value) ||
     !exactKeys(value, [
       "id",
-      "call_spec_id",
-      "call_spec_name",
-      "call_spec_revision",
+      "flow_id",
+      "flow_name",
+      "flow_revision",
       "state",
       "created_at",
       ...(Object.hasOwn(value, "duration_ms") ? ["duration_ms"] : []),
     ]) ||
     typeof value.id !== "string" ||
     value.id.length === 0 ||
-    typeof value.call_spec_id !== "string" ||
-    value.call_spec_id.length === 0 ||
+    typeof value.flow_id !== "string" ||
+    value.flow_id.length === 0 ||
     !(
-      value.call_spec_name === null ||
-      (typeof value.call_spec_name === "string" &&
-        value.call_spec_name.length > 0)
+      value.flow_name === null ||
+      (typeof value.flow_name === "string" &&
+        value.flow_name.length > 0)
     ) ||
-    !isPositiveInteger(value.call_spec_revision) ||
+    !isPositiveInteger(value.flow_revision) ||
     !member(value.state, ["ongoing", "ended"]) ||
     !(value.duration_ms == null || (typeof value.duration_ms === "number" && Number.isSafeInteger(value.duration_ms) && value.duration_ms >= 0)) ||
     !validTimestamp(value.created_at)
@@ -539,9 +539,9 @@ function parseCall(value: unknown): CallDirectoryItem {
 
   return {
     id: value.id,
-    flowId: value.call_spec_id,
-    flowName: value.call_spec_name,
-    flowRevision: value.call_spec_revision,
+    flowId: value.flow_id,
+    flowName: value.flow_name,
+    flowRevision: value.flow_revision,
     state: value.state,
     createdAt: value.created_at,
     ...(Object.hasOwn(value, "duration_ms") ? { durationMs: value.duration_ms as number | null } : {}),

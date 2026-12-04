@@ -4,10 +4,10 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
     ConnectionAttachment,
-    CallSpecCompiler
+    FlowCompiler
   }
 
   alias Vxpipe.CallEngine.Command.{AttachConnection, JoinParticipant}
@@ -104,13 +104,13 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
       limits: %{max_duration_ms: 30_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: resource_id, revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -121,7 +121,7 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

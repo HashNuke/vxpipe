@@ -8,7 +8,7 @@ defmodule Vxpipe.Providers.MorseCodeApi.STTSelectionTest do
     TestTenantCredentialSource
   }
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution
   alias Vxpipe.CallEngine.Speech.ConversationalSTT
   alias Vxpipe.Providers.MorseCodeApi.{CredentialValidation, STTSession}

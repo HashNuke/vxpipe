@@ -28,8 +28,8 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStore do
     query =
       from(call in Call,
         join: tenant in assoc(call, :tenant),
-        join: revision in assoc(call, :call_spec_revision),
-        join: specification in assoc(revision, :call_spec),
+        join: revision in assoc(call, :flow_revision),
+        join: specification in assoc(revision, :flow),
         where: tenant.key == ^expected.tenant_key and call.public_id == ^expected.id,
         lock: "FOR UPDATE OF c0",
         select: {call, {tenant, specification, revision}}
@@ -74,8 +74,8 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStore do
   defp matching_call(call, expected) do
     if call.id == expected.id and call.tenant_key == expected.tenant_key and
          call.room_id == expected.room_id and call.plan_digest == expected.plan_digest and
-         call.call_spec_id == expected.call_spec_id and
-         call.call_spec_revision == expected.call_spec_revision and call.plan == expected.plan,
+         call.flow_id == expected.flow_id and
+         call.flow_revision == expected.flow_revision and call.plan == expected.plan,
        do: :ok,
        else: {:error, :call_admission_mismatch}
   end

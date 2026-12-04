@@ -1,6 +1,6 @@
 defmodule Vxpipe.Console.Test.STTRestartProbe do
   alias Vxpipe.CallEngine.{PlanStartup, ResolvedCallPlan, TestTenantCredentialSource}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Speech.{CapabilityTree, ConversationalSTT, Event, Session}
   alias Vxpipe.Console.Test.ScribeTransport
   alias Vxpipe.Persistence.ResolvedPlanCodec

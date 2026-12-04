@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   A self-contained immutable call plan pinned before live room startup.
   """
 
-  alias Vxpipe.CallEngine.CallSpec.TransferPolicy
+  alias Vxpipe.CallEngine.Flow.TransferPolicy
 
   alias Vxpipe.CallEngine.ResolvedCallPlan.{
     CallVariables,
@@ -15,8 +15,8 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   }
 
   @enforce_keys [
-    :call_spec_id,
-    :call_spec_revision,
+    :flow_id,
+    :flow_revision,
     :schema_version,
     :tenant_id,
     :actor_id,
@@ -40,7 +40,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
                 decisions: nil,
                 direction: :incoming,
                 ring_timeout_ms: nil,
-                wait_sounds: %Vxpipe.CallEngine.CallSpec.WaitSounds{},
+                wait_sounds: %Vxpipe.CallEngine.Flow.WaitSounds{},
                 wait_sound_assets: nil
               ]
 
@@ -56,27 +56,28 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     CallVariables,
     Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio,
     Vxpipe.CallEngine.ResolvedCallPlan.VariableSection,
-    Vxpipe.CallEngine.CallSpec.Participant,
-    Vxpipe.CallEngine.CallSpec.Guardrails,
-    Vxpipe.CallEngine.CallSpec.GuardrailQuestion,
-    Vxpipe.CallEngine.CallSpec.Direction,
-    Vxpipe.CallEngine.CallSpec.ConnectionIntent,
-    Vxpipe.CallEngine.CallSpec.NumberFromVariable,
-    Vxpipe.CallEngine.CallSpec.CapabilitySelection,
-    Vxpipe.CallEngine.CallSpec.ToolSelection,
-    Vxpipe.CallEngine.CallSpec.ToolVisibility,
-    Vxpipe.CallEngine.CallSpec.OpeningAudio,
-    Vxpipe.CallEngine.CallSpec.TransferHistory,
+    Vxpipe.CallEngine.Flow.Participant,
+    Vxpipe.CallEngine.Flow.Guardrails,
+    Vxpipe.CallEngine.Flow.GuardrailQuestion,
+    Vxpipe.CallEngine.Flow.Direction,
+    Vxpipe.CallEngine.Flow.ConnectionIntent,
+    Vxpipe.CallEngine.Flow.NumberFromVariable,
+    Vxpipe.CallEngine.Flow.CapabilitySelection,
+    Vxpipe.CallEngine.Flow.ToolSelection,
+    Vxpipe.CallEngine.Flow.ToolVisibility,
+    Vxpipe.CallEngine.Flow.OpeningAudio,
+    Vxpipe.CallEngine.Flow.TransferHistory,
     TransferPolicy,
-    Vxpipe.CallEngine.CallSpec.VariablePermissions,
-    Vxpipe.CallEngine.CallSpec.WaitSounds,
+    Vxpipe.CallEngine.Flow.VariablePermissions,
+    Vxpipe.CallEngine.Flow.WaitSounds,
     Vxpipe.CallEngine.RemoteMCP.ResolvedTool,
     Vxpipe.CallEngine.WaitSounds.PreparedAssets,
     Vxpipe.CallEngine.OpeningAudio.Asset,
     Vxpipe.CallEngine.OpeningAudio.WaveDecoder,
     Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding,
     Vxpipe.CallEngine.Telephony.ServiceReference,
-    Vxpipe.CallEngine.CallSpecCompiler,
+    Vxpipe.CallEngine.ProviderCredential,
+    Vxpipe.CallEngine.FlowCompiler,
     JSV.Root,
     JSV.Subschema,
     JSV.BooleanSchema,
@@ -94,13 +95,13 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   def agent_protocol(_legacy_plan), do: nil
 
   @type t :: %__MODULE__{
-          call_spec_id: String.t(),
-          call_spec_revision: pos_integer(),
+          flow_id: String.t(),
+          flow_revision: pos_integer(),
           schema_version: String.t(),
           tenant_id: String.t(),
           credential_bindings: nil | %{{String.t(), String.t()} => map()},
           agent_protocol: map() | nil,
-          decisions: nil | Vxpipe.CallEngine.CallSpec.CapabilitySelection.t(),
+          decisions: nil | Vxpipe.CallEngine.Flow.CapabilitySelection.t(),
           actor_id: String.t(),
           call_id: String.t(),
           room_id: String.t(),
@@ -110,7 +111,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
           direction: :incoming | :outgoing,
           ring_timeout_ms: nil | pos_integer(),
           opening_audio: nil | Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio.t(),
-          wait_sounds: Vxpipe.CallEngine.CallSpec.WaitSounds.t(),
+          wait_sounds: Vxpipe.CallEngine.Flow.WaitSounds.t(),
           wait_sound_assets: Vxpipe.CallEngine.WaitSounds.PreparedAssets.t() | nil,
           media_policy: MediaPolicy.t(),
           participants: %{String.t() => Participant.t()},

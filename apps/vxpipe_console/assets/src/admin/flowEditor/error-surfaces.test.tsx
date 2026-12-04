@@ -7,7 +7,7 @@ import { SourceView } from "./source-view";
 import { editorFixture } from "./editorFixtures";
 import type { SourceIssue } from "./types";
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-const issue: SourceIssue = { code: "invalid_call_spec", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
+const issue: SourceIssue = { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
 test("the issues drawer lists operator locations and delegates Show without changing source", () => {
   const show = vi.fn();
   render(<IssuesDrawer open onOpenChange={vi.fn()} source={editorFixture.source} issues={[issue, { ...issue, path: ["future"], reason: "Unknown setting" }]} onShow={show} />);

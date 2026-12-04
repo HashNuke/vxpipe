@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
   alias Vxpipe.Providers.MorseCode.{STSSession, STTSession}
   alias Vxpipe.Providers.MorseCode.DuplexSTSSession
   alias Vxpipe.Providers.OpenAI.GPTLiveSession
@@ -295,7 +295,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
                  speech_to_speech: %{provider: "morse", model: "morse-duplex", options: options}
                })
 
-      assert error.code in [:invalid_call_spec, :unsupported_call_plan]
+      assert error.code in [:invalid_flow, :unsupported_call_plan]
     end
   end
 
@@ -305,7 +305,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
                speech_to_speech: %{provider: "morse", model: "morse-realtime", options: %{}}
              })
 
-    assert error.code in [:invalid_call_spec, :unsupported_call_plan]
+    assert error.code in [:invalid_flow, :unsupported_call_plan]
   end
 
   test "agent-output recognition needs no host registration or enablement" do
@@ -357,15 +357,15 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
       }
     }
 
-    with {:ok, call_spec} <- CallSpec.new(source, resource_id: "sts", revision: 1),
+    with {:ok, flow} <- Flow.new(source, resource_id: "sts", revision: 1),
          {:ok, invocation} <-
            CallInvocation.new(
-             %{call_spec: %{id: "sts", revision: 1}, transport: %{type: "web"}},
+             %{flow: %{id: "sts", revision: 1}, transport: %{type: "web"}},
              tenant_id: "tenant-sts",
              actor_id: "operator-sts"
            ),
          {:ok, plan} <-
-           CallSpecCompiler.compile(call_spec, invocation, %{
+           FlowCompiler.compile(flow, invocation, %{
              host_tools: %{
                "test_agent_tool" => Vxpipe.CallEngine.TestAgentTool,
                "echo_context" => Vxpipe.CallEngine.STSContextTool

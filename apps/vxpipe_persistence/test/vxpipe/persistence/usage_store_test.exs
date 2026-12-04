@@ -18,7 +18,7 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
 
   alias Vxpipe.Persistence.Schema.{
     Call,
-    CallSpec,
+    Flow,
     FlowRevision,
     Tenant,
     UsageAmount,
@@ -686,15 +686,15 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
       |> Tenant.changeset(%{key: @tenant_key, name: "Usage projection tenant"})
       |> Repo.insert!()
 
-    call_spec =
-      %CallSpec{}
-      |> CallSpec.changeset(%{tenant_id: tenant.id})
+    flow =
+      %Flow{}
+      |> Flow.changeset(%{tenant_id: tenant.id})
       |> Repo.insert!()
 
     revision =
       %FlowRevision{}
       |> FlowRevision.changeset(%{
-        call_spec_id: call_spec.id,
+        flow_id: flow.id,
         revision: 1,
         schema_version: "20260912.01",
         source: %{},
@@ -708,7 +708,7 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
     |> Call.changeset(%{
       public_id: @call_id,
       tenant_id: tenant.id,
-      call_spec_revision_id: revision.id,
+      flow_revision_id: revision.id,
       participant_routes: %{},
       entry_caller: "caller",
       entry_receiver: "assistant",

@@ -5,8 +5,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     TestCallStartup,
     TestEchoModelProvider,
     TestTenantCredentialSource,
@@ -279,7 +279,7 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
   end
 
   test "compiled Cartesia caller ingress publishes cumulative final room text" do
-    source = TestTurnCall.call_spec(speech_to_text: %{provider: "cartesia", model: "ink-2"})
+    source = TestTurnCall.flow(speech_to_text: %{provider: "cartesia", model: "ink-2"})
     source = Map.put(source, :media_policy, %{save_transcripts: true})
     {plan, room} = compile_start(source, "cartesia")
     attachment = attach(plan, room, nil, false)
@@ -347,7 +347,7 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
   end
 
   defp start_room(selection) do
-    source = TestTurnCall.call_spec()
+    source = TestTurnCall.flow()
 
     participants =
       Map.update!(source.participants, "receiver", fn receiver ->
@@ -358,19 +358,19 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
   end
 
   defp compile_start(source, provider) do
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "speech-expansion-room", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "speech-expansion-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "speech-expansion-room", revision: 1},
+                 flow: %{id: "speech-expansion-room", revision: 1},
                  transport: %{type: "web"}
                },
                tenant_id: "speech-expansion-test",
                actor_id: "speech-expansion-test"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     bindings = %{{plan.tenant_id, provider, "default"} => %{"api_key" => "synthetic-room-key"}}
 
     assert {:ok, room} =

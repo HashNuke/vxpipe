@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
   @moduledoc "Validates call-wide language preferences and pins supported hints into the resolved speech selections."
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.Speech.ModelLanguages
   alias Vxpipe.CallEngine.Speech.RimeSpeakerLanguages

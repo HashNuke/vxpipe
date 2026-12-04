@@ -65,7 +65,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.AuthorizerTest do
       tenant_id: @tenant,
       room_id: @room,
       incarnation_id: @incarnation,
-      source_call_spec_key: "agent",
+      source_flow_key: "agent",
       source_participant_id: "agent1",
       source_activation_id: activation_id,
       source_capability: source_capability,
@@ -74,7 +74,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.AuthorizerTest do
       command_id: "command-1",
       correlation_id: "correlation-1",
       tool_call_id: "tool-1",
-      destination_call_spec_key: "billing",
+      destination_flow_key: "billing",
       destination_participant_id: "billing1",
       reason: nil
     }

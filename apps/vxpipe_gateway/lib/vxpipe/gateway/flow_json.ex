@@ -1,12 +1,12 @@
 defmodule Vxpipe.Gateway.FlowJSON do
   @moduledoc "Public flow projections shared by product adapters."
 
-  alias Vxpipe.Calls.{CallSpecErrors, FlowPage, FlowRevision}
+  alias Vxpipe.Calls.{FlowErrors, FlowPage, FlowRevision}
 
   def page(%FlowPage{} = page) do
     %{
       tenant: %{key: page.tenant.key, name: page.tenant.name},
-      call_specs: Enum.map(page.call_specs, &summary/1),
+      flows: Enum.map(page.flows, &summary/1),
       pagination: %{
         page: page.page,
         page_size: page.page_size,
@@ -16,9 +16,9 @@ defmodule Vxpipe.Gateway.FlowJSON do
     }
   end
 
-  def read(%{call_spec: stored, latest_revision: latest, published_revision: published} = result) do
+  def read(%{flow: stored, latest_revision: latest, published_revision: published} = result) do
     %{
-      call_spec:
+      flow:
         stored
         |> revision()
         |> Map.merge(%{latest_revision: latest, published_revision: published})
@@ -31,13 +31,13 @@ defmodule Vxpipe.Gateway.FlowJSON do
 
   def write_revision(%FlowRevision{} = revision) do
     %{
-      call_spec_id: revision.call_spec_id,
+      flow_id: revision.flow_id,
       revision: revision.revision,
       schema_version: revision.schema_version,
       source_digest: revision.source_digest,
       published: not is_nil(revision.published_at),
       published_at: if(revision.published_at, do: DateTime.to_iso8601(revision.published_at)),
-      validation_errors: CallSpecErrors.validation_errors(revision.validation_errors),
+      validation_errors: FlowErrors.validation_errors(revision.validation_errors),
       validation_warnings: revision.validation_warnings,
       routes:
         Enum.map(

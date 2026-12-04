@@ -10,8 +10,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
        c do
     foreign = %{c | tenant: c.other, secret: c.other_secret}
 
-    assert {:error,
-            %Vxpipe.CallEngine.Error{code: :call_spec_resolution_failed, details: details}} =
+    assert {:error, %Vxpipe.CallEngine.Error{code: :flow_resolution_failed, details: details}} =
              Calls.save_flow(foreign.tenant, source(c.connection.id), c.options)
 
     assert details["path"] == ["participants", "assistant", "tools", "records__lookup_customer"]
@@ -66,8 +65,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
     assert id == c.connection.id
     refute Enum.any?(EditorToolCatalog.list(c.tenant, c.options).tools, &(&1.type == "mcp"))
 
-    assert {:error,
-            %Vxpipe.CallEngine.Error{code: :call_spec_resolution_failed, details: details}} =
+    assert {:error, %Vxpipe.CallEngine.Error{code: :flow_resolution_failed, details: details}} =
              Calls.save_flow(c.tenant, source(id), c.options)
 
     assert details["path"] == ["participants", "assistant", "tools", "records__lookup_customer"]
@@ -145,7 +143,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
     failed_admission(c, prepared)
     failed = api(c.secret, :post, prepared.create_path, %{})
     rejected = json_response(failed, 422)
-    assert rejected["error"]["code"] == "call_spec_resolution_failed"
+    assert rejected["error"]["code"] == "flow_resolution_failed"
     assert_private_absent(c, rejected)
     refute_received {:remote_mcp_wire_request, _, _, _}
   end

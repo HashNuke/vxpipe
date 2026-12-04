@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.EntryConnection do
   @moduledoc false
 
   alias Vxpipe.CallEngine.{Error, ResolvedCallPlan}
-  alias Vxpipe.CallEngine.CallSpec.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
 
   def caller(%{direction: :outgoing}, %ResolvedCallPlan.Participant{
         connection: %ConnectionIntent{service: service, mode: :dial, admission: :start_call}
@@ -11,7 +11,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.EntryConnection do
 
   def caller(%{direction: :outgoing}, caller) do
     unsupported(
-      ["participants", caller.call_spec_key, "connection"],
+      ["participants", caller.flow_key, "connection"],
       "must be a supported phone dial/start_call connection intent"
     )
   end
@@ -42,7 +42,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.EntryConnection do
 
   def receive_connection(caller) do
     unsupported(
-      ["participants", caller.call_spec_key, "connection"],
+      ["participants", caller.flow_key, "connection"],
       "must be a supported receive/start_call connection intent"
     )
   end

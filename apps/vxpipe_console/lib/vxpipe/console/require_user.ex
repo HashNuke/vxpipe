@@ -56,7 +56,7 @@ defmodule Vxpipe.Console.RequireUser do
 
     query =
       conn.query_params
-      |> Map.take(["page", "q", "role", "call_spec_id"])
+      |> Map.take(["page", "q", "role", "flow_id"])
       |> Enum.filter(fn {_key, value} -> is_binary(value) end)
       |> URI.encode_query()
 

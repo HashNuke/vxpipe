@@ -187,10 +187,10 @@ defmodule Vxpipe.CallEngine.DiagnosticEngineTeardown do
   end
 
   defp plan do
-    alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
 
     {:ok, spec} =
-      CallSpec.new(
+      Flow.new(
         %{
           schema_version: "20260915.01",
           entry_caller: "caller",
@@ -212,7 +212,7 @@ defmodule Vxpipe.CallEngine.DiagnosticEngineTeardown do
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: "teardown", revision: 1},
+          flow: %{id: "teardown", revision: 1},
           initial_variables: %{},
           transport: %{type: "web"}
         },
@@ -222,7 +222,7 @@ defmodule Vxpipe.CallEngine.DiagnosticEngineTeardown do
         room_id: "teardown-room"
       )
 
-    {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

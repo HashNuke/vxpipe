@@ -2,7 +2,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.CallSpec.{ConnectionIntent, VariablePermissions}
+  alias Vxpipe.CallEngine.Flow.{ConnectionIntent, VariablePermissions}
   alias Vxpipe.CallEngine.Command.CreateRoom
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.Room.Snapshot, as: RoomSnapshot
@@ -364,7 +364,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
   end
 
   test "managed incoming startup requires a supported connector and an owned gate" do
-    alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
     media = start_supervised!({MediaAdmission, name: nil})
 
     scenario =
@@ -380,7 +380,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
     old = scenario.plan
 
     {:ok, spec} =
-      CallSpec.new(
+      Flow.new(
         %{
           schema_version: "20260915.01",
           entry_caller: "caller",
@@ -403,14 +403,14 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
           },
           limits: %{max_duration_ms: 60_000}
         },
-        resource_id: old.call_spec_id,
+        resource_id: old.flow_id,
         revision: 1
       )
 
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: old.call_spec_id, revision: 1},
+          flow: %{id: old.flow_id, revision: 1},
           initial_variables: %{},
           transport: %{type: "telephony"}
         },
@@ -420,7 +420,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
         room_id: old.room_id
       )
 
-    {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, scenario.service_options)
 
     claim = %{
@@ -494,8 +494,8 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
     %PreparedCall{
       id: plan.call_id,
       tenant_key: plan.tenant_id,
-      call_spec_id: plan.call_spec_id,
-      call_spec_revision: plan.call_spec_revision,
+      flow_id: plan.flow_id,
+      flow_revision: plan.flow_revision,
       schema_version: plan.schema_version,
       participant_routes: %{},
       entry_caller: plan.entry_caller,
@@ -515,7 +515,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
 
   defp resolved_plan(tenant_id, room_id, participant_id, admission \\ :start_call) do
     participant = %Participant{
-      call_spec_key: "support",
+      flow_key: "support",
       participant_id: participant_id,
       activation_id: nil,
       kind: :human,
@@ -534,8 +534,8 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
     }
 
     %ResolvedCallPlan{
-      call_spec_id: unique_id("flow"),
-      call_spec_revision: 1,
+      flow_id: unique_id("flow"),
+      flow_revision: 1,
       schema_version: "20260913.01",
       tenant_id: tenant_id,
       actor_id: unique_id("actor"),
@@ -547,7 +547,7 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
       opening_audio: nil,
       media_policy: Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy.inherit(),
       participants: %{"support" => participant},
-      transfer_policy: %Vxpipe.CallEngine.CallSpec.TransferPolicy{
+      transfer_policy: %Vxpipe.CallEngine.Flow.TransferPolicy{
         attempt_timeout_ms: 30_000
       },
       call_variables: %CallVariables{},

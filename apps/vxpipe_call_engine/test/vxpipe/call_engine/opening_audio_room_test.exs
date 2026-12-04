@@ -9,9 +9,9 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     Error,
     RoomAuthority,
     TestAgentRuntimeModelProvider,
@@ -1569,7 +1569,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
         }
       end
 
-    call_spec_input = %{
+    flow_input = %{
       schema_version: "20260915.01",
       wait_sounds: Keyword.get(options, :wait_sounds),
       media_policy: %{record_audio: Keyword.get(options, :record_audio, false)},
@@ -1609,13 +1609,13 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(call_spec_input, resource_id: "flow-opening", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(flow_input, resource_id: "flow-opening", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "flow-opening", revision: 1},
+                 flow: %{id: "flow-opening", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -1629,7 +1629,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
 
     on_exit(fn ->
       case Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id}) do

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
   alias Vxpipe.CallEngine.Media.{AudioFrame, NormalizedFrame}
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Enforcer}
   alias Vxpipe.CallEngine.Readiness.Collector
@@ -301,8 +301,8 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
         Keyword.get(options, :restriction, %{record_audio: false})
       )
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  entry_caller: "caller",
@@ -320,7 +320,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "input-policy", revision: 1},
+                 flow: %{id: "input-policy", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -331,7 +331,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

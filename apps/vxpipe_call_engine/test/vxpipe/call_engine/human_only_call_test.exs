@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     Error,
     RoomAuthority,
     RoomMixer,
@@ -278,13 +278,13 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(Map.merge(input, overrides), resource_id: "human-only", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(Map.merge(input, overrides), resource_id: "human-only", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "human-only", revision: 1},
+                 flow: %{id: "human-only", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -295,7 +295,7 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
              )
 
     registries = %{host_tools: %{}}
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

@@ -20,7 +20,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
   alias Vxpipe.Calls.{Administration, ProviderCredentials}
   alias Vxpipe.Persistence.{CallStore, CredentialKeyring, CredentialStore, FlowStore}
   alias Vxpipe.Persistence.ProviderCredentialStore
-  alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, ParticipantRoute}
+  alias Vxpipe.Persistence.Schema.{Flow, FlowRevision, ParticipantRoute}
 
   @moduletag capture_log: true
 
@@ -192,7 +192,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_flow(ctx.tenant.key, draft.call_spec_id, 1, ctx.options)
+             Calls.publish_flow(ctx.tenant.key, draft.flow_id, 1, ctx.options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert {:ok, call, token} = Calls.prepare_call(ctx.principal, route.key, %{}, ctx.options)
@@ -316,7 +316,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
   defp row_counts,
     do:
       Enum.map(
-        [CallSpec, FlowRevision, ParticipantRoute],
+        [Flow, FlowRevision, ParticipantRoute],
         &Repo.aggregate(&1, :count)
       )
 

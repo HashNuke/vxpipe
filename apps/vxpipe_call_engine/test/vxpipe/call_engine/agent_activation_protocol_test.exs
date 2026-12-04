@@ -133,7 +133,7 @@ defmodule Vxpipe.CallEngine.AgentActivationProtocolTest do
     settings = options(protocol, {ModelContextCompactor, %{}})
 
     {:ok, policy} =
-      Vxpipe.CallEngine.CallSpec.Guardrails.new(
+      Vxpipe.CallEngine.Flow.Guardrails.new(
         %{
           "before_turn" => [
             %{"id" => "scope", "question" => "In scope?", "required_answer" => "yes"}

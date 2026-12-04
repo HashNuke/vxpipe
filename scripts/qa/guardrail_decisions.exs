@@ -17,7 +17,7 @@ defmodule Vxpipe.QA.ConfiguredDecisionsTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine.TestGuardrailDecisionsScenario
-  alias Vxpipe.Calls.CallSpecCredentials
+  alias Vxpipe.Calls.FlowCredentials
 
   @tag timeout: 90_000
   test "the saved Decisions connection gates conversational and native calls" do
@@ -33,7 +33,7 @@ defmodule Vxpipe.QA.ConfiguredDecisionsTest do
     samples =
       TestGuardrailDecisionsScenario.run(tenant, selection,
         prepare_plan: fn spec, plan ->
-          case CallSpecCredentials.pin(spec, plan, []) do
+          case FlowCredentials.pin(spec, plan, []) do
             {:ok, pinned} ->
               pinned
 

@@ -95,7 +95,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
     destination =
       Map.fetch!(
         state.participant_transfer_runtime.plan.participants,
-        request.destination_call_spec_key
+        request.destination_flow_key
       )
 
     previously_activated? =

@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.GuardrailsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{AgentActivationSupervisor, CallInvocation, CallSpec, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{AgentActivationSupervisor, CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Guardrails.Participant
   alias Vxpipe.CallEngine.PlanStartup.AgentActivation
   alias Vxpipe.CallEngine.{TestAgentRuntimeModelProvider, TestTenantCredentialSource}
@@ -398,15 +398,15 @@ defmodule Vxpipe.CallEngine.PlanStartup.GuardrailsTest do
         source
       end
 
-    {:ok, spec} = CallSpec.new(source, resource_id: "support", revision: 3)
+    {:ok, spec} = Flow.new(source, resource_id: "support", revision: 3)
 
     {:ok, invocation} =
-      CallInvocation.new(%{call_spec: %{id: "support", revision: 3}, transport: %{type: "web"}},
+      CallInvocation.new(%{flow: %{id: "support", revision: 3}, transport: %{type: "web"}},
         tenant_id: "tenant",
         actor_id: "operator"
       )
 
-    {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

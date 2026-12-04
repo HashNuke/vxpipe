@@ -108,7 +108,7 @@ defmodule Vxpipe.Persistence.IdentityMigrationAcceptanceTest do
             "installation_setups",
             "api_keys",
             "operator_api_keys",
-            "call_specs",
+            "flows",
             "operator_login_challenges"
           ] do
         assert query(database, "SELECT count(*) FROM #{table}") == "1", table

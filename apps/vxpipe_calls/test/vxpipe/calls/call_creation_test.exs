@@ -55,7 +55,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                variables,
                nil,
                nil,
@@ -73,7 +73,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                nil,
                nil,
@@ -84,11 +84,11 @@ defmodule Vxpipe.Calls.CallCreationTest do
     refute omitted.id == call.id
 
     for variables <- [%{"order" => %{"id" => 2}}, %{"unknown" => %{}}] do
-      assert {:error, %{code: :call_spec_resolution_failed}} =
+      assert {:error, %{code: :flow_resolution_failed}} =
                Calls.claim_call(
                  c.actor,
                  c.tenant,
-                 c.published.call_spec_id,
+                 c.published.flow_id,
                  variables,
                  nil,
                  nil,
@@ -99,18 +99,18 @@ defmodule Vxpipe.Calls.CallCreationTest do
 
   test "an internal expected publication rejects a changed revision before claiming a call", c do
     updated =
-      publish(c.tenant, source(), Keyword.put(c.options, :call_spec_id, c.published.call_spec_id))
+      publish(c.tenant, source(), Keyword.put(c.options, :flow_id, c.published.flow_id))
 
     assert updated.revision == 2
 
     options =
       Keyword.merge(c.options,
-        expected_call_spec_revision: 1,
+        expected_flow_revision: 1,
         call_id_generator: fn -> "unexpected-call" end
       )
 
-    assert {:error, :call_spec_revision_conflict} =
-             Calls.claim_call(c.actor, c.tenant, updated.call_spec_id, %{}, nil, nil, options)
+    assert {:error, :flow_revision_conflict} =
+             Calls.claim_call(c.actor, c.tenant, updated.flow_id, %{}, nil, nil, options)
 
     assert :error = Calls.fetch_call(c.tenant, "unexpected-call", c.options)
 
@@ -118,14 +118,14 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               updated.call_spec_id,
+               updated.flow_id,
                %{},
                nil,
                nil,
-               Keyword.put(c.options, :expected_call_spec_revision, 2)
+               Keyword.put(c.options, :expected_flow_revision, 2)
              )
 
-    assert call.call_spec_revision == 2
+    assert call.flow_revision == 2
   end
 
   test "shared authorization uses actual machine and browser actors before storage", c do
@@ -149,7 +149,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
                Calls.claim_call(
                  actor,
                  c.tenant,
-                 c.published.call_spec_id,
+                 c.published.flow_id,
                  %{},
                  nil,
                  nil,
@@ -168,7 +168,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
           {nil, c.tenant}
         ] do
       assert {:error, _reason} =
-               Calls.claim_call(actor, tenant, c.published.call_spec_id, %{}, nil, nil,
+               Calls.claim_call(actor, tenant, c.published.flow_id, %{}, nil, nil,
                  call_repository: {__MODULE__, :must_not_call}
                )
     end
@@ -179,7 +179,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                nil,
                "retry",
@@ -193,7 +193,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                nil,
                "retry",
@@ -204,7 +204,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{"order" => %{"id" => "changed"}},
                nil,
                "retry",
@@ -214,13 +214,13 @@ defmodule Vxpipe.Calls.CallCreationTest do
     outgoing = publish(c.tenant, outgoing_source(), c.options)
 
     assert {:error, :idempotency_conflict} =
-             Calls.claim_outgoing_call(c.actor, outgoing.call_spec_id, %{}, "retry", c.options)
+             Calls.claim_outgoing_call(c.actor, outgoing.flow_id, %{}, "retry", c.options)
 
     assert {:ok, dial} =
              Calls.claim_call(
                c.actor,
                c.tenant,
-               outgoing.call_spec_id,
+               outgoing.flow_id,
                %{},
                nil,
                "dial",
@@ -230,7 +230,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
     assert dial.state == :admitting
 
     assert {:duplicate, ^dial} =
-             Calls.claim_outgoing_call(c.actor, outgoing.call_spec_id, %{}, "dial", c.options)
+             Calls.claim_outgoing_call(c.actor, outgoing.flow_id, %{}, "dial", c.options)
 
     assert {:ok, failed} = Calls.mark_outgoing_call_failed(dial, :startup_unknown, c.options)
 
@@ -238,7 +238,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               outgoing.call_spec_id,
+               outgoing.flow_id,
                %{},
                nil,
                "dial",
@@ -254,7 +254,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
           Calls.claim_call(
             c.actor,
             c.tenant,
-            c.published.call_spec_id,
+            c.published.flow_id,
             %{},
             nil,
             "concurrent",
@@ -275,7 +275,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
       Calls.save_flow(
         c.tenant,
         source(),
-        Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
+        Keyword.put(c.options, :flow_id, c.published.flow_id)
       )
 
     options =
@@ -285,20 +285,20 @@ defmodule Vxpipe.Calls.CallCreationTest do
         {__MODULE__,
          {c.repository,
           fn ->
-            Calls.publish_flow(c.tenant, newer.call_spec_id, newer.revision, c.options)
+            Calls.publish_flow(c.tenant, newer.flow_id, newer.revision, c.options)
           end}}
       )
 
     assert {:ok, call} =
-             Calls.claim_call(c.actor, c.tenant, c.published.call_spec_id, %{}, nil, nil, options)
+             Calls.claim_call(c.actor, c.tenant, c.published.flow_id, %{}, nil, nil, options)
 
-    assert call.call_spec_revision == 1
+    assert call.flow_revision == 1
     assert {:ok, token} = Calls.issue_call_join_token(c.actor, c.tenant, call.id, nil, c.options)
     assert call.participant_routes[token.participant_key] == call.entry_caller
     assert token.participant_key in Enum.map(c.published.routes, & &1.key)
     scope = %{tenant_key: c.tenant, call_id: call.id, participant_key: token.participant_key}
     assert {:ok, claim} = Calls.claim_join_token(token.secret, scope, c.options)
-    assert claim.call.call_spec_revision == 1
+    assert claim.call.flow_revision == 1
 
     assert {:error, :token_already_claimed} =
              Calls.claim_join_token(token.secret, scope, c.options)
@@ -322,13 +322,13 @@ defmodule Vxpipe.Calls.CallCreationTest do
     incoming = publish(c.tenant, carrier, c.options)
 
     assert {:error, :unsupported_call_entry} =
-             Calls.claim_call(c.actor, c.tenant, incoming.call_spec_id, %{}, nil, nil, c.options)
+             Calls.claim_call(c.actor, c.tenant, incoming.flow_id, %{}, nil, nil, c.options)
 
     assert {:error, :to_not_allowed} =
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                "+15550001000",
                nil,
@@ -340,8 +340,8 @@ defmodule Vxpipe.Calls.CallCreationTest do
 
     {:ok, draft} = Calls.save_flow(c.tenant, source(), c.options)
 
-    assert {:error, :call_spec_not_published} =
-             Calls.claim_call(c.actor, c.tenant, draft.call_spec_id, %{}, nil, nil, c.options)
+    assert {:error, :flow_not_published} =
+             Calls.claim_call(c.actor, c.tenant, draft.flow_id, %{}, nil, nil, c.options)
 
     dynamic =
       outgoing_source()
@@ -349,13 +349,13 @@ defmodule Vxpipe.Calls.CallCreationTest do
       |> then(&publish(c.tenant, &1, c.options))
 
     assert {:error, :to_required} =
-             Calls.claim_call(c.actor, c.tenant, dynamic.call_spec_id, %{}, nil, nil, c.options)
+             Calls.claim_call(c.actor, c.tenant, dynamic.flow_id, %{}, nil, nil, c.options)
 
     assert {:error, :invalid_to} =
              Calls.claim_call(
                c.actor,
                c.tenant,
-               dynamic.call_spec_id,
+               dynamic.flow_id,
                %{},
                "invalid",
                nil,
@@ -366,7 +366,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               dynamic.call_spec_id,
+               dynamic.flow_id,
                %{},
                "+15550001009",
                nil,
@@ -381,7 +381,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                nil,
                nil,
@@ -461,7 +461,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
     {:ok, draft} = Calls.save_flow(tenant, source, options)
 
     {:ok, published} =
-      Calls.publish_flow(tenant, draft.call_spec_id, draft.revision, options)
+      Calls.publish_flow(tenant, draft.flow_id, draft.revision, options)
 
     published
   end

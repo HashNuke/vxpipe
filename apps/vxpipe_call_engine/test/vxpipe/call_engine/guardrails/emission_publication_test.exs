@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.Guardrails.EmissionPublicationTest do
   alias Vxpipe.CallEngine.Archive.DecisionsFact
 
   alias Vxpipe.CallEngine.Archive.{Handoff, Port, Recorder}
-  alias Vxpipe.CallEngine.CallSpec.Guardrails
+  alias Vxpipe.CallEngine.Flow.Guardrails
   alias Vxpipe.CallEngine.Guardrails.{Emission, Participant}
   alias Vxpipe.CallEngine.RoomAuthority.DecisionsPublication
 

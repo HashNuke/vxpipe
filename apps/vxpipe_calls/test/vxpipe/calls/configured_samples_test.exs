@@ -6,7 +6,7 @@ defmodule Vxpipe.Calls.ConfiguredSamplesTest do
   test "rejects unknown or call-denied actors before accessing storage" do
     config = %{
       tenant_key: "AAAAAAAAAAAAAAAA",
-      call_spec: %{name: "Sample"},
+      flow: %{name: "Sample"},
       initial_variables: %{},
       transfer_participant: "support"
     }

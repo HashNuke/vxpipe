@@ -7,7 +7,7 @@ defmodule Vxpipe.Persistence.InspectionStore do
 
   alias Vxpipe.Calls.{ArchiveStatus, CallListCursor, CallSummary, HistoryCursor}
   alias Vxpipe.Persistence.ArchiveRecordCodec
-  alias Vxpipe.Persistence.Schema.{Call, CallSpec, FlowRevision, Tenant}
+  alias Vxpipe.Persistence.Schema.{Call, Flow, FlowRevision, Tenant}
   alias Vxpipe.Persistence.Schema.CallFact, as: StoredFact
   alias Vxpipe.Persistence.Schema.VariableSnapshot, as: StoredSnapshot
 
@@ -18,16 +18,16 @@ defmodule Vxpipe.Persistence.InspectionStore do
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
         join: revision in FlowRevision,
-        on: revision.id == call.call_spec_revision_id,
-        join: call_spec in CallSpec,
-        on: call_spec.id == revision.call_spec_id,
+        on: revision.id == call.flow_revision_id,
+        join: flow in Flow,
+        on: flow.id == revision.flow_id,
         left_join: latest_snapshot in StoredSnapshot,
         on: latest_snapshot.id == call.latest_variables_snapshot_id,
         where: tenant.key == ^tenant_key,
         order_by: [desc: call.created_at, desc: call.public_id],
         limit: ^limit,
         select:
-          {call, type(call_spec.id, :string), revision.revision, latest_snapshot.global_revision}
+          {call, type(flow.id, :string), revision.revision, latest_snapshot.global_revision}
       )
 
     calls =
@@ -46,14 +46,14 @@ defmodule Vxpipe.Persistence.InspectionStore do
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
         join: revision in FlowRevision,
-        on: revision.id == call.call_spec_revision_id,
-        join: call_spec in CallSpec,
-        on: call_spec.id == revision.call_spec_id,
+        on: revision.id == call.flow_revision_id,
+        join: flow in Flow,
+        on: flow.id == revision.flow_id,
         left_join: latest_snapshot in StoredSnapshot,
         on: latest_snapshot.id == call.latest_variables_snapshot_id,
         where: tenant.key == ^tenant_key and call.public_id == ^call_id,
         select:
-          {call, type(call_spec.id, :string), revision.revision, latest_snapshot.global_revision}
+          {call, type(flow.id, :string), revision.revision, latest_snapshot.global_revision}
       )
 
     case repo.one(query) do
@@ -97,7 +97,7 @@ defmodule Vxpipe.Persistence.InspectionStore do
   defp after_cursor(query, nil), do: query
 
   defp after_cursor(query, %CallListCursor{} = cursor) do
-    from([call, _tenant, _revision, _call_spec, _latest_snapshot] in query,
+    from([call, _tenant, _revision, _flow, _latest_snapshot] in query,
       where:
         call.created_at < ^cursor.created_at or
           (call.created_at == ^cursor.created_at and call.public_id < ^cursor.call_id)
@@ -230,14 +230,14 @@ defmodule Vxpipe.Persistence.InspectionStore do
   end
 
   defp to_summary(
-         {call, call_spec_id, call_spec_revision, latest_variable_revision},
+         {call, flow_id, flow_revision, latest_variable_revision},
          tenant_key
        ) do
     %CallSummary{
       id: call.public_id,
       tenant_key: tenant_key,
-      call_spec_id: call_spec_id,
-      call_spec_revision: call_spec_revision,
+      flow_id: flow_id,
+      flow_revision: flow_revision,
       state: call.state,
       created_at: call.created_at,
       started_at: call.started_at,
