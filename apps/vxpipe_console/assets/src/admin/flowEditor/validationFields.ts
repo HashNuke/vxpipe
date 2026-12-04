@@ -5,7 +5,7 @@ export const record = (value: unknown): value is ObjectValue => typeof value ===
 /** Collects fixed, value-free messages while leaving the portable source untouched. */
 export class Fields {
   readonly issues: SourceIssue[] = [];
-  issue(path: string[], reason: string, code = "invalid_call_spec"): void {
+  issue(path: string[], reason: string, code = "invalid_flow"): void {
     if (!this.issues.some((issue) => issue.path.length === path.length && issue.path.every((part, index) => part === path[index]))) {
       this.issues.push({ code, path, reason });
     }

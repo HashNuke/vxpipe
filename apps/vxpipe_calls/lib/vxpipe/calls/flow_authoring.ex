@@ -1,30 +1,30 @@
 defmodule Vxpipe.Calls.FlowAuthoring do
   @moduledoc "Principal-aware spec writes; platform runtime inheritance is not a tenant authoring grant."
-  alias Vxpipe.Calls.{FlowAuthorization, CallSpecs, Principal, UserAuthorization}
+  alias Vxpipe.Calls.{FlowAuthorization, Flows, Principal, UserAuthorization}
   alias Vxpipe.Identity.Principal, as: UserPrincipal
 
   def save(authority, tenant_key, source, options) do
     with {:ok, options} <- authorize(authority, tenant_key, options),
          :ok <- existing_target(tenant_key, options) do
-      CallSpecs.save(tenant_key, source, options)
+      Flows.save(tenant_key, source, options)
     end
   end
 
   def publish(authority, tenant_key, id, revision, options) do
     with {:ok, options} <- authorize(authority, tenant_key, options) do
-      CallSpecs.publish(tenant_key, id, revision, options)
+      Flows.publish(tenant_key, id, revision, options)
     end
   end
 
   # A supplied ID is only a locator for an existing tenant-owned spec. Creation
-  # leaves it unset so CallSpecs allocates the database primary key internally.
+  # leaves it unset so Flows allocates the database primary key internally.
   defp existing_target(tenant_key, options) do
-    case Keyword.fetch(options, :call_spec_id) do
+    case Keyword.fetch(options, :flow_id) do
       :error ->
         :ok
 
       {:ok, id} ->
-        with {:ok, _revision} <- CallSpecs.fetch(tenant_key, id, 1, options), do: :ok
+        with {:ok, _revision} <- Flows.fetch(tenant_key, id, 1, options), do: :ok
     end
   end
 

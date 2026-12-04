@@ -255,7 +255,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
     assert {:ok, draft} =
              Calls.save_authorized_flow(operator, data.first.key, source(), data.options)
 
-    update_options = Keyword.put(data.options, :call_spec_id, draft.call_spec_id)
+    update_options = Keyword.put(data.options, :flow_id, draft.flow_id)
 
     assert {:error, %{code: :provider_service_forbidden}} =
              Calls.save_authorized_flow(
@@ -269,7 +269,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
              Calls.publish_authorized_flow(
                data.author,
                data.first.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                data.options
              )
@@ -278,7 +278,7 @@ defmodule Vxpipe.Persistence.ScopedTelnyxServiceTest do
              Calls.publish_authorized_flow(
                operator,
                data.first.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                data.options
              )

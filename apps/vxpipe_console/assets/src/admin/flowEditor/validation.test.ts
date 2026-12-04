@@ -21,7 +21,7 @@ for (const scenario of fixture.cases) {
     const original = structuredClone(source);
     const issues = validateSource(source);
     if (scenario.expected_path === null) expect(issues).toEqual([]);
-    else expect(issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "invalid_call_spec", path: scenario.expected_path })]));
+    else expect(issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "invalid_flow", path: scenario.expected_path })]));
     expect(source).toEqual(original);
   });
 }

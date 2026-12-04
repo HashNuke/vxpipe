@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.{CapabilitySelection, Guardrails}
+  alias Vxpipe.CallEngine.Flow.{CapabilitySelection, Guardrails}
   alias Vxpipe.CallEngine.{Decisions, Error}
   alias Vxpipe.CallEngine.Guardrails.Evidence
 
@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
                adapter: adapter,
                participant_id: participant.participant_id,
                activation_id: participant.activation_id,
-               policy_revision: plan.call_spec_revision,
+               policy_revision: plan.flow_revision,
                policy_digest: Guardrails.digest(policy),
                selected_provider: decisions_provider(plan),
                selected_model: decisions_model(plan),
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
              :unsupported_call_plan,
              "Guardrail feedback exceeds the model request budget.",
              details: %{
-               "path" => ["participants", participant.call_spec_key, "guardrails"],
+               "path" => ["participants", participant.flow_key, "guardrails"],
                "reason" => "Shorten the guardrail responses or fallback questions."
              }
            )}

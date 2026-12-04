@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.CallInspectionPresenter do
   @moduledoc "Converts database call-inspection records into the versioned JSON response."
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Archive.MessagePayload
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.ResolvedCallPlan.Participant
@@ -111,12 +111,12 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
   defp participants(%PreparedCall{plan: %ResolvedCallPlan{} = plan} = call, history) do
     plan.participants
-    |> Enum.sort_by(fn {call_spec_key, _participant} ->
-      participant_order(call_spec_key, plan)
+    |> Enum.sort_by(fn {flow_key, _participant} ->
+      participant_order(flow_key, plan)
     end)
-    |> Enum.map(fn {call_spec_key, participant} ->
+    |> Enum.map(fn {flow_key, participant} ->
       participant_entity(
-        call_spec_key,
+        flow_key,
         participant,
         call,
         history
@@ -133,7 +133,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   end
 
   defp participant_entity(
-         call_spec_key,
+         flow_key,
          %Participant{} = participant,
          call,
          history
@@ -146,8 +146,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       "revision" => participant_revision(id, history),
       "value" => %{
         "id" => id,
-        "name" => participant_name(call_spec_key, plan),
-        "role" => participant_role(call_spec_key, participant, plan),
+        "name" => participant_name(flow_key, plan),
+        "role" => participant_role(flow_key, participant, plan),
         "state" => participant_state(id, history),
         "description" => participant.description,
         "connection" => connection(participant, call),
@@ -160,16 +160,16 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     }
   end
 
-  defp participant_name(call_spec_key, plan) do
-    if call_spec_key == plan.entry_caller, do: "Caller", else: humanize(call_spec_key)
+  defp participant_name(flow_key, plan) do
+    if flow_key == plan.entry_caller, do: "Caller", else: humanize(flow_key)
   end
 
-  defp participant_role(call_spec_key, _participant, plan)
-       when call_spec_key == plan.entry_caller,
+  defp participant_role(flow_key, _participant, plan)
+       when flow_key == plan.entry_caller,
        do: "caller"
 
-  defp participant_role(_id, %Participant{kind: :agent}, _call_spec), do: "agent"
-  defp participant_role(_id, %Participant{kind: :human}, _call_spec), do: "human"
+  defp participant_role(_id, %Participant{kind: :agent}, _flow), do: "agent"
+  defp participant_role(_id, %Participant{kind: :human}, _flow), do: "human"
 
   defp participant_state(id, %CallHistory{facts: facts}) do
     facts
@@ -196,7 +196,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   defp connection(%Participant{connection: %{service: :web}}, _call),
     do: %{"kind" => "webrtc"}
 
-  defp connection(%Participant{call_spec_key: key, connection: %{mode: :receive}}, call)
+  defp connection(%Participant{flow_key: key, connection: %{mode: :receive}}, call)
        when key == call.entry_caller,
        do: incoming_connection(call)
 

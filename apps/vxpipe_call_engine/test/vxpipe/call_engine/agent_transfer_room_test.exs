@@ -6,14 +6,14 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Archive.Fact
-  alias Vxpipe.CallEngine.CallSpec.TransferHistory
+  alias Vxpipe.CallEngine.Flow.TransferHistory
 
   alias Vxpipe.CallEngine.{
     AgentActivationSupervisor,
-    CallSpec,
+    Flow,
     CallInvocation,
     CallVariables,
-    CallSpecCompiler,
+    FlowCompiler,
     RoomAuthority,
     RoomParticipantSupervisor,
     TestCollectingArchiveWriter,
@@ -1567,8 +1567,8 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     {call_variables, initial_variables, reception_permissions, billing_permissions} =
       variable_setup(options)
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  entry_caller: "caller",
@@ -1616,7 +1616,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "transfer-flow", revision: 1},
+                 flow: %{id: "transfer-flow", revision: 1},
                  initial_variables: initial_variables,
                  transport: %{type: "web"}
                },
@@ -1627,7 +1627,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 
@@ -1822,11 +1822,11 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
          room,
          caller,
          input,
-         source_call_spec_key,
+         source_flow_key,
          destination,
          tool_call_id
        ) do
-    source = Map.fetch!(plan.participants, source_call_spec_key)
+    source = Map.fetch!(plan.participants, source_flow_key)
     source_monitor = monitor_active_participant(plan, source.participant_id)
 
     assert :ok = CallEngine.send_text(send_command(plan, room, caller, input))
@@ -1934,9 +1934,9 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
         assert payload ==
                  Map.merge(
                    %{
-                     "destination_call_spec_key" => destination.call_spec_key,
+                     "destination_flow_key" => destination.flow_key,
                      "destination_participant_id" => destination.participant_id,
-                     "source_call_spec_key" => source.call_spec_key
+                     "source_flow_key" => source.flow_key
                    },
                    additional_payload
                  )

@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.CredentialSourceTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{CredentialSource, ProviderCredential, TestTenantCredentialSource}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
 
   test "fresh resolution rejects a foreign or malformed owner even when the consumer matches" do
     tenant = "tenant-one"

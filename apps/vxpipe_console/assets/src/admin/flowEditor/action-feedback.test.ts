@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { editorFixture } from "./editorFixtures";
 import { applyActionResult, emptyActionFeedback, feedbackAfterEdit } from "./action-feedback";
 const source = editorFixture.source;
-const result = { status: 422, error: { code: "invalid_call_spec", path: ["participants", "intake", "prompt"], reason: "Prompt is required" } };
+const result = { status: 422, error: { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "Prompt is required" } };
 
 test("a validation failure persists through retries and publish success, then clears on save success", () => {
   const failed = applyActionResult(emptyActionFeedback(), source, "save", result);
@@ -33,7 +33,7 @@ test("client-blocked actions replace the toast without introducing a backend iss
   expect(state.toast?.message).toBe("Fix 1 issue before saving"); expect(state.backend).toBeUndefined();
 });
 test("missing specs, forbidden authoring and expired sessions retain explicit authoring gates", () => {
-  const missing = applyActionResult(emptyActionFeedback(), source, "save", { status: 404, error: { code: "call_spec_not_found" } });
+  const missing = applyActionResult(emptyActionFeedback(), source, "save", { status: 404, error: { code: "flow_not_found" } });
   expect(missing.saveDisabled).toBe(true); expect(missing.authoringDisabled).toBe(false);
   const forbidden = applyActionResult(missing, source, "publish", { status: 403, error: { code: "authoring_forbidden" } });
   expect(forbidden.authoringDisabled).toBe(true);

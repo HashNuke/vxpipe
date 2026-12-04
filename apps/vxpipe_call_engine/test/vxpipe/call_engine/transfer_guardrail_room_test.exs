@@ -9,8 +9,8 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     TestCallStartup,
     TestCollectingArchiveWriter,
     TestSelectiveAgentRuntimeModelProvider,
@@ -196,19 +196,19 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
         source
       end
 
-    assert {:ok, call_spec} =
-             CallSpec.new(source, resource_id: "transfer-guardrails", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(source, resource_id: "transfer-guardrails", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "transfer-guardrails", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "transfer-guardrails", revision: 1}, transport: %{type: "web"}},
                tenant_id: @tenant,
                actor_id: @actor,
                call_id: unique_id("call"),
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 
@@ -381,7 +381,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
   defp propose_silent_transfer(plan, room, caller, source, destination, invocation, score) do
     command =
-      transfer_command(plan, room, caller, "Please connect me to " <> destination.call_spec_key)
+      transfer_command(plan, room, caller, "Please connect me to " <> destination.flow_key)
 
     assert :ok = CallEngine.send_text(%{command | audio_response: false})
     command_id = command.id
@@ -394,7 +394,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
       ToolCall.new(
         id: invocation,
         name: "transfer",
-        arguments: %{"destination" => destination.call_spec_key}
+        arguments: %{"destination" => destination.flow_key}
       )
 
     {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
@@ -402,7 +402,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     assert_receive {:decisions_http, http, input, [%{"name" => "wrong_department"}]}, 2_000
     packet = JSON.decode!(input)
     assert packet["participant"] == source.participant_id
-    assert packet["current"]["destination"] == destination.call_spec_key
+    assert packet["current"]["destination"] == destination.flow_key
 
     refute_received {:test_archive_fact,
                      %Fact{kind: :participant_transfer_started, tool_call_id: ^invocation}}
@@ -560,9 +560,9 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
         assert caller_participant_id == caller.participant_id
 
         assert payload == %{
-                 "destination_call_spec_key" => destination.call_spec_key,
+                 "destination_flow_key" => destination.flow_key,
                  "destination_participant_id" => destination.participant_id,
-                 "source_call_spec_key" => source.call_spec_key
+                 "source_flow_key" => source.flow_key
                }
     after
       2_000 -> flunk("timed out waiting for archived #{kind} fact")

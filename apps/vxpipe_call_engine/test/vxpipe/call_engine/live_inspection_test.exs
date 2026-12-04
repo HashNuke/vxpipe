@@ -8,10 +8,10 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
   alias Vxpipe.CallEngine.LiveInspection.{Buffer, Port}
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
     CallVariables,
-    CallSpecCompiler
+    FlowCompiler
   }
 
   @identity %{
@@ -194,7 +194,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
     suffix = System.unique_integer([:positive, :monotonic])
     resource_id = "inspection-flow-#{suffix}"
 
-    call_spec_input = %{
+    flow_input = %{
       schema_version: "20260915.01",
       entry_caller: "caller",
       entry_receiver: "assistant",
@@ -236,13 +236,13 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
       }
     }
 
-    assert {:ok, call_spec} =
-             CallSpec.new(call_spec_input, resource_id: resource_id, revision: 1)
+    assert {:ok, flow} =
+             Flow.new(flow_input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: resource_id, revision: 1},
+                 flow: %{id: resource_id, revision: 1},
                  initial_variables: %{"order" => %{"id" => "order-1"}},
                  transport: %{type: "web"}
                },
@@ -256,7 +256,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

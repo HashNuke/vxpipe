@@ -110,20 +110,20 @@ defmodule Vxpipe.Calls.OperatorAdministration do
          {:ok, limit} <- page_size(options),
          {:ok, repository} <- Repositories.fetch(options, :admin_repository),
          offset = (page - 1) * limit,
-         {:ok, {%Tenant{key: ^tenant_key} = tenant, call_specs, total}} <-
+         {:ok, {%Tenant{key: ^tenant_key} = tenant, flows, total}} <-
            Repositories.call(repository, :list_flows, [tenant_key, limit, offset]),
-         {:ok, total_pages} <- page_range(page, total, limit, :call_spec_page_out_of_range) do
+         {:ok, total_pages} <- page_range(page, total, limit, :flow_page_out_of_range) do
       {:ok,
        %FlowPage{
          tenant: tenant,
-         call_specs: call_specs,
+         flows: flows,
          page: page,
          page_size: limit,
          total: total,
          total_pages: total_pages
        }}
     else
-      {:ok, _invalid} -> {:error, :call_spec_page_unavailable}
+      {:ok, _invalid} -> {:error, :flow_page_unavailable}
       {:error, :invalid_tenant_key} = error -> error
       error -> error
     end
@@ -145,16 +145,16 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       when is_binary(tenant_key) and byte_size(tenant_key) > 0 and is_list(options) do
     with :ok <- ProviderAuth.tenant_key(tenant_key),
          :ok <- UserAuthorization.authorize_tenant(principal, "calls.read", tenant_key),
-         {:ok, call_spec_id} <- call_spec_filter(options),
+         {:ok, flow_id} <- flow_filter(options),
          {:ok, page} <- positive_integer(options, :page, 1),
          {:ok, limit} <- page_size(options),
          {:ok, repository} <- Repositories.fetch(options, :admin_repository),
          offset = (page - 1) * limit,
          {:ok,
-          {%Tenant{key: ^tenant_key} = tenant, call_specs, call_specs_truncated, calls, total}} <-
+          {%Tenant{key: ^tenant_key} = tenant, flows, flows_truncated, calls, total}} <-
            Repositories.call(repository, :list_calls, [
              tenant_key,
-             call_spec_id,
+             flow_id,
              limit,
              offset
            ]),
@@ -162,9 +162,9 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       {:ok,
        %CallDirectoryPage{
          tenant: tenant,
-         call_specs: call_specs,
-         call_specs_truncated: call_specs_truncated,
-         selected_call_spec_id: call_spec_id,
+         flows: flows,
+         flows_truncated: flows_truncated,
+         selected_flow_id: flow_id,
          calls: calls,
          page: page,
          page_size: limit,
@@ -184,15 +184,15 @@ defmodule Vxpipe.Calls.OperatorAdministration do
         options
       )
       when is_binary(tenant_key) and byte_size(tenant_key) > 0 and is_list(options) do
-    with {:ok, call_spec_id} <- call_spec_filter(options),
+    with {:ok, flow_id} <- flow_filter(options),
          {:ok, page} <- positive_integer(options, :page, 1),
          {:ok, limit} <- page_size(options),
          {:ok, repository} <- Repositories.fetch(options, :admin_repository),
          offset = (page - 1) * limit,
-         {:ok, {tenant, call_specs, call_specs_truncated, calls, total}} <-
+         {:ok, {tenant, flows, flows_truncated, calls, total}} <-
            Repositories.call(repository, :list_calls, [
              tenant_key,
-             call_spec_id,
+             flow_id,
              limit,
              offset
            ]),
@@ -200,9 +200,9 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       {:ok,
        %CallDirectoryPage{
          tenant: tenant,
-         call_specs: call_specs,
-         call_specs_truncated: call_specs_truncated,
-         selected_call_spec_id: call_spec_id,
+         flows: flows,
+         flows_truncated: flows_truncated,
+         selected_flow_id: flow_id,
          calls: calls,
          page: page,
          page_size: limit,
@@ -773,8 +773,8 @@ defmodule Vxpipe.Calls.OperatorAdministration do
     end
   end
 
-  defp call_spec_filter(options) do
-    case Keyword.get(options, :call_spec_id) do
+  defp flow_filter(options) do
+    case Keyword.get(options, :flow_id) do
       nil ->
         {:ok, nil}
 

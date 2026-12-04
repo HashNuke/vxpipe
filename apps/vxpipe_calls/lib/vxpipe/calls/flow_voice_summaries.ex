@@ -108,14 +108,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   """
   @spec list(term(), String.t(), String.t(), pos_integer(), keyword()) ::
           {:ok, %{summaries: %{String.t() => map() | nil}}} | {:error, term()}
-  def list(authority, tenant_key, call_spec_id, revision, options \\ []) do
+  def list(authority, tenant_key, flow_id, revision, options \\ []) do
     with :ok <- FlowAuthorization.authorize(authority, :read, tenant_key),
          true <- valid_revision?(revision),
          {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
-           Repositories.call(repository, :fetch_revision, [tenant_key, call_spec_id, revision]),
-         true <- stored.tenant_key == tenant_key and stored.call_spec_id == call_spec_id,
-         {:ok, latest?} <- latest_revision?(repository, tenant_key, call_spec_id, revision),
+           Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, revision]),
+         true <- stored.tenant_key == tenant_key and stored.flow_id == flow_id,
+         {:ok, latest?} <- latest_revision?(repository, tenant_key, flow_id, revision),
          {:ok, summaries} <-
            summaries(authority, tenant_key, stored, repository, latest?, options) do
       {:ok, %{summaries: summaries}}
@@ -158,8 +158,8 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
     end
   end
 
-  defp latest_revision?(repository, tenant_key, call_spec_id, revision) do
-    case Repositories.call(repository, :next_revision, [tenant_key, call_spec_id]) do
+  defp latest_revision?(repository, tenant_key, flow_id, revision) do
+    case Repositories.call(repository, :next_revision, [tenant_key, flow_id]) do
       {:ok, next} when is_integer(next) and next >= 1 -> {:ok, revision == next - 1}
       {:error, _reason} = error -> error
     end
@@ -198,7 +198,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
     with {:ok, rows} <-
            Repositories.call(repository, :fetch_voice_summaries, [
              stored.tenant_key,
-             stored.call_spec_id
+             stored.flow_id
            ]) do
       {:ok, Map.new(rows, &{&1.field_key, &1})}
     end
@@ -237,7 +237,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   defp store(repository, tenant_key, stored, field, display) do
     Repositories.call(repository, :upsert_voice_summary, [
       tenant_key,
-      stored.call_spec_id,
+      stored.flow_id,
       stored.revision,
       %{
         field_key: field.field_key,

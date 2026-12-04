@@ -2,9 +2,9 @@ defmodule Vxpipe.CallEngine.Recording.EgressPolicyReadinessTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     RoomMixer,
     RoomRecording,
     TestRecordingWriter,
@@ -236,8 +236,8 @@ defmodule Vxpipe.CallEngine.Recording.EgressPolicyReadinessTest do
     participants = Map.new(["caller", "receiver", "restricted"], &{&1, human})
     participants = put_in(participants, ["restricted", :while_present], %{record_audio: false})
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  media_policy: %{record_audio: true},
@@ -252,7 +252,7 @@ defmodule Vxpipe.CallEngine.Recording.EgressPolicyReadinessTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "recording-tap-policy", revision: 1},
+                 flow: %{id: "recording-tap-policy", revision: 1},
                  transport: %{type: "web"}
                },
                tenant_id: "tenant-recording",
@@ -260,7 +260,7 @@ defmodule Vxpipe.CallEngine.Recording.EgressPolicyReadinessTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

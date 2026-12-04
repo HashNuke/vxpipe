@@ -40,10 +40,10 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_flow(tenant.key, call_spec_input(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, flow_input(), options)
 
     assert {:ok, _published} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     %{tenant: tenant, options: options}
   end
@@ -384,8 +384,8 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([context.tenant, next])
       )
 
-    {:ok, draft} = Calls.save_flow(next.key, call_spec_input(), options)
-    {:ok, _} = Calls.publish_flow(next.key, draft.call_spec_id, 1, options)
+    {:ok, draft} = Calls.save_flow(next.key, flow_input(), options)
+    {:ok, _} = Calls.publish_flow(next.key, draft.flow_id, 1, options)
 
     import Ecto.Query
 
@@ -519,7 +519,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
     }
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: "20260915.01",
       name: "Inbound phone",

@@ -850,14 +850,14 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
   test "initial media joins the outgoing callee normally and DTMF needs no transfer acceptance",
        context do
     alias Vxpipe.CallEngine
-    alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
     alias Vxpipe.Gateway.{TestTelephonySocket, Telephony.MediaSupervisor}
     id = System.unique_integer([:positive, :monotonic])
 
     assert {:ok, spec} =
-             CallSpec.new(
+             Flow.new(
                %{
-                 schema_version: CallSpec.schema_version(),
+                 schema_version: Flow.schema_version(),
                  outgoing_call: %{
                    callee: "customer",
                    handled_by: "assistant",
@@ -896,7 +896,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "initial-media", revision: 1},
+                 flow: %{id: "initial-media", revision: 1},
                  transport: %{type: "telephony"},
                  initial_variables: %{}
                },
@@ -906,7 +906,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
                room_id: "room-initial-#{id}"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     registry =
       Vxpipe.Gateway.TestTelephonyServiceRepository.registry(

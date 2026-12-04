@@ -3,9 +3,9 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     TestCallStartup,
     TestTransferConnection
   }
@@ -59,15 +59,15 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
       limits: %{max_duration_ms: 100_000}
     }
 
-    {:ok, spec} = CallSpec.new(source, resource_id: "call-load", revision: 1)
+    {:ok, spec} = Flow.new(source, resource_id: "call-load", revision: 1)
 
     {:ok, invocation} =
-      CallInvocation.new(%{call_spec: %{id: "call-load", revision: 1}, transport: %{type: "web"}},
+      CallInvocation.new(%{flow: %{id: "call-load", revision: 1}, transport: %{type: "web"}},
         tenant_id: "load-tenant",
         actor_id: "load-actor"
       )
 
-    {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 

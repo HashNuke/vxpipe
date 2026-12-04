@@ -30,16 +30,16 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     input =
       case Map.fetch(context, :wait_sounds) do
         {:ok, sounds} ->
-          Map.merge(call_spec_input(), %{schema_version: "20260915.01", wait_sounds: sounds})
+          Map.merge(flow_input(), %{schema_version: "20260915.01", wait_sounds: sounds})
 
         :error ->
-          call_spec_input()
+          flow_input()
       end
 
     assert {:ok, draft} = Calls.save_flow(tenant.key, input, base_options)
 
     assert {:ok, published} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, base_options)
+             Calls.publish_flow(tenant.key, draft.flow_id, 1, base_options)
 
     assert [caller_route] = Enum.filter(published.routes, &(&1.participant_ref == "caller"))
 
@@ -84,7 +84,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     assert prepared_call.initial_variables == initial_variables
     assert prepared_call.plan.call_id == @call_id
     assert prepared_call.plan.room_id == @room_id
-    assert prepared_call.plan.call_spec_revision == 1
+    assert prepared_call.plan.flow_revision == 1
     assert prepared_call.plan.call_variables.sections["order"].value == initial_variables["order"]
     assert is_binary(prepared_call.plan_digest)
     assert byte_size(prepared_call.plan_digest) == 32
@@ -138,21 +138,21 @@ defmodule Vxpipe.Calls.AdmissionsTest do
                context.options
              )
 
-    assert error.code == :call_spec_resolution_failed
+    assert error.code == :flow_resolution_failed
   end
 
   test "rejects a published web route that is not the entry caller", context do
     assert {:ok, draft} =
              Calls.save_flow(
                context.tenant.key,
-               call_spec_input("observer"),
-               Keyword.delete(context.options, :call_spec_id)
+               flow_input("observer"),
+               Keyword.delete(context.options, :flow_id)
              )
 
     assert {:ok, published} =
              Calls.publish_flow(
                context.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                context.options
              )
@@ -257,14 +257,14 @@ defmodule Vxpipe.Calls.AdmissionsTest do
   test "keeps the prepared plan pinned after a newer flow revision is published", context do
     assert {:ok, call, _first_token} = prepare(context)
 
-    revised_call_spec =
-      put_in(call_spec_input(), [:participants, "assistant", :prompt], "Revised prompt.")
+    revised_flow =
+      put_in(flow_input(), [:participants, "assistant", :prompt], "Revised prompt.")
 
     assert {:ok, draft} =
              Calls.save_flow(
                context.tenant.key,
-               revised_call_spec,
-               Keyword.put(context.options, :call_spec_id, call.call_spec_id)
+               revised_flow,
+               Keyword.put(context.options, :flow_id, call.flow_id)
              )
 
     assert draft.revision == 2
@@ -272,7 +272,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     assert {:ok, published} =
              Calls.publish_flow(
                context.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                context.options
              )
@@ -297,8 +297,8 @@ defmodule Vxpipe.Calls.AdmissionsTest do
                context.options
              )
 
-    assert claim.call.call_spec_revision == 1
-    assert claim.call.plan.call_spec_revision == 1
+    assert claim.call.flow_revision == 1
+    assert claim.call.plan.flow_revision == 1
     assert claim.call.plan.participants["assistant"].prompt == "Help the caller."
   end
 
@@ -440,7 +440,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     }
   end
 
-  defp call_spec_input(extra_web_participant \\ nil) do
+  defp flow_input(extra_web_participant \\ nil) do
     participants = %{
       "caller" => %{
         type: "human",

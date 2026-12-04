@@ -9,7 +9,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
       snapshot: %{incarnation_id: "incarnation-1"},
       participant_transfer_runtime: %{
         plan: %{
-          call_spec_revision: 4,
+          flow_revision: 4,
           participants: %{
             "reception" => %{
               kind: :agent,
@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
       tenant_id: "tenant-1",
       room_id: "room-1",
       incarnation_id: "incarnation-1",
-      source_call_spec_key: "reception",
+      source_flow_key: "reception",
       source_participant_id: "part-reception",
       source_activation_id: "activation-1",
       source_capability: self(),
@@ -58,7 +58,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
       command_id: "command-1",
       correlation_id: "turn-1",
       tool_call_id: "transfer-1",
-      destination_call_spec_key: "billing",
+      destination_flow_key: "billing",
       destination_participant_id: "part-billing",
       reason: nil
     }
@@ -74,7 +74,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
         verdict: :passed,
         source_activation_id: "activation-1",
         source_participant_id: "part-reception",
-        destination_call_spec_key: "billing",
+        destination_flow_key: "billing",
         policy_digest: digest(),
         policy_revision: 4,
         incarnation_id: "incarnation-1",
@@ -131,7 +131,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
     assert {:error, _, _room} =
              Verdicts.consume(state(questions()), %{
                request
-               | destination_call_spec_key: "support"
+               | destination_flow_key: "support"
              })
 
     bound = bind!(state(questions()), entry(%{source: :checked}))
@@ -214,7 +214,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
 
   test "consume fences a destination change and drops the bound verdict" do
     room = bind!(state(questions()), entry())
-    changed = request(%{destination_call_spec_key: "support"})
+    changed = request(%{destination_flow_key: "support"})
 
     assert {:error, :stale, room} = Verdicts.consume(room, changed)
     assert room.transfer_verdicts == %{}
@@ -232,7 +232,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.VerdictsTest do
     assert {:ok, admitted, _} = Verdicts.consume(room, request())
     assert Verdicts.current_after_announcement?(room, admitted)
 
-    updated = put_in(room, [:participant_transfer_runtime, :plan, :call_spec_revision], 5)
+    updated = put_in(room, [:participant_transfer_runtime, :plan, :flow_revision], 5)
     assert {:error, :stale} = Verdicts.validate(updated, request())
     assert {:error, :stale, %{transfer_verdicts: %{}}} = Verdicts.consume(updated, request())
     refute Verdicts.current_after_announcement?(updated, admitted)

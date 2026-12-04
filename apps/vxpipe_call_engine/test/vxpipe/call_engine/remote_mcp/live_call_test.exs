@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
     RemoteMCPFixture,
     Error,
@@ -1234,8 +1234,8 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
   end
 
   defp compile_plan(store, options \\ []) do
-    assert {:ok, call_spec} =
-             CallSpec.new(maybe_add_transfer(call_spec_input(options), options),
+    assert {:ok, flow} =
+             Flow.new(maybe_add_transfer(flow_input(options), options),
                resource_id: "remote-live",
                revision: 1
              )
@@ -1243,7 +1243,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "remote-live", revision: 1},
+                 flow: %{id: "remote-live", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -1258,15 +1258,13 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     }
 
     assert {:ok, plan} =
-             CallEngine.compile_flow(call_spec, invocation, registries,
-               mcp_catalog_store: store
-             )
+             CallEngine.compile_flow(flow, invocation, registries, mcp_catalog_store: store)
 
     plan
   end
 
-  defp call_spec_input(options) do
-    {call_variables, variable_permissions} = variables_call_spec(options)
+  defp flow_input(options) do
+    {call_variables, variable_permissions} = variables_flow(options)
 
     receiver_capabilities =
       %{model_inference: %{provider: "fixture", model: "test:scripted"}}
@@ -1338,7 +1336,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     end
   end
 
-  defp variables_call_spec(options) do
+  defp variables_flow(options) do
     if Keyword.get(options, :variables, false) do
       sections = %{
         "customer" => %{

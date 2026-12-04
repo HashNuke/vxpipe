@@ -43,7 +43,7 @@ defmodule Vxpipe.Persistence.Integration.SharedTelnyxMigrationTest do
 
     assert query(
              database,
-             "SELECT count(*) FROM telephony_routes r JOIN call_spec_revisions v ON v.id = r.call_spec_revision_id JOIN call_specs s ON s.published_revision_id = v.id WHERE r.service = 'support' AND r.published_at IS NOT NULL"
+             "SELECT count(*) FROM telephony_routes r JOIN flow_revisions v ON v.id = r.flow_revision_id JOIN flows s ON s.published_revision_id = v.id WHERE r.service = 'support' AND r.published_at IS NOT NULL"
            ) == "1"
 
     assert query(

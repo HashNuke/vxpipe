@@ -250,10 +250,10 @@ defmodule Vxpipe.Tools.LatencyReplay do
     }
 
     {:ok, draft} = Calls.save_flow(tenant.key, source, options)
-    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     {:ok, call} =
-      Calls.claim_call(principal, tenant.key, published.call_spec_id, %{}, nil, nil, options)
+      Calls.claim_call(principal, tenant.key, published.flow_id, %{}, nil, nil, options)
 
     {:ok, token} = Calls.issue_call_join_token(principal, tenant.key, call.id, nil, options)
     scope = %{tenant_key: tenant.key, call_id: call.id, participant_key: token.participant_key}

@@ -23,8 +23,8 @@ initial.source.participants.intake = { type: "agent", prompt: "Help the caller."
 const invalid = structuredClone(initial);
 if (invalid.source.participants.intake?.type === "agent") invalid.source.participants.intake.prompt = "";
 invalid.source.limits = { max_duration_ms: -1 };
-const promptResult: ActionResult = { status: 422, error: { code: "invalid_call_spec", path: ["participants", "intake", "prompt"], reason: "is required" } };
-const toolResult: ActionResult = { status: 422, error: { code: "invalid_call_spec", path: ["participants", "intake", "tools", "slots", "tool"], reason: "This tool is not available from the integration." } };
+const promptResult: ActionResult = { status: 422, error: { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "is required" } };
+const toolResult: ActionResult = { status: 422, error: { code: "invalid_flow", path: ["participants", "intake", "tools", "slots", "tool"], reason: "This tool is not available from the integration." } };
 type Props = { theme: "light" | "dark"; initial: SourceDocument; result?: ActionResult; drawer?: boolean; sourceOpen?: boolean; reveal?: boolean };
 function ErrorPresentationStory({ theme, initial, result, drawer = false, sourceOpen = false, reveal = false }: Props) {
   const [document, setDocument] = useState(initial);
@@ -69,9 +69,9 @@ export const BackendError: Story = { args: { result: promptResult }, play: async
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(await body.findByRole("button", { name: "Show" }));
   await expect(body.getByRole("textbox", { name: "Prompt" })).toHaveFocus();
 } };
-export const UnmappedBackendError: Story = { args: { result: { status: 422, error: { code: "invalid_call_spec", path: ["future_policy"], reason: "A new server policy requires review." } } } };
+export const UnmappedBackendError: Story = { args: { result: { status: 422, error: { code: "invalid_flow", path: ["future_policy"], reason: "A new server policy requires review." } } } };
 export const ToolFieldError: Story = { args: { result: toolResult, reveal: true } };
 export const SourceJson: Story = { args: { sourceOpen: true } };
 export const ServicesRecovery: Story = { args: { result: { status: 422, error: { code: "provider_credential_unavailable", path: ["defaults", "capabilities", "model_inference"] } } } };
 export const ReloadRecovery: Story = { args: { result: { status: 409, error: { code: "revision_conflict" } } } };
-export const RetryRecovery: Story = { args: { result: { status: 503, error: { code: "call_spec_authoring_unavailable" } } } };
+export const RetryRecovery: Story = { args: { result: { status: 503, error: { code: "flow_authoring_unavailable" } } } };

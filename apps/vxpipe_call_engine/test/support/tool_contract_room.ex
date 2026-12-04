@@ -10,7 +10,7 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, RemoteMCPFixture, TestCallStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, RemoteMCPFixture, TestCallStartup}
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestTransferConnection}
   alias Vxpipe.Providers.MorseCode.{DuplexSTSSession, STSSession}
 
@@ -355,11 +355,11 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
       }
     }
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "tool-contract", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "tool-contract", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "tool-contract", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "tool-contract", revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant-demo",
                actor_id: "actor-contract"
              )

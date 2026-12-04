@@ -76,21 +76,21 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
              |> :erlang.term_to_binary([:deterministic])
              |> Vxpipe.Persistence.ResolvedPlanCodec.decode()
 
-    assert plan.call_spec_id == "legacy-call-definition"
-    assert plan.call_spec_revision == 3
+    assert plan.flow_id == "legacy-call-definition"
+    assert plan.flow_revision == 3
     assert plan.direction == :incoming
     assert plan.ring_timeout_ms == nil
     assert plan.credential_bindings == nil
     assert plan.agent_protocol == nil
-    assert plan.wait_sounds.__struct__ == Vxpipe.CallEngine.CallSpec.WaitSounds
-    assert plan.transfer_policy.__struct__ == Vxpipe.CallEngine.CallSpec.TransferPolicy
+    assert plan.wait_sounds.__struct__ == Vxpipe.CallEngine.Flow.WaitSounds
+    assert plan.transfer_policy.__struct__ == Vxpipe.CallEngine.Flow.TransferPolicy
     caller = Map.fetch!(plan.participants, "caller")
     assert caller.telephony_service.credential_owner == nil
     assert caller.telephony_service.credential_name == nil
     assert caller.telephony_service.credential_id == "credential"
     transfer = Map.fetch!(caller.tools, "transfer").transfer
-    assert transfer.source_call_spec_key == "caller"
-    assert Map.fetch!(transfer.targets, "agent").call_spec_key == "agent"
+    assert transfer.source_flow_key == "caller"
+    assert Map.fetch!(transfer.targets, "agent").flow_key == "agent"
 
     assert plan.call_variables.sections["user_payload"] == %{
              "definition_id" => "must-stay-definition-id",
@@ -107,7 +107,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
     }
 
     old_spec = %{
-      __struct__: Vxpipe.CallEngine.CallSpec.Capabilities,
+      __struct__: Vxpipe.CallEngine.Flow.Capabilities,
       speech_to_text: nil,
       model_inference: nil,
       text_to_speech: nil
@@ -126,7 +126,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
   end
 
   test "stored onset choice and historical absence survive decoding without rewriting pinned identities" do
-    alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+    alias Vxpipe.CallEngine.Flow.CapabilitySelection
     alias Vxpipe.CallEngine.SpeechToTextRuntime
     alias Vxpipe.CallEngine.Provider.MorseCodeSTT.Session, as: MorseSession
 
@@ -199,7 +199,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
   end
 
   test "stored transfer policies survive rollback to a release without the recovery field atom" do
-    alias Vxpipe.CallEngine.CallSpec.TransferPolicy
+    alias Vxpipe.CallEngine.Flow.TransferPolicy
     alias Vxpipe.Persistence.ResolvedPlanCodec
 
     policy = %{__struct__: TransferPolicy, attempt_timeout_ms: 20_000}

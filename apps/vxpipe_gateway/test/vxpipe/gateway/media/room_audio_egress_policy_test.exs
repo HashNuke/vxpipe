@@ -2,10 +2,10 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
     ConnectionAttachment,
-    CallSpecCompiler,
+    FlowCompiler,
     RoomAudioHandle,
     RoomMixer
   }
@@ -239,8 +239,8 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
     participants =
       put_in(participants["destination"][:while_present], restriction)
 
-    assert {:ok, call_spec} =
-             CallSpec.new(
+    assert {:ok, flow} =
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  media_policy: %{record_audio: true},
@@ -258,7 +258,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "output-policy", revision: 1},
+                 flow: %{id: "output-policy", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -269,7 +269,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(call_spec, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

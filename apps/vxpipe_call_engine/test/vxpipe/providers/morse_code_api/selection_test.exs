@@ -2,7 +2,7 @@ defmodule Vxpipe.Providers.MorseCodeApi.SelectionTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine.{CapabilityCatalog, ModelCatalog, TestTenantCredentialSource}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution
   alias Vxpipe.Providers.MorseCodeApi.{CredentialValidation, TTSSession}
   alias Vxpipe.Providers.Registry

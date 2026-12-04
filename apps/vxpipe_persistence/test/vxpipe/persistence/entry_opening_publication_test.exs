@@ -47,7 +47,7 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
 
     legacy = legacy_source()
     assert {:ok, old} = FlowAuthoring.save(author, tenant.key, legacy, options)
-    id = old.call_spec_id
+    id = old.flow_id
     assert {:ok, published} = FlowAuthoring.publish(author, tenant.key, id, 1, options)
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert {:ok, historical, _token} = Calls.prepare_call(author, route.key, %{}, options)
@@ -58,7 +58,7 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
       |> Map.put(:schema_version, "20261125.01")
       |> update_in([:opening_audio], &Map.delete(&1, :text_to_speech))
 
-    update_options = Keyword.put(options, :call_spec_id, id)
+    update_options = Keyword.put(options, :flow_id, id)
 
     assert {:error,
             %{

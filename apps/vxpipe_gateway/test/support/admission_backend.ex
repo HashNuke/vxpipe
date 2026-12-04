@@ -245,8 +245,8 @@ defmodule Vxpipe.Gateway.TestAdmissionBackend do
     %PreparedCall{
       id: call_id(),
       tenant_key: tenant_key(),
-      call_spec_id: "50000000-0000-4000-8000-000000000005",
-      call_spec_revision: 1,
+      flow_id: "50000000-0000-4000-8000-000000000005",
+      flow_revision: 1,
       schema_version: "20260913.01",
       participant_routes: %{participant_key() => "caller"},
       entry_caller: "caller",
@@ -266,8 +266,8 @@ defmodule Vxpipe.Gateway.TestAdmissionBackend do
 
   defp resolved_plan do
     %ResolvedCallPlan{
-      call_spec_id: "50000000-0000-4000-8000-000000000005",
-      call_spec_revision: 1,
+      flow_id: "50000000-0000-4000-8000-000000000005",
+      flow_revision: 1,
       schema_version: "20260913.01",
       tenant_id: tenant_key(),
       actor_id: "actor_test-caller",
@@ -284,7 +284,7 @@ defmodule Vxpipe.Gateway.TestAdmissionBackend do
           connection: %{service: :web, mode: :receive, admission: :start_call}
         }
       },
-      transfer_policy: %Vxpipe.CallEngine.CallSpec.TransferPolicy{
+      transfer_policy: %Vxpipe.CallEngine.Flow.TransferPolicy{
         attempt_timeout_ms: 30_000
       },
       call_variables: %CallVariables{},

@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, PlanStartup}
   alias Vxpipe.Providers.Deepgram.TTSSession, as: TTSFluxSession
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.Providers.Rime.TTSSession, as: RimeTTSSession
@@ -225,7 +225,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
             }
           }
         ] do
-      source = Vxpipe.CallEngine.CallSpec.CapabilitySelection
+      source = Vxpipe.CallEngine.Flow.CapabilitySelection
       assert {:error, _reason} = source.new(selection, :text_to_speech, ["text_to_speech"])
     end
   end
@@ -711,7 +711,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
           }
         ] do
       assert {:error, _reason} =
-               Vxpipe.CallEngine.CallSpec.CapabilitySelection.new(
+               Vxpipe.CallEngine.Flow.CapabilitySelection.new(
                  selection,
                  :text_to_speech,
                  ["text_to_speech"]
@@ -869,16 +869,16 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
       }
     }
 
-    {:ok, call_spec} = CallSpec.new(source, resource_id: "activation", revision: 1)
+    {:ok, flow} = Flow.new(source, resource_id: "activation", revision: 1)
 
     {:ok, invocation} =
       CallInvocation.new(
-        %{call_spec: %{id: "activation", revision: 1}, transport: %{type: "web"}},
+        %{flow: %{id: "activation", revision: 1}, transport: %{type: "web"}},
         tenant_id: "tenant-inline",
         actor_id: "operator-inline"
       )
 
-    {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 end

@@ -17,9 +17,9 @@ defmodule Vxpipe.Calls.OperatorTelephonyApplications do
   @application_fields [:id, :name, :provider_connection_id, :outbound_number]
   @route_fields [
     :number,
-    :call_spec_id,
-    :call_spec_name,
-    :call_spec_revision,
+    :flow_id,
+    :flow_name,
+    :flow_revision,
     :participant_ref,
     :ambiguous
   ]
@@ -216,9 +216,9 @@ defmodule Vxpipe.Calls.OperatorTelephonyApplications do
            tenant_key: tenant,
            service: name,
            number: number,
-           call_spec_id: id,
-           call_spec_name: title,
-           call_spec_revision: revision,
+           flow_id: id,
+           flow_name: title,
+           flow_revision: revision,
            participant_ref: participant,
            ambiguous: ambiguous
          },

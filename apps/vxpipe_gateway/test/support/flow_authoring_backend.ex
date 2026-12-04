@@ -38,7 +38,7 @@ defmodule Vxpipe.Gateway.TestFlowAuthoringBackend do
   defp revision(tenant, id, version) do
     %FlowRevision{
       tenant_key: tenant,
-      call_spec_id: id,
+      flow_id: id,
       revision: version,
       schema_version: "20260915.01",
       source: %{private: "must-not-echo"},

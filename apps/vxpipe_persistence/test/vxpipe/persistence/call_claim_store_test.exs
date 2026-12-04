@@ -32,7 +32,7 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
       )
 
     {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
     %{tenant: tenant.key, actor: actor, options: options, published: published}
   end
 
@@ -43,7 +43,7 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                variables,
                nil,
                "shared-key",
@@ -61,7 +61,7 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                variables,
                nil,
                "shared-key",
@@ -72,7 +72,7 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                nil,
                "shared-key",
@@ -94,12 +94,12 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
       })
 
     {:ok, draft} = Calls.save_flow(c.tenant, outgoing, c.options)
-    {:ok, published} = Calls.publish_flow(c.tenant, draft.call_spec_id, 1, c.options)
+    {:ok, published} = Calls.publish_flow(c.tenant, draft.flow_id, 1, c.options)
 
     assert {:error, :idempotency_conflict} =
              Calls.claim_outgoing_call(
                c.actor,
-               published.call_spec_id,
+               published.flow_id,
                %{},
                "shared-key",
                c.options
@@ -153,23 +153,23 @@ defmodule Vxpipe.Persistence.CallClaimStoreTest do
              Calls.claim_call(
                c.actor,
                c.tenant,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{},
                nil,
                nil,
                c.options
              )
 
-    options = Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
+    options = Keyword.put(c.options, :flow_id, c.published.flow_id)
     {:ok, second} = Calls.save_flow(c.tenant, source(), options)
-    {:ok, _published} = Calls.publish_flow(c.tenant, second.call_spec_id, 2, c.options)
+    {:ok, _published} = Calls.publish_flow(c.tenant, second.flow_id, 2, c.options)
     assert {:ok, token} = Calls.issue_call_join_token(c.actor, c.tenant, call.id, nil, c.options)
     assert token.participant_key in Enum.map(c.published.routes, & &1.key)
     assert DateTime.diff(token.expires_at, token.issued_at) == 300
     assert Repo.aggregate(JoinToken, :count) == 1
     scope = %{tenant_key: c.tenant, call_id: call.id, participant_key: token.participant_key}
     assert {:ok, claim} = Calls.claim_join_token(token.secret, scope, c.options)
-    assert claim.call.call_spec_revision == 1
+    assert claim.call.flow_revision == 1
 
     assert {:error, :token_already_claimed} =
              Calls.claim_join_token(token.secret, scope, c.options)

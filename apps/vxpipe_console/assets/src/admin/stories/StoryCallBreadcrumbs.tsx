@@ -8,7 +8,7 @@ export function StoryCallBreadcrumbs({ state, theme }: { state: CallDetailsPageS
     root={{ label: state.tenant.name ?? state.tenant.key, href: adminStoryHref(`${base}/flows`, theme) }}
     items={[
       { label: "Calls", href: adminStoryHref(`${base}/calls`, theme) },
-      ...(state.flow ? [{ label: state.flow.name ?? state.flow.id, href: adminStoryHref(`${base}/calls?call_spec_id=${encodeURIComponent(state.flow.id)}`, theme) }] : []),
+      ...(state.flow ? [{ label: state.flow.name ?? state.flow.id, href: adminStoryHref(`${base}/calls?flow_id=${encodeURIComponent(state.flow.id)}`, theme) }] : []),
       { label: "Call details" },
     ]} /></div>;
 }

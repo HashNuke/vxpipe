@@ -24,7 +24,7 @@ defmodule Vxpipe.Calls.FlowAuthoringTest do
   end
 
   test "authors may append to existing IDs but cannot allocate a chosen ID" do
-    alias Vxpipe.Calls.{Administration, CallSpecs, TestMemoryRepository}
+    alias Vxpipe.Calls.{Administration, Flows, TestMemoryRepository}
     repository = start_supervised!(TestMemoryRepository)
 
     options = [
@@ -57,24 +57,24 @@ defmodule Vxpipe.Calls.FlowAuthoringTest do
       scopes: MapSet.new([:admin])
     }
 
-    {:ok, foreign} = CallSpecs.save(other.key, source, options)
+    {:ok, foreign} = Flows.save(other.key, source, options)
 
     for authority <- [principal, InstallationOperator.authority()] do
-      for id <- ["new", "11111111-1111-4111-8111-111111111111", foreign.call_spec_id] do
+      for id <- ["new", "11111111-1111-4111-8111-111111111111", foreign.flow_id] do
         assert {:error, :not_found} =
                  FlowAuthoring.save(
                    authority,
                    tenant.key,
                    source,
-                   Keyword.put(options, :call_spec_id, id)
+                   Keyword.put(options, :flow_id, id)
                  )
 
-        assert {:error, :not_found} = CallSpecs.fetch(tenant.key, id, 1, options)
+        assert {:error, :not_found} = Flows.fetch(tenant.key, id, 1, options)
       end
 
       assert {:ok, first} = FlowAuthoring.save(authority, tenant.key, source, options)
 
-      assert first.call_spec_id =~
+      assert first.flow_id =~
                ~r/\A[1-9][0-9]*\z/
 
       assert {:ok, second} =
@@ -82,12 +82,12 @@ defmodule Vxpipe.Calls.FlowAuthoringTest do
                  authority,
                  tenant.key,
                  Map.put(source, "name", "Changed"),
-                 Keyword.put(options, :call_spec_id, first.call_spec_id)
+                 Keyword.put(options, :flow_id, first.flow_id)
                )
 
-      assert second.call_spec_id == first.call_spec_id
+      assert second.flow_id == first.flow_id
       assert second.revision == 2
-      assert {:ok, original} = CallSpecs.fetch(tenant.key, first.call_spec_id, 1, options)
+      assert {:ok, original} = Flows.fetch(tenant.key, first.flow_id, 1, options)
       assert original.source == source
     end
   end

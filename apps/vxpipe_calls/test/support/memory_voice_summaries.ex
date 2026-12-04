@@ -1,32 +1,32 @@
 defmodule Vxpipe.Calls.TestMemoryVoiceSummaries do
   @moduledoc false
 
-  def fetch(agent, tenant_key, call_spec_id) do
+  def fetch(agent, tenant_key, flow_id) do
     Agent.get(agent, fn state ->
-      {:ok, state.voice_summaries |> Map.get({tenant_key, call_spec_id}, %{}) |> Map.values()}
+      {:ok, state.voice_summaries |> Map.get({tenant_key, flow_id}, %{}) |> Map.values()}
     end)
   end
 
   # Guarded against outdated revisions: only the latest revision may write rows.
   # Historical reads resolve without mutating current rows. The single Agent
   # update serializes writers with saves, matching the SQL row lock.
-  def upsert(agent, tenant_key, call_spec_id, revision, entry) do
+  def upsert(agent, tenant_key, flow_id, revision, entry) do
     Agent.get_and_update(agent, fn state ->
-      case Map.fetch(state.call_specs, {tenant_key, call_spec_id}) do
+      case Map.fetch(state.flows, {tenant_key, flow_id}) do
         {:ok, revisions} ->
           latest = revisions |> Map.keys() |> Enum.max(fn -> 0 end)
 
           if revision == latest do
             summaries =
               state.voice_summaries
-              |> Map.get({tenant_key, call_spec_id}, %{})
+              |> Map.get({tenant_key, flow_id}, %{})
               |> Map.put(entry.field_key, entry)
 
             {:ok,
              %{
                state
                | voice_summaries:
-                   Map.put(state.voice_summaries, {tenant_key, call_spec_id}, summaries)
+                   Map.put(state.voice_summaries, {tenant_key, flow_id}, summaries)
              }}
           else
             {:ok, state}

@@ -2,7 +2,7 @@ defmodule Vxpipe.Providers.Sarvam.SelectionTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{CapabilityCatalog, ModelCatalog, SpeechRuntimeOptions}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
 
   test "the saved caller VAD setting assigns manual turn control to the room" do
     input = %{provider: "sarvam", model: "saaras:v4", vad: true}

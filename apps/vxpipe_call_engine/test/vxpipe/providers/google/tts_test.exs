@@ -3,7 +3,7 @@ defmodule Vxpipe.Providers.Google.TTSTest do
 
   alias Vxpipe.Providers.Google.{TTS, TTSStream}
   alias Vxpipe.CallEngine.{CapabilityCatalog, TextToSpeechRuntime}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Providers.Registry
 
   test "a voice selection yields the dedicated streaming TTS request and fixed PCM format" do

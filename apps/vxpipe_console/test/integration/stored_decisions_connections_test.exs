@@ -281,7 +281,7 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
     assert {:ok, draft} = Calls.save_flow(c.tenant, source, c.options)
 
     assert {:ok, %{routes: [route]}} =
-             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.flow_id, draft.revision, c.options)
 
     assert {:ok, prepared, _} = Calls.prepare_call(c.principal, route.key, %{}, c.options)
     assert {:ok, stored} = Calls.fetch_call(c.tenant, prepared.id, c.options)

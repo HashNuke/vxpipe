@@ -2,7 +2,7 @@ defmodule Vxpipe.Persistence.TestDecisionsHistoryFixture do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Archive.Fact
-  alias Vxpipe.CallEngine.CallSpec.{GuardrailQuestion, Guardrails}
+  alias Vxpipe.CallEngine.Flow.{GuardrailQuestion, Guardrails}
   alias Vxpipe.CallEngine.Guardrails.Emission
   alias Vxpipe.CallEngine.Usage.ArchiveProjection
 
@@ -56,7 +56,7 @@ defmodule Vxpipe.Persistence.TestDecisionsHistoryFixture do
     |> Enum.concat([
       {:usage_observed,
        Keyword.put(ArchiveProjection.attributes(rewrite), :source_policy, %{
-         "revision" => call.call_spec_revision
+         "revision" => call.flow_revision
        })}
     ])
     |> archive_facts(identity, 1)
@@ -100,7 +100,7 @@ defmodule Vxpipe.Persistence.TestDecisionsHistoryFixture do
         [
           {:usage_observed,
            Keyword.put(ArchiveProjection.attributes(tokens), :source_policy, %{
-             "revision" => call.call_spec_revision
+             "revision" => call.flow_revision
            })}
         ],
         identity,
@@ -125,7 +125,7 @@ defmodule Vxpipe.Persistence.TestDecisionsHistoryFixture do
       source_participant_id: call.plan.participants["caller"].participant_id,
       source_turn_id: "input-turn",
       response_turn_id: "output-turn",
-      policy_revision: call.call_spec_revision,
+      policy_revision: call.flow_revision,
       policy_digest: "sha256:" <> Base.encode16(call.plan_digest, case: :lower),
       selected_provider: "openai",
       selected_model: "test-decisions",

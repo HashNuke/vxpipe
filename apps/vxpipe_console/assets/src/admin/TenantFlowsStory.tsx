@@ -42,11 +42,11 @@ export function TenantFlowsStory({
       onNextPage={() => setPage((current) => Math.min(3, current + 1))}
       onPreviousPage={() => setPage((current) => Math.max(1, current - 1))}
       onSelectFlow={(flowId) => {
-        if (onNavigate) { onNavigate(`/t/${state.tenant.key}/calls?call_spec_id=${encodeURIComponent(flowId)}`); return; }
+        if (onNavigate) { onNavigate(`/t/${state.tenant.key}/calls?flow_id=${encodeURIComponent(flowId)}`); return; }
         window.history.pushState(
           { flowId },
           "",
-          `#/admin/tenants/${encodeURIComponent(state.tenant.key)}/calls?call_spec_id=${encodeURIComponent(flowId)}`,
+          `#/admin/tenants/${encodeURIComponent(state.tenant.key)}/calls?flow_id=${encodeURIComponent(flowId)}`,
         );
       }}
       onSelectTenants={() => {

@@ -28,7 +28,7 @@ defmodule Vxpipe.Console.NavigationProjection do
         Map.new(
           [
             {:calls, "calls"},
-            {:call_specs, "call_specs"},
+            {:flows, "flows"},
             {:services, "tenant_services"},
             {:api_keys, "tenant_api_keys"}
           ],

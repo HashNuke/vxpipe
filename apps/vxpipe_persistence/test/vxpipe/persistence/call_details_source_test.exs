@@ -46,10 +46,10 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert {:ok, principal} =
              Administration.authenticate(tenant.key, issued_key.secret, :calls, options)
 
-    assert {:ok, draft} = Calls.save_flow(tenant.key, call_spec(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, flow(), options)
 
     assert {:ok, published} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
 
@@ -93,9 +93,9 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
 
     assert source.call["identity"] == %{
              "call_id" => @call_id,
-             "call_spec_id" => context.call.call_spec_id,
-             "call_spec_revision" => 1,
-             "call_spec_schema_version" => "20260915.01",
+             "flow_id" => context.call.flow_id,
+             "flow_revision" => 1,
+             "flow_schema_version" => "20260915.01",
              "plan_digest" => "sha256:" <> Base.encode16(context.call.plan_digest, case: :lower),
              "tenant_key" => @tenant_key
            }
@@ -107,9 +107,9 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert source.call["lifecycle"]["route"]["participant"] == "caller"
     assert source.call["lifecycle"]["route"]["service"] == "web"
 
-    assert Enum.map(source.participants, & &1["call_spec_key"]) == ["assistant", "caller"]
+    assert Enum.map(source.participants, & &1["flow_key"]) == ["assistant", "caller"]
 
-    assistant = Enum.find(source.participants, &(&1["call_spec_key"] == "assistant"))
+    assistant = Enum.find(source.participants, &(&1["flow_key"] == "assistant"))
     assert assistant["type"] == "agent"
 
     assert assistant["activation_ids"] == [
@@ -200,7 +200,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert {:ok, assessment} =
              CallDetailsSource.read([repo: Repo, recording: :unconfigured], @tenant_key, @call_id)
 
-    participant = Enum.find(assessment.source.participants, &(&1["call_spec_key"] == "caller"))
+    participant = Enum.find(assessment.source.participants, &(&1["flow_key"] == "caller"))
     assert [%{"kind" => "caller_speech_recovery", "payload" => ^payload}] = participant["events"]
   end
 
@@ -312,7 +312,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert first.source_digest == replay.source_digest
     assert first.checksum == replay.checksum
     document = JSON.decode!(first.contents)
-    assert document["schema_version"] == "20260912.01"
+    assert document["schema_version"] == "20261204.01"
     assert Enum.at(document["transcript"], 1)["payload"] == payload
   end
 
@@ -942,7 +942,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     ]
   end
 
-  defp call_spec do
+  defp flow do
     %{
       schema_version: "20260915.01",
       name: "Support call",

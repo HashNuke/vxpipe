@@ -99,8 +99,8 @@ defmodule Vxpipe.Console.CallInspectionQueryTest do
     for prepared <- [
           %{prepared_call() | id: "other"},
           %{prepared_call() | tenant_key: "other"},
-          %{prepared_call() | call_spec_id: "other"},
-          %{prepared_call() | call_spec_revision: 4}
+          %{prepared_call() | flow_id: "other"},
+          %{prepared_call() | flow_revision: 4}
         ] do
       backend = backend(inspect_call: {:ok, detail_page()}, fetch_prepared_call: {:ok, prepared})
 
@@ -133,8 +133,8 @@ defmodule Vxpipe.Console.CallInspectionQueryTest do
       call: %CallSummary{
         id: "call-public-id",
         tenant_key: @tenant_key,
-        call_spec_id: "flow-public-id",
-        call_spec_revision: 3,
+        flow_id: "flow-public-id",
+        flow_revision: 3,
         state: :running,
         created_at: ~U[2026-09-16 09:00:00Z],
         started_at: ~U[2026-09-16 09:00:01Z],
@@ -157,8 +157,8 @@ defmodule Vxpipe.Console.CallInspectionQueryTest do
     %PreparedCall{
       id: "call-public-id",
       tenant_key: @tenant_key,
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 3,
+      flow_id: "flow-public-id",
+      flow_revision: 3,
       schema_version: "20260915.01",
       participant_routes: %{},
       entry_caller: "caller",

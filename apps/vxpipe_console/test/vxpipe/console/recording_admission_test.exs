@@ -5,8 +5,8 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     RoomRecording,
     TestCallStartup
   }
@@ -92,16 +92,16 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
         policy
       )
 
-    assert {:ok, spec} = CallSpec.new(input, resource_id: "support", revision: 1)
+    assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "support", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "support", revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant",
                actor_id: "actor"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

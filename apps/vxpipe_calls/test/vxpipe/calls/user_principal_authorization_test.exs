@@ -8,7 +8,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
     FlowSummary,
     InstallationOperator,
     OperatorAdministration,
-    OperatorCallSpecs,
+    OperatorFlows,
     OperatorPhoneNumbers,
     OperatorServiceBindings,
     OperatorTelephonyApplications,
@@ -177,9 +177,9 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
     calls = [
       %CallDirectorySummary{
         id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-        call_spec_id: "spec",
-        call_spec_name: "Spec",
-        call_spec_revision: 1,
+        flow_id: "spec",
+        flow_name: "Spec",
+        flow_revision: 1,
         state: :running,
         created_at: ~U[2026-09-17 02:20:00Z],
         started_at: nil,
@@ -264,14 +264,14 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
         id: :crossed_specs
       )
 
-    assert {:error, :call_spec_page_unavailable} =
+    assert {:error, :flow_page_unavailable} =
              Vxpipe.Calls.list_operator_flows(reader, @tenant,
                admin_repository: TestAdminRepository.admin_repository(crossed)
              )
 
     # Unknown spec IDs are rejected without leaking foreign rows.
     assert {:error, :forbidden} =
-             OperatorCallSpecs.fetch(
+             OperatorFlows.fetch(
                base_principal(%{grants: MapSet.new(), assigned_tenants: %{}}),
                @tenant,
                "s",
@@ -284,9 +284,9 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
 
     call = %CallDirectorySummary{
       id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-      call_spec_id: "spec",
-      call_spec_name: "Spec",
-      call_spec_revision: 1,
+      flow_id: "spec",
+      flow_name: "Spec",
+      flow_revision: 1,
       state: :running,
       created_at: ~U[2026-09-17 02:20:00Z],
       started_at: nil,
@@ -713,7 +713,7 @@ defmodule Vxpipe.Calls.UserPrincipalAuthorizationTest do
     assert Vxpipe.Calls.UserAuthorization.platform_authoring_allowed?(privileged)
     refute Vxpipe.Calls.UserAuthorization.platform_authoring_allowed?(writer)
     assert {:error, :unknown_permission} =
-             Vxpipe.Identity.Permission.fetch("call_specs.use_platform_services")
+             Vxpipe.Identity.Permission.fetch("flows.use_platform_services")
     platform_reader = base_principal(%{grants: MapSet.new(["platform_services.read"])})
     assert {:error, :forbidden} = FlowAuthoring.save(platform_reader, tenant_key, %{}, [])
     assert {:error, :forbidden} = FlowAuthoring.publish(platform_reader, tenant_key, "spec", 1, [])

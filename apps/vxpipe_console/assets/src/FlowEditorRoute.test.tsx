@@ -11,7 +11,7 @@ vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
 if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly.";
-const stored = { call_spec_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
+const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 function transport() {
   return vi.fn((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -26,9 +26,9 @@ function transport() {
       return url.pathname.endsWith("/models") ? reply({ models: models[url.pathname.split("/").at(-2)!] }) : reply({ providers: Object.keys(models).map((id) => ({ id, credential_available: true })) });
     }
     if (url.pathname.endsWith("/voice-summaries")) return reply({ summaries: {} });
-    if (init?.method === "POST" || init?.method === "PUT") return reply({ call_spec: stored }, 201);
-    if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: stored });
-    if (url.pathname.endsWith("/flows")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
+    if (init?.method === "POST" || init?.method === "PUT") return reply({ flow: stored }, 201);
+    if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ flow: stored });
+    if (url.pathname.endsWith("/flows")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, flows: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
     return reply({}, 404);
   });
 }
@@ -167,7 +167,7 @@ test("URL replacement after creation preserves changes made during the request",
   fireEvent.change(screen.getByRole("textbox", { name: "Prompt" }), { target: { value: "Review appointment requests. Confirm the customer’s details, check their preferred appointment time, and explain the next step clearly." } });
   saveDraft();
   fireEvent.change(screen.getByRole("textbox", { name: "Prompt" }), { target: { value: "Newer prompt: Review appointment requests carefully. Confirm the caller’s details and preferred date, then explain the next step clearly." } });
-  await act(async () => complete(await reply({ call_spec: stored }, 201)));
+  await act(async () => complete(await reply({ flow: stored }, 201)));
   expect(await screen.findByText("Draft saved")).toBeVisible();
   expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf");
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("Newer prompt: Review appointment requests carefully. Confirm the caller’s details and preferred date, then explain the next step clearly.");
@@ -182,11 +182,11 @@ test("the list opens a saved spec by its server-generated public UUID", async ()
     const path = new URL(String(input), "https://console.test").pathname;
     if (path.endsWith("/flows")) return reply({
       tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" },
-      call_specs: [{ id: stored.call_spec_id, name: "Existing API-authored spec", latest_revision: 2,
+      flows: [{ id: stored.flow_id, name: "Existing API-authored spec", latest_revision: 2,
         published_revision: 1, call_count: 0, updated_at: "2026-10-08T00:00:00Z" }],
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     });
-    if (path.endsWith("/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: { ...stored, call_spec_id: stored.call_spec_id } });
+    if (path.endsWith("/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ flow: { ...stored, flow_id: stored.flow_id } });
     return good(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
@@ -248,7 +248,7 @@ test.each([
   { site: "defaults", tenant: true, sts: true },
   { site: "participant", tenant: true, sts: true },
 ])("production voice client round-trips $site (tenant=$tenant, sts=$sts) through dirty Publish and reload", async ({ site, tenant, sts, zenmux = false }) => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const capability = sts ? "speech_to_speech" : "text_to_speech";
   const zenmuxModel = "google/gemini-3.1-flash-tts-preview";
   const chosenId = zenmux ? "Puck" : "chosen-voice";
@@ -300,10 +300,10 @@ test.each([
     }
     if (init?.method === "PUT") {
       persisted = { ...persisted, revision: 3, latest_revision: 3, source: JSON.parse(String(init.body)).source };
-      return reply({ call_spec: persisted });
+      return reply({ flow: persisted });
     }
-    if (init?.method === "POST") return reply({ call_spec: { ...persisted, published_revision: 3 } });
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) return reply({ call_spec: persisted });
+    if (init?.method === "POST") return reply({ flow: { ...persisted, published_revision: 3 } });
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) return reply({ flow: persisted });
     return good(input, init);
   });
   const navigateSite = async () => {
@@ -360,14 +360,14 @@ function expectAuthoringBlocked() {
 }
 
 test("guardrails block Save and Publish until a call-level Decisions model is selected", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const savedSource = structuredClone(source);
   const agent = savedSource.participants.assistant!;
   if (agent.type !== "agent") throw new Error("Missing agent fixture");
   agent.guardrails = { before_turn: [{ question: "Can the agent respond?", required_answer: "yes" }] };
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
-  fetch.mockImplementation((input, init) => String(input).endsWith(`/${stored.call_spec_id}`)
-    ? reply({ call_spec: { ...stored, source: savedSource } }) : standard(input, init));
+  fetch.mockImplementation((input, init) => String(input).endsWith(`/${stored.flow_id}`)
+    ? reply({ flow: { ...stored, source: savedSource } }) : standard(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await screen.findByRole("button", { name: "Edit flow name" });
   expectAuthoringBlocked();
@@ -380,7 +380,7 @@ test("guardrails block Save and Publish until a call-level Decisions model is se
 });
 
 test("switching TTS models clears the selected voice and blocks both write actions", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   const original = modelCatalogFixture.text_to_speech!.elevenlabs![0]!;
   const other = { ...original, id: "another-tts-model", name: "Another TTS model", default: false };
@@ -389,8 +389,8 @@ test("switching TTS models clears the selected voice and blocks both write actio
     if (url.pathname.endsWith("/providers/elevenlabs/models") && url.searchParams.get("capability") === "text_to_speech") {
       return reply({ models: [original, other] });
     }
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
-      return reply({ call_spec: { ...stored, source: inlineVoiceSource, voice_summaries: {
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) {
+      return reply({ flow: { ...stored, source: inlineVoiceSource, voice_summaries: {
         defaults: { text_to_speech: inlineVoice }, participants: {},
       } } });
     }
@@ -418,7 +418,7 @@ const ttsProviders = Object.entries(modelCatalogFixture.text_to_speech ?? {}).ma
 }));
 
 test.each(ttsProviders)("switching a saved spec to $label respects that model’s voice picker", async ({ label, provider, model }) => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const cachedVoice = provider === inlineVoice.provider
     ? { id: "Kore", name: "Inline voice", provider: "google", credential_name: "office", attributes: [] } : inlineVoice;
   const savedSource = structuredClone(inlineVoiceSource);
@@ -431,8 +431,8 @@ test.each(ttsProviders)("switching a saved spec to $label respects that model’
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
     const url = new URL(String(input), "https://console.test");
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
-      return reply({ call_spec: { ...stored, source: savedSource, voice_summaries: {
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) {
+      return reply({ flow: { ...stored, source: savedSource, voice_summaries: {
         defaults: { text_to_speech: cachedVoice }, participants: {},
       } } });
     }
@@ -473,14 +473,14 @@ test.each(ttsProviders)("switching a saved spec to $label respects that model’
 });
 
 test.each(["selected", "unselected", "no TTS"] as const)("a complete inline projection skips the summary batch with %s", async (selection) => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const savedSource = selection === "no TTS" ? source : structuredClone(inlineVoiceSource);
   if (selection === "unselected") delete savedSource.defaults!.capabilities!.text_to_speech!.options!.voice;
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
-    if (String(input).endsWith(`/${stored.call_spec_id}`) && init?.method !== "PUT") {
+    if (String(input).endsWith(`/${stored.flow_id}`) && init?.method !== "PUT") {
       const voices = selection === "no TTS" ? {} : { text_to_speech: inlineVoice };
-      return reply({ call_spec: { ...stored, source: savedSource,
+      return reply({ flow: { ...stored, source: savedSource,
         voice_summaries: { defaults: voices, participants: selection === "no TTS" ? {} : { assistant: voices } } } });
     }
     return standard(input, init);
@@ -505,7 +505,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
 });
 
 test("a partial inline projection renders hits during fallback and retries only unresolved fields", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}?revision=2`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}?revision=2`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
   const batches: string[] = [];
@@ -515,8 +515,8 @@ test("a partial inline projection renders hits during fallback and retries only 
       batches.push(url.search);
       return new Promise((resolve) => { settle = resolve; });
     }
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
-      return reply({ call_spec: { ...stored, source: inlineVoiceSource,
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) {
+      return reply({ flow: { ...stored, source: inlineVoiceSource,
         voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { assistant: { text_to_speech: null } } } } });
     }
     return standard(input, init);
@@ -550,14 +550,14 @@ test("a partial inline projection renders hits during fallback and retries only 
 });
 
 test("renaming a participant while its summary is pending preserves its opened field identity", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
   fetch.mockImplementation((input, init) => {
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/voice-summaries")) return new Promise((resolve) => { settle = resolve; });
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
-      return reply({ call_spec: { ...stored, source: inlineVoiceSource,
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) {
+      return reply({ flow: { ...stored, source: inlineVoiceSource,
         voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { assistant: { text_to_speech: null } } } } });
     }
     return standard(input, init);
@@ -579,7 +579,7 @@ test("renaming a participant while its summary is pending preserves its opened f
 });
 
 test("confirmed reload replaces the opened projection and aborts its pending fallback", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   let settle: (response: Response) => void = () => { throw new Error("No pending fallback"); };
   const picked = { ...inlineVoice, id: "picked-voice", name: "Picked voice from discarded draft" };
@@ -600,10 +600,10 @@ test("confirmed reload replaces the opened projection and aborts its pending fal
       voices: [picked], nextCursor: null,
     });
     if (init?.method === "PUT") return reply({ error: { code: "revision_conflict" } }, 409);
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) {
       const current = ++reads === 2;
       const voice = current ? { ...picked, name: "Reloaded voice" } : null;
-      return reply({ call_spec: { ...stored, revision: current ? 3 : 2, latest_revision: current ? 3 : 2, source: current ? reloadedSource : inlineVoiceSource,
+      return reply({ flow: { ...stored, revision: current ? 3 : 2, latest_revision: current ? 3 : 2, source: current ? reloadedSource : inlineVoiceSource,
         voice_summaries: { defaults: { text_to_speech: voice }, participants: { assistant: { text_to_speech: voice } } } } });
     }
     return standard(input, init);
@@ -631,13 +631,13 @@ test("confirmed reload replaces the opened projection and aborts its pending fal
 });
 
 test("an invalid inline projection falls back once and a null batch result ends loading", async () => {
-  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.call_spec_id}`);
+  window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/voice-summaries")) return reply({ summaries: { '["text_to_speech"]': null } });
-    if (url.pathname.endsWith(`/${stored.call_spec_id}`)) {
-      return reply({ call_spec: { ...stored, source: inlineVoiceSource, voice_summaries: {
+    if (url.pathname.endsWith(`/${stored.flow_id}`)) {
+      return reply({ flow: { ...stored, source: inlineVoiceSource, voice_summaries: {
         defaults: { text_to_speech: { id: inlineVoice.id } }, participants: {},
       } } });
     }

@@ -72,13 +72,13 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.flow_id, draft.revision, c.options)
 
     created =
       api(
         c.secret,
         :post,
-        "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls",
+        "/api/tenants/#{c.tenant}/flows/#{published.flow_id}/calls",
         %{}
       )
       |> json_response(201)
@@ -269,8 +269,8 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
     assert {:ok, before} =
              Calls.fetch_flow(
                c.tenant,
-               route.call_spec_id,
-               route.call_spec_revision,
+               route.flow_id,
+               route.flow_revision,
                c.options
              )
 
@@ -325,8 +325,8 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
     assert {:ok, ^before} =
              Calls.fetch_flow(
                c.tenant,
-               route.call_spec_id,
-               route.call_spec_revision,
+               route.flow_id,
+               route.flow_revision,
                c.options
              )
 
@@ -369,7 +369,7 @@ defmodule Vxpipe.Console.Integration.SavedMCPRuntimeTest do
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(c.tenant, draft.flow_id, draft.revision, options)
 
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert {:ok, call, _token} = Calls.prepare_call(c.principal, route.key, %{}, options)

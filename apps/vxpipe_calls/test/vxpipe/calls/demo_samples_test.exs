@@ -40,19 +40,19 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
     for entry <- entries do
       assert entry.version == 1
 
-      assert {:ok, call_spec} =
-               Vxpipe.CallEngine.CallSpec.new(entry.source, resource_id: entry.id, revision: 1)
+      assert {:ok, flow} =
+               Vxpipe.CallEngine.Flow.new(entry.source, resource_id: entry.id, revision: 1)
 
-      assert call_spec.default_capabilities.model_inference.provider == "google"
-      assert call_spec.default_capabilities.text_to_speech.model == "flux"
-      assert call_spec.default_capabilities.text_to_speech.options == %{"voice" => "haley"}
+      assert flow.default_capabilities.model_inference.provider == "google"
+      assert flow.default_capabilities.text_to_speech.model == "flux"
+      assert flow.default_capabilities.text_to_speech.options == %{"voice" => "haley"}
     end
 
     assert Enum.all?(DemoSamples.catalog("zenmux"), fn entry ->
-             {:ok, call_spec} =
-               Vxpipe.CallEngine.CallSpec.new(entry.source, resource_id: entry.id, revision: 1)
+             {:ok, flow} =
+               Vxpipe.CallEngine.Flow.new(entry.source, resource_id: entry.id, revision: 1)
 
-             call_spec.default_capabilities.model_inference.provider == "zenmux"
+             flow.default_capabilities.model_inference.provider == "zenmux"
            end)
   end
 

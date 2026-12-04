@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.CapabilityCatalog.SpeechOptions do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Providers.AssemblyAI.STT, as: AssemblyAISTT
   alias Vxpipe.Providers.AssemblyAI.TTS, as: AssemblyAITTS
   alias Vxpipe.Providers.Cartesia.STT, as: CartesiaSTT

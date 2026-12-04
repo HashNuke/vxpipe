@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequestResolver do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.{ConnectionIntent, NumberFromVariable}
+  alias Vxpipe.CallEngine.Flow.{ConnectionIntent, NumberFromVariable}
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.ResolvedCallPlan.{Participant, VariableSection}
   alias Vxpipe.CallEngine.Telephony.OutboundLegRequest
@@ -51,7 +51,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequestResolver do
 
   defp purpose(_plan, _participant, :transfer), do: {:ok, :transfer}
 
-  defp purpose(%{direction: :outgoing, entry_caller: key}, %{call_spec_key: key}, :start_call),
+  defp purpose(%{direction: :outgoing, entry_caller: key}, %{flow_key: key}, :start_call),
     do: {:ok, :initial}
 
   defp purpose(_plan, _participant, _admission), do: {:error, :invalid_outbound_destination}

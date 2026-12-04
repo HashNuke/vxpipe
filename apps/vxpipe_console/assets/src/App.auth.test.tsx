@@ -723,7 +723,7 @@ test("read-only members get a capability-derived workspace without creation cont
     if (path.startsWith("/api/tenants/acme_demo_000001/flows"))
       return response({
         tenant: { key: "acme_demo_000001", name: "Acme" },
-        call_specs: [],
+        flows: [],
         pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 },
       });
     return response({}, 404);

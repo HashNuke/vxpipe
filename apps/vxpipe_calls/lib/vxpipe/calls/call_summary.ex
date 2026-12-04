@@ -4,8 +4,8 @@ defmodule Vxpipe.Calls.CallSummary do
   @enforce_keys [
     :id,
     :tenant_key,
-    :call_spec_id,
-    :call_spec_revision,
+    :flow_id,
+    :flow_revision,
     :state,
     :created_at,
     :started_at,
@@ -24,8 +24,8 @@ defmodule Vxpipe.Calls.CallSummary do
   @type t :: %__MODULE__{
           id: String.t(),
           tenant_key: String.t(),
-          call_spec_id: String.t(),
-          call_spec_revision: pos_integer(),
+          flow_id: String.t(),
+          flow_revision: pos_integer(),
           state: :prepared | :admitting | :running | :ended | :failed,
           created_at: DateTime.t(),
           started_at: DateTime.t() | nil,

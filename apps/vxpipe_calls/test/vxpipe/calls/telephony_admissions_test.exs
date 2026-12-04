@@ -33,10 +33,10 @@ defmodule Vxpipe.Calls.TelephonyAdmissionsTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, draft} = Calls.save_flow(tenant.key, call_spec_input(), options)
+    assert {:ok, draft} = Calls.save_flow(tenant.key, flow_input(), options)
 
     assert {:ok, _published} =
-             Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+             Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     %{tenant: tenant, options: options}
   end
@@ -61,7 +61,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionsTest do
 
     assert call.state == :admitting
     assert call.plan.transport == :telephony
-    assert call.call_spec_revision == 1
+    assert call.flow_revision == 1
     assert call.started_at == nil
     assert claim.participant_id == call.plan.participants["caller"].participant_id
 
@@ -225,7 +225,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionsTest do
     }
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: "20260915.01",
       name: "Inbound phone",

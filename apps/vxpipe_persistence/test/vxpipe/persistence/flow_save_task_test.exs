@@ -57,11 +57,11 @@ defmodule Vxpipe.Persistence.FlowSaveTaskTest do
     Save.run(args)
     assert_receive {:mix_shell, :info, [json]}
     first = JSON.decode!(json)
-    id = first["call_spec_id"]
+    id = first["flow_id"]
     assert id =~ ~r/\A[1-9][0-9]*\z/
     Save.run(args ++ ["--flow-id", id])
     assert_receive {:mix_shell, :info, [updated]}
-    assert JSON.decode!(updated)["call_spec_id"] == id
+    assert JSON.decode!(updated)["flow_id"] == id
     assert JSON.decode!(updated)["revision"] == 2
   end
 end

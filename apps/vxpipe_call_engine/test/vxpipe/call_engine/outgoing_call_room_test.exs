@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, ConnectionAttachment}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ConnectionAttachment}
 
   alias Vxpipe.CallEngine.{
     TestCallLifecycleTimer,
@@ -626,7 +626,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
         else: handler
 
     input = %{
-      schema_version: CallSpec.schema_version(),
+      schema_version: Flow.schema_version(),
       outgoing_call: %{
         callee: "customer",
         handled_by: "assistant",
@@ -645,12 +645,12 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, spec} = CallSpec.new(input, resource_id: "outgoing-test", revision: 1)
+    assert {:ok, spec} = Flow.new(input, resource_id: "outgoing-test", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "outgoing-test", revision: 1},
+                 flow: %{id: "outgoing-test", revision: 1},
                  transport: %{type: "telephony"},
                  initial_variables: %{}
                },
@@ -660,7 +660,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
                room_id: unique("room")
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 

@@ -3,9 +3,9 @@ defmodule Vxpipe.Calls.CallDirectorySummary do
 
   @enforce_keys [
     :id,
-    :call_spec_id,
-    :call_spec_name,
-    :call_spec_revision,
+    :flow_id,
+    :flow_name,
+    :flow_revision,
     :state,
     :created_at,
     :started_at,
@@ -17,9 +17,9 @@ defmodule Vxpipe.Calls.CallDirectorySummary do
 
   @type t :: %__MODULE__{
           id: String.t(),
-          call_spec_id: String.t(),
-          call_spec_name: String.t() | nil,
-          call_spec_revision: pos_integer(),
+          flow_id: String.t(),
+          flow_name: String.t() | nil,
+          flow_revision: pos_integer(),
           state: :prepared | :admitting | :running | :ended | :failed,
           created_at: DateTime.t(),
           started_at: DateTime.t() | nil,

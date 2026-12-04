@@ -4,8 +4,8 @@ import { parseAdminCallDetails } from "./adminCallDetailsApi";
 
 export const adminCallDetailsResponse = (state: "running" | "ended" = "running") => ({
   tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
-  call_spec: { id: "delivery-rescheduling", name: "Delivery rescheduling" },
-  call_spec_revision: 3,
+  flow: { id: "delivery-rescheduling", name: "Delivery rescheduling" },
+  flow_revision: 3,
   inspection: {
     schema_version: 1,
     call: {
@@ -48,7 +48,7 @@ test("validates call details context and inspection snapshot", () => {
 test("rejects malformed context and inspection data", () => {
   const valid = adminCallDetailsResponse();
 
-  expect(() => parseAdminCallDetails({ ...valid, call_spec_revision: 0 })).toThrow(
+  expect(() => parseAdminCallDetails({ ...valid, flow_revision: 0 })).toThrow(
     "Invalid admin call details response",
   );
   expect(() =>

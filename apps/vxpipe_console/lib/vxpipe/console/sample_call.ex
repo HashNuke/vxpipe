@@ -27,7 +27,7 @@ defmodule Vxpipe.Console.SampleCall do
     if Keyword.get(settings, :enabled, false) do
       config =
         settings
-        |> Keyword.take([:tenant_key, :call_spec, :initial_variables, :transfer_participant])
+        |> Keyword.take([:tenant_key, :flow, :initial_variables, :transfer_participant])
         |> Map.new()
 
       operation.(config, Keyword.get(settings, :calls_options, []))

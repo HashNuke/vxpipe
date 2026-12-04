@@ -1,9 +1,9 @@
 defmodule Vxpipe.CallEngine.PlanStartup do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
-  alias Vxpipe.CallEngine.CallSpec.ConnectionIntent
-  alias Vxpipe.CallEngine.CallSpec.OpeningAudio, as: OpeningSource
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.OpeningAudio, as: OpeningSource
   alias Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.CallEngine.PlanStartup.AgentActivation, as: AgentActivationOptions
@@ -209,7 +209,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
       )
       when is_list(options) do
     unsupported(
-      ["participants", participant.call_spec_key, "type"],
+      ["participants", participant.flow_key, "type"],
       "must be an agent participant"
     )
   end
@@ -258,7 +258,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
         _options
       ) do
     unsupported(
-      ["participants", participant.call_spec_key, "connection"],
+      ["participants", participant.flow_key, "connection"],
       "must be a supported receive/transfer or dial/transfer human participant"
     )
   end
@@ -275,10 +275,10 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     end
   end
 
-  defp entry_participant(plan, field, call_spec_key, expected_kinds) do
+  defp entry_participant(plan, field, flow_key, expected_kinds) do
     expected_kinds = List.wrap(expected_kinds)
 
-    case Map.fetch(plan.participants, call_spec_key) do
+    case Map.fetch(plan.participants, flow_key) do
       {:ok, %ResolvedCallPlan.Participant{} = participant} ->
         if participant.kind in expected_kinds,
           do: {:ok, participant},
@@ -342,7 +342,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp supported_first_message(receiver) do
     unsupported(
-      ["participants", receiver.call_spec_key, "first_message", "mode"],
+      ["participants", receiver.flow_key, "first_message", "mode"],
       "must be a supported first-message mode"
     )
   end
@@ -402,7 +402,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
       {:error, _error} ->
         unsupported(
-          ["participants", participant.call_spec_key],
+          ["participants", participant.flow_key],
           "cannot be converted to a runtime participant"
         )
     end
@@ -649,7 +649,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
       receiver.capabilities.text_to_speech,
       receiver,
       options,
-      ["participants", receiver.call_spec_key, "capabilities", "text_to_speech"]
+      ["participants", receiver.flow_key, "capabilities", "text_to_speech"]
     )
   end
 
@@ -710,7 +710,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     do: Map.put(identity, "credential", credential)
 
   defp current_plan(plan) do
-    if Vxpipe.CallEngine.CallSpec.supported_schema_version?(plan.schema_version) do
+    if Vxpipe.CallEngine.Flow.supported_schema_version?(plan.schema_version) do
       validate_planned_selections(plan)
     else
       unsupported(["schema_version"], "must use the current inline capability schema")
@@ -771,7 +771,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp unsupported_speech_configuration(participant, kind) do
     unsupported(
-      ["participants", participant.call_spec_key, "capabilities", Atom.to_string(kind)],
+      ["participants", participant.flow_key, "capabilities", Atom.to_string(kind)],
       "must select a supported inline capability with available tenant credentials"
     )
   end

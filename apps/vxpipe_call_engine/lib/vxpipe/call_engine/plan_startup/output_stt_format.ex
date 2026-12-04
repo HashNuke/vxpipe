@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTFormat do
 
   alias Vxpipe.CallEngine.CapabilityCatalog
   alias Vxpipe.CallEngine.Error
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Speech.Descriptor
 
   def validate_participant(participant) do
@@ -22,7 +22,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTFormat do
            details: %{
              "path" => [
                "participants",
-               participant.call_spec_key,
+               participant.flow_key,
                "capabilities",
                "output_speech_to_text"
              ],

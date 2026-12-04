@@ -56,7 +56,7 @@ export const permissionGroups = [
     tenant: true,
   },
   {
-    resource: "call_specs",
+    resource: "flows",
     label: "Flows",
     detail: "View source; create, edit and publish specs.",
     tenant: true,
@@ -168,7 +168,7 @@ export function workspaceDestinationsFor(
   access?: AccessLevel,
 ): TenantDestination[] {
   const destinations: TenantDestination[] = [];
-  if (effectiveAccess(role, "call_specs", access) !== "none")
+  if (effectiveAccess(role, "flows", access) !== "none")
     destinations.push("flows");
   if (effectiveAccess(role, "calls", access) !== "none") destinations.push("calls");
   if (hasTenantServiceRead(role, access)) destinations.push("services");
@@ -176,5 +176,5 @@ export function workspaceDestinationsFor(
 }
 
 export function canCreateFlows(role: Role, access?: AccessLevel): boolean {
-  return effectiveAccess(role, "call_specs", access) === "write";
+  return effectiveAccess(role, "flows", access) === "write";
 }

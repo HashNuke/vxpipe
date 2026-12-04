@@ -67,7 +67,7 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
       )
 
     {:ok, published} =
-      Calls.publish_flow(data.tenant.key, draft.call_spec_id, 1, data.options)
+      Calls.publish_flow(data.tenant.key, draft.flow_id, 1, data.options)
 
     published
   end

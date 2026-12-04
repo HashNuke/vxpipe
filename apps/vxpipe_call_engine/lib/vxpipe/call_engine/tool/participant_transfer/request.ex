@@ -5,12 +5,12 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
   alias Vxpipe.CallEngine.Tool.Context
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding
 
-  @derive {Inspect, only: [:source_call_spec_key, :destination_call_spec_key]}
+  @derive {Inspect, only: [:source_flow_key, :destination_flow_key]}
   @enforce_keys [
     :tenant_id,
     :room_id,
     :incarnation_id,
-    :source_call_spec_key,
+    :source_flow_key,
     :source_participant_id,
     :source_activation_id,
     :source_capability,
@@ -19,7 +19,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
     :command_id,
     :correlation_id,
     :tool_call_id,
-    :destination_call_spec_key,
+    :destination_flow_key,
     :destination_participant_id,
     :reason
   ]
@@ -29,7 +29,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           tenant_id: String.t(),
           room_id: String.t(),
           incarnation_id: String.t(),
-          source_call_spec_key: String.t(),
+          source_flow_key: String.t(),
           source_participant_id: String.t(),
           source_activation_id: String.t(),
           source_capability: pid(),
@@ -38,7 +38,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           command_id: String.t(),
           correlation_id: String.t(),
           tool_call_id: String.t(),
-          destination_call_spec_key: String.t(),
+          destination_flow_key: String.t(),
           destination_participant_id: String.t(),
           announcement: nil | String.t(),
           request_origin: nil | :caller | :engine | :sts,
@@ -58,7 +58,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
          tenant_id: context.tenant_id,
          room_id: context.room_id,
          incarnation_id: context.incarnation_id,
-         source_call_spec_key: binding.source_call_spec_key,
+         source_flow_key: binding.source_flow_key,
          source_participant_id: binding.source_participant_id,
          source_activation_id: binding.source_activation_id,
          source_capability: source_capability,
@@ -67,7 +67,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
          command_id: context.command_id,
          correlation_id: context.correlation_id,
          tool_call_id: tool_call_id,
-         destination_call_spec_key: target.call_spec_key,
+         destination_flow_key: target.flow_key,
          destination_participant_id: target.participant_id,
          announcement: announcement,
          request_origin: Map.get(context, :request_origin),

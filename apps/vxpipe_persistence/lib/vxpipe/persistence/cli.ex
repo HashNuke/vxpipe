@@ -79,7 +79,7 @@ defmodule Vxpipe.Persistence.CLI do
 
   def revision_summary(%FlowRevision{} = revision, include_source? \\ false) do
     summary = %{
-      "call_spec_id" => revision.call_spec_id,
+      "flow_id" => revision.flow_id,
       "revision" => revision.revision,
       "schema_version" => revision.schema_version,
       "source_digest" => revision.source_digest,

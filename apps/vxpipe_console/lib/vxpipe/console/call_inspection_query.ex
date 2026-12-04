@@ -16,8 +16,8 @@ defmodule Vxpipe.Console.CallInspectionQuery do
          {:ok, access} <- Vxpipe.Calls.user_call_access(authority, tenant_key),
          {:ok, result} <- run(access, call_id, options),
          true <-
-           context.call.call_spec_id == result.call.call_spec_id and
-             context.call.call_spec_revision == result.call.call_spec_revision do
+           context.call.flow_id == result.call.flow_id and
+             context.call.flow_revision == result.call.flow_revision do
       {:ok, context, result}
     else
       false -> {:error, :call_inspection_unavailable}
@@ -68,8 +68,8 @@ defmodule Vxpipe.Console.CallInspectionQuery do
 
   defp validate_plan(prepared, call) do
     if prepared.id == call.id and prepared.tenant_key == call.tenant_key and
-         prepared.call_spec_id == call.call_spec_id and
-         prepared.call_spec_revision == call.call_spec_revision,
+         prepared.flow_id == call.flow_id and
+         prepared.flow_revision == call.flow_revision,
        do: :ok,
        else: {:error, :call_inspection_unavailable}
   end

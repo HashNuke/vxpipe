@@ -296,9 +296,9 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
            tenant_key: tenant,
            service: name,
            number: number,
-           call_spec_id: id,
-           call_spec_name: title,
-           call_spec_revision: revision,
+           flow_id: id,
+           flow_name: title,
+           flow_revision: revision,
            participant_ref: participant,
            ambiguous: ambiguous
          },

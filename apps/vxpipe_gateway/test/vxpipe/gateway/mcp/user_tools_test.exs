@@ -39,7 +39,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
     assert {:ok, _} =
              FlowTools.authorize(reader, "list_flows", %{"tenant_key" => @tenant})
 
-    write_args = %{"tenant_key" => @tenant, "call_spec_definition" => %{}}
+    write_args = %{"tenant_key" => @tenant, "flow_definition" => %{}}
     assert {:error, :forbidden} = FlowTools.authorize(reader, "create_flow", write_args)
     assert {:error, :forbidden} = FlowTools.call(reader, "create_flow", write_args, [])
 
@@ -144,7 +144,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
     }
   end
 
-  defp call_args, do: %{"tenant_key" => @tenant, "call_spec_id" => "spec"}
+  defp call_args, do: %{"tenant_key" => @tenant, "flow_id" => "spec"}
   defp names(tools), do: Enum.map(tools, & &1.name)
   defp options, do: [identity_dependencies: AccountStore.dependencies()]
 

@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.AttachConnection
@@ -1009,7 +1009,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
         |> put_in([:participants, "assistant", :variable_permissions], %{"intake" => permissions})
       end
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "sts-lifecycle", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-lifecycle", revision: 1)
 
     initial =
       if permissions == [],
@@ -1019,7 +1019,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "sts-lifecycle", revision: 1},
+                 flow: %{id: "sts-lifecycle", revision: 1},
                  transport: %{type: "web"},
                  initial_variables: initial
                },
@@ -1028,7 +1028,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(spec, invocation, %{
+             FlowCompiler.compile(spec, invocation, %{
                host_tools: %{
                  "lifecycle" => CallEngine.STSLifecycleTool,
                  "background" => CallEngine.STSBackgroundTool

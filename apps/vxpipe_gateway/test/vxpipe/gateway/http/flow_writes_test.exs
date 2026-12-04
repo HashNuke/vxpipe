@@ -18,7 +18,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
       assert created.status == 201
       assert_receive {:save, author, @tenant, %{"name" => "Example"}, nil, %{}}
       assert is_struct(author, kind)
-      assert JSON.decode!(created.resp_body)["call_spec"]["revision"] == 1
+      assert JSON.decode!(created.resp_body)["flow"]["revision"] == 1
       refute created.resp_body =~ "must-not-echo"
       assert get_resp_header(created, "cache-control") == ["no-store"]
 
@@ -37,7 +37,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
       published = request(:post, path <> "/existing/revisions/2/publish", key, %{})
       assert published.status == 200
       assert_receive {:publish, ^author, @tenant, "existing", 2}
-      assert JSON.decode!(published.resp_body)["call_spec"]["published"]
+      assert JSON.decode!(published.resp_body)["flow"]["published"]
     end
   end
 
@@ -153,7 +153,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
     assert response.status == 503
 
     assert JSON.decode!(response.resp_body) == %{
-             "error" => %{"code" => "call_spec_authoring_unavailable"}
+             "error" => %{"code" => "flow_authoring_unavailable"}
            }
 
     refute response.resp_body =~ "private"
@@ -194,7 +194,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
     for {source, path} <- cases do
       assert {:error, error} =
-               Vxpipe.CallEngine.CallSpec.new(source, resource_id: "test", revision: 1)
+               Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
 
       assert error.details["path"] == path
 
@@ -204,7 +204,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
         assert JSON.decode!(response.resp_body) == %{
                  "error" => %{
-                   "code" => "invalid_call_spec",
+                   "code" => "invalid_flow",
                    "path" => path,
                    "reason" => error.details["reason"]
                  }
@@ -220,7 +220,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
           {:revision_conflict, 409, "revision_conflict"},
           {:revision_generation_exhausted, 409, "revision_conflict"},
           {:invalid_telephony_route, 422, "invalid_telephony_route"},
-          {:private_call_spec_material, 422, "private_call_spec_material"}
+          {:private_flow_material, 422, "private_flow_material"}
         ] do
       for {route, body} <- [
             {@tenant_path, %{"source" => %{}}},
@@ -256,20 +256,20 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
         @tenant_path <> "/existing/revisions/1/publish",
         "tenant-key",
         %{},
-        {:error, {:call_spec_not_publishable, errors}}
+        {:error, {:flow_not_publishable, errors}}
       )
 
     assert response.status == 409
 
     assert JSON.decode!(response.resp_body)["error"] == %{
-             "code" => "call_spec_not_publishable",
+             "code" => "flow_not_publishable",
              "path" => error.details["path"],
              "reason" => error.details["reason"]
            }
 
     revision = %Vxpipe.Calls.FlowRevision{
       tenant_key: @tenant,
-      call_spec_id: "id",
+      flow_id: "id",
       revision: 1,
       schema_version: "20261004.01",
       source: %{},
@@ -285,7 +285,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
     saved = request(:post, @tenant_path, "tenant-key", %{"source" => %{}}, {:ok, revision})
 
     assert [%{"code" => "unsupported_call_plan", "path" => path, "reason" => reason}] =
-             JSON.decode!(saved.resp_body)["call_spec"]["validation_errors"]
+             JSON.decode!(saved.resp_body)["flow"]["validation_errors"]
 
     assert path == error.details["path"]
     assert reason == error.details["reason"]
@@ -306,7 +306,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
           })
         ] do
       assert {:error, error} =
-               Vxpipe.CallEngine.CallSpec.new(source, resource_id: "test", revision: 1)
+               Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
 
       response =
         request(:post, @tenant_path, "tenant-key", %{"source" => source}, {:error, error})

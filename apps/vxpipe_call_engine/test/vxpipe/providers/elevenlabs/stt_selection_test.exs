@@ -2,7 +2,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTSelectionTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{CapabilityCatalog, SpeechToTextRuntime}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Providers.ElevenLabs.{Scribe, STTSession}
   alias Vxpipe.Providers.Registry
 

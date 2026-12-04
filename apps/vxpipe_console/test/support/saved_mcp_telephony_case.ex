@@ -138,7 +138,7 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.flow_id, draft.revision, c.options)
 
     published
   end
@@ -148,7 +148,7 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
     assert_receive {:test_telephony_answer, answer}, 5_000
     assert post_event(c, "call-answered-incoming").status == 200
     assert {:ok, page} = Calls.list_calls(c.principal, c.options)
-    [call] = Enum.filter(page.calls, &(&1.call_spec_id == published.call_spec_id))
+    [call] = Enum.filter(page.calls, &(&1.flow_id == published.flow_id))
     assert {:ok, call} = Calls.fetch_call(c.tenant, call.id, c.options)
     track_cleanup(c, call)
     assert call.state == :running
@@ -164,7 +164,7 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
   end
 
   def outgoing(c, published) do
-    path = "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls"
+    path = "/api/tenants/#{c.tenant}/flows/#{published.flow_id}/calls"
     response = api(c.secret, :post, path, %{"to" => "+15550001002"})
     assert response.status == 201, response.resp_body
     body = JSON.decode!(response.resp_body)

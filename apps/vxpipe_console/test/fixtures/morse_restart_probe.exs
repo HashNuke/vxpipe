@@ -1,6 +1,6 @@
 defmodule Vxpipe.Console.Test.MorseRestartProbe do
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Diagnostics.{AgentRuntimeModelProvider, ModelFixture}
   alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ParticipantTranscription, TextOutput}
@@ -40,13 +40,13 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
     [] = draft.validation_errors
 
     {:ok, publication} =
-      Vxpipe.Calls.publish_flow(tenant.key, draft.call_spec_id, draft.revision, options)
+      Vxpipe.Calls.publish_flow(tenant.key, draft.flow_id, draft.revision, options)
 
     File.write!(
       path,
       Jason.encode!(%{
         tenant: tenant.key,
-        id: publication.call_spec_id,
+        id: publication.flow_id,
         revision: publication.revision,
         service: service.id,
         version: service.version,
@@ -131,22 +131,22 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, settings)
 
       {:ok, spec} =
-        CallSpec.new(publication.source,
-          resource_id: publication.call_spec_id,
+        Flow.new(publication.source,
+          resource_id: publication.flow_id,
           revision: publication.revision
         )
 
       {:ok, invocation} =
         CallInvocation.new(
           %{
-            call_spec: %{id: publication.call_spec_id, revision: publication.revision},
+            flow: %{id: publication.flow_id, revision: publication.revision},
             transport: %{type: "web"}
           },
           tenant_id: pin["tenant"],
           actor_id: "restart-fixture"
         )
 
-      {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+      {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
       {:ok, room} =
         Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,

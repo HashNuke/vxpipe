@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RuntimeAdmissionTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.AgentRuntime.{RoundCandidate, ToolCall}
-  alias Vxpipe.CallEngine.CallSpec.{GuardrailQuestion, Guardrails}
+  alias Vxpipe.CallEngine.Flow.{GuardrailQuestion, Guardrails}
   alias Vxpipe.CallEngine.Guardrails.{Participant, RuntimeAdmission, TransferAdmission}
 
   defmodule FakeRoom do
@@ -120,7 +120,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RuntimeAdmissionTest do
 
     assert {:accept, %{binds: [bind]}} = result
     assert bind.invocation_id == "transfer-1"
-    assert bind.destination_call_spec_key == "billing"
+    assert bind.destination_flow_key == "billing"
     assert bind.source_activation_id == "activation-1"
     assert bind.incarnation_id == "incarnation-1"
     assert is_binary(bind.policy_digest)

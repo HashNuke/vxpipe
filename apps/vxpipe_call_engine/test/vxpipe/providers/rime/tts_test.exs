@@ -3,7 +3,7 @@ defmodule Vxpipe.Providers.Rime.TTSTest do
 
   alias Vxpipe.Providers.Rime.{TTS, TTSSession}
   alias Vxpipe.CallEngine.{CapabilityCatalog, TextToSpeechRuntime}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Providers.Registry
 
   test "configures TTS as raw mono PCM and rejects unsupported models" do

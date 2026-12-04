@@ -116,8 +116,8 @@ defmodule Vxpipe.Console.CallInspectionTest do
     %CallSummary{
       id: "call-public-id",
       tenant_key: @tenant_key,
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 1,
+      flow_id: "flow-public-id",
+      flow_revision: 1,
       state: :running,
       created_at: ~U[2026-09-09 16:30:00Z],
       started_at: ~U[2026-09-09 16:30:01Z],

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.SarvamServiceActivationTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
 
   alias Vxpipe.Persistence.{
@@ -52,28 +52,28 @@ defmodule Vxpipe.Console.SarvamServiceActivationTest do
     assert {:ok, publication} =
              Vxpipe.Calls.publish_flow(
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                options
              )
 
     assert {:ok, spec} =
-             CallSpec.new(publication.source,
-               resource_id: publication.call_spec_id,
+             Flow.new(publication.source,
+               resource_id: publication.flow_id,
                revision: publication.revision
              )
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: publication.call_spec_id, revision: publication.revision},
+                 flow: %{id: publication.flow_id, revision: publication.revision},
                  transport: %{type: "web"}
                },
                tenant_id: tenant.key,
                actor_id: "operator-test"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     runtime_options = [
       owner: self(),

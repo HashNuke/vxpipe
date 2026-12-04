@@ -275,48 +275,46 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       created =
         tool(oauth.access_token, session, 2, "create_flow", %{
           tenant_key: data.tenant.key,
-          call_spec_definition: spec_source()
+          flow_definition: spec_source()
         })
 
       assert created["isError"] == false
-      id = created["structuredContent"]["call_spec_id"]
+      id = created["structuredContent"]["flow_id"]
       assert created["structuredContent"]["validation_errors"] == []
       source = Map.put(spec_source(), "name", "Second revision")
 
       updated =
         rest_write(secret, :put, base <> "/" <> id, %{source: source}) |> json_response(201)
 
-      assert updated["call_spec"]["revision"] == 2
+      assert updated["flow"]["revision"] == 2
 
-      read = rest(secret, base <> "/" <> id) |> json_response(200) |> Map.fetch!("call_spec")
+      read = rest(secret, base <> "/" <> id) |> json_response(200) |> Map.fetch!("flow")
 
       mcp =
         tool(oauth.access_token, session, 3, "get_flow", %{
           tenant_key: data.tenant.key,
-          call_spec_id: id
+          flow_id: id
         })[
           "structuredContent"
         ]
 
       assert mcp ==
                read
-               |> Map.take(
-                 ~w(call_spec_id revision latest_revision published_revision publication)
-               )
-               |> Map.put("call_spec_definition", read["source"])
+               |> Map.take(~w(flow_id revision latest_revision published_revision publication))
+               |> Map.put("flow_definition", read["source"])
 
-      assert mcp["call_spec_definition"] == source
+      assert mcp["flow_definition"] == source
       assert mcp["published_revision"] == nil
 
       publication =
         tool(oauth.access_token, session, 4, "publish_flow_revision", %{
           tenant_key: data.tenant.key,
-          call_spec_id: id,
+          flow_id: id,
           revision: 1
         })
 
       assert %{
-               "call_spec_id" => ^id,
+               "flow_id" => ^id,
                "published_revision" => 1,
                "publication" => %{
                  "version" => 1,
@@ -326,11 +324,11 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
              } = publication["structuredContent"]
 
       historical = rest(secret, base <> "/" <> id <> "?revision=1") |> json_response(200)
-      assert historical["call_spec"]["source"] == spec_source()
-      assert historical["call_spec"]["latest_revision"] == 2
-      assert historical["call_spec"]["published_revision"] == 1
+      assert historical["flow"]["source"] == spec_source()
+      assert historical["flow"]["latest_revision"] == 2
+      assert historical["flow"]["published_revision"] == 1
 
-      assert historical["call_spec"]["publication"] ==
+      assert historical["flow"]["publication"] ==
                publication["structuredContent"]["publication"]
 
       listed = rest(secret, base) |> json_response(200)
@@ -342,15 +340,15 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
       assert mcp_list["pagination"] == listed["pagination"]
 
-      assert Enum.map(mcp_list["items"], & &1["call_spec_id"]) ==
-               Enum.map(listed["call_specs"], & &1["id"])
+      assert Enum.map(mcp_list["items"], & &1["flow_id"]) ==
+               Enum.map(listed["flows"], & &1["id"])
 
       for name <- ["get_flow", "update_flow"] do
-        args = %{tenant_key: data.tenant.key, call_spec_id: foreign_spec.call_spec_id}
+        args = %{tenant_key: data.tenant.key, flow_id: foreign_spec.flow_id}
 
         args =
           if name == "update_flow",
-            do: Map.put(args, :call_spec_definition, source),
+            do: Map.put(args, :flow_definition, source),
             else: args
 
         denied =
@@ -363,12 +361,12 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
           )
 
         assert denied["isError"] == true
-        assert denied["structuredContent"]["error"]["code"] == "call_spec_not_found"
+        assert denied["structuredContent"]["error"]["code"] == "flow_not_found"
       end
 
-      assert rest(secret, base <> "/" <> foreign_spec.call_spec_id).status == 404
+      assert rest(secret, base <> "/" <> foreign_spec.flow_id).status == 404
 
-      assert rest_write(secret, :put, base <> "/" <> foreign_spec.call_spec_id, %{source: source}).status ==
+      assert rest_write(secret, :put, base <> "/" <> foreign_spec.flow_id, %{source: source}).status ==
                404
     end
 
@@ -407,9 +405,9 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     {:ok, draft} = Calls.save_flow(data.tenant.key, source)
 
     {:ok, _published} =
-      Calls.publish_flow(data.tenant.key, draft.call_spec_id, draft.revision)
+      Calls.publish_flow(data.tenant.key, draft.flow_id, draft.revision)
 
-    creation_path = "/api/tenants/#{data.tenant.key}/flows/#{draft.call_spec_id}/calls"
+    creation_path = "/api/tenants/#{data.tenant.key}/flows/#{draft.flow_id}/calls"
 
     for {secret, index} <- Enum.with_index([data.key.secret, full.secret, platform.secret], 1) do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
@@ -419,7 +417,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       created =
         tool(oauth.access_token, session, 2, "create_call", %{
           tenant_key: data.tenant.key,
-          call_spec_id: draft.call_spec_id,
+          flow_id: draft.flow_id,
           variables: variables,
           idempotency_key: key
         })
@@ -515,7 +513,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       )
 
     {:ok, draft} = Calls.save_flow(data.tenant.key, spec_source())
-    {:ok, _} = Calls.publish_flow(data.tenant.key, draft.call_spec_id, draft.revision)
+    {:ok, _} = Calls.publish_flow(data.tenant.key, draft.flow_id, draft.revision)
 
     for secret <- [data.key.secret, full.secret, platform.secret] do
       oauth = MCPOAuth.equivalent_to_api_key(secret)
@@ -524,7 +522,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       created =
         tool(oauth.access_token, session, 2, "create_call", %{
           tenant_key: data.tenant.key,
-          call_spec_id: draft.call_spec_id
+          flow_id: draft.flow_id
         })
 
       id = created["structuredContent"]["call_id"]
@@ -577,8 +575,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     fake = Vxpipe.Console.Test.FakeUserIdentity
     Application.put_env(:vxpipe_console, :user_identity_backend, fake)
     {:ok, draft} = Calls.save_flow(data.tenant.key, spec_source())
-    {:ok, _} = Calls.publish_flow(data.tenant.key, draft.call_spec_id, draft.revision)
-    path = "/api/tenants/#{data.tenant.key}/flows/#{draft.call_spec_id}/calls"
+    {:ok, _} = Calls.publish_flow(data.tenant.key, draft.flow_id, draft.revision)
+    path = "/api/tenants/#{data.tenant.key}/flows/#{draft.flow_id}/calls"
 
     auth =
       post(build_conn(), "https://localhost/auth/api/login", %{

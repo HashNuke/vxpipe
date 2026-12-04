@@ -10,8 +10,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
         %Request{} = request,
         %State{participant_transfer_runtime: %Runtime{} = runtime} = state
       ) do
-    source = Map.get(runtime.plan.participants, request.source_call_spec_key)
-    destination = Map.get(runtime.plan.participants, request.destination_call_spec_key)
+    source = Map.get(runtime.plan.participants, request.source_flow_key)
+    destination = Map.get(runtime.plan.participants, request.destination_flow_key)
     connection = Map.get(state.connections, request.connection_id)
 
     if state.snapshot.tenant_id == request.tenant_id and
@@ -20,7 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
          source_voice_authorized?(state, request) and
          source != nil and source.kind == :agent and
          source.participant_id == request.source_participant_id and
-         request.destination_call_spec_key in source.transfers and
+         request.destination_flow_key in source.transfers and
          transferable_destination?(destination) and
          destination.participant_id == request.destination_participant_id and
          not MapSet.member?(state.participant_ids, request.destination_participant_id) and

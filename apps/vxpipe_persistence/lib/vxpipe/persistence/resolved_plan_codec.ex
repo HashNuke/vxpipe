@@ -1,36 +1,36 @@
 defmodule Vxpipe.Persistence.ResolvedPlanCodec do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.TransferPolicy
+  alias Vxpipe.CallEngine.Flow.TransferPolicy
   alias Vxpipe.CallEngine.ResolvedCallPlan
 
   @legacy_struct_modules %{
-    Vxpipe.CallEngine.CallDefinition => Vxpipe.CallEngine.CallSpec,
-    Vxpipe.CallEngine.CallDefinition.CallVariables => Vxpipe.CallEngine.CallSpec.CallVariables,
-    Vxpipe.CallEngine.CallDefinition.Capabilities => Vxpipe.CallEngine.CallSpec.Capabilities,
+    Vxpipe.CallEngine.CallDefinition => Vxpipe.CallEngine.Flow,
+    Vxpipe.CallEngine.CallDefinition.CallVariables => Vxpipe.CallEngine.Flow.CallVariables,
+    Vxpipe.CallEngine.CallDefinition.Capabilities => Vxpipe.CallEngine.Flow.Capabilities,
     Vxpipe.CallEngine.CallDefinition.CapabilityRequirements =>
-      Vxpipe.CallEngine.CallSpec.CapabilityRequirements,
+      Vxpipe.CallEngine.Flow.CapabilityRequirements,
     Vxpipe.CallEngine.CallDefinition.CapabilitySelection =>
-      Vxpipe.CallEngine.CallSpec.CapabilitySelection,
+      Vxpipe.CallEngine.Flow.CapabilitySelection,
     Vxpipe.CallEngine.CallDefinition.ConnectionIntent =>
-      Vxpipe.CallEngine.CallSpec.ConnectionIntent,
-    Vxpipe.CallEngine.CallDefinition.MediaPolicy => Vxpipe.CallEngine.CallSpec.MediaPolicy,
+      Vxpipe.CallEngine.Flow.ConnectionIntent,
+    Vxpipe.CallEngine.CallDefinition.MediaPolicy => Vxpipe.CallEngine.Flow.MediaPolicy,
     Vxpipe.CallEngine.CallDefinition.NumberFromVariable =>
-      Vxpipe.CallEngine.CallSpec.NumberFromVariable,
-    Vxpipe.CallEngine.CallDefinition.OpeningAudio => Vxpipe.CallEngine.CallSpec.OpeningAudio,
-    Vxpipe.CallEngine.CallDefinition.Participant => Vxpipe.CallEngine.CallSpec.Participant,
-    Vxpipe.CallEngine.CallDefinition.ToolSelection => Vxpipe.CallEngine.CallSpec.ToolSelection,
-    Vxpipe.CallEngine.CallDefinition.ToolVisibility => Vxpipe.CallEngine.CallSpec.ToolVisibility,
+      Vxpipe.CallEngine.Flow.NumberFromVariable,
+    Vxpipe.CallEngine.CallDefinition.OpeningAudio => Vxpipe.CallEngine.Flow.OpeningAudio,
+    Vxpipe.CallEngine.CallDefinition.Participant => Vxpipe.CallEngine.Flow.Participant,
+    Vxpipe.CallEngine.CallDefinition.ToolSelection => Vxpipe.CallEngine.Flow.ToolSelection,
+    Vxpipe.CallEngine.CallDefinition.ToolVisibility => Vxpipe.CallEngine.Flow.ToolVisibility,
     Vxpipe.CallEngine.CallDefinition.TransferHistory =>
-      Vxpipe.CallEngine.CallSpec.TransferHistory,
-    Vxpipe.CallEngine.CallDefinition.TransferPolicy => Vxpipe.CallEngine.CallSpec.TransferPolicy,
+      Vxpipe.CallEngine.Flow.TransferHistory,
+    Vxpipe.CallEngine.CallDefinition.TransferPolicy => Vxpipe.CallEngine.Flow.TransferPolicy,
     Vxpipe.CallEngine.CallDefinition.VariablePermissions =>
-      Vxpipe.CallEngine.CallSpec.VariablePermissions,
-    Vxpipe.CallEngine.CallDefinition.VariableSchema => Vxpipe.CallEngine.CallSpec.VariableSchema,
+      Vxpipe.CallEngine.Flow.VariablePermissions,
+    Vxpipe.CallEngine.CallDefinition.VariableSchema => Vxpipe.CallEngine.Flow.VariableSchema,
     Vxpipe.CallEngine.CallDefinition.VariableSection =>
-      Vxpipe.CallEngine.CallSpec.VariableSection,
-    Vxpipe.CallEngine.CallDefinition.WaitSounds => Vxpipe.CallEngine.CallSpec.WaitSounds,
-    Vxpipe.CallEngine.DefinitionCompiler => Vxpipe.CallEngine.CallSpecCompiler,
+      Vxpipe.CallEngine.Flow.VariableSection,
+    Vxpipe.CallEngine.CallDefinition.WaitSounds => Vxpipe.CallEngine.Flow.WaitSounds,
+    Vxpipe.CallEngine.DefinitionCompiler => Vxpipe.CallEngine.FlowCompiler,
     Vxpipe.CallEngine.ResolvedCallPlan => Vxpipe.CallEngine.ResolvedCallPlan,
     Vxpipe.CallEngine.ResolvedCallPlan.CallVariables =>
       Vxpipe.CallEngine.ResolvedCallPlan.CallVariables,
@@ -56,17 +56,17 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
 
   @legacy_field_renames %{
     Vxpipe.CallEngine.ResolvedCallPlan => %{
-      definition_id: :call_spec_id,
-      definition_revision: :call_spec_revision
+      definition_id: :flow_id,
+      definition_revision: :flow_revision
     },
-    Vxpipe.CallEngine.CallDefinition.Participant => %{definition_key: :call_spec_key},
-    Vxpipe.CallEngine.ResolvedCallPlan.Participant => %{definition_key: :call_spec_key},
+    Vxpipe.CallEngine.CallDefinition.Participant => %{definition_key: :flow_key},
+    Vxpipe.CallEngine.ResolvedCallPlan.Participant => %{definition_key: :flow_key},
     Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding => %{
-      source_definition_key: :source_call_spec_key
+      source_definition_key: :source_flow_key
     },
     Vxpipe.CallEngine.Tool.ParticipantTransfer.Request => %{
-      source_definition_key: :source_call_spec_key,
-      destination_definition_key: :destination_call_spec_key
+      source_definition_key: :source_flow_key,
+      destination_definition_key: :destination_flow_key
     }
   }
 
@@ -143,7 +143,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
        do:
          value |> Map.put_new(:speech_to_speech, nil) |> Map.put_new(:output_speech_to_text, nil)
 
-  defp normalize_reference_defaults(value, Vxpipe.CallEngine.CallSpec.Capabilities),
+  defp normalize_reference_defaults(value, Vxpipe.CallEngine.Flow.Capabilities),
     do:
       value
       |> Map.put_new(:speech_to_speech, nil)
@@ -151,10 +151,10 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
       |> Map.put_new(:decisions, nil)
 
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.ResolvedCallPlan.Participant),
-    do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.CallSpec.Guardrails{})
+    do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})
 
-  defp normalize_reference_defaults(value, Vxpipe.CallEngine.CallSpec.Participant),
-    do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.CallSpec.Guardrails{})
+  defp normalize_reference_defaults(value, Vxpipe.CallEngine.Flow.Participant),
+    do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})
 
   defp normalize_reference_defaults(value, _module), do: value
 
@@ -173,7 +173,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
 
   defp normalize_transfer_target(%{definition_key: key} = target) do
     target
-    |> Map.put_new(:call_spec_key, key)
+    |> Map.put_new(:flow_key, key)
     |> Map.delete(:definition_key)
   end
 

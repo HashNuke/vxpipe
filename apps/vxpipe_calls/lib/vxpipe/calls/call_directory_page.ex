@@ -5,9 +5,9 @@ defmodule Vxpipe.Calls.CallDirectoryPage do
 
   @enforce_keys [
     :tenant,
-    :call_specs,
-    :call_specs_truncated,
-    :selected_call_spec_id,
+    :flows,
+    :flows_truncated,
+    :selected_flow_id,
     :calls,
     :page,
     :page_size,
@@ -18,9 +18,9 @@ defmodule Vxpipe.Calls.CallDirectoryPage do
 
   @type t :: %__MODULE__{
           tenant: Tenant.t(),
-          call_specs: [FlowFilter.t()],
-          call_specs_truncated: boolean(),
-          selected_call_spec_id: String.t() | nil,
+          flows: [FlowFilter.t()],
+          flows_truncated: boolean(),
+          selected_flow_id: String.t() | nil,
           calls: [CallDirectorySummary.t()],
           page: pos_integer(),
           page_size: pos_integer(),

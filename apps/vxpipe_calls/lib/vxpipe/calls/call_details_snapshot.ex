@@ -8,7 +8,7 @@ defmodule Vxpipe.Calls.CallDetailsSnapshot do
     PublicationDecision
   }
 
-  @schema_version "20260912.01"
+  @schema_version "20261204.01"
 
   @derive {Inspect, except: [:contents, :document]}
   @enforce_keys [

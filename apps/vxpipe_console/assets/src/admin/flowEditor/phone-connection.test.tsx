@@ -50,7 +50,7 @@ test("owned numbers are fetched, assigned numbers disabled, search and more page
 });
 
 test("connection-level errors remain visible alongside the new cards", () => {
-  render(<ConnectionFields document={editorFixture} onChange={vi.fn()} participantKey="caller" services={[]} issues={[{ code: "invalid_call_spec", path: ["participants", "caller", "connection"], reason: "Choose a working connection" }]} />);
+  render(<ConnectionFields document={editorFixture} onChange={vi.fn()} participantKey="caller" services={[]} issues={[{ code: "invalid_flow", path: ["participants", "caller", "connection"], reason: "Choose a working connection" }]} />);
   expect(screen.getByText("Choose a working connection")).toBeInTheDocument();
 });
 

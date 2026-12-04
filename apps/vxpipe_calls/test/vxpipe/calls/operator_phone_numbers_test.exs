@@ -26,11 +26,11 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
       telephony_service_repository: TestTelephonyServiceRepository.repository([tenant]),
       flow_repository:
         {TestPhoneNumberAssignments,
-         {@tenant, [%{number: "+15550000001", call_spec_id: "other", name: "Reception"}]}},
+         {@tenant, [%{number: "+15550000001", flow_id: "other", name: "Reception"}]}},
       number_reader: reader
     ]
 
-    query = %{search: "555", page: nil, call_spec_id: nil}
+    query = %{search: "555", page: nil, flow_id: nil}
 
     assert {:ok, %{numbers: [%{available: false, assigned_to: ["Reception"]}], next_page: "2"}} =
              OperatorPhoneNumbers.list(
@@ -46,7 +46,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
                InstallationOperator.authority(),
                @tenant,
                "primary-phone",
-               %{query | call_spec_id: "other"},
+               %{query | flow_id: "other"},
                options
              )
   end
@@ -80,7 +80,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
       number_reader: reader
     ]
 
-    query = %{search: "555", page: nil, call_spec_id: nil}
+    query = %{search: "555", page: nil, flow_id: nil}
     member = member_principal(@tenant)
 
     assert {:ok, %{numbers: [%{available: true, assigned_to: []}], next_page: nil}} =
@@ -133,7 +133,7 @@ defmodule Vxpipe.Calls.OperatorPhoneNumbersTest do
       number_reader: reader
     ]
 
-    query = %{search: "", page: nil, call_spec_id: nil}
+    query = %{search: "", page: nil, flow_id: nil}
     member = member_principal(@tenant)
     privileged = privileged_principal(@tenant)
 

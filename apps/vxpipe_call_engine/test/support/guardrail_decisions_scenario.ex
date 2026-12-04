@@ -10,8 +10,8 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     TestCallStartup
   }
 
@@ -233,7 +233,7 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
                       kind: :participant_transfer_completed,
                       incarnation_id: ^incarnation,
                       tool_call_id: ^invocation,
-                      payload: %{"destination_call_spec_key" => "billing"}
+                      payload: %{"destination_flow_key" => "billing"}
                     }},
                    @wait
   end
@@ -413,17 +413,17 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       }
     }
 
-    {:ok, spec} = CallSpec.new(source, resource_id: "guardrails-#{kind}", revision: 1)
+    {:ok, spec} = Flow.new(source, resource_id: "guardrails-#{kind}", revision: 1)
 
     {:ok, invocation} =
       CallInvocation.new(
-        %{call_spec: %{id: spec.resource_id, revision: 1}, transport: %{type: "web"}},
+        %{flow: %{id: spec.resource_id, revision: 1}, transport: %{type: "web"}},
         tenant_id: tenant_id,
         actor_id: "operator"
       )
 
     {:ok, plan} =
-      CallSpecCompiler.compile(spec, invocation, %{
+      FlowCompiler.compile(spec, invocation, %{
         host_tools: %{"wait_for_test" => CallEngine.TestBlockingTool}
       })
 

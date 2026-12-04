@@ -18,7 +18,7 @@ const tenantDirectory = {
 
 const flowPage = {
   tenant: { key: "acme_demo_000001", name: "Acme" },
-  call_specs: [],
+  flows: [],
   pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 },
 };
 

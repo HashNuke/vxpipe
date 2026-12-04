@@ -250,11 +250,11 @@ defmodule Vxpipe.Gateway.Telephony.ManagedIncomingTest do
   end
 
   defp human_claim(scenario) do
-    alias Vxpipe.CallEngine.{CallSpec, CallInvocation, CallSpecCompiler}
+    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
     old = scenario.plan
 
     {:ok, spec} =
-      CallSpec.new(
+      Flow.new(
         %{
           schema_version: "20260915.01",
           entry_caller: "caller",
@@ -277,14 +277,14 @@ defmodule Vxpipe.Gateway.Telephony.ManagedIncomingTest do
           },
           limits: %{max_duration_ms: 60_000}
         },
-        resource_id: old.call_spec_id,
+        resource_id: old.flow_id,
         revision: 1
       )
 
     {:ok, invocation} =
       CallInvocation.new(
         %{
-          call_spec: %{id: old.call_spec_id, revision: 1},
+          flow: %{id: old.flow_id, revision: 1},
           initial_variables: %{},
           transport: %{type: "telephony"}
         },
@@ -294,7 +294,7 @@ defmodule Vxpipe.Gateway.Telephony.ManagedIncomingTest do
         room_id: old.room_id
       )
 
-    {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, scenario.service_options)
 
     %{

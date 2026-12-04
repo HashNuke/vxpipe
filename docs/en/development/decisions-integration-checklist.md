@@ -37,7 +37,7 @@ to the Decisions endpoint and model you intend to support.
   unique IDs across all of a participant’s lists.
   [Evidence packet](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/guardrails/evidence.ex),
   [request builder](../../../apps/vxpipe_call_engine/lib/vxpipe/providers/decisions_request.ex),
-  [policy limits](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/call_spec/guardrails.ex)
+  [policy limits](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/flow/guardrails.ex)
 
 - **Test scores and refusals.** Require exactly one numeric probability of
   Yes in `[0, 1]` per requested ID. Test missing, extra and duplicate IDs,

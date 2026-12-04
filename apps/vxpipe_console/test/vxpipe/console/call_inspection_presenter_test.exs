@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.CallInspectionPresenterTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec.{CapabilitySelection, ConnectionIntent}
+  alias Vxpipe.CallEngine.Flow.{CapabilitySelection, ConnectionIntent}
 
   alias Vxpipe.CallEngine.ResolvedCallPlan
 
@@ -650,8 +650,8 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     %CallSummary{
       id: "call-public-id",
       tenant_key: @tenant_key,
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 3,
+      flow_id: "flow-public-id",
+      flow_revision: 3,
       state: :ended,
       created_at: ~U[2026-09-16 09:00:00Z],
       started_at: ~U[2026-09-16 09:00:01Z],
@@ -747,8 +747,8 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     %PreparedCall{
       id: "call-public-id",
       tenant_key: @tenant_key,
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 3,
+      flow_id: "flow-public-id",
+      flow_revision: 3,
       schema_version: "20260915.01",
       participant_routes: %{},
       entry_caller: "caller",
@@ -768,8 +768,8 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
 
   defp resolved_plan do
     %ResolvedCallPlan{
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 3,
+      flow_id: "flow-public-id",
+      flow_revision: 3,
       schema_version: "20260915.01",
       tenant_id: @tenant_key,
       actor_id: "actor-public-id",
@@ -834,9 +834,9 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     }
   end
 
-  defp participant(call_spec_key, participant_id, kind, connection, capabilities, options \\ []) do
+  defp participant(flow_key, participant_id, kind, connection, capabilities, options \\ []) do
     %Participant{
-      call_spec_key: call_spec_key,
+      flow_key: flow_key,
       participant_id: participant_id,
       activation_id: nil,
       kind: kind,

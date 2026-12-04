@@ -6,8 +6,8 @@ defmodule Vxpipe.CallEngine.UniversalAgentProtocolTest do
   alias Vxpipe.CallEngine.{
     AgentProtocol,
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     TestTurnCall
   }
 
@@ -26,17 +26,17 @@ defmodule Vxpipe.CallEngine.UniversalAgentProtocolTest do
 
       source =
         put_in(
-          TestTurnCall.call_spec(),
+          TestTurnCall.flow(),
           [:participants, "receiver", :capabilities, :model_inference],
           %{provider: provider, model: model.id}
         )
 
-      assert {:ok, spec} = CallSpec.new(source, resource_id: "universal", revision: 1)
+      assert {:ok, spec} = Flow.new(source, resource_id: "universal", revision: 1)
 
       assert {:ok, invocation} =
                CallInvocation.new(
                  %{
-                   call_spec: %{id: "universal", revision: 1},
+                   flow: %{id: "universal", revision: 1},
                    initial_variables: %{},
                    transport: %{type: "web"}
                  },
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.UniversalAgentProtocolTest do
                  actor_id: "actor"
                )
 
-      assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
       assert {:ok, modern} = AgentProtocol.pin(plan, protocol)
       assert modern.agent_protocol == protocol
       assert {:ok, _legacy} = AgentProtocol.pin(plan, nil)

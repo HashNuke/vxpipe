@@ -58,7 +58,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
              Calls.publish_authorized_flow(
                InstallationOperator.authority(),
                data.first.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                data.options
              )
@@ -230,7 +230,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
              Calls.publish_authorized_flow(
                InstallationOperator.authority(),
                data.second.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                data.options
              )
@@ -303,7 +303,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
       Calls.publish_authorized_flow(
         InstallationOperator.authority(),
         tenant,
-        draft.call_spec_id,
+        draft.flow_id,
         draft.revision,
         data.options
       )
@@ -314,18 +314,18 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
   # Simulate pre-guard data so ingress proves its own ambiguity boundary.
   defp force_publish(draft) do
     import Ecto.Query
-    alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, TelephonyRoute}
+    alias Vxpipe.Persistence.Schema.{Flow, FlowRevision, TelephonyRoute}
 
     revision =
-      Repo.get_by!(FlowRevision, call_spec_id: draft.call_spec_id, revision: draft.revision)
+      Repo.get_by!(FlowRevision, flow_id: draft.flow_id, revision: draft.revision)
 
     now = DateTime.utc_now()
 
-    Repo.update_all(from(s in CallSpec, where: s.id == ^draft.call_spec_id),
+    Repo.update_all(from(s in Flow, where: s.id == ^draft.flow_id),
       set: [published_revision_id: revision.id, published_at: now]
     )
 
-    Repo.update_all(from(r in TelephonyRoute, where: r.call_spec_revision_id == ^revision.id),
+    Repo.update_all(from(r in TelephonyRoute, where: r.flow_revision_id == ^revision.id),
       set: [published_at: now]
     )
   end

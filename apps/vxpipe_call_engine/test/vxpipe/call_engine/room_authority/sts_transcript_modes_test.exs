@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
 
   alias Vxpipe.CallEngine.Event.{
@@ -1590,17 +1590,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       participants: participants
     }
 
-    assert {:ok, spec} = CallSpec.new(source, resource_id: "sts-modes", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-modes", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
-               %{call_spec: %{id: "sts-modes", revision: 1}, transport: %{type: "web"}},
+               %{flow: %{id: "sts-modes", revision: 1}, transport: %{type: "web"}},
                tenant_id: "tenant-sts-modes",
                actor_id: "actor-sts-modes"
              )
 
     assert {:ok, plan} =
-             CallSpecCompiler.compile(spec, invocation, %{
+             FlowCompiler.compile(spec, invocation, %{
                host_tools: %{
                  "echo_context" => CallEngine.STSContextTool,
                  "lifecycle" => CallEngine.STSLifecycleTool

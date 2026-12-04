@@ -38,8 +38,7 @@ defmodule Vxpipe.Gateway.Integration.RTVIDeepgramFluxTest do
                       room_creation: [
                         enabled: true,
                         trusted_call: [
-                          call_spec:
-                            TestTurnCall.call_spec(speech_to_text: true, text_to_speech: true),
+                          flow: TestTurnCall.flow(speech_to_text: true, text_to_speech: true),
                           resource_id: "live-speech-flow",
                           revision: 1,
                           host_tools: %{}

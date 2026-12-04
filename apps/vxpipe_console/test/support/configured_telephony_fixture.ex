@@ -529,7 +529,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
     assert {:ok, publication} =
              Calls.publish_flow(
                fixture.tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                fixture.options
              )

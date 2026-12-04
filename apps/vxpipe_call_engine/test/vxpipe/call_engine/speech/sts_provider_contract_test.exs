@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.Speech.STSProviderContractTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.CapabilityCatalog
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Provider.MorseCodeSTS.Session, as: MorseSTS
   alias Vxpipe.CallEngine.Speech.{Descriptor, Event, STSProvider}
   alias Vxpipe.Providers.Registry

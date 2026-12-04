@@ -6,7 +6,7 @@ export function apiKeysFixture(role: Role, user: User, tenants: Tenant[], scenar
   const access = (tenant: Tenant, resource: string) => effectiveAccess(role, resource, user.memberships.find(m => m.tenantId === tenant.id)?.access);
   const canPlatformRead = !!role.kind || role.grants.some(g => g.permission === "platform_api_keys.read");
   const eligible = (kind: KeyKind) => tenants.filter(t => access(t, "access_keys") === "write" && access(t, "calls") === "write" &&
-    (kind !== "full" || ["call_specs", "tenant_services", "tenant_api_keys"].every(resource => access(t, resource) === "write")));
+    (kind !== "full" || ["flows", "tenant_services", "tenant_api_keys"].every(resource => access(t, resource) === "write")));
   const kinds: KeyKind[] = [
     ...(eligible("calls").length ? ["calls" as const] : []),
     ...(eligible("full").length ? ["full" as const] : []),

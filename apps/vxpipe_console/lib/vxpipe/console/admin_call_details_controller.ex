@@ -12,8 +12,8 @@ defmodule Vxpipe.Console.AdminCallDetailsController do
       {:ok, context, result} ->
         respond(conn, :ok, %{
           tenant: %{key: context.tenant.key, name: context.tenant.name},
-          call_spec: %{id: context.call.call_spec_id, name: context.call.call_spec_name},
-          call_spec_revision: context.call.call_spec_revision,
+          flow: %{id: context.call.flow_id, name: context.call.flow_name},
+          flow_revision: context.call.flow_revision,
           inspection: CallInspectionPresenter.present(result)
         })
 

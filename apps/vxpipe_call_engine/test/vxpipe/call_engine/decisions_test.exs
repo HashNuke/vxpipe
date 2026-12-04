@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.DecisionsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.{Decisions, ProviderCredential, TestTenantCredentialSource}
 
   @providers [

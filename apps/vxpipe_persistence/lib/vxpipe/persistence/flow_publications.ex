@@ -1,26 +1,26 @@
 defmodule Vxpipe.Persistence.FlowPublications do
   @moduledoc "One-statement publication status and bounded history for a tenant-checked spec."
   import Ecto.Query
-  alias Vxpipe.Persistence.Schema.{CallSpec, FlowPublication, FlowRevision}
+  alias Vxpipe.Persistence.Schema.{Flow, FlowPublication, FlowRevision}
 
-  def read(repo, call_spec_id) do
+  def read(repo, flow_id) do
     latest =
       from(r in FlowRevision,
-        where: r.call_spec_id == ^call_spec_id,
+        where: r.flow_id == ^flow_id,
         order_by: [desc: r.revision],
         limit: 1
       )
 
     rows =
       repo.all(
-        from(s in CallSpec,
+        from(s in Flow,
           join: draft in subquery(latest),
-          on: draft.call_spec_id == s.id,
+          on: draft.flow_id == s.id,
           left_join: live in FlowRevision,
           on: live.id == s.published_revision_id,
           left_join: event in FlowPublication,
-          on: event.call_spec_id == s.id and event.version <= s.published_version,
-          where: s.id == ^call_spec_id,
+          on: event.flow_id == s.id and event.version <= s.published_version,
+          where: s.id == ^flow_id,
           order_by: [desc: event.version],
           limit: 3,
           select:

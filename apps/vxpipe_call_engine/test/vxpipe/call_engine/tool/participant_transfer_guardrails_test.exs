@@ -86,12 +86,12 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.GuardrailsTest do
 
   defp transfer_binding(%{activation: activation}, digest \\ "digest-t1") do
     %Binding{
-      source_call_spec_key: "reception",
+      source_flow_key: "reception",
       source_participant_id: "part-reception",
       source_activation_id: activation,
       targets: %{
         "billing" => %{
-          call_spec_key: "billing",
+          flow_key: "billing",
           participant_id: "part-billing",
           description: "Billing",
           reason_required: false
@@ -141,7 +141,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.GuardrailsTest do
       verdict: :passed,
       source_activation_id: "activation-1",
       source_participant_id: "part-reception",
-      destination_call_spec_key: "billing",
+      destination_flow_key: "billing",
       policy_digest: "digest-t1",
       incarnation_id: "incarnation-1",
       checked_at_ms: System.monotonic_time(:millisecond),
@@ -267,7 +267,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.GuardrailsTest do
                       policy_revision: 4,
                       verdict: :passed,
                       invocation_id: "transfer-1",
-                      destination_call_spec_key: "billing"
+                      destination_flow_key: "billing"
                     }}
 
     assert request.transfer_admission == nil

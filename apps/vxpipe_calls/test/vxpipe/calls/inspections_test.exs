@@ -167,8 +167,8 @@ defmodule Vxpipe.Calls.InspectionsTest do
     %CallSummary{
       id: id,
       tenant_key: tenant_key,
-      call_spec_id: "flow-1",
-      call_spec_revision: 1,
+      flow_id: "flow-1",
+      flow_revision: 1,
       state: :running,
       created_at: created_at,
       started_at: DateTime.add(created_at, 1, :second),

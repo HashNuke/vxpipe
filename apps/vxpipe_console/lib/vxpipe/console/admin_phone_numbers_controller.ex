@@ -1,13 +1,13 @@
 defmodule Vxpipe.Console.AdminPhoneNumbersController do
   @moduledoc false
   use Phoenix.Controller, formats: [:json]
-  alias Vxpipe.Calls.{CallSpecErrors, OperatorPhoneNumbers}
+  alias Vxpipe.Calls.{FlowErrors, OperatorPhoneNumbers}
 
   def index(conn, %{"tenant_key" => tenant, "service" => service} = params) do
     query = %{
       search: Map.get(params, "search", ""),
       page: Map.get(params, "page"),
-      call_spec_id: Map.get(params, "call_spec_id")
+      flow_id: Map.get(params, "flow_id")
     }
 
     request_options = Application.get_env(:vxpipe_console, :phone_number_request_options, [])
@@ -32,7 +32,7 @@ defmodule Vxpipe.Console.AdminPhoneNumbersController do
         json(conn, page)
 
       {:error, reason} ->
-        {status, error} = CallSpecErrors.response(reason)
+        {status, error} = FlowErrors.response(reason)
         conn |> put_status(status) |> json(%{error: error})
     end
   rescue

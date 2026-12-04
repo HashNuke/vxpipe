@@ -11,7 +11,7 @@ defmodule Mix.Tasks.Vxpipe.Flow.Save do
     options =
       CLI.options!(
         arguments,
-        [tenant: :string, file: :string, call_spec_id: :string],
+        [tenant: :string, file: :string, flow_id: :string],
         [:tenant, :file]
       )
 
@@ -19,9 +19,9 @@ defmodule Mix.Tasks.Vxpipe.Flow.Save do
     source = options |> Keyword.fetch!(:file) |> CLI.read_json_file!()
 
     workflow_options =
-      case Keyword.get(options, :call_spec_id) do
+      case Keyword.get(options, :flow_id) do
         nil -> []
-        call_spec_id -> [call_spec_id: call_spec_id]
+        flow_id -> [flow_id: flow_id]
       end
 
     revision =

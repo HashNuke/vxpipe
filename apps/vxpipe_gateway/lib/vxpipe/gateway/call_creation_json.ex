@@ -4,8 +4,8 @@ defmodule Vxpipe.Gateway.CallCreationJSON do
   def call(call) do
     %{
       id: call.id,
-      call_spec_id: call.call_spec_id,
-      revision: call.call_spec_revision,
+      flow_id: call.flow_id,
+      revision: call.flow_revision,
       state: Atom.to_string(call.state),
       outgoing_outcome: call.outgoing_outcome && Atom.to_string(call.outgoing_outcome)
     }

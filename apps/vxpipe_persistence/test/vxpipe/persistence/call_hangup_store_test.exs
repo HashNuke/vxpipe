@@ -21,14 +21,14 @@ defmodule Vxpipe.Persistence.CallHangupStoreTest do
     {:ok, tenant, key} = Administration.bootstrap_tenant("Hangup intent", [:calls], options)
     {:ok, actor} = Calls.authenticate(tenant.key, key.secret, :calls, options)
     {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
-    {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
 
     %{
       tenant: tenant.key,
       tenant_record: tenant,
       actor: actor,
       options: options,
-      spec: published.call_spec_id
+      spec: published.flow_id
     }
   end
 
@@ -142,10 +142,10 @@ defmodule Vxpipe.Persistence.CallHangupStoreTest do
       )
 
     {:ok, draft} = Calls.save_flow(c.tenant, outgoing, options)
-    {:ok, published} = Calls.publish_flow(c.tenant, draft.call_spec_id, 1, options)
+    {:ok, published} = Calls.publish_flow(c.tenant, draft.flow_id, 1, options)
 
     {:ok, call} =
-      Calls.claim_call(c.actor, c.tenant, published.call_spec_id, %{}, nil, nil, options)
+      Calls.claim_call(c.actor, c.tenant, published.flow_id, %{}, nil, nil, options)
 
     {:ok, failed} = Calls.mark_outgoing_call_failed(call, :startup_unknown, options)
     assert failed.outgoing_outcome == :unknown

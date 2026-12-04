@@ -11,7 +11,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceStore do
     UsageStore
   }
 
-  alias Vxpipe.Persistence.Schema.{Call, CallSpec, FlowRevision, TelephonyLeg, Tenant}
+  alias Vxpipe.Persistence.Schema.{Call, Flow, FlowRevision, TelephonyLeg, Tenant}
 
   @spec read(module(), String.t(), String.t()) ::
           {:ok, CallDetailsSourceRead.t()} | {:error, term()}
@@ -42,19 +42,19 @@ defmodule Vxpipe.Persistence.CallDetailsSourceStore do
         join: tenant in Tenant,
         on: tenant.id == call.tenant_id,
         join: revision in FlowRevision,
-        on: revision.id == call.call_spec_revision_id,
-        join: call_spec in CallSpec,
-        on: call_spec.id == revision.call_spec_id,
+        on: revision.id == call.flow_revision_id,
+        join: flow in Flow,
+        on: flow.id == revision.flow_id,
         where: tenant.key == ^tenant_key and call.public_id == ^call_id,
-        select: {call, tenant, call_spec, revision}
+        select: {call, tenant, flow, revision}
       )
 
     case repo.one(query) do
       nil ->
         {:error, :call_not_found}
 
-      {stored, tenant, call_spec, revision} ->
-        with {:ok, call} <- PreparedCallRecord.load(stored, {tenant, call_spec, revision}) do
+      {stored, tenant, flow, revision} ->
+        with {:ok, call} <- PreparedCallRecord.load(stored, {tenant, flow, revision}) do
           {:ok, call, stored.id}
         end
     end

@@ -1,14 +1,14 @@
 defmodule Vxpipe.CallEngine.CallVariablesTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.CallSpec
+  alias Vxpipe.CallEngine.Flow
   alias Vxpipe.CallEngine.CallInvocation
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.Archive.Handoff
   alias Vxpipe.CallEngine.Archive.Supervisor, as: ArchiveSupervisor
   alias Vxpipe.CallEngine.CallVariables.{BaselineSnapshot, UpdateSnapshot}
   alias Vxpipe.CallEngine.Command.{ReadCallVariables, UpdateCallVariables}
-  alias Vxpipe.CallEngine.CallSpecCompiler
+  alias Vxpipe.CallEngine.FlowCompiler
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.TestArchiveWriter
 
@@ -139,7 +139,7 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
   end
 
   test "discovery reads all permitted sections when a form has more than 32 sections" do
-    input = call_spec_input()
+    input = flow_input()
     names = for index <- 1..33, do: "intake_#{index}"
     sections = Map.new(names, &{&1, input.call_variables.sections["intake"]})
     grants = Map.new(names, &{&1, ["read", "write"]})
@@ -585,12 +585,12 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
     )
   end
 
-  defp resolved_plan(input \\ call_spec_input()) do
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "support", revision: 1)
+  defp resolved_plan(input \\ flow_input()) do
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: "support", revision: 1)
 
     invocation_input = %{
-      call_spec: %{id: "support", revision: 1},
+      flow: %{id: "support", revision: 1},
       initial_variables: %{
         "customer" => %{
           "id" => "customer-1",
@@ -609,11 +609,11 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: @schema_version,
       entry_caller: "caller",

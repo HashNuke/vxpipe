@@ -4,8 +4,8 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
   @moduletag :capture_log
   @moduletag timeout: 120_000
 
-  alias Vxpipe.CallEngine.{CallInvocation, CallSpec, CallSpecCompiler}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Calls.{Administration, ProviderCredentials}
 
   alias Vxpipe.Persistence.{
@@ -54,7 +54,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
         {:ok, published} =
           Vxpipe.Calls.publish_flow(
             tenant.key,
-            draft.call_spec_id,
+            draft.flow_id,
             draft.revision,
             context.options
           )
@@ -62,7 +62,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
         {:ok, reloaded} =
           Vxpipe.Calls.fetch_flow(
             tenant.key,
-            published.call_spec_id,
+            published.flow_id,
             published.revision,
             context.options
           )
@@ -70,22 +70,22 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
         assert reloaded.source == published.source
 
         {:ok, spec} =
-          CallSpec.new(reloaded.source,
-            resource_id: reloaded.call_spec_id,
+          Flow.new(reloaded.source,
+            resource_id: reloaded.flow_id,
             revision: reloaded.revision
           )
 
         {:ok, invocation} =
           CallInvocation.new(
             %{
-              call_spec: %{id: reloaded.call_spec_id, revision: reloaded.revision},
+              flow: %{id: reloaded.flow_id, revision: reloaded.revision},
               transport: %{type: "web"}
             },
             tenant_id: tenant.key,
             actor_id: "restart-fixture"
           )
 
-        {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+        {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
         {mode, plan}
       end
 

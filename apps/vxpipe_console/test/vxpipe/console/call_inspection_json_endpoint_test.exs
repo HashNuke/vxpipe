@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
   import Phoenix.ConnTest
   import Plug.Conn, only: [get_resp_header: 2, put_req_header: 3]
 
-  alias Vxpipe.CallEngine.CallSpec.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.ResolvedCallPlan.{Capabilities, Participant}
 
@@ -68,12 +68,12 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
 
     assert response["tenant"] == %{"key" => @tenant_key, "name" => "Example tenant"}
 
-    assert response["call_spec"] == %{
+    assert response["flow"] == %{
              "id" => "flow-public-id",
              "name" => "Delivery rescheduling"
            }
 
-    assert response["call_spec_revision"] == 1
+    assert response["flow_revision"] == 1
     assert inspection["schema_version"] == 1
     assert inspection["call"]["id"] == @call_id
     assert inspection["participants"] |> List.first() |> Map.fetch!("id") == "caller-runtime"
@@ -186,9 +186,9 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     assert {:ok, context, inspection} =
              Vxpipe.Console.CallInspectionQuery.fetch(actor, @tenant_key, @call_id)
 
-    assert context.call.call_spec_revision == inspection.call.call_spec_revision
+    assert context.call.flow_revision == inspection.call.flow_revision
 
-    changed = %{call_directory_summary() | call_spec_revision: 2}
+    changed = %{call_directory_summary() | flow_revision: 2}
     configure_admin_repository({:ok, {tenant(), changed}})
 
     assert {:error, :call_inspection_unavailable} =
@@ -235,9 +235,9 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
   defp call_directory_summary do
     %CallDirectorySummary{
       id: @call_id,
-      call_spec_id: "flow-public-id",
-      call_spec_name: "Delivery rescheduling",
-      call_spec_revision: 1,
+      flow_id: "flow-public-id",
+      flow_name: "Delivery rescheduling",
+      flow_revision: 1,
       state: :running,
       created_at: ~U[2026-09-16 09:00:00Z],
       started_at: ~U[2026-09-16 09:00:01Z],
@@ -271,8 +271,8 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     %CallSummary{
       id: @call_id,
       tenant_key: @tenant_key,
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 1,
+      flow_id: "flow-public-id",
+      flow_revision: 1,
       state: :running,
       created_at: ~U[2026-09-16 09:00:00Z],
       started_at: ~U[2026-09-16 09:00:01Z],
@@ -286,8 +286,8 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     %PreparedCall{
       id: @call_id,
       tenant_key: @tenant_key,
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 1,
+      flow_id: "flow-public-id",
+      flow_revision: 1,
       schema_version: "20260915.01",
       participant_routes: %{},
       entry_caller: "caller",
@@ -307,8 +307,8 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
 
   defp resolved_plan do
     %ResolvedCallPlan{
-      call_spec_id: "flow-public-id",
-      call_spec_revision: 1,
+      flow_id: "flow-public-id",
+      flow_revision: 1,
       schema_version: "20260915.01",
       tenant_id: @tenant_key,
       actor_id: "actor-public-id",
@@ -329,7 +329,7 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
 
   defp caller do
     %Participant{
-      call_spec_key: "caller",
+      flow_key: "caller",
       participant_id: "caller-runtime",
       activation_id: nil,
       kind: :human,

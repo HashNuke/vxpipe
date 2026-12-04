@@ -10,7 +10,7 @@ vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 
 const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
-const stored = { call_spec_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
+const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 function hangingCatalogTransport() {
@@ -22,9 +22,9 @@ function hangingCatalogTransport() {
     });
     if (url.pathname.endsWith("/flow-editor-lookups")) return reply({ credential_names: {}, telephony_services: [], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } });
     if (url.pathname.includes("/providers")) return new Promise<Response>(() => {});
-    if (init?.method === "POST" || init?.method === "PUT") return reply({ call_spec: stored }, 201);
-    if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ call_spec: stored });
-    if (url.pathname.endsWith("/flows")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
+    if (init?.method === "POST" || init?.method === "PUT") return reply({ flow: stored }, 201);
+    if (url.pathname.endsWith("/1c94f0f7-05d5-4919-a7d5-01d7250e4caf")) return reply({ flow: stored });
+    if (url.pathname.endsWith("/flows")) return reply({ tenant: { key: "AAAAAAAAAAAAAAAA", name: "Demo" }, flows: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
     return reply({}, 404);
   });
 }
@@ -52,7 +52,7 @@ test("the new-spec chooser renders without a model catalog and seeds once it arr
 });
 
 test("the saved editor loads each provider list and only the selected models before opening an inspector", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/" + stored.call_spec_id);
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/" + stored.flow_id);
   const fallback = hangingCatalogTransport();
   const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://console.test");

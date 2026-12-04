@@ -6,8 +6,8 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    CallSpec,
-    CallSpecCompiler,
+    Flow,
+    FlowCompiler,
     TestCallStartup,
     TestTenantCredentialSource,
     TestTransferConnection,
@@ -25,7 +25,7 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
     test "#{provider} scoped selection starts a compiled room before caller input", %{
       selection: selection
     } do
-      source = TestTurnCall.call_spec()
+      source = TestTurnCall.flow()
 
       participants =
         Map.update!(source.participants, "receiver", fn receiver ->
@@ -33,7 +33,7 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
         end)
 
       assert {:ok, spec} =
-               CallSpec.new(%{source | participants: participants},
+               Flow.new(%{source | participants: participants},
                  resource_id: "direct-model-room",
                  revision: 1
                )
@@ -41,14 +41,14 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
       assert {:ok, invocation} =
                CallInvocation.new(
                  %{
-                   call_spec: %{id: "direct-model-room", revision: 1},
+                   flow: %{id: "direct-model-room", revision: 1},
                    transport: %{type: "web"}
                  },
                  tenant_id: "direct-model-room-test",
                  actor_id: "direct-model-room-test"
                )
 
-      assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
       bindings = %{
         {plan.tenant_id, selection.provider, "room-model"} => %{

@@ -4,9 +4,9 @@ defmodule Vxpipe.Console.CallDirectoryPayload do
   def call(call) do
     %{
       id: call.id,
-      call_spec_id: call.call_spec_id,
-      call_spec_name: call.call_spec_name,
-      call_spec_revision: call.call_spec_revision,
+      flow_id: call.flow_id,
+      flow_name: call.flow_name,
+      flow_revision: call.flow_revision,
       state: directory_state(call.state),
       created_at: DateTime.to_iso8601(call.created_at),
       duration_ms: duration(call)

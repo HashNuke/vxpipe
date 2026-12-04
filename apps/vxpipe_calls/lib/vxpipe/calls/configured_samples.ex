@@ -1,14 +1,14 @@
 defmodule Vxpipe.Calls.ConfiguredSamples do
   @moduledoc "Actual-actor preparation of configured browser samples without ambient keys or runtime state."
 
-  alias Vxpipe.CallEngine.CallSpec
+  alias Vxpipe.CallEngine.Flow
 
   alias Vxpipe.Calls.{
     Admissions,
     CallClaims,
     CallManagementAuthorization,
     FlowAuthoring,
-    CallSpecs,
+    Flows,
     PreparedCall,
     Repositories
   }
@@ -27,11 +27,11 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
            CallClaims.claim(
              actor,
              tenant,
-             selected.call_spec_id,
+             selected.flow_id,
              config.initial_variables,
              nil,
              nil,
-             Keyword.put(options, :expected_call_spec_revision, selected.revision)
+             Keyword.put(options, :expected_flow_revision, selected.revision)
            ) do
       Admissions.issue_call_token(actor, tenant, call.id, nil, options)
     end
@@ -50,7 +50,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
          {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, [id]} <-
            Repositories.call(repository, :find_by_original_name, [tenant, source["name"]]),
-         {:ok, %PreparedCall{tenant_key: ^tenant, id: ^call_id, call_spec_id: ^id} = call} <-
+         {:ok, %PreparedCall{tenant_key: ^tenant, id: ^call_id, flow_id: ^id} = call} <-
            Admissions.fetch(tenant, call_id, options),
          {:ok, key} <- transfer_key(call, ref) do
       Admissions.issue_call_token(actor, tenant, call_id, key, options)
@@ -62,7 +62,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
 
   def transfer(_actor, _config, _tenant, _call_id, _options), do: {:error, :forbidden}
 
-  defp source(%{call_spec: source, initial_variables: variables})
+  defp source(%{flow: source, initial_variables: variables})
        when is_map(source) and is_map(variables) do
     normalized = source |> JSON.encode!() |> JSON.decode!()
 
@@ -75,7 +75,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   defp source(_config), do: {:error, :invalid_sample_configuration}
 
   defp web_entry(source) do
-    with {:ok, spec} <- CallSpec.new(source, resource_id: "configured-sample", revision: 1),
+    with {:ok, spec} <- Flow.new(source, resource_id: "configured-sample", revision: 1),
          :incoming <- spec.direction,
          %{connection: %{service: :web, mode: :receive, admission: :start_call}} <-
            Map.fetch!(spec.participants, spec.entry_caller) do
@@ -98,20 +98,20 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   defp ensure_revision([], actor, tenant, source, _repository, options) do
     with {:ok, draft} <- FlowAuthoring.save(actor, tenant, source, options),
          {:ok, published} <-
-           FlowAuthoring.publish(actor, tenant, draft.call_spec_id, draft.revision, options) do
+           FlowAuthoring.publish(actor, tenant, draft.flow_id, draft.revision, options) do
       {:ok, published}
     end
   end
 
   defp ensure_revision([id], actor, tenant, source, repository, options) do
     case Repositories.call(repository, :fetch_published_revision, [tenant, id]) do
-      {:ok, %{tenant_key: ^tenant, call_spec_id: ^id, source: ^source} = published} ->
+      {:ok, %{tenant_key: ^tenant, flow_id: ^id, source: ^source} = published} ->
         {:ok, published}
 
       {:ok, _different} ->
         {:error, :sample_spec_conflict}
 
-      {:error, :call_spec_not_published} ->
+      {:error, :flow_not_published} ->
         publish_draft(actor, tenant, id, source, repository, options)
 
       error ->
@@ -124,8 +124,8 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
 
   defp publish_draft(actor, tenant, id, source, repository, options) do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant, id]),
-         {:ok, %{tenant_key: ^tenant, call_spec_id: ^id, source: ^source} = draft} <-
-           CallSpecs.fetch(tenant, id, next - 1, options),
+         {:ok, %{tenant_key: ^tenant, flow_id: ^id, source: ^source} = draft} <-
+           Flows.fetch(tenant, id, next - 1, options),
          {:ok, published} <- FlowAuthoring.publish(actor, tenant, id, draft.revision, options) do
       {:ok, published}
     else

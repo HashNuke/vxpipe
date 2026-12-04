@@ -4,7 +4,7 @@ defmodule Vxpipe.Calls.VoiceCatalog do
 
   alias Vxpipe.Calls.{
     FlowAuthorization,
-    CallSpecCredentials,
+    FlowCredentials,
     EffectiveServiceBindings,
     Principal,
     UserAuthorization
@@ -36,7 +36,7 @@ defmodule Vxpipe.Calls.VoiceCatalog do
 
     selection = Map.put_new(scope, :credential_name, "default")
 
-    with {:ok, resolved} <- CallSpecCredentials.resolve(tenant, selection, options),
+    with {:ok, resolved} <- FlowCredentials.resolve(tenant, selection, options),
          do: {:ok, resolved}
   end
 

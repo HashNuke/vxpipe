@@ -1,9 +1,9 @@
 defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
   use Vxpipe.Persistence.DataCase, async: false
 
-  alias Vxpipe.Calls.{Administration, FlowVoiceSummaries, CallSpecs}
+  alias Vxpipe.Calls.{Administration, FlowVoiceSummaries, Flows}
   alias Vxpipe.Persistence.{FlowStore, CredentialStore, Repo}
-  alias Vxpipe.Persistence.Schema.{CallSpec, FlowVoiceSummary}
+  alias Vxpipe.Persistence.Schema.{Flow, FlowVoiceSummary}
 
   @tts %{
     provider: "morse_code_api",
@@ -56,7 +56,7 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
   def with_active(_context, _tenant_key, _requirements, operation), do: operation.()
 
   test "upsert and fetch roundtrip within the owning tenant", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
     entry = entry(key, "morse", %{"id" => "morse", "name" => "Morse", "attributes" => []})
 
@@ -64,13 +64,13 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
              FlowStore.upsert_voice_summary(
                Repo,
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                entry
              )
 
     assert {:ok, [stored]} =
-             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
+             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.flow_id)
 
     assert stored.field_key == key
     assert stored.provider == "morse_code_api"
@@ -85,13 +85,13 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
              FlowStore.upsert_voice_summary(
                Repo,
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                overwritten
              )
 
     assert {:ok, [again]} =
-             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
+             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.flow_id)
 
     assert again.voice_id == "other"
 
@@ -107,18 +107,18 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
     other: other,
     options: options
   } do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
     entry = entry(key, "morse", %{"id" => "morse"})
 
     assert {:error, :not_found} =
-             FlowStore.fetch_voice_summaries(Repo, other.key, draft.call_spec_id)
+             FlowStore.fetch_voice_summaries(Repo, other.key, draft.flow_id)
 
     assert {:error, :not_found} =
              FlowStore.upsert_voice_summary(
                Repo,
                other.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                entry
              )
@@ -127,7 +127,7 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
              FlowStore.upsert_voice_summary(
                Repo,
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                entry
              )
@@ -135,7 +135,7 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
 
   test "maintain moves before pruning and survives swaps", %{tenant: tenant, options: options} do
     source = voice_source(%{"alpha" => agent(), "bravo" => agent()})
-    {:ok, draft} = CallSpecs.save(tenant.key, source, options)
+    {:ok, draft} = Flows.save(tenant.key, source, options)
     alpha = FlowVoiceSummaries.field_key("alpha", "text_to_speech")
     bravo = FlowVoiceSummaries.field_key("bravo", "text_to_speech")
 
@@ -143,7 +143,7 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
       FlowStore.upsert_voice_summary(
         Repo,
         tenant.key,
-        draft.call_spec_id,
+        draft.flow_id,
         draft.revision,
         entry(alpha, "morse", %{"id" => "alpha-voice"})
       )
@@ -152,15 +152,15 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
       FlowStore.upsert_voice_summary(
         Repo,
         tenant.key,
-        draft.call_spec_id,
+        draft.flow_id,
         draft.revision,
         entry(bravo, "morse", %{"id" => "bravo-voice"})
       )
 
-    options = Keyword.put(options, :call_spec_id, draft.call_spec_id)
+    options = Keyword.put(options, :flow_id, draft.flow_id)
 
     assert {:ok, _} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                source,
                Keyword.put(options, :participant_renames, %{
@@ -169,20 +169,20 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
                })
              )
 
-    assert {:ok, rows} = FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
+    assert {:ok, rows} = FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.flow_id)
     by_key = Map.new(rows, &{&1.field_key, &1})
     assert JSON.decode!(by_key[alpha].summary)["id"] == "bravo-voice"
     assert JSON.decode!(by_key[bravo].summary)["id"] == "alpha-voice"
 
     assert {:ok, _} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                voice_source(%{"bravo" => agent()}),
                Keyword.put(options, :participant_renames, %{"alpha" => "bravo"})
              )
 
     assert {:ok, [remaining]} =
-             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
+             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.flow_id)
 
     assert remaining.field_key == bravo
     assert JSON.decode!(remaining.summary)["id"] == "bravo-voice"
@@ -192,14 +192,14 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
     tenant: tenant,
     options: options
   } do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{"helper" => agent()}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{"helper" => agent()}), options)
     helper = FlowVoiceSummaries.field_key("helper", "text_to_speech")
 
     :ok =
       FlowStore.upsert_voice_summary(
         Repo,
         tenant.key,
-        draft.call_spec_id,
+        draft.flow_id,
         draft.revision,
         entry(helper, "morse", %{"id" => "morse"})
       )
@@ -210,10 +210,10 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
 
     edit_options =
       options
-      |> Keyword.put(:call_spec_id, draft.call_spec_id)
+      |> Keyword.put(:flow_id, draft.flow_id)
       |> Keyword.put(:participant_renames, %{"helper" => "aide"})
 
-    assert {:ok, saved} = CallSpecs.save(tenant.key, renamed, edit_options)
+    assert {:ok, saved} = Flows.save(tenant.key, renamed, edit_options)
     assert saved.revision == 2
 
     # A lookup started before the rename may finish after revision 2 commits.
@@ -221,63 +221,63 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
              FlowStore.upsert_voice_summary(
                Repo,
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                entry(helper, "morse", %{"name" => "Late", "attributes" => []})
              )
 
     aide = FlowVoiceSummaries.field_key("aide", "text_to_speech")
-    assert {:ok, rows} = FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
+    assert {:ok, rows} = FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.flow_id)
     assert [%{field_key: ^aide, voice_id: "morse"}] = Enum.filter(rows, &(&1.field_key == aide))
     refute Enum.any?(rows, &(&1.field_key == helper))
   end
 
   test "a failed summary move rolls back the new revision", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{"helper" => agent()}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{"helper" => agent()}), options)
     key = FlowVoiceSummaries.field_key("helper", "text_to_speech")
 
     assert :ok =
              FlowStore.upsert_voice_summary(
                Repo,
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                1,
                entry(key, "morse", %{"name" => "Morse", "attributes" => []})
              )
 
     Repo.query!(
-      "ALTER TABLE call_spec_voice_summaries ADD CHECK (field_key <> '[\"aide\",\"text_to_speech\"]')"
+      "ALTER TABLE flow_voice_summaries ADD CHECK (field_key <> '[\"aide\",\"text_to_speech\"]')"
     )
 
     update =
       Keyword.merge(options,
-        call_spec_id: draft.call_spec_id,
+        flow_id: draft.flow_id,
         participant_renames: %{"helper" => "aide"}
       )
 
-    assert {:error, _} = CallSpecs.save(tenant.key, voice_source(%{"aide" => agent()}), update)
-    assert {:ok, 2} = FlowStore.next_revision(Repo, tenant.key, draft.call_spec_id)
+    assert {:error, _} = Flows.save(tenant.key, voice_source(%{"aide" => agent()}), update)
+    assert {:ok, 2} = FlowStore.next_revision(Repo, tenant.key, draft.flow_id)
 
     assert {:ok, [%{field_key: ^key}]} =
-             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.call_spec_id)
+             FlowStore.fetch_voice_summaries(Repo, tenant.key, draft.flow_id)
   end
 
   test "deleting the flow cascades its summaries", %{tenant: tenant, options: options} do
-    {:ok, draft} = CallSpecs.save(tenant.key, voice_source(%{}), options)
+    {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
 
     :ok =
       FlowStore.upsert_voice_summary(
         Repo,
         tenant.key,
-        draft.call_spec_id,
+        draft.flow_id,
         draft.revision,
         entry(key, "morse", %{"id" => "morse"})
       )
 
     assert Repo.aggregate(FlowVoiceSummary, :count) == 1
 
-    spec = Repo.get_by!(CallSpec, id: String.to_integer(draft.call_spec_id))
+    spec = Repo.get_by!(Flow, id: String.to_integer(draft.flow_id))
     Repo.delete!(spec)
 
     assert Repo.aggregate(FlowVoiceSummary, :count) == 0

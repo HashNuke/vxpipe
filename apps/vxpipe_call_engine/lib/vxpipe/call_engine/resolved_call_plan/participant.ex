@@ -1,14 +1,14 @@
 defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.CallSpec.ConnectionIntent
-  alias Vxpipe.CallEngine.CallSpec.Guardrails
-  alias Vxpipe.CallEngine.CallSpec.TransferHistory
-  alias Vxpipe.CallEngine.CallSpec.VariablePermissions
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.Guardrails
+  alias Vxpipe.CallEngine.Flow.TransferHistory
+  alias Vxpipe.CallEngine.Flow.VariablePermissions
   alias Vxpipe.CallEngine.ResolvedCallPlan.{Capabilities, MediaPolicy, ToolBinding}
 
   @enforce_keys [
-    :call_spec_key,
+    :flow_key,
     :participant_id,
     :activation_id,
     :kind,
@@ -28,7 +28,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
   defstruct @enforce_keys ++ [telephony_service: nil, guardrails: %Guardrails{}]
 
   @type t :: %__MODULE__{
-          call_spec_key: String.t(),
+          flow_key: String.t(),
           participant_id: String.t(),
           activation_id: nil | String.t(),
           kind: :human | :agent,

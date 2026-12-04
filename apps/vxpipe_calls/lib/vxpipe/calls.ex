@@ -111,12 +111,12 @@ defmodule Vxpipe.Calls do
   def authorize_call_management(actor, tenant_key),
     do: Vxpipe.Calls.CallManagementAuthorization.authorize(actor, tenant_key)
 
-  def claim_call(actor, tenant_key, call_spec_id, variables, to, idempotency_key, options \\ []),
+  def claim_call(actor, tenant_key, flow_id, variables, to, idempotency_key, options \\ []),
     do:
       Vxpipe.Calls.CallClaims.claim(
         actor,
         tenant_key,
-        call_spec_id,
+        flow_id,
         variables,
         to,
         idempotency_key,
@@ -141,7 +141,7 @@ defmodule Vxpipe.Calls do
 
   def claim_outgoing_call(
         principal,
-        call_spec_id,
+        flow_id,
         initial_variables,
         idempotency_key,
         options \\ []
@@ -149,7 +149,7 @@ defmodule Vxpipe.Calls do
       do:
         Vxpipe.Calls.OutgoingCalls.claim(
           principal,
-          call_spec_id,
+          flow_id,
           initial_variables,
           nil,
           idempotency_key,
@@ -159,7 +159,7 @@ defmodule Vxpipe.Calls do
   @doc "Claims an outgoing call that dials `to` (E.164), required when the callee has no fixed number."
   def claim_outgoing_call(
         principal,
-        call_spec_id,
+        flow_id,
         initial_variables,
         to,
         idempotency_key,
@@ -168,7 +168,7 @@ defmodule Vxpipe.Calls do
       do:
         Vxpipe.Calls.OutgoingCalls.claim(
           principal,
-          call_spec_id,
+          flow_id,
           initial_variables,
           to,
           idempotency_key,
@@ -186,7 +186,7 @@ defmodule Vxpipe.Calls do
     CallDetailsFinalization,
     CallDetailsPublications,
     DemoSetup,
-    CallSpecs,
+    Flows,
     Inspections,
     OperatorAdministration,
     OperatorLoginChallenges,
@@ -226,12 +226,12 @@ defmodule Vxpipe.Calls do
   def voice_catalog(authority, tenant_key, scope, operation, query, options \\ []),
     do: Vxpipe.Calls.VoiceCatalog.request(authority, tenant_key, scope, operation, query, options)
 
-  def voice_summaries(authority, tenant_key, call_spec_id, revision, options \\ []),
+  def voice_summaries(authority, tenant_key, flow_id, revision, options \\ []),
     do:
       Vxpipe.Calls.FlowVoiceSummaries.list(
         authority,
         tenant_key,
-        call_spec_id,
+        flow_id,
         revision,
         options
       )
@@ -264,7 +264,7 @@ defmodule Vxpipe.Calls do
     do: OperatorAdministration.list_flows(authority, tenant_key, options)
 
   def fetch_operator_flow(authority, tenant_key, id, options \\ []),
-    do: Vxpipe.Calls.OperatorCallSpecs.fetch(authority, tenant_key, id, options)
+    do: Vxpipe.Calls.OperatorFlows.fetch(authority, tenant_key, id, options)
 
   def list_flow_editor_lookups(authority, tenant_key, options \\ []),
     do: Vxpipe.Calls.FlowEditorLookups.list(authority, tenant_key, options)
@@ -378,7 +378,7 @@ defmodule Vxpipe.Calls do
     do: Administration.revoke_api_key(tenant_key, api_key_id, options)
 
   def save_flow(tenant_key, source, options \\ []),
-    do: CallSpecs.save(tenant_key, source, options)
+    do: Flows.save(tenant_key, source, options)
 
   def save_authorized_flow(authority, tenant_key, source, options \\ []),
     do: Vxpipe.Calls.FlowAuthoring.save(authority, tenant_key, source, options)
@@ -386,17 +386,17 @@ defmodule Vxpipe.Calls do
   def publish_authorized_flow(authority, tenant_key, id, revision, options \\ []),
     do: Vxpipe.Calls.FlowAuthoring.publish(authority, tenant_key, id, revision, options)
 
-  def fetch_flow(tenant_key, call_spec_id, revision, options \\ []),
-    do: CallSpecs.fetch(tenant_key, call_spec_id, revision, options)
+  def fetch_flow(tenant_key, flow_id, revision, options \\ []),
+    do: Flows.fetch(tenant_key, flow_id, revision, options)
 
-  def publish_flow(tenant_key, call_spec_id, revision, options \\ []),
-    do: CallSpecs.publish(tenant_key, call_spec_id, revision, options)
+  def publish_flow(tenant_key, flow_id, revision, options \\ []),
+    do: Flows.publish(tenant_key, flow_id, revision, options)
 
   def resolve_participant_route(tenant_key, route_key, options \\ []),
-    do: CallSpecs.resolve_route(tenant_key, route_key, options)
+    do: Flows.resolve_route(tenant_key, route_key, options)
 
   def resolve_telephony_route(scope, service, number, options \\ []),
-    do: CallSpecs.resolve_telephony_route(scope, service, number, options)
+    do: Flows.resolve_telephony_route(scope, service, number, options)
 
   def prepare_call(principal, participant_key, initial_variables, options \\ []),
     do: Admissions.prepare(principal, participant_key, initial_variables, options)

@@ -3,9 +3,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomCompositionTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     RoomAuthority,
     TestSelectiveAgentRuntimeModelProvider
   }
@@ -124,7 +124,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomCompositionTest do
 
   defp compile_plan do
     assert {:ok, spec} =
-             CallSpec.new(
+             Flow.new(
                %{
                  schema_version: "20260915.01",
                  entry_caller: "caller",
@@ -156,7 +156,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomCompositionTest do
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "diagnostic-composition", revision: 1},
+                 flow: %{id: "diagnostic-composition", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -166,7 +166,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomCompositionTest do
                room_id: "room-" <> suffix
              )
 
-    assert {:ok, plan} = CallSpecCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

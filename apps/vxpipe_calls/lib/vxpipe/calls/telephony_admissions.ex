@@ -4,8 +4,8 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
   alias Vxpipe.CallEngine.Telephony.{CallerIdentity, Event}
 
   alias Vxpipe.Calls.{
-    CallSpecCredentials,
-    CallSpecs,
+    FlowCredentials,
+    Flows,
     PreparedCallFactory,
     Repositories,
     TelephonyAdmissionClaim
@@ -23,12 +23,12 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
   def claim_incoming(scope, service, %Event{kind: :incoming} = event, options)
       when is_binary(service) and is_list(options) do
     with :ok <- incoming_event(event),
-         {:ok, route} <- CallSpecs.resolve_telephony_route(scope, service, event.to, options),
+         {:ok, route} <- Flows.resolve_telephony_route(scope, service, event.to, options),
          {:ok, revision} <-
-           CallSpecs.fetch(
+           Flows.fetch(
              route.tenant_key,
-             route.call_spec_id,
-             route.call_spec_revision,
+             route.flow_id,
+             route.flow_revision,
              options
            ),
          {:ok, call} <- PreparedCallFactory.build(revision, %{}, :telephony, options),
@@ -60,7 +60,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
       }
 
       authorize = fn ->
-        CallSpecCredentials.with_active(revision, call.plan, options, fn ->
+        FlowCredentials.with_active(revision, call.plan, options, fn ->
           {:ok, :authorized}
         end)
       end

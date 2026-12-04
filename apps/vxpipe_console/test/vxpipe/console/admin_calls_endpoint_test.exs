@@ -32,16 +32,16 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
       inserted_at: ~U[2026-09-17 01:00:00Z]
     }
 
-    call_specs = [
+    flows = [
       %FlowFilter{id: "delivery-rescheduling", name: "Delivery rescheduling"}
     ]
 
     calls = [
       %CallDirectorySummary{
         id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
-        call_spec_id: "delivery-rescheduling",
-        call_spec_name: "Delivery rescheduling",
-        call_spec_revision: 3,
+        flow_id: "delivery-rescheduling",
+        flow_name: "Delivery rescheduling",
+        flow_revision: 3,
         state: :running,
         created_at: ~U[2026-09-17 02:20:00Z],
         started_at: ~U[2026-09-17 02:20:03Z],
@@ -51,9 +51,9 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
       },
       %CallDirectorySummary{
         id: "018f27a2-51d5-77c9-a44f-e5c648bf8495",
-        call_spec_id: "delivery-rescheduling",
-        call_spec_name: "Delivery rescheduling",
-        call_spec_revision: 2,
+        flow_id: "delivery-rescheduling",
+        flow_name: "Delivery rescheduling",
+        flow_revision: 2,
         state: :failed,
         created_at: ~U[2026-09-17 02:10:00Z],
         started_at: ~U[2026-09-17 02:10:03Z],
@@ -63,35 +63,35 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
       }
     ]
 
-    configure_admin_repository({:ok, {tenant, call_specs, false, calls, 26}})
+    configure_admin_repository({:ok, {tenant, flows, false, calls, 26}})
 
     conn =
       authenticate()
       |> recycle()
-      |> get("/api/tenants/#{@tenant_key}/calls?page=2&call_spec_id=delivery-rescheduling")
+      |> get("/api/tenants/#{@tenant_key}/calls?page=2&flow_id=delivery-rescheduling")
 
     assert json_response(conn, 200) == %{
              "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
-             "call_specs" => [
+             "flows" => [
                %{"id" => "delivery-rescheduling", "name" => "Delivery rescheduling"}
              ],
-             "call_specs_truncated" => false,
-             "selected_call_spec_id" => "delivery-rescheduling",
+             "flows_truncated" => false,
+             "selected_flow_id" => "delivery-rescheduling",
              "calls" => [
                %{
                  "id" => "018f27cb-6f87-7d1c-a61f-8873cb667342",
-                 "call_spec_id" => "delivery-rescheduling",
-                 "call_spec_name" => "Delivery rescheduling",
-                 "call_spec_revision" => 3,
+                 "flow_id" => "delivery-rescheduling",
+                 "flow_name" => "Delivery rescheduling",
+                 "flow_revision" => 3,
                  "state" => "ongoing",
                  "created_at" => "2026-09-17T02:20:00Z",
                  "duration_ms" => nil
                },
                %{
                  "id" => "018f27a2-51d5-77c9-a44f-e5c648bf8495",
-                 "call_spec_id" => "delivery-rescheduling",
-                 "call_spec_name" => "Delivery rescheduling",
-                 "call_spec_revision" => 2,
+                 "flow_id" => "delivery-rescheduling",
+                 "flow_name" => "Delivery rescheduling",
+                 "flow_revision" => 2,
                  "state" => "ended",
                  "created_at" => "2026-09-17T02:10:00Z",
                  "duration_ms" => 1000
@@ -109,13 +109,13 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
   end
 
   test "keeps missing resources, unavailable storage, invalid input, and anonymous access distinct" do
-    for reason <- [:tenant_not_found, :call_spec_not_found] do
+    for reason <- [:tenant_not_found, :flow_not_found] do
       configure_admin_repository({:error, reason})
 
       missing =
         authenticate()
         |> recycle()
-        |> https_get("/api/tenants/#{@tenant_key}/calls?call_spec_id=missing")
+        |> https_get("/api/tenants/#{@tenant_key}/calls?flow_id=missing")
 
       assert json_response(missing, 404) == %{
                "error" => %{"code" => "call_directory_not_found"}
@@ -134,7 +134,7 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
     invalid =
       authenticate()
       |> recycle()
-      |> get("/api/tenants/#{@tenant_key}/calls?call_spec_id[]=invalid")
+      |> get("/api/tenants/#{@tenant_key}/calls?flow_id[]=invalid")
 
     assert json_response(invalid, 422) == %{"error" => %{"code" => "invalid_filter"}}
 
@@ -158,7 +158,7 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
              "has_more" => true
            }
 
-    assert_received {:call_spec_search, @tenant_key, "intake", 25, 25}
+    assert_received {:flow_search, @tenant_key, "intake", 25, 25}
 
     invalid =
       authenticate()

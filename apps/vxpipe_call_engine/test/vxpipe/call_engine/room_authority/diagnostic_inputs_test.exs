@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.DiagnosticInputsTest do
   use ExUnit.Case, async: true
   alias Vxpipe.CallEngine.{ResolvedCallPlan, RoomAuthority}
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.ResolvedCallPlan.{Capabilities, Participant}
   alias Vxpipe.CallEngine.RoomAuthority.{State, ParticipantTransfer.Runtime}
   alias Vxpipe.CallEngine.Room.Snapshot

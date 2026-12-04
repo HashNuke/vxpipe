@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.SpeechToTextOnsetRuntimeTest do
   use ExUnit.Case, async: true
-  alias Vxpipe.CallEngine.CallSpec.CapabilitySelection
+  alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Provider.MorseCodeSTT.Session, as: MorseSession
   alias Vxpipe.CallEngine.Speech.ConversationalSTT
   alias Vxpipe.CallEngine.{CapabilityCatalog, SpeechToTextRuntime}

@@ -5,7 +5,7 @@ defmodule Vxpipe.Calls.OutgoingCalls do
 
   defdelegate claim(
                 principal,
-                call_spec_id,
+                flow_id,
                 initial_variables,
                 to,
                 idempotency_key,

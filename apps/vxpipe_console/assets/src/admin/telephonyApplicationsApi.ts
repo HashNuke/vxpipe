@@ -1,8 +1,8 @@
 export type PublishedPhoneRoute = {
   number: string;
-  call_spec_id: string;
-  call_spec_name: string;
-  call_spec_revision: number;
+  flow_id: string;
+  flow_name: string;
+  flow_revision: number;
   participant_ref: string;
   ambiguous: boolean;
 };
@@ -67,20 +67,20 @@ export function parseTelephonyApplications(
       if (
         !record(route) ||
         !phone(route.number) ||
-        !text(route.call_spec_id) ||
-        !text(route.call_spec_name, 4096) ||
-        typeof route.call_spec_revision !== "number" ||
-        !Number.isSafeInteger(route.call_spec_revision) ||
-        route.call_spec_revision < 1 ||
+        !text(route.flow_id) ||
+        !text(route.flow_name, 4096) ||
+        typeof route.flow_revision !== "number" ||
+        !Number.isSafeInteger(route.flow_revision) ||
+        route.flow_revision < 1 ||
         !text(route.participant_ref) ||
         typeof route.ambiguous !== "boolean"
       )
         throw invalid();
       return {
         number: route.number,
-        call_spec_id: route.call_spec_id,
-        call_spec_name: route.call_spec_name,
-        call_spec_revision: route.call_spec_revision,
+        flow_id: route.flow_id,
+        flow_name: route.flow_name,
+        flow_revision: route.flow_revision,
         participant_ref: route.participant_ref,
         ambiguous: route.ambiguous,
       };

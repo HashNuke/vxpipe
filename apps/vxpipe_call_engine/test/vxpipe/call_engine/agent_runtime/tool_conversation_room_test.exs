@@ -6,9 +6,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    CallSpec,
+    Flow,
     CallInvocation,
-    CallSpecCompiler,
+    FlowCompiler,
     TestAgentRuntimeModelProvider,
     TestBlockingTool
   }
@@ -638,15 +638,15 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         input
       end
 
-    assert {:ok, call_spec} =
-             CallSpec.new(input, resource_id: "tool-mode-flow", revision: 1)
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: "tool-mode-flow", revision: 1)
 
     room_id = unique_id("room-agent-runtime-tool-mode")
 
     assert {:ok, invocation} =
              CallInvocation.new(
                %{
-                 call_spec: %{id: "tool-mode-flow", revision: 1},
+                 flow: %{id: "tool-mode-flow", revision: 1},
                  initial_variables: %{},
                  transport: %{type: "web"}
                },
@@ -663,7 +663,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       }
     }
 
-    assert {:ok, plan} = CallSpecCompiler.compile(call_spec, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

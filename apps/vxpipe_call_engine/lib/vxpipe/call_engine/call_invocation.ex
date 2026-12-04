@@ -3,17 +3,17 @@ defmodule Vxpipe.CallEngine.CallInvocation do
   Trusted call identity combined with caller-safe invocation input.
   """
 
-  alias Vxpipe.CallEngine.{CallSpecValidation, Id}
+  alias Vxpipe.CallEngine.{FlowValidation, Id}
 
-  @fields [:call_spec, :initial_variables, :transport]
+  @fields [:flow, :initial_variables, :transport]
 
   @enforce_keys [
     :tenant_id,
     :actor_id,
     :call_id,
     :room_id,
-    :call_spec_id,
-    :call_spec_revision,
+    :flow_id,
+    :flow_revision,
     :initial_variables,
     :transport
   ]
@@ -24,8 +24,8 @@ defmodule Vxpipe.CallEngine.CallInvocation do
           actor_id: String.t(),
           call_id: String.t(),
           room_id: String.t(),
-          call_spec_id: String.t(),
-          call_spec_revision: pos_integer(),
+          flow_id: String.t(),
+          flow_revision: pos_integer(),
           initial_variables: map(),
           transport: :web | :telephony
         }
@@ -35,23 +35,23 @@ defmodule Vxpipe.CallEngine.CallInvocation do
     code = :invalid_call_invocation
     message = "The call invocation is invalid."
 
-    with {:ok, input} <- CallSpecValidation.normalize_map(value, @fields, code, message, []),
+    with {:ok, input} <- FlowValidation.normalize_map(value, @fields, code, message, []),
          {:ok, tenant_input} <- trusted_option(options, :tenant_id, code, message),
          {:ok, tenant_id} <-
-           CallSpecValidation.identifier(tenant_input, code, message, ["tenant_id"]),
+           FlowValidation.identifier(tenant_input, code, message, ["tenant_id"]),
          {:ok, actor_input} <- trusted_option(options, :actor_id, code, message),
          {:ok, actor_id} <-
-           CallSpecValidation.identifier(actor_input, code, message, ["actor_id"]),
+           FlowValidation.identifier(actor_input, code, message, ["actor_id"]),
          {:ok, call_id} <- trusted_id(options, :call_id, :call, code, message),
          {:ok, room_id} <- trusted_id(options, :room_id, :room, code, message),
-         {:ok, call_spec_input} <-
-           CallSpecValidation.fetch(input, :call_spec, code, message, []),
-         {:ok, call_spec_id, call_spec_revision} <-
-           call_spec_ref(call_spec_input, code, message),
+         {:ok, flow_input} <-
+           FlowValidation.fetch(input, :flow, code, message, []),
+         {:ok, flow_id, flow_revision} <-
+           flow_ref(flow_input, code, message),
          {:ok, initial_variables} <-
            initial_variables(Map.get(input, :initial_variables, %{}), code, message),
          {:ok, transport_input} <-
-           CallSpecValidation.fetch(input, :transport, code, message, []),
+           FlowValidation.fetch(input, :transport, code, message, []),
          {:ok, transport} <- transport(transport_input, code, message) do
       {:ok,
        %__MODULE__{
@@ -59,8 +59,8 @@ defmodule Vxpipe.CallEngine.CallInvocation do
          actor_id: actor_id,
          call_id: call_id,
          room_id: room_id,
-         call_spec_id: call_spec_id,
-         call_spec_revision: call_spec_revision,
+         flow_id: flow_id,
+         flow_revision: flow_revision,
          initial_variables: initial_variables,
          transport: transport
        }}
@@ -78,26 +78,26 @@ defmodule Vxpipe.CallEngine.CallInvocation do
   defp trusted_option(options, key, code, message) do
     case Keyword.fetch(options, key) do
       {:ok, value} -> {:ok, value}
-      :error -> CallSpecValidation.invalid(code, message, [Atom.to_string(key)], "is required")
+      :error -> FlowValidation.invalid(code, message, [Atom.to_string(key)], "is required")
     end
   end
 
   defp trusted_id(options, key, kind, code, message) do
     value = Keyword.get(options, key, Id.generate(kind))
-    CallSpecValidation.identifier(value, code, message, [Atom.to_string(key)])
+    FlowValidation.identifier(value, code, message, [Atom.to_string(key)])
   end
 
-  defp call_spec_ref(value, code, message) do
-    path = ["call_spec"]
+  defp flow_ref(value, code, message) do
+    path = ["flow"]
 
     with {:ok, input} <-
-           CallSpecValidation.normalize_map(value, [:id, :revision], code, message, path),
-         {:ok, id_input} <- CallSpecValidation.fetch(input, :id, code, message, path),
-         {:ok, id} <- CallSpecValidation.identifier(id_input, code, message, path ++ ["id"]),
+           FlowValidation.normalize_map(value, [:id, :revision], code, message, path),
+         {:ok, id_input} <- FlowValidation.fetch(input, :id, code, message, path),
+         {:ok, id} <- FlowValidation.identifier(id_input, code, message, path ++ ["id"]),
          {:ok, revision_input} <-
-           CallSpecValidation.fetch(input, :revision, code, message, path),
+           FlowValidation.fetch(input, :revision, code, message, path),
          {:ok, revision} <-
-           CallSpecValidation.positive_integer(
+           FlowValidation.positive_integer(
              revision_input,
              code,
              message,
@@ -110,17 +110,17 @@ defmodule Vxpipe.CallEngine.CallInvocation do
   defp initial_variables(value, _code, _message) when is_map(value), do: {:ok, value}
 
   defp initial_variables(_value, code, message) do
-    CallSpecValidation.invalid(code, message, ["variables"], "must be an object")
+    FlowValidation.invalid(code, message, ["variables"], "must be an object")
   end
 
   defp transport(value, code, message) do
     path = ["transport"]
 
     with {:ok, input} <-
-           CallSpecValidation.normalize_map(value, [:type], code, message, path),
-         {:ok, type_input} <- CallSpecValidation.fetch(input, :type, code, message, path),
+           FlowValidation.normalize_map(value, [:type], code, message, path),
+         {:ok, type_input} <- FlowValidation.fetch(input, :type, code, message, path),
          {:ok, type} <-
-           CallSpecValidation.enum(
+           FlowValidation.enum(
              type_input,
              [web: "web", telephony: "telephony"],
              code,
@@ -132,7 +132,7 @@ defmodule Vxpipe.CallEngine.CallInvocation do
   end
 
   defp invalid(path, reason) do
-    CallSpecValidation.invalid(
+    FlowValidation.invalid(
       :invalid_call_invocation,
       "The call invocation is invalid.",
       path,

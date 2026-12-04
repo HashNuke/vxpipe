@@ -149,9 +149,9 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
     assert draft.validation_errors == []
 
     assert {:ok, published} =
-             Calls.publish_flow(c.tenant, draft.call_spec_id, draft.revision, c.options)
+             Calls.publish_flow(c.tenant, draft.flow_id, draft.revision, c.options)
 
-    create_path = "/api/tenants/#{c.tenant}/flows/#{published.call_spec_id}/calls"
+    create_path = "/api/tenants/#{c.tenant}/flows/#{published.flow_id}/calls"
     prepare_existing_web_call(c, create_path)
   end
 

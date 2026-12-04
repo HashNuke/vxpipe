@@ -1961,7 +1961,7 @@ async function loadCalls(
 ): Promise<FlowCallsPageState | undefined> {
   const encodedTenant = encodeURIComponent(selected.tenantKey);
   const query = new URLSearchParams({ page: String(selected.page) });
-  if (selected.flowId) query.set("call_spec_id", selected.flowId);
+  if (selected.flowId) query.set("flow_id", selected.flowId);
 
   const response = await fetchImpl(
     `/api/tenants/${encodedTenant}/calls?${query.toString()}`,
@@ -2351,7 +2351,7 @@ function routeUrl(route: AdminRoute) {
     query.set("page", String(route.page));
   }
   if (route.kind === "calls" && route.flowId) {
-    query.set("call_spec_id", route.flowId);
+    query.set("flow_id", route.flowId);
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
 
@@ -2372,7 +2372,7 @@ function readPage(searchParams: URLSearchParams) {
 }
 
 function readFlowFilter(searchParams: URLSearchParams) {
-  const flowId = searchParams.get("call_spec_id");
+  const flowId = searchParams.get("flow_id");
   return flowId && flowId.length <= 256 ? flowId : null;
 }
 

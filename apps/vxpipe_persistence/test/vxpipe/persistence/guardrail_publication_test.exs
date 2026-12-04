@@ -60,9 +60,9 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
   test "publishing two agent policies pins the saved questions and Decisions selection to the call",
        %{source: source, tenant: tenant, principal: principal, options: options} do
     assert {:ok, original} = Calls.save_flow(tenant.key, source, options)
-    id = original.call_spec_id
+    id = original.flow_id
     assert {:ok, _} = Calls.publish_flow(tenant.key, id, 1, options)
-    edit = Keyword.put(options, :call_spec_id, id)
+    edit = Keyword.put(options, :flow_id, id)
 
     guarded =
       source
@@ -113,7 +113,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
     [route] = published.routes
     assert {:ok, call, _token} = Calls.prepare_call(principal, route.key, %{}, options)
     assert {:ok, stored} = Calls.fetch_call(tenant.key, call.id, options)
-    assert stored.call_spec_revision == 2
+    assert stored.flow_revision == 2
 
     assert %{provider: "openai", model: "gpt-6-luna", credential_name: "policy"} =
              stored.plan.decisions
@@ -323,7 +323,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, options)
 
     assert {:ok, published} =
-             Calls.publish_flow(c.tenant.key, draft.call_spec_id, draft.revision, options)
+             Calls.publish_flow(c.tenant.key, draft.flow_id, draft.revision, options)
 
     [route] = published.routes
     assert {:ok, call, token} = Calls.prepare_call(c.principal, route.key, %{}, options)

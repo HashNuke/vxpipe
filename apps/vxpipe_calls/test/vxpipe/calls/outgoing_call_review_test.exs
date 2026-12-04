@@ -56,7 +56,7 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), saved)
 
     assert {:error, error} =
-             Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, missing)
+             Calls.publish_flow(c.tenant.key, draft.flow_id, 1, missing)
 
     assert error.code == :provider_credential_unavailable
   end
@@ -83,10 +83,10 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
 
     options = Keyword.put(c.options, :telephony_service_repository, {module, valid})
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), options)
-    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, options)
 
     assert {:error, error} =
-             Calls.claim_outgoing_call(c.principal, draft.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, draft.flow_id, %{}, nil, c.options)
 
     assert error.code == :telephony_caller_id_missing
     assert error.details["path"] == ["participants", "callee", "connection", "service"]

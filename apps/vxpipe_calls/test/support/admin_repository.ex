@@ -26,12 +26,12 @@ defmodule Vxpipe.Calls.TestAdminRepository do
   end
 
   def list_flows(agent, tenant_key, limit, offset) do
-    send(self(), {:admin_repository_list_call_specs, tenant_key, limit, offset})
+    send(self(), {:admin_repository_list_flows, tenant_key, limit, offset})
     Agent.get(agent, & &1)
   end
 
-  def list_calls(agent, tenant_key, call_spec_id, limit, offset) do
-    send(self(), {:admin_repository_list_calls, tenant_key, call_spec_id, limit, offset})
+  def list_calls(agent, tenant_key, flow_id, limit, offset) do
+    send(self(), {:admin_repository_list_calls, tenant_key, flow_id, limit, offset})
     Agent.get(agent, & &1)
   end
 

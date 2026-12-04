@@ -105,9 +105,9 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
   switch (error?.code) {
     case "phone_number_in_use":
       return failure("This phone number is already assigned to another published flow. Choose a different number.");
-    case "invalid_call_spec":
+    case "invalid_flow":
     case "unsupported_call_plan":
-    case "call_spec_not_publishable":
+    case "flow_not_publishable":
       return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The flow could not be validated."}`, "show", placed);
     case "provider_credential_unavailable":
       return failure(`No usable ${selectionName(source, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);
@@ -117,11 +117,11 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
       return failure(`${selectionName(source, path, "service") ?? "Selected phone service"} has no outbound caller ID number`, "services", placed);
     case "invalid_telephony_route":
       return failure(`The phone number isn't routable through ${selectionName(source, path, "service") ?? "the selected phone service"}`, "show", placed);
-    case "private_call_spec_material":
+    case "private_flow_material":
       return failure(`Remove credentials or secrets from ${location?.label ?? "the flow"}`, "show", placed);
     case "revision_conflict":
       return failure("This spec changed while saving. Reload to see the latest revision", "reload");
-    case "call_spec_not_found":
+    case "flow_not_found":
       return failure("This flow no longer exists", undefined, { disableSave: true });
     case "authoring_forbidden":
       return failure("You don't have permission to change flows", undefined, { disableAuthoring: true });

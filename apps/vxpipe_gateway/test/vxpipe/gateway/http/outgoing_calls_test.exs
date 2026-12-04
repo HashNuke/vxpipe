@@ -36,7 +36,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       )
 
     assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
-    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     runtime =
@@ -91,14 +91,14 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert %{
              "call" => %{
                "id" => id,
-               "call_spec_id" => spec_id,
+               "flow_id" => spec_id,
                "revision" => 1,
                "state" => "running",
                "outgoing_outcome" => nil
              }
            } = body(response)
 
-    assert spec_id == c.published.call_spec_id
+    assert spec_id == c.published.flow_id
     refute response.resp_body =~ "private-sentinel"
     refute response.resp_body =~ "request-key"
     refute response.resp_body =~ c.key.secret
@@ -119,7 +119,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       Task.Supervisor.async_nolink(tasks, fn ->
         mcp_tool(c, configured, session, 2, "create_call", %{
           tenant_key: c.tenant.key,
-          call_spec_id: c.published.call_spec_id,
+          flow_id: c.published.flow_id,
           variables: variables,
           idempotency_key: "mcp-dial"
         })
@@ -170,7 +170,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       Task.Supervisor.async_nolink(tasks, fn ->
         mcp_tool(c, configured, session, 2, "create_call", %{
           tenant_key: c.tenant.key,
-          call_spec_id: c.published.call_spec_id,
+          flow_id: c.published.flow_id,
           idempotency_key: "mcp-timeout"
         })
       end)
@@ -215,7 +215,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       })
 
     {:ok, draft} = Calls.save_flow(c.tenant.key, web, c.options)
-    {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
+    {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
 
     c = %{
       c
@@ -224,7 +224,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     }
 
     input = %{"variables" => %{"data" => %{"private" => "pinned value"}}}
-    response = post(c, input, "web-retry", spec: draft.call_spec_id)
+    response = post(c, input, "web-retry", spec: draft.flow_id)
     assert response.status == 201
     assert get_resp_header(response, "cache-control") == ["no-store"]
     assert %{"call" => %{"id" => id, "state" => "prepared", "revision" => 1}} = body(response)
@@ -233,8 +233,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert stored.incarnation_id == nil
     refute Map.has_key?(body(response), "join_token")
     refute response.resp_body =~ "pinned value"
-    assert post(c, input, "web-retry", spec: draft.call_spec_id).status == 200
-    assert post(c, %{}, "web-retry", spec: draft.call_spec_id).status == 409
+    assert post(c, input, "web-retry", spec: draft.flow_id).status == 200
+    assert post(c, %{}, "web-retry", spec: draft.flow_id).status == 409
 
     {:ok, token} =
       Calls.issue_call_join_token(
@@ -253,7 +253,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       )
 
     {:ok, _} = Calls.mark_call_failed(claim, :startup_unknown, c.options)
-    replay = post(c, input, "web-retry", spec: draft.call_spec_id)
+    replay = post(c, input, "web-retry", spec: draft.flow_id)
     assert replay.status == 200
     assert body(replay)["call"]["state"] == "failed"
     refute_received {:test_outbound_leg_connect, _, _, _}
@@ -370,7 +370,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
   test "canceled binding closes the pending outgoing room without projecting failure or dialing",
        c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     observer = self()
 
@@ -405,7 +405,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
   test "managed cancelled outgoing admission reserves cleanup before closing its unopened room",
        c do
     {:ok, call} =
-      Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+      Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     observer = self()
 
@@ -496,23 +496,23 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       source() |> put_in([:defaults, :capabilities, :model_inference, :model], "test:unavailable")
 
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
-    assert post(c, %{}, "handler-failed", spec: draft.call_spec_id).status == 503
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
+    assert post(c, %{}, "handler-failed", spec: draft.flow_id).status == 503
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
 
     source = put_in(source, [:defaults, :capabilities, :model_inference, :model], "test:blocked")
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
 
     response =
-      post(c, %{}, "controller-timeout", spec: draft.call_spec_id, outgoing_start_timeout_ms: 100)
+      post(c, %{}, "controller-timeout", spec: draft.flow_id, outgoing_start_timeout_ms: 100)
 
     assert response.status == 503
 
     assert %{"error" => %{"code" => "outgoing_submission_unknown", "retryable" => false}} =
              body(response)
 
-    replay = post(c, %{}, "controller-timeout", spec: draft.call_spec_id)
+    replay = post(c, %{}, "controller-timeout", spec: draft.flow_id)
     assert replay.status == 503
     assert body(replay) == body(response)
 
@@ -549,7 +549,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     assert post(c, %{"initial_variables" => %{}}).status == 400
     assert post(c, %{}, nil, spec: "missing").status == 404
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source(), c.options)
-    assert post(c, %{}, nil, spec: draft.call_spec_id).status == 422
+    assert post(c, %{}, nil, spec: draft.flow_id).status == 422
 
     incoming =
       source()
@@ -563,8 +563,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
       })
 
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, incoming, c.options)
-    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
-    assert post(c, %{}, nil, spec: draft.call_spec_id).status == 422
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
+    assert post(c, %{}, nil, spec: draft.flow_id).status == 422
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
   end
 
@@ -578,8 +578,8 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
   test "a spec without a fixed number dials the request's validated to", c do
     source = update_in(source(), [:participants, "callee", :connection], &Map.delete(&1, :number))
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.call_spec_id, 1, c.options)
-    spec = [spec: draft.call_spec_id]
+    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
+    spec = [spec: draft.flow_id]
 
     missing = post(c, %{}, nil, spec)
     assert missing.status == 422
@@ -705,7 +705,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
   defp post(c, input, key \\ nil, options \\ []) do
     url =
-      "/api/tenants/#{Keyword.get(options, :tenant, c.tenant.key)}/flows/#{Keyword.get(options, :spec, c.published.call_spec_id)}/#{Keyword.get(options, :path, "calls")}"
+      "/api/tenants/#{Keyword.get(options, :tenant, c.tenant.key)}/flows/#{Keyword.get(options, :spec, c.published.flow_id)}/#{Keyword.get(options, :path, "calls")}"
 
     connection =
       conn(:post, url, JSON.encode!(input))

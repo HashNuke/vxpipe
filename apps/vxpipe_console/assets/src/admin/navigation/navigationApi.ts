@@ -8,7 +8,7 @@ export type NavigationTenant = {
   key: string;
   name: string;
   dashboardPath: string;
-  capabilities: Record<"calls" | "call_specs" | "services" | "api_keys", Capability>;
+  capabilities: Record<"calls" | "flows" | "services" | "api_keys", Capability>;
 };
 export type NavigationData = {
   actor: { id: string; kind: "member" | "admin" | "superadmin" };
@@ -105,7 +105,7 @@ function parseTenant(value: unknown): NavigationTenant {
   return {
     key: tenant.key, name: tenant.name, dashboardPath: tenant.dashboard_path,
     capabilities: {
-      calls: parseCapability(capabilities.calls), call_specs: parseCapability(capabilities.call_specs),
+      calls: parseCapability(capabilities.calls), flows: parseCapability(capabilities.flows),
       services: parseCapability(capabilities.services), api_keys: parseCapability(capabilities.api_keys),
     },
   };

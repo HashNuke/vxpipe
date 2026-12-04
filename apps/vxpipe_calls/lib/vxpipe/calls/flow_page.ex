@@ -3,12 +3,12 @@ defmodule Vxpipe.Calls.FlowPage do
 
   alias Vxpipe.Calls.{FlowSummary, Tenant}
 
-  @enforce_keys [:tenant, :call_specs, :page, :page_size, :total, :total_pages]
+  @enforce_keys [:tenant, :flows, :page, :page_size, :total, :total_pages]
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
           tenant: Tenant.t(),
-          call_specs: [FlowSummary.t()],
+          flows: [FlowSummary.t()],
           page: pos_integer(),
           page_size: pos_integer(),
           total: non_neg_integer(),

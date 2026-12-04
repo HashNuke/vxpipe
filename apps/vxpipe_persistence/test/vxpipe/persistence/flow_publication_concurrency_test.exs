@@ -3,7 +3,7 @@ defmodule Vxpipe.Persistence.FlowPublicationConcurrencyTest do
   import Ecto.Query
   alias Ecto.Adapters.SQL.Sandbox
   alias Vxpipe.Persistence.{Repo, FlowStore}
-  alias Vxpipe.Persistence.Schema.{CallSpec, FlowRevision, FlowPublication, Tenant}
+  alias Vxpipe.Persistence.Schema.{Flow, FlowRevision, FlowPublication, Tenant}
 
   test "independent publication transactions serialize duplicate requests and version allocation" do
     {tenant, spec, revisions} =
@@ -16,13 +16,13 @@ defmodule Vxpipe.Persistence.FlowPublicationConcurrencyTest do
             })
           )
 
-        spec = Repo.insert!(CallSpec.changeset(%CallSpec{}, %{tenant_id: tenant.id}))
+        spec = Repo.insert!(Flow.changeset(%Flow{}, %{tenant_id: tenant.id}))
 
         revisions =
           for number <- 1..3 do
             Repo.insert!(
               FlowRevision.changeset(%FlowRevision{}, %{
-                call_spec_id: spec.id,
+                flow_id: spec.id,
                 revision: number,
                 schema_version: "20261004.01",
                 source: %{"name" => "Source #{number}"},
@@ -60,13 +60,13 @@ defmodule Vxpipe.Persistence.FlowPublicationConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       assert Repo.all(
                from(p in FlowPublication,
-                 where: p.call_spec_id == ^spec.id,
+                 where: p.flow_id == ^spec.id,
                  order_by: p.version,
                  select: p.version
                )
              ) == [1, 2, 3]
 
-      assert Repo.get!(CallSpec, spec.id).published_version == 3
+      assert Repo.get!(Flow, spec.id).published_version == 3
 
       assert Enum.map(revisions, &Repo.get!(FlowRevision, &1.id).source) ==
                Enum.map(revisions, & &1.source)

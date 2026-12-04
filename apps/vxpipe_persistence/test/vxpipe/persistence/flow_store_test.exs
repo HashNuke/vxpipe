@@ -1,7 +1,7 @@
 defmodule Vxpipe.Persistence.FlowStoreTest do
   use Vxpipe.Persistence.DataCase, async: false
 
-  alias Vxpipe.Calls.{Administration, CallSpecs}
+  alias Vxpipe.Calls.{Administration, Flows}
   alias Vxpipe.Persistence.{CredentialStore, FlowStore, Repo}
   alias Vxpipe.Persistence.Schema.{FlowRevision, ParticipantRoute, TelephonyRoute}
 
@@ -39,22 +39,22 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
 
   test "draft saves do not advance publication versions and unchanged publication preserves live routes",
        %{tenant: tenant, options: options} do
-    assert {:ok, first} = CallSpecs.save(tenant.key, call_spec_input(), options)
+    assert {:ok, first} = Flows.save(tenant.key, flow_input(), options)
 
     edit_options =
       options
-      |> Keyword.put(:call_spec_id, first.call_spec_id)
+      |> Keyword.put(:flow_id, first.flow_id)
       |> Keyword.put(:uuid_generator, &Ecto.UUID.generate/0)
 
     assert {:ok, second} =
-             CallSpecs.save(tenant.key, Map.put(call_spec_input(), :name, "Ready"), edit_options)
+             Flows.save(tenant.key, Map.put(flow_input(), :name, "Ready"), edit_options)
 
-    assert {:ok, third} = CallSpecs.save(tenant.key, second.source, edit_options)
+    assert {:ok, third} = Flows.save(tenant.key, second.source, edit_options)
     assert third.publication.version == nil
     assert third.publication.history == []
 
     assert {:ok, live} =
-             CallSpecs.publish(tenant.key, third.call_spec_id, third.revision, options)
+             Flows.publish(tenant.key, third.flow_id, third.revision, options)
 
     assert live.publication.version == 1
     assert live.publication.revision == third.revision
@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert event.version == 1
 
     assert {:ok, changed} =
-             CallSpecs.save(tenant.key, Map.put(third.source, "name", "Changed"), edit_options)
+             Flows.save(tenant.key, Map.put(third.source, "name", "Changed"), edit_options)
 
     assert changed.publication.version == 1
     assert changed.publication.unpublished_changes
@@ -74,7 +74,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
 
     assert listed.published_version == 1
     assert listed.unpublished_changes
-    assert {:ok, reverted} = CallSpecs.save(tenant.key, third.source, edit_options)
+    assert {:ok, reverted} = Flows.save(tenant.key, third.source, edit_options)
     refute reverted.publication.unpublished_changes
 
     assert {:ok, {_, [listed], _}} =
@@ -83,7 +83,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     refute listed.unpublished_changes
 
     assert {:ok, no_op} =
-             CallSpecs.publish(tenant.key, reverted.call_spec_id, reverted.revision, options)
+             Flows.publish(tenant.key, reverted.flow_id, reverted.revision, options)
 
     assert no_op.revision == reverted.revision
     assert no_op.published_at == nil
@@ -92,13 +92,13 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
 
     assert {:ok, {:ok, nested}} =
              Repo.transaction(fn ->
-               CallSpecs.publish(tenant.key, reverted.call_spec_id, reverted.revision, options)
+               Flows.publish(tenant.key, reverted.flow_id, reverted.revision, options)
              end)
 
     assert nested.publication == no_op.publication
 
     assert {:ok, still_live} =
-             FlowStore.fetch_published_revision(Repo, tenant.key, first.call_spec_id)
+             FlowStore.fetch_published_revision(Repo, tenant.key, first.flow_id)
 
     assert still_live.revision == third.revision
     assert still_live.routes == live.routes
@@ -109,32 +109,32 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     tenant: tenant,
     options: options
   } do
-    assert {:ok, first} = CallSpecs.save(tenant.key, call_spec_input(), options)
+    assert {:ok, first} = Flows.save(tenant.key, flow_input(), options)
 
     assert {:ok, initial} =
-             CallSpecs.publish(tenant.key, first.call_spec_id, first.revision, options)
+             Flows.publish(tenant.key, first.flow_id, first.revision, options)
 
     edit_options =
       options
-      |> Keyword.put(:call_spec_id, first.call_spec_id)
+      |> Keyword.put(:flow_id, first.flow_id)
       |> Keyword.put(:uuid_generator, &Ecto.UUID.generate/0)
 
     for number <- 2..4 do
       assert {:ok, draft} =
-               CallSpecs.save(
+               Flows.save(
                  tenant.key,
                  Map.put(first.source, "name", "Version #{number}"),
                  edit_options
                )
 
       assert {:ok, live} =
-               CallSpecs.publish(tenant.key, draft.call_spec_id, draft.revision, options)
+               Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
 
       assert live.publication.version == number
     end
 
     assert {:ok, restored} =
-             CallSpecs.publish(tenant.key, first.call_spec_id, first.revision, options)
+             Flows.publish(tenant.key, first.flow_id, first.revision, options)
 
     assert restored.publication.version == 5
     assert restored.publication.revision == first.revision
@@ -143,47 +143,47 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert restored.source == initial.source
 
     assert {:error, :not_found} =
-             CallSpecs.fetch("another-tenant", first.call_spec_id, first.revision, options)
+             Flows.fetch("another-tenant", first.flow_id, first.revision, options)
   end
 
   test "a preserved legacy version continues from its existing number", %{
     tenant: tenant,
     options: options
   } do
-    assert {:ok, draft} = CallSpecs.save(tenant.key, call_spec_input(), options)
-    assert {:ok, _} = CallSpecs.publish(tenant.key, draft.call_spec_id, draft.revision, options)
-    id = String.to_integer(draft.call_spec_id)
-    Repo.query!("UPDATE call_specs SET published_version = 6 WHERE id = $1", [id])
-    Repo.query!("UPDATE call_spec_publications SET version = 6 WHERE call_spec_id = $1", [id])
+    assert {:ok, draft} = Flows.save(tenant.key, flow_input(), options)
+    assert {:ok, _} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
+    id = String.to_integer(draft.flow_id)
+    Repo.query!("UPDATE flows SET published_version = 6 WHERE id = $1", [id])
+    Repo.query!("UPDATE flow_publications SET version = 6 WHERE flow_id = $1", [id])
 
     assert {:ok, changed} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                Map.put(draft.source, "name", "Next"),
-               Keyword.put(options, :call_spec_id, draft.call_spec_id)
+               Keyword.put(options, :flow_id, draft.flow_id)
              )
 
     assert changed.publication.version == 6
 
     assert {:ok, published} =
-             CallSpecs.publish(tenant.key, draft.call_spec_id, changed.revision, options)
+             Flows.publish(tenant.key, draft.flow_id, changed.revision, options)
 
     assert published.publication.version == 7
     assert Enum.map(published.publication.history, & &1.version) == [7, 6]
   end
 
   test "flow references are the database primary key", %{tenant: tenant, options: options} do
-    assert {:ok, draft} = CallSpecs.save(tenant.key, call_spec_input(), options)
-    assert {id, ""} = Integer.parse(draft.call_spec_id)
-    stored = Repo.get!(Vxpipe.Persistence.Schema.CallSpec, id)
+    assert {:ok, draft} = Flows.save(tenant.key, flow_input(), options)
+    assert {id, ""} = Integer.parse(draft.flow_id)
+    stored = Repo.get!(Vxpipe.Persistence.Schema.Flow, id)
     assert stored.tenant_id == Repo.get_by!(Vxpipe.Persistence.Schema.Tenant, key: tenant.key).id
-    refute :public_id in Vxpipe.Persistence.Schema.CallSpec.__schema__(:fields)
-    assert {:ok, fetched} = CallSpecs.fetch(tenant.key, Integer.to_string(id), 1, options)
-    assert fetched.call_spec_id == draft.call_spec_id
+    refute :public_id in Vxpipe.Persistence.Schema.Flow.__schema__(:fields)
+    assert {:ok, fetched} = Flows.fetch(tenant.key, Integer.to_string(id), 1, options)
+    assert fetched.flow_id == draft.flow_id
 
     for invalid <- ["not-an-id", "0", "-1", "1.5", "9223372036854775808"] do
-      assert {:error, :not_found} = CallSpecs.fetch(tenant.key, invalid, 1, options)
-      assert {:error, :not_found} = CallSpecs.publish(tenant.key, invalid, 1, options)
+      assert {:error, :not_found} = Flows.fetch(tenant.key, invalid, 1, options)
+      assert {:error, :not_found} = Flows.publish(tenant.key, invalid, 1, options)
     end
 
     assert {:ok, other, _key} =
@@ -193,60 +193,60 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
                Keyword.put(options, :tenant_key_generator, fn -> "BBBBBBBBBBBBBBBB" end)
              )
 
-    assert {:error, :not_found} = CallSpecs.fetch(other.key, draft.call_spec_id, 1, options)
-    assert {:error, :not_found} = CallSpecs.publish(other.key, draft.call_spec_id, 1, options)
+    assert {:error, :not_found} = Flows.fetch(other.key, draft.flow_id, 1, options)
+    assert {:error, :not_found} = Flows.publish(other.key, draft.flow_id, 1, options)
 
     assert {:error, :not_found} =
-             CallSpecs.save(
+             Flows.save(
                other.key,
-               call_spec_input(),
-               Keyword.put(options, :call_spec_id, draft.call_spec_id)
+               flow_input(),
+               Keyword.put(options, :flow_id, draft.flow_id)
              )
 
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.CallSpec, :count) == 1
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 1
   end
 
   test "persists immutable revisions and only resolves the published route", %{
     tenant: tenant,
     options: options
   } do
-    assert {:ok, first} = CallSpecs.save(tenant.key, call_spec_input(), options)
+    assert {:ok, first} = Flows.save(tenant.key, flow_input(), options)
     assert [first_route] = first.routes
 
     assert {:error, :route_unavailable} =
-             CallSpecs.resolve_route(tenant.key, first_route.key, options)
+             Flows.resolve_route(tenant.key, first_route.key, options)
 
-    assert {:ok, published} = CallSpecs.publish(tenant.key, first.call_spec_id, 1, options)
+    assert {:ok, published} = Flows.publish(tenant.key, first.flow_id, 1, options)
     assert [published_route] = published.routes
     assert published_route.key == first_route.key
     assert %DateTime{} = published_route.published_at
 
-    changed = Map.put(call_spec_input(), :name, "Second")
+    changed = Map.put(flow_input(), :name, "Second")
 
     assert {:ok, second} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
                changed,
-               Keyword.put(options, :call_spec_id, first.call_spec_id)
+               Keyword.put(options, :flow_id, first.flow_id)
              )
 
     assert second.revision == 2
-    assert {:ok, stored_first} = CallSpecs.fetch(tenant.key, first.call_spec_id, 1, options)
+    assert {:ok, stored_first} = Flows.fetch(tenant.key, first.flow_id, 1, options)
     assert stored_first.source["name"] == "First"
     assert second.source["name"] == "Second"
 
     assert {:ok, published_second} =
-             CallSpecs.publish(tenant.key, second.call_spec_id, 2, options)
+             Flows.publish(tenant.key, second.flow_id, 2, options)
 
     assert [second_route] = published_second.routes
 
     assert {:error, :route_unavailable} =
-             CallSpecs.resolve_route(tenant.key, first_route.key, options)
+             Flows.resolve_route(tenant.key, first_route.key, options)
 
     assert {:ok, resolved_second} =
-             CallSpecs.resolve_route(tenant.key, second_route.key, options)
+             Flows.resolve_route(tenant.key, second_route.key, options)
 
-    assert resolved_second.call_spec_revision == 2
+    assert resolved_second.flow_revision == 2
     assert Repo.aggregate(FlowRevision, :count) == 2
     assert Repo.aggregate(ParticipantRoute, :count) == 2
   end
@@ -258,40 +258,40 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     spec_id =
       Enum.reduce([false, true], nil, fn vad, previous_id ->
         save_options =
-          if previous_id, do: Keyword.put(options, :call_spec_id, previous_id), else: options
+          if previous_id, do: Keyword.put(options, :flow_id, previous_id), else: options
 
         input =
-          put_in(call_spec_input(), [:defaults, :capabilities, :speech_to_text], %{
+          put_in(flow_input(), [:defaults, :capabilities, :speech_to_text], %{
             provider: "morse",
             model: "morse",
             vad: vad
           })
 
-        assert {:ok, saved} = CallSpecs.save(tenant.key, input, save_options)
+        assert {:ok, saved} = Flows.save(tenant.key, input, save_options)
         assert saved.source["defaults"]["capabilities"]["speech_to_text"]["vad"] == vad
 
         assert {:ok, published} =
-                 CallSpecs.publish(tenant.key, saved.call_spec_id, saved.revision, options)
+                 Flows.publish(tenant.key, saved.flow_id, saved.revision, options)
 
         assert published.source == saved.source
 
         assert {:ok, fetched} =
-                 CallSpecs.fetch(tenant.key, saved.call_spec_id, saved.revision, options)
+                 Flows.fetch(tenant.key, saved.flow_id, saved.revision, options)
 
         assert fetched.source == saved.source
-        saved.call_spec_id
+        saved.flow_id
       end)
 
     for invalid <- [nil, "false", 0] do
       input =
-        put_in(call_spec_input(), [:defaults, :capabilities, :speech_to_text], %{
+        put_in(flow_input(), [:defaults, :capabilities, :speech_to_text], %{
           provider: "morse",
           model: "morse",
           vad: invalid
         })
 
       assert {:error, error} =
-               CallSpecs.save(tenant.key, input, Keyword.put(options, :call_spec_id, spec_id))
+               Flows.save(tenant.key, input, Keyword.put(options, :flow_id, spec_id))
 
       assert error.details["path"] == ["defaults", "capabilities", "speech_to_text", "vad"]
     end
@@ -301,14 +301,14 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     tenant: tenant,
     options: options
   } do
-    assert {:ok, draft} = CallSpecs.save(tenant.key, call_spec_input(), options)
+    assert {:ok, draft} = Flows.save(tenant.key, flow_input(), options)
     assert [route] = draft.routes
-    assert {:ok, _published} = CallSpecs.publish(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, _published} = Flows.publish(tenant.key, draft.flow_id, 1, options)
 
     assert {:error, :route_unavailable} =
-             CallSpecs.resolve_route("BBBBBBBBBBBBBBBB", route.key, options)
+             Flows.resolve_route("BBBBBBBBBBBBBBBB", route.key, options)
 
-    duplicate = %{route | call_spec_revision: 2}
+    duplicate = %{route | flow_revision: 2}
 
     assert {:error, :participant_route_key_conflict} =
              FlowStore.insert_revision(
@@ -323,13 +323,13 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     tenant: tenant,
     options: options
   } do
-    assert {:ok, draft} = CallSpecs.save(tenant.key, phone_call_spec_input(), options)
+    assert {:ok, draft} = Flows.save(tenant.key, phone_flow_input(), options)
     assert draft.routes == []
     assert [route] = draft.telephony_routes
     assert Repo.aggregate(TelephonyRoute, :count) == 1
 
     assert {:error, :route_unavailable} =
-             CallSpecs.resolve_telephony_route(
+             Flows.resolve_telephony_route(
                {:tenant, tenant.key},
                route.service,
                route.number,
@@ -337,10 +337,10 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
              )
 
     assert {:ok, _published} =
-             CallSpecs.publish(tenant.key, draft.call_spec_id, draft.revision, options)
+             Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
 
     assert {:ok, resolved} =
-             CallSpecs.resolve_telephony_route(
+             Flows.resolve_telephony_route(
                {:tenant, tenant.key},
                route.service,
                route.number,
@@ -348,10 +348,10 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
              )
 
     assert resolved.participant_ref == "caller"
-    assert resolved.call_spec_revision == draft.revision
+    assert resolved.flow_revision == draft.revision
 
     assert {:error, :invalid_telephony_route} =
-             CallSpecs.resolve_telephony_route(
+             Flows.resolve_telephony_route(
                :application,
                route.service,
                route.number,
@@ -363,32 +363,32 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     tenant: tenant,
     options: options
   } do
-    assert {:ok, first} = CallSpecs.save(tenant.key, phone_call_spec_input(), options)
-    assert {:ok, second} = CallSpecs.save(tenant.key, phone_call_spec_input(), options)
-    assert {:ok, _} = CallSpecs.publish(tenant.key, first.call_spec_id, first.revision, options)
+    assert {:ok, first} = Flows.save(tenant.key, phone_flow_input(), options)
+    assert {:ok, second} = Flows.save(tenant.key, phone_flow_input(), options)
+    assert {:ok, _} = Flows.publish(tenant.key, first.flow_id, first.revision, options)
 
     assert {:error, :phone_number_in_use} =
-             CallSpecs.publish(tenant.key, second.call_spec_id, second.revision, options)
+             Flows.publish(tenant.key, second.flow_id, second.revision, options)
 
     assert {:ok, failed} =
-             CallSpecs.fetch(tenant.key, second.call_spec_id, second.revision, options)
+             Flows.fetch(tenant.key, second.flow_id, second.revision, options)
 
     assert failed.publication.version == nil
     assert failed.publication.history == []
     assert Repo.aggregate(Vxpipe.Persistence.Schema.FlowPublication, :count) == 1
 
     assert {:ok, replacement} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
-               phone_call_spec_input(),
-               Keyword.put(options, :call_spec_id, first.call_spec_id)
+               phone_flow_input(),
+               Keyword.put(options, :flow_id, first.flow_id)
              )
 
     assert {:ok, _} =
-             CallSpecs.publish(tenant.key, first.call_spec_id, replacement.revision, options)
+             Flows.publish(tenant.key, first.flow_id, replacement.revision, options)
 
     assert {:ok, current} =
-             CallSpecs.fetch(tenant.key, second.call_spec_id, second.revision, options)
+             Flows.fetch(tenant.key, second.flow_id, second.revision, options)
 
     assert is_nil(current.published_at)
   end
@@ -408,10 +408,10 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     tenant: tenant,
     options: options
   } do
-    source = Map.put(call_spec_input(), :media_policy, %{record_audio: true})
+    source = Map.put(flow_input(), :media_policy, %{record_audio: true})
     unavailable = Keyword.put(options, :recording_available, false)
 
-    assert {:ok, draft} = CallSpecs.save(tenant.key, source, unavailable)
+    assert {:ok, draft} = Flows.save(tenant.key, source, unavailable)
     assert draft.validation_errors == []
 
     assert [
@@ -424,12 +424,12 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert is_binary(warning["reason"])
 
     assert {:ok, published} =
-             CallSpecs.publish(tenant.key, draft.call_spec_id, draft.revision, unavailable)
+             Flows.publish(tenant.key, draft.flow_id, draft.revision, unavailable)
 
     assert published.validation_warnings == draft.validation_warnings
 
     assert {:ok, stored} =
-             CallSpecs.fetch(tenant.key, draft.call_spec_id, draft.revision, unavailable)
+             Flows.fetch(tenant.key, draft.flow_id, draft.revision, unavailable)
 
     assert stored.validation_warnings == draft.validation_warnings
   end
@@ -440,7 +440,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     }
   end
 
-  defp call_spec_input do
+  defp flow_input do
     %{
       schema_version: "20260915.01",
       name: "First",
@@ -462,8 +462,8 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     }
   end
 
-  defp phone_call_spec_input do
-    put_in(call_spec_input(), [:participants, "caller", :connection], %{
+  defp phone_flow_input do
+    put_in(flow_input(), [:participants, "caller", :connection], %{
       service: "primary-phone",
       mode: "receive",
       admission: "start_call",

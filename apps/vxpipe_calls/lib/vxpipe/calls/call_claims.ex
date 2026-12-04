@@ -1,12 +1,12 @@
 defmodule Vxpipe.Calls.CallClaims do
   @moduledoc "Published-spec call preparation with tenant-wide idempotent claims."
 
-  alias Vxpipe.CallEngine.CallSpec
+  alias Vxpipe.CallEngine.Flow
 
   alias Vxpipe.Calls.{
     CallManagementAuthorization,
     CanonicalJSON,
-    CallSpecCredentials,
+    FlowCredentials,
     PreparedCallFactory,
     PreparedCall,
     Principal,
@@ -62,7 +62,7 @@ defmodule Vxpipe.Calls.CallClaims do
 
   defp prepare(tenant, id, request, repository, options, mode) do
     with {:ok, specifications} <- Repositories.fetch(options, :flow_repository),
-         {:ok, %{tenant_key: ^tenant, call_spec_id: ^id} = revision} <-
+         {:ok, %{tenant_key: ^tenant, flow_id: ^id} = revision} <-
            Repositories.call(specifications, :fetch_published_revision, [tenant, id]),
          :ok <- expected_revision(revision, options),
          {:ok, transport} <- transport(revision, mode),
@@ -77,33 +77,33 @@ defmodule Vxpipe.Calls.CallClaims do
       call = %{call | idempotency_key: request.key, idempotency_digest: request.digest}
 
       authorize = fn ->
-        CallSpecCredentials.with_active(revision, call.plan, options, fn -> {:ok, :authorized} end)
+        FlowCredentials.with_active(revision, call.plan, options, fn -> {:ok, :authorized} end)
       end
 
       Repositories.call(repository, :claim_call, [call, authorize])
     else
-      {:ok, _invalid} -> {:error, :call_spec_revision_not_found}
+      {:ok, _invalid} -> {:error, :flow_revision_not_found}
       error -> error
     end
   end
 
   defp expected_revision(revision, options) do
-    case Keyword.get(options, :expected_call_spec_revision) do
+    case Keyword.get(options, :expected_flow_revision) do
       nil -> :ok
       expected when expected == revision.revision -> :ok
-      _changed -> {:error, :call_spec_revision_conflict}
+      _changed -> {:error, :flow_revision_conflict}
     end
   end
 
   defp transport(revision, mode) do
     with {:ok, spec} <-
-           CallSpec.new(revision.source,
-             resource_id: revision.call_spec_id,
+           Flow.new(revision.source,
+             resource_id: revision.flow_id,
              revision: revision.revision
            ) do
       case {spec.direction, mode, Map.fetch!(spec.participants, spec.entry_caller).connection} do
         {:outgoing, _, _connection} -> {:ok, :telephony}
-        {_direction, :outgoing, _connection} -> {:error, :call_spec_not_outgoing}
+        {_direction, :outgoing, _connection} -> {:error, :flow_not_outgoing}
         {:incoming, :any, %{service: :web, mode: :receive, admission: :start_call}} -> {:ok, :web}
         _unsupported -> {:error, :unsupported_call_entry}
       end
@@ -183,6 +183,7 @@ defmodule Vxpipe.Calls.CallClaims do
 
   defp digest(id, variables, to, _key) do
     # `to` joins the digest only when present, so keys stored before it existed still replay.
+    # Keep the preimage stable for idempotency keys issued before flows were renamed.
     request = %{"call_spec_id" => id, "initial_variables" => variables}
     request = if is_nil(to), do: request, else: Map.put(request, "to", to)
     value = CanonicalJSON.encode!(request)

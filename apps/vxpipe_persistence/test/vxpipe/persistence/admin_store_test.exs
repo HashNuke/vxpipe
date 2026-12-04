@@ -5,7 +5,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
 
   alias Vxpipe.Calls.{
     Administration,
-    CallSpecs,
+    Flows,
     InstallationOperator,
     ProviderCredentials,
     TelephonyServices
@@ -23,7 +23,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
 
   alias Vxpipe.Persistence.Schema.{
     Call,
-    CallSpec,
+    Flow,
     CallDetailsPublication,
     FlowRevision,
     ProviderCredential,
@@ -471,7 +471,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     refute Enum.any?(directory.telephony_services, &(&1.name == "legacy-voice"))
   end
 
-  test "lists one tenant's call_specs with latest and published versions and call totals" do
+  test "lists one tenant's flows with latest and published versions and call totals" do
     options = [
       credential_repository: {CredentialStore, Repo},
       flow_repository: {FlowStore, Repo},
@@ -497,18 +497,18 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
         Vxpipe.Calls.TestTelephonyServiceRepository.repository([tenant])
       )
 
-    assert {:ok, first} = CallSpecs.save(tenant.key, call_spec_input("First name"), options)
-    assert {:ok, _published} = CallSpecs.publish(tenant.key, first.call_spec_id, 1, options)
+    assert {:ok, first} = Flows.save(tenant.key, flow_input("First name"), options)
+    assert {:ok, _published} = Flows.publish(tenant.key, first.flow_id, 1, options)
 
     assert {:ok, second} =
-             CallSpecs.save(
+             Flows.save(
                tenant.key,
-               call_spec_input("Current name"),
-               Keyword.put(options, :call_spec_id, first.call_spec_id)
+               flow_input("Current name"),
+               Keyword.put(options, :flow_id, first.flow_id)
              )
 
-    call_spec = Repo.get_by!(CallSpec, id: first.call_spec_id)
-    revision = Repo.get_by!(FlowRevision, call_spec_id: call_spec.id, revision: 2)
+    flow = Repo.get_by!(Flow, id: first.flow_id)
+    revision = Repo.get_by!(FlowRevision, flow_id: flow.id, revision: 2)
 
     Repo.insert!(
       Call.changeset(%Call{}, %{
@@ -522,8 +522,8 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
         state: :prepared,
         room_id: "33333333-3333-4333-8333-333333333333",
         created_at: ~U[2026-09-17 04:00:00Z],
-        tenant_id: call_spec.tenant_id,
-        call_spec_revision_id: revision.id
+        tenant_id: flow.tenant_id,
+        flow_revision_id: revision.id
       })
     )
 
@@ -532,7 +532,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
 
     assert listed_tenant.key == tenant.key
     assert listed_tenant.name == "Example tenant"
-    assert summary.id == first.call_spec_id
+    assert summary.id == first.flow_id
     assert summary.name == "Current name"
     assert summary.latest_revision == second.revision
     assert summary.published_revision == 1
@@ -571,7 +571,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     assert Enum.map(recent, & &1.id) ==
              calls |> Enum.map(& &1.public_id) |> Enum.reverse() |> Enum.take(5)
 
-    assert Enum.all?(recent, &(&1.call_spec_name == "Dashboard call"))
+    assert Enum.all?(recent, &(&1.flow_name == "Dashboard call"))
     assert {:ok, []} = AdminStore.recent_calls(Repo, "CCCCCCCCCCCCCCCC", 5)
   end
 
@@ -579,13 +579,13 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
     other_tenant = insert_tenant("BBBBBBBBBBBBBBBB", "Other tenant")
 
-    call_spec = insert_flow(tenant)
-    old_revision = insert_revision(call_spec, 1, "Original delivery name")
-    current_revision = insert_revision(call_spec, 2, "Delivery rescheduling")
-    other_call_spec = insert_flow(tenant)
-    reminder_revision = insert_revision(other_call_spec, 1, "Appointment reminders")
-    foreign_call_spec = insert_flow(other_tenant)
-    foreign_revision = insert_revision(foreign_call_spec, 1, "Foreign flow")
+    flow = insert_flow(tenant)
+    old_revision = insert_revision(flow, 1, "Original delivery name")
+    current_revision = insert_revision(flow, 2, "Delivery rescheduling")
+    other_flow = insert_flow(tenant)
+    reminder_revision = insert_revision(other_flow, 1, "Appointment reminders")
+    foreign_flow = insert_flow(other_tenant)
+    foreign_revision = insert_revision(foreign_flow, 1, "Foreign flow")
 
     older =
       insert_call(
@@ -626,20 +626,20 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     attach_publication(older, :complete, "complete-publication")
     attach_publication(reminder, :incomplete, "incomplete-publication")
 
-    assert {:ok, {listed_tenant, call_specs, false, calls, 2}} =
-             AdminStore.list_calls(Repo, tenant.key, Integer.to_string(call_spec.id), 25, 0)
+    assert {:ok, {listed_tenant, flows, false, calls, 2}} =
+             AdminStore.list_calls(Repo, tenant.key, Integer.to_string(flow.id), 25, 0)
 
     assert listed_tenant.key == tenant.key
 
-    assert Enum.map(call_specs, &{&1.id, &1.name}) == [
-             {Integer.to_string(other_call_spec.id), "Appointment reminders"},
-             {Integer.to_string(call_spec.id), "Delivery rescheduling"}
+    assert Enum.map(flows, &{&1.id, &1.name}) == [
+             {Integer.to_string(other_flow.id), "Appointment reminders"},
+             {Integer.to_string(flow.id), "Delivery rescheduling"}
            ]
 
     assert Enum.map(calls, & &1.id) == [newer.public_id, older.public_id]
-    assert Enum.map(calls, & &1.call_spec_revision) == [2, 1]
+    assert Enum.map(calls, & &1.flow_revision) == [2, 1]
 
-    assert Enum.map(calls, & &1.call_spec_name) == [
+    assert Enum.map(calls, & &1.flow_name) == [
              "Delivery rescheduling",
              "Original delivery name"
            ]
@@ -650,8 +650,8 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              AdminStore.fetch_call_context(Repo, tenant.key, newer.public_id)
 
     assert selected_call.id == newer.public_id
-    assert selected_call.call_spec_name == "Delivery rescheduling"
-    assert selected_call.call_spec_revision == 2
+    assert selected_call.flow_name == "Delivery rescheduling"
+    assert selected_call.flow_revision == 2
 
     assert {:error, :call_not_found} =
              AdminStore.fetch_call_context(
@@ -660,20 +660,20 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
                "44444444-4444-4444-8444-444444444444"
              )
 
-    assert {:ok, {^listed_tenant, _call_specs, false, all_calls, 3}} =
+    assert {:ok, {^listed_tenant, _flows, false, all_calls, 3}} =
              AdminStore.list_calls(Repo, tenant.key, nil, 25, 0)
 
     assert Enum.map(all_calls, & &1.id) == [newer.public_id, older.public_id, reminder.public_id]
     assert List.last(all_calls).archive_state == :incomplete
 
-    assert {:ok, {^listed_tenant, _call_specs, false, [], 3}} =
+    assert {:ok, {^listed_tenant, _flows, false, [], 3}} =
              AdminStore.list_calls(Repo, tenant.key, nil, 25, 25)
 
-    assert {:error, :call_spec_not_found} =
+    assert {:error, :flow_not_found} =
              AdminStore.list_calls(
                Repo,
                tenant.key,
-               Integer.to_string(foreign_call_spec.id),
+               Integer.to_string(foreign_flow.id),
                25,
                0
              )
@@ -687,23 +687,23 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
 
     specs =
       for number <- 1..101 do
-        call_spec = insert_flow(tenant)
-        insert_revision(call_spec, 1, "Flow #{number}")
-        call_spec
+        flow = insert_flow(tenant)
+        insert_revision(flow, 1, "Flow #{number}")
+        flow
       end
 
     selected_id = specs |> Enum.at(98) |> Map.fetch!(:id) |> Integer.to_string()
 
-    assert {:ok, {_tenant, call_specs, true, [], 0}} =
+    assert {:ok, {_tenant, flows, true, [], 0}} =
              AdminStore.list_calls(Repo, tenant.key, nil, 25, 0)
 
-    assert length(call_specs) == 100
-    refute Enum.any?(call_specs, &(&1.id == selected_id))
+    assert length(flows) == 100
+    refute Enum.any?(flows, &(&1.id == selected_id))
 
-    assert {:ok, {_tenant, selected_call_specs, true, [], 0}} =
+    assert {:ok, {_tenant, selected_flows, true, [], 0}} =
              AdminStore.list_calls(Repo, tenant.key, selected_id, 25, 0)
 
-    assert Enum.any?(selected_call_specs, &(&1.id == selected_id))
+    assert Enum.any?(selected_flows, &(&1.id == selected_id))
   end
 
   test "searches all tenant flows by literal name or ID before paging" do
@@ -749,7 +749,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     end
   end
 
-  defp call_spec_input(name) do
+  defp flow_input(name) do
     %{
       schema_version: "20260915.01",
       name: name,
@@ -778,15 +778,15 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
   end
 
   defp insert_flow(tenant) do
-    %CallSpec{}
-    |> CallSpec.changeset(%{tenant_id: tenant.id})
+    %Flow{}
+    |> Flow.changeset(%{tenant_id: tenant.id})
     |> Repo.insert!()
   end
 
-  defp insert_revision(call_spec, revision, name) do
+  defp insert_revision(flow, revision, name) do
     %FlowRevision{}
     |> FlowRevision.changeset(%{
-      call_spec_id: call_spec.id,
+      flow_id: flow.id,
       revision: revision,
       schema_version: "20260915.01",
       source: %{"name" => name},
@@ -818,7 +818,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
       ended_at: ended_at,
       terminal_reason: terminal_reason,
       tenant_id: tenant.id,
-      call_spec_revision_id: revision.id
+      flow_revision_id: revision.id
     })
     |> Repo.insert!()
   end

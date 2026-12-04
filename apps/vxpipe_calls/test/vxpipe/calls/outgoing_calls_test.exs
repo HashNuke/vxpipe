@@ -31,13 +31,13 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
       )
 
     assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
-    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
     %{principal: principal, options: options, published: published, repository: repository}
   end
 
   test "records room start once and preserves the first failure", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     started = DateTime.utc_now()
 
@@ -67,11 +67,11 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
 
   test "claims the published outgoing plan without a join token", c do
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, c.published.flow_id, %{}, nil, c.options)
 
     assert call.state == :admitting
     assert call.plan.direction == :outgoing
-    assert call.call_spec_revision == 1
+    assert call.flow_revision == 1
     assert call.idempotency_key == nil
     assert call.idempotency_digest == nil
     assert call.participant_routes == %{}
@@ -84,19 +84,19 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
     admin = %{principal | scopes: MapSet.new([:admin])}
 
     assert {:error, :not_authorized} =
-             Calls.claim_outgoing_call(admin, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(admin, c.published.flow_id, %{}, nil, c.options)
 
     foreign = %{principal | tenant_key: "foreign-tenant"}
 
     assert {:error, :not_found} =
-             Calls.claim_outgoing_call(foreign, c.published.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(foreign, c.published.flow_id, %{}, nil, c.options)
   end
 
   test "draft-only and incoming specs cannot create an outgoing call", c do
     assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, source(), c.options)
 
-    assert {:error, :call_spec_not_published} =
-             Calls.claim_outgoing_call(c.principal, draft.call_spec_id, %{}, nil, c.options)
+    assert {:error, :flow_not_published} =
+             Calls.claim_outgoing_call(c.principal, draft.flow_id, %{}, nil, c.options)
 
     incoming =
       source()
@@ -112,32 +112,32 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
     assert {:ok, draft} = Calls.save_flow(c.principal.tenant_key, incoming, c.options)
 
     assert {:ok, _published} =
-             Calls.publish_flow(c.principal.tenant_key, draft.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, draft.flow_id, 1, c.options)
 
-    assert {:error, :call_spec_not_outgoing} =
-             Calls.claim_outgoing_call(c.principal, draft.call_spec_id, %{}, nil, c.options)
+    assert {:error, :flow_not_outgoing} =
+             Calls.claim_outgoing_call(c.principal, draft.flow_id, %{}, nil, c.options)
   end
 
   test "uses the publication pointer rather than the latest draft or largest revision", c do
-    options = Keyword.put(c.options, :call_spec_id, c.published.call_spec_id)
+    options = Keyword.put(c.options, :flow_id, c.published.flow_id)
     assert {:ok, second} = Calls.save_flow(c.principal.tenant_key, source(), options)
     assert second.revision == 2
 
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, second.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, second.flow_id, %{}, nil, c.options)
 
-    assert call.call_spec_revision == 1
+    assert call.flow_revision == 1
 
     assert {:ok, _second} =
-             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 2, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.flow_id, 2, c.options)
 
     assert {:ok, _first} =
-             Calls.publish_flow(c.principal.tenant_key, second.call_spec_id, 1, c.options)
+             Calls.publish_flow(c.principal.tenant_key, second.flow_id, 1, c.options)
 
     assert {:ok, call} =
-             Calls.claim_outgoing_call(c.principal, second.call_spec_id, %{}, nil, c.options)
+             Calls.claim_outgoing_call(c.principal, second.flow_id, %{}, nil, c.options)
 
-    assert call.call_spec_revision == 1
+    assert call.flow_revision == 1
   end
 
   test "a canonical same-key replay returns the original while changes conflict", c do
@@ -146,7 +146,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
     assert {:ok, first} =
              Calls.claim_outgoing_call(
                c.principal,
-               c.published.call_spec_id,
+               c.published.flow_id,
                variables,
                "retry-key",
                c.options
@@ -155,7 +155,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
     assert {:duplicate, ^first} =
              Calls.claim_outgoing_call(
                c.principal,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{"data" => Map.new([{"b", "two"}, {"a", "one"}])},
                "retry-key",
                c.options
@@ -164,7 +164,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
     assert {:error, :idempotency_conflict} =
              Calls.claim_outgoing_call(
                c.principal,
-               c.published.call_spec_id,
+               c.published.flow_id,
                %{"data" => %{"a" => "changed"}},
                "retry-key",
                c.options
@@ -176,7 +176,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
       assert {:error, :invalid_idempotency_key} =
                Calls.claim_outgoing_call(
                  c.principal,
-                 c.published.call_spec_id,
+                 c.published.flow_id,
                  %{},
                  key,
                  c.options
@@ -191,7 +191,7 @@ defmodule Vxpipe.Calls.OutgoingCallsTest do
         fn _ ->
           Calls.claim_outgoing_call(
             c.principal,
-            c.published.call_spec_id,
+            c.published.flow_id,
             %{},
             "concurrent",
             c.options

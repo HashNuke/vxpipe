@@ -36,7 +36,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsReviewTest do
       )
 
     assert {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
-    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.call_spec_id, 1, options)
+    assert {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, 1, options)
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     runtime =
@@ -88,7 +88,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsReviewTest do
 
     conn(
       :post,
-      "/api/tenants/#{c.tenant.key}/flows/#{c.published.call_spec_id}/calls",
+      "/api/tenants/#{c.tenant.key}/flows/#{c.published.flow_id}/calls",
       JSON.encode!(%{})
     )
     |> put_req_header("content-type", "application/json")

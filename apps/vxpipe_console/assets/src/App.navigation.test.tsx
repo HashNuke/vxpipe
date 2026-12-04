@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
 const key = "AAAAAAAAAAAAAAAA";
 const other = "BBBBBBBBBBBBBBBB";
 const capability = { read: true, write: false };
-const tenant = (key: string) => ({ key, name: key === other ? "Beta" : "Acme", dashboard_path: `/t/${key}/dashboard`, capabilities: { calls: capability, call_specs: capability, services: capability, api_keys: capability } });
+const tenant = (key: string) => ({ key, name: key === other ? "Beta" : "Acme", dashboard_path: `/t/${key}/dashboard`, capabilities: { calls: capability, flows: capability, services: capability, api_keys: capability } });
 const user = { id: "user", email: "operator@example.test", enabled: true, roleId: "role", memberships: [{ tenantId: key, access: "read" }, { tenantId: other, access: "read" }] };
 const role = { id: "role", name: "Reader", grants: ["calls.read", "flows.read", "tenant_services.read", "tenant_services.read"].map(permission => ({ permission, scope: "assigned_tenants" })) };
 const response = (data: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status }));
@@ -26,7 +26,7 @@ function fetcher({ directoryAccess = true, callsError = false } = {}) {
     }
     const routeKey = url.pathname.split("/")[url.pathname.startsWith("/api/") ? 3 : 4] ?? key;
     if (url.pathname.endsWith("/dashboard")) return response({ tenant: tenant(routeKey), recent_calls: callsError ? { status: "unavailable" } : { status: "ready", calls: [] } });
-    if (url.pathname.endsWith("/flows")) return response({ tenant: tenant(routeKey), call_specs: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
+    if (url.pathname.endsWith("/flows")) return response({ tenant: tenant(routeKey), flows: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } });
     return response({}, 503);
   });
 }
@@ -128,7 +128,7 @@ test("API-key-only permission exposes Integrations without Calls or Flows", asyn
     if (String(input).includes("/navigation") || String(input).endsWith("/dashboard")) {
       const body = await value.json();
       body.tenant.capabilities.calls = { read: false, write: false };
-      body.tenant.capabilities.call_specs = { read: false, write: false };
+      body.tenant.capabilities.flows = { read: false, write: false };
       body.tenant.capabilities.services = { read: false, write: false };
       delete body.recent_calls;
       return response(body);
@@ -196,7 +196,7 @@ test("navigating to a revoked resource denies access even when other tenant acce
     const result = await base(input);
     if (revoked && String(input).startsWith("/admin/api/navigation?")) {
       const body = await result.json();
-      body.tenant.capabilities.call_specs = { read: false, write: false };
+      body.tenant.capabilities.flows = { read: false, write: false };
       return response(body);
     }
     return result;

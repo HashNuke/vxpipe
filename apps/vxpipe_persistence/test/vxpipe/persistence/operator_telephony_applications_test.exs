@@ -212,15 +212,15 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
              directory(data, data.first)
 
     assert route.number == "+15550001000"
-    assert route.call_spec_id == draft.call_spec_id
-    assert route.call_spec_revision == 1
+    assert route.flow_id == draft.flow_id
+    assert route.flow_revision == 1
     assert route.ambiguous == false
 
-    {:ok, revision} = save(data, data.first, "+15550001001", call_spec_id: draft.call_spec_id)
+    {:ok, revision} = save(data, data.first, "+15550001001", flow_id: draft.flow_id)
     publish(data, data.first, revision)
     assert {:ok, %{applications: [%{published_routes: [current]}]}} = directory(data, data.first)
     assert current.number == "+15550001001"
-    assert current.call_spec_revision == 2
+    assert current.flow_revision == 2
 
     {:ok, duplicate} = save(data, data.first, "+15550001001")
 
@@ -228,29 +228,29 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
              Calls.publish_authorized_flow(
                data.operator,
                data.first.key,
-               duplicate.call_spec_id,
+               duplicate.flow_id,
                duplicate.revision,
                data.options
              )
 
     # Simulate pre-guard historical ambiguity to retain the directory's detection contract.
-    spec = Repo.get_by!(Vxpipe.Persistence.Schema.CallSpec, id: duplicate.call_spec_id)
+    spec = Repo.get_by!(Vxpipe.Persistence.Schema.Flow, id: duplicate.flow_id)
 
     revision =
       Repo.get_by!(Vxpipe.Persistence.Schema.FlowRevision,
-        call_spec_id: spec.id,
+        flow_id: spec.id,
         revision: duplicate.revision
       )
 
     now = DateTime.utc_now()
 
-    Repo.update_all(from(s in Vxpipe.Persistence.Schema.CallSpec, where: s.id == ^spec.id),
+    Repo.update_all(from(s in Vxpipe.Persistence.Schema.Flow, where: s.id == ^spec.id),
       set: [published_revision_id: revision.id, published_at: now]
     )
 
     Repo.update_all(
       from(r in Vxpipe.Persistence.Schema.TelephonyRoute,
-        where: r.call_spec_revision_id == ^revision.id
+        where: r.flow_revision_id == ^revision.id
       ), set: [published_at: now])
 
     assert {:ok, %{applications: [%{published_routes: routes}]} = safe} =
@@ -290,15 +290,15 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
     tenant = Repo.get_by!(Vxpipe.Persistence.Schema.Tenant, key: data.first.key)
 
     spec =
-      Repo.get_by!(Vxpipe.Persistence.Schema.CallSpec,
-        id: draft.call_spec_id,
+      Repo.get_by!(Vxpipe.Persistence.Schema.Flow,
+        id: draft.flow_id,
         tenant_id: tenant.id
       )
 
     route_schema = Vxpipe.Persistence.Schema.TelephonyRoute
 
     Repo.delete_all(
-      from(r in route_schema, where: r.call_spec_revision_id == ^spec.published_revision_id)
+      from(r in route_schema, where: r.flow_revision_id == ^spec.published_revision_id)
     )
 
     timestamp = DateTime.utc_now()
@@ -308,7 +308,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
       for index <- 1..501 do
         %{
           tenant_id: tenant.id,
-          call_spec_revision_id: spec.published_revision_id,
+          flow_revision_id: spec.published_revision_id,
           participant_ref: "caller-#{index}",
           service: "support",
           number: "+155500#{10000 + min(index, 500)}",
@@ -369,7 +369,7 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
              Calls.publish_authorized_flow(
                data.operator,
                tenant.key,
-               draft.call_spec_id,
+               draft.flow_id,
                draft.revision,
                data.options
              )
