@@ -149,4 +149,53 @@ defmodule Vxpipe.Calls.MCPTransportCredentialsTest do
       refute_received :refreshed
     end
   end
+
+  test "submit-time check authorizes the pinned effective grant without listing", data do
+    assert :ok =
+             Vxpipe.Calls.MCPTransportCredentials.authorize_submission(
+               data.options,
+               "tenant",
+               "connection",
+               2
+             )
+
+    assert_received {:mcp_authorize_effective, "tenant", "connection", 2}
+    refute_received :resolved
+
+    assert {:error, :session_retired} =
+             Vxpipe.Calls.MCPTransportCredentials.authorize_submission(
+               data.options,
+               "tenant",
+               "connection",
+               1
+             )
+
+    Agent.update(data.agent, fn saved ->
+      %{saved | connection: %{saved.connection | status: "disconnected"}}
+    end)
+
+    assert {:error, :session_retired} =
+             Vxpipe.Calls.MCPTransportCredentials.authorize_submission(
+               data.options,
+               "tenant",
+               "connection",
+               2
+             )
+
+    assert {:error, :session_retired} =
+             Vxpipe.Calls.MCPTransportCredentials.authorize_submission(
+               data.options,
+               "tenant",
+               "missing",
+               2
+             )
+
+    assert {:error, :session_retired} =
+             Vxpipe.Calls.MCPTransportCredentials.authorize_submission(
+               [],
+               "tenant",
+               "connection",
+               2
+             )
+  end
 end

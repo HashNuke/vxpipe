@@ -23,7 +23,12 @@ defmodule Vxpipe.Console.MCPOAuthCompletion do
        }) do
     with {:ok, listing} <- accepted_listing(secrets, attempt.resource),
          {:ok, code} <-
-           OAuthCallback.validate(callback, attempt.issuer, secrets["issuer_response_required"]),
+           OAuthCallback.validate(
+             callback,
+             attempt.issuer,
+             secrets["issuer_response_required"],
+             attempt.redirect_uri
+           ),
          {:ok, request} <- MCPOAuthTokenRequest.build(secrets, attempt.resource),
          request =
            Map.merge(request, %{

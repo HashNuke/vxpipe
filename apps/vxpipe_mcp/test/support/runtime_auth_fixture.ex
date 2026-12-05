@@ -10,6 +10,9 @@ defmodule Vxpipe.MCP.Test.RuntimeAuthFixture do
     result(result)
   end
 
+  def authorize_submission({_owner, %{admission: check}}, _tenant, _id, _generation), do: check.()
+  def authorize_submission(_context, _tenant, _id, _generation), do: :ok
+
   def resolve_cleanup({owner, result}, tenant, id, generation) do
     send(owner, {:cleanup_resolved, tenant, id, generation})
     result = if is_map(result), do: Map.fetch!(result, :cleanup), else: result

@@ -18,6 +18,11 @@ defmodule Vxpipe.MCP.ConnectionCheckTest do
     assert_receive {:DOWN, ^monitor, :process, ^client, _}
   end
 
+  test "a platform administrator can probe an installation-owned connection" do
+    assert {:ok, %{server_name: "Calendar", catalog: []}} =
+             ConnectionCheck.run(:platform, config(), options({:ok, %{"tools" => []}}))
+  end
+
   test "failed discovery is not a successful empty catalog and still closes the client" do
     assert {:error, :mcp_connection_failed} =
              ConnectionCheck.run("tenant-a", config(), options({:error, :unavailable}))

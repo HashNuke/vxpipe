@@ -58,7 +58,7 @@ defmodule Vxpipe.MCP.OwnOAuthConfiguration do
          :ok <- headers(endpoint, values),
          {:ok, client, client_secrets} <- client(values, configured),
          {:ok, context, callback} <-
-           authorization_context(grant, origin, endpoint, scopes, values) do
+           authorization_context(grant, origin, endpoint, scopes, values, configured) do
       token_request =
         Map.merge(client, %{
           token_endpoint: configured["token_endpoint"],
@@ -274,11 +274,18 @@ defmodule Vxpipe.MCP.OwnOAuthConfiguration do
     end
   end
 
-  defp authorization_context("client_credentials", _origin, _endpoint, _scopes, _values),
-    do: {:ok, nil, nil}
+  defp authorization_context(
+         "client_credentials",
+         _origin,
+         _endpoint,
+         _scopes,
+         _values,
+         _metadata
+       ),
+       do: {:ok, nil, nil}
 
-  defp authorization_context("authorization_code", origin, endpoint, scopes, values) do
-    with {:ok, document} <- ClientMetadata.document(origin),
+  defp authorization_context("authorization_code", origin, endpoint, scopes, values, metadata) do
+    with {:ok, document} <- ClientMetadata.for_server(origin, metadata),
          {:ok, _} <-
            OAuthRequestParameters.validate(
              Map.get(values, "authorization_parameters", []),

@@ -1,3 +1,4 @@
+import { mcpApiPrefix } from "./mcpOwner";
 import { parseMcpConnection } from "./inventoryApi";
 export type McpConflict = { kind: "reconnect"; id: string; generation: number } | { kind: "manage"; id: string };
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -10,11 +11,11 @@ export function parseMcpConflict(body: unknown): McpConflict | null {
     return { kind: "reconnect", id: error.connection_id, generation: Number(error.generation) };
   return null;
 }
-export function conflictUrl(tenant: string, conflict: McpConflict) {
-  const base = `/api/tenants/${encodeURIComponent(tenant)}/mcp-connections/${encodeURIComponent(conflict.id)}`;
+export function conflictUrl(tenant: string | null, conflict: McpConflict) {
+  const base = `${mcpApiPrefix(tenant)}/mcp-connections/${encodeURIComponent(conflict.id)}`;
   return `${base}${conflict.kind === "reconnect" ? `?retained_generation=${conflict.generation}` : ""}`;
 }
-export function parseConflictConnection(body: unknown, tenant: string, conflict: McpConflict) {
+export function parseConflictConnection(body: unknown, tenant: string | null, conflict: McpConflict) {
   if (!object(body)) throw new Error("Invalid connection");
   const connection = parseMcpConnection(body.connection, tenant, conflict.kind === "reconnect");
   if (connection.id !== conflict.id || (conflict.kind === "reconnect"

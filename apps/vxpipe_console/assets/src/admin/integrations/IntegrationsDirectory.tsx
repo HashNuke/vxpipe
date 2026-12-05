@@ -1,3 +1,4 @@
+import { mcpApiPrefix, servicesPath } from "./mcpOwner";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { CheckCheck, CircleAlert, Plug, Plus, RefreshCw, Search } from "lucide-react";
@@ -25,8 +26,8 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const location = useLocation();
   const navigate = useNavigate();
   const categoryId = useId();
-  const base = tenantKey === null ? "/platform/services" : `/t/${encodeURIComponent(tenantKey)}/services`;
-  const prefix = tenantKey === null ? "/api/platform" : `/api/tenants/${encodeURIComponent(tenantKey)}`;
+  const base = servicesPath(tenantKey);
+  const prefix = mcpApiPrefix(tenantKey);
   const params = new URLSearchParams(location.search);
   const search = (params.get("q") ?? "").slice(0, 200);
   const pathCategory = location.pathname.startsWith(`${base}/`) ? location.pathname.slice(base.length + 1) : "connected";
@@ -87,18 +88,18 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
     return (canEditApplications && connection.provider === "telnyx" && connection.name === "telnyx") ||
       (canEdit && (connection.canEdit || (tenantKey !== null && connection.source === "platform")));
   }
-  function openMcp(connection: McpConnection) { if (tenantKey && (canManageMcps || connection.status !== "revoked")) setMcpDialog({ tenantKey, actorId, connection }); }
-  const showMcpDialog = !!mcpDialog && tenantKey !== null && mcpDialog.tenantKey === tenantKey && mcpDialog.actorId === actorId && (!!mcpDialog.connection || canManageMcps);
+  function openMcp(connection: McpConnection) { if (canManageMcps || connection.status !== "revoked") setMcpDialog({ tenantKey, actorId, connection }); }
+  const showMcpDialog = !!mcpDialog && mcpDialog.tenantKey === tenantKey && mcpDialog.actorId === actorId && (!!mcpDialog.connection || canManageMcps);
 
   return <>
-    {showMcpDialog && mcpDialog && tenantKey !== null && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
+    {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
     {oauthReturn.notice && !(showMcpDialog && mcpDialog?.initialDraft) && <p className="mb-4" role="status">{oauthReturn.notice}</p>}
     {oauthReturn.retryRecovery && <Button className="mb-4" onClick={oauthReturn.retryRecovery}>Retry recovery</Button>}
     <nav aria-label="Integration breadcrumb" className="mb-6 text-sm text-[var(--admin-muted)]">Integrations <span aria-hidden="true"> / </span><span className="text-[var(--admin-ink)]">{label}</span></nav>
     <div className="mcp-page-heading service-directory-heading">
       <h1>{tenantKey === null ? "Platform Integrations" : "Integrations"}</h1>
       <div className="mcp-search"><Search size={17} aria-hidden /><input aria-label="Search integrations" type="search" placeholder="Search all integrations…" maxLength={200} value={searchInput} onChange={event => setSearchInput(event.target.value)} /></div>
-      {tenantKey !== null && canManageMcps && csrfToken && <Button className="mcp-primary service-directory-custom-action" onClick={() => setMcpDialog({ tenantKey, actorId })}><Plus size={16} aria-hidden />Connect other MCP</Button>}
+      {canManageMcps && csrfToken && <Button className="mcp-primary service-directory-custom-action" onClick={() => setMcpDialog({ tenantKey, actorId })}><Plus size={16} aria-hidden />Connect other MCP</Button>}
     </div>
     <div className="service-directory-layout">
       <aside className="service-directory-sidebar" aria-label="Integration categories and status">
@@ -125,10 +126,13 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
             return <article className="service-directory-row" aria-label={item.name} key={item.id}>
               {native ? <ServiceLogo provider={native} name={item.name} /> : <DirectoryLogo key={item.logoUrl ?? "none"} url={item.logoUrl} />}
               <div className="service-directory-name"><h3>{item.name}</h3>{native && item.capabilities.length > 0 ? <div className="setup-tags service-directory-capabilities">{item.capabilities.map(capability => <span key={capability}>{capabilityLabels[capability]}</span>)}</div> : <p>{item.summary}</p>}</div>
-              <div className="directory-row-actions">{item.mcpConnections.map(connection => <Fragment key={connection.id}>
+              <div className="directory-row-actions">{item.mcpConnections.map(connection => {
+                const inheritedReadOnly = tenantKey !== null && connection.ownerScope === "platform" && !(connection.canEdit && canManageMcps);
+                return <Fragment key={connection.id}>
+                {tenantKey !== null && connection.ownerScope === "platform" && <span>Inherited from platform</span>}
                 <span className="setup-service-status" title={connection.status === "connected" ? "Connected" : "Reconnect required"}>{connection.status === "connected" ? <CheckCheck size={18} aria-hidden /> : <CircleAlert size={18} aria-hidden />}<span className="sr-only">{connection.status === "connected" ? "Connected" : "Reconnect required"}</span></span>
-                <Button disabled={state.status !== "ready"} aria-label={`Manage ${connection.serverName}`} onClick={() => tenantKey && setMcpDialog({ tenantKey, actorId, connection: { ...connection, canEdit: connection.canEdit && canManageMcps } })}>Manage</Button>
-              </Fragment>)}{item.connections.map(connection => <Fragment key={`${connection.provider}:${connection.name}`}>
+                <Button disabled={state.status !== "ready"} aria-label={`${inheritedReadOnly ? "View" : "Manage"} ${connection.serverName}`} onClick={() => setMcpDialog({ tenantKey, actorId, connection: { ...connection, canEdit: connection.canEdit && canManageMcps } })}>{inheritedReadOnly ? "View" : "Manage"}</Button>
+              </Fragment>;})}{item.connections.map(connection => <Fragment key={`${connection.provider}:${connection.name}`}>
                 {connection.status === "connected" ? <span className="setup-service-status" title="Connected"><CheckCheck size={18} aria-hidden /><span className="sr-only">Connected</span></span> : <span className="mcp-status-warning directory-attention"><CircleAlert size={16} aria-hidden />Reconnect required</span>}
                 <Button disabled={!canEditConnection(connection) || !!removingProvider || state.status !== "ready"} aria-label={`Edit ${item.name}${item.connections.length > 1 ? ` (${connection.name})` : ""}`} onClick={() => item.provider && onManage(item.provider, connection)}>{item.connections.length > 1 ? `Edit ${connection.name}` : "Edit"}</Button>
               {onRemove && connection.canEdit && connection.credentialId && (tenantKey === null || connection.source === "tenant") && <Button variant="ghost" disabled={!!removingProvider || state.status !== "ready"} aria-label={`Remove ${item.name} (${connection.name}) credentials`} onClick={() => item.provider && onRemove(item.provider, connection.name)}>{removingProvider === item.provider ? "Removing…" : "Remove"}</Button>}

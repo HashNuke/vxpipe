@@ -5,7 +5,8 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
   alias Vxpipe.Persistence.Schema.MCPConnection
   @private [log: false, telemetry_event: nil]
 
-  def claim(context, tenant, id, generation, revision) do
+  def claim(context, tenant, id, generation, revision)
+      when is_binary(tenant) or tenant == :platform do
     transaction(context, tenant, id, generation, fn repo, record, secrets ->
       current = Map.get(secrets, "grant_revision", 1)
       if current != revision, do: repo.rollback(:stale_oauth_grant)
@@ -29,7 +30,8 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
     end)
   end
 
-  def complete(context, tenant, id, generation, claim_id, tokens) do
+  def complete(context, tenant, id, generation, claim_id, tokens)
+      when is_binary(tenant) or tenant == :platform do
     result =
       transaction(context, tenant, id, generation, fn repo, record, secrets ->
         claim = secrets["refresh_claim"]
@@ -54,7 +56,8 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
     end
   end
 
-  def fail(context, tenant, id, generation, claim_id) do
+  def fail(context, tenant, id, generation, claim_id)
+      when is_binary(tenant) or tenant == :platform do
     result =
       transaction(context, tenant, id, generation, fn repo, record, secrets ->
         claim = secrets["refresh_claim"]
@@ -84,7 +87,8 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
     )
   end
 
-  defp transaction_call(context, tenant, id, generation, operation) do
+  defp transaction_call(context, tenant, id, generation, operation)
+       when is_binary(tenant) or tenant == :platform do
     repo = Keyword.fetch!(context, :repo)
 
     repo.transaction(
@@ -92,11 +96,7 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
         with {:ok, id} <- Ecto.UUID.cast(id) do
           record =
             repo.one(
-              from(c in MCPConnection,
-                join: t in assoc(c, :tenant),
-                where: t.key == ^tenant and c.public_id == ^id,
-                lock: fragment("FOR UPDATE OF ?", c)
-              ),
+              grant_query(tenant, id),
               @private
             )
 
@@ -121,6 +121,21 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
         end
       end,
       @private
+    )
+  end
+
+  defp grant_query(:platform, id) do
+    from(c in MCPConnection,
+      where: is_nil(c.tenant_id) and c.public_id == ^id,
+      lock: fragment("FOR UPDATE OF ?", c)
+    )
+  end
+
+  defp grant_query(tenant, id) do
+    from(c in MCPConnection,
+      join: t in assoc(c, :tenant),
+      where: t.key == ^tenant and c.public_id == ^id,
+      lock: fragment("FOR UPDATE OF ?", c)
     )
   end
 

@@ -42,7 +42,6 @@ defmodule Vxpipe.Persistence.Schema.MCPConnection do
     ])
     |> validate_required([
       :public_id,
-      :tenant_id,
       :endpoint,
       :endpoint_identity,
       :server_name,
@@ -63,8 +62,14 @@ defmodule Vxpipe.Persistence.Schema.MCPConnection do
     |> unique_constraint(:endpoint_identity,
       name: :tenant_mcp_connections_tenant_id_endpoint_identity_index
     )
+    |> unique_constraint(:endpoint_identity,
+      name: :tenant_mcp_connections_platform_endpoint_identity_index
+    )
     |> unique_constraint(:directory_id,
       name: :tenant_mcp_connections_tenant_id_directory_id_index
+    )
+    |> unique_constraint(:directory_id,
+      name: :tenant_mcp_connections_platform_directory_id_index
     )
   end
 end

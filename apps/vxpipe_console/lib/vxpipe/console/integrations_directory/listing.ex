@@ -32,6 +32,16 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Listing do
     end
   end
 
+  # Single trusted platform boundary for listing references. Platform scope is
+  # custom endpoints only; tenant directory/listing references are rejected
+  # without invoking the directory fetcher (tenant resolver).
+  def resolve_for(:platform, _reference, _options), do: {:error, :invalid_mcp_listing}
+
+  def resolve_for(owner, reference, options) when is_binary(owner),
+    do: resolve(reference, options)
+
+  def resolve_for(_owner, _reference, _options), do: {:error, :invalid_mcp_listing}
+
   defp lookup_request(
          %{
            "directory_id" => directory,

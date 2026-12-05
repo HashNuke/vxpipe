@@ -1,3 +1,4 @@
+import { mcpApiPrefix } from "./mcpOwner";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "../Button";
@@ -21,16 +22,21 @@ type Header = { id: number; name: string; value: string };
 type SavedOAuth = { registrationMethod: OAuthMethod; grant: OAuthGrant; clientAuth: ClientAuthentication };
 export type OAuthHandoff = { authorizationUrl: string; attemptId: string; connectionId: string };
 const authorize = (handoff: OAuthHandoff) => window.location.assign(handoff.authorizationUrl);
-export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpired, onClose, onConnected, connection, listing, onAuthorize = authorize, returnTo, initialDraft, recoveryNotice, onOpenConnection }: {
-  connection?: McpConnection; tenantKey: string; csrfToken: string; fetchImpl: IntegrationFetch; onSessionExpired: () => void;
+export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpired, onClose, onConnected, connection, listing, onAuthorize = authorize, returnTo, initialDraft, recoveryNotice, onOpenConnection, allowTenantOverride }: {
+  connection?: McpConnection; tenantKey: string | null; csrfToken: string; fetchImpl: IntegrationFetch; onSessionExpired: () => void;
   listing?: McpListing;
   onClose: () => void; onConnected: () => void;
   onAuthorize?: (handoff: OAuthHandoff, draft: OAuthDraft) => void; returnTo?: string; initialDraft?: OAuthDraft; recoveryNotice?: string;
   onOpenConnection?: (connection: McpConnection) => void;
+  allowTenantOverride?: boolean;
 }) {
-  const currentListing = listing ?? initialDraft?.listing;
-  const reconnecting = connection?.status === "revoked";
-  const directoryEntry = connection?.directoryEntry ?? currentListing?.entry;
+  const inheritedPlatform = connection?.ownerScope === "platform" && tenantKey !== null;
+  const [override, setOverride] = useState(false);
+  const overriding = override && !!inheritedPlatform && !!allowTenantOverride;
+  const activeConnection = overriding ? undefined : connection;
+  const currentListing = overriding ? undefined : listing ?? initialDraft?.listing;
+  const reconnecting = activeConnection?.status === "revoked";
+  const directoryEntry = activeConnection?.directoryEntry ?? currentListing?.entry;
   const listedOAuth = directoryEntry?.authentication.type === "oauth2";
   const [endpoint, setEndpoint] = useState(directoryEntry?.endpoint ?? initialDraft?.endpoint ?? connection?.endpoint ?? "");
   const [revision, setRevision] = useState(0);
@@ -45,18 +51,22 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState<McpConflict | null>(null);
-  const [saved, setSaved] = useState(connection);
+  const [saved, setSaved] = useState(activeConnection);
   const [savedOAuth, setSavedOAuth] = useState<SavedOAuth | null>(null);
-  const [replaceCredentials, setReplaceCredentials] = useState(!connection || reconnecting || !!initialDraft);
+  const [replaceCredentials, setReplaceCredentials] = useState(!activeConnection || reconnecting || !!initialDraft);
   const [tools, setTools] = useState<string[]>([]);
   const [toolsStatus, setToolsStatus] = useState("loading");
   const [toolsRevision, setToolsRevision] = useState(0);
   const [tab, setTab] = useState("authentication");
   const [search, setSearch] = useState("");
-  const readOnly = connection?.canEdit === false;
-  const connectionUrl = `/api/tenants/${encodeURIComponent(tenantKey)}/mcp-connections${connection ? `/${encodeURIComponent(connection.id)}` : ""}`;
+  const readOnly = activeConnection?.canEdit === false;
+  const connectionUrl = `${mcpApiPrefix(tenantKey)}/mcp-connections${activeConnection ? `/${encodeURIComponent(activeConnection.id)}` : ""}`;
+  function startTenantOverride() {
+    setOverride(true); setSaved(undefined); setReplaceCredentials(true); setMethod("");
+    clearCredentials(); setError(""); setConflict(null);
+  }
   useEffect(() => {
-    if (!connection || reconnecting) return;
+    if (!activeConnection || reconnecting) return;
     const controller = new AbortController();
     setToolsStatus("loading");
     fetchImpl(connectionUrl, { credentials: "same-origin", headers: { accept: "application/json" }, signal: controller.signal })
@@ -65,12 +75,12 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
         if (response.status === 401) { onSessionExpired(); return; }
         if (!response.ok) throw new Error("Details unavailable");
         const body = await response.json();
-        if (body?.connection?.id !== connection.id || !Array.isArray(body.connection.tools) ||
+        if (body?.connection?.id !== activeConnection.id || !Array.isArray(body.connection.tools) ||
           !body.connection.tools.every((tool: unknown) => !!tool && typeof tool === "object" && "name" in tool && typeof tool.name === "string")) throw new Error("Invalid tools");
         if (!controller.signal.aborted) { setTools(body.connection.tools.map((tool: { name: string }) => tool.name)); setSavedOAuth(parseSavedOAuth(body.connection.oauth)); setToolsStatus("ready"); }
       }).catch(() => { if (!controller.signal.aborted) setToolsStatus("failed"); });
     return () => controller.abort();
-  }, [connection, connectionUrl, fetchImpl, onSessionExpired, toolsRevision, reconnecting]);
+  }, [activeConnection, connectionUrl, fetchImpl, onSessionExpired, toolsRevision, reconnecting]);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const discovery = useMcpDiscovery({ tenantKey, csrfToken, endpoint, revision: String(revision), issuer,
@@ -118,7 +128,7 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
     if (browserOAuth && saved && endpoint !== saved.endpoint) {
       setError("To use a different server URL with OAuth, connect it as a new MCP."); return;
     }
-    const requestUrl = browserOAuth ? saved ? `${connectionUrl}/oauth` : `/api/tenants/${encodeURIComponent(tenantKey)}/mcp-oauth` : reconnecting ? `${connectionUrl}/reconnect` : connectionUrl;
+    const requestUrl = browserOAuth ? saved ? `${connectionUrl}/oauth` : `${mcpApiPrefix(tenantKey)}/mcp-oauth` : reconnecting ? `${connectionUrl}/reconnect` : connectionUrl;
     const requestBody = refreshTools && saved ? { generation: saved.generation, refresh_tools: true } : oauthMethod ? {
       ...(listedOAuth ? listedOAuthRequest(oauthMethod, String(revision), reuseRegistration ? { ...oauthValues, initialAccessToken: "" } : oauthValues, issuer, saved ? undefined : currentListing?.reference) : oauthRequest(oauthMethod, endpoint, String(revision), oauthValues, issuer)),
       ...(saved ? { generation: saved.generation } : {}), ...(browserOAuth && returnTo ? { return_to: returnTo } : {}),
@@ -226,12 +236,12 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
             {listedOAuth && (manualIssuer || discovery.status === "failed" || ["unknown", "partial"].includes(discovery.data?.outcome ?? "")) && <TextField label="Authorization server URL" type="url" maxLength={2048} value={issuer ?? ""} onChange={event => { setManualIssuer(true); changeIssuer(event.target.value); }} placeholder="https://auth.example.com" />}
           </section>
           <section className="mcp-form-section"><h3>Authentication</h3>
-            {directoryEntry ? <p className="mcp-hint">{apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth"}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
+            {directoryEntry || (readOnly && saved?.authMethod === "oauth") ? <p className="mcp-hint">{apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth"}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
               <option value="" disabled>Select authentication type</option>
               <option value="cimd">OAuth - CIMD</option><option value="dcr">OAuth - DCR</option><option value="own_client">OAuth - Own client</option>
               <option value="bearer">Bearer token</option><option value="headers">Custom headers</option><option value="basic">HTTP Basic</option><option value="none">No authentication</option>
             </SelectField>}
-            {saved && !reconnecting && selected !== "none" && <label className="mcp-hint"><input type="checkbox" checked={replaceCredentials} disabled={!directoryEntry && (endpoint !== saved.endpoint || selected !== savedMethod)} onChange={event => replaceSavedCredentials(event.target.checked)} /> Replace credentials</label>}
+            {saved && !reconnecting && !readOnly && selected !== "none" && <label className="mcp-hint"><input type="checkbox" checked={replaceCredentials} disabled={!directoryEntry && (endpoint !== saved.endpoint || selected !== savedMethod)} onChange={event => replaceSavedCredentials(event.target.checked)} /> Replace credentials</label>}
             {saved && !replaceCredentials && selected !== "none" && <p className="mcp-hint">Credentials saved. Values are never displayed.</p>}
             {replaceCredentials && reuseRegistration && <p className="mcp-hint">Sign in again using the saved client registration.</p>}
             {replaceCredentials && oauthMethod && !reuseRegistration && <OAuthFields method={oauthMethod} values={oauthValues} discovery={discovery.data}
@@ -262,7 +272,7 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
           {error && <p role="alert" className="mcp-error">{error}</p>}
         </TabsContent>
       </Tabs>
-      <footer className="mcp-dialog-footer mcp-manage-footer">{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>
+      <footer className="mcp-dialog-footer mcp-manage-footer">{inheritedPlatform && allowTenantOverride && !overriding && <Button className="mcp-primary" disabled={busy} onClick={startTenantOverride}>Use my own account</Button>}{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>
     </> : form}
   </SetupDialog></div>;
 }

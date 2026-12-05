@@ -2,7 +2,25 @@ defmodule Vxpipe.Calls.MCPTransportCredentials do
   @moduledoc "Projects current saved credentials into the MCP runtime provider contract."
 
   alias Vxpipe.Calls.MCPRuntimeCredentials
+  alias Vxpipe.Calls.Repositories
   alias Vxpipe.MCP.{Authentication, StaticConfiguration}
+
+  @doc "Checks effective ownership, status and generation without reading credentials."
+  def authorize_submission(:configured, tenant, id, generation),
+    do: authorize_submission([], tenant, id, generation)
+
+  def authorize_submission(options, tenant, id, generation) do
+    with {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
+         :ok <- Repositories.call(repository, :authorize_effective, [tenant, id, generation]) do
+      :ok
+    else
+      _ -> {:error, :session_retired}
+    end
+  rescue
+    _ -> {:error, :session_retired}
+  catch
+    _, _ -> {:error, :session_retired}
+  end
 
   def resolve(:configured, tenant, id, generation), do: resolve([], tenant, id, generation)
 

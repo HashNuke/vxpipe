@@ -51,7 +51,7 @@ defmodule Vxpipe.Calls.MCPConnectionsTest do
     assert {:error, :forbidden} =
              MCPConnections.connect(data.principal, "BBBBBBBBBBBBBBBB", data.input, data.options)
 
-    assert {:error, :invalid_tenant_key} =
+    assert {:error, :forbidden} =
              MCPConnections.connect(data.principal, :platform, data.input, data.options)
 
     refute_received {:mcp_probe, _, _}

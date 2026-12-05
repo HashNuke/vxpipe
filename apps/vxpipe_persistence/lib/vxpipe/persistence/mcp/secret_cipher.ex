@@ -6,6 +6,11 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
   authentication methods and secret purposes. A grant cannot be replayed as
   static credentials or moved to another tenant. Re-encryption changes the key
   and nonce, not the identity or configuration generation.
+
+  Tenant rows keep the original version-1 envelope bound to their binary tenant
+  key. Platform rows (`:platform` owner) use a version-2 envelope bound to the
+  platform owner marker, so a tenant literally keyed `"platform"` can never
+  decrypt platform ciphertext and existing tenant ciphertext is untouched.
   """
 
   alias Vxpipe.Persistence.CredentialKeyring
@@ -15,7 +20,7 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
   @purposes ~w(connection registration grant attempt)
 
   def encrypt(keyring, identity, payload) when is_map(payload) and not is_struct(payload) do
-    with {:ok, binding} <- secret_identity(identity),
+    with {:ok, version, binding} <- secret_identity(identity),
          plaintext = JSON.encode!(payload),
          true <- byte_size(plaintext) <= @max_bytes,
          {:ok, key_id, key} <- CredentialKeyring.current(keyring) do
@@ -27,12 +32,12 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
           key,
           nonce,
           plaintext,
-          associated_data(binding, key_id),
+          associated_data(binding, key_id, version),
           16,
           true
         )
 
-      {:ok, key_id, <<1, nonce::binary, tag::binary, ciphertext::binary>>}
+      {:ok, key_id, <<version, nonce::binary, tag::binary, ciphertext::binary>>}
     else
       {:error, :credential_key_unavailable} = error -> error
       _invalid -> {:error, :invalid_mcp_secret}
@@ -47,10 +52,10 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
         keyring,
         identity,
         key_id,
-        <<1, nonce::binary-size(12), tag::binary-size(16), ciphertext::binary>>
+        <<version, nonce::binary-size(12), tag::binary-size(16), ciphertext::binary>>
       )
-      when byte_size(ciphertext) <= @max_bytes do
-    with {:ok, binding} <- secret_identity(identity),
+      when version in [1, 2] and byte_size(ciphertext) <= @max_bytes do
+    with {:ok, ^version, binding} <- secret_identity(identity),
          {:ok, key} <- CredentialKeyring.fetch(keyring, key_id),
          plaintext when is_binary(plaintext) <-
            :crypto.crypto_one_time_aead(
@@ -58,7 +63,7 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
              key,
              nonce,
              ciphertext,
-             associated_data(binding, key_id),
+             associated_data(binding, key_id, version),
              tag,
              false
            ),
@@ -75,6 +80,19 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
   def decrypt(_keyring, _identity, _key_id, _envelope), do: {:error, :mcp_secret_unreadable}
 
   defp secret_identity(%{
+         tenant_key: :platform,
+         connection_id: connection,
+         generation: generation,
+         auth_method: method,
+         purpose: purpose
+       })
+       when is_binary(connection) and byte_size(connection) in 1..128 and
+              is_integer(generation) and generation > 0 and method in @methods and
+              purpose in @purposes do
+    {:ok, 2, ["platform", connection, generation, method, purpose]}
+  end
+
+  defp secret_identity(%{
          tenant_key: tenant,
          connection_id: connection,
          generation: generation,
@@ -85,11 +103,11 @@ defmodule Vxpipe.Persistence.MCP.SecretCipher do
               is_binary(connection) and byte_size(connection) in 1..128 and
               is_integer(generation) and generation > 0 and method in @methods and
               purpose in @purposes do
-    {:ok, [tenant, connection, generation, method, purpose]}
+    {:ok, 1, [tenant, connection, generation, method, purpose]}
   end
 
   defp secret_identity(_identity), do: {:error, :invalid_mcp_secret}
 
-  defp associated_data(binding, key_id),
-    do: JSON.encode!(["vxpipe/mcp-secret/aes-256-gcm/v1", key_id | binding])
+  defp associated_data(binding, key_id, version),
+    do: JSON.encode!(["vxpipe/mcp-secret/aes-256-gcm/v#{version}", key_id | binding])
 end

@@ -18,7 +18,7 @@ defmodule Vxpipe.MCP.OAuthRegistration do
   ]
 
   def register(method, metadata, origin, initial_token, options \\ []) do
-    with {:ok, document} <- ClientMetadata.document(origin),
+    with {:ok, document} <- ClientMetadata.for_server(origin, metadata),
          :ok <- OAuthIssuerMetadata.validate_metadata(metadata, metadata["issuer"]),
          :ok <- OAuthCapabilities.validate(metadata) do
       register_client(method, metadata, document, initial_token, options)
@@ -34,7 +34,7 @@ defmodule Vxpipe.MCP.OAuthRegistration do
     supported =
       Map.get(metadata, "token_endpoint_auth_methods_supported", ["client_secret_basic"])
 
-    with {:ok, document} <- ClientMetadata.document(origin),
+    with {:ok, document} <- ClientMetadata.for_server(origin, metadata),
          true <- saved["registration_method"] == "dcr",
          true <- saved["issuer"] == metadata["issuer"] and saved["resource"] == resource,
          true <- reusable_scopes?(saved["scopes"], scopes),

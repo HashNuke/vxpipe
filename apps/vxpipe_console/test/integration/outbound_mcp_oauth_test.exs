@@ -1,6 +1,59 @@
 defmodule Vxpipe.Console.OutboundMCPOAuthTest do
   use Vxpipe.Console.Test.OutboundMCPOAuthCase, async: false
 
+  @tag mode: "dcr"
+  test "issuer-specific callback claims only the registered route before redemption", data do
+    OutboundMCPOAuthServer.configure(data.peer, %{issuer_response: false})
+
+    hash =
+      Base.url_encode64(:crypto.hash(:sha256, OutboundMCPOAuthServer.issuer()), padding: false)
+
+    path = "/oauth/mcp/callback/" <> hash
+    handoff = start(data)
+    location = authorize(data, handoff)
+    uri = URI.parse(location)
+    assert uri.path == path
+    refute Map.has_key?(URI.decode_query(uri.query), "iss")
+
+    for wrong <- ["/oauth/mcp/callback", "/oauth/mcp/callback/" <> String.duplicate("a", 43)] do
+      rejected = callback(data, URI.to_string(%{uri | path: wrong}))
+      assert json_response(rejected, 400)["error"]["code"] == "oauth_attempt_unavailable"
+    end
+
+    wrong_host = callback(data, URI.to_string(%{uri | host: "other.example.test"}))
+    assert json_response(wrong_host, 400)["error"]["code"] == "oauth_attempt_unavailable"
+
+    assert count(data, {"POST", "/token"}) == 0
+    assert Repo.aggregate(MCPConnection, :count) == 0
+    assert_connected(data, location)
+    assert count(data, {"POST", "/token"}) == 1
+  end
+
+  for mode <- ["cimd", "own_client"] do
+    @tag mode: mode, client_auth_method: "none"
+    test "#{mode} uses the callback shown by discovery for an issuer without iss", data do
+      OutboundMCPOAuthServer.configure(data.peer, %{issuer_response: false})
+
+      discovery =
+        request(data, :post, "/mcp-discovery", %{
+          "endpoint" => OutboundMCPOAuthServer.resource(),
+          "revision" => "draft"
+        })
+        |> json_response(200)
+
+      client = discovery["discovery"]["oauth_client"]
+      credentials = if data.mode == "own_client", do: register_own(data, 0)
+      handoff = start(data, nil, credentials)
+
+      params =
+        handoff["authorization_url"] |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+      assert params["redirect_uri"] == client["callback_url"]
+      if data.mode == "cimd", do: assert(params["client_id"] == client["client_id"])
+      assert_connected(data, authorize(data, handoff))
+    end
+  end
+
   for method <- ~w(none client_secret_basic client_secret_post private_key_jwt) do
     @tag mode: "own_client", client_auth_method: method
     test "registered #{method} client connects and safely replaces private configuration",

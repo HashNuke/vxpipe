@@ -1,9 +1,9 @@
 defmodule Vxpipe.Persistence.MCP.ConnectionStore do
-  @moduledoc "Tenant-only MCP records. Callers authorize and validate discovery before writes."
+  @moduledoc "Tenant- or platform-owned MCP records. Callers authorize and validate discovery before writes."
   @behaviour Vxpipe.Calls.MCPConnectionRepository
   import Ecto.Query
   alias Vxpipe.Persistence.{CredentialKeyring, ProviderCredentialScope}
-  alias Vxpipe.Persistence.MCP.{DirectoryEntry, RepositoryBoundary, SecretCipher}
+  alias Vxpipe.Persistence.MCP.{DirectoryEntry, PlatformOwner, RepositoryBoundary, SecretCipher}
   alias Vxpipe.Persistence.Schema.MCPConnection
 
   @private [log: false, telemetry_event: nil]
@@ -17,12 +17,13 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
   ]
 
   @impl true
-  def create(context, tenant, attributes, secrets) when is_binary(tenant) do
+  def create(context, tenant, attributes, secrets)
+      when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
       owner = owner!(repo, tenant)
-      reject_duplicate!(repo, owner.id, attributes, nil)
+      reject_duplicate!(repo, owner, attributes, nil)
       record = %MCPConnection{public_id: Ecto.UUID.generate(), tenant_id: owner.id, generation: 1}
-      save!(repo, context, record, tenant, Map.put(attributes, :generation, 1), secrets)
+      save!(repo, context, record, owner.key, Map.put(attributes, :generation, 1), secrets)
     end)
   end
 
@@ -30,14 +31,14 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
   @impl true
   def create_oauth(context, tenant, id, %{auth_method: "oauth"} = attributes, secrets)
-      when is_binary(tenant) and is_map(secrets) do
+      when (is_binary(tenant) or tenant == :platform) and is_map(secrets) do
     case Ecto.UUID.cast(id) do
       {:ok, id} ->
         transaction(context, fn repo ->
           owner = owner!(repo, tenant)
-          reject_duplicate!(repo, owner.id, attributes, nil)
+          reject_duplicate!(repo, owner, attributes, nil)
           record = %MCPConnection{public_id: id, tenant_id: owner.id, generation: 1}
-          save!(repo, context, record, tenant, Map.put(attributes, :generation, 1), secrets)
+          save!(repo, context, record, owner.key, Map.put(attributes, :generation, 1), secrets)
         end)
 
       _ ->
@@ -49,23 +50,37 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     do: {:error, :invalid_oauth_connection}
 
   @impl true
-  def list(context, tenant) when is_binary(tenant) do
+  def list(context, tenant) when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
-      query =
-        from(c in MCPConnection,
-          join: t in assoc(c, :tenant),
-          where: t.key == ^tenant and c.status == "connected",
-          order_by: c.id
-        )
-
-      repo.all(query, @private) |> Enum.map(&metadata(&1, tenant))
+      repo.all(owner_list_query(tenant), @private) |> Enum.map(&metadata(&1, tenant))
     end)
   end
 
   def list(_context, _tenant), do: {:error, :invalid_tenant_key}
 
+  @doc """
+  Connected tenant-over-platform view for one tenant key.
+
+  Rows sharing a normalized endpoint (`endpoint_identity`) resolve to the tenant
+  row. Surviving platform rows keep their actual `:platform` owner in
+  `.tenant_key`; tenant rows keep the binary tenant key.
+  """
   @impl true
-  def get(context, tenant, id) when is_binary(tenant) do
+  def list_effective(context, tenant) when is_binary(tenant) do
+    transaction(context, fn repo ->
+      unwrap!(repo, ProviderCredentialScope.owner(repo, tenant, "FOR SHARE"))
+
+      repo.all(from(c in effective_query(tenant), order_by: c.id), @private)
+      |> Enum.map(fn record ->
+        metadata(record, if(is_nil(record.tenant_id), do: :platform, else: tenant))
+      end)
+    end)
+  end
+
+  def list_effective(_context, _tenant), do: {:error, :invalid_tenant_key}
+
+  @impl true
+  def get(context, tenant, id) when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
       record = fetch!(repo, tenant, id)
       if record.status == "revoked", do: repo.rollback(:mcp_connection_not_found)
@@ -80,7 +95,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
   def get(_context, _tenant, _id), do: {:error, :invalid_tenant_key}
 
   @impl true
-  def get_retained(context, tenant, id) when is_binary(tenant) do
+  def get_retained(context, tenant, id) when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo -> repo |> fetch!(tenant, id) |> metadata(tenant) end)
   end
 
@@ -88,15 +103,9 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
   @impl true
   def find_identity(context, tenant, %{endpoint_identity: endpoint} = identity)
-      when is_binary(tenant) and is_binary(endpoint) do
+      when (is_binary(tenant) or tenant == :platform) and is_binary(endpoint) do
     transaction(context, fn repo ->
-      query =
-        from(c in MCPConnection,
-          join: t in assoc(c, :tenant),
-          where: t.key == ^tenant
-        )
-
-      case repo.one(identity_query(query, identity), @private) do
+      case repo.one(find_identity_query(tenant, identity), @private) do
         nil -> nil
         record -> metadata(record, tenant)
       end
@@ -106,7 +115,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
   def find_identity(_context, _tenant, _identity), do: {:error, :invalid_tenant_key}
 
   @impl true
-  def resolve(context, tenant, id) when is_binary(tenant) do
+  def resolve(context, tenant, id) when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
       record = fetch!(repo, tenant, id)
       if record.status == "revoked", do: repo.rollback(:mcp_connection_revoked)
@@ -128,18 +137,88 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
   def resolve(_context, _tenant, _id), do: {:error, :invalid_tenant_key}
 
+  @doc """
+  Resolves the exact effective connection for one tenant key.
+
+  Tenant rows resolve under the binary tenant key. Unshadowed platform rows
+  resolve under `:platform`. Shadowed platform rows and foreign tenant rows are
+  rejected as `:mcp_connection_not_found`, mirroring exact-owner isolation.
+  """
   @impl true
-  def replace(context, tenant, id, generation, attributes, secrets) when is_binary(tenant) do
+  def resolve_effective(context, tenant, id) when is_binary(tenant) do
+    transaction(context, fn repo ->
+      unwrap!(repo, ProviderCredentialScope.owner(repo, tenant, "FOR SHARE"))
+
+      case Ecto.UUID.cast(id) do
+        {:ok, cast} ->
+          case effective_record(repo, tenant, cast) do
+            {:tenant, record} -> resolve_owned!(context, repo, record, tenant)
+            {:platform, record} -> resolve_owned!(context, repo, record, :platform)
+            :shadowed -> repo.rollback(:mcp_connection_not_found)
+            :missing -> repo.rollback(:mcp_connection_not_found)
+            :revoked -> repo.rollback(:mcp_connection_revoked)
+          end
+
+        :error ->
+          repo.rollback(:mcp_connection_not_found)
+      end
+    end)
+  end
+
+  def resolve_effective(_context, _tenant, _id), do: {:error, :invalid_tenant_key}
+
+  @impl true
+  @doc "Checks a pinned effective connection without loading credentials or a catalog."
+  def authorize_effective(context, tenant, id, generation)
+      when is_binary(tenant) and is_integer(generation) and generation > 0 do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         {:ok, true} <-
+           transaction(context, fn repo ->
+             query =
+               from(c in effective_query(tenant),
+                 where: c.public_id == ^uuid and c.generation == ^generation
+               )
+
+             repo.exists?(query, @private)
+           end) do
+      :ok
+    else
+      _ -> {:error, :mcp_connection_not_found}
+    end
+  end
+
+  def authorize_effective(_, _, _, _), do: {:error, :mcp_connection_not_found}
+
+  defp effective_query(tenant) do
+    override =
+      from(o in MCPConnection,
+        where: o.tenant_id == parent_as(:consumer).id and o.status == "connected",
+        where: o.endpoint_identity == parent_as(:candidate).endpoint_identity
+      )
+
+    from(c in MCPConnection,
+      as: :candidate,
+      join: t in Vxpipe.Persistence.Schema.Tenant,
+      as: :consumer,
+      on: t.key == ^tenant,
+      where: c.status == "connected",
+      where: c.tenant_id == t.id or (is_nil(c.tenant_id) and not exists(subquery(override)))
+    )
+  end
+
+  @impl true
+  def replace(context, tenant, id, generation, attributes, secrets)
+      when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
       owner = owner!(repo, tenant)
       record = current!(repo, tenant, id, generation)
-      reject_duplicate!(repo, owner.id, attributes, id)
+      reject_duplicate!(repo, owner, attributes, id)
 
       save!(
         repo,
         context,
         record,
-        tenant,
+        owner.key,
         Map.put(attributes, :generation, record.generation + 1),
         secrets
       )
@@ -150,7 +229,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     do: {:error, :invalid_tenant_key}
 
   @impl true
-  def revoke(context, tenant, id, generation) when is_binary(tenant) do
+  def revoke(context, tenant, id, generation) when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
       _owner = owner!(repo, tenant)
       record = current!(repo, tenant, id, generation)
@@ -179,7 +258,8 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
         generation,
         %{refreshed_at: refreshed_at, refresh_scheduled_at: scheduled_at},
         %{server_name: name, catalog: catalog} = attributes
-      ) do
+      )
+      when is_binary(tenant) or tenant == :platform do
     transaction(context, fn repo ->
       record = current!(repo, tenant, id, generation)
       if record.status != "connected", do: repo.rollback(:mcp_connection_not_found)
@@ -238,7 +318,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
       query =
         from(c in MCPConnection,
-          join: t in assoc(c, :tenant),
+          left_join: t in assoc(c, :tenant),
           where: c.status == "connected" and c.encryption_key_id != ^current,
           order_by: c.id,
           limit: ^size,
@@ -249,7 +329,8 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
       rows = repo.all(query, @private)
 
       Enum.each(rows, fn {record, tenant} ->
-        binding = identity(record, tenant)
+        owner_key = if is_nil(record.tenant_id), do: :platform, else: tenant
+        binding = identity(record, owner_key)
         keyring = Keyword.get(context, :keyring)
 
         payload =
@@ -308,13 +389,14 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     transaction(context, fn repo ->
       query =
         from(c in MCPConnection,
-          join: t in assoc(c, :tenant),
+          left_join: t in assoc(c, :tenant),
           where: c.status == "connected" and c.id > ^cursor,
           order_by: c.id,
           limit: ^batch_size,
           select:
             {struct(c, [
                :id,
+               :tenant_id,
                :public_id,
                :generation,
                :auth_method,
@@ -328,7 +410,8 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
       findings =
         for {record, tenant} <- rows,
-            fields = stored_header_fields(record, tenant, keyring),
+            owner_key = if(is_nil(record.tenant_id), do: :platform, else: tenant),
+            fields = stored_header_fields(record, owner_key, keyring),
             fields != [],
             do: %{connection_id: record.public_id, fields: fields}
 
@@ -344,10 +427,10 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
   def header_compatibility(_, _, _), do: {:error, :invalid_header_inventory}
 
-  defp stored_header_fields(record, tenant, keyring) do
+  defp stored_header_fields(record, owner_key, keyring) do
     case SecretCipher.decrypt(
            keyring,
-           identity(record, tenant),
+           identity(record, owner_key),
            record.encryption_key_id,
            record.encrypted_payload
          ) do
@@ -359,7 +442,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     end
   end
 
-  defp save!(repo, context, record, tenant, attributes, secrets) do
+  defp save!(repo, context, record, owner_key, attributes, secrets) do
     attributes = unwrap!(repo, DirectoryEntry.bind(attributes, record.directory_entry))
     catalog = Map.get(attributes, :catalog, [])
 
@@ -379,7 +462,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     draft = struct(record, changes)
 
     {key_id, encrypted} =
-      encrypt!(repo, Keyword.get(context, :keyring), identity(draft, tenant), secrets)
+      encrypt!(repo, Keyword.get(context, :keyring), identity(draft, owner_key), secrets)
 
     values =
       Map.merge(changes, %{
@@ -395,7 +478,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
         do: repo.insert(changeset, @private),
         else: repo.update(changeset, @private)
 
-    metadata(unwrap!(repo, stored), tenant)
+    metadata(unwrap!(repo, stored), owner_key)
   end
 
   defp encrypt!(repo, keyring, identity, secrets) do
@@ -405,8 +488,41 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     end
   end
 
+  defp owner!(repo, :platform), do: PlatformOwner.lock(repo)
+
   defp owner!(repo, tenant),
     do: unwrap!(repo, ProviderCredentialScope.owner(repo, tenant, "FOR UPDATE"))
+
+  defp owner_list_query(:platform) do
+    from(c in MCPConnection,
+      where: is_nil(c.tenant_id) and c.status == "connected",
+      order_by: c.id
+    )
+  end
+
+  defp owner_list_query(tenant) do
+    from(c in MCPConnection,
+      join: t in assoc(c, :tenant),
+      where: t.key == ^tenant and c.status == "connected",
+      order_by: c.id
+    )
+  end
+
+  defp fetch!(repo, :platform, id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        repo.one(
+          from(c in MCPConnection,
+            where: is_nil(c.tenant_id) and c.public_id == ^id,
+            lock: fragment("FOR UPDATE OF ?", c)
+          ),
+          @private
+        ) || repo.rollback(:mcp_connection_not_found)
+
+      :error ->
+        repo.rollback(:mcp_connection_not_found)
+    end
+  end
 
   defp fetch!(repo, tenant, id) do
     case Ecto.UUID.cast(id) do
@@ -431,7 +547,78 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     record
   end
 
-  defp reject_duplicate!(repo, tenant_id, attributes, except) do
+  defp effective_record(repo, tenant, cast) do
+    tenant_record =
+      repo.one(
+        from(c in MCPConnection,
+          join: t in assoc(c, :tenant),
+          where: t.key == ^tenant and c.public_id == ^cast,
+          lock: fragment("FOR UPDATE OF ?", c)
+        ),
+        @private
+      )
+
+    platform_record =
+      if is_nil(tenant_record) do
+        repo.one(
+          from(c in MCPConnection,
+            where: is_nil(c.tenant_id) and c.public_id == ^cast,
+            lock: fragment("FOR UPDATE OF ?", c)
+          ),
+          @private
+        )
+      end
+
+    cond do
+      not is_nil(tenant_record) and tenant_record.status == "revoked" -> :revoked
+      not is_nil(tenant_record) -> {:tenant, tenant_record}
+      not is_nil(platform_record) and platform_record.status == "revoked" -> :revoked
+      not is_nil(platform_record) and shadowed?(repo, tenant, platform_record) -> :shadowed
+      not is_nil(platform_record) -> {:platform, platform_record}
+      true -> :missing
+    end
+  end
+
+  defp resolve_owned!(context, repo, record, owner_key) do
+    if record.status == "revoked", do: repo.rollback(:mcp_connection_revoked)
+
+    secrets =
+      unwrap!(
+        repo,
+        SecretCipher.decrypt(
+          Keyword.get(context, :keyring),
+          identity(record, owner_key),
+          record.encryption_key_id,
+          record.encrypted_payload
+        )
+      )
+
+    %Vxpipe.Calls.ResolvedMCPConnection{connection: metadata(record, owner_key), secrets: secrets}
+  end
+
+  defp shadowed?(repo, tenant, platform_record) do
+    repo.exists?(
+      from(c in MCPConnection,
+        join: t in assoc(c, :tenant),
+        where:
+          t.key == ^tenant and c.status == "connected" and
+            c.endpoint_identity == ^platform_record.endpoint_identity
+      ),
+      @private
+    )
+  end
+
+  defp reject_duplicate!(repo, %{scope: "platform"}, attributes, except) do
+    query = from(c in MCPConnection, where: is_nil(c.tenant_id))
+    query = if except, do: from(c in query, where: c.public_id != ^except), else: query
+
+    case repo.one(identity_query(query, attributes), @private) do
+      nil -> :ok
+      record -> repo.rollback({:mcp_connection_exists, record.public_id})
+    end
+  end
+
+  defp reject_duplicate!(repo, %{id: tenant_id}, attributes, except) do
     query = from(c in MCPConnection, where: c.tenant_id == ^tenant_id)
     query = if except, do: from(c in query, where: c.public_id != ^except), else: query
 
@@ -439,6 +626,20 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
       nil -> :ok
       record -> repo.rollback({:mcp_connection_exists, record.public_id})
     end
+  end
+
+  defp find_identity_query(:platform, attributes) do
+    identity_query(from(c in MCPConnection, where: is_nil(c.tenant_id)), attributes)
+  end
+
+  defp find_identity_query(tenant, attributes) when is_binary(tenant) do
+    query =
+      from(c in MCPConnection,
+        join: t in assoc(c, :tenant),
+        where: t.key == ^tenant
+      )
+
+    identity_query(query, attributes)
   end
 
   defp identity_query(query, attributes) do
@@ -456,19 +657,19 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     from(c in query, order_by: c.id, limit: 1)
   end
 
-  defp identity(record, tenant),
+  defp identity(record, owner_key),
     do: %{
-      tenant_key: tenant,
+      tenant_key: owner_key,
       connection_id: record.public_id,
       generation: record.generation,
       auth_method: record.auth_method,
       purpose: "connection"
     }
 
-  defp metadata(record, tenant) do
+  defp metadata(record, owner_key) do
     %{
       id: record.public_id,
-      tenant_key: tenant,
+      tenant_key: owner_key,
       endpoint: record.endpoint,
       endpoint_identity: record.endpoint_identity,
       directory_id: record.directory_id,
@@ -484,11 +685,11 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     }
   end
 
-  defp oauth_labels(context, record, tenant) do
+  defp oauth_labels(context, record, owner_key) do
     with {:ok, secrets} <-
            SecretCipher.decrypt(
              Keyword.get(context, :keyring),
-             identity(record, tenant),
+             identity(record, owner_key),
              record.encryption_key_id,
              record.encrypted_payload
            ),

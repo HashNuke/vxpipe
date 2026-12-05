@@ -26,7 +26,7 @@ defmodule Vxpipe.MCP.OAuthAuthorization do
     with true <- Map.keys(context) -- [:origin, :resource, :scopes, :parameters, :audience] == [],
          {:ok, parameters} <-
            OAuthRequestParameters.validate(Map.get(context, :parameters, []), context[:audience]),
-         {:ok, client_metadata} <- ClientMetadata.document(origin),
+         {:ok, client_metadata} <- ClientMetadata.for_server(origin, metadata),
          {:ok, _resource} <- StaticConfiguration.endpoint(resource),
          true <- scopes?(scopes),
          :ok <- OAuthIssuerMetadata.validate_metadata(metadata, metadata["issuer"]),
@@ -74,7 +74,7 @@ defmodule Vxpipe.MCP.OAuthAuthorization do
 
   def build(_metadata, _client_id, _context), do: {:error, :invalid_oauth_authorization}
 
-  @doc "Validates the shared-callback authorization-code security profile before side effects."
+  @doc "Validates the authorization-code security profile before side effects."
   defdelegate validate_capabilities(metadata),
     to: Vxpipe.MCP.OAuthCapabilities,
     as: :authorization_code

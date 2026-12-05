@@ -4,14 +4,40 @@ defmodule Vxpipe.MCP.ClientMetadata do
   @document_path "/oauth/client-metadata.json"
   @callback_path "/oauth/mcp/callback"
 
-  def document(origin) do
+  def issuer_callback_path(issuer), do: @callback_path <> "/" <> issuer_hash(issuer)
+
+  defp issuer_hash(issuer), do: Base.url_encode64(:crypto.hash(:sha256, issuer), padding: false)
+
+  def for_server(origin, %{"authorization_response_iss_parameter_supported" => true}),
+    do: document(origin)
+
+  def for_server(origin, %{"issuer" => issuer}) when is_binary(issuer),
+    do: scoped_document(origin, issuer_hash(issuer))
+
+  def for_server(origin, _), do: document(origin)
+
+  def scoped_document(origin, hash) when is_binary(hash) do
+    if Regex.match?(~r/\A[A-Za-z0-9_-]{43}\z/, hash) do
+      build(
+        origin,
+        "/oauth/issuers/" <> hash <> "/client-metadata.json",
+        @callback_path <> "/" <> hash
+      )
+    else
+      {:error, :invalid_issuer_hash}
+    end
+  end
+
+  def document(origin), do: build(origin, @document_path, @callback_path)
+
+  defp build(origin, document_path, callback_path) do
     with :ok <- canonical_https_origin(origin) do
       {:ok,
        %{
-         client_id: origin <> @document_path,
+         client_id: origin <> document_path,
          client_name: "VxPipe",
          client_uri: origin,
-         redirect_uris: [origin <> @callback_path],
+         redirect_uris: [origin <> callback_path],
          grant_types: ["authorization_code", "refresh_token"],
          response_types: ["code"],
          token_endpoint_auth_method: "none"

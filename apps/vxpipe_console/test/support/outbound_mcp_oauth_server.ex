@@ -194,7 +194,7 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
     params = conn.query_params
 
     valid =
-      params["redirect_uri"] == origin(state) <> "/oauth/mcp/callback" and
+      params["redirect_uri"] == expected_redirect(state) and
         params["resource"] == resource(state) and
         params["response_type"] == "code" and params["code_challenge_method"] == "S256" and
         params["scope"] == "tools:read" and registered?(state, params["client_id"]) and
@@ -214,7 +214,12 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
 
       query =
         result
-        |> Map.merge(%{"state" => params["state"], "iss" => issuer(state)})
+        |> Map.put("state", params["state"])
+        |> Map.merge(
+          if Agent.get(state, &Map.get(&1, :issuer_response, true)),
+            do: %{"iss" => issuer(state)},
+            else: %{}
+        )
         |> URI.encode_query()
 
       conn
@@ -275,7 +280,8 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
       "token_endpoint" => settings.issuer <> "/token",
       "registration_endpoint" => settings.issuer <> "/register",
       "client_id_metadata_document_supported" => cimd,
-      "authorization_response_iss_parameter_supported" => true,
+      "authorization_response_iss_parameter_supported" =>
+        Map.get(settings, :issuer_response, true),
       "response_types_supported" => ["code"],
       "grant_types_supported" => ["authorization_code", "refresh_token"],
       "code_challenge_methods_supported" => ["S256"],
@@ -314,11 +320,21 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
       else: metadata
   end
 
+  defp expected_redirect(state) do
+    base = origin(state) <> "/oauth/mcp/callback"
+
+    if Agent.get(state, &Map.get(&1, :issuer_response, true)) do
+      base
+    else
+      base <> "/" <> Base.url_encode64(:crypto.hash(:sha256, issuer(state)), padding: false)
+    end
+  end
+
   defp register(conn, state) do
     {:ok, body, conn} = read_body(conn)
     request = JSON.decode!(body)
 
-    if request["redirect_uris"] == [origin(state) <> "/oauth/mcp/callback"] and
+    if request["redirect_uris"] == [expected_redirect(state)] and
          request["token_endpoint_auth_method"] == "client_secret_basic" do
       client =
         Agent.get_and_update(state, fn s ->
@@ -393,11 +409,18 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
         "error" => %{"code" => -32_601, "message" => "Unsupported"}
       })
 
+  defp expected_client_id(%{issuer_response: false} = settings) do
+    hash = Base.url_encode64(:crypto.hash(:sha256, settings.issuer), padding: false)
+    settings.origin <> "/oauth/issuers/" <> hash <> "/client-metadata.json"
+  end
+
+  defp expected_client_id(settings), do: settings.origin <> "/oauth/client-metadata.json"
+
   defp registered?(state, client),
     do:
       Agent.get(state, fn s ->
         Map.has_key?(s.clients, client) or
-          (s.mode == "cimd" and client == s.origin <> "/oauth/client-metadata.json")
+          (s.mode == "cimd" and client == expected_client_id(s))
       end)
 
   defp authenticated?(state, client, method, credential) do
@@ -414,7 +437,7 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthServer do
           verify_assertion(s, registered, client, credential)
 
         {nil, "none"} ->
-          {s.mode == "cimd" and client == s.origin <> "/oauth/client-metadata.json", s}
+          {s.mode == "cimd" and client == expected_client_id(s), s}
 
         _ ->
           {false, s}

@@ -32,6 +32,29 @@ defmodule Vxpipe.Console.IntegrationsDirectory.ListingTest do
     assert params == reference["page"]
   end
 
+  test "platform owner rejects tenant listing references without directory fetch" do
+    reference = reference()
+
+    assert {:error, :invalid_mcp_listing} =
+             Listing.resolve_for(:platform, reference,
+               fetcher: fn _, _ -> flunk("platform listing must not reach the directory") end
+             )
+
+    assert {:error, :invalid_mcp_listing} =
+             Listing.resolve_for(:platform, Map.put(reference, "page", %{"scope" => "platform"}),
+               fetcher: fn _, _ -> flunk("platform listing must not reach the directory") end
+             )
+  end
+
+  test "tenant owner still resolves listed references" do
+    assert {:ok, snapshot} =
+             Listing.resolve_for("AAAAAAAAAAAAAAAA", reference(),
+               fetcher: fn _, _ -> {:ok, %{body: page()}} end
+             )
+
+    assert snapshot["endpoint"] == "https://calendar.example.test/mcp"
+  end
+
   test "invalid references and private parameters fail before any directory request" do
     reference = reference()
 

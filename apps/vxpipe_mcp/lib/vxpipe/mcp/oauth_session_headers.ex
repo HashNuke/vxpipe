@@ -23,6 +23,10 @@ defmodule Vxpipe.MCP.OAuthSessionHeaders do
     {:ok, headers, state}
   end
 
+  def authorize_submission(%__MODULE__{descriptor: descriptor}) do
+    RuntimeAuthProvider.authorize_submission(descriptor)
+  end
+
   defdelegate handle_unauthorized(challenge, scopes, state), to: RuntimeAuthProvider
 
   defdelegate handle_forbidden(challenge, scopes, state), to: RuntimeAuthProvider

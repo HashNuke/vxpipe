@@ -52,8 +52,11 @@ export function parseMcpDiscovery(body: unknown, endpoint: string, revision: str
     if (!object(client) || typeof client.callback_url !== "string" || typeof client.client_id !== "string" ||
       !validMcpUrl(client.callback_url) || !validMcpUrl(client.client_id)) throw new Error("Invalid installation identity");
     const callback = new URL(client.callback_url), metadata = new URL(client.client_id);
-    if (callback.origin !== metadata.origin || callback.pathname !== "/oauth/mcp/callback" ||
-      metadata.pathname !== "/oauth/client-metadata.json" || callback.search || metadata.search) throw new Error("Invalid installation identity");
+    const scoped = /^\/oauth\/mcp\/callback\/([A-Za-z0-9_-]{43})$/.exec(callback.pathname);
+    const matchingPaths = scoped
+      ? metadata.pathname === `/oauth/issuers/${scoped[1]}/client-metadata.json`
+      : callback.pathname === "/oauth/mcp/callback" && metadata.pathname === "/oauth/client-metadata.json";
+    if (callback.origin !== metadata.origin || !matchingPaths || callback.search || metadata.search) throw new Error("Invalid installation identity");
     oauthClient = { callbackUrl: client.callback_url, clientId: client.client_id };
   }
   return { endpoint, revision, outcome, suggestedMethod: method as McpDiscovery["suggestedMethod"], issuers,
