@@ -251,7 +251,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
           <section className="mcp-form-section">{!managing && <h3>Authentication</h3>}
             {viewing ? <div className="mcp-auth-type-row"><dl className="mcp-field">
               <dt className="mcp-hint">Authentication type</dt>
-              <dd className="mcp-saved-method">{methodLabel}</dd>
+              <dd>{methodLabel}</dd>
               {savedOAuth?.registrationMethod === "own_client" && saved?.authMethod === "oauth" && <>
                 <dt className="mcp-hint">Grant type</dt>
                 <dd>{savedOAuth.grant === "client_credentials" ? "Client credentials" : "Authorization code"}</dd>

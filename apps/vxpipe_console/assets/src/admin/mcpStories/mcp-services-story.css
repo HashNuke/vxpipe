@@ -317,12 +317,6 @@
 }
 .mcp-auth-type-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 .mcp-auth-type-row .mcp-field { flex: 1; margin: 0; }
-.mcp-saved-method {
-  color: var(--admin-ink);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 24px;
-}
 .mcp-field > label {
   font-size: 13px;
   font-weight: 500;
