@@ -39,6 +39,22 @@ export function TenantFlowsPage({
   linkCalls?: boolean;
 }) {
   const embedded = useContext(AdminLayoutContext);
+  const newFlowAction = onNewFlow ? (
+    <Button asChild variant="primary">
+      <a
+        href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows/new`}
+        onClick={(event) => {
+          if (shouldInterceptNavigation(event)) {
+            event.preventDefault();
+            onNewFlow();
+          }
+        }}
+      >
+        New flow
+      </a>
+    </Button>
+  ) : null;
+
   return (
     <AdminShell
       breadcrumbs={[
@@ -52,30 +68,23 @@ export function TenantFlowsPage({
         aria-busy={state.status === "loading" ? "true" : undefined}
         className="mx-auto w-full max-w-[1600px] px-4 pb-6 sm:px-6"
       >
-        <h1 className={embedded ? "mb-5" : "sr-only"}>Flows</h1>
-        <TenantWorkspaceNavigation
-          active="flows"
-          destinations={workspaceDestinations}
-          onSelect={onSelectWorkspace}
-          tenant={state.tenant}
-        />
-        {onNewFlow ? (
-          <div className="flex justify-end py-4">
-            <Button asChild variant="primary">
-              <a
-                href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows/new`}
-                onClick={(event) => {
-                  if (shouldInterceptNavigation(event)) {
-                    event.preventDefault();
-                    onNewFlow();
-                  }
-                }}
-              >
-                New flow
-              </a>
-            </Button>
-          </div>
-        ) : null}
+        {embedded ? (
+          <header className="mb-5 flex items-center justify-between gap-4">
+            <h1>Flows</h1>
+            {newFlowAction}
+          </header>
+        ) : (
+          <>
+            <h1 className="sr-only">Flows</h1>
+            <TenantWorkspaceNavigation
+              active="flows"
+              actions={newFlowAction}
+              destinations={workspaceDestinations}
+              onSelect={onSelectWorkspace}
+              tenant={state.tenant}
+            />
+          </>
+        )}
         <section
           aria-label="Flow directory"
           className="overflow-hidden"
