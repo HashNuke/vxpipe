@@ -16,6 +16,8 @@ test("saved credentials are not loaded; retest preserves them and disconnect use
   const fetchImpl = fixture();
   render(<CustomMcpDialog {...props} fetchImpl={fetchImpl} />);
   expect(await screen.findByText("Credentials saved. Values are never displayed.")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Authentication Type" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "MCP server URL" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Bearer token")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
   await waitFor(() => expect(fetchImpl.mock.calls.some(call => call[1]?.method === "PATCH")).toBe(true));
@@ -62,6 +64,7 @@ test("stale saves retain the dialog and explain recovery", async () => {
 test("refresh tools uses saved credentials and endpoint even while an unsaved edit is invalid", async () => {
   const fetchImpl = fixture();
   render(<CustomMcpDialog {...props} fetchImpl={fetchImpl} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
   fireEvent.change(screen.getByLabelText("MCP server URL"), { target: { value: "https://" } });
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Tools" }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("button", { name: "Refresh tools" }));
@@ -79,9 +82,10 @@ test("saving a discovered anonymous endpoint retains its authentication method",
     return Response.json({ connection: { id: "saved-id", generation: init?.method === "PATCH" ? 4 : 3, tools: [] } });
   });
   render(<CustomMcpDialog {...props} fetchImpl={fetchImpl} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
   fireEvent.change(screen.getByLabelText("MCP server URL"), { target: { value: "https://anonymous.example.test/mcp" } });
   await waitFor(() => expect(screen.getByLabelText("Authentication Type")).toHaveValue("none"));
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Test connection" })).toBeEnabled());
-  expect(screen.getByLabelText("Authentication Type")).toHaveValue("none");
+  expect(screen.getByText("No authentication")).toBeVisible();
 });

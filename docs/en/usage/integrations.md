@@ -83,6 +83,8 @@ prepare a fresh call after relevant catalog changes.
 
 ## Reconnect and disconnect
 
+To change the account on a connected OAuth MCP, open **Manage**, select **Edit** beside **Authentication**, then choose **Continue to sign in** and authorize the account you want to use. For a saved token or password, open the same editor, enter the new values, and choose **Save changes**. **Cancel changes** discards your edits.
+
 Listed duplicates reopen the existing connection. Disconnect revokes the saved
 authorization and removes its usable secrets/catalog while retaining its identity.
 An explicit reconnect with fresh authorization restores that identity, so a

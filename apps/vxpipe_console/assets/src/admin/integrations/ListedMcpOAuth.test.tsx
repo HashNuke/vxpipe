@@ -96,9 +96,9 @@ test("saved listed OAuth discovers its accepted endpoint and replaces without co
   });
   render(<CustomMcpDialog {...defaults} connection={connection} fetchImpl={fetchImpl} onAuthorize={authorize} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Test connection" })).toBeEnabled());
-  fireEvent.click(screen.getByLabelText("Replace credentials"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
   await screen.findByText("OAuth settings discovered.");
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue to sign in" }));
   await waitFor(() => expect(authorize).toHaveBeenCalledOnce());
   const discovery = fetchImpl.mock.calls.find(([url]) => String(url).endsWith("/mcp-discovery"));
   expect(JSON.parse(String(discovery?.[1]?.body))).toEqual({ connection_id: "saved", generation: 7, revision: "0" });
@@ -123,11 +123,11 @@ test("saved reusable DCR needs no new registration endpoint or client credential
   });
   render(<CustomMcpDialog {...defaults} connection={connection} fetchImpl={fetchImpl} onAuthorize={authorize} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Test connection" })).toBeEnabled());
-  fireEvent.click(screen.getByLabelText("Replace credentials"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
   await screen.findByText("OAuth settings discovered.");
   expect(screen.queryByLabelText("Client ID")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Initial registration token")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue to sign in" }));
   await waitFor(() => expect(authorize).toHaveBeenCalledOnce());
   const request = fetchImpl.mock.calls.find(([url]) => String(url).endsWith("/saved/oauth"));
   expect(JSON.parse(String(request?.[1]?.body))).toEqual({ generation: 7, revision: "0" });
