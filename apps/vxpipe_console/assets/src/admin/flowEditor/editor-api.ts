@@ -17,6 +17,7 @@ const revision = (value: unknown): value is number => Number.isSafeInteger(value
 const names = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const availableTool = (value: unknown): value is AvailableTool => record(value) &&
   ["host", "platform", "mcp"].includes(value.type as string) && typeof value.tool === "string" &&
+  (value.registered_name === undefined || typeof value.registered_name === "string") &&
   typeof value.description === "string" && (value.type !== "mcp" || typeof value.integration === "string");
 
 export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch) {
@@ -93,10 +94,12 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     const value = await get(`${browserBase}/flow-editor-lookups`, signal);
     if (!record(value.credential_names) || !Object.values(value.credential_names).every(names) || !names(value.mcp_integrations) ||
       !Array.isArray(value.telephony_services) || !value.telephony_services.every((service) => record(service) && typeof service.key === "string" && typeof service.name === "string")) throw new Error("Invalid editor lookups");
+    const labels = value.mcp_integration_labels;
+    if (labels !== undefined && (!record(labels) || !Object.values(labels).every((label) => typeof label === "string"))) throw new Error("Invalid MCP integration labels");
     const catalog = value.tool_catalog;
     if (!record(catalog) || !Array.isArray(catalog.tools) || !catalog.tools.every(availableTool) || typeof catalog.mcp_available !== "boolean") throw new Error("Invalid tool catalog");
     return { credentialNames: value.credential_names as Record<string, string[]>, telephonyServices: value.telephony_services, mcpIntegrations: value.mcp_integrations,
-      toolCatalog: { tools: catalog.tools, mcpAvailable: catalog.mcp_available } };
+      toolCatalog: { tools: catalog.tools, mcpAvailable: catalog.mcp_available, ...(labels ? { integrationLabels: labels as Record<string, string> } : {}) } };
   }
   async function phoneNumbers(service: string, search: string, page: string | null, signal: AbortSignal, flowId?: string): Promise<PhoneNumberPage> {
     const query = new URLSearchParams({ search });

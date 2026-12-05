@@ -5,11 +5,10 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { ChoiceField } from "./editor-fields";
 import { agent } from "./edits";
-import type { AvailableTool, InspectorProps, ToolCatalog } from "./inspectorTypes";
+import { integrationLabel, type AvailableTool, type InspectorProps, type ToolCatalog } from "./inspectorTypes";
 import { IssueAnchor } from "./issue-anchor";
 import { addTools, registeredToolName, registeredToolNameIssue, toolIdentity } from "./tool-edits";
 import { McpToolChecklist, ToolPicker, ToolSearch } from "./tool-picker";
-import type { ToolSelection } from "./types";
 import { useActionFailure } from "./action-failure-context";
 
 const emptyCatalog: ToolCatalog = { tools: [], mcpAvailable: false };
@@ -39,12 +38,13 @@ export function AddToolsModal({ document, onChange, issues, participantKey, inte
   }
   function submit() {
     try {
-      const selections: ToolSelection[] = selected.map((entry) => ({ type: entry.type, tool: entry.tool, ...(entry.type === "mcp" ? { integration: entry.integration } : {}), ...(toolMode(entry) === "non_blocking" ? { conversation_mode: "non_blocking" as const } : {}) }));
+      const selections = selected.map((entry) => ({ type: entry.type, tool: entry.tool, ...(entry.type === "mcp" ? { integration: entry.integration, registered_name: entry.registered_name } : {}), ...(toolMode(entry) === "non_blocking" ? { conversation_mode: "non_blocking" as const } : {}) }));
       if (!selections.length) return;
       onChange(addTools(document, participantKey, selections));
       onClose();
     } catch (error) { setError(error instanceof Error ? error.message : "These tools could not be saved."); reportFailure("Couldn't save these tools. Your selection is still here."); }
   }
+  const label = integration && integrationLabel(catalog, integration);
   const mcpTools = catalog.tools.filter((tool) => tool.type === "mcp" && tool.integration === integration);
   const enabled = mcpTools.filter((tool) => unavailable(tool) === "Added");
   const addable = mcpTools.filter((tool) => !unavailable(tool));
@@ -53,13 +53,13 @@ export function AddToolsModal({ document, onChange, issues, participantKey, inte
   const action = integration ? selected.length ? `Add ${selected.length} ${selected.length === 1 ? "tool" : "tools"}` : "Add tools" : "Add tool";
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
     <DialogHeader className="shrink-0 px-5 pt-5 pb-4 text-left sm:px-6">
-      <div className="flex min-h-8 items-center gap-2 pr-6">{(integration || single) && <Button variant="ghost" size="icon-sm" aria-label="All tools and MCPs" onClick={reset}><ArrowLeft className="size-4" /></Button>}<DialogTitle className="min-w-0 wrap-anywhere">{integration ? `Tools from ${integration}` : "Add tool"}</DialogTitle></div>
-      <DialogDescription className="min-h-10 sm:min-h-5">{integration ? "Check the tools you want this agent to use." : "Choose a tool or explore an MCP integration."}</DialogDescription>
+      <div className="flex min-h-8 items-center gap-2 pr-6">{(integration || single) && <Button variant="ghost" size="icon-sm" aria-label="All tools and MCPs" onClick={reset}><ArrowLeft className="size-4" /></Button>}<DialogTitle className="min-w-0 wrap-anywhere">{integration ? `Tools from ${label}` : "Add tool"}</DialogTitle></div>
+      <DialogDescription className="min-h-10 sm:min-h-5">{integration ? "Select tools to enable for the agent" : "Choose a tool or explore an MCP integration."}</DialogDescription>
     </DialogHeader>
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-4 sm:px-6">
       <IssueAnchor path={path} issues={issues} className="flex min-h-64 flex-1 flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {single ? <div className="min-h-0 flex-1 space-y-2 overflow-y-auto"><h3 className="wrap-anywhere text-sm font-medium">{single.tool}</h3><p className="wrap-anywhere text-xs text-muted-foreground">{single.integration ? `${single.integration} · MCP` : single.type === "platform" ? "Built-in tool" : "Host tool"}</p><p className="wrap-anywhere text-sm text-muted-foreground">{single.description}</p></div> : <>
-          <div className="shrink-0"><ToolSearch key={integration ?? "catalog"} label={integration ? `Search ${integration} tools` : "Search tools and MCPs"} value={search} onChange={setSearch} /></div>
+          <div className="shrink-0"><ToolSearch key={integration ?? "catalog"} label={integration ? `Search ${label} tools` : "Search tools and MCPs"} value={search} onChange={setSearch} /></div>
           {integration ? <>
             <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-muted-foreground">
               <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground"><Checkbox aria-label="Include all tools" disabled={document.readOnly || !addable.length} checked={allChecked ? true : included > 0 ? "indeterminate" : false} onCheckedChange={() => { setSelected(allChecked ? [] : addable); setError(""); }} />Include all tools</label>

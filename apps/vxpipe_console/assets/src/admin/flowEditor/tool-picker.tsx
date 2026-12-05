@@ -2,7 +2,7 @@ import { ChevronRight, Search, Plug, Wrench } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
-import type { AvailableTool, ToolCatalog } from "./inspectorTypes";
+import { integrationLabel, type AvailableTool, type ToolCatalog } from "./inspectorTypes";
 import { toolIdentity } from "./tool-edits";
 
 export function ToolSearch({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
@@ -13,8 +13,8 @@ const rowClass = "h-auto min-h-14 w-full justify-start gap-3 rounded-none px-3 p
 
 type PickerProps = { catalog: ToolCatalog; integrations: string[]; search: string; disabled: boolean; unavailable: (tool: AvailableTool) => string | undefined; onTool: (tool: AvailableTool) => void; onMcp: (integration: string) => void };
 export function ToolPicker({ catalog, integrations, search, disabled, unavailable, onTool, onMcp }: PickerProps) {
-  const mcps = [...new Set([...integrations, ...catalog.tools.flatMap((tool) => tool.integration ? [tool.integration] : [])])].sort();
-  const shownMcps = mcps.filter((name) => matches(search, name, "MCP"));
+  const mcps = [...new Set([...integrations, ...catalog.tools.flatMap((tool) => tool.integration ? [tool.integration] : [])])].sort((a, b) => integrationLabel(catalog, a).localeCompare(integrationLabel(catalog, b)));
+  const shownMcps = mcps.filter((name) => matches(search, integrationLabel(catalog, name), "MCP"));
   const local = catalog.tools.filter((tool) => tool.type !== "mcp" && matches(search, tool.tool, tool.description, tool.type === "platform" ? "Built-in" : "Host"));
   return <div role="region" aria-label="Available tools and MCPs" tabIndex={0} className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring">
     {(["platform", "host"] as const).map((type) => {
@@ -23,9 +23,10 @@ export function ToolPicker({ catalog, integrations, search, disabled, unavailabl
         <Wrench className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1"><span className="block wrap-anywhere font-medium">{tool.tool}</span><span className="mt-0.5 block wrap-anywhere text-xs font-normal text-muted-foreground">{tool.description}</span></span>{unavailable(tool) ? <span className="text-xs font-normal text-muted-foreground">{unavailable(tool)}</span> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
       </Button>)}</section>;
     })}
-    {shownMcps.length > 0 && <section aria-label="MCP integrations"><h3 className="sticky top-0 z-10 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">MCP integrations</h3>{shownMcps.map((name) => {
-      const count = catalog.tools.filter((tool) => tool.integration === name).length;
-      return <Button key={name} variant="ghost" aria-label={name} disabled={disabled} className={rowClass} onClick={() => onMcp(name)}><Plug className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 wrap-anywhere font-medium">{name} <span className="font-normal whitespace-nowrap text-muted-foreground">({catalog.mcpAvailable ? count : "Catalog unavailable"})</span></span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></Button>;
+    {shownMcps.length > 0 && <section aria-label="MCP integrations"><h3 className="sticky top-0 z-10 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">MCP integrations</h3>{shownMcps.map((id) => {
+      const label = integrationLabel(catalog, id);
+      const count = catalog.tools.filter((tool) => tool.integration === id).length;
+      return <Button key={id} variant="ghost" aria-label={label} disabled={disabled} className={rowClass} onClick={() => onMcp(id)}><Plug className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 wrap-anywhere font-medium">{label} <span className="font-normal whitespace-nowrap text-muted-foreground">({catalog.mcpAvailable ? count : "Catalog unavailable"})</span></span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></Button>;
     })}</section>}
     {!shownMcps.length && !local.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">{search ? "No tools or MCPs match your search." : "No tools are available. Configure a tool or MCP integration to get started."}</p>}
   </div>;
