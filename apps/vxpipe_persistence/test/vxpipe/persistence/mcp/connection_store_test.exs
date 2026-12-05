@@ -57,8 +57,34 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStoreTest do
     assert {:error, :mcp_connection_not_found} =
              ConnectionStore.resolve(data.context, data.other, connection.id)
 
-    assert {:error, :invalid_tenant_key} =
-             ConnectionStore.create(data.context, :platform, data.attributes, %{})
+    assert {:error, :mcp_connection_not_found} =
+             ConnectionStore.resolve(data.context, :platform, connection.id)
+  end
+
+  test "platform rows are invisible to exact tenant-owner management", data do
+    endpoint = "https://platform-isolated.example.test/mcp"
+
+    attributes = %{
+      data.attributes
+      | endpoint: endpoint,
+        endpoint_identity: endpoint,
+        directory_id: "platform-isolated"
+    }
+
+    assert {:ok, platform} =
+             ConnectionStore.create(data.context, :platform, attributes, %{
+               "token" => "platform-only"
+             })
+
+    assert platform.tenant_key == :platform
+    assert {:ok, []} = ConnectionStore.list(data.context, data.tenant)
+    assert {:ok, []} = ConnectionStore.list(data.context, data.other)
+
+    assert {:error, :mcp_connection_not_found} =
+             ConnectionStore.resolve(data.context, data.tenant, platform.id)
+
+    assert {:ok, resolved} = ConnectionStore.resolve(data.context, :platform, platform.id)
+    assert resolved.secrets == %{"token" => "platform-only"}
   end
 
   test "header migration identifies affected connections without exposing or altering stored values",
@@ -480,8 +506,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStoreTest do
     assert {:ok, ^revoked} = ConnectionStore.find_identity(no_keys, data.tenant, identity)
     refute inspect(revoked) =~ "private"
 
-    assert {:error, :invalid_tenant_key} =
-             ConnectionStore.find_identity(no_keys, :platform, identity)
+    assert {:ok, nil} = ConnectionStore.find_identity(no_keys, :platform, identity)
   end
 
   test "identity lookup selects the same deterministic endpoint-or-directory match as create",

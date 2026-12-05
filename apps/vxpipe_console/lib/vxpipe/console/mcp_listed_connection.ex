@@ -10,7 +10,11 @@ defmodule Vxpipe.Console.MCPListedConnection do
 
       PreflightRunner.run(runner, tenant, fn ->
         with {:ok, entry} <-
-               Listing.resolve(input["listing"], Keyword.get(options, :listing_options, [])) do
+               Listing.resolve_for(
+                 tenant,
+                 input["listing"],
+                 Keyword.get(options, :listing_options, [])
+               ) do
           probe(options, tenant, input["credentials"], entry)
         end
       end)

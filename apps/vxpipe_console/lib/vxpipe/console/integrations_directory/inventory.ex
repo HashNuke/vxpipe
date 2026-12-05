@@ -76,7 +76,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
 
     case fetcher.(:integrations, params) do
       {:ok, %{body: page}} ->
-        page = listing_references(page, params)
+        page = platform_listings(page, params)
 
         page =
           Map.update!(
@@ -143,6 +143,13 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
   end
 
   defp installed_additions(_page, _params, _context), do: []
+
+  # Platform scope is custom endpoints only. Listed recipe actions stay disabled
+  # (can_connect_mcp false) and no tenant listing reference is attached, while
+  # the custom connection form remains available through canManageMcps.
+  defp platform_listings(page, %{"scope" => "platform"}), do: page
+
+  defp platform_listings(page, params), do: listing_references(page, params)
 
   defp listing_references(page, params) do
     Map.update!(page, "items", fn items ->
@@ -213,17 +220,28 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
 
   defp native_capabilities(_item), do: []
 
-  defp local_mcps(_principal, :platform, _options), do: {:ok, []}
-
-  defp local_mcps(principal, tenant, options) do
+  defp local_mcps(principal, scope, options) do
     loader = Keyword.get(options, :mcp_loader, &Vxpipe.Calls.MCPConnections.list/3)
 
-    case loader.(principal, tenant, Keyword.get(options, :calls_options, [])) do
+    case loader.(principal, scope, Keyword.get(options, :calls_options, [])) do
       {:ok, records} ->
-        {:ok, Enum.map(records, &Map.put(&1, :can_edit, can_write?(principal, tenant)))}
+        {:ok, Enum.map(records, &with_mcp_edit(&1, principal, scope))}
 
       {:error, _reason} ->
         {:error, :connection_status_unavailable}
+    end
+  end
+
+  # Database-backed rows already carry per-row editability (inherited platform
+  # rows are read-only). Preserve an explicit denial and force inherited rows
+  # read-only so a tenant write grant never escalates them.
+  defp with_mcp_edit(%{can_edit: false} = record, _principal, _scope), do: record
+
+  defp with_mcp_edit(record, principal, scope) when is_map(record) do
+    if Map.get(record, :tenant_key, scope) != scope do
+      Map.put(record, :can_edit, false)
+    else
+      Map.put(record, :can_edit, can_write?(principal, scope))
     end
   end
 

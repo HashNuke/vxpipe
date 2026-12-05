@@ -31,9 +31,9 @@ defmodule Vxpipe.Console.MCPConnectionsEndpointTest do
     :ok
   end
 
-  test "MCP inventory requires a session and never exposes a platform route" do
+  test "tenant and platform MCP inventory require a session" do
     assert build_conn() |> get("https://localhost" <> @path) |> json_response(401)
-    assert (build_conn() |> get("https://localhost/api/platform/mcp-connections")).status == 404
+    assert (build_conn() |> get("https://localhost/api/platform/mcp-connections")).status == 401
     authenticated = login()
     conn = authenticated |> recycle() |> get("https://localhost" <> @path)
     assert json_response(conn, 200) == %{"connections" => []}
@@ -100,13 +100,13 @@ defmodule Vxpipe.Console.MCPConnectionsEndpointTest do
     refute log =~ "sensitive-url-marker"
   end
 
-  test "preflight is tenant-only, session/CSRF protected and does not save" do
+  test "preflight requires a session and CSRF protection and does not save" do
     path = "https://localhost/api/tenants/#{@tenant}/mcp-discovery"
     input = %{"endpoint" => "https://mcp.example.test/mcp", "revision" => "draft-1"}
     assert build_conn() |> post(path, input) |> json_response(401)
 
     assert (build_conn() |> post("https://localhost/api/platform/mcp-discovery", input)).status ==
-             404
+             401
 
     page = login() |> recycle() |> get("https://localhost/account")
     [_, csrf] = Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, page.resp_body)
@@ -321,7 +321,7 @@ defmodule Vxpipe.Console.MCPConnectionsEndpointTest do
             |> post(
               "https://localhost/api/platform/mcp-connections/revoked-connection/reconnect",
               input
-            )).status == 404
+            )).status == 401
 
     page = login() |> recycle() |> get("https://localhost/account")
     [_, csrf] = Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, page.resp_body)

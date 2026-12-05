@@ -1,11 +1,11 @@
 defmodule Vxpipe.Calls.SavedMCPCompilationCatalog do
-  @moduledoc "Builds tenant-only compilation snapshots from cached metadata without loading credentials."
+  @moduledoc "Builds effective compilation snapshots; each selection is pinned to its consuming tenant."
 
   alias Vxpipe.CallEngine.RemoteMCP.{Integration, IntegrationCatalog}
   alias Vxpipe.Calls.SavedMCPCatalog
   alias Vxpipe.MCP.Catalog
 
-  def build(tenant, options) do
+  def build(tenant, options) when is_binary(tenant) do
     with {:ok, records} <- SavedMCPCatalog.records(tenant, options),
          true <- length(Enum.uniq_by(records, & &1.id)) == length(records),
          {:ok, integrations} <- integrations(records),

@@ -105,6 +105,17 @@ defmodule Vxpipe.Console.UserAuthDatabaseEndpointTest do
     assert metadata["client_id"] == "https://calls.example.test:8443/oauth/client-metadata.json"
     assert metadata["redirect_uris"] == ["https://calls.example.test:8443/oauth/mcp/callback"]
 
+    hash = Base.url_encode64(:crypto.hash(:sha256, "https://todoist.com"), padding: false)
+    path = "/oauth/issuers/" <> hash <> "/client-metadata.json"
+    scoped = get(build_conn(), path) |> json_response(200)
+    assert scoped["client_id"] == "https://calls.example.test:8443" <> path
+
+    assert scoped["redirect_uris"] == [
+             "https://calls.example.test:8443/oauth/mcp/callback/" <> hash
+           ]
+
+    assert get(build_conn(), "/oauth/issuers/invalid/client-metadata.json").status == 404
+
     updated =
       setup
       |> recycle()

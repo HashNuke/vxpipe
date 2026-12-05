@@ -69,6 +69,16 @@ defmodule Vxpipe.Calls.ServiceCatalog do
     }
   end
 
+  defp mcp_service(%{tenant_key: :platform} = record) do
+    %{
+      kind: "mcp",
+      service: record.id,
+      name: record.server_name,
+      source: :platform,
+      capabilities: ["tools"]
+    }
+  end
+
   defp mcp_service(record) do
     %{
       kind: "mcp",

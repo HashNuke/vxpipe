@@ -86,6 +86,22 @@ defmodule Vxpipe.Console.MCPListedPreflightTest do
     refute_received {:anonymous, _, _}
   end
 
+  test "platform rejects tenant listing references without directory fetch", data do
+    assert {:error, :invalid_mcp_listing} =
+             MCPPreflight.discover(data.options, :platform, data.input)
+
+    refute_received {:directory, _}
+    refute_received {:dns, _}
+    refute_received {:anonymous, _, _}
+
+    assert {:error, :invalid_mcp_listing} =
+             Vxpipe.Console.MCPConnectionTarget.resolve(
+               [listing_options: [fetcher: fn _, _ -> flunk("platform must not fetch") end]],
+               :platform,
+               data.input
+             )
+  end
+
   test "canceling discovery during a shared cache fetch prevents subsequent MCP requests", data do
     {options, cache} = held_lookup(data)
     caller = Task.async(fn -> MCPPreflight.discover(options, "tenant", data.input) end)

@@ -102,6 +102,131 @@ defmodule Vxpipe.MCP.HouseAuthTest do
     assert {"authorization", "Bearer fixture-cleanup"} in cleanup
   end
 
+  test "an open OAuth session checks the effective grant before sending another request" do
+    server = start_supervised!({CheckHTTPFixture, owner: self()})
+    grant = start_supervised!({Agent, fn -> :ok end})
+
+    result = %{
+      request: {:ok, %{auth_method: "oauth", token: "fixture-activation"}},
+      cleanup: {:error, :revoked},
+      admission: fn -> Agent.get(grant, & &1) end
+    }
+
+    {:ok, auth} =
+      RuntimeAuthProvider.init(%{
+        tenant: "consumer",
+        connection_id: "inherited",
+        generation: 1,
+        auth_method: "oauth",
+        endpoint: "https://mcp.example.test/mcp",
+        resolver: {RuntimeAuthFixture, {self(), result}}
+      })
+
+    {:ok, key} =
+      ConnectionKey.new(
+        scope: :tenant,
+        tenant_id: "consumer",
+        integration_id: "inherited",
+        credential_generation: "1"
+      )
+
+    assert {:ok, connection} =
+             Connections.open_loopback_test(
+               key,
+               [
+                 endpoint: CheckHTTPFixture.endpoint(server),
+                 runtime_authentication: auth,
+                 use_sse: false
+               ],
+               owner: SessionHost.start!()
+             )
+
+    client = Connection.client(connection)
+    assert {:ok, _} = HouseClient.list_tools(client, nil, 1_000)
+    assert_receive {:check_http, "tools/list", _}
+    Agent.update(grant, fn _ -> {:error, :shadowed} end)
+    assert {:error, _} = HouseClient.list_tools(client, nil, 1_000)
+    refute_received {:check_http, "tools/list", _}
+    assert :ok = Connections.close(connection)
+  end
+
+  test "a blocked effective check retires without wire and call reports not_submitted" do
+    server = start_supervised!({CheckHTTPFixture, owner: self()})
+    test = self()
+    grant = start_supervised!({Agent, fn -> :ok end})
+
+    admission = fn ->
+      case Agent.get(grant, & &1) do
+        :block ->
+          send(test, {:effective_blocked, self()})
+
+          receive do
+            :release_effective -> :ok
+          end
+
+          Agent.get(grant, & &1)
+
+        decision ->
+          decision
+      end
+    end
+
+    result = %{
+      request: {:ok, %{auth_method: "oauth", token: "fixture-activation"}},
+      cleanup: {:ok, %{auth_method: "oauth", token: "fixture-cleanup"}},
+      admission: admission
+    }
+
+    {:ok, auth} =
+      RuntimeAuthProvider.init(%{
+        tenant: "consumer",
+        connection_id: "inherited",
+        generation: 1,
+        auth_method: "oauth",
+        endpoint: "https://mcp.example.test/mcp",
+        resolver: {RuntimeAuthFixture, {self(), result}}
+      })
+
+    {:ok, key} =
+      ConnectionKey.new(
+        scope: :tenant,
+        tenant_id: "consumer",
+        integration_id: "inherited",
+        credential_generation: "1"
+      )
+
+    assert {:ok, connection} =
+             Connections.open_loopback_test(
+               key,
+               [
+                 endpoint: CheckHTTPFixture.endpoint(server),
+                 runtime_authentication: auth,
+                 use_sse: false
+               ],
+               owner: SessionHost.start!()
+             )
+
+    client = Connection.client(connection)
+    assert {:ok, _} = HouseClient.list_tools(client, nil, 1_000)
+    assert_receive {:check_http, "tools/list", _}
+
+    Agent.update(grant, fn _ -> :block end)
+    denied = Task.async(fn -> HouseClient.list_tools(client, nil, 5_000) end)
+    assert_receive {:effective_blocked, blocked}, 2_000
+
+    Agent.update(grant, fn _ -> {:error, :shadowed} end)
+    send(blocked, :release_effective)
+
+    assert {:error, _} = Task.await(denied, 5_000)
+    refute_received {:check_http, "tools/list", _}
+
+    assert {:error, :not_submitted} = HouseClient.call_tool(client, "echo", %{}, 1_000)
+    refute_received {:check_http, "tools/call", _}
+
+    assert :ok = Connections.close(connection)
+    refute_received {:check_http, "DELETE", _}
+  end
+
   test "replacing an expired session requires a fresh saved OAuth grant" do
     fixture = Vxpipe.MCP.SessionHTTPFixture
     server = start_supervised!({fixture, owner: self()})

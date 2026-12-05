@@ -13,8 +13,8 @@ One installation can serve several tenants. A user's role and tenant assignments
 determine which resources they can use.
 
 A **connection** stores the configuration and authorization for an external
-service. Platform AI or telephony services can be shared where permitted; tenant
-services belong to one tenant. Outbound MCP connections are tenant-owned.
+service. Platform AI, telephony and custom MCP connections can be shared across tenants.
+A tenant can supply its own MCP account by connecting the same endpoint.
 The public integration directory describes available services. It contains no
 tenant credentials and is separate from a connected MCP's tool catalog.
 

@@ -22,18 +22,25 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
   @authority_keys ~w(user_id session_id installation_revision redirect_uri)
 
   def issue(context, tenant, attributes, secrets)
-      when is_binary(tenant) and is_map(attributes) and is_map(secrets) do
+      when (is_binary(tenant) or tenant == :platform) and is_map(attributes) and is_map(secrets) do
     now = now(context)
     attributes = Map.put_new(attributes, :operation, "create")
 
     with :ok <- validate(attributes, now) do
       transaction(context, fn repo ->
-        owner = unwrap!(repo, ProviderCredentialScope.owner(repo, tenant, "FOR UPDATE"))
+        owner = unwrap!(repo, owner_repo(repo, tenant, "FOR UPDATE"))
+
+        pending_query =
+          if owner.scope == "platform" do
+            from(a in MCPOAuthAttempt, where: is_nil(a.tenant_id))
+          else
+            from(a in MCPOAuthAttempt, where: a.tenant_id == ^owner.id)
+          end
 
         count =
           repo.aggregate(
-            from(a in MCPOAuthAttempt,
-              where: a.tenant_id == ^owner.id and is_nil(a.claimed_at) and a.expires_at > ^now
+            from(a in pending_query,
+              where: is_nil(a.claimed_at) and a.expires_at > ^now
             ),
             :count,
             :id,
@@ -49,7 +56,7 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
           |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
 
         {key_id, encrypted} =
-          case encrypt(context, tenant, id, binding, attributes, secrets) do
+          case encrypt(context, owner.key, id, binding, attributes, secrets) do
             {:ok, key_id, encrypted} -> {key_id, encrypted}
             {:error, reason} -> repo.rollback(reason)
           end
@@ -87,9 +94,9 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
         fn ->
           repo.one(
             from(a in MCPOAuthAttempt,
-              join: t in assoc(a, :tenant),
+              left_join: t in assoc(a, :tenant),
               where: a.state_digest == ^hash and is_nil(a.claimed_at) and a.expires_at > ^now,
-              select: {t.key, a.binding}
+              select: {t.key, a.tenant_id, a.binding}
             ),
             @private
           )
@@ -98,27 +105,33 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
       )
 
     case record do
-      {tenant, %{"user_id" => ^user, "session_id" => ^session}} -> {:ok, tenant}
-      {:error, :mcp_oauth_storage_unavailable} = error -> error
-      _ -> {:error, :oauth_attempt_unavailable}
+      {tenant, tenant_id, %{"user_id" => ^user, "session_id" => ^session}}
+      when is_binary(tenant) and is_integer(tenant_id) ->
+        {:ok, tenant}
+
+      {nil, nil, %{"user_id" => ^user, "session_id" => ^session}} ->
+        {:ok, :platform}
+
+      {:error, :mcp_oauth_storage_unavailable} = error ->
+        error
+
+      _ ->
+        {:error, :oauth_attempt_unavailable}
     end
   end
 
   def locate(_context, _state, _authority), do: {:error, :oauth_attempt_unavailable}
 
   def claim(context, tenant, state, authority)
-      when is_binary(tenant) and is_binary(state) and byte_size(state) in 32..256 and
+      when (is_binary(tenant) or tenant == :platform) and is_binary(state) and
+             byte_size(state) in 32..256 and
              is_map(authority) do
     transaction(context, fn repo ->
       hash = digest(state)
 
       record =
         repo.one(
-          from(a in MCPOAuthAttempt,
-            join: t in assoc(a, :tenant),
-            where: t.key == ^tenant and a.state_digest == ^hash,
-            lock: fragment("FOR UPDATE OF ?", a)
-          ),
+          claim_query(tenant, hash),
           @private
         )
 
@@ -136,10 +149,12 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
          ),
          do: repo.rollback(:oauth_attempt_unavailable)
 
+      owner_key = if is_nil(record.tenant_id), do: :platform, else: tenant
+
       payload =
         SecretCipher.decrypt(
           Keyword.get(context, :keyring),
-          identity(tenant, record.public_id),
+          identity(owner_key, record.public_id),
           record.encryption_key_id,
           record.encrypted_payload
         )
@@ -208,6 +223,26 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
   end
 
   def prune(_context, _size), do: {:error, :invalid_oauth_prune_batch_size}
+
+  defp claim_query(:platform, hash) do
+    from(a in MCPOAuthAttempt,
+      where: is_nil(a.tenant_id) and a.state_digest == ^hash,
+      lock: fragment("FOR UPDATE OF ?", a)
+    )
+  end
+
+  defp claim_query(tenant, hash) do
+    from(a in MCPOAuthAttempt,
+      join: t in assoc(a, :tenant),
+      where: t.key == ^tenant and a.state_digest == ^hash,
+      lock: fragment("FOR UPDATE OF ?", a)
+    )
+  end
+
+  defp owner_repo(repo, :platform, "FOR UPDATE"),
+    do: {:ok, Vxpipe.Persistence.MCP.PlatformOwner.lock(repo)}
+
+  defp owner_repo(repo, tenant, lock), do: ProviderCredentialScope.owner(repo, tenant, lock)
 
   defp validate(attributes, now) do
     with %{

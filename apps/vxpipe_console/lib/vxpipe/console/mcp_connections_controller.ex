@@ -1,6 +1,7 @@
 defmodule Vxpipe.Console.MCPConnectionsController do
   @moduledoc false
   use Phoenix.Controller, formats: [:json]
+  plug Vxpipe.Console.MCPOwnerParams when action != :callback
   alias Vxpipe.Calls.MCPConnections
   alias Vxpipe.Console.UserSession
 
@@ -12,7 +13,12 @@ defmodule Vxpipe.Console.MCPConnectionsController do
            options(conn)
          ) do
       {:ok, result} ->
-        json(conn, %{discovery: Map.put_new_lazy(result, :oauth_client, &oauth_client/0)})
+        json(conn, %{
+          discovery:
+            Map.put_new_lazy(result, :oauth_client, fn ->
+              oauth_client(Map.get(result, :oauth))
+            end)
+        })
 
       {:error, reason} ->
         error(conn, reason)
@@ -143,12 +149,12 @@ defmodule Vxpipe.Console.MCPConnectionsController do
     ]
   end
 
-  defp oauth_client do
+  defp oauth_client(metadata) do
     backend =
       Application.get_env(:vxpipe_console, :user_identity_backend, Vxpipe.Console.UserIdentity)
 
     with {:ok, %{origin: origin}} <- backend.mcp_oauth_installation(),
-         {:ok, document} <- Vxpipe.MCP.ClientMetadata.document(origin),
+         {:ok, document} <- Vxpipe.MCP.ClientMetadata.for_server(origin, metadata),
          [callback] <- document.redirect_uris,
          do: %{callback_url: callback, client_id: document.client_id},
          else: (_ -> nil)

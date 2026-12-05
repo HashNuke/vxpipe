@@ -94,8 +94,13 @@ defmodule Vxpipe.Console.Router do
 
   scope "/oauth" do
     pipe_through :mcp_oauth_callback
+    get "/mcp/callback/:issuer_hash", Vxpipe.Console.MCPOAuthController, :callback, log: false
     get "/mcp/callback", Vxpipe.Console.MCPOAuthController, :callback, log: false
   end
+
+  get "/oauth/issuers/:issuer_hash/client-metadata.json",
+      Vxpipe.Console.MCPClientMetadataController,
+      :show, log: false
 
   get "/oauth/client-metadata.json", Vxpipe.Console.MCPClientMetadataController, :show, log: false
 
@@ -296,6 +301,41 @@ defmodule Vxpipe.Console.Router do
 
   scope "/api" do
     pipe_through :session_product_api
+
+    scope "/platform", assigns: %{mcp_owner: :platform} do
+      post "/mcp-oauth", Vxpipe.Console.MCPOAuthController, :create,
+        metadata: %{console_product_api: true}
+
+      post "/mcp-connections/:id/oauth",
+           Vxpipe.Console.MCPOAuthController,
+           :reconnect, metadata: %{console_product_api: true}
+
+      post "/mcp-discovery",
+           Vxpipe.Console.MCPConnectionsController,
+           :preflight, metadata: %{console_product_api: true}
+
+      get "/mcp-connections", Vxpipe.Console.MCPConnectionsController, :index,
+        metadata: %{console_product_api: true}
+
+      post "/mcp-connections", Vxpipe.Console.MCPConnectionsController, :create,
+        metadata: %{console_product_api: true}
+
+      post "/mcp-connections/:id/reconnect",
+           Vxpipe.Console.MCPConnectionsController,
+           :reconnect, metadata: %{console_product_api: true}
+
+      get "/mcp-connections/:id",
+          Vxpipe.Console.MCPConnectionsController,
+          :show, metadata: %{console_product_api: true}
+
+      patch "/mcp-connections/:id",
+            Vxpipe.Console.MCPConnectionsController,
+            :update, metadata: %{console_product_api: true}
+
+      delete "/mcp-connections/:id",
+             Vxpipe.Console.MCPConnectionsController,
+             :delete, metadata: %{console_product_api: true}
+    end
 
     post "/tenants/:tenant_key/mcp-oauth", Vxpipe.Console.MCPOAuthController, :create,
       metadata: %{console_product_api: true}
