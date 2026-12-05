@@ -20,6 +20,8 @@ test("inherited read-only OAuth shows read-only OAuth method without placeholder
   expect(screen.queryByText("Select authentication type")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Authentication Type")).not.toBeInTheDocument();
   expect(screen.getByText("OAuth")).toBeVisible();
+  expect(screen.getByText("Platform connection")).toBeVisible();
+  expect(screen.getByText("Inherited from platform")).toBeVisible();
   expect(screen.queryByLabelText("Replace credentials")).not.toBeInTheDocument();
 });
 
@@ -32,6 +34,10 @@ test("tenant inventory uses View for inherited read-only rows", async () => {
   expect(row).toHaveTextContent("Inherited from platform");
   expect(screen.getByRole("button", { name: "View Inherited tools" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Manage Inherited tools" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Connect tenant account for Inherited tools" }));
+  expect(screen.getByText("Tenant A").parentElement).toHaveTextContent("Tenant A tenant");
+  expect(screen.getByLabelText("MCP server URL")).toHaveValue(endpoint);
+  expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
 });
 
 test("platform custom MCP posts to the platform OAuth route", async () => {
@@ -85,7 +91,7 @@ test("tenant writer overrides inherited platform connection through the custom f
   });
   const onConnected = vi.fn();
   render(<CustomMcpDialog {...dialogDefaults} connection={connection} fetchImpl={fetchImpl} allowTenantOverride onConnected={onConnected} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Use my own account" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Connect tenant account" }));
   expect(screen.getByLabelText("MCP server URL")).toHaveDisplayValue(endpoint);
   expect(screen.getByLabelText("Authentication Type")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Authentication Type"), { target: { value: "bearer" } });
