@@ -197,7 +197,9 @@ defmodule Vxpipe.MCP.OAuthTokenExchange do
         URI.encode_query(body ++ Map.to_list(parameters)),
         http_options(options)
       )
+      |> Vxpipe.MCP.RetryDiagnostics.report(request.resource, :token_http)
       |> result()
+      |> Vxpipe.MCP.RetryDiagnostics.report(request.resource, :token_exchange)
     else
       true -> {:error, :invalid_oauth_parameters}
       {:error, _} = error -> error
