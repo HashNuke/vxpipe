@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { AdminLayoutContext } from "./AdminLayoutContext";
 import { TenantFlowsPage } from "./TenantFlowsPage";
 import { TenantFlowsStory } from "./TenantFlowsStory";
 import type { TenantFlowsPageState } from "./flowTypes";
@@ -194,6 +195,17 @@ test("flow story links record forward and back destinations without replacing th
 
   fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
   expect(window.location.hash).toBe("#/admin");
+});
+
+test("groups New flow with the workspace page title", () => {
+  render(
+    <AdminLayoutContext.Provider value={true}>
+      <TenantFlowsPage state={populated} onNewFlow={vi.fn()} />
+    </AdminLayoutContext.Provider>,
+  );
+
+  const title = screen.getByRole("heading", { name: "Flows", level: 1 });
+  expect(title.closest("header")).toContainElement(screen.getByRole("link", { name: "New flow" }));
 });
 
 test("offers new and edit links while preserving the separate calls link", () => {
