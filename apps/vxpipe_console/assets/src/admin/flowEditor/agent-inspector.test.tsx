@@ -253,7 +253,7 @@ test("editing a tool changes only its conversation mode and preserves its name a
   if (intake.type === "agent") intake.tools = { remote: { type: "mcp", tool: "old", integration: "calendar" }, hangup: { type: "platform", tool: "hangup" } };
   initial.source.tool_visibility_overrides = { intake: { remote: "metadata" } };
   render(<Harness initial={initial} initialTab="tools" />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit remote" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit calendar · old" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.queryByRole("button", { name: "Change tool" })).not.toBeInTheDocument();
   expect(dialog.queryByRole("searchbox")).not.toBeInTheDocument();
@@ -264,11 +264,11 @@ test("editing a tool changes only its conversation mode and preserves its name a
   if (expected.participants.intake?.type === "agent") expected.participants.intake.tools!.remote!.conversation_mode = "non_blocking";
   expect(saved()).toEqual(expected);
   expect(Object.keys(saved().participants.intake.tools)).toEqual(["remote", "hangup"]);
-  fireEvent.click(screen.getByRole("button", { name: "Edit remote" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit calendar · old" }));
   await choose("Conversation mode", "Blocking");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(saved()).toEqual(expected);
-  fireEvent.click(screen.getByRole("button", { name: "Remove remote" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove calendar · old" }));
   expect(saved().tool_visibility_overrides.intake).toEqual({});
 });
 test("host tools keep their registered names without exposing a key field", () => {
@@ -310,13 +310,13 @@ test("enabled tools show one source and name row with a tooltip only for blockin
     calendar__book_slot: { type: "mcp", integration: "calendar", tool: "book_slot", conversation_mode: "non_blocking" },
   } };
   render(<Harness initial={initial} initialTab="tools" />);
-  expect(screen.getByText("mcp · calendar__find_slots")).toBeVisible();
+  expect(screen.getByText("calendar · find_slots")).toBeVisible();
   expect(within(screen.getByRole("tabpanel", { name: "Tools" })).getAllByText(/hangup/)).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Edit hangup" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Remove hangup" })).toBeEnabled();
   const indicator = screen.getByRole("button", { name: "hangup: Blocking" });
-  expect(screen.getByRole("button", { name: "calendar__find_slots: Blocking" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "calendar__book_slot: Blocking" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "calendar · find_slots: Blocking" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "calendar · book_slot: Blocking" })).not.toBeInTheDocument();
   expect(screen.queryByText("Blocking")).not.toBeInTheDocument();
   expect(screen.queryByText("Non-blocking")).not.toBeInTheDocument();
   fireEvent.focus(indicator);

@@ -309,6 +309,80 @@ defmodule Vxpipe.Calls.FlowsTest do
     [tenant: tenant, other_tenant: other_tenant, options: options]
   end
 
+  test "previously generated MCP aliases compile with a readable name and their saved visibility",
+       data do
+    id = "50000002-0000-4000-8000-000000000002"
+    old = "mcp_create_note_855e604a272c"
+
+    selection = %{
+      type: "mcp",
+      integration: id,
+      tool: "create_note",
+      conversation_mode: "non_blocking"
+    }
+
+    record = %{
+      id: id,
+      tenant_key: data.tenant.key,
+      server_name: "mimepad",
+      generation: 1,
+      status: "connected",
+      catalog: [%{"name" => "create_note", "inputSchema" => %{"type" => "object"}}]
+    }
+
+    options =
+      Keyword.put(
+        data.options,
+        :mcp_connection_repository,
+        {Vxpipe.Calls.Test.MCPCatalogFixture, {:ok, [record]}}
+      )
+
+    picker = Vxpipe.Calls.EditorToolCatalog.list(data.tenant.key, options)
+    assert [%{registered_name: "mimepad__create_note", integration: ^id, tool: "create_note"}] =
+             Enum.filter(picker.tools, &(&1.type == "mcp"))
+
+    input =
+      flow_input()
+      |> put_in([:participants, "assistant", :tools], %{
+        old => selection,
+        "manual_alias" => selection
+      })
+      |> Map.put(:tool_visibility_overrides, %{"assistant" => %{old => "full"}})
+
+    assert {:ok, flow} = Vxpipe.CallEngine.Flow.new(input, resource_id: "notes", revision: 1)
+
+    assert {:ok, invocation} =
+             Vxpipe.CallEngine.CallInvocation.new(
+               %{
+                 flow: %{id: "notes", revision: 1},
+                 initial_variables: %{},
+                 transport: %{type: "web"}
+               },
+               tenant_id: data.tenant.key,
+               actor_id: "operator",
+               call_id: "call",
+               room_id: "room"
+             )
+
+    assert {:ok, plan} = Vxpipe.Calls.CallPlanCompiler.compile(flow, invocation, options)
+    agent = plan.participants["assistant"]
+
+    assert Enum.sort(Map.keys(agent.tools)) == [
+             "manual_alias",
+             "mimepad__create_note"
+           ]
+
+    binding = Map.fetch!(agent.tools, "mimepad__create_note")
+    assert binding.name == "mimepad__create_note"
+    assert binding.conversation_mode == :non_blocking
+    assert binding.remote.integration_id == id
+    assert binding.remote.remote_name == "create_note"
+
+    assert plan.tool_visibility.overrides[agent.participant_id] == %{
+             "mimepad__create_note" => :full
+           }
+  end
+
   test "publishes selected tools from saved tenant MCP records and rejects revoked selections", %{
     tenant: tenant,
     options: options
