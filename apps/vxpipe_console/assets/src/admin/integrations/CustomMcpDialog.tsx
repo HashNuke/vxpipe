@@ -1,7 +1,8 @@
 import { mcpApiPrefix } from "./mcpOwner";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowRight, LoaderCircle, Plug, RefreshCw } from "lucide-react";
 import { Button } from "../Button";
+import { ConnectionHeader } from "../ConnectionDetails";
 import { SetupDialog } from "../SetupDialog";
 import { Disclosure, Pairs, SelectField, TextField } from "../mcpStories/FormControls";
 import { useMcpDiscovery } from "./useMcpDiscovery";
@@ -15,6 +16,7 @@ import { listedMethod, type McpListing } from "./listedMcp";
 import { listedOAuthMethod, listedOAuthRequest } from "./listedOAuthForm";
 import { conflictUrl, parseConflictConnection, parseMcpConflict, type McpConflict } from "./mcpConflict";
 import type { IntegrationFetch } from "./useInventory";
+import "../connection.css";
 import "../mcpStories/mcp-services-story.css";
 
 type Method = "" | "none" | "bearer" | "headers" | "basic" | OAuthMethod;
@@ -22,13 +24,15 @@ type Header = { id: number; name: string; value: string };
 type SavedOAuth = { registrationMethod: OAuthMethod; grant: OAuthGrant; clientAuth: ClientAuthentication };
 export type OAuthHandoff = { authorizationUrl: string; attemptId: string; connectionId: string };
 const authorize = (handoff: OAuthHandoff) => window.location.assign(handoff.authorizationUrl);
-export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpired, onClose, onConnected, connection, listing, onAuthorize = authorize, returnTo, initialDraft, recoveryNotice, onOpenConnection, allowTenantOverride }: {
+export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchImpl, onSessionExpired, onClose, onConnected, connection, listing, onAuthorize = authorize, returnTo, initialDraft, recoveryNotice, onOpenConnection, allowTenantOverride, tenantAccountEndpoint }: {
   connection?: McpConnection; tenantKey: string | null; csrfToken: string; fetchImpl: IntegrationFetch; onSessionExpired: () => void;
   listing?: McpListing;
   onClose: () => void; onConnected: () => void;
   onAuthorize?: (handoff: OAuthHandoff, draft: OAuthDraft) => void; returnTo?: string; initialDraft?: OAuthDraft; recoveryNotice?: string;
   onOpenConnection?: (connection: McpConnection) => void;
   allowTenantOverride?: boolean;
+  tenantName?: string;
+  tenantAccountEndpoint?: string;
 }) {
   const inheritedPlatform = connection?.ownerScope === "platform" && tenantKey !== null;
   const [override, setOverride] = useState(false);
@@ -38,7 +42,7 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
   const reconnecting = activeConnection?.status === "revoked";
   const directoryEntry = activeConnection?.directoryEntry ?? currentListing?.entry;
   const listedOAuth = directoryEntry?.authentication.type === "oauth2";
-  const [endpoint, setEndpoint] = useState(directoryEntry?.endpoint ?? initialDraft?.endpoint ?? connection?.endpoint ?? "");
+  const [endpoint, setEndpoint] = useState(directoryEntry?.endpoint ?? initialDraft?.endpoint ?? connection?.endpoint ?? tenantAccountEndpoint ?? "");
   const [revision, setRevision] = useState(0);
   const [method, setMethod] = useState<Method>(initialDraft?.method ?? (connection?.authMethod === "oauth" ? "" : connection?.authMethod ?? "") as Method);
   const [issuer, setIssuer] = useState<string | undefined>(initialDraft?.issuer);
@@ -260,7 +264,12 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
       </div>
       {saved && !reconnecting ? !readOnly && <div className="mcp-auth-actions px-6 pb-6"><Button type="submit" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Checking…" : replaceCredentials ? "Save changes" : "Test connection"}</Button></div> : <footer className="mcp-dialog-footer"><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>{!readOnly && <Button type="submit" className="mcp-primary" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Connecting…" : reconnecting ? "Reconnect" : "Connect"}<ArrowRight size={15} aria-hidden /></Button>}</footer>}
     </form>;
-  return <div className="mcp-services-preview"><SetupDialog title={reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : "Connect other MCP")} onClose={onClose} busy={busy} anchorTop={!!saved && !reconnecting}>
+  const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect other MCP");
+  const inherited = inheritedPlatform && !overriding;
+  return <div className="mcp-services-preview"><SetupDialog title={title} onClose={onClose} busy={busy} anchorTop={!!saved && !reconnecting}
+    headerContent={<ConnectionHeader name={title} logo={<Plug size={32} aria-hidden />}
+      scope={tenantKey === null || inherited ? { kind: "platform" } : { kind: "tenant", tenantKey, tenantName }}
+      tags={inherited ? ["Inherited from platform"] : []} />}>
     {saved && !reconnecting ? <>
       <Tabs className="mcp-manage-tabs" value={tab} onValueChange={setTab}>
         <TabsList className="mcp-manage-tab-list" variant="line" aria-label="Connection settings"><TabsTrigger value="authentication">Authentication</TabsTrigger><TabsTrigger value="tools">Tools</TabsTrigger></TabsList>
@@ -272,7 +281,7 @@ export function CustomMcpDialog({ tenantKey, csrfToken, fetchImpl, onSessionExpi
           {error && <p role="alert" className="mcp-error">{error}</p>}
         </TabsContent>
       </Tabs>
-      <footer className="mcp-dialog-footer mcp-manage-footer">{inheritedPlatform && allowTenantOverride && !overriding && <Button className="mcp-primary" disabled={busy} onClick={startTenantOverride}>Use my own account</Button>}{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>
+      <footer className="mcp-dialog-footer mcp-manage-footer">{inheritedPlatform && allowTenantOverride && !overriding && <Button className="mcp-primary" disabled={busy} onClick={startTenantOverride}>Connect tenant account</Button>}{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>
     </> : form}
   </SetupDialog></div>;
 }

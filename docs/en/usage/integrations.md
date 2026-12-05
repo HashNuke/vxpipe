@@ -40,7 +40,7 @@ select the intended saved credential rather than assuming an arbitrary name.
 
 ## Connect an MCP
 
-To share one upstream account across all tenants, open **Platform Services** with platform service write access and choose **Connect other MCP**. For a tenant-specific account, open the inherited connection on that tenant’s Services page and choose **Use my own account**. The form fills in the same MCP server URL. Tenant service writers manage their own account, while platform service writers manage the shared account.
+To share one upstream account across all tenants, open **Platform Services** with platform service write access and choose **Connect other MCP**. For a tenant-specific account, choose **Connect tenant account** on the inherited row in that tenant’s Services page. The form fills in the same MCP server URL. Tenant service writers manage their own account, while platform service writers manage the shared account.
 
 For Todoist, enter `https://ai.todoist.net/mcp`. After discovery, use **OAuth - CIMD**, choose **Connect**, and sign in to the Todoist account whose tools the connection should expose.
 

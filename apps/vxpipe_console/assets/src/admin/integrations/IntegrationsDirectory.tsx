@@ -34,7 +34,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const category = search.trim() ? "search" : /^[a-z][a-z0-9-]{0,63}$/.test(pathCategory) ? pathCategory : "connected";
   const cursor = category === "connected" ? null : params.get("cursor");
   const [searchInput, setSearchInput] = useState(search);
-  const [mcpDialog, setMcpDialog] = useState<(RestoredMcpDialog & { listing?: McpListing }) | null>(null);
+  const [mcpDialog, setMcpDialog] = useState<(RestoredMcpDialog & { listing?: McpListing; tenantAccountEndpoint?: string }) | null>(null);
   const [retry, setRetry] = useState(0);
   const [categories, setCategories] = useState<IntegrationCategory[]>([]);
   const [categoriesFailed, setCategoriesFailed] = useState(false);
@@ -92,7 +92,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const showMcpDialog = !!mcpDialog && mcpDialog.tenantKey === tenantKey && mcpDialog.actorId === actorId && (!!mcpDialog.connection || canManageMcps);
 
   return <>
-    {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
+    {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} tenantName={data?.tenant?.name} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} tenantAccountEndpoint={mcpDialog.tenantAccountEndpoint} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
     {oauthReturn.notice && !(showMcpDialog && mcpDialog?.initialDraft) && <p className="mb-4" role="status">{oauthReturn.notice}</p>}
     {oauthReturn.retryRecovery && <Button className="mb-4" onClick={oauthReturn.retryRecovery}>Retry recovery</Button>}
     <nav aria-label="Integration breadcrumb" className="mb-6 text-sm text-[var(--admin-muted)]">Integrations <span aria-hidden="true"> / </span><span className="text-[var(--admin-ink)]">{label}</span></nav>
@@ -131,6 +131,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
                 return <Fragment key={connection.id}>
                 {tenantKey !== null && connection.ownerScope === "platform" && <span>Inherited from platform</span>}
                 <span className="setup-service-status" title={connection.status === "connected" ? "Connected" : "Reconnect required"}>{connection.status === "connected" ? <CheckCheck size={18} aria-hidden /> : <CircleAlert size={18} aria-hidden />}<span className="sr-only">{connection.status === "connected" ? "Connected" : "Reconnect required"}</span></span>
+                {inheritedReadOnly && canManageMcps && csrfToken && <Button disabled={state.status !== "ready"} aria-label={`Connect tenant account for ${connection.serverName}`} onClick={() => setMcpDialog({ tenantKey, actorId, tenantAccountEndpoint: connection.endpoint })}>Connect tenant account</Button>}
                 <Button disabled={state.status !== "ready"} aria-label={`${inheritedReadOnly ? "View" : "Manage"} ${connection.serverName}`} onClick={() => setMcpDialog({ tenantKey, actorId, connection: { ...connection, canEdit: connection.canEdit && canManageMcps } })}>{inheritedReadOnly ? "View" : "Manage"}</Button>
               </Fragment>;})}{item.connections.map(connection => <Fragment key={`${connection.provider}:${connection.name}`}>
                 {connection.status === "connected" ? <span className="setup-service-status" title="Connected"><CheckCheck size={18} aria-hidden /><span className="sr-only">Connected</span></span> : <span className="mcp-status-warning directory-attention"><CircleAlert size={16} aria-hidden />Reconnect required</span>}
