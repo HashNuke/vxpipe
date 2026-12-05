@@ -146,7 +146,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     end
   end
 
-  defp arm_text_deadline(%{active_output: nil} = state), do: state
   defp arm_text_deadline(%{output_stt: nil} = state), do: state
 
   defp arm_text_deadline(%{active_output: output} = state) do

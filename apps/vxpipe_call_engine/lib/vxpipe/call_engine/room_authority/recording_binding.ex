@@ -80,8 +80,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.RecordingBinding do
 
   def revoke_connection(_room_mixer, _connection_id), do: :ok
 
-  defp revoke_recording_handoff(nil, _handoff), do: :ok
-
   defp revoke_recording_handoff(room_mixer, handoff) when is_pid(room_mixer) do
     _ =
       try do
@@ -92,6 +90,4 @@ defmodule Vxpipe.CallEngine.RoomAuthority.RecordingBinding do
 
     :ok
   end
-
-  defp revoke_recording_handoff(_room_mixer, _handoff), do: :ok
 end

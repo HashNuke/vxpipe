@@ -198,8 +198,6 @@ defmodule Vxpipe.Gateway.CallAdmission do
            ) do
       {:ok, activation}
     else
-      :error -> {:error, :telephony_service_unavailable}
-      {:ok, _invalid_registry} -> {:error, :telephony_service_unavailable}
       {:error, :disabled} -> {:error, :telephony_service_unavailable}
       {:error, :service_not_found} -> {:error, :telephony_service_unavailable}
       {:error, _reason} = error -> error

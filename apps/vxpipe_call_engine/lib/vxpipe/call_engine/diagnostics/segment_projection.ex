@@ -211,8 +211,6 @@ defmodule Vxpipe.CallEngine.Diagnostics.SegmentProjection do
     end)
   end
 
-  defp covered?(_, _), do: false
-
   defp owner(%{start_sample: start, end_sample: finish}, intervals)
        when is_integer(start) and is_integer(finish) do
     matches =

@@ -73,8 +73,6 @@ defmodule Vxpipe.Persistence.IdentityRecord do
     end
   end
 
-  defp lock_actor_user(_), do: {:error, :forbidden}
-
   defp check_actor_enabled(%{disabled_at: nil}), do: :ok
   defp check_actor_enabled(_), do: {:error, :forbidden}
 

@@ -353,7 +353,7 @@ defmodule Vxpipe.MCP.OAuthHttp do
       [location] ->
         redirected = URI.merge(base, location)
 
-        with :ok <- validate_redirect_target(redirected, opts) do
+        with :ok <- validate_fetch_uri(redirected, opts) do
           {:ok, redirected}
         end
 
@@ -365,14 +365,6 @@ defmodule Vxpipe.MCP.OAuthHttp do
     end
   rescue
     _ -> {:error, {:metadata_fetch_error, :invalid_redirect}}
-  end
-
-  defp validate_redirect_target(uri, opts) do
-    case validate_fetch_uri(uri, opts) do
-      :ok -> :ok
-      {:error, {_, reason}} -> {:error, {:metadata_fetch_error, reason}}
-      {:error, reason} -> {:error, {:metadata_fetch_error, reason}}
-    end
   end
 
   defp validate_redirect_origin(source, target, opts) do

@@ -633,8 +633,6 @@ defmodule Vxpipe.CallEngine.Guardrails.Emission do
     end
   end
 
-  defp fetch_outcomes(_, _), do: :error
-
   defp valid_outcome?(%{question_id: id, outcome: outcome} = detail, ids) do
     outcome in @question_outcomes and MapSet.member?(ids, id) and
       valid_score?(outcome, detail)
