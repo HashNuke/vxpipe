@@ -1,3 +1,4 @@
+import { servicesPath } from "./mcpOwner";
 import { validMcpUrl } from "./mcpDiscoveryApi";
 import type { ClientAuthentication, OAuthMethod } from "./oauthForm";
 import { parseSavedListing, type McpListing } from "./listedMcp";
@@ -5,7 +6,7 @@ import { parseSavedListing, type McpListing } from "./listedMcp";
 export type OAuthDraft = {
   endpoint: string; method: OAuthMethod; issuer?: string; clientAuth?: ClientAuthentication; generation?: number; listing?: McpListing;
 };
-export type OAuthDraftIdentity = { actorId: string; tenantKey: string; attemptId: string };
+export type OAuthDraftIdentity = { actorId: string; tenantKey: string | null; attemptId: string };
 export type StoredOAuthDraft = OAuthDraftIdentity & { connectionId: string; returnTo: string; createdAt: number; draft: OAuthDraft };
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const key = "vxpipe.mcp.oauth";
@@ -15,10 +16,10 @@ const id = (value: unknown): value is string => typeof value === "string" && /^[
 function publicUrl(value: unknown): value is string {
   return typeof value === "string" && validMcpUrl(value) && !new URL(value).search;
 }
-function returnLocation(value: unknown, tenant: string): value is string {
+function returnLocation(value: unknown, tenant: string | null): value is string {
   if (typeof value !== "string" || value.length > 16384 || !value.startsWith("/") || value.startsWith("//")) return false;
   const url = new URL(value, "https://console.invalid");
-  const base = `/t/${encodeURIComponent(tenant)}/services`;
+  const base = servicesPath(tenant);
   if (url.origin !== "https://console.invalid" || url.hash ||
     !(url.pathname === base || (url.pathname.startsWith(`${base}/`) && /^[a-z][a-z0-9-]{0,63}$/.test(url.pathname.slice(base.length + 1))))) return false;
   return [...url.searchParams.keys()].every(name => {
@@ -29,7 +30,7 @@ function returnLocation(value: unknown, tenant: string): value is string {
   });
 }
 function sanitize(value: unknown, createdAt: number, strict: boolean): StoredOAuthDraft | null {
-  if (!record(value) || !id(value.actorId) || !id(value.tenantKey) || !id(value.attemptId) || !id(value.connectionId) ||
+  if (!record(value) || !id(value.actorId) || (value.tenantKey !== null && !id(value.tenantKey)) || !id(value.attemptId) || !id(value.connectionId) ||
     !returnLocation(value.returnTo, value.tenantKey) || !record(value.draft) || !Number.isSafeInteger(createdAt) || createdAt < 0) return null;
   const draft = value.draft;
   let listing: McpListing | undefined;

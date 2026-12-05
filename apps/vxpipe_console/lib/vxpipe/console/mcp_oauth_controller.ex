@@ -1,6 +1,7 @@
 defmodule Vxpipe.Console.MCPOAuthController do
   @moduledoc false
   use Phoenix.Controller, formats: [:json]
+  plug Vxpipe.Console.MCPOwnerParams when action != :callback
 
   def create(conn, %{"tenant_key" => tenant} = params) do
     result =
@@ -96,7 +97,7 @@ defmodule Vxpipe.Console.MCPOAuthController do
              conn.assigns.user_principal,
              callback.state,
              callback,
-             options(conn)
+             callback_options(conn)
            ) do
       conn
       |> put_status(303)
@@ -138,6 +139,32 @@ defmodule Vxpipe.Console.MCPOAuthController do
         failure(conn, 503, :oauth_connection_unavailable)
     end
   end
+
+  # The attempt store compares the received URI under lock before consuming state.
+  defp callback_options(conn) do
+    options = options(conn)
+    identity = Keyword.fetch!(options, :installation_identity)
+
+    Keyword.put(options, :installation_identity, fn ->
+      with {:ok, installation} <- identity.() do
+        {:ok, %{installation | redirect_uri: received_redirect(conn, installation)}}
+      end
+    end)
+  end
+
+  # TLS can terminate at the installation proxy. Use the original Host authority
+  # and raw path only for comparison with the registered HTTPS redirect.
+  defp received_redirect(%{path_params: %{"issuer_hash" => _}} = conn, _installation) do
+    authority =
+      case Plug.Conn.get_req_header(conn, "host") do
+        [host] -> host
+        _ -> URI.parse(Plug.Conn.request_url(conn)).authority
+      end
+
+    URI.to_string(URI.parse("https://" <> authority <> conn.request_path))
+  end
+
+  defp received_redirect(conn, installation), do: installation.origin <> conn.request_path
 
   defp options(conn) do
     backend =

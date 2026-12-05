@@ -212,7 +212,7 @@ MCP grant:
 | Telnyx connection | `GET/PATCH /api/platform/telnyx-connection` or `T/telnyx-connection`; save credentials and application together. |
 | Telephony applications | `GET/POST T/telephony-applications`, `PATCH .../:service_id`. |
 | Phone picker | `GET T/telephony-services/:service/numbers`; `search`, opaque provider `page`, optional `flow_id`. |
-| MCP connections | `GET/POST T/mcp-connections`, `GET/PATCH/DELETE .../:id`, `POST .../:id/reconnect`, `POST T/mcp-discovery`. |
+| MCP connections | Use either `/api/platform` or the tenant prefix `T`. Both expose `GET/POST .../mcp-connections`, `GET/PATCH/DELETE .../mcp-connections/:id`, `POST .../mcp-connections/:id/reconnect`, `POST .../mcp-discovery` and `POST .../mcp-oauth`. |
 | Call inspection | `GET T/calls`, `/calls/flow-options`, `/calls/:call_id`, `/calls/:call_id/inspection`. |
 | Call artifacts | `GET T/calls/:call_id/details/:publication_id`, `GET T/calls/:call_id/recordings/:artifact_id`, `GET T/calls/:call_id/recording.mka`. |
 | Role administration | `/api/roles` and its role-specific operations. |
@@ -287,7 +287,7 @@ The tool catalog exposes:
   `list_role_options`.
 
 `list_services` lists saved, connected services for the requested `tenant_key`,
-including tenant MCP connections. It requires `flows.read` for that tenant;
+including tenant-owned and inherited MCP connections. It requires `flows.read` for that tenant;
 inherited platform services additionally require `platform_services.read`.
 Unconfigured providers are excluded. The optional `capability` filter accepts the
 speech/model capabilities, `telephony`, or `tools`; paging applies after visibility

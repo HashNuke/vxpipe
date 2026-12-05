@@ -491,6 +491,167 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     end
   end
 
+  test "mixed inherited and tenant MCP rows preserve inherited read-only editability" do
+    inherited = %{
+      id: "mcp-inherited",
+      tenant_key: :platform,
+      endpoint: "https://inherited.example.test/mcp",
+      server_name: "Inherited",
+      can_edit: false
+    }
+
+    owned = %{
+      id: "mcp-owned",
+      tenant_key: @tenant,
+      endpoint: "https://owned.example.test/mcp",
+      server_name: "Owned"
+    }
+
+    loader = fn _, _, _ -> {:ok, [inherited, owned]} end
+    fetcher = fn _, _ -> {:ok, %{body: %{"items" => []}}} end
+
+    writer_actions = MapSet.new(["tenant_services.read", "tenant_services.write"])
+
+    writer = %{
+      FakeUserIdentity.principal()
+      | account_kind: :member,
+        grants: writer_actions,
+        all_tenant_actions: writer_actions
+    }
+
+    reader_actions = MapSet.new(["tenant_services.read"])
+
+    reader = %{
+      FakeUserIdentity.principal()
+      | account_kind: :member,
+        grants: reader_actions,
+        all_tenant_actions: reader_actions
+    }
+
+    writer_opts =
+      options(fetcher)
+      |> Keyword.put(:mcp_loader, loader)
+
+    assert {:ok, writer_result} = Inventory.list(writer, @tenant, %{}, writer_opts)
+
+    assert [%{id: "mcp-inherited", can_edit: false}, %{id: "mcp-owned", can_edit: true}] =
+             writer_result.mcp_connections
+
+    reader_opts =
+      options(fetcher)
+      |> Keyword.put(:mcp_loader, loader)
+
+    assert {:ok, reader_result} = Inventory.list(reader, @tenant, %{}, reader_opts)
+    assert [%{can_edit: false}, %{can_edit: false}] = reader_result.mcp_connections
+
+    platform_row = %{
+      id: "mcp-platform",
+      tenant_key: :platform,
+      endpoint: "https://platform.example.test/mcp",
+      server_name: "Platform"
+    }
+
+    platform_bindings = [
+      %{
+        provider: "google",
+        name: "google",
+        source: :platform,
+        status: :invalid,
+        credential_id: "credential-id",
+        platform_available: true,
+        saved_fields: ["api_key"],
+        last_validated_at: nil,
+        payload: "private-payload"
+      }
+    ]
+
+    platform_opts = [
+      fetcher: fetcher,
+      mcp_loader: fn _, _, _ -> {:ok, [platform_row]} end,
+      calls_options: [
+        provider_credential_repository:
+          {OperatorCredentialRepository,
+           {self(), {:ok, %{tenant: nil, bindings: platform_bindings}}}}
+      ]
+    ]
+
+    assert {:ok, platform_result} =
+             Inventory.list(FakeUserIdentity.principal(), :platform, %{}, platform_opts)
+
+    assert [%{id: "mcp-platform", can_edit: true}] = platform_result.mcp_connections
+  end
+
+  test "platform disables listed MCP recipe actions while tenant keeps them" do
+    row = %{
+      "id" => "calendar",
+      "revision" => 1,
+      "kind" => "mcp",
+      "availability" => "available",
+      "connection" => %{
+        "endpoint" => "https://calendar.example.test/mcp",
+        "authentication" => %{"type" => "bearer"}
+      }
+    }
+
+    body = %{
+      "directory_id" => "public",
+      "items" => [row],
+      "pagination" => %{
+        "limit" => 20,
+        "total_items" => 1,
+        "start_index" => 1,
+        "end_index" => 1,
+        "next_cursor" => nil,
+        "previous_cursor" => nil
+      }
+    }
+
+    fetcher = fn _, _ -> {:ok, %{body: body}} end
+
+    tenant_opts =
+      options(fetcher)
+      |> Keyword.put(:mcp_loader, fn _, _, _ -> {:ok, []} end)
+
+    assert {:ok, tenant_result} =
+             Inventory.list(FakeUserIdentity.principal(), @tenant, %{}, tenant_opts)
+
+    assert [%{"id" => "calendar", "can_connect" => true, "listing" => reference}] =
+             tenant_result.page["items"]
+
+    assert reference["directory_id"] == "public"
+    assert reference["page"]["scope"] == "tenant"
+
+    platform_bindings = [
+      %{
+        provider: "google",
+        name: "google",
+        source: :platform,
+        status: :invalid,
+        credential_id: "credential-id",
+        platform_available: true,
+        saved_fields: ["api_key"],
+        last_validated_at: nil,
+        payload: "private-payload"
+      }
+    ]
+
+    platform_opts = [
+      fetcher: fetcher,
+      mcp_loader: fn _, _, _ -> {:ok, []} end,
+      calls_options: [
+        provider_credential_repository:
+          {OperatorCredentialRepository,
+           {self(), {:ok, %{tenant: nil, bindings: platform_bindings}}}}
+      ]
+    ]
+
+    assert {:ok, platform_result} =
+             Inventory.list(FakeUserIdentity.principal(), :platform, %{}, platform_opts)
+
+    assert [%{"id" => "calendar", "can_connect" => false}] = platform_result.page["items"]
+    refute Map.has_key?(hd(platform_result.page["items"]), "listing")
+  end
+
   defp options(fetcher, providers \\ ["google"]) do
     binding = %{
       provider: "google",

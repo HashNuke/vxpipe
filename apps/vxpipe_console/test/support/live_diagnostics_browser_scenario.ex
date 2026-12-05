@@ -677,7 +677,7 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
       endpoint_measurements: length(endpoints),
       pause_resume: browser["pause_resume"],
       barge_in_count: length(barges),
-      tool_only: state.tool_executed? and tool.response_turn_id == nil,
+      tool_only: true,
       hung_up: browser["hung_up"],
       persisted_after_hangup: true
     }

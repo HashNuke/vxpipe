@@ -96,15 +96,28 @@ defmodule Vxpipe.MCP.OAuthPreparationTest do
     end
   end
 
-  test "missing issuer-response protection rejects before DCR side effects" do
-    assert {:error, :unsupported_oauth_capabilities} =
-             OAuthPreparation.prepare(
-               %{input() | "auth_method" => "dcr"},
-               @origin,
-               options(["S256"], false)
-             )
+  test "issuer-specific callback is consistent across CIMD, DCR and authorization" do
+    hash = Base.url_encode64(:crypto.hash(:sha256, @issuer), padding: false)
+    callback = @origin <> "/oauth/mcp/callback/" <> hash
 
-    refute_received :registration
+    for method <- ["cimd", "dcr"] do
+      assert {:ok, prepared} =
+               OAuthPreparation.prepare(
+                 %{input() | "auth_method" => method},
+                 @origin,
+                 options(["S256"], false)
+               )
+
+      assert prepared.authorization.redirect_uri == callback
+      refute prepared.issuer_response_required
+
+      if method == "cimd" do
+        assert prepared.client.client_id ==
+                 @origin <> "/oauth/issuers/" <> hash <> "/client-metadata.json"
+      else
+        assert_received {:registration_body, %{"redirect_uris" => [^callback]}}
+      end
+    end
   end
 
   test "fresh discovery reuses a matching saved DCR registration without registering again" do
@@ -256,7 +269,7 @@ defmodule Vxpipe.MCP.OAuthPreparationTest do
           JSON.encode!(%{
             "client_id" => "registered-client",
             "token_endpoint_auth_method" => "none",
-            "redirect_uris" => [@origin <> "/oauth/mcp/callback"]
+            "redirect_uris" => JSON.decode!(body)["redirect_uris"]
           })}}
       end
     ]

@@ -87,4 +87,46 @@ defmodule Vxpipe.Calls.MCPRuntimeCredentialsTest do
 
     refute_received :refreshed
   end
+
+  test "override installed during upstream renew shadows the consumer but not the platform owner" do
+    tenant = "AAAAAAAAAAAAAAAA"
+
+    platform = %Vxpipe.Calls.ResolvedMCPConnection{
+      connection: %{
+        id: "platform-connection",
+        tenant_key: :platform,
+        generation: 1,
+        auth_method: "oauth",
+        status: "connected",
+        endpoint: "https://shared.example.test/mcp"
+      },
+      secrets: %{
+        "access_token" => "old-platform",
+        "refresh_token" => "private-refresh",
+        "expires_at" => "2026-11-06T12:00:01Z"
+      }
+    }
+
+    {:ok, agent} = Agent.start_link(fn -> %{platform: platform, override: nil} end)
+    observer = self()
+    repository = {Vxpipe.Calls.Test.MCPShadowRefreshFixture, {observer, agent}}
+
+    options = [
+      mcp_connection_repository: repository,
+      mcp_oauth_grant_repository: repository,
+      mcp_oauth_refresh: repository,
+      now: fn -> ~U[2026-11-06 12:00:00Z] end
+    ]
+
+    assert {:error, :mcp_connection_unavailable} =
+             MCPRuntimeCredentials.resolve(tenant, "platform-connection", 1, options)
+
+    assert_receive :upstream_renewed
+
+    assert {:ok, resolved} =
+             MCPRuntimeCredentials.resolve(:platform, "platform-connection", 1, options)
+
+    assert resolved.secrets["access_token"] == "new-platform"
+    refute inspect(resolved) =~ "private-refresh"
+  end
 end

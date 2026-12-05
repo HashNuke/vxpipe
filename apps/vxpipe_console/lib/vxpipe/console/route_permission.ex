@@ -17,6 +17,7 @@ defmodule Vxpipe.Console.RoutePermission do
   def for_request(method, ["api", "installation", "diagnostics"])
       when method in ["GET", "PATCH"], do: :diagnostics_settings
 
+  def for_request("GET", ["oauth", "mcp", "callback", _issuer_hash]), do: :authenticated
   def for_request("GET", ["oauth", "mcp", "callback"]), do: :authenticated
 
   def for_request("GET", ["api", "account", "connections"]), do: :authenticated
@@ -45,6 +46,31 @@ defmodule Vxpipe.Console.RoutePermission do
   def for_request(method, ["api", "tenants", tenant, "mcp-connections", _id])
       when method in ["PATCH", "DELETE"],
       do: {:tenant, "tenant_services.write", tenant}
+
+  def for_request("POST", ["api", "platform", "mcp-discovery"]),
+    do: {:installation, "platform_services.write"}
+
+  def for_request("POST", ["api", "platform", "mcp-oauth"]),
+    do: {:installation, "platform_services.write"}
+
+  def for_request("GET", ["api", "platform", "mcp-connections"]),
+    do: {:installation, "platform_services.read"}
+
+  def for_request("POST", ["api", "platform", "mcp-connections"]),
+    do: {:installation, "platform_services.write"}
+
+  def for_request("POST", ["api", "platform", "mcp-connections", _id, "reconnect"]),
+    do: {:installation, "platform_services.write"}
+
+  def for_request("POST", ["api", "platform", "mcp-connections", _id, "oauth"]),
+    do: {:installation, "platform_services.write"}
+
+  def for_request("GET", ["api", "platform", "mcp-connections", _id]),
+    do: {:installation, "platform_services.read"}
+
+  def for_request(method, ["api", "platform", "mcp-connections", _id])
+      when method in ["PATCH", "DELETE"],
+      do: {:installation, "platform_services.write"}
 
   def for_request("GET", ["api", "platform", "integrations"]),
     do: {:installation, "platform_services.read"}

@@ -324,6 +324,5 @@ defmodule Vxpipe.Calls.UserAuthorization do
 
   defp map_denial(:ok), do: :ok
   defp map_denial({:error, :unknown_action}), do: {:error, :forbidden}
-  defp map_denial({:error, :forbidden} = error), do: error
   defp map_denial({:error, _} = error), do: error
 end

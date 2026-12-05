@@ -59,8 +59,6 @@ defmodule Vxpipe.CallEngine.Speech.STTEndpointTimer do
     end
   end
 
-  defp arm_orphan(%{turns: %{active: nil}} = state), do: state
-
   defp arm_orphan(state) do
     if state.orphan, do: Process.cancel_timer(elem(state.orphan, 0))
     token = make_ref()

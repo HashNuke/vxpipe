@@ -25,13 +25,17 @@ defmodule Vxpipe.MCP.ConnectionCheck do
       System.monotonic_time(:millisecond) +
         min(Keyword.get(options, :timeout, @timeout), @timeout)
 
+    scope =
+      if tenant == :platform, do: [scope: :application], else: [scope: :tenant, tenant_id: tenant]
+
     with {:ok, key} <-
            ConnectionKey.new(
-             scope: :tenant,
-             tenant_id: tenant,
-             integration_id:
-               "check-" <> Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false),
-             credential_generation: "1"
+             scope ++
+               [
+                 integration_id:
+                   "check-" <> Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false),
+                 credential_generation: "1"
+               ]
            ),
          {:ok, client_options} <- client_options(configuration, options, builder),
          {:ok, session} <-

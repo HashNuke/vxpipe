@@ -134,7 +134,7 @@ defmodule Vxpipe.MCP.OwnOAuthConfigurationTest do
           Map.put(@metadata, "token_endpoint_auth_methods_supported", ["none"]),
           Map.put(@metadata, "grant_types_supported", ["client_credentials"]),
           Map.put(@metadata, "code_challenge_methods_supported", ["plain"]),
-          Map.put(@metadata, "authorization_response_iss_parameter_supported", false)
+          Map.put(@metadata, "authorization_response_iss_parameter_supported", "invalid")
         ] do
       assert {:error, :invalid_own_oauth_configuration} = build(credentials(), metadata)
     end

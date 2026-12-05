@@ -17,8 +17,8 @@ defmodule Vxpipe.MCP.OAuthAuthorizationTest do
     scopes: ["tools:read"]
   }
 
-  test "shared callback requires explicit issuer-response support" do
-    for supported <- [nil, false, "true"] do
+  test "rejects malformed issuer-response metadata" do
+    for supported <- [nil, "true"] do
       metadata = Map.put(@metadata, "authorization_response_iss_parameter_supported", supported)
 
       assert {:error, :unsupported_oauth_capabilities} =

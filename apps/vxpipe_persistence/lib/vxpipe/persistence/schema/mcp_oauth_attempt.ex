@@ -26,7 +26,7 @@ defmodule Vxpipe.Persistence.Schema.MCPOAuthAttempt do
       :encrypted_payload,
       :encryption_key_id
     ])
-    |> validate_required([:public_id, :tenant_id, :state_digest, :binding, :expires_at])
+    |> validate_required([:public_id, :state_digest, :binding, :expires_at])
     |> unique_constraint(:state_digest)
     |> unique_constraint(:public_id)
     |> foreign_key_constraint(:tenant_id)

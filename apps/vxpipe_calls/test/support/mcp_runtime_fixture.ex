@@ -32,6 +32,33 @@ defmodule Vxpipe.Calls.Test.MCPRuntimeFixture do
     {:ok, Agent.get(agent, & &1)}
   end
 
+  def resolve_effective({owner, agent}, tenant, id) when is_binary(tenant) do
+    send(owner, :resolved)
+    saved = Agent.get(agent, & &1)
+
+    if saved.connection.id == id and
+         (saved.connection.tenant_key == :platform or saved.connection.tenant_key == tenant) do
+      {:ok, saved}
+    else
+      {:error, :mcp_connection_not_found}
+    end
+  end
+
+  def authorize_effective({observer, agent}, tenant, id, generation) do
+    send(observer, {:mcp_authorize_effective, tenant, id, generation})
+    connection = Agent.get(agent, & &1.connection)
+
+    if connection.tenant_key in [tenant, :platform] and connection.id == id and
+         connection.generation == generation and connection.status == "connected",
+       do: :ok,
+       else: {:error, :unavailable}
+  end
+
+  def list_effective({owner, agent}, tenant) when is_binary(tenant) do
+    send(owner, :resolved)
+    {:ok, [Agent.get(agent, & &1.connection)]}
+  end
+
   def claim({_owner, agent}, _tenant, _id, _generation, revision),
     do:
       {:ok,

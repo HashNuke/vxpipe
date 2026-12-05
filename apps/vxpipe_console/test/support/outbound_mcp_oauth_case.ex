@@ -194,8 +194,7 @@ defmodule Vxpipe.Console.Test.OutboundMCPOAuthCase do
   end
 
   def callback(data, location) do
-    uri = URI.parse(location)
-    data.page |> recycle() |> get("https://localhost" <> uri.path <> "?" <> uri.query)
+    data.page |> recycle() |> get(location)
   end
 
   def assert_connected(data, location) do

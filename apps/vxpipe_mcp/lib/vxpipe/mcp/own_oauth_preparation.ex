@@ -32,7 +32,8 @@ defmodule Vxpipe.MCP.OwnOAuthPreparation do
          },
          token_endpoint: request.token_endpoint,
          draft_revision: input["revision"],
-         issuer_response_required: true,
+         issuer_response_required:
+           configuration.metadata["authorization_response_iss_parameter_supported"] == true,
          extra_secrets: configuration.secrets
        }}
     end

@@ -46,12 +46,10 @@ defmodule Vxpipe.MCP.HouseOptions do
           admit_request(admission, context, :prepare)
       end
 
-      admit =
-        if admission do
-          fn context -> admit_request(admission, context, :submit) end
-        else
-          nil
-        end
+      admit = fn context ->
+        with :ok <- authorize_effective(auth_provider, provider_state),
+             do: admit_request(admission, context, :submit)
+      end
 
       connect =
         [
@@ -65,7 +63,7 @@ defmodule Vxpipe.MCP.HouseOptions do
         |> maybe_put(:headers, static_headers, static_headers != [])
         |> maybe_put(:request_headers, request_headers, not is_nil(request_headers))
         |> Keyword.put(:cleanup_headers, fn context -> cleanup.(context, :submit) end)
-        |> maybe_put(:admit, admit, not is_nil(admit))
+        |> Keyword.put(:admit, admit)
         |> with_network_policy(network_policy)
 
       {:ok,
@@ -257,6 +255,7 @@ defmodule Vxpipe.MCP.HouseOptions do
     with nil <- cleanup_permission(context),
          :ok <- admit_request(admission, context, :prepare),
          {:ok, provided} <- if(provider, do: request_headers(provider, state), else: {:ok, []}),
+         :ok <- authorize_effective_stage(stage, provider, state),
          :ok <- authorize_submission(stage, fn -> admit_request(admission, context, :submit) end) do
       {:ok, static ++ provided}
     else
@@ -271,6 +270,7 @@ defmodule Vxpipe.MCP.HouseOptions do
     with :ok <- admit_cleanup(admission, :prepare, permission),
          {:ok, headers} <-
            if(provider, do: fetch_cleanup_headers(provider, state), else: {:ok, static}),
+         :ok <- authorize_effective_stage(stage, provider, state),
          :ok <-
            authorize_submission(stage, fn -> admit_cleanup(admission, :submit, permission) end) do
       {:ok, headers}
@@ -282,6 +282,33 @@ defmodule Vxpipe.MCP.HouseOptions do
 
   defp authorize_submission(:prepare, _submit), do: :ok
   defp authorize_submission(:submit, submit), do: submit.()
+
+  defp authorize_effective_stage(:prepare, _provider, _state), do: :ok
+
+  defp authorize_effective_stage(:submit, provider, state),
+    do: authorize_effective(provider, state)
+
+  defp authorize_effective(nil, _state), do: :ok
+
+  defp authorize_effective(provider, state) do
+    cond do
+      function_exported?(provider, :authorize_submission, 1) ->
+        try do
+          case provider.authorize_submission(state) do
+            :ok -> :ok
+            {:error, _reason} -> {:error, :session_retired}
+            _ -> {:error, :session_retired}
+          end
+        rescue
+          _ -> {:error, :session_retired}
+        catch
+          _, _ -> {:error, :session_retired}
+        end
+
+      true ->
+        :ok
+    end
+  end
 
   defp fetch_cleanup_headers(provider, state) do
     try do

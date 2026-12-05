@@ -89,6 +89,18 @@ defmodule Vxpipe.MCP.RuntimeAuthProvider do
   @doc "Obtains cleanup headers only from a resolver with a non-renewing capability."
   def get_cleanup_headers(%__MODULE__{} = state), do: headers(state, resolve_cleanup(state))
 
+  @doc "Rechecks the pinned grant at submission. A missing or failed resolver denies the request."
+  def authorize_submission(%__MODULE__{resolver: {module, context}} = state) do
+    case module.authorize_submission(context, state.tenant, state.connection_id, state.generation) do
+      :ok -> :ok
+      _ -> {:error, :session_retired}
+    end
+  rescue
+    _ -> {:error, :session_retired}
+  catch
+    _, _ -> {:error, :session_retired}
+  end
+
   defp headers(%__MODULE__{auth_method: method, endpoint: endpoint} = state, resolved) do
     with {:ok, %{auth_method: ^method, endpoint: ^endpoint} = current} <- resolved,
          {:ok, headers} <- request_headers(current),

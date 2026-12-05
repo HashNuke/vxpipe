@@ -160,8 +160,6 @@ defmodule Vxpipe.CallEngine.Diagnostics.SourceDiscovery do
 
   def expire(state, _token), do: state
 
-  defp pending?(nil), do: false
-
   defp pending?(probe),
     do:
       System.monotonic_time(:millisecond) < probe.deadline and

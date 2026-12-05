@@ -188,6 +188,150 @@ defmodule Vxpipe.MCP.HouseCleanupOneUseTest do
              cleanup_fn.(%{http_method: "DELETE", cleanup_context: permission})
   end
 
+  test "effective denial precedes the lifecycle submit gate for normal requests" do
+    owner = self()
+
+    gate = fn method, stage, nil ->
+      send(owner, {method, stage})
+      :ok
+    end
+
+    {:ok, denied} =
+      RuntimeAuthProvider.init(%{
+        tenant: "tenant",
+        connection_id: "connection",
+        generation: 1,
+        auth_method: "bearer",
+        endpoint: @endpoint,
+        resolver: {RuntimeAuthFixture, {owner, %{admission: fn -> {:error, :shadowed} end}}}
+      })
+
+    {:ok, %{connect: opts}} =
+      HouseOptions.build(
+        endpoint: @endpoint,
+        submission_admission: gate,
+        auth_provider: {RuntimeAuthProvider, denied}
+      )
+
+    assert {:error, _} = opts[:admit].(%{http_method: "POST", purpose: :operation})
+    refute_received {:post, :submit}
+  end
+
+  test "effective denial precedes the lifecycle submit gate for cancel POST" do
+    owner = self()
+
+    gate = fn :post, stage, nil ->
+      send(owner, {:post_admission, stage})
+      :ok
+    end
+
+    {:ok, denied} =
+      RuntimeAuthProvider.init(%{
+        tenant: "tenant",
+        connection_id: "connection",
+        generation: 1,
+        auth_method: "bearer",
+        endpoint: @endpoint,
+        resolver:
+          {RuntimeAuthFixture,
+           {owner,
+            %{
+              admission: fn -> {:error, :shadowed} end,
+              request:
+                {:ok,
+                 %{
+                   auth_method: "bearer",
+                   headers: [{"authorization", "Bearer synthetic-house-request"}]
+                 }}
+            }}}
+      })
+
+    {:ok, %{connect: connect}} =
+      HouseOptions.build(
+        endpoint: @endpoint,
+        submission_admission: gate,
+        auth_provider: {RuntimeAuthProvider, denied}
+      )
+
+    final = Keyword.fetch!(connect, :cleanup_headers)
+    cancel = %{purpose: :cleanup, http_method: "POST", rpc_method: "notifications/cancelled"}
+
+    assert {:error, _} = final.(cancel)
+    assert_received {:post_admission, :prepare}
+    refute_received {:post_admission, :submit}
+  end
+
+  test "effective denial leaves the one-use retirement permission available" do
+    {admission, permission} = start_grant()
+    owner = self()
+
+    {:ok, denied} =
+      RuntimeAuthProvider.init(%{
+        tenant: "tenant",
+        connection_id: "connection",
+        generation: 1,
+        auth_method: "bearer",
+        endpoint: @endpoint,
+        resolver:
+          {RuntimeAuthFixture,
+           {owner,
+            %{
+              admission: fn -> {:error, :shadowed} end,
+              cleanup:
+                {:ok,
+                 %{
+                   auth_method: "bearer",
+                   headers: [{"authorization", "Bearer synthetic-house-cleanup"}]
+                 }}
+            }}}
+      })
+
+    {:ok, %{connect: denied_connect}} =
+      HouseOptions.build(
+        endpoint: @endpoint,
+        submission_admission: admission,
+        auth_provider: {RuntimeAuthProvider, denied}
+      )
+
+    denied_final = Keyword.fetch!(denied_connect, :cleanup_headers)
+    context = %{purpose: :cleanup, http_method: "DELETE", cleanup_context: permission}
+
+    assert {:error, _} = denied_final.(context)
+
+    {:ok, allowed} =
+      RuntimeAuthProvider.init(%{
+        tenant: "tenant",
+        connection_id: "connection",
+        generation: 1,
+        auth_method: "bearer",
+        endpoint: @endpoint,
+        resolver:
+          {RuntimeAuthFixture,
+           {owner,
+            %{
+              admission: fn -> :ok end,
+              cleanup:
+                {:ok,
+                 %{
+                   auth_method: "bearer",
+                   headers: [{"authorization", "Bearer synthetic-house-cleanup"}]
+                 }}
+            }}}
+      })
+
+    {:ok, %{connect: allowed_connect}} =
+      HouseOptions.build(
+        endpoint: @endpoint,
+        submission_admission: admission,
+        auth_provider: {RuntimeAuthProvider, allowed}
+      )
+
+    allowed_final = Keyword.fetch!(allowed_connect, :cleanup_headers)
+
+    assert {:ok, headers} = allowed_final.(context)
+    assert {"authorization", "Bearer synthetic-house-cleanup"} in headers
+  end
+
   defp provider_cleanup_fn(admission) do
     {:ok, auth} =
       RuntimeAuthProvider.init(%{

@@ -137,8 +137,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
   defp put_on_attempt(opts, _request), do: opts
 
   defp decisions_provider(%{decisions: %CapabilitySelection{provider: provider}}), do: provider
-  defp decisions_provider(_plan), do: nil
 
   defp decisions_model(%{decisions: %CapabilitySelection{model: model}}), do: model
-  defp decisions_model(_plan), do: nil
 end

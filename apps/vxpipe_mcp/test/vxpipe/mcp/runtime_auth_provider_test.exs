@@ -102,6 +102,27 @@ defmodule Vxpipe.MCP.RuntimeAuthProviderTest do
     end
   end
 
+  test "a saved descriptor without a submission callback fails closed" do
+    {:ok, state} =
+      RuntimeAuthProvider.init(%{
+        tenant: "tenant",
+        connection_id: "connection",
+        generation: 1,
+        auth_method: "bearer",
+        endpoint: "https://mcp.example.test/mcp",
+        resolver:
+          {Vxpipe.MCP.Test.RequestOnlyAuthFixture,
+           {self(),
+            {:ok,
+             %{
+               auth_method: "bearer",
+               headers: [{"authorization", "Bearer synthetic-house-request"}]
+             }}}}
+      })
+
+    assert {:error, :session_retired} = RuntimeAuthProvider.authorize_submission(state)
+  end
+
   test "saved OAuth reuses its activation headers while cleanup checks its current grant" do
     request_headers = [
       {"authorization", "Bearer synthetic-house-activation"},

@@ -16,7 +16,8 @@ defmodule Vxpipe.Console.MCPListedOAuth do
   def input(options, tenant, %{"listing" => reference} = input, origin) do
     with :ok <- validate(input, ["listing" | @fields]),
          :ok <- issuer(input),
-         {:ok, entry} <- Listing.resolve(reference, Keyword.get(options, :listing_options, [])),
+         {:ok, entry} <-
+           Listing.resolve_for(tenant, reference, Keyword.get(options, :listing_options, [])),
          {:ok, projected} <- project(options, tenant, input, origin, entry),
          do: {:ok, projected, entry}
   end

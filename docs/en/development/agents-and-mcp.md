@@ -72,8 +72,11 @@ leaves credential values in place and omits them from its output.
 
 Vxpipe resolves saved OAuth headers at each session handshake and refreshes tokens
 with five minutes or less remaining. POSTs and stream GETs reuse that session's
-headers. A running session can therefore present a token that has since expired
-or been revoked. If the server expires the session with HTTP 404, the replacement
+headers. Before submitting a request for a saved connection, Vxpipe checks that
+the consuming tenant can still use that connection ID and generation. A tenant
+override or a Vxpipe disconnect therefore takes effect on an open session.
+The upstream server can still reject the cached token if it expires or the
+upstream account revokes it. If the server expires the session with HTTP 404, the replacement
 handshake resolves the credentials again. Cleanup checks the current grant
 without refreshing it.
 
@@ -124,8 +127,9 @@ unsupported schemas are omitted from selection and rejected when selected
 explicitly. Native-only flows do not require MCP storage.
 
 Static save discovers the initial catalog. OAuth completion discovers it after
-authorization/token exchange, including CIMD/DCR. Catalogs belong to each tenant
-connection, since authorization changes the visible tools. A cache hit removes
+authorization/token exchange, including CIMD/DCR. Each tenant or platform connection owns a catalog because its upstream
+account determines which tools it can see. Tenants inheriting a platform
+connection share that catalog and retain independent live sessions. A cache hit removes
 per-call catalog discovery, not per-activation initialization or current request
 authorization.
 

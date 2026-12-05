@@ -631,10 +631,6 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     Event.emit(state.channel, :output_transcript, turn_ref: turn_ref, text: reply, final: true)
   end
 
-  defp submit_next_chunk(%{output: %{encoder: nil}} = state), do: {:noreply, state}
-
-  defp submit_next_chunk(%{output: %{interrupted?: true}} = state), do: {:noreply, state}
-
   defp submit_next_chunk(%{output: %{encoder: encoder} = output} = state) do
     case Encoder.next(encoder, chunk_samples(state.config)) do
       {:ok, pcm, encoder} ->

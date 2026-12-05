@@ -5,31 +5,41 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
   Called by the server-owned OAuth workflow, never with unvalidated browser
   attributes. Installation identity must be freshly resolved by that workflow.
   State is consumed before network redemption; no token exchange occurs here.
+  Owner is `:platform` or a tenant binary; platform actions require
+  `platform_services.write`.
   """
-  alias Vxpipe.Calls.{MCPConnectionTarget, MCPOAuthProposal, ProviderAuth, Repositories, UserAuthorization}
+  alias Vxpipe.Calls.{
+    MCPConnectionTarget,
+    MCPOAuthProposal,
+    ProviderAuth,
+    Repositories,
+    UserAuthorization
+  }
+
   alias Vxpipe.Identity.Principal
 
-  def start(principal, tenant, input, options \\ []) do
-    with :ok <- authorize(principal, tenant),
-         :ok <- tenant_exists(tenant, options),
-         :ok <- refresh(principal, tenant, options),
+  def start(principal, owner, input, options \\ []) do
+    with :ok <- authorize(principal, owner),
+         :ok <- owner_exists(owner, options),
+         :ok <- refresh(principal, owner, options),
          :ok <- MCPOAuthProposal.validate(input),
+         :ok <- Vxpipe.Calls.MCPPlatformListing.check(owner, input),
          {:ok, installation} <- installation(options),
          {:ok, port} <- Repositories.fetch(options, :mcp_oauth_preparation),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
          {:ok, target} <-
-           MCPConnectionTarget.resolve(port, repository, tenant, input, {:prepare_target, 5}),
-         :ok <- refresh(principal, tenant, options),
+           MCPConnectionTarget.resolve(port, repository, owner, input, {:prepare_target, 5}),
+         :ok <- refresh(principal, owner, options),
          :ok <-
-           MCPConnectionTarget.lookup(repository, tenant, target, fn ->
-             refresh(principal, tenant, options)
+           MCPConnectionTarget.lookup(repository, owner, target, fn ->
+             refresh(principal, owner, options)
            end),
-         {:ok, prepared} <- prepare_target(port, tenant, input, installation.origin, target),
+         {:ok, prepared} <- prepare_target(port, owner, input, installation.origin, target),
          {:ok, current} <- installation(options),
          :ok <- same_installation(installation, current) do
       handoff(
         principal,
-        tenant,
+        owner,
         prepared,
         installation,
         %{connection_id: Vxpipe.Calls.PublicId.uuid(), generation: 1, operation: "create"},
@@ -38,32 +48,32 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
     end
   end
 
-  def reconnect(principal, tenant, id, input, options \\ []) do
-    with :ok <- authorize(principal, tenant),
-         :ok <- tenant_exists(tenant, options),
-         :ok <- refresh(principal, tenant, options),
+  def reconnect(principal, owner, id, input, options \\ []) do
+    with :ok <- authorize(principal, owner),
+         :ok <- owner_exists(owner, options),
+         :ok <- refresh(principal, owner, options),
          {:ok, generation} <- reconnect_generation(input),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, connection} <- Repositories.call(repository, :get_retained, [tenant, id]),
+         {:ok, connection} <- Repositories.call(repository, :get_retained, [owner, id]),
          {:ok, input} <- MCPOAuthProposal.saved_input(Map.delete(input, "generation"), connection),
-         :ok <- matching_target(connection, tenant, id, generation, input["endpoint"]),
+         :ok <- matching_target(connection, owner, id, generation, input["endpoint"]),
          {:ok, installation} <- installation(options),
          {:ok, port} <- Repositories.fetch(options, :mcp_oauth_preparation),
-         {:ok, registration} <- registration(repository, tenant, connection, input),
+         {:ok, registration} <- registration(repository, owner, connection, input),
          {:ok, prepared} <-
-           prepare_saved(port, tenant, input, installation.origin, registration, connection),
+           prepare_saved(port, owner, input, installation.origin, registration, connection),
          {:ok, current} <- installation(options),
          :ok <- same_installation(installation, current),
          target = %{connection_id: id, generation: generation, operation: "replace"},
          {:ok, _} <-
-           current_target(tenant, Map.put(target, :resource, input["endpoint"]), options) do
-      handoff(principal, tenant, prepared, installation, target, options)
+           current_target(owner, Map.put(target, :resource, input["endpoint"]), options) do
+      handoff(principal, owner, prepared, installation, target, options)
     end
   end
 
   defp registration(
          repository,
-         tenant,
+         owner,
          %{status: "connected", auth_method: "oauth"} = connection,
          input
        ) do
@@ -71,14 +81,14 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
          (input["auth_method"] != "dcr" and is_nil(Map.get(connection, :directory_entry))) do
       {:ok, %{}}
     else
-      Vxpipe.Calls.MCPSavedOAuthRegistration.fetch(repository, tenant, connection)
+      Vxpipe.Calls.MCPSavedOAuthRegistration.fetch(repository, owner, connection)
     end
   end
 
-  defp registration(_repository, _tenant, _connection, _input), do: {:ok, %{}}
+  defp registration(_repository, _owner, _connection, _input), do: {:ok, %{}}
 
-  defp prepare_saved(port, tenant, input, origin, registration, connection) do
-    arguments = [tenant, input, origin, registration]
+  defp prepare_saved(port, owner, input, origin, registration, connection) do
+    arguments = [owner, input, origin, registration]
 
     {operation, arguments} =
       case Map.get(connection, :directory_entry) do
@@ -93,7 +103,7 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
     end
   end
 
-  defp handoff(principal, tenant, prepared, installation, target, options) do
+  defp handoff(principal, owner, prepared, installation, target, options) do
     attributes =
       prepared.attributes
       |> Map.merge(target)
@@ -103,7 +113,8 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
         expires_at: DateTime.add(DateTime.utc_now(), 300)
       })
 
-    with {:ok, attempt} <- issue(principal, tenant, attributes, prepared.secrets, options) do
+    with {:ok, attempt} <- issue(principal, owner, attributes, prepared.secrets, options),
+         :ok <- refresh(principal, owner, options) do
       {:ok,
        %{
          authorization_url: prepared.authorization_url,
@@ -119,9 +130,9 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
 
   defp reconnect_generation(_), do: {:error, :invalid_oauth_reconnect}
 
-  defp matching_target(connection, tenant, id, generation, endpoint) do
+  defp matching_target(connection, owner, id, generation, endpoint) do
     cond do
-      connection.id != id or connection.tenant_key != tenant ->
+      connection.id != id or connection.tenant_key != owner ->
         {:error, :invalid_oauth_reconnect}
 
       connection.generation != generation ->
@@ -138,14 +149,14 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
     end
   end
 
-  defp current_target(tenant, %{operation: "replace"} = attempt, options) do
+  defp current_target(owner, %{operation: "replace"} = attempt, options) do
     with {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
          {:ok, connection} <-
-           Repositories.call(repository, :get_retained, [tenant, attempt.connection_id]),
+           Repositories.call(repository, :get_retained, [owner, attempt.connection_id]),
          :ok <-
            matching_target(
              connection,
-             tenant,
+             owner,
              attempt.connection_id,
              attempt.generation,
              attempt.resource
@@ -153,68 +164,68 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
          do: {:ok, connection}
   end
 
-  defp current_target(_tenant, attempt, _options) do
+  defp current_target(_owner, attempt, _options) do
     if Map.get(attempt, :operation) in [nil, "create"],
       do: {:ok, nil},
       else: {:error, :invalid_oauth_attempt}
   end
 
   def complete(principal, state, callback, options \\ []) do
-    with {:ok, tenant, claimed} <- claim_callback(principal, state, options) do
-      complete_claimed(principal, tenant, callback, claimed, options)
+    with {:ok, owner, claimed} <- claim_callback(principal, state, options) do
+      complete_claimed(principal, owner, callback, claimed, options)
     end
   end
 
-  defp complete_claimed(principal, tenant, callback, claimed, options) do
+  defp complete_claimed(principal, owner, callback, claimed, options) do
     outcome =
-      with {:ok, target} <- current_target(tenant, claimed.attempt, options),
+      with {:ok, target} <- current_target(owner, claimed.attempt, options),
            {:ok, port} <- Repositories.fetch(options, :mcp_oauth_completion),
-           {:ok, resolved} <- complete_protocol(port, tenant, callback, claimed),
+           {:ok, resolved} <- complete_protocol(port, owner, callback, claimed),
            do: {:ok, target, resolved}
 
     with {:ok, current} <- installation(options),
          :ok <- current_installation(claimed.attempt, current),
-         :ok <- refresh(principal, tenant, options) do
+         :ok <- refresh(principal, owner, options) do
       result =
         with {:ok, target, resolved} <- outcome,
              {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-             do: save_connection(repository, tenant, claimed.attempt, resolved, target)
+             do: save_connection(repository, owner, claimed.attempt, resolved, target)
 
-      completion_result(result, tenant, claimed.attempt)
+      completion_result(result, owner, claimed.attempt)
     end
   end
 
-  defp completion_result({:ok, record}, tenant, attempt) do
-    {:ok, tenant,
+  defp completion_result({:ok, record}, owner, attempt) do
+    {:ok, owner,
      record
      |> Map.take([:id, :tenant_key, :generation, :server_name, :auth_method, :status])
      |> Map.put(:return_to, Map.get(attempt, :return_to))
      |> Map.put(:attempt_id, Map.get(attempt, :id))}
   end
 
-  defp completion_result({:error, reason}, tenant, attempt) do
+  defp completion_result({:error, reason}, owner, attempt) do
     {:error, reason,
      %{
-       tenant_key: tenant,
+       tenant_key: owner,
        return_to: Map.get(attempt, :return_to),
        attempt_id: Map.get(attempt, :id)
      }}
   end
 
-  defp save_connection(repository, tenant, attempt, resolved, nil) do
+  defp save_connection(repository, owner, attempt, resolved, nil) do
     Repositories.call(repository, :create_oauth, [
-      tenant,
+      owner,
       attempt.connection_id,
       resolved.connection,
       resolved.secrets
     ])
   end
 
-  defp save_connection(repository, tenant, attempt, resolved, target) do
+  defp save_connection(repository, owner, attempt, resolved, target) do
     attributes = Map.put(resolved.connection, :directory_id, target.directory_id)
 
     Repositories.call(repository, :replace, [
-      tenant,
+      owner,
       attempt.connection_id,
       attempt.generation,
       attributes,
@@ -222,8 +233,8 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
     ])
   end
 
-  defp complete_protocol(port, tenant, callback, claimed) do
-    case Repositories.call(port, :complete, [tenant, callback, claimed]) do
+  defp complete_protocol(port, owner, callback, claimed) do
+    case Repositories.call(port, :complete, [owner, callback, claimed]) do
       {:ok, %Vxpipe.Calls.ResolvedMCPConnection{connection: connection} = resolved} ->
         if connection.id == claimed.attempt.connection_id and
              connection.generation == claimed.attempt.generation and
@@ -256,12 +267,15 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
        else: {:error, :mcp_installation_changed}
   end
 
-  defp prepare_target(port, tenant, input, origin, target) do
+  defp prepare_target(port, owner, input, origin, target) do
     with {:ok, prepared} <-
-           port |> Repositories.call(:prepare_target, [tenant, input, origin, target]) |> prepared_result() do
-      if MCPOAuthProposal.prepared?(prepared, input) and MCPConnectionTarget.prepared?(prepared, target),
-        do: {:ok, prepared},
-        else: {:error, :oauth_preparation_failed}
+           port
+           |> Repositories.call(:prepare_target, [owner, input, origin, target])
+           |> prepared_result() do
+      if MCPOAuthProposal.prepared?(prepared, input) and
+           MCPConnectionTarget.prepared?(prepared, target),
+         do: {:ok, prepared},
+         else: {:error, :oauth_preparation_failed}
     end
   end
 
@@ -312,13 +326,13 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
   defp same_installation(identity, identity), do: :ok
   defp same_installation(_, _), do: {:error, :mcp_installation_changed}
 
-  def issue(principal, tenant, attributes, secrets, options \\ []) do
-    with :ok <- authorize(principal, tenant),
-         :ok <- tenant_exists(tenant, options),
+  def issue(principal, owner, attributes, secrets, options \\ []) do
+    with :ok <- authorize(principal, owner),
+         :ok <- owner_exists(owner, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_oauth_attempt_repository),
-         :ok <- refresh(principal, tenant, options) do
+         :ok <- refresh(principal, owner, options) do
       bound = Map.merge(attributes, identity(principal))
-      Repositories.call(repository, :issue, [tenant, bound, secrets])
+      Repositories.call(repository, :issue, [owner, bound, secrets])
     end
   end
 
@@ -326,19 +340,19 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
 
   def claim_callback(%Principal{credential_kind: :browser_session} = principal, state, options) do
     with {:ok, repository} <- Repositories.fetch(options, :mcp_oauth_attempt_repository),
-         {:ok, tenant} <- Repositories.call(repository, :locate, [state, identity(principal)]),
-         :ok <- authorize(principal, tenant),
+         {:ok, owner} <- Repositories.call(repository, :locate, [state, identity(principal)]),
+         :ok <- authorize(principal, owner),
          {:ok, installation} <- installation(options),
          redirect when is_binary(redirect) <- Map.get(installation, :redirect_uri),
          {:ok, claimed} <-
            claim(
              principal,
-             tenant,
+             owner,
              state,
              %{installation_revision: installation.revision, redirect_uri: redirect},
              options
            ) do
-      {:ok, tenant, claimed}
+      {:ok, owner, claimed}
     else
       {:error, _} = error -> error
       _ -> {:error, :mcp_installation_unavailable}
@@ -347,31 +361,38 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
 
   def claim_callback(_principal, _state, _options), do: {:error, :forbidden}
 
-  def claim(principal, tenant, state, installation, options \\ []) do
-    with :ok <- authorize(principal, tenant),
-         :ok <- tenant_exists(tenant, options),
+  def claim(principal, owner, state, installation, options \\ []) do
+    with :ok <- authorize(principal, owner),
+         :ok <- owner_exists(owner, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_oauth_attempt_repository),
-         :ok <- refresh(principal, tenant, options) do
+         :ok <- refresh(principal, owner, options) do
       authority =
         installation
         |> Map.take([:installation_revision, :redirect_uri])
         |> Map.merge(identity(principal))
 
-      Repositories.call(repository, :claim, [tenant, state, authority])
+      Repositories.call(repository, :claim, [owner, state, authority])
     end
   end
 
   defp identity(principal),
     do: %{user_id: principal.user_public_id, session_id: principal.session_public_id}
 
-  defp authorize(%Principal{credential_kind: :browser_session} = principal, tenant) do
+  defp authorize(%Principal{credential_kind: :browser_session} = principal, :platform) do
+    UserAuthorization.authorize_installation(principal, "platform_services.write")
+  end
+
+  defp authorize(%Principal{credential_kind: :browser_session} = principal, tenant)
+       when is_binary(tenant) do
     with :ok <- ProviderAuth.tenant_key(tenant),
          do: UserAuthorization.authorize_tenant_service_write(principal, tenant)
   end
 
-  defp authorize(_principal, _tenant), do: {:error, :forbidden}
+  defp authorize(_principal, _owner), do: {:error, :forbidden}
 
-  defp tenant_exists(tenant, options) do
+  defp owner_exists(:platform, _options), do: :ok
+
+  defp owner_exists(tenant, options) when is_binary(tenant) do
     with {:ok, repository} <- Repositories.fetch(options, :credential_repository),
          {:ok, %Vxpipe.Calls.Tenant{key: ^tenant}} <-
            Repositories.call(repository, :fetch_tenant, [tenant]) do
@@ -382,13 +403,13 @@ defmodule Vxpipe.Calls.MCPOAuthAttempts do
     end
   end
 
-  defp refresh(original, tenant, options) do
+  defp refresh(original, owner, options) do
     case Keyword.get(options, :refresh_authority) do
       refresh when is_function(refresh, 0) ->
         case refresh.() do
           {:ok, %Principal{} = current} ->
             if identity(current) == identity(original),
-              do: authorize(current, tenant),
+              do: authorize(current, owner),
               else: {:error, :forbidden}
 
           _ ->

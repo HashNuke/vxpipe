@@ -9,7 +9,7 @@ export type IntegrationConnection = SetupConnection & {
 export type McpConnection = {
   id: string; endpoint: string; serverName: string; authMethod: string; generation: number;
   status: "connected" | "reconnect_required" | "revoked"; toolCount: number; canEdit: boolean;
-  directoryEntry?: McpDirectoryEntry;
+  ownerScope?: "platform" | "tenant"; directoryEntry?: McpDirectoryEntry;
 };
 export type IntegrationEntry = {
   id: string; name: string; kind: "provider" | "mcp"; summary: string;
@@ -43,7 +43,11 @@ function connection(value: unknown): IntegrationConnection {
 }
 
 export function parseMcpConnection(value: unknown, tenantKey: string | null, allowRevoked = false): McpConnection {
-  if (!object(value) || tenantKey === null || value.tenant_key !== tenantKey ||
+  if (!object(value)) throw invalid();
+  const platform = value.owner_scope === "platform";
+  if ((platform
+      ? (value.tenant_key !== null && value.tenant_key !== "platform") || (tenantKey !== null && value.can_edit !== false)
+      : tenantKey === null || value.tenant_key !== tenantKey || (value.owner_scope !== undefined && value.owner_scope !== "tenant")) ||
     !text(value.id, 128) || !value.id || !text(value.endpoint) || !value.endpoint.startsWith("https://") ||
     !text(value.server_name, 200) || !text(value.auth_method, 32) ||
     !integer(value.generation) || value.generation < 1 || !integer(value.tool_count) ||
@@ -53,6 +57,7 @@ export function parseMcpConnection(value: unknown, tenantKey: string | null, all
     value.endpoint !== directoryEntry.endpoint || value.server_name !== directoryEntry.name ||
     value.auth_method !== (directoryEntry.authentication.type === "oauth2" ? "oauth" : listedMethod(directoryEntry)))) throw invalid();
   return { id: value.id, endpoint: value.endpoint, serverName: value.server_name, authMethod: value.auth_method, directoryEntry,
+    ownerScope: platform ? "platform" : "tenant",
     generation: value.generation, status: value.status as McpConnection["status"], toolCount: value.tool_count, canEdit: value.can_edit };
 }
 

@@ -17,7 +17,7 @@ translate the wire protocol. They do not own tool policy or MCP credentials.
 | Platform | Built-in actions such as current time and whole-call hangup. |
 | Transfers | Move responsibility to an allowlisted participant through the shared handoff lifecycle. |
 | Call variables | Read/update sections allowed by that agent's permissions. |
-| MCP | Invoke a selected tool on a tenant-owned connected server. |
+| MCP | Invoke a selected tool on a tenant connection or an inherited platform connection. |
 | Host | Application-defined tools registered by an embedding host. |
 
 Configure an agent's tools in its flow. A public alias is the name shown to
@@ -79,7 +79,7 @@ part of the saved protocol revision.
 
 ## Select MCP tools
 
-First [connect the server](integrations.md#connect-an-mcp) in the same tenant.
+Use a platform connection inherited by the tenant, or [connect the server](integrations.md#connect-an-mcp) with the tenant’s own account.
 Select the required tool from its cached catalog. The published/prepared plan
 pins the tool's descriptor and connection identity, without storing credentials
 in the flow or model input.
@@ -92,7 +92,7 @@ catalog or connection generation can require fresh preparation.
 Each agent activation owns its live MCP connections. Two calls using the same
 saved connection get independent live sessions. Transferring away or ending the
 call retires those sessions. Separate background refresh jobs may still contact
-the server to maintain the tenant catalog; they do not reuse a call's session.
+the server to maintain the saved connection’s catalog; they do not reuse a call's session.
 
 ## LLM replies
 

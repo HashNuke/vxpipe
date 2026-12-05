@@ -155,7 +155,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
       {:ok, RoundAdmission.admit(config_round_admission(config), candidate, context)}
     else
       {:failure, _reason} = failure -> {:ok, failure}
-      _invalid -> {:ok, {:failure, :error}}
     end
   end
 
@@ -222,7 +221,6 @@ defmodule Vxpipe.AgentRuntime.RequestRunner do
   defp admission_failure_reason(:oversized), do: :guardrail_error
   defp admission_failure_reason(:cancelled), do: :guardrail_cancelled
   defp admission_failure_reason(:stale), do: :guardrail_cancelled
-  defp admission_failure_reason(_reason), do: :guardrail_error
 
   defp generate_round(%{retry_tool_result?: true} = config, request, 1) do
     case generate_observed_response(config, request) do

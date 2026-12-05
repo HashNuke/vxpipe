@@ -27,12 +27,27 @@ defmodule Vxpipe.MCP.OAuthCallback do
 
   def parse(_query), do: {:error, :invalid_oauth_callback}
 
-  def validate(%__MODULE__{} = callback, issuer, required?)
+  def validate(callback, issuer, required?, redirect_uri \\ nil)
+
+  def validate(%__MODULE__{} = callback, issuer, required?, redirect_uri)
       when is_binary(issuer) and is_boolean(required?) do
     cond do
-      callback.issuer != issuer ->
-        {:error, :oauth_issuer_mismatch}
+      callback.issuer == issuer ->
+        validate_response(callback)
 
+      is_nil(callback.issuer) and not required? and is_binary(redirect_uri) and
+          URI.parse(redirect_uri).path == Vxpipe.MCP.ClientMetadata.issuer_callback_path(issuer) ->
+        validate_response(callback)
+
+      true ->
+        {:error, :oauth_issuer_mismatch}
+    end
+  end
+
+  def validate(_, _, _, _), do: {:error, :invalid_oauth_callback}
+
+  defp validate_response(callback) do
+    cond do
       callback.error == "access_denied" ->
         {:error, :oauth_consent_denied}
 
@@ -46,8 +61,6 @@ defmodule Vxpipe.MCP.OAuthCallback do
         {:error, :invalid_oauth_callback}
     end
   end
-
-  def validate(_callback, _issuer, _required), do: {:error, :invalid_oauth_callback}
 
   defp response?(params) do
     case {Map.has_key?(params, "code"), Map.has_key?(params, "error")} do
