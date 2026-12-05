@@ -84,6 +84,7 @@ defmodule Vxpipe.MCP.HouseSession do
          {:ok, %{endpoint: endpoint, connect: connect_opts}} <-
            Vxpipe.MCP.HouseOptions.build(initialized_opts) do
       McpHouse.Client.connect(endpoint, with_cacerts(connect_opts, initialized_opts))
+      |> Vxpipe.MCP.RetryDiagnostics.report(endpoint, :initialize)
     end
   end
 
