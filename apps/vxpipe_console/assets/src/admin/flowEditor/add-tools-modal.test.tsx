@@ -183,5 +183,37 @@ test.each(["todoist-mcp-server", "mimepad"])("shows %s across the picker and sav
   view.rerender(<AddToolsModal key="reopened" {...props} document={document} />);
   click(label);
   expect(screen.getByRole("checkbox", { name: "find_items" })).toBeChecked();
-  expect(screen.getByText("Added")).toBeVisible();
+  const mode = screen.getByRole("checkbox", { name: "Non-blocking find_items" });
+  expect(mode).toBeEnabled();
+  expect(mode).not.toBeChecked();
+  fireEvent.click(mode);
+  click("Save changes");
+  const updated = onChange.mock.calls[1]![0];
+  expect(updated.source.participants.intake.tools.mcp_find_items_123456789abc).toEqual({ type: "mcp", integration: id, tool: "find_items", conversation_mode: "non_blocking" });
+  expect(Object.keys(updated.source.participants.intake.tools)).toEqual(Object.keys(document.source.participants.intake.tools));
+});
+
+test("saved mode edits can be discarded or applied alongside an addition without changing the saved alias", () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.intake = { type: "agent", prompt: "help", tools: {
+    appointments: { type: "mcp", integration: "calendar", tool: "find_slots", conversation_mode: "non_blocking" },
+  } };
+  const change = vi.fn();
+  const props = { document: initial, onChange: change, participantKey: "intake", integrations: ["calendar"], catalog, onClose: vi.fn() };
+  render(<AddToolsModal {...props} />);
+  click("calendar");
+  const mode = () => screen.getByRole("checkbox", { name: "Non-blocking find_slots" });
+  expect(mode()).toBeChecked();
+  fireEvent.click(mode());
+  click("All tools and MCPs");
+  click("calendar");
+  expect(mode()).toBeChecked();
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(mode());
+  fireEvent.click(screen.getByRole("checkbox", { name: "book_slot" }));
+  click("Save changes");
+  expect(change.mock.calls[0]![0].source.participants.intake.tools).toEqual({
+    appointments: { type: "mcp", integration: "calendar", tool: "find_slots" },
+    calendar__book_slot: { type: "mcp", integration: "calendar", tool: "book_slot" },
+  });
 });
