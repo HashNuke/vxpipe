@@ -42,7 +42,10 @@ test("saved listed replacement stays locked and uses the saved connection route 
   render(<CustomMcpDialog {...defaults} fetchImpl={fetchImpl} connection={saved} />);
   expect(await screen.findByText("Credentials saved. Values are never displayed.")).toBeInTheDocument();
   expect(screen.queryByLabelText("MCP server URL")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText("Replace credentials"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel changes" }));
+  expect(screen.queryByLabelText("X-Calendar-Key")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
   fireEvent.change(screen.getByLabelText("X-Calendar-Key"), { target: { value: "replacement" } });
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(fetchImpl.mock.calls.some(call => call[1]?.method === "PATCH")).toBe(true));

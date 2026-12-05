@@ -96,6 +96,9 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const apiKeyHeader = directoryEntry?.authentication.type === "api_key" ? directoryEntry.authentication.header_name : null;
   const oauthMethod = selected === "cimd" || selected === "dcr" || selected === "own_client" ? selected : null;
   const oauthValues = { ...oauthDefaults(endpoint, discovery.data), ...oauthEdits, ...(listedOAuth ? { grant: "authorization_code" as const } : {}) };
+  const usesBrowserSignIn = !!oauthMethod && (oauthMethod !== "own_client" || oauthValues.grant === "authorization_code");
+  const managing = !!saved && !reconnecting;
+  const viewing = managing && !replaceCredentials;
   const clientAuthConfirmed = !listedOAuth || oauthEdits.clientAuth !== undefined;
   const reuseRegistration = !!(listedOAuth && discovery.data?.oauthRegistration?.reusable);
 
@@ -110,7 +113,10 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   }
   function changeIssuer(value: string) { setIssuer(value || undefined); clearCredentials(); setError(""); setConflict(null); }
   function replaceSavedCredentials(value: boolean) {
-    setReplaceCredentials(value); clearCredentials();
+    setReplaceCredentials(value); clearCredentials(); setError(""); setConflict(null);
+    if (!value && saved) {
+      setEndpoint(saved.endpoint); setMethod(savedMethod); setIssuer(undefined); setManualIssuer(false);
+    }
     if (value && savedOAuth) setOAuthEdits({ grant: savedOAuth.grant, clientAuth: savedOAuth.clientAuth });
   }
   async function connect(catalogOnly = false) {
@@ -128,7 +134,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
     }
     const extra = headers.length ? { headers: headers.map(({ name, value }) => ({ name, value })) } : {};
     const credentials = selected === "none" ? {} : selected === "bearer" ? { token, ...extra } : selected === "basic" ? { username, password, ...extra } : apiKeyHeader ? { headers: [{ value: token }] } : extra;
-    const browserOAuth = !refreshTools && oauthMethod && (oauthMethod !== "own_client" || oauthValues.grant === "authorization_code");
+    const browserOAuth = !refreshTools && usesBrowserSignIn;
     if (browserOAuth && saved && endpoint !== saved.endpoint) {
       setError("To use a different server URL with OAuth, connect it as a new MCP."); return;
     }
@@ -224,6 +230,10 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
         {recoveryNotice && <p className="mcp-hint mb-4" role="status">{recoveryNotice}</p>}
         <fieldset disabled={busy || readOnly} className="m-0 min-w-0 border-0 p-0">
           <section className="mcp-form-section">
+            {managing && <div className="connection-heading">
+              <h3>{viewing ? "Authentication" : "Edit authentication"}</h3>
+              {viewing && !readOnly && <Button type="button" variant="ghost" aria-label="Edit authentication" onClick={() => replaceSavedCredentials(true)}>Edit</Button>}
+            </div>}
             {directoryEntry ? <>
               <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{directoryEntry.endpoint}</p></div>
               {directoryEntry.setup_notes && <p className="mcp-hint whitespace-pre-wrap break-words">{directoryEntry.setup_notes}</p>}
@@ -231,7 +241,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
                 {directoryEntry.setup_url && <a className="underline" href={directoryEntry.setup_url} target="_blank" rel="noopener noreferrer">Setup</a>}
                 {directoryEntry.documentation_url && <a className="underline" href={directoryEntry.documentation_url} target="_blank" rel="noopener noreferrer">Documentation</a>}
               </div>}
-            </> : <TextField label="MCP server URL" type="url" disabled={reconnecting} value={endpoint} onChange={event => changeUrl(event.target.value)} placeholder="https://mcp.example.com/mcp" />}
+            </> : viewing ? <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{endpoint}</p></div> : <TextField label="MCP server URL" type="url" disabled={reconnecting} value={endpoint} onChange={event => changeUrl(event.target.value)} placeholder="https://mcp.example.com/mcp" />}
             <div className="mcp-field-note">
               {discovery.status !== "idle" && <p className="mcp-hint" role="status">{discovery.status === "waiting" ? "Waiting to check URL…" : discovery.status === "checking" ? "Checking MCP server and OAuth settings…" : discovery.status === "failed" || discovery.data?.outcome === "unknown" ? listedOAuth ? "Could not discover OAuth settings. Check the authorization server URL, or retry." : "Could not discover settings. Choose authentication manually, or retry." : discovery.data?.outcome === "partial" ? "Some OAuth settings could not be discovered. Check the authorization server or retry." : discovery.data?.outcome === "unsupported_oauth" ? "This server does not support the OAuth security requirements needed to connect." : discovery.data?.outcome === "issuer_required" ? "Choose an authorization server to continue discovery." : discovery.data?.outcome === "anonymous" ? "Server accepts connections without authentication." : "OAuth settings discovered."}</p>}
               {(discovery.status === "failed" || discovery.data?.outcome === "unknown" || discovery.data?.outcome === "partial") && <Button type="button" onClick={discovery.retry}>Retry discovery</Button>}
@@ -239,13 +249,12 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
             {discovery.data && discovery.data.issuers.length > 1 && <SelectField label="Authorization server" value={issuer ?? ""} onChange={changeIssuer}><option value="" disabled>Select authorization server</option>{discovery.data.issuers.map(value => <option key={value} value={value}>{value}</option>)}</SelectField>}
             {listedOAuth && (manualIssuer || discovery.status === "failed" || ["unknown", "partial"].includes(discovery.data?.outcome ?? "")) && <TextField label="Authorization server URL" type="url" maxLength={2048} value={issuer ?? ""} onChange={event => { setManualIssuer(true); changeIssuer(event.target.value); }} placeholder="https://auth.example.com" />}
           </section>
-          <section className="mcp-form-section"><h3>Authentication</h3>
-            {directoryEntry || (readOnly && saved?.authMethod === "oauth") ? <p className="mcp-hint">{apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth"}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
+          <section className="mcp-form-section">{viewing ? <span className="mcp-hint">Authentication type</span> : !managing && <h3>Authentication</h3>}
+            {directoryEntry || viewing ? <p className="mcp-hint">{apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "headers" ? "Custom headers" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth"}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
               <option value="" disabled>Select authentication type</option>
               <option value="cimd">OAuth - CIMD</option><option value="dcr">OAuth - DCR</option><option value="own_client">OAuth - Own client</option>
               <option value="bearer">Bearer token</option><option value="headers">Custom headers</option><option value="basic">HTTP Basic</option><option value="none">No authentication</option>
             </SelectField>}
-            {saved && !reconnecting && !readOnly && selected !== "none" && <label className="mcp-hint"><input type="checkbox" checked={replaceCredentials} disabled={!directoryEntry && (endpoint !== saved.endpoint || selected !== savedMethod)} onChange={event => replaceSavedCredentials(event.target.checked)} /> Replace credentials</label>}
             {saved && !replaceCredentials && selected !== "none" && <p className="mcp-hint">Credentials saved. Values are never displayed.</p>}
             {replaceCredentials && reuseRegistration && <p className="mcp-hint">Sign in again using the saved client registration.</p>}
             {replaceCredentials && oauthMethod && !reuseRegistration && <OAuthFields method={oauthMethod} values={oauthValues} discovery={discovery.data}
@@ -262,7 +271,9 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
         {conflict && <div role="status" className="mcp-field-note"><p className="mcp-hint">{conflict.kind === "reconnect" ? "This server was disconnected. Review its saved settings to reconnect it." : "This server is already connected. Open its current settings to manage it."}</p><Button type="button" disabled={busy} onClick={() => void openConflict()}>{conflict.kind === "reconnect" ? "Review reconnect" : "Manage existing connection"}</Button></div>}
         {busy && <p role="status" className="mcp-hint"><LoaderCircle className="mcp-spinner inline" size={16} aria-hidden /> Checking authentication and discovering tools…</p>}
       </div>
-      {saved && !reconnecting ? !readOnly && <div className="mcp-auth-actions px-6 pb-6"><Button type="submit" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Checking…" : replaceCredentials ? "Save changes" : "Test connection"}</Button></div> : <footer className="mcp-dialog-footer"><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>{!readOnly && <Button type="submit" className="mcp-primary" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Connecting…" : reconnecting ? "Reconnect" : "Connect"}<ArrowRight size={15} aria-hidden /></Button>}</footer>}
+      {saved && !reconnecting ? !readOnly && <div className="mcp-auth-actions flex-wrap gap-2 px-6 pb-6">
+        {replaceCredentials && <Button type="button" disabled={busy} onClick={() => replaceSavedCredentials(false)}>Cancel changes</Button>}
+        <Button type="submit" className={replaceCredentials ? "mcp-primary" : undefined} disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Checking…" : replaceCredentials ? (usesBrowserSignIn ? "Continue to sign in" : "Save changes") : "Test connection"}</Button></div> : <footer className="mcp-dialog-footer"><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>{!readOnly && <Button type="submit" className="mcp-primary" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Connecting…" : reconnecting ? "Reconnect" : "Connect"}<ArrowRight size={15} aria-hidden /></Button>}</footer>}
     </form>;
   const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect other MCP");
   const inherited = inheritedPlatform && !overriding;
@@ -281,7 +292,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
           {error && <p role="alert" className="mcp-error">{error}</p>}
         </TabsContent>
       </Tabs>
-      <footer className="mcp-dialog-footer mcp-manage-footer">{inheritedPlatform && allowTenantOverride && !overriding && <Button className="mcp-primary" disabled={busy} onClick={startTenantOverride}>Connect tenant account</Button>}{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>
+      {(!replaceCredentials || tab === "tools") && <footer className="mcp-dialog-footer mcp-manage-footer">{inheritedPlatform && allowTenantOverride && !overriding && <Button className="mcp-primary" disabled={busy} onClick={startTenantOverride}>Connect tenant account</Button>}{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>}
     </> : form}
   </SetupDialog></div>;
 }

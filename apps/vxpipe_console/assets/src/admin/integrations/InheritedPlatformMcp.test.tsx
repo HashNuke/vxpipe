@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); sessionStorage.clear(); });
 const endpoint = "https://mcp.example.test/mcp";
 const dialogDefaults = { tenantKey: "tenant-a", csrfToken: "csrf", onClose: vi.fn(), onConnected: vi.fn(), onSessionExpired: vi.fn() };
 
-test("inherited read-only OAuth shows read-only OAuth method without placeholder or Replace credentials", async () => {
+test("inherited read-only OAuth shows read-only OAuth method without account editing controls", async () => {
   const connection = { id: "inherited-oauth", endpoint, serverName: "Inherited tools", authMethod: "oauth", generation: 3, status: "connected" as const, toolCount: 1, canEdit: false, ownerScope: "platform" as const };
   const fetchImpl = vi.fn(async () => Response.json({ connection: { ...connection, tools: [{ name: "list_events" }] } }));
   render(<CustomMcpDialog {...dialogDefaults} connection={connection} fetchImpl={fetchImpl} />);
@@ -22,7 +22,7 @@ test("inherited read-only OAuth shows read-only OAuth method without placeholder
   expect(screen.getByText("OAuth")).toBeVisible();
   expect(screen.getByText("Platform connection")).toBeVisible();
   expect(screen.getByText("Inherited from platform")).toBeVisible();
-  expect(screen.queryByLabelText("Replace credentials")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Edit authentication" })).not.toBeInTheDocument();
 });
 
 test("tenant inventory uses View for inherited read-only rows", async () => {
