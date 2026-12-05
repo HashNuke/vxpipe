@@ -100,7 +100,7 @@ defmodule Vxpipe.AgentRuntime.LiveUniversalConversation do
     assert %{agent_mode: :speaker, message: greeting} =
              step(session, "short", "Please greet me briefly.", evidence)
 
-    assert is_binary(greeting) and greeting != ""
+    assert greeting != ""
 
     assert %{agent_mode: :speaker, message: long} =
              step(

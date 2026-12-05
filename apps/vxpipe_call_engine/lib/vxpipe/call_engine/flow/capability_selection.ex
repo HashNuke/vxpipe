@@ -121,8 +121,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilitySelection do
     |> Base.encode16(case: :lower)
   end
 
-  def languages(%__MODULE__{languages: values}), do: values
-  def languages(%__MODULE__{}), do: []
+  def languages(%__MODULE__{} = selection), do: Map.get(selection, :languages, [])
 
   defp validate_legacy_language(%{languages: []}, %{"language_code" => code}, path)
        when not is_nil(code),
@@ -175,11 +174,10 @@ defmodule Vxpipe.CallEngine.Flow.CapabilitySelection do
 
   defp vad(_input, _kind, _path), do: {:ok, false}
 
-  defp valid_vad?(%__MODULE__{vad: value, kind: kind}) do
+  defp valid_vad?(%__MODULE__{kind: kind} = selection) do
+    value = Map.get(selection, :vad, false)
     is_boolean(value) and (kind == :speech_to_text or value == false)
   end
-
-  defp valid_vad?(%__MODULE__{}), do: true
 
   defp required_string(input, key, path) do
     with {:ok, value} <- FlowValidation.fetch(input, key, @code, @message, path) do

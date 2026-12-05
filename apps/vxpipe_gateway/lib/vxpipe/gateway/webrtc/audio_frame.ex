@@ -30,7 +30,6 @@ defmodule Vxpipe.Gateway.WebRTC.AudioFrame do
          {:ok, _packet_channels} <- OpusInput.channels(codec, packet.payload),
          {:ok, channels} <- OpusInput.track_channels(codec),
          true <- codec.payload_type == packet.payload_type,
-         true <- is_binary(packet.payload) and byte_size(packet.payload) > 0,
          {:ok, normalized_track_id} <- normalize_track_id(track_id) do
       {:ok,
        %AudioFrame{

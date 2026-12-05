@@ -21,6 +21,7 @@ defmodule Vxpipe.AgentRuntime.ContextPreparation do
           | :context_compaction_unavailable
           | :input_token_count_unavailable
           | :invalid_compaction_context
+          | :invalid_summary
           | :protected_context_too_large
 
   @spec prepare(Conversation.t(), ModelRequest.t(), map()) ::
@@ -44,9 +45,6 @@ defmodule Vxpipe.AgentRuntime.ContextPreparation do
         {:compact, _target} ->
           compact(conversation, staged_messages, request, config)
       end
-    else
-      {:error, reason} when is_atom(reason) -> {:error, reason}
-      _invalid -> {:error, :invalid_compaction_context}
     end
   end
 
@@ -85,17 +83,8 @@ defmodule Vxpipe.AgentRuntime.ContextPreparation do
       {:error, :invalid_compaction_request} ->
         {:error, :invalid_compaction_context}
 
-      {:error, :stale_compaction_snapshot} ->
-        {:error, :invalid_compaction_context}
-
-      {:error, reason, %CompactionObservation{} = observation} ->
-        {:error, reason, observation}
-
-      {:error, reason} when is_atom(reason) ->
-        {:error, reason}
-
-      _invalid ->
-        {:error, :invalid_compaction_context}
+      {:error, _reason} = error ->
+        error
     end
   rescue
     _error -> {:error, :invalid_compaction_context}
@@ -170,11 +159,9 @@ defmodule Vxpipe.AgentRuntime.ContextPreparation do
            compaction: result
          }}
       else
-        {:error, :invalid_compaction_options} -> {:error, :invalid_compaction_context}
         {:error, :stale_compaction_snapshot} -> {:error, :invalid_compaction_context}
-        {:error, reason} when is_atom(reason) -> {:error, reason}
+        {:error, _reason} = error -> error
         false -> {:error, :compacted_context_too_large}
-        _invalid -> {:error, :invalid_compaction_context}
       end
 
     case outcome do

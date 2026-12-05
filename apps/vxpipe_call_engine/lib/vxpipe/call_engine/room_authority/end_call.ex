@@ -55,7 +55,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
         context.incarnation_id == state.snapshot.incarnation_id and
         connection != nil and
         connection.participant_id == context.source_participant_id and
-        state.text_capability != nil and
           state.text_capability.participant_id == context.agent_participant_id ->
         terminal_authorize(state, context)
 

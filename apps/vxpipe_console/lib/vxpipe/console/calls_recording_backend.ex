@@ -93,8 +93,6 @@ defmodule Vxpipe.Console.CallsRecordingBackend do
     end
   end
 
-  defp normalize_artifacts(_), do: {:ok, []}
-
   defp non_empty_track?(%{
          started_offset_samples: started,
          ended_offset_samples: ended,

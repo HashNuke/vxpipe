@@ -239,7 +239,6 @@ defmodule Vxpipe.Identity.Roles do
     else
       {:error, reason} -> {:error, reason}
       false -> {:error, :invalid_scope}
-      _ -> {:error, :invalid_grant}
     end
   end
 

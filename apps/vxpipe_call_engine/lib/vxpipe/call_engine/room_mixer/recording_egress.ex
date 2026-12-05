@@ -298,9 +298,6 @@ defmodule Vxpipe.CallEngine.RoomMixer.RecordingEgress do
           end
       end
     else
-      {:error, :buffer_full} ->
-        {:error, :buffer_full, %{state | buffer_overflows: state.buffer_overflows + 1}}
-
       {:error, reason} ->
         {:error, reason, state}
     end
