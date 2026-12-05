@@ -2,6 +2,7 @@ import { mcpApiPrefix } from "./mcpOwner";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, LoaderCircle, Plug, RefreshCw } from "lucide-react";
 import { Button } from "../Button";
+import { McpCredentialSummary, parseCredentialFields, type McpCredentialField } from "./McpCredentialSummary";
 import { ConnectionHeader } from "../ConnectionDetails";
 import { SetupDialog } from "../SetupDialog";
 import { Disclosure, Pairs, SelectField, TextField } from "../mcpStories/FormControls";
@@ -58,6 +59,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const [saved, setSaved] = useState(activeConnection);
   const [savedOAuth, setSavedOAuth] = useState<SavedOAuth | null>(null);
   const [replaceCredentials, setReplaceCredentials] = useState(!activeConnection || reconnecting || !!initialDraft);
+  const [credentialFields, setCredentialFields] = useState<McpCredentialField[]>([]);
   const [tools, setTools] = useState<string[]>([]);
   const [toolsStatus, setToolsStatus] = useState("loading");
   const [toolsRevision, setToolsRevision] = useState(0);
@@ -81,7 +83,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
         const body = await response.json();
         if (body?.connection?.id !== activeConnection.id || !Array.isArray(body.connection.tools) ||
           !body.connection.tools.every((tool: unknown) => !!tool && typeof tool === "object" && "name" in tool && typeof tool.name === "string")) throw new Error("Invalid tools");
-        if (!controller.signal.aborted) { setTools(body.connection.tools.map((tool: { name: string }) => tool.name)); setSavedOAuth(parseSavedOAuth(body.connection.oauth)); setToolsStatus("ready"); }
+        if (!controller.signal.aborted) { setTools(body.connection.tools.map((tool: { name: string }) => tool.name)); setSavedOAuth(parseSavedOAuth(body.connection.oauth)); setCredentialFields(parseCredentialFields(body.connection.credential_fields)); setToolsStatus("ready"); }
       }).catch(() => { if (!controller.signal.aborted) setToolsStatus("failed"); });
     return () => controller.abort();
   }, [activeConnection, connectionUrl, fetchImpl, onSessionExpired, toolsRevision, reconnecting]);
@@ -97,7 +99,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const oauthMethod = selected === "cimd" || selected === "dcr" || selected === "own_client" ? selected : null;
   const oauthValues = { ...oauthDefaults(endpoint, discovery.data), ...oauthEdits, ...(listedOAuth ? { grant: "authorization_code" as const } : {}) };
   const usesBrowserSignIn = !!oauthMethod && (oauthMethod !== "own_client" || oauthValues.grant === "authorization_code");
-  const methodLabel = apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "headers" ? "Custom headers" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth";
+  const methodLabel = apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "headers" ? "Custom headers" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : selected === "cimd" ? "OAuth · CIMD" : selected === "dcr" ? "OAuth · Dynamic client registration" : "OAuth";
   const managing = !!saved && !reconnecting;
   const viewing = managing && !replaceCredentials;
   const clientAuthConfirmed = !listedOAuth || oauthEdits.clientAuth !== undefined;
@@ -231,10 +233,6 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
         {recoveryNotice && <p className="mcp-hint mb-4" role="status">{recoveryNotice}</p>}
         <fieldset disabled={busy || readOnly} className="m-0 min-w-0 border-0 p-0">
           <section className="mcp-form-section">
-            {managing && <div className="connection-heading">
-              <h3>{viewing ? "Authentication" : "Edit authentication"}</h3>
-              {viewing && !readOnly && <Button type="button" variant="ghost" aria-label="Edit authentication" onClick={() => replaceSavedCredentials(true)}>Edit</Button>}
-            </div>}
             {directoryEntry ? <>
               <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{directoryEntry.endpoint}</p></div>
               {directoryEntry.setup_notes && <p className="mcp-hint whitespace-pre-wrap break-words">{directoryEntry.setup_notes}</p>}
@@ -251,15 +249,23 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
             {listedOAuth && (manualIssuer || discovery.status === "failed" || ["unknown", "partial"].includes(discovery.data?.outcome ?? "")) && <TextField label="Authorization server URL" type="url" maxLength={2048} value={issuer ?? ""} onChange={event => { setManualIssuer(true); changeIssuer(event.target.value); }} placeholder="https://auth.example.com" />}
           </section>
           <section className="mcp-form-section">{!managing && <h3>Authentication</h3>}
-            {viewing ? <dl className="mcp-field">
+            {viewing ? <div className="mcp-auth-type-row"><dl className="mcp-field">
               <dt className="mcp-hint">Authentication type</dt>
               <dd className="mcp-saved-method">{methodLabel}</dd>
-            </dl> : directoryEntry ? <p className="mcp-hint">{methodLabel}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
+              {savedOAuth?.registrationMethod === "own_client" && saved?.authMethod === "oauth" && <>
+                <dt className="mcp-hint">Grant type</dt>
+                <dd>{savedOAuth.grant === "client_credentials" ? "Client credentials" : "Authorization code"}</dd>
+              </>}
+            </dl>
+              {!readOnly && <Button type="button" variant="ghost" aria-label="Edit authentication" onClick={() => replaceSavedCredentials(true)}>Edit</Button>}
+            </div> : directoryEntry ? <p className="mcp-hint">{methodLabel}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
               <option value="" disabled>Select authentication type</option>
               <option value="cimd">OAuth - CIMD</option><option value="dcr">OAuth - DCR</option><option value="own_client">OAuth - Own client</option>
               <option value="bearer">Bearer token</option><option value="headers">Custom headers</option><option value="basic">HTTP Basic</option><option value="none">No authentication</option>
             </SelectField>}
-            {saved && !replaceCredentials && selected !== "none" && <p className="mcp-hint">Credentials saved. Values are never displayed.</p>}
+            {viewing && selected !== "none" && (toolsStatus === "ready"
+              ? <McpCredentialSummary fields={credentialFields} apiKey={!!apiKeyHeader} />
+              : <p className="mcp-hint" role="status">{toolsStatus === "loading" ? "Loading credential details…" : "Credential details unavailable."}</p>)}
             {replaceCredentials && reuseRegistration && <p className="mcp-hint">Sign in again using the saved client registration.</p>}
             {replaceCredentials && oauthMethod && !reuseRegistration && <OAuthFields method={oauthMethod} values={oauthValues} discovery={discovery.data}
               listed={listedOAuth} clientAuthConfirmed={clientAuthConfirmed}

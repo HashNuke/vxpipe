@@ -22,8 +22,7 @@ defmodule Vxpipe.Calls.MCPConnections do
     :auth_method,
     :generation,
     :status,
-    :namespace,
-    :oauth
+    :namespace
   ]
   @probe_errors [
     :invalid_mcp_configuration,
@@ -658,6 +657,25 @@ defmodule Vxpipe.Calls.MCPConnections do
     do:
       record
       |> Map.take(@public_fields)
+      |> public_oauth(Map.get(record, :oauth))
+      |> Map.put(:credential_fields, Vxpipe.Calls.MCPCredentialFields.public(record))
       |> Map.put(:tool_count, length(Map.get(record, :catalog, [])))
       |> Map.put(:owner_scope, owner_scope(Map.get(record, :tenant_key)))
+
+  defp public_oauth(record, oauth) when is_map(oauth) do
+    labels =
+      for {key, choices} <- [
+            {"registration_method", ~w(cimd dcr own_client)},
+            {"grant_type", ~w(authorization_code client_credentials)},
+            {"auth_method", ~w(none client_secret_basic client_secret_post private_key_jwt)}
+          ],
+          value = Map.get(oauth, key),
+          value in choices,
+          into: %{},
+          do: {key, value}
+
+    Map.put(record, :oauth, labels)
+  end
+
+  defp public_oauth(record, _), do: record
 end

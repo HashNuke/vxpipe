@@ -35,12 +35,12 @@ test("listed API-key Connect locks the recipe and sends only its reference and s
 
 test("saved listed replacement stays locked and uses the saved connection route without discovery", async () => {
   const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => Response.json({ connection: {
-    id: "saved-id", generation: init?.method === "PATCH" ? 4 : 3, tools: [], directory_entry: entry,
+    id: "saved-id", generation: init?.method === "PATCH" ? 4 : 3, tools: [], credential_fields: ["request_header"], directory_entry: entry,
   } }));
   const saved = { id: "saved-id", endpoint: entry.endpoint, serverName: entry.name, authMethod: "headers", generation: 3,
     status: "connected" as const, toolCount: 0, canEdit: true, directoryEntry: entry };
   render(<CustomMcpDialog {...defaults} fetchImpl={fetchImpl} connection={saved} />);
-  expect(await screen.findByText("Credentials saved. Values are never displayed.")).toBeInTheDocument();
+  expect(await screen.findByLabelText("API key saved")).toBeInTheDocument();
   expect(screen.queryByLabelText("MCP server URL")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit authentication" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel changes" }));

@@ -100,3 +100,5 @@ MCP. An unavailable connection-status read is shown as unknown, not as permissio
 to create a duplicate.
 
 See [Agents, tools and MCPs](agents-and-tools.md) to select tools for a participant.
+
+In a saved MCP connection, the **Authentication** tab shows a fixed mask for each saved credential. Basic authentication shows a username and password. Bearer authentication shows a token. Custom headers have numbered masks, and listed API-key integrations show an API key. OAuth shows the saved client credentials and tokens available for that grant. Anonymous connections have no credential rows. The API returns field identifiers for these masks. Secret values, partial values, and custom header names stay private.

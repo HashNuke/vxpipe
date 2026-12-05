@@ -71,6 +71,22 @@ defmodule Vxpipe.Console.Test.MCPStaticManagementFixture do
      }}
   end
 
+  def get(owner, tenant, "oauth-summary" = id) do
+    with {:ok, record} <- get_retained(owner, tenant, id) do
+      {:ok,
+       Map.merge(record, %{
+         auth_method: "oauth",
+         credential_fields: ["client_secret", "sensitive-field-name", "access_token"],
+         oauth: %{
+           "registration_method" => "own_client",
+           "auth_method" => "sensitive-auth-value",
+           "client_secret" => "sensitive-oauth-secret"
+         },
+         secrets: %{"refresh_token" => "sensitive-token"}
+       })}
+    end
+  end
+
   def get(owner, tenant, id) do
     with {:ok, record} <- get_retained(owner, tenant, id),
          do: {:ok, Map.put(record, :secrets, %{"token" => "hidden-secret"})}

@@ -147,7 +147,11 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStore do
       end
 
     record
-    |> Ecto.Changeset.change(encryption_key_id: key, encrypted_payload: encrypted)
+    |> Ecto.Changeset.change(
+      encryption_key_id: key,
+      encrypted_payload: encrypted,
+      credential_fields: Vxpipe.Calls.MCPCredentialFields.from_secrets("oauth", secrets)
+    )
     |> repo.update(@private)
     |> then(&unwrap!(repo, &1))
   end

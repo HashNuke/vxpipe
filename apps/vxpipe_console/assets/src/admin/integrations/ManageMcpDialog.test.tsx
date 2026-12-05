@@ -8,14 +8,15 @@ const props = { tenantKey: "tenant-a", csrfToken: "csrf", onClose: vi.fn(), onCo
 function fixture() {
   return vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "DELETE") return Response.json({ connection: { id: "saved-id", generation: 4, status: "revoked" } });
-    return Response.json({ connection: { id: "saved-id", generation: init?.method === "PATCH" ? 4 : 3, tools: [{ name: "list_events" }] } });
+    return Response.json({ connection: { id: "saved-id", generation: init?.method === "PATCH" ? 4 : 3, credential_fields: ["bearer_token"], tools: [{ name: "list_events" }] } });
   });
 }
 
 test("saved credentials are not loaded; retest preserves them and disconnect uses the latest generation", async () => {
   const fetchImpl = fixture();
   render(<CustomMcpDialog {...props} fetchImpl={fetchImpl} />);
-  expect(await screen.findByText("Credentials saved. Values are never displayed.")).toBeInTheDocument();
+  expect(await screen.findByLabelText("Bearer token saved")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Authentication" })).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "Authentication Type" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "MCP server URL" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Bearer token")).not.toBeInTheDocument();
@@ -88,4 +89,19 @@ test("saving a discovered anonymous endpoint retains its authentication method",
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Test connection" })).toBeEnabled());
   expect(screen.getByText("No authentication")).toBeVisible();
+});
+
+test.each([
+  ["basic", ["username","password"], ["Username","Password"]],
+  ["headers", ["request_header","request_header"], ["Request header 1","Request header 2"]],
+  ["oauth", ["client_id","private_key","access_token","refresh_token"], ["Client ID","Private key","Access token","Refresh token"]],
+  ["none", [], []],
+] as const)("shows fixed masks for saved %s fields", async (authMethod, fields, labels) => {
+  const saved = { ...connection, authMethod };
+  const fetchImpl = vi.fn(async () => Response.json({ connection: { ...saved, tools: [], credential_fields: [...fields, "untrusted-value"] } }));
+  render(<CustomMcpDialog {...props} connection={saved} fetchImpl={fetchImpl} />);
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+  for (const label of labels) expect(await screen.findByLabelText(`${label} saved`)).toHaveTextContent("••••••••••••");
+  expect(screen.queryAllByRole("img", { name: / saved$/ })).toHaveLength(labels.length);
+  expect(screen.queryByText("untrusted-value")).not.toBeInTheDocument();
 });

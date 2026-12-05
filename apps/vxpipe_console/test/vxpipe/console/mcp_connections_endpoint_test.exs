@@ -132,12 +132,22 @@ defmodule Vxpipe.Console.MCPConnectionsEndpointTest do
     refute_received {:mcp_saved, _, _}
   end
 
+  test "detail response admits only known field identifiers and OAuth method labels" do
+    conn = login() |> recycle() |> get("https://localhost" <> @path <> "/oauth-summary")
+    body = json_response(conn, 200)["connection"]
+    assert body["credential_fields"] == ~w(client_secret access_token)
+    assert body["oauth"] == %{"registration_method" => "own_client"}
+    refute conn.resp_body =~ "sensitive-"
+    assert get_resp_header(conn, "cache-control") == ["private, no-store"]
+  end
+
   test "connection details return cached tools without credentials" do
     path = "https://localhost" <> @path <> "/connection-id"
     assert build_conn() |> get(path) |> json_response(401)
     conn = login() |> recycle() |> get(path)
     body = json_response(conn, 200)["connection"]
     assert body["tools"] == [%{"name" => "list_events"}]
+    assert body["credential_fields"] == ["bearer_token"]
     assert body["can_edit"] == true
     refute conn.resp_body =~ "hidden-secret"
     refute_received {:mcp_checked, _}
