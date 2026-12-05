@@ -97,6 +97,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const oauthMethod = selected === "cimd" || selected === "dcr" || selected === "own_client" ? selected : null;
   const oauthValues = { ...oauthDefaults(endpoint, discovery.data), ...oauthEdits, ...(listedOAuth ? { grant: "authorization_code" as const } : {}) };
   const usesBrowserSignIn = !!oauthMethod && (oauthMethod !== "own_client" || oauthValues.grant === "authorization_code");
+  const methodLabel = apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "headers" ? "Custom headers" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth";
   const managing = !!saved && !reconnecting;
   const viewing = managing && !replaceCredentials;
   const clientAuthConfirmed = !listedOAuth || oauthEdits.clientAuth !== undefined;
@@ -249,8 +250,11 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
             {discovery.data && discovery.data.issuers.length > 1 && <SelectField label="Authorization server" value={issuer ?? ""} onChange={changeIssuer}><option value="" disabled>Select authorization server</option>{discovery.data.issuers.map(value => <option key={value} value={value}>{value}</option>)}</SelectField>}
             {listedOAuth && (manualIssuer || discovery.status === "failed" || ["unknown", "partial"].includes(discovery.data?.outcome ?? "")) && <TextField label="Authorization server URL" type="url" maxLength={2048} value={issuer ?? ""} onChange={event => { setManualIssuer(true); changeIssuer(event.target.value); }} placeholder="https://auth.example.com" />}
           </section>
-          <section className="mcp-form-section">{viewing ? <span className="mcp-hint">Authentication type</span> : !managing && <h3>Authentication</h3>}
-            {directoryEntry || viewing ? <p className="mcp-hint">{apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "headers" ? "Custom headers" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : "OAuth"}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
+          <section className="mcp-form-section">{!managing && <h3>Authentication</h3>}
+            {viewing ? <dl className="mcp-field">
+              <dt className="mcp-hint">Authentication type</dt>
+              <dd className="mcp-saved-method">{methodLabel}</dd>
+            </dl> : directoryEntry ? <p className="mcp-hint">{methodLabel}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
               <option value="" disabled>Select authentication type</option>
               <option value="cimd">OAuth - CIMD</option><option value="dcr">OAuth - DCR</option><option value="own_client">OAuth - Own client</option>
               <option value="bearer">Bearer token</option><option value="headers">Custom headers</option><option value="basic">HTTP Basic</option><option value="none">No authentication</option>
