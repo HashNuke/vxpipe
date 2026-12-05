@@ -58,7 +58,6 @@ defmodule Vxpipe.MCP.HouseClient do
       base,
       [timeout: max(remaining(deadline), 1)] ++ cursor_opts(cursor)
     )
-    |> Vxpipe.MCP.RetryDiagnostics.report(base.endpoint, :tools_list)
   end
 
   defp run_call(base, integration, client, name, arguments, deadline) do
