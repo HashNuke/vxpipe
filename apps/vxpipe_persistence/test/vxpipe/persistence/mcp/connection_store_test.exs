@@ -42,6 +42,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStoreTest do
                "token" => "synthetic-token"
              })
 
+    assert connection.credential_fields == ["bearer_token"]
     assert connection.generation == 1
     assert connection.status == "connected"
     assert connection.tenant_key == data.tenant
@@ -456,6 +457,70 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStoreTest do
              ConnectionStore.create_oauth(data.context, data.other, "bad-id", attributes, secrets)
   end
 
+  test "masked fields follow replacement and revocation without exposing header names or values",
+       data do
+    secrets = %{
+      "username" => "private-user",
+      "password" => "private-pass",
+      "headers" => [
+        %{"name" => "private-header", "value" => "private-value"},
+        %{"name" => "private-other", "value" => "private-second"}
+      ]
+    }
+
+    attrs = %{data.attributes | auth_method: "basic"}
+    assert {:ok, saved} = ConnectionStore.create(data.context, :platform, attrs, secrets)
+
+    assert {:ok, [inherited]} =
+             ConnectionStore.list_effective(Keyword.delete(data.context, :keyring), data.tenant)
+
+    assert inherited.credential_fields == ~w(username password request_header request_header)
+    refute JSON.encode!(inherited) =~ "private-"
+
+    assert {:ok, replaced} =
+             ConnectionStore.replace(
+               data.context,
+               :platform,
+               saved.id,
+               saved.generation,
+               %{attrs | auth_method: "headers"},
+               %{"headers" => secrets["headers"]}
+             )
+
+    assert replaced.credential_fields == ~w(request_header request_header)
+
+    assert {:ok, revoked} =
+             ConnectionStore.revoke(data.context, :platform, saved.id, replaced.generation)
+
+    assert revoked.credential_fields == []
+  end
+
+  test "backfills legacy shared credential summaries without changing the saved connection",
+       data do
+    attrs = %{data.attributes | auth_method: "oauth"}
+
+    secrets = %{
+      "client_id" => "private-client",
+      "access_token" => "private-access",
+      "refresh_token" => "private-refresh"
+    }
+
+    assert {:ok, saved} = ConnectionStore.create(data.context, :platform, attrs, secrets)
+    row = Repo.get_by!(MCPConnection, public_id: saved.id)
+    row |> Ecto.Changeset.change(credential_fields: nil) |> Repo.update!()
+
+    assert {:ok, _} =
+             Repo.transaction(fn ->
+               Vxpipe.Persistence.MCP.CredentialFieldBackfill.run(Repo, data.context[:keyring])
+             end)
+
+    assert {:ok, [inherited]} = ConnectionStore.list_effective([repo: Repo], data.tenant)
+    assert inherited.credential_fields == ~w(client_id access_token refresh_token)
+    updated = Repo.get!(MCPConnection, row.id)
+    assert updated.encrypted_payload == row.encrypted_payload
+    assert updated.generation == row.generation
+  end
+
   test "public details need no decryption key and enforce tenant identity", data do
     {:ok, connection} =
       ConnectionStore.create(data.context, data.tenant, data.attributes, %{"token" => "hidden"})
@@ -557,6 +622,8 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStoreTest do
              )
 
     assert {:ok, details} = ConnectionStore.get(data.context, data.tenant, connection.id)
+
+    assert details.credential_fields == ~w(client_id private_key access_token token_parameter)
 
     assert details.oauth == %{
              "registration_method" => "own_client",

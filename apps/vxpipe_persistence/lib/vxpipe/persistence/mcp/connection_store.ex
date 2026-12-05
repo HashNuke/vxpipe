@@ -86,9 +86,11 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
       if record.status == "revoked", do: repo.rollback(:mcp_connection_not_found)
       public = metadata(record, tenant)
 
-      if record.auth_method == "oauth",
-        do: Map.put(public, :oauth, oauth_labels(context, record, tenant)),
-        else: public
+      if record.auth_method == "oauth" or is_nil(record.credential_fields) do
+        credential_details(public, context, record, tenant)
+      else
+        public
+      end
     end)
   end
 
@@ -238,6 +240,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
       |> Ecto.Changeset.change(
         status: "revoked",
         generation: record.generation + 1,
+        credential_fields: [],
         encrypted_payload: nil,
         encryption_key_id: nil,
         catalog: %{"tools" => []}
@@ -466,6 +469,8 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
 
     values =
       Map.merge(changes, %{
+        credential_fields:
+          Vxpipe.Calls.MCPCredentialFields.from_secrets(draft.auth_method, secrets),
         generation: draft.generation,
         encryption_key_id: key_id,
         encrypted_payload: encrypted
@@ -676,6 +681,7 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
       directory_entry: record.directory_entry,
       server_name: record.server_name,
       auth_method: record.auth_method,
+      credential_fields: record.credential_fields,
       generation: record.generation,
       status: record.status,
       catalog: Map.fetch!(record.catalog, "tools"),
@@ -685,15 +691,31 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     }
   end
 
-  defp oauth_labels(context, record, owner_key) do
-    with {:ok, secrets} <-
-           SecretCipher.decrypt(
-             Keyword.get(context, :keyring),
-             identity(record, owner_key),
-             record.encryption_key_id,
-             record.encrypted_payload
-           ),
-         registration when registration in ~w(cimd dcr own_client) <-
+  defp credential_details(public, context, record, owner_key) do
+    case SecretCipher.decrypt(
+           Keyword.get(context, :keyring),
+           identity(record, owner_key),
+           record.encryption_key_id,
+           record.encrypted_payload
+         ) do
+      {:ok, secrets} ->
+        fields =
+          record.credential_fields ||
+            Vxpipe.Calls.MCPCredentialFields.from_secrets(record.auth_method, secrets)
+
+        details = Map.put(public, :credential_fields, fields)
+
+        if record.auth_method == "oauth",
+          do: Map.put(details, :oauth, oauth_labels(secrets)),
+          else: details
+
+      _ ->
+        public
+    end
+  end
+
+  defp oauth_labels(secrets) do
+    with registration when registration in ~w(cimd dcr own_client) <-
            secrets["registration_method"],
          grant when grant in ~w(authorization_code client_credentials) <-
            Map.get(secrets, "grant_type", "authorization_code"),

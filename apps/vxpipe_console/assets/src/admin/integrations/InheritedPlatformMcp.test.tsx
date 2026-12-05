@@ -14,9 +14,9 @@ const dialogDefaults = { tenantKey: "tenant-a", csrfToken: "csrf", onClose: vi.f
 
 test("inherited read-only OAuth shows read-only OAuth method without account editing controls", async () => {
   const connection = { id: "inherited-oauth", endpoint, serverName: "Inherited tools", authMethod: "oauth", generation: 3, status: "connected" as const, toolCount: 1, canEdit: false, ownerScope: "platform" as const };
-  const fetchImpl = vi.fn(async () => Response.json({ connection: { ...connection, tools: [{ name: "list_events" }] } }));
+  const fetchImpl = vi.fn(async () => Response.json({ connection: { ...connection, credential_fields: ["access_token"], tools: [{ name: "list_events" }] } }));
   render(<CustomMcpDialog {...dialogDefaults} connection={connection} fetchImpl={fetchImpl} />);
-  expect(await screen.findByText("Credentials saved. Values are never displayed.")).toBeInTheDocument();
+  expect(await screen.findByLabelText("Access token saved")).toBeInTheDocument();
   expect(screen.queryByText("Select authentication type")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Authentication Type")).not.toBeInTheDocument();
   expect(screen.getByText("OAuth")).toBeVisible();

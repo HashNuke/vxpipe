@@ -16,6 +16,7 @@ defmodule Vxpipe.Persistence.Schema.MCPConnection do
     field(:catalog, :map)
     field(:refresh_scheduled_at, :utc_datetime_usec)
     field(:refreshed_at, :utc_datetime_usec)
+    field(:credential_fields, {:array, :string}, default: nil)
     field(:encrypted_payload, :binary, redact: true)
     field(:encryption_key_id, :string)
     timestamps(type: :utc_datetime_usec)
@@ -37,6 +38,7 @@ defmodule Vxpipe.Persistence.Schema.MCPConnection do
       :catalog,
       :refresh_scheduled_at,
       :refreshed_at,
+      :credential_fields,
       :encrypted_payload,
       :encryption_key_id
     ])
