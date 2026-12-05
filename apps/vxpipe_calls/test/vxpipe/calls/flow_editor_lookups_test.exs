@@ -233,6 +233,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
   test "authorized editor lists stable saved connection IDs including zero-tool servers" do
     row = %{
       id: "saved-connection",
+      server_name: "Mimepad",
       tenant_key: @tenant,
       generation: 1,
       status: "connected",
@@ -250,6 +251,7 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
              Vxpipe.Calls.list_flow_editor_lookups(member_principal(@tenant), @tenant, opts)
 
     assert lookups.mcp_integrations == ["saved-connection"]
+    assert lookups.mcp_integration_labels == %{"saved-connection" => "Mimepad"}
     assert lookups.tool_catalog.mcp_available
     refute Enum.any?(lookups.tool_catalog.tools, &(&1.type == "mcp"))
   end

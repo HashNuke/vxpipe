@@ -4,7 +4,8 @@ import type { SourceDocument, ToolSelection } from "./types";
 
 const reservedNames = new Set(["transfer", "read_variables", "update_variables", "update_variable"]);
 export const toolIdentity = (tool: Pick<ToolSelection, "type" | "tool" | "integration">) => JSON.stringify([tool.type, tool.integration ?? "", tool.tool]);
-export const registeredToolName = (tool: Pick<ToolSelection, "type" | "tool" | "integration">) => tool.type === "mcp" ? `${tool.integration}__${tool.tool}` : tool.tool;
+type CatalogSelection = ToolSelection & { registered_name?: string };
+export const registeredToolName = (tool: CatalogSelection) => tool.type === "mcp" ? tool.registered_name ?? `${tool.integration}__${tool.tool}` : tool.tool;
 
 export function registeredToolNameIssue(name: string): string | undefined {
   if (name.length > 64) return "Name exceeds 64 characters";
@@ -12,9 +13,12 @@ export function registeredToolNameIssue(name: string): string | undefined {
 }
 
 // Build the whole change before publishing it so a failed addition never leaves a partial batch.
-export function addTools(document: SourceDocument, participantKey: string, selections: ToolSelection[]): SourceDocument {
+export function addTools(document: SourceDocument, participantKey: string, selections: CatalogSelection[]): SourceDocument {
   const unique = [...new Map(selections.map((selection) => [toolIdentity(selection), selection])).values()];
-  return unique.reduce((draft, selection) => setTool(draft, participantKey, undefined, registeredToolName(selection), selection), document);
+  return unique.reduce((draft, { registered_name, ...selection }) => {
+    const name = registeredToolName({ ...selection, registered_name });
+    return setTool(draft, participantKey, undefined, name, selection);
+  }, document);
 }
 
 export function setTool(document: SourceDocument, participantKey: string, previous: string | undefined, name: string, selection: ToolSelection): SourceDocument {

@@ -96,6 +96,29 @@ defmodule Vxpipe.Calls.EditorToolCatalogTest do
     refute Enum.any?(EditorToolCatalog.list("tenant", foreign).tools, &(&1.type == "mcp"))
   end
 
+  test "UUID-backed tools receive distinct provider-safe names even at maximum length" do
+    tool = String.duplicate("x", 128)
+    ids = ["40000001-0000-4000-8000-000000000001", "50000002-0000-4000-8000-000000000002"]
+
+    rows =
+      Enum.map(ids, fn id ->
+        %{
+          id: id,
+          tenant_key: "tenant",
+          generation: 1,
+          status: "connected",
+          catalog: [%{"name" => tool, "inputSchema" => %{"type" => "object"}}]
+        }
+      end)
+
+    options = [mcp_connection_repository: {Vxpipe.Calls.Test.MCPCatalogFixture, {:ok, rows}}]
+    tools = Enum.filter(EditorToolCatalog.list("tenant", options).tools, &(&1.type == "mcp"))
+    assert Enum.map(tools, &{&1.integration, &1.tool}) == Enum.map(ids, &{&1, tool})
+    names = Enum.map(tools, & &1.registered_name)
+    assert length(Enum.uniq(names)) == 2
+    assert Enum.all?(names, &Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]{0,63}\z/, &1))
+  end
+
   test "saved connection outage keeps native tools but does not fall back to application MCPs" do
     {:ok, original} = CatalogStore.snapshot()
 

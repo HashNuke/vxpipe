@@ -3,9 +3,14 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
   alias Vxpipe.Calls.Repositories
 
   def names(tenant, options) do
+    {:ok, labels} = labels(tenant, options)
+    {:ok, labels |> Map.keys() |> Enum.sort()}
+  end
+
+  def labels(tenant, options) do
     case records(tenant, options) do
-      {:ok, records} -> {:ok, records |> Enum.map(& &1.id) |> Enum.uniq() |> Enum.sort()}
-      {:error, _} -> {:ok, []}
+      {:ok, records} -> {:ok, Map.new(records, &{&1.id, Map.get(&1, :server_name) || &1.id})}
+      {:error, _} -> {:ok, %{}}
     end
   end
 
@@ -88,5 +93,19 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
           tool: tool["name"],
           description: Map.get(tool, "description", "")
         }
+        |> add_registered_name()
       end)
+
+  defp add_registered_name(%{integration: id, tool: tool} = entry) do
+    if Regex.match?(~r/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i, id) do
+      # Keep the model-facing name readable and stable across connection renames.
+      digest =
+        :crypto.hash(:sha256, [id, 0, tool]) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+
+      prefix = tool |> String.replace(~r/[^a-zA-Z0-9_]+/, "_") |> String.slice(0, 47)
+      Map.put(entry, :registered_name, "mcp_" <> prefix <> "_" <> digest)
+    else
+      entry
+    end
+  end
 end

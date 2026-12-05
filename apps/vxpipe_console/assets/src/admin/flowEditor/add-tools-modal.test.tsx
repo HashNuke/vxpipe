@@ -164,3 +164,24 @@ test("a built-in tool's mode never becomes a default for another tool", async ()
   fireEvent.click(screen.getByRole("checkbox", { name: "find_slots" }));
   expect(screen.getByRole("checkbox", { name: "Non-blocking find_slots" })).not.toBeChecked();
 });
+
+test.each(["todoist-mcp-server", "mimepad"])("shows %s across the picker and saves its UUID-backed tool", (label) => {
+  const id = "40000001-0000-4000-8000-000000000001";
+  const onChange = vi.fn();
+  const props = { document: editorFixture, participantKey: "intake", integrations: [id], onChange, onClose: vi.fn(),
+    catalog: { mcpAvailable: true, integrationLabels: { [id]: label }, tools: [{ type: "mcp" as const, integration: id, tool: "find_items", description: "", registered_name: "mcp_find_items_123456789abc" }] } };
+  const view = render(<AddToolsModal {...props} />);
+  search("Search tools and MCPs", label);
+  click(label);
+  expect(screen.getByRole("heading", { name: `Tools from ${label}` })).toBeVisible();
+  expect(screen.getByText("Select tools to enable for the agent")).toBeVisible();
+  search(`Search ${label} tools`, "find");
+  fireEvent.click(screen.getByRole("checkbox", { name: "find_items" }));
+  click("Add 1 tool");
+  const document = onChange.mock.calls[0]![0];
+  expect(document.source.participants.intake.tools.mcp_find_items_123456789abc).toEqual({ type: "mcp", integration: id, tool: "find_items" });
+  view.rerender(<AddToolsModal key="reopened" {...props} document={document} />);
+  click(label);
+  expect(screen.getByRole("checkbox", { name: "find_items" })).toBeChecked();
+  expect(screen.getByText("Added")).toBeVisible();
+});

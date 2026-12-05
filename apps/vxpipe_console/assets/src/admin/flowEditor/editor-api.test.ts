@@ -40,10 +40,10 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
 });
 
 test("loads safe named lookups without live discovery", async () => {
-  const fetch = vi.fn(() => reply({ credential_names: { google: ["primary"] }, telephony_services: [{ key: "phone", name: "phone" }], mcp_integrations: ["help"], tool_catalog: { mcp_available: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } }));
+  const fetch = vi.fn(() => reply({ credential_names: { google: ["primary"] }, telephony_services: [{ key: "phone", name: "phone" }], mcp_integrations: ["help"], mcp_integration_labels: { help: "Help desk" }, tool_catalog: { mcp_available: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } }));
   const api = createEditorApi("tenant", "csrf", fetch);
   const signal = new AbortController().signal;
-  expect(await api.lookups(signal)).toEqual({ credentialNames: { google: ["primary"] }, telephonyServices: [{ key: "phone", name: "phone" }], mcpIntegrations: ["help"], toolCatalog: { mcpAvailable: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } });
+  expect(await api.lookups(signal)).toEqual({ credentialNames: { google: ["primary"] }, telephonyServices: [{ key: "phone", name: "phone" }], mcpIntegrations: ["help"], toolCatalog: { integrationLabels: { help: "Help desk" }, mcpAvailable: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } });
 });
 
 test("a no-op editor save preserves an API-authored integer enum beyond Number precision", async () => {

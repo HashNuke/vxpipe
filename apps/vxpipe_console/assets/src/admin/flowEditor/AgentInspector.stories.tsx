@@ -6,18 +6,19 @@ import { EditorTheme } from "./EditorTheme";
 import { AgentInspector, type AgentInspectorTab } from "./agent-inspector";
 import { editorStoryFixture as editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
+import type { ToolCatalog } from "./inspectorTypes";
 import type { SourceDocument } from "./types";
 import { validateSource } from "./validation";
 import { recommendedSelection } from "./seed";
 import "../admin.css";
 
-type Props = { theme: "light" | "dark"; initial: SourceDocument; initialTab: AgentInspectorTab };
-function AgentInspectorStory({ theme, initial, initialTab }: Props) {
+type Props = { theme: "light" | "dark"; initial: SourceDocument; initialTab: AgentInspectorTab; toolCatalog?: ToolCatalog };
+function AgentInspectorStory({ theme, initial, initialTab, toolCatalog = toolCatalogFixture }: Props) {
   const [document, onChange] = useState(initial);
   const [participantKey, onRenamed] = useState("intake");
   const [tab, onTabChange] = useState(initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    {Object.hasOwn(document.source.participants, participantKey) ? <AgentInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ telephonyServices: [], credentialNames: { deepgram: ["production"] }, mcpIntegrations: ["calendar", "support"], toolCatalog: toolCatalogFixture }} participantKey={participantKey} onRenamed={onRenamed} tab={tab} onTabChange={onTabChange} /> : <p className="p-4 text-sm text-muted-foreground">Participant removed.</p>}
+    {Object.hasOwn(document.source.participants, participantKey) ? <AgentInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ telephonyServices: [], credentialNames: { deepgram: ["production"] }, mcpIntegrations: ["calendar", "support"], toolCatalog }} participantKey={participantKey} onRenamed={onRenamed} tab={tab} onTabChange={onTabChange} /> : <p className="p-4 text-sm text-muted-foreground">Participant removed.</p>}
   </div></main></EditorTheme>;
 }
 const initial = structuredClone(editorFixture);
@@ -75,6 +76,12 @@ export const VoiceAndModel: Story = { name: "Models", args: { initialTab: "voice
 export const SpeechToSpeech: Story = { args: { initialTab: "voice", initial: speechToSpeech } };
 export const FixedFirstMessage: Story = { args: { initial: fixed } };
 export const Tools: Story = { args: { initialTab: "tools", initial: tools } };
+const savedConnection = "00000001-0000-4000-8000-000000000001";
+export const SavedMcpTools: Story = { args: { initialTab: "tools", toolCatalog: {
+  mcpAvailable: true,
+  integrationLabels: { [savedConnection]: "mimepad" },
+  tools: [{ type: "mcp", integration: savedConnection, tool: "list_notes", description: "List notes.", registered_name: "mcp_list_notes_fd10194d227a" }],
+} } };
 export const Presence: Story = { name: "Media", args: { initialTab: "presence" } };
 export const ReadOnly: Story = { args: { initial: { ...fixed, readOnly: true } } };
 export const AddToolSource: Story = { args: { initialTab: "tools", initial: tools }, play: async ({ canvasElement }) => {

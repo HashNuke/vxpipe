@@ -25,7 +25,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
          {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
          {:ok, telephony} <- list_member_services(tenant, options, privileged),
          {:ok, applications} <- list_member_applications(tenant, options, privileged),
-         {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.names(tenant, options) do
+         {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
       names =
         bindings.bindings
         |> then(fn all ->
@@ -49,7 +49,8 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
               ) ++ configured_telnyx(bindings.bindings, privileged))
            |> Enum.uniq_by(& &1.key)
            |> Enum.sort_by(& &1.name),
-         mcp_integrations: integrations,
+         mcp_integrations: integrations |> Map.keys() |> Enum.sort(),
+         mcp_integration_labels: integrations,
          tool_catalog: EditorToolCatalog.list(tenant, options),
          truncated: telephony.truncated or applications.truncated
        }}
@@ -63,7 +64,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
     with {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
          {:ok, telephony} <- OperatorAdministration.list_services(authority, tenant, options),
          {:ok, applications} <- OperatorTelephonyApplications.list(authority, tenant, options),
-         {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.names(tenant, options) do
+         {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
       names =
         bindings.bindings
         |> Enum.group_by(& &1.provider, & &1.name)
@@ -84,7 +85,8 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
               ) ++ configured_telnyx(bindings.bindings, true))
            |> Enum.uniq_by(& &1.key)
            |> Enum.sort_by(& &1.name),
-         mcp_integrations: integrations,
+         mcp_integrations: integrations |> Map.keys() |> Enum.sort(),
+         mcp_integration_labels: integrations,
          tool_catalog: EditorToolCatalog.list(tenant, options),
          truncated: telephony.truncated or applications.truncated
        }}

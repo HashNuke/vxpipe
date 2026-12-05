@@ -313,13 +313,8 @@ defmodule Vxpipe.Calls.FlowsTest do
     tenant: tenant,
     options: options
   } do
-    source =
-      put_in(flow_input(), [:participants, "assistant", :tools], %{
-        "records__lookup" => %{type: "mcp", integration: "connection", tool: "lookup"}
-      })
-
     record = %{
-      id: "connection",
+      id: "00000001-0000-4000-8000-000000000001",
       tenant_key: tenant.key,
       generation: 1,
       status: "connected",
@@ -332,6 +327,17 @@ defmodule Vxpipe.Calls.FlowsTest do
         :mcp_connection_repository,
         {Vxpipe.Calls.Test.MCPCatalogFixture, {:ok, [record]}}
       )
+
+    [tool] =
+      Enum.filter(
+        Vxpipe.Calls.EditorToolCatalog.list(tenant.key, options).tools,
+        &(&1.type == "mcp")
+      )
+
+    source =
+      put_in(flow_input(), [:participants, "assistant", :tools], %{
+        tool.registered_name => %{type: "mcp", integration: tool.integration, tool: tool.tool}
+      })
 
     assert {:ok, draft} = Flows.save(tenant.key, source, options)
     assert draft.validation_errors == []

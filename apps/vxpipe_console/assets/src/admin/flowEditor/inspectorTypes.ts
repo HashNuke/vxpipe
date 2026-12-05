@@ -17,5 +17,10 @@ export type EditorLookups = {
   mcpIntegrations: string[];
   toolCatalog?: ToolCatalog;
 };
-export type AvailableTool = Pick<ToolSelection, "type" | "tool" | "integration"> & { description: string };
-export type ToolCatalog = { tools: AvailableTool[]; mcpAvailable: boolean };
+export type AvailableTool = Pick<ToolSelection, "type" | "tool" | "integration"> & { description: string; registered_name?: string };
+export type ToolCatalog = { tools: AvailableTool[]; mcpAvailable: boolean; integrationLabels?: Record<string, string> };
+
+export function integrationLabel(catalog: ToolCatalog, id: string) {
+  const labels = catalog.integrationLabels;
+  return labels && Object.hasOwn(labels, id) ? labels[id]! : id;
+}
