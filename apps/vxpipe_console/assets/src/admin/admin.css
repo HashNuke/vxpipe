@@ -68,6 +68,22 @@ body[data-admin-editor-theme] {
   --radius: 0.5rem;
 }
 
+/* Keep both controls legible across the tool picker’s light and dark surfaces. */
+.mcp-tool-checkbox {
+  width: 1.125rem;
+  height: 1.125rem;
+  background-color: var(--background);
+  border-color: var(--muted-foreground);
+}
+.mcp-tool-checkbox:is([data-state="checked"], [data-state="indeterminate"]) {
+  background-color: var(--foreground);
+  border-color: var(--foreground);
+  color: var(--background);
+}
+.mcp-tool-checkbox:disabled {
+  opacity: 0.8;
+}
+
 @layer base {
   :where(.vx-admin, body[data-admin-editor-theme]) * {
     border-color: var(--border);
