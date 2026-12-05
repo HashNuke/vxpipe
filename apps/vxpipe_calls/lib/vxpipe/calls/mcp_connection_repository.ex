@@ -1,29 +1,45 @@
 defmodule Vxpipe.Calls.MCPConnectionRepository do
   @moduledoc """
-  Trusted tenant-only MCP persistence port.
+  Trusted MCP persistence port.
 
-  Calls authorizes the principal and validates endpoint/authentication/catalog
-  before writes. The repository serializes identity and generation changes;
-  network work must happen before entering its transactions. Configuration
-  generation changes on replacement or revocation, but never on key rotation.
+  Exact-owner management uses `list/2`, `get/2` and `resolve/3`.
+  Tenant effective reads use `list_effective/2` and `resolve_effective/3`,
+  returning the actual `:platform` atom or tenant binary in `.tenant_key`.
   """
 
-  @callback create(term(), String.t(), map(), map()) :: {:ok, map()} | {:error, term()}
-  @callback create_oauth(term(), String.t(), String.t(), map(), map()) ::
+  @callback create(term(), String.t() | :platform, map(), map()) ::
               {:ok, map()} | {:error, term()}
-  @callback list(term(), String.t()) :: {:ok, [map()]} | {:error, atom()}
-  @callback get(term(), String.t(), String.t()) :: {:ok, map()} | {:error, atom()}
+  @callback create_oauth(term(), String.t() | :platform, String.t(), map(), map()) ::
+              {:ok, map()} | {:error, term()}
+  @callback list(term(), String.t() | :platform) :: {:ok, [map()]} | {:error, atom()}
+  @callback authorize_effective(term(), String.t(), String.t(), pos_integer()) ::
+              :ok | {:error, atom()}
+  @callback list_effective(term(), String.t()) :: {:ok, [map()]} | {:error, atom()}
+  @callback get(term(), String.t() | :platform, String.t()) :: {:ok, map()} | {:error, atom()}
   @doc "Metadata without decryption, including revoked identity; callers enforce authority and status."
-  @callback get_retained(term(), String.t(), String.t()) :: {:ok, map()} | {:error, atom()}
-  @doc "Finds the deterministic tenant endpoint-or-directory match, including revoked metadata, without decryption."
-  @callback find_identity(term(), String.t(), map()) :: {:ok, map() | nil} | {:error, atom()}
-  @callback resolve(term(), String.t(), String.t()) ::
+  @callback get_retained(term(), String.t() | :platform, String.t()) ::
+              {:ok, map()} | {:error, atom()}
+  @doc "Finds the deterministic owner-scoped endpoint-or-directory match, including revoked metadata, without decryption."
+  @callback find_identity(term(), String.t() | :platform, map()) ::
+              {:ok, map() | nil} | {:error, atom()}
+  @callback resolve(term(), String.t() | :platform, String.t()) ::
               {:ok, Vxpipe.Calls.ResolvedMCPConnection.t()} | {:error, atom()}
-  @callback replace(term(), String.t(), String.t(), pos_integer(), map(), map()) ::
+  @callback resolve_effective(term(), String.t(), String.t()) ::
+              {:ok, Vxpipe.Calls.ResolvedMCPConnection.t()} | {:error, atom()}
+  @callback replace(term(), String.t() | :platform, String.t(), pos_integer(), map(), map()) ::
               {:ok, map()} | {:error, term()}
-  @callback revoke(term(), String.t(), String.t(), pos_integer()) ::
+  @callback revoke(term(), String.t() | :platform, String.t(), pos_integer()) ::
               {:ok, map()} | {:error, atom()}
   @doc "Publishes only while generation and the observed freshness/scheduling timestamps still match."
-  @callback refresh_catalog(term(), String.t(), String.t(), pos_integer(), map(), map()) ::
+  @callback refresh_catalog(
+              term(),
+              String.t() | :platform,
+              String.t(),
+              pos_integer(),
+              map(),
+              map()
+            ) ::
               {:ok, map()} | {:error, atom()}
+
+  @optional_callbacks list_effective: 2, resolve_effective: 3
 end

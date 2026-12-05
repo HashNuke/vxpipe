@@ -388,13 +388,14 @@ Connected integrations, a separator, AI models and Telephony; tenant pages add a
 separator, Calendar, CRM and Office suite. Each category has a distinct URL and
 appears in the breadcrumb. Mobile category selection navigates to the same URLs.
 Connected rows use the directory list style, grouped into AI services, Telephony
-and tenant-only MCPs. Platform Integrations never exposes MCPs.
+and MCPs. Platform Integrations shows platform-owned custom MCPs. Tenant Integrations
+labels inherited MCP rows and opens them read-only.
 Built-in service identities use locally bundled favicons from their official landing
 HTML: scalable SVG first, otherwise the highest-resolution declared favicon.
 Neutral frames preserve original colors in both themes; missing or failed images
 use the same Plug placeholder rather than initials or invented brand styling.
 
-The header places title, search and the tenant-only Connect other MCP action in
+The header places title, search and the permission-scoped Connect other MCP action in
 that order on one desktop row. Narrow layouts stack these controls. The
 Integrations breadcrumb returns to Connected integrations. Directory rows resolve
 local saved state first: Connect when absent, Edit with a double checkmark when
@@ -436,7 +437,7 @@ URLs use a muted read-only surface while retaining text selection and copying.
 Existing Console tokens and dialog patterns apply.
 
 Integration search opens a distinct Search results URL and spans all categories:
-MCPs, AI and telephony for tenants, AI and telephony for platform settings. Category
+MCPs, AI and telephony for tenants and platform settings. Category
 navigation exits search. Remote results use Previous/Next, an explicit range and
 server-issued cursors retained in the URL. Keep current rows during page loading
 or failure and provide retry without discarding the query. The directory filters

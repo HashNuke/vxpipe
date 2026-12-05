@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.SavedMCPCatalog do
-  @moduledoc "Secret-free cached tool choices from tenant-owned saved MCP connections."
+  @moduledoc "Secret-free cached tool choices from effective tenant connections (platform inherited, tenant override wins)."
   alias Vxpipe.Calls.Repositories
 
   def names(tenant, options) do
@@ -15,9 +15,9 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
   end
 
   @doc false
-  def records(tenant, options) do
+  def records(tenant, options) when is_binary(tenant) do
     with {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, records} when is_list(records) <- Repositories.call(repository, :list, [tenant]),
+         {:ok, records} when is_list(records) <- effective_list(repository, tenant),
          true <- Enum.all?(records, &valid_record?(&1, tenant)) do
       {:ok, records}
     else
@@ -27,6 +27,30 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
     _ -> {:error, :mcp_catalog_unavailable}
   catch
     :exit, _ -> {:error, :mcp_catalog_unavailable}
+  end
+
+  defp effective_list({module, _} = repository, tenant) do
+    if Code.ensure_loaded?(module) and function_exported?(module, :list_effective, 2) do
+      Repositories.call(repository, :list_effective, [tenant])
+    else
+      Repositories.call(repository, :list, [tenant])
+    end
+  end
+
+  defp valid_record?(
+         %{
+           id: id,
+           tenant_key: :platform,
+           generation: generation,
+           status: "connected",
+           catalog: catalog
+         },
+         _tenant
+       )
+       when is_binary(id) and byte_size(id) in 1..128 and is_integer(generation) and
+              generation > 0 and is_list(catalog) do
+    Enum.all?(catalog, &valid_tool?/1) and
+      length(Enum.uniq_by(catalog, & &1["name"])) == length(catalog)
   end
 
   defp valid_record?(
@@ -39,8 +63,8 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
          },
          tenant
        )
-       when is_binary(id) and byte_size(id) in 1..128 and is_integer(generation) and
-              generation > 0 and is_list(catalog) do
+       when is_binary(id) and is_binary(tenant) and byte_size(id) in 1..128 and
+              is_integer(generation) and generation > 0 and is_list(catalog) do
     Enum.all?(catalog, &valid_tool?/1) and
       length(Enum.uniq_by(catalog, & &1["name"])) == length(catalog)
   end

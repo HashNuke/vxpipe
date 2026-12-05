@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.MCPCatalogRefresh do
-  @moduledoc "Trusted tenant catalog maintenance, independent of browser authorization and queue libraries."
+  @moduledoc "Trusted effective catalog maintenance; platform records refresh under their actual owner."
 
   alias Vxpipe.Calls.{MCPRuntimeCredentials, Repositories}
   alias Vxpipe.MCP.{ConnectionCheck, StaticConfiguration}
@@ -26,17 +26,18 @@ defmodule Vxpipe.Calls.MCPCatalogRefresh do
   end
 
   defp refresh_candidate(args, candidate, options) do
-    tenant = args["tenant"]
+    owner = job_owner(args)
     id = args["connection_id"]
     generation = args["generation"]
 
-    with {:ok, saved} <- MCPRuntimeCredentials.resolve(tenant, id, generation, options),
+    with {:ok, saved} <- MCPRuntimeCredentials.resolve(owner, id, generation, options),
+         actual = saved.connection.tenant_key,
          {:ok, configuration} <- configuration(saved),
-         {:ok, discovered} <- discover(tenant, configuration, options),
+         {:ok, discovered} <- discover(actual, configuration, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository) do
       result =
         Repositories.call(repository, :refresh_catalog, [
-          tenant,
+          actual,
           id,
           generation,
           Map.take(candidate, [:refreshed_at, :refresh_scheduled_at]),
@@ -72,7 +73,7 @@ defmodule Vxpipe.Calls.MCPCatalogRefresh do
     })
   end
 
-  defp discover(tenant, configuration, options) do
+  defp discover(owner, configuration, options) do
     timeout = Application.get_env(:vxpipe_calls, :mcp_catalog_discovery_timeout_ms, 10_000)
 
     {protocol, context} =
@@ -87,7 +88,7 @@ defmodule Vxpipe.Calls.MCPCatalogRefresh do
     check =
       Keyword.get(options, :connection_check, &protocol.run(&1, &2, protocol_options))
 
-    check.(tenant, configuration)
+    check.(owner, configuration)
   end
 
   defp policy(options) do
@@ -111,8 +112,8 @@ defmodule Vxpipe.Calls.MCPCatalogRefresh do
   defp positive?(value, maximum), do: is_integer(value) and value > 0 and value <= maximum
 
   defp job_identity(args) when is_map(args) do
-    with true <- Enum.sort(Map.keys(args)) == @job_keys,
-         true <- is_binary(args["tenant"]) and byte_size(args["tenant"]) in 1..128,
+    with true <- Enum.sort(Map.keys(Map.delete(args, "platform"))) == @job_keys,
+         owner when not is_nil(owner) <- job_owner(args),
          true <- is_binary(args["connection_id"]) and byte_size(args["connection_id"]) in 1..128,
          true <- is_integer(args["generation"]) and args["generation"] > 0,
          stamp when is_binary(stamp) <- args["scheduled_at"],
@@ -124,4 +125,12 @@ defmodule Vxpipe.Calls.MCPCatalogRefresh do
   end
 
   defp job_identity(_), do: {:error, :invalid_catalog_refresh_job}
+
+  defp job_owner(%{"tenant" => nil, "platform" => true}), do: :platform
+  defp job_owner(%{"platform" => _}), do: nil
+
+  defp job_owner(%{"tenant" => tenant}) when is_binary(tenant) and byte_size(tenant) in 1..128,
+    do: tenant
+
+  defp job_owner(_), do: nil
 end

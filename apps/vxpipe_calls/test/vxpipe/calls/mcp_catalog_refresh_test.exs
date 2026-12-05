@@ -105,7 +105,29 @@ defmodule Vxpipe.Calls.MCPCatalogRefreshTest do
     for args <- [
           Map.put(data.args, "token", "private"),
           Map.put(data.args, "generation", 0),
-          Map.put(data.args, "scheduled_at", "bad-date")
+          Map.put(data.args, "scheduled_at", "bad-date"),
+          Map.put(data.args, "platform", true),
+          Map.put(data.args, "platform", false),
+          %{
+            "tenant" => nil,
+            "connection_id" => "connection",
+            "generation" => 1,
+            "scheduled_at" => DateTime.to_iso8601(@scheduled)
+          },
+          %{
+            "tenant" => "tenant",
+            "platform" => true,
+            "connection_id" => "connection",
+            "generation" => 1,
+            "scheduled_at" => DateTime.to_iso8601(@scheduled)
+          },
+          %{
+            "tenant" => nil,
+            "platform" => "true",
+            "connection_id" => "connection",
+            "generation" => 1,
+            "scheduled_at" => DateTime.to_iso8601(@scheduled)
+          }
         ] do
       assert {:error, :invalid_catalog_refresh_job} =
                MCPCatalogRefresh.refresh(args, data.options)
@@ -113,5 +135,50 @@ defmodule Vxpipe.Calls.MCPCatalogRefreshTest do
 
     refute_received {:catalog_candidate, _, _}
     refute_received {:catalog_credentials, _, _}
+  end
+
+  test "platform JSON jobs refresh under the exact platform owner", data do
+    platform_saved = %ResolvedMCPConnection{
+      connection: %{
+        tenant_key: :platform,
+        id: "platform-connection",
+        generation: 2,
+        status: "connected",
+        endpoint: "https://platform-catalog.example.test/mcp",
+        auth_method: "bearer",
+        refreshed_at: @refreshed,
+        refresh_scheduled_at: @scheduled
+      },
+      secrets: %{"token" => "synthetic-platform"}
+    }
+
+    args = %{
+      "tenant" => nil,
+      "platform" => true,
+      "connection_id" => "platform-connection",
+      "generation" => 2,
+      "scheduled_at" => DateTime.to_iso8601(@scheduled)
+    }
+
+    observer = self()
+
+    options =
+      Keyword.merge(data.options,
+        mcp_catalog_refresh_repository: {MCPCatalogRefreshFixture, {observer, platform_saved}},
+        mcp_connection_repository: {MCPCatalogRefreshFixture, {observer, platform_saved}},
+        connection_check: fn owner, configuration ->
+          send(observer, {:catalog_discovery, owner, configuration.secrets})
+          {:ok, %{server_name: "Platform Current", catalog: []}}
+        end
+      )
+
+    assert :ok = MCPCatalogRefresh.refresh(args, options)
+    assert_receive {:catalog_candidate, ^args, _policy}
+    assert_receive {:catalog_credentials, :platform, "platform-connection"}
+    assert_receive {:catalog_discovery, :platform, %{"token" => "synthetic-platform"}}
+
+    assert_receive {:catalog_publish, :platform, "platform-connection", 2,
+                    %{refreshed_at: @refreshed, refresh_scheduled_at: @scheduled},
+                    %{server_name: "Platform Current", catalog: []}}
   end
 end

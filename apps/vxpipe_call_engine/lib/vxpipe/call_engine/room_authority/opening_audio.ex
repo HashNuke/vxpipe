@@ -352,8 +352,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
       expected.output_sink == request.output_sink
   end
 
-  defp matching_file_request?(_expected, _request), do: false
-
   defp matching_asset_request?(
          %FilePlaybackRequest{} = expected,
          %FilePlaybackRequest{} = request

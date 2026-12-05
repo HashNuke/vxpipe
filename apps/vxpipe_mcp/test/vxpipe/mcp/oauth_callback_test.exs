@@ -34,6 +34,29 @@ defmodule Vxpipe.MCP.OAuthCallbackTest do
     assert {:error, :oauth_issuer_mismatch} = OAuthCallback.validate(wrong, @issuer, false)
   end
 
+  test "a distinct redirect makes only an unadvertised, absent issuer optional" do
+    callback = %OAuthCallback{code: "code"}
+
+    redirect =
+      "https://console.example.test" <> Vxpipe.MCP.ClientMetadata.issuer_callback_path(@issuer)
+
+    assert {:ok, "code"} = OAuthCallback.validate(callback, @issuer, false, redirect)
+
+    assert {:error, :oauth_issuer_mismatch} =
+             OAuthCallback.validate(callback, @issuer, true, redirect)
+
+    assert {:error, :oauth_issuer_mismatch} =
+             OAuthCallback.validate(callback, @issuer <> "/", false, redirect)
+
+    assert {:error, :oauth_issuer_mismatch} =
+             OAuthCallback.validate(
+               %{callback | issuer: "https://other.test"},
+               @issuer,
+               false,
+               redirect
+             )
+  end
+
   test "ambiguous, missing and oversized callback fields fail closed" do
     for query <- [
           "code=a",

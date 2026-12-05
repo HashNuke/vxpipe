@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.MCPPreflight do
 
     Vxpipe.MCP.PreflightRunner.run(runner, tenant, fn ->
       with :ok <- Vxpipe.Calls.MCPDiscoveryProposal.validate(input),
-           {:ok, input, listing} <- resolve_listing(input, options),
+           {:ok, input, listing} <- resolve_listing(tenant, input, options),
            {:ok, result} <- Vxpipe.MCP.Preflight.discover(tenant, input, options) do
         {:ok, if(listing, do: Map.put(result, :listing, listing), else: result)}
       end
@@ -24,8 +24,8 @@ defmodule Vxpipe.Console.MCPPreflight do
     Vxpipe.MCP.PreflightRunner.run(runner, tenant, fn ->
       with :ok <- Vxpipe.Calls.MCPDiscoveryProposal.validate(input),
            true <- input["endpoint"] == entry["endpoint"],
-           {:ok, client} <- Vxpipe.MCP.ClientMetadata.document(origin),
-           {:ok, result} <- Vxpipe.MCP.Preflight.discover(tenant, input, options) do
+           {:ok, result} <- Vxpipe.MCP.Preflight.discover(tenant, input, options),
+           {:ok, client} <- Vxpipe.MCP.ClientMetadata.for_server(origin, Map.get(result, :oauth)) do
         choice =
           Vxpipe.Console.MCPListedOAuth.choice(
             entry["authentication"]["registration"],
@@ -62,11 +62,12 @@ defmodule Vxpipe.Console.MCPPreflight do
     :exit, _ -> {:error, :mcp_discovery_unavailable}
   end
 
-  defp resolve_listing(%{"listing" => reference} = input, options) do
-    with {:ok, snapshot} <- Listing.resolve(reference, Keyword.get(options, :listing_options, [])) do
+  defp resolve_listing(owner, %{"listing" => reference} = input, options) do
+    with {:ok, snapshot} <-
+           Listing.resolve_for(owner, reference, Keyword.get(options, :listing_options, [])) do
       {:ok, input |> Map.delete("listing") |> Map.put("endpoint", snapshot["endpoint"]), snapshot}
     end
   end
 
-  defp resolve_listing(input, _options), do: {:ok, input, nil}
+  defp resolve_listing(_owner, input, _options), do: {:ok, input, nil}
 end

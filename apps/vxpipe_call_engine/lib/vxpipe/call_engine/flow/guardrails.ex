@@ -143,16 +143,10 @@ defmodule Vxpipe.CallEngine.Flow.Guardrails do
   end
 
   defp questions(value, path) when is_list(value) do
-    code = :invalid_flow
-    message = "The flow is invalid."
-
     with :ok <- check_count(value, path),
          {:ok, parsed} <- parse_questions(value, path),
          :ok <- check_text_bytes(parsed, path) do
       {:ok, parsed}
-    else
-      {:error, _error} = error -> error
-      :error -> FlowValidation.invalid(code, message, path, "must be a list of questions")
     end
   end
 

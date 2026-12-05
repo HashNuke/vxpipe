@@ -63,7 +63,11 @@ custom `Inspect` alone cannot sanitize an OTP crash report's raw arguments.
 
 Provider inheritance is by exact provider/name: an existing tenant record wins,
 including an invalid/unreadable one. Only absence permits the allowed platform
-binding. MCP connections have a non-null tenant owner and no platform fallback.
+binding. For outbound MCPs, an active tenant connection takes precedence over a platform
+connection with the same normalized endpoint. Database indexes enforce unique
+platform endpoints separately from tenant endpoints. Existing tenant ciphertext
+keeps its tenant-bound identity. Platform envelopes use a separate authenticated
+identity and version.
 
 See [Operations](../usage/operations.md#rotate-the-installation-encryption-key)
 for coordinated key rotation across provider records, MCP grants and pending
@@ -100,9 +104,16 @@ configuration supplies the supported pre-registered identity. Custom machine
 grants require advertised client-credentials support and an implemented confidential
 client method; listed recipes may impose a narrower authorization-code flow.
 
-Attempts are encrypted, short-lived and bound to user/session, tenant, draft,
+Attempts are encrypted, short-lived and bound to user/session, platform or tenant owner, draft,
 connection generation, installation revision, issuer, callback and resource.
-State is stored as a digest. Console's shared callback locates the attempt for the
+Issuers advertising RFC 9207 return an exact `iss` on the shared callback. For
+other issuers Console registers a distinct callback path derived from the exact
+issuer URL. The issuer-specific CIMD document advertises only that redirect.
+For a pre-registered client, copy the callback shown for the selected issuer.
+Console checks the received path against the saved redirect before redemption
+and verifies any supplied `iss` on either route.
+
+State is stored as a digest. Console locates the attempt for the
 same browser identity, rechecks authority, claims it once and exchanges the code
 without automatic replay. It initializes the MCP and discovers tools before a
 conditional save. A failed replacement preserves the working connection.

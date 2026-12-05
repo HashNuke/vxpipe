@@ -28,3 +28,15 @@ test.each([
 test("missing public installation metadata does not invent a callback", () => {
   expect(parseMcpDiscovery({ discovery: { ...discovery, oauth_client: null } }, endpoint, "draft").oauthClient).toBeNull();
 });
+
+test("accepts a matching issuer-specific callback and metadata document", () => {
+  const hash = "a".repeat(43);
+  const client = {
+    callback_url: discovery.oauth_client.callback_url + "/" + hash,
+    client_id: "https://console.example.test/oauth/issuers/" + hash + "/client-metadata.json",
+  };
+  const parse = (clientId: string) => parseMcpDiscovery({ discovery: { ...discovery,
+    oauth_client: { ...client, client_id: clientId } } }, endpoint, "draft");
+  expect(parse(client.client_id).oauthClient?.callbackUrl).toBe(client.callback_url);
+  expect(() => parse(client.client_id.replace(hash, "b".repeat(43)))).toThrow();
+});

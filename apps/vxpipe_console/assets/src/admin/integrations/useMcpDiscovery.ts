@@ -1,9 +1,10 @@
+import { mcpApiPrefix } from "./mcpOwner";
 import { useEffect, useState } from "react";
 import { parseMcpDiscovery, validMcpUrl, type McpDiscovery, type McpSavedReference } from "./mcpDiscoveryApi";
 import type { IntegrationFetch } from "./useInventory";
 import type { McpListingReference } from "./listedMcp";
 
-type Options = { tenantKey: string; csrfToken: string; endpoint: string; revision: string;
+type Options = { tenantKey: string | null; csrfToken: string; endpoint: string; revision: string;
   issuer?: string; listing?: McpListingReference; connection?: McpSavedReference; active: boolean; fetchImpl: IntegrationFetch; onSessionExpired: () => void };
 type State = { context: string; status: "idle" | "waiting" | "checking" | "ready" | "failed"; data: McpDiscovery | null };
 
@@ -21,7 +22,7 @@ export function useMcpDiscovery({ tenantKey, csrfToken, endpoint, revision, issu
     const timer = window.setTimeout(() => {
       setState({ context, status: "checking", data: null });
       const saved = connectionId && generation ? { connection_id: connectionId, generation } : undefined;
-      fetchImpl(`/api/tenants/${encodeURIComponent(tenantKey)}/mcp-discovery`, {
+      fetchImpl(`${mcpApiPrefix(tenantKey)}/mcp-discovery`, {
         method: "POST", credentials: "same-origin", signal: controller.signal,
         headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": csrfToken },
         body: JSON.stringify({ ...(saved ?? (listing ? { listing } : { endpoint })), revision, ...(issuer ? { issuer } : {}) }),

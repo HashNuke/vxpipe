@@ -6,7 +6,7 @@ import { saveOAuthDraft, takeOAuthDraft, type OAuthDraft, type StoredOAuthDraft 
 import { recoverRetainedOAuth } from "./retainedOAuthReturn";
 
 const redirect = (url: string) => window.location.assign(url);
-export type RestoredMcpDialog = { tenantKey: string; actorId?: string; connection?: McpConnection; initialDraft?: OAuthDraft };
+export type RestoredMcpDialog = { tenantKey: string | null; actorId?: string; connection?: McpConnection; initialDraft?: OAuthDraft };
 
 /** Callback markers are feedback only. Authorized inventory/metadata reads remain connection authority. */
 export function useOAuthReturn({ actorId, tenantKey, ready, inventory, canManageMcps, onRestore, fetchImpl = fetch, onSessionExpired, onAuthorizationRedirect = redirect }: {
@@ -23,7 +23,7 @@ export function useOAuthReturn({ actorId, tenantKey, ready, inventory, canManage
     if (value && !Array.from(value).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) && value.length <= (name === "q" ? 200 : 2048)) clean.set(name, value);
   }
   const returnTo = `${location.pathname}${clean.size ? `?${clean}` : ""}`;
-  const scope = `${actorId}:${tenantKey}`;
+  const scope = JSON.stringify([actorId, tenantKey]);
   const [notice, setNotice] = useState<{ scope: string; text: string; retry?: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
   const pending = useRef<{ identity: string; draft: StoredOAuthDraft } | null>(null);
@@ -31,14 +31,14 @@ export function useOAuthReturn({ actorId, tenantKey, ready, inventory, canManage
   const callbackContext = useRef<{ identity: string; returnTo: string } | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(location.search);
-    if (!query.has("mcp") || !tenantKey) {
+    if (!query.has("mcp")) {
       if (pending.current) { pending.current = null; setNotice(null); }
       callbackContext.current = null;
       return;
     }
     const status = query.get("mcp");
     const attemptId = query.get("mcp_attempt");
-    const identity = `${tenantKey}:${status}:${attemptId}`;
+    const identity = JSON.stringify([tenantKey, status, attemptId]);
     const attemptScope = `${scope}:${status}:${attemptId}`;
     if (pending.current?.identity !== attemptScope) pending.current = null;
     if (callbackContext.current?.identity !== identity) callbackContext.current = { identity, returnTo };
@@ -91,7 +91,7 @@ export function useOAuthReturn({ actorId, tenantKey, ready, inventory, canManage
   }, [actorId, tenantKey, ready, inventory, canManageMcps, scope, location.search, location.key, returnTo, navigate, onRestore, fetchImpl, onSessionExpired, retry]);
 
   function authorize(handoff: OAuthHandoff, draft: OAuthDraft) {
-    if (actorId && tenantKey) saveOAuthDraft({ actorId, tenantKey, attemptId: handoff.attemptId, connectionId: handoff.connectionId, returnTo, draft });
+    if (actorId) saveOAuthDraft({ actorId, tenantKey, attemptId: handoff.attemptId, connectionId: handoff.connectionId, returnTo, draft });
     onAuthorizationRedirect(handoff.authorizationUrl);
   }
   return { returnTo, authorize, notice: notice?.scope === scope ? notice.text : null,

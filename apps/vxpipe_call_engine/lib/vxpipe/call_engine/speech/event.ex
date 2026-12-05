@@ -313,6 +313,4 @@ defmodule Vxpipe.CallEngine.Speech.Event do
        do:
          is_reference(output_ref) and is_integer(start_ms) and start_ms >= 0 and
            is_integer(end_ms) and end_ms >= start_ms
-
-  defp valid_output_alignment?(_event), do: false
 end

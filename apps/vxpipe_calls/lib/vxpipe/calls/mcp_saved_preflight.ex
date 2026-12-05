@@ -4,25 +4,25 @@ defmodule Vxpipe.Calls.MCPSavedPreflight do
 
   @public_fields ~w(endpoint revision suggested_method outcome reason resource issuers oauth supported_grants listing oauth_registration oauth_client server_name)a
 
-  # MCPConnections owns current tenant write authority before and after this operation.
-  def discover(probe, tenant, input, options) do
+  # MCPConnections owns current owner write authority before and after this operation.
+  def discover(probe, owner, input, options) do
     with :ok <- supported(probe),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, connection} <- target(repository, tenant, input),
+         {:ok, connection} <- target(repository, owner, input),
          {:ok, identity} <- installation(options),
-         {:ok, registration} <- MCPSavedOAuthRegistration.fetch(repository, tenant, connection),
+         {:ok, registration} <- MCPSavedOAuthRegistration.fetch(repository, owner, connection),
          canonical =
            input |> Map.take(~w(revision issuer)) |> Map.put("endpoint", connection.endpoint),
          {:ok, result} <-
            Repositories.call(probe, :discover_saved, [
-             tenant,
+             owner,
              canonical,
              identity.origin,
              registration,
              connection.directory_entry
            ]),
          :ok <- matches(result, canonical, connection.directory_entry),
-         {:ok, current} <- target(repository, tenant, input),
+         {:ok, current} <- target(repository, owner, input),
          :ok <- unchanged(connection, current),
          {:ok, latest_identity} <- installation(options),
          :ok <- same_installation(identity, latest_identity) do
@@ -39,10 +39,10 @@ defmodule Vxpipe.Calls.MCPSavedPreflight do
       else: {:error, :mcp_discovery_unavailable}
   end
 
-  defp target(repository, tenant, %{"connection_id" => id, "generation" => generation}) do
-    with {:ok, connection} <- Repositories.call(repository, :get_retained, [tenant, id]) do
+  defp target(repository, owner, %{"connection_id" => id, "generation" => generation}) do
+    with {:ok, connection} <- Repositories.call(repository, :get_retained, [owner, id]) do
       cond do
-        connection.id != id or connection.tenant_key != tenant ->
+        connection.id != id or connection.tenant_key != owner ->
           {:error, :mcp_connection_not_found}
 
         connection.generation != generation ->

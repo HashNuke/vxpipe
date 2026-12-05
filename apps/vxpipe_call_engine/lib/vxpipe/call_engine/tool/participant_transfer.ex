@@ -116,9 +116,6 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
 
       {:error, {:transfer_denied, _}} = denied ->
         denied
-
-      _rejected_or_unavailable ->
-        {:error, :tool_failed}
     end
   end
 

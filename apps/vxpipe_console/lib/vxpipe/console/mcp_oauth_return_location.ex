@@ -1,6 +1,10 @@
 defmodule Vxpipe.Console.MCPOAuthReturnLocation do
   @moduledoc "Bounded same-tenant Integrations navigation for an OAuth attempt."
 
+  def validate(:platform, path) do
+    location("/platform/services", path)
+  end
+
   def validate(tenant, path) when is_binary(tenant) do
     if Regex.match?(~r/\A[A-Za-z0-9_-]{1,128}\z/, tenant),
       do: location("/t/#{tenant}/services", path),

@@ -139,7 +139,6 @@ defmodule Vxpipe.Gateway.WebRTC.IncomingAudio do
 
   defp classify(result) when result in [:ok, :drop, :unavailable], do: result
   defp classify({:error, reason}) when reason in [:unsupported_codec, :invalid_packet], do: :drop
-  defp classify({:error, _reason}), do: :unavailable
 
   defp fatal_audio_result?(:ok), do: false
   defp fatal_audio_result?(:disabled), do: false

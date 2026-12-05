@@ -39,7 +39,6 @@ defmodule Vxpipe.MCP.OAuthCapabilities do
            "authorization_code",
            "implicit"
          ]) and
-         metadata["authorization_response_iss_parameter_supported"] == true and
          (Enum.any?(
             Map.get(metadata, "token_endpoint_auth_methods_supported", ["client_secret_basic"]),
             &(&1 in ["none", "client_secret_basic", "client_secret_post"])

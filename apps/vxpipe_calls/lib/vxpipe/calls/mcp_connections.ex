@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.MCPConnections do
-  @moduledoc "User-authorized tenant MCP management. No platform inheritance or anonymous failure fallback."
+  @moduledoc "Platform-owned and tenant-owned MCP management with tenant effective inheritance."
   alias Vxpipe.Calls.{
     MCPConnectionTarget,
     MCPDiscoveryProposal,
@@ -40,23 +40,24 @@ defmodule Vxpipe.Calls.MCPConnections do
     :oauth_machine_grant_required
   ]
 
-  def preflight(principal, tenant, input, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
+  def preflight(principal, owner, input, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
          :ok <- MCPDiscoveryProposal.validate(input),
-         :ok <- refresh(principal, tenant, options),
+         :ok <- Vxpipe.Calls.MCPPlatformListing.check(owner, input),
+         :ok <- refresh(principal, owner, options),
          {:ok, probe} <- Repositories.fetch(options, :mcp_preflight),
-         {:ok, result} <- discover(probe, tenant, input, options),
-         :ok <- refresh(principal, tenant, options) do
+         {:ok, result} <- discover(probe, owner, input, options),
+         :ok <- refresh(principal, owner, options) do
       {:ok, result}
     end
   end
 
-  defp discover(probe, tenant, %{"connection_id" => _} = input, options),
-    do: Vxpipe.Calls.MCPSavedPreflight.discover(probe, tenant, input, options)
+  defp discover(probe, owner, %{"connection_id" => _} = input, options),
+    do: Vxpipe.Calls.MCPSavedPreflight.discover(probe, owner, input, options)
 
-  defp discover(probe, tenant, input, _options) do
-    case Repositories.call(probe, :discover, [tenant, input]) do
+  defp discover(probe, owner, input, _options) do
+    case Repositories.call(probe, :discover, [owner, input]) do
       {:ok, result} ->
         if MCPDiscoveryProposal.matches?(result, input),
           do: {:ok, result},
@@ -79,18 +80,42 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  def get(principal, tenant, id, options \\ []) do
-    with :ok <- authorize(principal, tenant, :read),
-         :ok <- tenant_exists(tenant, options),
+  def get(principal, owner, id, options \\ [])
+
+  def get(principal, :platform = owner, id, options) do
+    with :ok <- authorize(principal, owner, :read),
+         :ok <- owner_exists(owner, options),
          :ok <- identity(id, 1),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, %{id: ^id, tenant_key: ^tenant} = record} <-
-           Repositories.call(repository, :get, [tenant, id]) do
+         {:ok, %{id: ^id, tenant_key: :platform} = record} <-
+           Repositories.call(repository, :get, [owner, id]) do
       {:ok,
        record
        |> public()
        |> Map.put(:tools, Map.get(record, :catalog, []))
-       |> Map.put(:can_edit, authorize(principal, tenant, :write) == :ok)}
+       |> Map.put(:owner_scope, "platform")
+       |> Map.put(:can_edit, authorize(principal, owner, :write) == :ok)}
+    else
+      {:error, _reason} = error -> error
+      _invalid -> {:error, :mcp_connection_not_found}
+    end
+  end
+
+  def get(principal, tenant, id, options) when is_binary(tenant) do
+    with :ok <- authorize(principal, tenant, :read),
+         :ok <- owner_exists(tenant, options),
+         :ok <- identity(id, 1),
+         {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
+         {:ok, record} <- effective_get(repository, tenant, id) do
+      {:ok,
+       record
+       |> public()
+       |> Map.put(:tools, Map.get(record, :catalog, []))
+       |> Map.put(:owner_scope, owner_scope(record.tenant_key))
+       |> Map.put(
+         :can_edit,
+         record.tenant_key == tenant and authorize(principal, tenant, :write) == :ok
+       )}
     else
       {:error, _reason} = error -> error
       _invalid -> {:error, :mcp_connection_not_found}
@@ -98,74 +123,94 @@ defmodule Vxpipe.Calls.MCPConnections do
   end
 
   @doc "Public reconnect configuration for an explicitly selected revoked generation, without decryption."
-  def get_retained(principal, tenant, id, generation, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
+  def get_retained(principal, owner, id, generation, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
          :ok <- identity(id, generation),
-         :ok <- refresh(principal, tenant, options),
+         :ok <- refresh(principal, owner, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, record} <- Repositories.call(repository, :get_retained, [tenant, id]),
-         :ok <- current(record, tenant, id, generation),
+         {:ok, record} <- Repositories.call(repository, :get_retained, [owner, id]),
+         :ok <- current(record, owner, id, generation),
          :ok <- revoked(record),
-         :ok <- refresh(principal, tenant, options) do
-      {:ok, Map.put(public(record), :can_edit, true)}
+         :ok <- refresh(principal, owner, options) do
+      {:ok,
+       record
+       |> public()
+       |> Map.put(:owner_scope, owner_scope(record.tenant_key))
+       |> Map.put(:can_edit, true)}
     end
   end
 
-  def list(principal, tenant, options \\ []) do
-    with :ok <- authorize(principal, tenant, :read),
-         :ok <- tenant_exists(tenant, options),
+  def list(principal, owner, options \\ [])
+
+  def list(principal, :platform = owner, options) do
+    with :ok <- authorize(principal, owner, :read),
+         :ok <- owner_exists(owner, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, records} <- Repositories.call(repository, :list, [tenant]) do
-      if Enum.all?(records, &(&1.tenant_key == tenant)),
-        do: {:ok, Enum.map(records, &public/1)},
+         {:ok, records} <- Repositories.call(repository, :list, [owner]) do
+      if Enum.all?(records, &(&1.tenant_key == :platform)),
+        do: {:ok, Enum.map(records, &effective_public(&1, owner, principal))},
         else: {:error, :mcp_connections_unavailable}
     end
   end
 
-  def connect(principal, tenant, input, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
-         :ok <- input(input),
+  def list(principal, tenant, options) when is_binary(tenant) do
+    with :ok <- authorize(principal, tenant, :read),
+         :ok <- owner_exists(tenant, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, port} <- Repositories.fetch(options, :mcp_connection_probe),
-         :ok <- refresh(principal, tenant, options),
-         {:ok, target} <-
-           MCPConnectionTarget.resolve(port, repository, tenant, input, {:check_target, 4}),
-         :ok <- refresh(principal, tenant, options),
-         :ok <-
-           MCPConnectionTarget.lookup(repository, tenant, target, fn ->
-             refresh(principal, tenant, options)
-           end),
-         {:ok, checked} <- check_target(options, tenant, input, target),
-         :ok <- refresh(principal, tenant, options),
-         {:ok, record} <- create(repository, tenant, checked) do
-      project(record, tenant)
+         {:ok, records} <- effective_list(repository, tenant) do
+      if Enum.all?(records, &(&1.tenant_key == :platform or &1.tenant_key == tenant)),
+        do: {:ok, Enum.map(records, &effective_public(&1, tenant, principal))},
+        else: {:error, :mcp_connections_unavailable}
     end
   end
 
-  defp check_target(options, tenant, input, target) do
-    with {:ok, checked} <- probe(options, :check_target, [tenant, input, target]) do
+  def connect(principal, owner, input, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
+         :ok <- input(input),
+         :ok <- Vxpipe.Calls.MCPPlatformListing.check(owner, input),
+         {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
+         {:ok, port} <- Repositories.fetch(options, :mcp_connection_probe),
+         :ok <- refresh(principal, owner, options),
+         {:ok, target} <-
+           MCPConnectionTarget.resolve(port, repository, owner, input, {:check_target, 4}),
+         :ok <- refresh(principal, owner, options),
+         :ok <-
+           MCPConnectionTarget.lookup(repository, owner, target, fn ->
+             refresh(principal, owner, options)
+           end),
+         {:ok, checked} <- check_target(options, owner, input, target),
+         :ok <- refresh(principal, owner, options),
+         {:ok, record} <- create(repository, owner, checked) do
+      project(record, owner, principal)
+    end
+  end
+
+  defp check_target(options, owner, input, target) do
+    with {:ok, checked} <- probe(options, :check_target, [owner, input, target]) do
       if MCPConnectionTarget.checked?(checked.connection, target),
         do: {:ok, checked},
         else: {:error, :mcp_connection_failed}
     end
   end
 
-  defp create(repository, tenant, checked) do
-    case Repositories.call(repository, :create, [tenant, checked.connection, checked.secrets]) do
-      {:error, {:mcp_connection_exists, id}} -> existing_identity(repository, tenant, id)
+  defp create(repository, owner, checked) do
+    case Repositories.call(repository, :create, [owner, checked.connection, checked.secrets]) do
+      {:error, {:mcp_connection_exists, id}} -> existing_identity(repository, owner, id)
       result -> result
     end
   end
 
-  defp existing_identity(repository, tenant, id) do
-    case Repositories.call(repository, :get_retained, [tenant, id]) do
-      {:ok, %{tenant_key: ^tenant, id: ^id, status: "revoked", generation: generation}}
-      when is_integer(generation) and generation > 0 ->
+  defp existing_identity(repository, owner, id) do
+    case Repositories.call(repository, :get_retained, [owner, id]) do
+      {:ok,
+       %{tenant_key: tenant_key, id: ^id, status: "revoked", generation: generation} = _record}
+      when is_integer(generation) and generation > 0 and tenant_key == owner ->
         {:error, {:mcp_reconnect_required, %{id: id, generation: generation}}}
 
-      {:ok, %{tenant_key: ^tenant, id: ^id, status: "connected"}} ->
+      {:ok, %{tenant_key: tenant_key, id: ^id, status: "connected"} = _record}
+      when tenant_key == owner ->
         {:error, {:mcp_connection_exists, id}}
 
       {:error, _} = error ->
@@ -176,56 +221,56 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  def update(principal, tenant, id, generation, input, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
+  def update(principal, owner, id, generation, input, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
          :ok <- identity(id, generation),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, saved} <- Repositories.call(repository, :get_retained, [tenant, id]),
-         :ok <- current(saved, tenant, id, generation),
+         {:ok, saved} <- Repositories.call(repository, :get_retained, [owner, id]),
+         :ok <- current(saved, owner, id, generation),
          :ok <- connected(saved),
          {:ok, input} <- saved_input(input, saved),
-         {:ok, input} <- edit_input(input, saved, repository, tenant, id),
+         {:ok, input} <- edit_input(input, saved, repository, owner, id),
          :ok <- input(input),
-         {:ok, checked} <- check_saved(options, tenant, input, saved),
-         :ok <- refresh(principal, tenant, options),
+         {:ok, checked} <- check_saved(options, owner, input, saved),
+         :ok <- refresh(principal, owner, options),
          {:ok, record} <-
            Repositories.call(repository, :replace, [
-             tenant,
+             owner,
              id,
              generation,
              checked.connection,
              checked.secrets
            ]) do
       if record.id == id,
-        do: project(record, tenant),
+        do: project(record, owner, principal),
         else: {:error, :mcp_connections_unavailable}
     end
   end
 
-  def reconnect(principal, tenant, id, generation, input, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
+  def reconnect(principal, owner, id, generation, input, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
          :ok <- identity(id, generation),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, saved} <- Repositories.call(repository, :get_retained, [tenant, id]),
-         :ok <- current(saved, tenant, id, generation),
+         {:ok, saved} <- Repositories.call(repository, :get_retained, [owner, id]),
+         :ok <- current(saved, owner, id, generation),
          :ok <- revoked(saved),
          {:ok, input} <- saved_input(input, saved),
          :ok <- input(input),
-         {:ok, checked} <- check_saved(options, tenant, input, saved),
+         {:ok, checked} <- check_saved(options, owner, input, saved),
          :ok <- same_endpoint(saved, checked.connection),
-         :ok <- refresh(principal, tenant, options),
+         :ok <- refresh(principal, owner, options),
          {:ok, record} <-
            Repositories.call(repository, :replace, [
-             tenant,
+             owner,
              id,
              generation,
              checked.connection,
              checked.secrets
            ]) do
       if record.id == id,
-        do: project(record, tenant),
+        do: project(record, owner, principal),
         else: {:error, :mcp_connections_unavailable}
     end
   end
@@ -241,32 +286,37 @@ defmodule Vxpipe.Calls.MCPConnections do
       else: {:error, :invalid_mcp_configuration}
   end
 
-  def disconnect(principal, tenant, id, generation, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
+  def disconnect(principal, owner, id, generation, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
          :ok <- identity(id, generation),
-         :ok <- refresh(principal, tenant, options),
+         :ok <- refresh(principal, owner, options),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, record} <- Repositories.call(repository, :revoke, [tenant, id, generation]) do
+         {:ok, saved} <- Repositories.call(repository, :get_retained, [owner, id]),
+         :ok <- owner_match(saved, owner, id),
+         {:ok, record} <- Repositories.call(repository, :revoke, [owner, id, generation]) do
       if record.id == id,
-        do: project(record, tenant),
+        do: project(record, owner, principal),
         else: {:error, :mcp_connections_unavailable}
     end
   end
 
-  def refresh_tools(principal, tenant, id, generation, options \\ []) do
-    with :ok <- authorize(principal, tenant, :write),
-         :ok <- tenant_exists(tenant, options),
+  defp owner_match(%{id: id, tenant_key: owner}, owner, id), do: :ok
+  defp owner_match(_, _, _), do: {:error, :not_found}
+
+  def refresh_tools(principal, owner, id, generation, options \\ []) do
+    with :ok <- authorize(principal, owner, :write),
+         :ok <- owner_exists(owner, options),
          :ok <- identity(id, generation),
          {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
-         {:ok, saved} <- Repositories.call(repository, :resolve, [tenant, id]),
-         :ok <- current(saved, tenant, id, generation),
-         {:ok, input} <- refresh_input(saved, tenant, id, generation, options),
-         {:ok, checked} <- check(options, tenant, input),
-         :ok <- refresh(principal, tenant, options),
+         {:ok, saved} <- exact_resolve(repository, owner, id),
+         :ok <- current(saved, owner, id, generation),
+         {:ok, input} <- refresh_input(saved, owner, id, generation, options),
+         {:ok, checked} <- check(options, owner, input),
+         :ok <- refresh(principal, owner, options),
          {:ok, record} <-
            Repositories.call(repository, :refresh_catalog, [
-             tenant,
+             owner,
              id,
              generation,
              %{
@@ -276,19 +326,42 @@ defmodule Vxpipe.Calls.MCPConnections do
              Map.take(checked.connection, [:server_name, :catalog])
            ]) do
       if record.id == id,
-        do: project(record, tenant),
+        do: project(record, owner, principal),
         else: {:error, :mcp_connections_unavailable}
+    end
+  end
+
+  defp exact_resolve(repository, :platform = owner, id) do
+    Repositories.call(repository, :resolve, [owner, id])
+  end
+
+  defp exact_resolve(repository, owner, id) when is_binary(owner) do
+    {module, _} = repository
+
+    if function_exported?(module, :resolve_effective, 3) do
+      case Repositories.call(repository, :resolve_effective, [owner, id]) do
+        {:ok, %ResolvedMCPConnection{connection: %{tenant_key: ^owner}} = resolved} ->
+          {:ok, resolved}
+
+        {:ok, %ResolvedMCPConnection{}} ->
+          {:error, :not_found}
+
+        {:error, _} = error ->
+          error
+      end
+    else
+      Repositories.call(repository, :resolve, [owner, id])
     end
   end
 
   defp refresh_input(
          %ResolvedMCPConnection{connection: %{auth_method: "oauth"}} = saved,
-         tenant,
+         owner,
          id,
          generation,
          options
        ) do
-    with {:ok, current} <- MCPRuntimeCredentials.resolve(tenant, id, generation, options) do
+    with {:ok, current} <- MCPRuntimeCredentials.resolve(owner, id, generation, options) do
       {:ok,
        %{
          "endpoint" => saved.connection.endpoint,
@@ -310,12 +383,12 @@ defmodule Vxpipe.Calls.MCPConnections do
      }}
   end
 
-  defp current(%ResolvedMCPConnection{connection: connection}, tenant, id, generation),
-    do: current(connection, tenant, id, generation)
+  defp current(%ResolvedMCPConnection{connection: connection}, owner, id, generation),
+    do: current(connection, owner, id, generation)
 
-  defp current(%{tenant_key: _, id: _, generation: _} = connection, tenant, id, generation) do
+  defp current(%{tenant_key: _, id: _, generation: _} = connection, owner, id, generation) do
     cond do
-      connection.tenant_key != tenant or connection.id != id ->
+      connection.tenant_key != owner or connection.id != id ->
         {:error, :not_found}
 
       connection.generation != generation ->
@@ -326,7 +399,7 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  defp current(_saved, _tenant, _id, _generation), do: {:error, :not_found}
+  defp current(_saved, _owner, _id, _generation), do: {:error, :not_found}
 
   defp saved_input(_input, %{directory_entry: %{}, auth_method: "oauth"}),
     do: {:error, :oauth_reconnect_required}
@@ -341,15 +414,15 @@ defmodule Vxpipe.Calls.MCPConnections do
 
   defp saved_input(input, _saved), do: {:ok, input}
 
-  defp edit_input(input, saved, repository, tenant, id)
+  defp edit_input(input, saved, repository, owner, id)
        when is_map(input) do
     cond do
       Map.has_key?(input, "credentials") ->
         {:ok, input}
 
       input["endpoint"] == saved.endpoint and input["auth_method"] == saved.auth_method ->
-        with {:ok, resolved} <- Repositories.call(repository, :resolve, [tenant, id]),
-             :ok <- current(resolved, tenant, id, saved.generation),
+        with {:ok, resolved} <- Repositories.call(repository, :resolve, [owner, id]),
+             :ok <- current(resolved, owner, id, saved.generation),
              do: {:ok, Map.put(input, "credentials", resolved.secrets)}
 
       true ->
@@ -357,10 +430,12 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  defp edit_input(_input, _saved, _repository, _tenant, _id),
+  defp edit_input(_input, _saved, _repository, _owner, _id),
     do: {:error, :invalid_mcp_configuration}
 
-  defp tenant_exists(tenant, options) do
+  defp owner_exists(:platform, _options), do: :ok
+
+  defp owner_exists(tenant, options) when is_binary(tenant) do
     with {:ok, repository} <- Repositories.fetch(options, :credential_repository),
          {:ok, %Vxpipe.Calls.Tenant{key: ^tenant}} <-
            Repositories.call(repository, :fetch_tenant, [tenant]) do
@@ -371,7 +446,15 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  defp authorize(%Principal{credential_kind: :browser_session} = principal, tenant, access) do
+  defp authorize(%Principal{credential_kind: :browser_session} = principal, :platform, access) do
+    case access do
+      :read -> UserAuthorization.authorize_installation(principal, "platform_services.read")
+      :write -> UserAuthorization.authorize_installation(principal, "platform_services.write")
+    end
+  end
+
+  defp authorize(%Principal{credential_kind: :browser_session} = principal, tenant, access)
+       when is_binary(tenant) do
     with :ok <- ProviderAuth.tenant_key(tenant) do
       case access do
         :read -> UserAuthorization.authorize_tenant_service_read(principal, tenant)
@@ -380,16 +463,16 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  defp authorize(_principal, _tenant, _access), do: {:error, :forbidden}
+  defp authorize(_principal, _owner, _access), do: {:error, :forbidden}
 
-  defp refresh(original, tenant, options) do
+  defp refresh(original, owner, options) do
     case Keyword.get(options, :refresh_authority) do
       refresh when is_function(refresh, 0) ->
         case refresh.() do
           {:ok, %Principal{} = current} ->
             if current.user_public_id == original.user_public_id and
                  current.session_public_id == original.session_public_id,
-               do: authorize(current, tenant, :write),
+               do: authorize(current, owner, :write),
                else: {:error, :forbidden}
 
           _unavailable ->
@@ -452,16 +535,16 @@ defmodule Vxpipe.Calls.MCPConnections do
 
   defp identity(_id, _generation), do: {:error, :invalid_mcp_connection}
 
-  defp check(options, tenant, %{"listing" => reference} = input) do
-    with {:ok, checked} <- probe(options, :check, [tenant, input]) do
+  defp check(options, owner, %{"listing" => reference} = input) do
+    with {:ok, checked} <- probe(options, :check, [owner, input]) do
       if matches_listing?(checked.connection, reference),
         do: {:ok, checked},
         else: {:error, :mcp_connection_failed}
     end
   end
 
-  defp check(options, tenant, input) do
-    probe(options, :check, [tenant, input])
+  defp check(options, owner, input) do
+    probe(options, :check, [owner, input])
   end
 
   defp matches_listing?(
@@ -486,8 +569,8 @@ defmodule Vxpipe.Calls.MCPConnections do
 
   defp matches_listing?(_connection, _reference), do: false
 
-  defp check_saved(options, tenant, input, %{directory_entry: %{} = entry} = saved) do
-    with {:ok, checked} <- probe(options, :check_saved, [tenant, input, entry]) do
+  defp check_saved(options, owner, input, %{directory_entry: %{} = entry} = saved) do
+    with {:ok, checked} <- probe(options, :check_saved, [owner, input, entry]) do
       if Map.get(checked.connection, :directory_entry) == entry and
            Map.get(checked.connection, :endpoint) == saved.endpoint and
            Map.get(checked.connection, :directory_id) == saved.directory_id and
@@ -497,7 +580,7 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  defp check_saved(options, tenant, input, _saved), do: check(options, tenant, input)
+  defp check_saved(options, owner, input, _saved), do: check(options, owner, input)
 
   defp probe(options, operation, arguments) do
     with {:ok, probe} <- Repositories.fetch(options, :mcp_connection_probe) do
@@ -515,12 +598,66 @@ defmodule Vxpipe.Calls.MCPConnections do
     end
   end
 
-  defp project(%{tenant_key: tenant} = record, tenant), do: {:ok, public(record)}
-  defp project(_record, _tenant), do: {:error, :mcp_connections_unavailable}
+  defp effective_list({module, _} = repository, tenant) when is_binary(tenant) do
+    if Code.ensure_loaded?(module) and function_exported?(module, :list_effective, 2) do
+      Repositories.call(repository, :list_effective, [tenant])
+    else
+      Repositories.call(repository, :list, [tenant])
+    end
+  end
+
+  defp effective_get(repository, tenant, id) when is_binary(tenant) do
+    {module, _} = repository
+
+    if Code.ensure_loaded?(module) and function_exported?(module, :list_effective, 2) do
+      with {:ok, records} <- Repositories.call(repository, :list_effective, [tenant]) do
+        case Enum.find(
+               records,
+               &(&1.id == id and (&1.tenant_key == :platform or &1.tenant_key == tenant))
+             ) do
+          %{status: "connected", tenant_key: ^tenant} ->
+            Repositories.call(repository, :get, [tenant, id])
+
+          %{status: "connected", tenant_key: :platform} = inherited ->
+            {:ok, Map.delete(inherited, :oauth)}
+
+          _ ->
+            {:error, :mcp_connection_not_found}
+        end
+      end
+    else
+      case Repositories.call(repository, :get, [tenant, id]) do
+        {:ok, %{id: ^id, tenant_key: ^tenant} = record} -> {:ok, record}
+        {:error, _} = error -> error
+        _ -> {:error, :mcp_connection_not_found}
+      end
+    end
+  end
+
+  defp project(%{tenant_key: owner} = record, owner, principal) do
+    {:ok, effective_public(record, owner, principal)}
+  end
+
+  defp project(_record, _owner, _principal), do: {:error, :mcp_connections_unavailable}
+
+  defp effective_public(record, requesting_owner, principal) do
+    record
+    |> public()
+    |> Map.put(:owner_scope, owner_scope(record.tenant_key))
+    |> Map.put(
+      :can_edit,
+      record.tenant_key == requesting_owner and
+        authorize(principal, requesting_owner, :write) == :ok
+    )
+  end
+
+  defp owner_scope(:platform), do: "platform"
+  defp owner_scope(_tenant), do: "tenant"
 
   defp public(record),
     do:
       record
       |> Map.take(@public_fields)
       |> Map.put(:tool_count, length(Map.get(record, :catalog, [])))
+      |> Map.put(:owner_scope, owner_scope(Map.get(record, :tenant_key)))
 end

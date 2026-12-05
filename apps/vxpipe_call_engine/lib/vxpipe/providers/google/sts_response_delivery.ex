@@ -49,10 +49,8 @@ defmodule Vxpipe.Providers.Google.STSResponseDelivery do
   end
 
   def model_end(state) do
-    case STSResponses.model_end(state.responses) do
-      {:ok, owner} -> {:ok, %{state | responses: owner}}
-      _failure -> {:error, :session_failed}
-    end
+    {:ok, owner} = STSResponses.model_end(state.responses)
+    {:ok, %{state | responses: owner}}
   end
 
   def interrupted(state) do

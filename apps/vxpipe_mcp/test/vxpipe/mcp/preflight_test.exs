@@ -152,11 +152,11 @@ defmodule Vxpipe.MCP.PreflightTest do
 
   defp input, do: %{"endpoint" => @endpoint, "revision" => "draft-2"}
 
-  test "discovery does not suggest OAuth without issuer-response protection" do
+  test "discovery suggests CIMD when the issuer needs a distinct callback" do
     assert {:ok, result} = Preflight.discover("tenant", input(), options([@issuer], false))
-    assert result.outcome == :unsupported_oauth
-    assert result.suggested_method == nil
-    assert result.reason == :unsupported_oauth_capabilities
+    assert result.outcome == :oauth
+    assert result.suggested_method == "cimd"
+    assert result.supported_grants == ["authorization_code"]
     refute_received :anonymous_check
   end
 

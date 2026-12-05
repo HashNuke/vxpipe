@@ -3,9 +3,9 @@ defmodule Vxpipe.Console.MCPConnectionTarget do
   alias Vxpipe.Console.IntegrationsDirectory.Listing
   alias Vxpipe.MCP.StaticConfiguration
 
-  def resolve(options, _tenant, input) do
+  def resolve(options, owner, input) do
     with :ok <- issuer(input),
-         {:ok, endpoint, entry} <- endpoint(options, input) do
+         {:ok, endpoint, entry} <- endpoint(options, owner, input) do
       {:ok,
        %{
          endpoint: endpoint,
@@ -17,16 +17,17 @@ defmodule Vxpipe.Console.MCPConnectionTarget do
     end
   end
 
-  defp endpoint(options, %{"listing" => reference}) do
-    with {:ok, entry} <- Listing.resolve(reference, Keyword.get(options, :listing_options, [])),
+  defp endpoint(options, owner, %{"listing" => reference}) do
+    with {:ok, entry} <-
+           Listing.resolve_for(owner, reference, Keyword.get(options, :listing_options, [])),
          do: {:ok, entry["endpoint"], entry}
   end
 
-  defp endpoint(_options, %{"endpoint" => value}) do
+  defp endpoint(_options, _owner, %{"endpoint" => value}) do
     with {:ok, endpoint} <- StaticConfiguration.endpoint(value), do: {:ok, endpoint, nil}
   end
 
-  defp endpoint(_, _), do: {:error, :invalid_mcp_endpoint}
+  defp endpoint(_, _, _), do: {:error, :invalid_mcp_endpoint}
 
   defp issuer(%{"issuer" => issuer}) do
     with {:ok, _} <- StaticConfiguration.endpoint(issuer),

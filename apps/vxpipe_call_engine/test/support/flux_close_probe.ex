@@ -176,7 +176,7 @@ defmodule Vxpipe.CallEngine.TestFluxCloseProbe do
 
   defp send_input(evidence, pcm, context) do
     size = min(byte_size(pcm), @chunk_bytes)
-    <<chunk::binary-size(size), rest::binary>> = pcm
+    <<chunk::binary-size(^size), rest::binary>> = pcm
     evidence |> send_frame({:binary, chunk}, context) |> send_input(rest, context)
   end
 

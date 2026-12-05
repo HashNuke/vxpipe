@@ -1,5 +1,5 @@
 defmodule Vxpipe.Calls.MCPRuntimeCatalog do
-  @moduledoc "Private startup bindings for saved tenant MCP tools selected by a prepared call."
+  @moduledoc "Private startup bindings for effective MCP tools selected by a prepared call."
 
   alias Vxpipe.CallEngine.RemoteMCP.IntegrationCatalog
 
@@ -42,9 +42,9 @@ defmodule Vxpipe.Calls.MCPRuntimeCatalog do
       with {generation, ""} <- Integer.parse(remote.configuration_generation),
            {:ok, repository} <- Repositories.fetch(options, :mcp_connection_repository),
            {:ok, %ResolvedMCPConnection{} = saved} <-
-             Repositories.call(repository, :resolve, [tenant, remote.integration_id]),
+             effective_resolve(repository, tenant, remote.integration_id),
            true <-
-             saved.connection.tenant_key == tenant and
+             saved.connection.tenant_key in [tenant, :platform] and
                saved.connection.id == remote.integration_id and
                saved.connection.generation == generation and
                saved.connection.status == "connected",
@@ -74,6 +74,14 @@ defmodule Vxpipe.Calls.MCPRuntimeCatalog do
         _ -> {:halt, {:error, :mcp_connection_unavailable}}
       end
     end)
+  end
+
+  defp effective_resolve({module, _} = repository, tenant, id) do
+    if Code.ensure_loaded?(module) and function_exported?(module, :resolve_effective, 3) do
+      Repositories.call(repository, :resolve_effective, [tenant, id])
+    else
+      Repositories.call(repository, :resolve, [tenant, id])
+    end
   end
 
   defp configuration(%ResolvedMCPConnection{connection: %{auth_method: "oauth"}} = saved) do

@@ -88,7 +88,7 @@ defmodule Vxpipe.Console.MCPOAuthEndpointTest do
     assert_receive {:oauth_prepared, @tenant}
     assert_receive {:oauth_attempt_saved, @tenant, attributes}
     assert attributes.installation_revision == 2
-    assert (build_conn() |> post("https://localhost/api/platform/mcp-oauth", input)).status == 404
+    assert (build_conn() |> post("https://localhost/api/platform/mcp-oauth", input)).status == 401
   end
 
   test "OAuth reconnect is session and CSRF protected and binds the saved generation" do

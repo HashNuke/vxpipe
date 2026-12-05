@@ -3,6 +3,7 @@ defmodule Vxpipe.MCP.OAuthRegistrationTest do
   alias Vxpipe.MCP.OAuthRegistration
   @origin "https://console.example.test"
   @metadata %{
+    "authorization_response_iss_parameter_supported" => true,
     "issuer" => "https://auth.example.test",
     "authorization_endpoint" => "https://auth.example.test/authorize",
     "token_endpoint" => "https://auth.example.test/token",

@@ -1,13 +1,12 @@
 ---
 title: Integrations and credentials
-description: Connect AI, speech, telephony and tenant MCP services.
+description: Connect AI, speech, telephony and MCP services for a tenant or the installation.
 sidebar:
   order: 6
 ---
 
 Open a tenant's **Integrations** to see its connected services, browse categories
-or search the public directory. Platform integrations can supply shared native
-AI and telephony services; MCP connections always belong to a tenant.
+or search the public directory. Tenants can use shared platform connections for native AI, telephony and custom MCP servers.
 
 ## Native AI, speech and telephony
 
@@ -41,7 +40,11 @@ select the intended saved credential rather than assuming an arbitrary name.
 
 ## Connect an MCP
 
-Choose a listed MCP or **Connect other MCP**. A custom connection needs the full
+To share one upstream account across all tenants, open **Platform Services** with platform service write access and choose **Connect other MCP**. For a tenant-specific account, open the inherited connection on that tenant’s Services page and choose **Use my own account**. The form fills in the same MCP server URL. Tenant service writers manage their own account, while platform service writers manage the shared account.
+
+For Todoist, enter `https://ai.todoist.net/mcp`. After discovery, use **OAuth - CIMD**, choose **Connect**, and sign in to the Todoist account whose tools the connection should expose.
+
+Tenant Services also offers listed MCPs. A custom connection needs the full
 MCP endpoint, including its path. Do not put tokens in the URL. Endpoint preflight
 checks available authentication metadata; it does not invoke a business tool.
 
@@ -59,6 +62,8 @@ After credentials are saved or OAuth succeeds, Vxpipe initializes the MCP and
 discovers its tools. A token alone is not readiness. A connected server may
 legitimately expose no tools. Test the actual operation you need: discovering a
 booking tool does not prove the authorized account can make a booking.
+
+An active tenant connection takes precedence over a platform connection for the same normalized endpoint. Disconnect the tenant connection to make the platform connection available again. Flow selections refer to a particular saved connection. When switching accounts, select the tools from the effective connection and prepare a fresh call.
 
 ## Catalogs and refresh
 
