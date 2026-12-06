@@ -12,7 +12,7 @@ import { AddToolsModal } from "./add-tools-modal";
 import { EditToolModal } from "./edit-tool-modal";
 import { TransferToolEditor } from "./transfer-tool-editor";
 import { agent, setTools } from "./edits";
-import type { InspectorProps, ToolCatalog } from "./inspectorTypes";
+import { integrationLabel, type InspectorProps, type ToolCatalog } from "./inspectorTypes";
 
 export function AgentToolsPanel({ participantKey, integrations, catalog, ...props }: InspectorProps & { participantKey: string; integrations: string[]; catalog?: ToolCatalog }) {
   const [editing, setEditing] = useState<{ name?: string } | null>(null);
@@ -23,6 +23,11 @@ export function AgentToolsPanel({ participantKey, integrations, catalog, ...prop
   const destinations = participant.transfers ?? [];
   const hasTransfer = destinations.length > 0;
   const tools: Record<string, ToolSelection> = hasTransfer ? { ...configured, transfer: { type: "platform", tool: "transfer" } } : configured;
+  function label(name: string, tool: ToolSelection) {
+    if (tool.type !== "mcp" || !tool.integration) return name;
+    const server = catalog ? integrationLabel(catalog, tool.integration) : tool.integration;
+    return `${server} · ${tool.tool}`;
+  }
   function remove(name: string) {
     if (hasTransfer && name === "transfer") {
       props.onChange(destinations.reduce((doc, destination) => setTransfer(doc, participantKey, destination, false), props.document));
@@ -38,13 +43,13 @@ export function AgentToolsPanel({ participantKey, integrations, catalog, ...prop
     <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-medium">Enabled tools</h3><Button variant="secondary" size="sm" disabled={props.document.readOnly} onClick={() => setEditing({})}><Plus className="h-4 w-4" />Add tool</Button></div>
     <ItemGroup className="rounded-md border border-border/60">{Object.entries(tools).map(([name, tool], index) => <Fragment key={name}>
       {index > 0 && <ItemSeparator />}<IssueAnchor path={["participants", participantKey, "tools", name]} issues={props.issues}><Item size="sm">
-        <ItemContent className="min-w-0"><ItemTitle className="max-w-full gap-1.5"><span className="min-w-0 wrap-anywhere">{tool.type} · {name}</span>{tool.conversation_mode !== "non_blocking" && <Tooltip><TooltipTrigger asChild><button type="button" aria-label={`${name}: Blocking`} className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"><RotateCwFadingClock aria-hidden className="size-4" /></button></TooltipTrigger><TooltipContent side="top" sideOffset={4}>Blocking</TooltipContent></Tooltip>}</ItemTitle>
+        <ItemContent className="min-w-0"><ItemTitle className="max-w-full gap-1.5"><span className="min-w-0 wrap-anywhere">{tool.type === "mcp" ? label(name, tool) : `${tool.type} · ${name}`}</span>{tool.conversation_mode !== "non_blocking" && <Tooltip><TooltipTrigger asChild><button type="button" aria-label={`${label(name, tool)}: Blocking`} className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"><RotateCwFadingClock aria-hidden className="size-4" /></button></TooltipTrigger><TooltipContent side="top" sideOffset={4}>Blocking</TooltipContent></Tooltip>}</ItemTitle>
           {hasTransfer && name === "transfer" && <div aria-label="Allowed destinations" className="flex flex-wrap gap-1">
             {destinations.map(key => <Badge variant="outline" key={key}>{key}</Badge>)}
           </div>}</ItemContent>
-        <ItemActions><Button variant="ghost" size="icon-sm" aria-label={`Edit ${name}`} disabled={props.document.readOnly} onClick={() => setEditing({ name })}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} disabled={props.document.readOnly} onClick={() => remove(name)}><Trash2 className="h-4 w-4" /></Button></ItemActions>
+        <ItemActions><Button variant="ghost" size="icon-sm" aria-label={`Edit ${label(name, tool)}`} disabled={props.document.readOnly} onClick={() => setEditing({ name })}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon-sm" aria-label={`Remove ${label(name, tool)}`} disabled={props.document.readOnly} onClick={() => remove(name)}><Trash2 className="h-4 w-4" /></Button></ItemActions>
       </Item></IssueAnchor>
     </Fragment>)}{!Object.keys(tools).length && <Item size="sm"><ItemContent><ItemDescription>No tools enabled for this agent.</ItemDescription></ItemContent></Item>}</ItemGroup>
-    {selected && (selected.name === "transfer" ? <TransferToolEditor {...props} participantKey={participantKey} onClose={close} /> : selected.name !== undefined ? <EditToolModal key={`${selected.name}:${request?.id ?? "manual"}`} {...props} participantKey={participantKey} name={selected.name} onClose={close} /> : <AddToolsModal {...props} participantKey={participantKey} integrations={integrations} catalog={catalog} onClose={close} />)}
+    {selected && (selected.name === "transfer" ? <TransferToolEditor {...props} participantKey={participantKey} onClose={close} /> : selected.name !== undefined ? <EditToolModal key={`${selected.name}:${request?.id ?? "manual"}`} {...props} participantKey={participantKey} name={selected.name} catalog={catalog} onClose={close} /> : <AddToolsModal {...props} participantKey={participantKey} integrations={integrations} catalog={catalog} onClose={close} />)}
   </div></TooltipProvider>;
 }

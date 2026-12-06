@@ -7,7 +7,11 @@ defmodule Vxpipe.Calls.SavedMCPCompilationCatalog do
 
   def build(tenant, options) when is_binary(tenant) do
     with {:ok, records} <- SavedMCPCatalog.records(tenant, options),
-         true <- length(Enum.uniq_by(records, & &1.id)) == length(records),
+         do: from_records(tenant, records)
+  end
+
+  def from_records(tenant, records) do
+    with true <- length(Enum.uniq_by(records, & &1.id)) == length(records),
          {:ok, integrations} <- integrations(records),
          {:ok, catalog} <- IntegrationCatalog.new(tenants: %{tenant => integrations}) do
       {:ok, catalog}

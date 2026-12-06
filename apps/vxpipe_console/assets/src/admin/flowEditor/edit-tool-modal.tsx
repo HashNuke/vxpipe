@@ -6,9 +6,9 @@ import { ChoiceField } from "./editor-fields";
 import { agent } from "./edits";
 import { IssueAnchor } from "./issue-anchor";
 import { setTool } from "./tool-edits";
-import type { InspectorProps } from "./inspectorTypes";
+import { integrationLabel, type InspectorProps, type ToolCatalog } from "./inspectorTypes";
 
-export function EditToolModal({ document, onChange, issues, participantKey, name, onClose }: InspectorProps & { participantKey: string; name: string; onClose: () => void }) {
+export function EditToolModal({ document, onChange, issues, participantKey, name, catalog, onClose }: InspectorProps & { participantKey: string; name: string; catalog?: ToolCatalog; onClose: () => void }) {
   const saved = agent(document.source, participantKey).tools?.[name];
   const [mode, setMode] = useState(saved?.conversation_mode ?? "blocking");
   const [error, setError] = useState("");
@@ -30,7 +30,7 @@ export function EditToolModal({ document, onChange, issues, participantKey, name
     }
   }
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="sm:max-w-md">
-    <DialogHeader className="text-left"><DialogTitle>Edit tool</DialogTitle><DialogDescription className="wrap-anywhere">{saved?.type === "mcp" ? `${saved.integration} · ${saved.tool}` : saved?.tool ?? name}</DialogDescription></DialogHeader>
+    <DialogHeader className="text-left"><DialogTitle>Edit tool</DialogTitle><DialogDescription className="wrap-anywhere">{saved?.type === "mcp" ? `${catalog && saved.integration ? integrationLabel(catalog, saved.integration) : saved.integration} · ${saved.tool}` : saved?.tool ?? name}</DialogDescription></DialogHeader>
     <IssueAnchor path={path} issues={issues}>
       <ChoiceField label="Conversation mode" path={[...path, "conversation_mode"]} issues={issues} disabled={document.readOnly} value={mode}
         choices={[{ value: "blocking", label: "Blocking" }, { value: "non_blocking", label: "Non-blocking" }]} onChange={(value) => setMode(value === "non_blocking" ? "non_blocking" : "blocking")}

@@ -2,7 +2,14 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
   @moduledoc false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.Calls.{CallDurationSettings, SavedMCPCompilationCatalog, TelephonyPlanBindings}
+
+  alias Vxpipe.Calls.{
+    CallDurationSettings,
+    SavedMCPCatalog,
+    SavedMCPCompilationCatalog,
+    SavedMCPToolNames,
+    TelephonyPlanBindings
+  }
 
   @spec compile(
           Vxpipe.CallEngine.Flow.t(),
@@ -19,7 +26,7 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
     with {:ok, registries} <- registries(options),
          {:ok, duration_options} <-
            CallDurationSettings.compiler_options(invocation.tenant_id, options),
-         {:ok, engine_options} <- engine_options(flow, invocation.tenant_id, options),
+         {:ok, flow, engine_options} <- engine_options(flow, invocation.tenant_id, options),
          {:ok, plan} <-
            CallEngine.compile_flow(
              flow,
@@ -44,7 +51,7 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
 
   defp engine_options(flow, tenant, options) do
     case Keyword.fetch(options, :mcp_catalog_store) do
-      {:ok, catalog_store} -> {:ok, [mcp_catalog_store: catalog_store]}
+      {:ok, catalog_store} -> {:ok, flow, [mcp_catalog_store: catalog_store]}
       :error -> saved_catalog_options(flow, tenant, options)
     end
   end
@@ -56,10 +63,13 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
       end)
 
     if remote? do
-      with {:ok, catalog} <- SavedMCPCompilationCatalog.build(tenant, options),
-           do: {:ok, [mcp_catalog_store: catalog]}
+      with {:ok, records} <- SavedMCPCatalog.records(tenant, options),
+           {:ok, catalog} <- SavedMCPCompilationCatalog.from_records(tenant, records) do
+        flow = SavedMCPToolNames.upgrade_flow(flow, SavedMCPToolNames.from_records(records))
+        {:ok, flow, [mcp_catalog_store: catalog]}
+      end
     else
-      {:ok, []}
+      {:ok, flow, []}
     end
   end
 end
