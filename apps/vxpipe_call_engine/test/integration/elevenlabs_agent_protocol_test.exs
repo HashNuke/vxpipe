@@ -213,7 +213,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsAgentProtocolTest do
 
   defp stream(socket, pcm, state) do
     size = min(byte_size(pcm), 3_200)
-    <<chunk::binary-size(size), rest::binary>> = pcm
+    <<chunk::binary-size(^size), rest::binary>> = pcm
     :ok = AgentSocket.send_audio(socket, chunk)
     reference = make_ref()
     Process.send_after(self(), {:agent_audio_pace, reference}, div(size, 32))

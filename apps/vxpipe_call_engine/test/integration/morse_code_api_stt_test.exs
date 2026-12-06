@@ -25,7 +25,7 @@ defmodule Vxpipe.CallEngine.Integration.MorseCodeApiSTTTest do
     assert {:ok, pcm} = Encoder.encode(profile, "E E")
     # One dot plus a seven-unit word gap, at 60 ms/unit and 16 kHz S16LE.
     prefix_bytes = div(8 * 60 * 16_000 * 2, 1_000)
-    <<prefix::binary-size(prefix_bytes), suffix::binary>> = pcm
+    <<prefix::binary-size(^prefix_bytes), suffix::binary>> = pcm
 
     refs =
       for _ <- 1..2 do

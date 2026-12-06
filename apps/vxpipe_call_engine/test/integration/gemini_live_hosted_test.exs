@@ -241,7 +241,7 @@ defmodule Vxpipe.CallEngine.Integration.GeminiLiveHostedTest do
 
   defp push_frame(session, %{stream: {reference, context, pcm}} = state, reference) do
     size = min(byte_size(pcm), 640)
-    <<frame::binary-size(size), rest::binary>> = pcm
+    <<frame::binary-size(^size), rest::binary>> = pcm
     assert :ok = Session.push_audio(session, frame, response_context: context)
 
     if rest == <<>> do

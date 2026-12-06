@@ -463,7 +463,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
     remainder = rem(byte_size(pcm), 320)
 
     if remainder > 0 do
-      <<_::binary-size(byte_size(pcm) - remainder), tail::binary>> = pcm
+      <<_::binary-size(byte_size(^pcm) - ^remainder), tail::binary>> = pcm
       assert :ok = SpeechToSpeech.offer_audio(state, @human_connection, tail)
     end
 

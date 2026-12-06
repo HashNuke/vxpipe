@@ -120,7 +120,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsScribeProtocolTest do
 
   defp stream_audio(socket, pcm) do
     size = min(byte_size(pcm), 3_200)
-    <<chunk::binary-size(size), remaining::binary>> = pcm
+    <<chunk::binary-size(^size), remaining::binary>> = pcm
     assert :ok = ScribeSocket.send_audio(socket, chunk)
     reference = make_ref()
     Process.send_after(self(), {:audio_pace, reference}, div(size, 32))

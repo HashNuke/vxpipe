@@ -13,7 +13,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsScribeControlledSegmentsTest d
     fixture = File.read!(LiveFixture.pcm_path())
     size = byte_size(fixture) - 64_000
     assert size > 0 and rem(size, 2) == 0
-    <<phrase::binary-size(size), silence::binary>> = fixture
+    <<phrase::binary-size(^size), silence::binary>> = fixture
     assert silence == :binary.copy(<<0>>, 64_000)
     audio = :binary.copy(phrase, 10) <> silence
     assert byte_size(audio) > 20 * 32_000 and byte_size(audio) <= 25 * 32_000
@@ -63,7 +63,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsScribeControlledSegmentsTest d
 
   defp stream(socket, turn, audio, segments, ends) do
     size = min(byte_size(audio), 3_200)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     assert {:ok, turn, actions} = ScribeTurn.push_audio(turn, chunk)
     {turn, segments, ends} = execute(socket, turn, actions, segments, ends)
     stream(socket, turn, rest, segments, ends)

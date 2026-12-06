@@ -72,7 +72,7 @@ defmodule Vxpipe.CallEngine.Integration.MorseCodeApiCodecTest do
 
       remaining ->
         count = min(byte_size(remaining), 317)
-        <<chunk::binary-size(count), tail::binary>> = remaining
+        <<chunk::binary-size(^count), tail::binary>> = remaining
         {chunk, tail}
     end)
   end

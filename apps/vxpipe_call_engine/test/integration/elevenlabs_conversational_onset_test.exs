@@ -69,7 +69,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsConversationalOnsetTest do
       session = start_session(@vad)
       fixture = File.read!(LiveFixture.pcm_path())
       bytes = byte_size(fixture) - 64_000
-      <<phrase::binary-size(bytes), tail::binary>> = fixture
+      <<phrase::binary-size(^bytes), tail::binary>> = fixture
       assert tail == :binary.copy(<<0>>, 64_000)
       audio = :binary.copy(phrase, 19) <> :binary.copy(<<0>>, 128_000)
       events = stream(session, audio, []) |> then(&drain(session, &1))
@@ -142,7 +142,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsConversationalOnsetTest do
 
   defp stream(session, audio, events) do
     bytes = min(byte_size(audio), 640)
-    <<chunk::binary-size(bytes), remaining::binary>> = audio
+    <<chunk::binary-size(^bytes), remaining::binary>> = audio
     assert :ok = Session.push_audio(session, chunk)
     token = make_ref()
     Process.send_after(self(), {:pace, token}, div(bytes, 32))

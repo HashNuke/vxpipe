@@ -150,7 +150,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsScribePartialLatencyTest do
 
   defp stream(socket, audio, started, sent, observed, model) do
     size = min(640, byte_size(audio))
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     sent = sent + size
     due = started + div(sent, 32)
     observed = receive_until(socket, observed, started, due)

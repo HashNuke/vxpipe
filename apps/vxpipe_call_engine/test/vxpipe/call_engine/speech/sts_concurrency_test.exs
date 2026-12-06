@@ -133,7 +133,7 @@ defmodule Vxpipe.CallEngine.Speech.STSConcurrencyTest do
     remainder = rem(byte_size(pcm), 320)
 
     if remainder > 0 do
-      <<_::binary-size(byte_size(pcm) - remainder), tail::binary>> = pcm
+      <<_::binary-size(byte_size(^pcm) - ^remainder), tail::binary>> = pcm
       :ok = SpeechToSpeech.push_audio(capability, human, tail)
     end
   end
