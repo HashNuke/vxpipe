@@ -261,7 +261,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
 
   defp stream_pcm(connection, identity, pcm, position) do
     size = min(byte_size(pcm), 640)
-    <<chunk::binary-size(size), rest::binary>> = pcm
+    <<chunk::binary-size(^size), rest::binary>> = pcm
 
     frame =
       struct!(

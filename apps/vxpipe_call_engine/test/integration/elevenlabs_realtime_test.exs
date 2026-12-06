@@ -86,7 +86,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsRealtimeTest do
 
   defp stream(session, context, pcm) do
     size = min(byte_size(pcm), 4_800)
-    <<chunk::binary-size(size), rest::binary>> = pcm
+    <<chunk::binary-size(^size), rest::binary>> = pcm
     result = Session.push_audio(session, chunk, response_context: context)
 
     if result != :ok do

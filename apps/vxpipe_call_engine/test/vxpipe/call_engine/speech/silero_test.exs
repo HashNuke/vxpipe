@@ -87,7 +87,7 @@ defmodule Vxpipe.CallEngine.Speech.SileroTest do
 
   defp classified_activity(stream, boundary, audio) do
     size = min(byte_size(audio), 3_200)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     assert {:ok, reference} = ActivityRuntime.submit(stream, chunk, __MODULE__.Runtime)
     assert_receive {:vxpipe_speech_activity, ^reference, {:ok, stream, probabilities}}, 15_000
 
@@ -105,7 +105,7 @@ defmodule Vxpipe.CallEngine.Speech.SileroTest do
 
   defp classify(model, state, audio, size) do
     length = min(byte_size(audio), size)
-    <<chunk::binary-size(length), rest::binary>> = audio
+    <<chunk::binary-size(^length), rest::binary>> = audio
     assert {:ok, state, probabilities} = Silero.push(state, model, chunk)
     {:ok, state, later} = classify(model, state, rest, size)
     {:ok, state, probabilities ++ later}

@@ -544,7 +544,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTSessionTest do
 
   defp chunks(audio) do
     size = min(byte_size(audio), 32_000)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     [chunk | chunks(rest)]
   end
 
@@ -622,7 +622,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTSessionTest do
   defp classify(_model, %Silero{} = stream, audio) do
     combined = stream.pending <> audio
     frames = div(byte_size(combined), 1_024)
-    <<complete::binary-size(frames * 1_024), pending::binary>> = combined
+    <<complete::binary-size(^frames * 1_024), pending::binary>> = combined
 
     probabilities =
       for <<frame::binary-size(1_024) <- complete>>,

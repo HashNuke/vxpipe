@@ -190,7 +190,7 @@ defmodule Vxpipe.Console.Integration.InworldConfiguredRoomTest do
 
   defp stream(caller, audio, events, position) do
     size = min(byte_size(audio), 640)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     attachment = SpeechConnection.attachment(caller.connection)
     identity = caller.command
 

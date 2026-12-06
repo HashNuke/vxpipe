@@ -111,7 +111,7 @@ defmodule Vxpipe.Console.Integration.ElevenLabsConfiguredRoomTest do
 
     audio = long_audio()
     prefix_size = 21 * 32_000
-    <<prefix::binary-size(prefix_size), tail::binary>> = audio
+    <<prefix::binary-size(^prefix_size), tail::binary>> = audio
     events = stream(caller, prefix, [], 0)
     assert finals(events) == [], "recognizer segmentation ended the caller turn early"
     events = stream(caller, tail, events, prefix_size)
@@ -293,7 +293,7 @@ defmodule Vxpipe.Console.Integration.ElevenLabsConfiguredRoomTest do
   defp long_audio do
     fixture = File.read!(LiveFixture.pcm_path())
     size = byte_size(fixture) - 64_000
-    <<phrase::binary-size(size), tail::binary>> = fixture
+    <<phrase::binary-size(^size), tail::binary>> = fixture
     assert tail == :binary.copy(<<0>>, 64_000)
     audio = :binary.copy(phrase, 10) <> File.read!(LiveFixture.short_pcm_path()) <> tail
     assert byte_size(audio) in (21 * 32_000)..(25 * 32_000)
@@ -304,7 +304,7 @@ defmodule Vxpipe.Console.Integration.ElevenLabsConfiguredRoomTest do
 
   defp stream(caller, audio, events, position) do
     size = min(byte_size(audio), 640)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     attachment = SpeechConnection.attachment(caller.connection)
     identity = caller.command
 
@@ -429,7 +429,7 @@ defmodule Vxpipe.Console.Integration.ElevenLabsConfiguredRoomTest do
 
   defp pcm_digests(pcm) do
     size = min(byte_size(pcm), 640)
-    <<chunk::binary-size(size), rest::binary>> = pcm
+    <<chunk::binary-size(^size), rest::binary>> = pcm
     [:crypto.hash(:sha256, chunk) | pcm_digests(rest)]
   end
 

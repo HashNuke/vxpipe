@@ -232,7 +232,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsSpeechToTextTest do
 
   defp stream(session, audio, events) do
     size = min(byte_size(audio), 3_200)
-    <<chunk::binary-size(size), rest::binary>> = audio
+    <<chunk::binary-size(^size), rest::binary>> = audio
     assert :ok = Session.push_audio(session, chunk)
     ref = make_ref()
     Process.send_after(self(), {:audio_pace, ref}, div(size, 32))

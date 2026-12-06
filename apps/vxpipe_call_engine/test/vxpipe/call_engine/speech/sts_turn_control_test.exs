@@ -96,7 +96,7 @@ defmodule Vxpipe.CallEngine.Speech.STSTurnControlTest do
     remainder = rem(byte_size(pcm), 320)
 
     if remainder > 0 do
-      <<_::binary-size(byte_size(pcm) - remainder), tail::binary>> = pcm
+      <<_::binary-size(byte_size(^pcm) - ^remainder), tail::binary>> = pcm
       assert :ok = Session.push_audio(session, tail)
     end
   end

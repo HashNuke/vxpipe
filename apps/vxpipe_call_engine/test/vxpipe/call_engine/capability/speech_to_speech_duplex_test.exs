@@ -571,7 +571,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechDuplexTest do
     remainder = rem(byte_size(pcm), 320)
 
     if remainder > 0 do
-      <<_::binary-size(byte_size(pcm) - remainder), tail::binary>> = pcm
+      <<_::binary-size(byte_size(^pcm) - ^remainder), tail::binary>> = pcm
       assert :ok = SpeechToSpeech.push_audio(capability, @human, tail)
     end
   end

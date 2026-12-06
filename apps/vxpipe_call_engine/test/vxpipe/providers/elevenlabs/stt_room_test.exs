@@ -253,7 +253,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTRoomTest do
   defp classify(_model, %Silero{} = stream, audio) do
     combined = stream.pending <> audio
     count = div(byte_size(combined), 1_024)
-    <<complete::binary-size(count * 1_024), pending::binary>> = combined
+    <<complete::binary-size(^count * 1_024), pending::binary>> = combined
 
     probabilities =
       for <<frame::binary-size(1_024) <- complete>>,

@@ -464,7 +464,7 @@ defmodule Vxpipe.CallEngine.Speech.STTSessionTest do
 
   defp split_repeatedly(binary, [size | sizes], all_sizes, chunks)
        when byte_size(binary) > size do
-    <<chunk::binary-size(size), rest::binary>> = binary
+    <<chunk::binary-size(^size), rest::binary>> = binary
     split_repeatedly(rest, sizes, all_sizes, [chunk | chunks])
   end
 

@@ -546,7 +546,7 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
 
   defp decode_track_vint(<<first, _::binary>> = bin) do
     length = vint_octets(first)
-    <<vint::binary-size(length), rest::binary>> = bin
+    <<vint::binary-size(^length), rest::binary>> = bin
     {decode_vint(vint), rest}
   end
 
@@ -614,7 +614,7 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
     length = vint_octets(first)
 
     if byte_size(bin) >= length do
-      <<prefix::binary-size(length), rest::binary>> = bin
+      <<prefix::binary-size(^length), rest::binary>> = bin
       {:ok, decode_vint(prefix), rest}
     else
       {:error, :invalid_size}
@@ -639,7 +639,7 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
   end
 
   defp read_payload(bin, size) when byte_size(bin) >= size do
-    <<payload::binary-size(size), rest::binary>> = bin
+    <<payload::binary-size(^size), rest::binary>> = bin
     {:ok, payload, rest}
   end
 

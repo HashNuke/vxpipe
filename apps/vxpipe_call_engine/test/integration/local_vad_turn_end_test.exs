@@ -100,7 +100,7 @@ defmodule Vxpipe.CallEngine.Integration.LocalVADTurnEndTest do
 
   defp stream(session, audio, events) do
     bytes = min(byte_size(audio), 640)
-    <<chunk::binary-size(bytes), remaining::binary>> = audio
+    <<chunk::binary-size(^bytes), remaining::binary>> = audio
     assert :ok = Session.push_audio(session, chunk)
     token = make_ref()
     Process.send_after(self(), {:pace, token}, div(bytes, 32))

@@ -13,7 +13,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsScribeLongVADTest do
     fixture = File.read!(LiveFixture.pcm_path())
     speech_bytes = byte_size(fixture) - 64_000
     assert speech_bytes > 0 and rem(speech_bytes, 2) == 0
-    <<phrase::binary-size(speech_bytes), trailing::binary>> = fixture
+    <<phrase::binary-size(^speech_bytes), trailing::binary>> = fixture
     assert trailing == :binary.copy(<<0>>, 64_000)
 
     # Remove only the fixture generator's known two-second silence tail.
@@ -84,7 +84,7 @@ defmodule Vxpipe.CallEngine.Integration.ElevenLabsScribeLongVADTest do
 
   defp stream(socket, pcm, phase, accepted, observations) do
     size = min(byte_size(pcm), 3_200)
-    <<chunk::binary-size(size), remaining::binary>> = pcm
+    <<chunk::binary-size(^size), remaining::binary>> = pcm
     assert :ok = ScribeSocket.send_audio(socket, chunk)
     accepted = accepted + size
     reference = make_ref()
