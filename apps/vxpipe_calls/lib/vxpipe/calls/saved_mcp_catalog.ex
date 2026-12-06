@@ -1,6 +1,6 @@
 defmodule Vxpipe.Calls.SavedMCPCatalog do
   @moduledoc "Secret-free cached tool choices from effective tenant connections (platform inherited, tenant override wins)."
-  alias Vxpipe.Calls.Repositories
+  alias Vxpipe.Calls.{Repositories, SavedMCPToolNames}
 
   def names(tenant, options) do
     {:ok, labels} = labels(tenant, options)
@@ -15,8 +15,12 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
   end
 
   def tools(tenant, options) do
-    with {:ok, records} <- records(tenant, options),
-         do: {:ok, records |> Enum.flat_map(&tools/1) |> Enum.sort_by(&{&1.integration, &1.tool})}
+    with {:ok, records} <- records(tenant, options) do
+      names = SavedMCPToolNames.from_records(records)
+
+      {:ok,
+       records |> Enum.flat_map(&record_tools(&1, names)) |> Enum.sort_by(&{&1.integration, &1.tool})}
+    end
   end
 
   @doc false
@@ -82,30 +86,21 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
 
   defp valid_tool?(_), do: false
 
-  defp tools(record),
+  defp record_tools(record, names),
     do:
       record.catalog
       |> Enum.filter(&(Vxpipe.MCP.ArgumentValidator.validate_schema(&1["inputSchema"]) == :ok))
       |> Enum.map(fn tool ->
-        %{
+        entry = %{
           type: "mcp",
           integration: record.id,
           tool: tool["name"],
           description: Map.get(tool, "description", "")
         }
-        |> add_registered_name()
+
+        case Map.fetch(names, {record.id, tool["name"]}) do
+          {:ok, name} -> Map.put(entry, :registered_name, name)
+          :error -> entry
+        end
       end)
-
-  defp add_registered_name(%{integration: id, tool: tool} = entry) do
-    if Regex.match?(~r/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i, id) do
-      # Keep the model-facing name readable and stable across connection renames.
-      digest =
-        :crypto.hash(:sha256, [id, 0, tool]) |> Base.encode16(case: :lower) |> binary_part(0, 12)
-
-      prefix = tool |> String.replace(~r/[^a-zA-Z0-9_]+/, "_") |> String.slice(0, 47)
-      Map.put(entry, :registered_name, "mcp_" <> prefix <> "_" <> digest)
-    else
-      entry
-    end
-  end
 end

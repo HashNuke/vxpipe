@@ -80,7 +80,7 @@ const savedConnection = "00000001-0000-4000-8000-000000000001";
 export const SavedMcpTools: Story = { args: { initialTab: "tools", toolCatalog: {
   mcpAvailable: true,
   integrationLabels: { [savedConnection]: "mimepad" },
-  tools: [{ type: "mcp", integration: savedConnection, tool: "list_notes", description: "List notes.", registered_name: "mcp_list_notes_fd10194d227a" }],
+  tools: [{ type: "mcp", integration: savedConnection, tool: "list_notes", description: "List notes.", registered_name: "mimepad__list_notes" }],
 } } };
 export const Presence: Story = { name: "Media", args: { initialTab: "presence" } };
 export const ReadOnly: Story = { args: { initial: { ...fixed, readOnly: true } } };
@@ -89,7 +89,7 @@ export const AddToolSource: Story = { args: { initialTab: "tools", initial: tool
   await expect(within(canvasElement.ownerDocument.body).findByRole("dialog")).resolves.toBeInTheDocument();
 } };
 export const AddToolOptions: Story = { args: { initialTab: "tools", initial: tools }, play: async ({ canvasElement }) => {
-  await userEvent.click(await within(canvasElement).findByRole("button", { name: "Edit calendar__find_slots" }));
+  await userEvent.click(await within(canvasElement).findByRole("button", { name: "Edit calendar · find_slots" }));
   await expect(within(canvasElement.ownerDocument.body).findByRole("combobox", { name: "Conversation mode" })).resolves.toHaveTextContent("Non-blocking");
 } };
 

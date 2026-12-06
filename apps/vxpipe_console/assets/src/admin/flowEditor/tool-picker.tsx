@@ -32,15 +32,15 @@ export function ToolPicker({ catalog, integrations, search, disabled, unavailabl
   </div>;
 }
 
-export function McpToolChecklist({ tools, search, selected, unavailable, disabled, onToggle, nonBlocking, onNonBlocking }: { tools: AvailableTool[]; search: string; selected: AvailableTool[]; unavailable: PickerProps["unavailable"]; disabled: boolean; onToggle: (tool: AvailableTool) => void; nonBlocking: (tool: AvailableTool) => boolean; onNonBlocking: (tool: AvailableTool, checked: boolean) => void }) {
+export function McpToolChecklist({ tools, search, selected, unavailable, disabled, onToggle, nonBlocking, onNonBlocking }: { tools: AvailableTool[]; search: string; selected: AvailableTool[]; unavailable: PickerProps["unavailable"]; disabled: boolean; onToggle: (tool: AvailableTool) => void; nonBlocking: (tool: AvailableTool) => boolean | "indeterminate"; onNonBlocking: (tool: AvailableTool, checked: boolean) => void }) {
   const shown = tools.filter((tool) => matches(search, tool.tool, tool.description));
   return <div role="region" aria-label="MCP tools" tabIndex={0} className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring">{shown.map((tool) => {
     const status = unavailable(tool);
-    const checked = selected.some((entry) => toolIdentity(entry) === toolIdentity(tool));
+    const checked = status === "Added" || selected.some((entry) => toolIdentity(entry) === toolIdentity(tool));
     return <div key={toolIdentity(tool)} className="space-y-2 px-3 py-3 hover:bg-muted/50">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <label className="flex min-h-6 min-w-40 flex-1 cursor-pointer items-center gap-3 text-sm font-medium"><Checkbox aria-label={tool.tool} disabled={disabled || !!status} checked={checked || status === "Added"} onCheckedChange={() => onToggle(tool)} /><span className="wrap-anywhere">{tool.tool}</span></label>
-        {status ? <span className="text-xs text-muted-foreground">{status}</span> : <label className={`flex min-h-6 items-center gap-2 text-xs ${checked ? "cursor-pointer text-foreground" : "text-muted-foreground"}`}><Checkbox aria-label={`Non-blocking ${tool.tool}`} disabled={disabled || !checked} checked={nonBlocking(tool)} onCheckedChange={(value) => onNonBlocking(tool, value === true)} />Non-blocking</label>}
+        <label className="flex min-h-6 min-w-40 flex-1 cursor-pointer items-center gap-3 text-sm font-medium"><Checkbox className="mcp-tool-checkbox" aria-label={tool.tool} disabled={disabled || !!status} checked={checked} onCheckedChange={() => onToggle(tool)} /><span className="wrap-anywhere">{tool.tool}</span></label>
+        {status && status !== "Added" ? <span className="text-xs text-muted-foreground">{status}</span> : <label className={`flex min-h-6 items-center gap-2 text-xs ${checked ? "cursor-pointer text-foreground" : "text-muted-foreground"}`}><Checkbox className="mcp-tool-checkbox" aria-label={`Non-blocking ${tool.tool}`} disabled={disabled || !checked} checked={nonBlocking(tool)} onCheckedChange={(value) => onNonBlocking(tool, value === true)} />Non-blocking</label>}
       </div>
       <p className="wrap-anywhere text-xs text-muted-foreground">{tool.description}</p>
     </div>;
