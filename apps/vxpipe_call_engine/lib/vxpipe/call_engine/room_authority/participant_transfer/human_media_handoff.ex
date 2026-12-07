@@ -437,7 +437,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
            reconcile_waits(prepared, media.connections, media.binding, scope, request) do
       prepared = prepared |> Map.merge(media) |> Map.put(:waits, waits)
 
-      case Preparation.prepare_candidate(phase.authority, media.candidate, Map.to_list(scope)) do
+      options = Map.to_list(scope)
+      held = Map.new(media.connections, fn {id, binding} -> {id, binding.instance} end)
+
+      case Preparation.prepare_candidate(phase.authority, media.candidate, options, held) do
         {:ok, graph} ->
           _ = PreparedConnection.discard_preparations(retained -- graph.preparations)
           {:ok, Map.put(prepared, :graph, graph)}

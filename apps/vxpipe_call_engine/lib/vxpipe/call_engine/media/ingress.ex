@@ -115,10 +115,10 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
     end
   end
 
-  def bind_native_generation(ingress, generation)
+  def bind_native_generation(ingress, generation, interval)
       when is_pid(ingress) and (is_reference(generation) or is_nil(generation)) do
     try do
-      GenServer.call(ingress, {:bind_native_generation, generation}, @call_timeout)
+      GenServer.call(ingress, {:bind_native_generation, generation, interval}, @call_timeout)
     catch
       :exit, _reason -> {:error, :unavailable}
     end
@@ -276,8 +276,16 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
      }}
   end
 
-  def handle_call({:bind_native_generation, generation}, _from, state) do
-    {:reply, :ok, %{state | native_generation: generation}}
+  def handle_call({:bind_native_generation, generation, interval}, _from, state) do
+    current_interval =
+      if state.policy,
+        do: Snapshot.interval(state.policy, :speech_to_text, state.identity.participant_id)
+
+    if interval == current_interval do
+      {:reply, :ok, %{state | native_generation: generation}}
+    else
+      {:reply, {:error, :stale_policy}, state}
+    end
   end
 
   def handle_call({:bind_audio_origin, origin}, _from, state) do
