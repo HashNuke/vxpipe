@@ -14,7 +14,8 @@ defmodule Vxpipe.CallEngine.Room.Snapshot do
     :created_by_actor_id,
     :created_by_command_id
   ]
-  defstruct @enforce_keys ++ [record_audio_requested: false, recording_configured: false]
+  defstruct @enforce_keys ++
+              [record_audio_requested: false, recording_configured: false, tenant_timezone: "UTC"]
 
   @type t :: %__MODULE__{
           tenant_id: String.t(),
@@ -24,7 +25,8 @@ defmodule Vxpipe.CallEngine.Room.Snapshot do
           created_by_actor_id: String.t(),
           created_by_command_id: String.t(),
           record_audio_requested: boolean(),
-          recording_configured: boolean()
+          recording_configured: boolean(),
+          tenant_timezone: String.t()
         }
 
   @doc false
@@ -37,7 +39,8 @@ defmodule Vxpipe.CallEngine.Room.Snapshot do
       created_by_actor_id: command.actor_id,
       created_by_command_id: command.id,
       record_audio_requested: false,
-      recording_configured: recording_configured?(options)
+      recording_configured: recording_configured?(options),
+      tenant_timezone: "UTC"
     }
   end
 
@@ -50,7 +53,8 @@ defmodule Vxpipe.CallEngine.Room.Snapshot do
       created_by_actor_id: plan.actor_id,
       created_by_command_id: Keyword.fetch!(options, :start_command_id),
       record_audio_requested: record_audio_requested?(plan),
-      recording_configured: recording_configured?(options)
+      recording_configured: recording_configured?(options),
+      tenant_timezone: plan.tenant_timezone
     }
   end
 

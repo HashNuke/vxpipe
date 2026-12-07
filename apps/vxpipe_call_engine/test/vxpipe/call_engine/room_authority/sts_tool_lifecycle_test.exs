@@ -267,14 +267,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
   end
 
   @tag :shared_dispatch
+  @tag tenant_timezone: "Asia/Kolkata"
   test "a native platform alias completes through the owned invocation worker", context do
     assert :ok = SpeechToSpeech.push_text(context.capability, "TOOL current_time {}")
     assert_receive {:vxpipe_event, %ToolCallStarted{name: "current_time"} = started}, 1_000
 
     assert_receive {:vxpipe_event,
-                    %ToolCallCompleted{name: "current_time", result: %{"timezone" => "UTC"}} =
+                    %ToolCallCompleted{
+                      name: "current_time",
+                      result: %{"timezone" => "Asia/Kolkata", "iso8601" => clock_time}
+                    } =
                       completed},
                    1_000
+
+    assert String.ends_with?(clock_time, "+05:30")
 
     assert completed.tool_call_id == started.tool_call_id
     assert completed.correlation_id == started.correlation_id
@@ -1024,6 +1030,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
                  initial_variables: initial
                },
                tenant_id: "tenant-sts-lifecycle",
+               tenant_timezone: Map.get(context, :tenant_timezone, "UTC"),
                actor_id: "actor"
              )
 

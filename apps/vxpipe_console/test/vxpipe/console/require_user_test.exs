@@ -50,6 +50,26 @@ defmodule Vxpipe.Console.RequireUserTest do
     assert denied.halted
   end
 
+  test "a tenant reader cannot open or change installation tenant settings" do
+    key = "NORTHAAAAAAAAAAA"
+
+    page =
+      conn(:get, "/tenants/#{key}/edit")
+      |> init_test_session(%{"vxpipe_user_session" => @token})
+      |> RequireUser.call(backend: Backend)
+
+    assert page.status == 403
+
+    for method <- [:get, :patch] do
+      api =
+        conn(method, "/admin/api/tenants/#{key}")
+        |> init_test_session(%{"vxpipe_user_session" => @token})
+        |> Vxpipe.Console.RequireUserAPI.call(backend: Backend)
+
+      assert api.status == 403
+    end
+  end
+
   test "anonymous HTML requests redirect to email login" do
     result =
       conn(:get, "/admin")

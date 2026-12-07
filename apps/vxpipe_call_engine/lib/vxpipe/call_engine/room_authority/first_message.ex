@@ -144,7 +144,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.FirstMessage do
       content: content,
       run_immediately: false,
       audio_response: true,
-      deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+      deadline: DateTime.add(DateTime.utc_now(), 5, :second),
+      tenant_timezone: state.snapshot.tenant_timezone
     )
   end
 

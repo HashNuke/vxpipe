@@ -131,6 +131,7 @@ defmodule Vxpipe.Console.AdminTenantsEndpointTest do
                %{
                  "tenant_key" => tenant.key,
                  "name" => tenant.name,
+                 "can_edit" => true,
                  "created_at" => DateTime.to_iso8601(tenant.inserted_at)
                }
              ],
@@ -150,6 +151,59 @@ defmodule Vxpipe.Console.AdminTenantsEndpointTest do
 
     assert json_response(https_get("/api/tenants"), 401) ==
              %{"error" => %{"code" => "session_required"}}
+  end
+
+  test "settings persist across requests, reject invalid updates, and preserve the tenant key" do
+    alias Vxpipe.Persistence.{AdminStore, CredentialStore, Repo}
+
+    if is_nil(Process.whereis(Repo)), do: start_supervised!(Repo)
+    owner = Ecto.Adapters.SQL.Sandbox.start_owner!(Repo, shared: true)
+    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(owner) end)
+
+    options = Application.fetch_env!(:vxpipe_calls, Vxpipe.Calls)
+
+    Application.put_env(
+      :vxpipe_calls,
+      Vxpipe.Calls,
+      Keyword.merge(options,
+        credential_repository: {CredentialStore, Repo},
+        admin_repository: {AdminStore, Repo}
+      )
+    )
+
+    {:ok, tenant} = Vxpipe.Calls.TenantCreation.create(FakeUserIdentity.principal(), "Example")
+    key = tenant.key
+    path = "https://localhost/admin/api/tenants/#{key}"
+    session = authenticate()
+
+    assert %{"tenant" => %{"timezone" => "UTC"}} =
+             session |> recycle() |> get(path) |> json_response(200)
+
+    payload = %{
+      "name" => "  Support  ",
+      "timezone" => "Asia/Kolkata",
+      "key" => "OTHERKEY00000000"
+    }
+
+    assert %{"tenant" => %{"key" => ^key, "name" => "Support", "timezone" => "Asia/Kolkata"}} =
+             session |> recycle() |> patch(path, payload) |> json_response(200)
+
+    for {field, value, code} <- [
+          {"name", " ab ", "invalid_tenant_name"},
+          {"timezone", "Mars/Olympus", "invalid_timezone"}
+        ] do
+      assert %{"error" => %{"code" => ^code}} =
+               session
+               |> recycle()
+               |> patch(path, Map.put(payload, field, value))
+               |> json_response(422)
+    end
+
+    assert %{"tenant" => %{"key" => ^key, "name" => "Support", "timezone" => "Asia/Kolkata"}} =
+             session |> recycle() |> get(path) |> json_response(200)
+
+    assert %{"error" => %{"code" => "session_required"}} =
+             build_conn() |> patch(path, payload) |> json_response(401)
   end
 
   defp authenticate do

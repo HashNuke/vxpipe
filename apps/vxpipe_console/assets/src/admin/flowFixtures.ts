@@ -7,6 +7,7 @@ import type {
 export const demoTenant: TenantContext = {
   key: "tn_demo_01",
   name: "Demo workspace",
+  timezone: "UTC",
 };
 
 export const flows: FlowSummary[] = [

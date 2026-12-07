@@ -216,13 +216,13 @@ test("returning to the tenant directory loads current tenant access", async () =
   const fetchImpl = vi.fn((input: RequestInfo | URL) => revoked && String(input).startsWith("/api/tenants?")
     ? response({ items: [{ tenant_key: other, name: "Beta", created_at: "2026-10-13T00:00:00Z" }], pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 } }) : base(input));
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
-  await screen.findByRole("link", { name: "Open Acme" });
-  fireEvent.click(screen.getByRole("link", { name: "Open Beta" }));
+  await screen.findByRole("link", { name: "View Acme" });
+  fireEvent.click(screen.getByRole("link", { name: "View Beta" }));
   await screen.findByText("No calls yet");
   revoked = true;
   fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Open Acme" })).not.toBeInTheDocument());
-  expect(await screen.findByRole("link", { name: "Open Beta" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("link", { name: "View Acme" })).not.toBeInTheDocument());
+  expect(await screen.findByRole("link", { name: "View Beta" })).toBeVisible();
 });
 
 test("session expiry on the next navigation clears private navigation and account identity", async () => {
@@ -268,11 +268,11 @@ test("tenant directory searches remotely and shows creation dates", async () => 
   window.history.replaceState({}, "", "/tenants");
   const fetchImpl = fetcher();
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
-  await screen.findByRole("link", { name: "Open Acme" });
+  await screen.findByRole("link", { name: "View Acme" });
   expect(screen.getAllByText(/^Created /)).toHaveLength(2);
   expect(screen.queryByRole("link", { name: "New tenant" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Find a tenant" }), { target: { value: "Beta" } });
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Open Acme" })).not.toBeInTheDocument());
-  expect(await screen.findByRole("link", { name: "Open Beta" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("link", { name: "View Acme" })).not.toBeInTheDocument());
+  expect(await screen.findByRole("link", { name: "View Beta" })).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith(expect.stringContaining("q=Beta"), expect.anything());
 });

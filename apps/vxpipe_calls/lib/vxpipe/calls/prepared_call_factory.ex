@@ -85,7 +85,8 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
       tenant_id: revision.tenant_key,
       actor_id: generated_id(options, :actor_id_generator),
       call_id: generated_id(options, :call_id_generator),
-      room_id: generated_id(options, :room_id_generator)
+      room_id: generated_id(options, :room_id_generator),
+      tenant_timezone: revision.tenant_timezone
     )
   end
 

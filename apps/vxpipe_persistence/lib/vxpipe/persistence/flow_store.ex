@@ -120,7 +120,8 @@ defmodule Vxpipe.Persistence.FlowStore do
          flow: flow,
          revision: stored_revision,
          routes: stored_routes,
-         telephony_routes: stored_telephony_routes
+         telephony_routes: stored_telephony_routes,
+         tenant: tenant
        }} ->
         {:ok,
          to_revision(
@@ -129,7 +130,8 @@ defmodule Vxpipe.Persistence.FlowStore do
            stored_revision,
            stored_routes,
            stored_telephony_routes,
-           tenant_key
+           tenant_key,
+           tenant.timezone
          )}
 
       {:error, :revision, changeset, _changes} ->
@@ -154,14 +156,14 @@ defmodule Vxpipe.Persistence.FlowStore do
           tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id) and
             revision.revision == ^revision_number,
         preload: [:participant_routes, :telephony_routes],
-        select: {flow, revision}
+        select: {flow, revision, tenant.timezone}
       )
 
     case repo.one(query) do
       nil ->
         {:error, :not_found}
 
-      {flow, revision} ->
+      {flow, revision, timezone} ->
         {:ok,
          to_revision(
            repo,
@@ -169,7 +171,8 @@ defmodule Vxpipe.Persistence.FlowStore do
            revision,
            revision.participant_routes,
            revision.telephony_routes,
-           tenant_key
+           tenant_key,
+           timezone
          )}
     end
   end
@@ -213,13 +216,13 @@ defmodule Vxpipe.Persistence.FlowStore do
       |> Multi.run(:tenant_publish_lock, fn repo, _changes ->
         case repo.one(from(t in Tenant, where: t.key == ^tenant_key, lock: "FOR NO KEY UPDATE")) do
           nil -> {:error, :tenant_not_found}
-          tenant -> {:ok, tenant.id}
+          tenant -> {:ok, tenant}
         end
       end)
       |> Multi.run(:selection, fn repo, _changes ->
         fetch_stored_revision(repo, tenant_key, flow_id, revision_number)
       end)
-      |> Multi.run(:changed?, fn repo, %{selection: {flow, revision}} ->
+      |> Multi.run(:changed?, fn repo, %{selection: {flow, revision, _timezone}} ->
         live =
           if flow.published_revision_id,
             do: repo.get!(StoredRevision, flow.published_revision_id)
@@ -231,7 +234,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       end)
 
     case repo.transaction(multi) do
-      {:ok, %{selection: {selected_flow, revision}} = changes} ->
+      {:ok, %{selection: {selected_flow, revision, timezone}} = changes} ->
         flow = Map.get(changes, :flow, selected_flow)
 
         routes =
@@ -244,14 +247,14 @@ defmodule Vxpipe.Persistence.FlowStore do
             )
           )
 
-        {:ok, to_revision(repo, flow, revision, routes, telephony_routes, tenant_key)}
+        {:ok, to_revision(repo, flow, revision, routes, telephony_routes, tenant_key, timezone)}
 
       {:error, _operation, reason, _changes} ->
         {:error, reason}
     end
   end
 
-  defp publication_changes({flow, revision}, published_at) do
+  defp publication_changes({flow, revision, _timezone}, published_at) do
     Multi.new()
     |> Multi.run(:number_assignments, fn repo, _changes ->
       numbers =
@@ -593,7 +596,7 @@ defmodule Vxpipe.Persistence.FlowStore do
         where:
           tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id) and
             revision.revision == ^revision_number,
-        select: {flow, revision}
+        select: {flow, revision, tenant.timezone}
       )
 
     case repo.one(query) do
@@ -616,11 +619,12 @@ defmodule Vxpipe.Persistence.FlowStore do
     )
   end
 
-  defp to_revision(repo, flow, revision, routes, telephony_routes, tenant_key) do
+  defp to_revision(repo, flow, revision, routes, telephony_routes, tenant_key, timezone) do
     published? = flow.published_revision_id == revision.id
 
     %FlowRevision{
       tenant_key: tenant_key,
+      tenant_timezone: timezone || "UTC",
       flow_id: Integer.to_string(flow.id),
       revision: revision.revision,
       schema_version: revision.schema_version,

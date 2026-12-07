@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "./Button";
+import { validateTenantName } from "./navigation/tenantEditValidation";
 import { SetupDialog } from "./SetupDialog";
 
 export type TenantCreationStatus = "idle" | "submitting" | "error";
@@ -17,6 +18,10 @@ export function CreateTenantModal({
 }) {
   const [name, setName] = useState(initialName);
   const descriptionId = useId();
+  const [touched, setTouched] = useState(false);
+  const nameError = validateTenantName(name);
+  const showError = touched && Boolean(nameError);
+  const errorId = useId();
   const busy = status === "submitting";
   return (
     <SetupDialog busy={busy} onClose={onClose} title="New tenant">
@@ -27,21 +32,23 @@ export function CreateTenantModal({
         className="setup-create-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (name.trim() && !busy) onSubmit(name.trim());
+          if (!nameError && !busy) onSubmit(name.trim());
         }}
       >
         <label>
           Tenant name
           <input
-            aria-describedby={descriptionId}
+            aria-describedby={showError ? errorId : descriptionId}
+            aria-invalid={showError || undefined}
             autoComplete="off"
             disabled={busy}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => { setName(event.target.value); setTouched(true); }}
             placeholder="e.g. Customer Care"
             required
             value={name}
           />
         </label>
+        {showError && <p id={errorId} className="setup-error" role="alert">{nameError}</p>}
         {status === "error" ? (
           <p className="setup-error" role="alert">
             Could not create the tenant. Please try again.
@@ -58,7 +65,7 @@ export function CreateTenantModal({
           </Button>
           <Button
             className="setup-primary"
-            disabled={busy || !name.trim()}
+            disabled={busy || Boolean(nameError)}
             type="submit"
           >
             {busy ? "Creating…" : "Create tenant"}

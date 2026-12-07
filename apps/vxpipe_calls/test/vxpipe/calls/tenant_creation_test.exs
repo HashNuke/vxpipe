@@ -21,7 +21,7 @@ defmodule Vxpipe.Calls.TenantCreationTest do
   test "denied and invalid requests do not require a repository" do
     assert {:error, :forbidden} = TenantCreation.create(principal([]), "Support", [])
 
-    for name <- [nil, "", "  ", String.duplicate("x", 257)] do
+    for name <- [nil, "", "  ", " ab ", String.duplicate("x", 257)] do
       assert {:error, :invalid_tenant_name} =
                TenantCreation.create(principal(["tenants.write"]), name, [])
     end

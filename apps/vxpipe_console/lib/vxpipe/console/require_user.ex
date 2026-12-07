@@ -69,6 +69,9 @@ defmodule Vxpipe.Console.RequireUser do
   defp permitted?(principal, ["api-keys" | rest]) when rest in [[], ["new"]],
     do: Vxpipe.Calls.ApiKeyAccess.visible?(principal)
 
+  defp permitted?(principal, ["tenants", _key, "edit"]),
+    do: installed?(principal, "tenants.write")
+
   defp permitted?(principal, ["tenants", "new"]), do: installed?(principal, "tenants.write")
   defp permitted?(principal, ["getting-started"]), do: installed?(principal, "tenants.write")
   defp permitted?(_principal, ["admin"]), do: true

@@ -16,6 +16,28 @@ defmodule Vxpipe.Persistence.TenantDirectoryStoreTest do
     :ok
   end
 
+  test "editing the name and timezone leaves the key stable across subsequent reads" do
+    alias Vxpipe.Persistence.CredentialStore
+
+    assert {:ok, %{timezone: "UTC"}} = CredentialStore.fetch_tenant(Repo, @first)
+
+    assert {:ok, %{key: @first, name: "Renamed", timezone: "Asia/Kolkata"}} =
+             CredentialStore.update_tenant(Repo, @first, "Renamed", "Asia/Kolkata")
+
+    assert {:ok, {[%{timezone: "Asia/Kolkata"}], 1}} =
+             AdminStore.search_tenants(Repo, :all, "Renamed", 25, 0)
+
+    assert {:ok, [%{timezone: "Asia/Kolkata"}]} =
+             AdminStore.tenant_candidates(Repo, {:keys, [@first]}, 1)
+  end
+
+  test "a tenant can save a name at the Console's 256-character limit" do
+    name = String.duplicate("a", 256)
+
+    assert {:ok, %{name: ^name}} =
+             Vxpipe.Persistence.CredentialStore.update_tenant(Repo, @first, name, "UTC")
+  end
+
   test "search applies scope before totals and stable name/key pagination" do
     scope = {:keys, [@first, @second]}
     assert {:ok, {[%{key: @second}], 2}} = AdminStore.search_tenants(Repo, scope, "ACME", 1, 0)

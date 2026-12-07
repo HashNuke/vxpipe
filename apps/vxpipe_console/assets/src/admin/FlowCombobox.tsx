@@ -104,7 +104,7 @@ export function FlowCombobox({
       <Popover.Portal container={portalContainer}>
         <Popover.Content
           align="start"
-          className="z-50 w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-md border border-[var(--admin-line)] bg-[var(--admin-panel)] text-[var(--admin-ink)] shadow-xl"
+          className="z-50 w-[var(--radix-popover-trigger-width)] overflow-hidden overscroll-contain rounded-md border border-[var(--admin-line)] bg-[var(--admin-panel)] text-[var(--admin-ink)] shadow-xl"
           collisionPadding={12}
           sideOffset={6}
         >
@@ -131,7 +131,7 @@ export function FlowCombobox({
                 }}
               />
             </div>
-            <Command.List className="max-h-64 overflow-y-auto p-1">
+            <Command.List className="max-h-64 overflow-y-auto overscroll-contain p-1">
               {!search ? <Command.Empty className="px-3 py-6 text-center text-sm text-[var(--admin-muted)]">
                 No flows found.
               </Command.Empty> : null}

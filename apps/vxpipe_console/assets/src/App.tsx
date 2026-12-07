@@ -2,6 +2,7 @@ import { createCallLatencyLoader } from "./callLatencyApi";
 import { ApiKeysRoute } from "./admin/apiKeys/ApiKeysRoute";
 import { flowSearch } from "./admin/flowSearch";
 import { TenantCreationPage } from "./admin/navigation/TenantCreationPage";
+import { TenantEditPage } from "./admin/navigation/TenantEditPage";
 import { NavigationError } from "./admin/navigation/navigationApi";
 import { NavigationContext } from "./admin/navigation/navigationContext";
 import { ConsoleNavigation } from "./admin/navigation/ConsoleNavigation";
@@ -173,6 +174,7 @@ export function App(props: AppProps) {
         <Route path="/" element={<WorkspaceDirectory />} />
         <Route path="/tenants" element={<WorkspaceDirectory />} />
         <Route path="/tenants/new" element={<TenantCreationPage />} />
+        <Route path="/tenants/:tenantKey/edit" element={<TenantEditPage />} />
         <Route path="/my-tenants" element={<WorkspaceDirectory />} />
         <Route path="/t/:tenantKey/dashboard" element={<WorkspaceDashboard />} />
         <Route path="/t/:tenantKey/flows" element={<ConfiguredRoute render={props => <FlowsRoute {...props} />} />} />
@@ -2377,7 +2379,7 @@ function readFlowFilter(searchParams: URLSearchParams) {
 }
 
 function tenantPlaceholder(key: string) {
-  return { key, name: key || "Tenant" };
+  return { key, name: key || "Tenant", timezone: "UTC" };
 }
 
 function aborted(error: unknown) {

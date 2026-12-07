@@ -21,7 +21,8 @@ defmodule Vxpipe.CallEngine.Tool.Context do
                 :source_policy_revision,
                 :agent_policy_revision,
                 structured_caller_input?: false,
-                audio_response: false
+                audio_response: false,
+                tenant_timezone: "UTC"
               ]
 
   @type t :: %__MODULE__{
@@ -41,6 +42,7 @@ defmodule Vxpipe.CallEngine.Tool.Context do
           source_policy_revision: non_neg_integer() | nil,
           agent_policy_revision: non_neg_integer() | nil,
           structured_caller_input?: boolean(),
-          audio_response: boolean()
+          audio_response: boolean(),
+          tenant_timezone: String.t()
         }
 end

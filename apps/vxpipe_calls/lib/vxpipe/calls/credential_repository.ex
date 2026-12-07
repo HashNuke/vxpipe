@@ -15,7 +15,9 @@ defmodule Vxpipe.Calls.CredentialRepository do
         }
 
   @callback create_tenant(context(), Tenant.t()) :: {:ok, Tenant.t()} | {:error, term()}
-  @optional_callbacks create_tenant: 2
+  @callback update_tenant(context(), String.t(), String.t(), String.t()) ::
+              {:ok, Tenant.t()} | {:error, term()}
+  @optional_callbacks create_tenant: 2, update_tenant: 4
 
   @callback bootstrap_tenant(context(), Tenant.t(), api_key_record()) ::
               {:ok, {Tenant.t(), api_key_record()}} | {:error, term()}

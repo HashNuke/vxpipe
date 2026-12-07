@@ -30,6 +30,12 @@ export class NavigationError extends Error {
 
 const defaultFetch: NavigationFetch = (input, init) => window.fetch(input, init);
 
+export type TenantDetail = {
+  key: string;
+  name: string;
+  timezone: string;
+};
+
 export class NavigationApi {
   constructor(private readonly fetchImpl: NavigationFetch = defaultFetch, private readonly csrfToken = "") {}
 
@@ -37,12 +43,33 @@ export class NavigationApi {
     const response = await this.fetchImpl("/api/tenants", {
       method: "POST", credentials: "same-origin", cache: "no-store",
       headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": this.csrfToken },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name: name.trim() }),
     });
     if (!response.ok) throw new NavigationError(response.status);
     const tenant = record(record(await response.json()).tenant);
     if (typeof tenant.key !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(tenant.key)) throw invalid();
     return tenant.key;
+  }
+
+  async tenantDetail(tenantKey: string, signal?: AbortSignal): Promise<TenantDetail> {
+    const data = await this.get(`/admin/api/tenants/${encodeURIComponent(tenantKey)}`, signal);
+    const detail = parseTenantDetail(data);
+    if (detail.key !== tenantKey) throw invalid();
+    return detail;
+  }
+
+  async updateTenant(tenantKey: string, input: { name: string; timezone: string }): Promise<TenantDetail> {
+    const name = input.name.trim();
+    const timezone = input.timezone.trim();
+    const response = await this.fetchImpl(`/admin/api/tenants/${encodeURIComponent(tenantKey)}`, {
+      method: "PATCH", credentials: "same-origin", cache: "no-store",
+      headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": this.csrfToken },
+      body: JSON.stringify({ name, timezone }),
+    });
+    if (!response.ok) throw new NavigationError(response.status);
+    const detail = parseTenantDetail(await response.json());
+    if (detail.key !== tenantKey) throw invalid();
+    return detail;
   }
 
   async navigation(tenantKey?: string, signal?: AbortSignal): Promise<NavigationData> {
@@ -97,6 +124,17 @@ function parseNavigation(value: unknown, tenantKey?: string): NavigationData {
   };
 }
 
+function parseTenantDetail(value: unknown): TenantDetail {
+  const data = record(value);
+  if (!exactKeys(data, ["tenant"])) throw invalid();
+  const tenant = record(data.tenant);
+  if (!exactKeys(tenant, ["key", "name", "timezone"])) throw invalid();
+  if (typeof tenant.key !== "string" || !tenant.key ||
+    typeof tenant.name !== "string" || !tenant.name ||
+    typeof tenant.timezone !== "string" || !tenant.timezone) throw invalid();
+  return { key: tenant.key, name: tenant.name, timezone: tenant.timezone };
+}
+
 function parseTenant(value: unknown): NavigationTenant {
   const tenant = record(value);
   if (typeof tenant.key !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(tenant.key) ||
@@ -133,5 +171,10 @@ function parseDestination(value: unknown): NavigationItem {
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
   return value as Record<string, unknown>;
+}
+function exactKeys(value: Record<string, unknown>, expected: string[]): boolean {
+  const actual = Object.keys(value).sort();
+  const sorted = [...expected].sort();
+  return actual.length === sorted.length && actual.every((key, index) => key === sorted[index]);
 }
 function invalid() { return new Error("Invalid navigation response"); }

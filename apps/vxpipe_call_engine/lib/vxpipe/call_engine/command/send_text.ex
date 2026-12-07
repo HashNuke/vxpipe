@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.Command.SendText do
   Submits one text turn from an attached participant.
   """
 
-  alias Vxpipe.CallEngine.{Error, Id}
+  alias Vxpipe.CallEngine.{Error, Id, TenantTimezone}
 
   @schema_version 1
   @max_content_bytes 4_096
@@ -34,9 +34,15 @@ defmodule Vxpipe.CallEngine.Command.SendText do
     :audio_response,
     :deadline
   ]
-  # Populated only by trusted room admission, never from command options.
+  # Timezone is stamped from the trusted room snapshot on admission.
+  # Client input never sets it directly; text turns are overwritten from the snapshot.
   defstruct @enforce_keys ++
-              [schema_version: @schema_version, model_input: nil, source_transcript_policy: nil]
+              [
+                schema_version: @schema_version,
+                model_input: nil,
+                source_transcript_policy: nil,
+                tenant_timezone: "UTC"
+              ]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -53,7 +59,8 @@ defmodule Vxpipe.CallEngine.Command.SendText do
           source_transcript_policy: map() | nil,
           run_immediately: boolean(),
           audio_response: boolean(),
-          deadline: DateTime.t()
+          deadline: DateTime.t(),
+          tenant_timezone: String.t()
         }
 
   @spec new(keyword()) :: {:ok, t()} | {:error, Error.t()}
@@ -76,7 +83,9 @@ defmodule Vxpipe.CallEngine.Command.SendText do
            validate_boolean(:run_immediately, Keyword.get(options, :run_immediately, true)),
          {:ok, audio_response} <-
            validate_boolean(:audio_response, Keyword.get(options, :audio_response, true)),
-         {:ok, deadline} <- validate_deadline(Keyword.fetch!(options, :deadline)) do
+         {:ok, deadline} <- validate_deadline(Keyword.fetch!(options, :deadline)),
+         {:ok, tenant_timezone} <-
+           validate_timezone(Keyword.get(options, :tenant_timezone, "UTC")) do
       {:ok,
        %__MODULE__{
          id: id,
@@ -90,7 +99,8 @@ defmodule Vxpipe.CallEngine.Command.SendText do
          content: content,
          run_immediately: run_immediately,
          audio_response: audio_response,
-         deadline: deadline
+         deadline: deadline,
+         tenant_timezone: tenant_timezone
        }}
     end
   end
@@ -114,6 +124,13 @@ defmodule Vxpipe.CallEngine.Command.SendText do
   end
 
   defp validate_identifier(field, _value), do: invalid(field, "must be a string")
+
+  defp validate_timezone(value) do
+    case TenantTimezone.validate(value) do
+      {:ok, normalized} -> {:ok, normalized}
+      {:error, :invalid_timezone} -> invalid(:tenant_timezone, "must be a valid IANA timezone")
+    end
+  end
 
   defp validate_content(content) when is_binary(content) do
     if String.valid?(content) and String.trim(content) != "" and

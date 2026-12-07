@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "The installation-wide tenant directory. Stories use deterministic view models and injected navigation; no Phoenix route or database is required.",
+          "Search tenants, view a workspace, or edit its settings.",
       },
     },
   },

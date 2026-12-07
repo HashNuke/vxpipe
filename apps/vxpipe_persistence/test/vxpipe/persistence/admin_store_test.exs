@@ -546,6 +546,19 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              AdminStore.list_flows(Repo, "BBBBBBBBBBBBBBBB", 25, 0)
   end
 
+  test "an inbound SIP caller retains its direction without exposing the address as a phone number" do
+    tenant = insert_tenant("DIRECTORYAAAAAAA", "Reception")
+    revision = tenant |> insert_flow() |> insert_revision(1, "Reception")
+    call = insert_call(tenant, revision, Ecto.UUID.generate(), :running, ~U[2026-03-08 10:00:00Z])
+    call |> Ecto.Changeset.change(incoming_from: "sip:reception@example.test") |> Repo.update!()
+
+    assert {:ok, {_tenant, _flows, false, [row], 1}} =
+             AdminStore.list_calls(Repo, tenant.key, nil, 25, 0)
+
+    assert row.direction == :incoming
+    assert row.phone_number == nil
+  end
+
   test "recent calls are bounded and scoped with stable ties and no flow catalog" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Dashboard")
     other = insert_tenant("BBBBBBBBBBBBBBBB", "Hidden")
@@ -682,6 +695,155 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
              AdminStore.list_calls(Repo, "CCCCCCCCCCCCCCCC", nil, 25, 0)
   end
 
+  test "projects call direction and remote number from persisted call sources" do
+    tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
+    revision = tenant |> insert_flow() |> insert_revision(1, "Delivery rescheduling")
+
+    web_revision =
+      tenant
+      |> insert_flow()
+      |> insert_revision(1, "Web intake", %{
+        "direction" => "incoming",
+        "entry_caller" => "caller",
+        "participants" => %{
+          "caller" => %{"connection" => %{"service" => "web"}}
+        }
+      })
+
+    outgoing =
+      insert_call(
+        tenant,
+        revision,
+        "11111111-1111-4111-8111-111111111111",
+        :running,
+        ~U[2026-09-17 04:00:00Z],
+        %{to_number: "+15550001002", from_number: "+15550009999"}
+      )
+
+    incoming =
+      insert_call(
+        tenant,
+        revision,
+        "22222222-2222-4222-8222-222222222222",
+        :running,
+        ~U[2026-09-17 03:00:00Z],
+        %{
+          incoming_from: "+15550001001",
+          incoming_to: "+15550009999",
+          caller_id_number: "+15550001001"
+        }
+      )
+
+    sip_incoming =
+      insert_call(
+        tenant,
+        revision,
+        "33333333-3333-4333-8333-333333333333",
+        :ended,
+        ~U[2026-09-17 02:00:00Z],
+        %{incoming_from: "sip:caller@example.com", incoming_to: "+15550009999"}
+      )
+
+    web =
+      insert_call(
+        tenant,
+        web_revision,
+        "44444444-4444-4444-8444-444444444444",
+        :ended,
+        ~U[2026-09-17 01:00:00Z],
+        %{}
+      )
+
+    legacy =
+      insert_call(
+        tenant,
+        revision,
+        "55555555-5555-4555-8555-555555555555",
+        :ended,
+        ~U[2026-09-17 00:00:00Z],
+        %{resolved_plan: <<0, 1, 2, 3>>}
+      )
+
+    assert {:ok, {_tenant, _flows, false, calls, 5}} =
+             AdminStore.list_calls(Repo, tenant.key, nil, 25, 0)
+
+    by_id = Map.new(calls, &{&1.id, &1})
+
+    assert %{direction: :outgoing, phone_number: "+15550001002"} =
+             by_id[outgoing.public_id]
+
+    assert %{direction: :incoming, phone_number: "+15550001001"} =
+             by_id[incoming.public_id]
+
+    assert %{direction: :incoming, phone_number: nil} =
+             by_id[sip_incoming.public_id]
+
+    assert %{direction: :web, phone_number: nil} = by_id[web.public_id]
+    assert %{direction: :unknown, phone_number: nil} = by_id[legacy.public_id]
+
+    assert {:ok, recent} = AdminStore.recent_calls(Repo, tenant.key, 5)
+    assert %{direction: :outgoing, phone_number: "+15550001002"} = hd(recent)
+
+    assert {:ok, {_tenant, context}} =
+             AdminStore.fetch_call_context(Repo, tenant.key, incoming.public_id)
+
+    assert %{direction: :incoming, phone_number: "+15550001001"} = context
+  end
+
+  test "falls back to pinned revision entry service and hides unvalidated numbers" do
+    tenant = insert_tenant("BBBBBBBBBBBBBBBB", "Revision fallback")
+
+    outgoing_revision =
+      tenant
+      |> insert_flow()
+      |> insert_revision(1, "Dialer", %{
+        "direction" => "outgoing",
+        "entry_caller" => "caller",
+        "participants" => %{
+          "caller" => %{"connection" => %{"service" => "telnyx"}}
+        }
+      })
+
+    incoming_revision =
+      tenant
+      |> insert_flow()
+      |> insert_revision(1, "Hotline", %{
+        "direction" => "incoming",
+        "entry_caller" => "caller",
+        "participants" => %{
+          "caller" => %{"connection" => %{"service" => "telnyx"}}
+        }
+      })
+
+    outgoing_fallback =
+      insert_call(
+        tenant,
+        outgoing_revision,
+        "66666666-6666-4666-8666-666666666666",
+        :ended,
+        ~U[2026-09-17 05:00:00Z],
+        %{}
+      )
+
+    incoming_fallback =
+      insert_call(
+        tenant,
+        incoming_revision,
+        "77777777-7777-4777-8777-777777777777",
+        :ended,
+        ~U[2026-09-17 04:30:00Z],
+        %{}
+      )
+
+    assert {:ok, {_tenant, _flows, false, calls, 2}} =
+             AdminStore.list_calls(Repo, tenant.key, nil, 25, 0)
+
+    by_id = Map.new(calls, &{&1.id, &1})
+
+    assert %{direction: :outgoing, phone_number: nil} = by_id[outgoing_fallback.public_id]
+    assert %{direction: :incoming, phone_number: nil} = by_id[incoming_fallback.public_id]
+  end
+
   test "bounds flow filter options and reports truncation without breaking a deep link" do
     tenant = insert_tenant("AAAAAAAAAAAAAAAA", "Example tenant")
 
@@ -783,7 +945,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
     |> Repo.insert!()
   end
 
-  defp insert_revision(flow, revision, name) do
+  defp insert_revision(flow, revision, name, compiled_metadata \\ %{}) do
     %FlowRevision{}
     |> FlowRevision.changeset(%{
       flow_id: flow.id,
@@ -791,35 +953,40 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
       schema_version: "20260915.01",
       source: %{"name" => name},
       source_digest: String.duplicate(Integer.to_string(revision), 64),
-      compiled_metadata: %{},
+      compiled_metadata: compiled_metadata,
       validation_errors: []
     })
     |> Repo.insert!()
   end
 
-  defp insert_call(tenant, revision, public_id, state, created_at) do
+  defp insert_call(tenant, revision, public_id, state, created_at, extra \\ %{}) do
     ended_at = if state in [:ended, :failed], do: DateTime.add(created_at, 60, :second)
     started_at = if state in [:running, :ended], do: DateTime.add(created_at, 1, :second)
     terminal_reason = if state == :failed, do: :session_start_failed
 
     %Call{}
-    |> Call.changeset(%{
-      public_id: public_id,
-      participant_routes: %{},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      initial_variables: %{},
-      resolved_plan: :erlang.term_to_binary(%{}),
-      plan_digest: :crypto.strong_rand_bytes(32),
-      state: state,
-      room_id: Ecto.UUID.generate(),
-      created_at: created_at,
-      started_at: started_at,
-      ended_at: ended_at,
-      terminal_reason: terminal_reason,
-      tenant_id: tenant.id,
-      flow_revision_id: revision.id
-    })
+    |> Call.changeset(
+      Map.merge(
+        %{
+          public_id: public_id,
+          participant_routes: %{},
+          entry_caller: "caller",
+          entry_receiver: "assistant",
+          initial_variables: %{},
+          resolved_plan: :erlang.term_to_binary(%{}),
+          plan_digest: :crypto.strong_rand_bytes(32),
+          state: state,
+          room_id: Ecto.UUID.generate(),
+          created_at: created_at,
+          started_at: started_at,
+          ended_at: ended_at,
+          terminal_reason: terminal_reason,
+          tenant_id: tenant.id,
+          flow_revision_id: revision.id
+        },
+        extra
+      )
+    )
     |> Repo.insert!()
   end
 

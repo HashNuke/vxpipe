@@ -5,21 +5,25 @@ export const tenants: TenantSummary[] = [
     key: "tn_demo_01",
     name: "Demo workspace",
     createdAt: "2026-09-14T09:30:00.000Z",
+    canEdit: true,
   },
   {
     key: "tn_courier_ops",
     name: "Courier operations",
     createdAt: "2026-08-29T15:12:00.000Z",
+    canEdit: true,
   },
   {
     key: "tn_clinic_north",
     name: "North clinic",
     createdAt: "2026-08-18T03:45:00.000Z",
+    canEdit: false,
   },
   {
     key: "tn_field_service",
     name: "Field service",
     createdAt: "2026-07-31T22:18:00.000Z",
+    canEdit: true,
   },
 ];
 

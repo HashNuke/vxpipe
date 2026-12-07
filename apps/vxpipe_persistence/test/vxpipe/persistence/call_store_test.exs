@@ -110,6 +110,18 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     ]
   end
 
+  test "call preparation pins the tenant's current timezone after flow publication", context do
+    key = context.tenant.key
+    zone = "America/Argentina/Buenos_Aires"
+    assert {:ok, _tenant} = CredentialStore.update_tenant(Repo, key, "Reception", zone)
+    assert {:ok, call, _token} = Calls.prepare_call(context.principal, context.route.key, %{}, context.options)
+    assert call.plan.tenant_timezone == zone
+
+    assert {:ok, _tenant} = CredentialStore.update_tenant(Repo, key, "Reception", "UTC")
+    assert {:ok, stored} = Calls.fetch_call(key, call.id, context.options)
+    assert stored.plan.tenant_timezone == zone
+  end
+
   test "optional outgoing metadata round-trips without changing historical call defaults",
        context do
     assert {:ok, prepared, _token} =

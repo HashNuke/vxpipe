@@ -3,6 +3,7 @@ import type { PaginationModel } from "./tenantTypes";
 export type TenantContext = {
   key: string;
   name: string;
+  timezone?: string;
 };
 
 export type FlowSummary = {

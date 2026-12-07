@@ -4,7 +4,8 @@ const mcp = (integration: string, tools: [string, string][]): AvailableTool[] =>
 
 /** Real platform tools; illustrative MCPs provide long lists for scroll testing. */
 export const toolCatalogFixture: ToolCatalog = { mcpAvailable: true, tools: [
-  { type: "platform", tool: "get_current_time", description: "Get the current date and time in UTC." },
+  { type: "platform", tool: "get_current_time", description: "Get the current date and time in the tenant timezone (UTC by default)." },
+  { type: "platform", tool: "get_datetime", description: "Get the current date and time in the tenant timezone (UTC by default)." },
   { type: "platform", tool: "hangup", description: "End the current call immediately." },
   ...mcp("calendar", [
     ["find_slots", "Find available appointment times."],
