@@ -18,7 +18,7 @@ defmodule Vxpipe.CallEngine.Readiness.Preparation do
 
   def run(room, candidate, timeout \\ 5_000) when is_integer(timeout) and timeout > 0 do
     deadline = System.monotonic_time(:millisecond) + timeout
-    room |> execute(candidate, deadline, nil) |> discard_failed()
+    room |> execute(candidate, deadline, nil, nil) |> discard_failed()
   end
 
   def run_candidate(room, candidate, options) do
@@ -31,10 +31,17 @@ defmodule Vxpipe.CallEngine.Readiness.Preparation do
   The caller must reuse or discard every returned lease under the same owner and deadline.
   Use `run_candidate/3` when failed preparation should be discarded immediately.
   """
-  def prepare_candidate(room, candidate, options) do
+  def prepare_candidate(room, candidate, options, held_connections \\ nil) do
     result =
       with :ok <- CandidatePreparation.validate_options(options),
-           do: execute(room, candidate, Keyword.fetch!(options, :deadline_ms), options)
+           do:
+             execute(
+               room,
+               candidate,
+               Keyword.fetch!(options, :deadline_ms),
+               options,
+               held_connections
+             )
 
     case result do
       {:error, reason} -> {:error, reason, []}
@@ -52,12 +59,12 @@ defmodule Vxpipe.CallEngine.Readiness.Preparation do
 
   defp discard_failed(result), do: result
 
-  defp execute(room, candidate, deadline, options) do
+  defp execute(room, candidate, deadline, options, held_connections) do
     results =
       Task.Supervisor.async_stream(
         @task_supervisor,
         [room],
-        &safe_prepare(&1, candidate, deadline, options),
+        &safe_prepare(&1, candidate, deadline, options, held_connections),
         max_concurrency: 1,
         timeout: remaining(deadline),
         on_timeout: :kill_task
@@ -72,9 +79,10 @@ defmodule Vxpipe.CallEngine.Readiness.Preparation do
     :exit, _reason -> {:error, :unavailable}
   end
 
-  defp safe_prepare(room, candidate, deadline, options) do
+  defp safe_prepare(room, candidate, deadline, options, held_connections) do
     with {:ok, captured} <- RoomInventory.capture(room, candidate, remaining(deadline)),
          deadline = attempt_deadline(captured, deadline),
+         :ok <- validate_held_connections(captured, held_connections),
          :ok <- connected(captured) do
       prepare_captured(room, captured, deadline, options)
     end
@@ -83,6 +91,17 @@ defmodule Vxpipe.CallEngine.Readiness.Preparation do
   catch
     :exit, :readiness_preparation_timeout -> {:error, :deadline_elapsed}
     _kind, _reason -> {:error, :unavailable}
+  end
+
+  # A listener can attach after the handoff holds outputs and before this capture.
+  # Reconcile the audience before asking a newly attached output for a preparation lease.
+  defp validate_held_connections(_captured, nil), do: :ok
+
+  defp validate_held_connections(captured, held) do
+    current =
+      Map.new(captured.inventory.connections, fn {id, request} -> {id, request.instance} end)
+
+    if current == held, do: :ok, else: {:error, :room_changed}
   end
 
   defp prepare_captured(room, captured, deadline, nil) do

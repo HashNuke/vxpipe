@@ -155,7 +155,14 @@ defmodule Vxpipe.CallEngine.Media.IngressTest do
     assert {:ok, %{audio_origin: origin}} = SpeechToText.input_binding(capability)
     generation = origin.allocation_generation
     assert :ok = Ingress.bind_audio_origin(ingress, origin)
-    assert :ok = Ingress.bind_native_generation(ingress, generation)
+
+    assert :ok =
+             Ingress.bind_native_generation(
+               ingress,
+               generation,
+               Snapshot.interval(first_policy, :speech_to_text, "part-human")
+             )
+
     assert :ok = Ingress.prepare_track(ingress, @track)
     assert :ok = Ingress.open(ingress)
 
@@ -165,6 +172,16 @@ defmodule Vxpipe.CallEngine.Media.IngressTest do
 
     assert Snapshot.interval(first_policy, :speech_to_text, "part-human") !=
              Snapshot.interval(next_policy, :speech_to_text, "part-human")
+
+    # The recognizer can receive the new policy before its ingress does.
+    next_generation = make_ref()
+
+    assert {:error, :stale_policy} =
+             Ingress.bind_native_generation(
+               ingress,
+               next_generation,
+               Snapshot.interval(next_policy, :speech_to_text, "part-human")
+             )
 
     assert :ok = Enforcer.apply(ingress, next_policy, 500)
     assert :closed == :sys.get_state(ingress).opening_input_admission
