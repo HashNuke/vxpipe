@@ -195,7 +195,7 @@ test("rejects malformed flow summaries and contradictory flow pages", () => {
 test("validates and maps a filtered tenant call page", () => {
   expect(
     parseCallPage({
-      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "America/New_York" },
       flows: [
         { id: "delivery-rescheduling", name: "Delivery rescheduling" },
       ],
@@ -208,13 +208,15 @@ test("validates and maps a filtered tenant call page", () => {
           flow_name: "Delivery rescheduling",
           flow_revision: 3,
           state: "ongoing",
+          direction: "incoming",
+          phone_number: "+15550001001",
           created_at: "2026-09-17T02:20:00Z",
         },
       ],
       pagination: { page: 2, page_size: 25, total: 26, total_pages: 2 },
     }),
   ).toEqual({
-    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "America/New_York" },
     flows: [
       { id: "delivery-rescheduling", name: "Delivery rescheduling" },
     ],
@@ -227,6 +229,8 @@ test("validates and maps a filtered tenant call page", () => {
         flowName: "Delivery rescheduling",
         flowRevision: 3,
         state: "ongoing",
+        direction: "incoming",
+        phoneNumber: "+15550001001",
         createdAt: "2026-09-17T02:20:00Z",
       },
     ],
@@ -494,11 +498,144 @@ test(`keeps saved ${name} credentials readable in the tenant service inventory`,
 test("maps finalized call duration and rejects malformed duration values", () => {
   const call = {
     id: "call", flow_id: "flow", flow_name: "Intake", flow_revision: 14,
-    state: "ended", created_at: "2026-09-17T02:20:00Z",
+    state: "ended", direction: "incoming", phone_number: "+15550001001",
+    created_at: "2026-09-17T02:20:00Z",
   };
   expect(parseCallDirectoryItem({ ...call, duration_ms: 724000 }).durationMs).toBe(724000);
   expect(parseCallDirectoryItem({ ...call, duration_ms: null }).durationMs).toBeNull();
   for (const duration_ms of [-1, 1.5, "1000", Infinity]) {
     expect(() => parseCallDirectoryItem({ ...call, duration_ms })).toThrow();
   }
+});
+
+test("keeps legacy call rows without direction or number as unknown", () => {
+  expect(
+    parseCallDirectoryItem({
+      id: "legacy-call",
+      flow_id: "flow",
+      flow_name: "Intake",
+      flow_revision: 1,
+      state: "ended",
+      created_at: "2026-09-17T02:20:00Z",
+    }),
+  ).toEqual({
+    id: "legacy-call",
+    flowId: "flow",
+    flowName: "Intake",
+    flowRevision: 1,
+    state: "ended",
+    direction: "unknown",
+    phoneNumber: null,
+    createdAt: "2026-09-17T02:20:00Z",
+  });
+
+  expect(() =>
+    parseCallDirectoryItem({
+      id: "legacy-call",
+      flow_id: "flow",
+      flow_name: "Intake",
+      flow_revision: 1,
+      state: "ended",
+      direction: "incoming",
+      created_at: "2026-09-17T02:20:00Z",
+    }),
+  ).toThrow("Invalid call directory response");
+
+  expect(() =>
+    parseCallDirectoryItem({
+      id: "legacy-call",
+      flow_id: "flow",
+      flow_name: "Intake",
+      flow_revision: 1,
+      state: "ended",
+      created_at: "2026-09-17T02:20:00Z",
+      extra: "reject-me",
+    }),
+  ).toThrow("Invalid call directory response");
+});
+
+test("defaults a missing tenant timezone to UTC and parses fallback call rows", () => {
+  expect(
+    parseCallPage({
+      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+      flows: [{ id: "delivery-rescheduling", name: "Delivery rescheduling" }],
+      flows_truncated: false,
+      selected_flow_id: null,
+      calls: [
+        {
+          id: "web-call",
+          flow_id: "delivery-rescheduling",
+          flow_name: "Delivery rescheduling",
+          flow_revision: 1,
+          state: "ended",
+          direction: "web",
+          phone_number: null,
+          created_at: "2026-09-17T02:20:00Z",
+        },
+        {
+          id: "legacy-call",
+          flow_id: "delivery-rescheduling",
+          flow_name: null,
+          flow_revision: 1,
+          state: "ongoing",
+          direction: "unknown",
+          phone_number: null,
+          created_at: "2026-09-17T02:20:00Z",
+          duration_ms: null,
+        },
+      ],
+      pagination: { page: 1, page_size: 25, total: 2, total_pages: 1 },
+    }),
+  ).toEqual({
+    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "UTC" },
+    flows: [{ id: "delivery-rescheduling", name: "Delivery rescheduling" }],
+    flowsTruncated: false,
+    selectedFlowId: null,
+    calls: [
+      {
+        id: "web-call",
+        flowId: "delivery-rescheduling",
+        flowName: "Delivery rescheduling",
+        flowRevision: 1,
+        state: "ended",
+        direction: "web",
+        phoneNumber: null,
+        createdAt: "2026-09-17T02:20:00Z",
+      },
+      {
+        id: "legacy-call",
+        flowId: "delivery-rescheduling",
+        flowName: null,
+        flowRevision: 1,
+        state: "ongoing",
+        direction: "unknown",
+        phoneNumber: null,
+        createdAt: "2026-09-17T02:20:00Z",
+        durationMs: null,
+      },
+    ],
+    pagination: { page: 1, pageSize: 25, total: 2, totalPages: 1 },
+  });
+
+  expect(() =>
+    parseCallPage({
+      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "UTC" },
+      flows: [{ id: "delivery-rescheduling", name: "Delivery rescheduling" }],
+      flows_truncated: false,
+      selected_flow_id: null,
+      calls: [
+        {
+          id: "bad-direction",
+          flow_id: "delivery-rescheduling",
+          flow_name: "Delivery rescheduling",
+          flow_revision: 1,
+          state: "ended",
+          direction: "sideways",
+          phone_number: null,
+          created_at: "2026-09-17T02:20:00Z",
+        },
+      ],
+      pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
+    }),
+  ).toThrow("Invalid call directory response");
 });

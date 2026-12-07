@@ -75,6 +75,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         flow_revision: flow.revision,
         schema_version: flow.schema_version,
         tenant_id: invocation.tenant_id,
+        tenant_timezone: invocation.tenant_timezone,
         actor_id: invocation.actor_id,
         call_id: invocation.call_id,
         room_id: invocation.room_id,

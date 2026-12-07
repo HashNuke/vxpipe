@@ -16,7 +16,7 @@ defmodule Vxpipe.Console.AdminCallsController do
              flow_id: flow_id
            ) do
       json(conn, %{
-        tenant: %{key: call_page.tenant.key, name: call_page.tenant.name},
+        tenant: tenant_json(call_page.tenant),
         flows: Enum.map(call_page.flows, &flow_json/1),
         flows_truncated: call_page.flows_truncated,
         selected_flow_id: call_page.selected_flow_id,
@@ -79,4 +79,6 @@ defmodule Vxpipe.Console.AdminCallsController do
   end
 
   defp flow_json(flow), do: %{id: flow.id, name: flow.name}
+
+  defp tenant_json(tenant), do: %{key: tenant.key, name: tenant.name, timezone: tenant.timezone}
 end

@@ -24,7 +24,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.IdleNotification do
         content: @notification,
         run_immediately: false,
         audio_response: true,
-        deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+        deadline: DateTime.add(DateTime.utc_now(), 5, :second),
+        tenant_timezone: state.snapshot.tenant_timezone
       )
     else
       :error -> {:error, :unavailable}

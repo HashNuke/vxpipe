@@ -256,13 +256,13 @@ test("the supported default model reaches the chosen recipe", () => {
 
 test("the directory resumes setup without a redundant demo card", () => {
   const view = renderConnectedScenario(<OnboardingStory scenario="demo-nudge" theme="dark" />);
-  fireEvent.click(screen.getByRole("link", { name: "Open Demo" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Demo" }));
   openConnected();
   expect(screen.getByText("Tenant created: Demo")).toBeVisible();
   view.unmount();
 
   renderConnectedScenario(<OnboardingStory scenario="multiple-tenants" theme="dark" />);
-  fireEvent.click(screen.getByRole("link", { name: "Open Acme Support" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Acme Support" }));
   openConnected();
   expect(screen.getByText("Tenant created: Acme Support")).toBeVisible();
   expect(continueButton()).toBeDisabled();
@@ -278,7 +278,7 @@ test("returning through the tenant directory preserves completed service setup",
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   act(() => vi.advanceTimersByTime(1000));
   openTenantDirectory();
-  fireEvent.click(screen.getByRole("link", { name: "Open Demo" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Demo" }));
   openConnected();
   expect(continueButton()).toBeDisabled();
 });
@@ -307,7 +307,7 @@ test("updating a speech service preserves the sample model provider", () => {
 test("the tenant directory opens a services-ready tenant before continuing to API keys", () => {
   renderConnectedScenario(<OnboardingStory scenario="ready-for-samples" theme="dark" />);
   openTenantDirectory();
-  fireEvent.click(screen.getByRole("link", { name: "Open Demo" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Demo" }));
   openConnected();
   fireEvent.click(continueButton());
   expect(
@@ -340,11 +340,11 @@ test("creating a tenant asks only for a name and opens its own empty service set
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   act(() => vi.advanceTimersByTime(1000));
   openTenantDirectory();
-  fireEvent.click(screen.getByRole("link", { name: "Open Customer Care" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Customer Care" }));
   openConnected();
   expect(continueButton()).toBeDisabled();
   openTenantDirectory();
-  fireEvent.click(screen.getByRole("link", { name: "Open Demo" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Demo" }));
   openConnected();
   expect(continueButton()).toBeDisabled();
 });
@@ -352,6 +352,10 @@ test("creating a tenant asks only for a name and opens its own empty service set
 test("a blank tenant name cannot create a workspace, and cancel preserves the directory", () => {
   renderConnectedScenario(<OnboardingStory scenario="demo-nudge" theme="light" />);
   fireEvent.click(screen.getByRole("link", { name: "New tenant" }));
+  expect(screen.getByRole("button", { name: "Create tenant" })).toBeDisabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Tenant name"), { target: { value: "AB" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("at least 3");
   expect(screen.getByRole("button", { name: "Create tenant" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Tenant name"), {
     target: { value: "   " },

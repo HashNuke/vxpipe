@@ -983,7 +983,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
   test "starts only entry participants and routes an attached caller through Agent Runtime" do
     configure_agent_runtime_provider(self())
     room_id = unique_id("room")
-    plan = compile_plan(room_id)
+    plan = compile_plan(room_id, tenant_timezone: "Asia/Kolkata")
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     receiver = Map.fetch!(plan.participants, plan.entry_receiver)
     unused = Map.fetch!(plan.participants, "unused-agent")
@@ -1064,8 +1064,10 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                     %ToolCallCompleted{
                       sequence: tool_completed_sequence,
                       tool_call_id: "tool-clock",
-                      result: %{"timezone" => "UTC"}
+                      result: %{"timezone" => "Asia/Kolkata", "iso8601" => clock_time}
                     }}
+
+    assert String.ends_with?(clock_time, "+05:30")
 
     assert_receive {:vxpipe_event,
                     %TextOutput{sequence: output_sequence, text: "The host action started."}}
@@ -2158,7 +2160,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                tenant_id: "tenant-test",
                actor_id: "actor-test",
                call_id: unique_id("call"),
-               room_id: room_id
+               room_id: room_id,
+               tenant_timezone: Keyword.get(options, :tenant_timezone, "UTC")
              )
 
     registries = %{

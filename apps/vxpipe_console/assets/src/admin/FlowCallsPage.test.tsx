@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -18,7 +19,7 @@ afterEach(() => {
 
 const populated: FlowCallsPageState = {
   status: "ready",
-  tenant: { key: "tn_demo_01", name: "Demo workspace" },
+  tenant: { key: "tn_demo_01", name: "Demo workspace", timezone: "UTC" },
   flows: [
     { id: "delivery-rescheduling", name: "Delivery rescheduling" },
     { id: "appointment-reminders", name: "Appointment reminders" },
@@ -27,6 +28,8 @@ const populated: FlowCallsPageState = {
   calls: [
     {
       id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
+      direction: "incoming",
+      phoneNumber: "+15550001001",
       flowId: "delivery-rescheduling",
       flowName: "Delivery rescheduling",
       flowRevision: 3,
@@ -35,6 +38,8 @@ const populated: FlowCallsPageState = {
     },
     {
       id: "018f27a2-51d5-77c9-a44f-e5c648bf8495",
+      direction: "outgoing",
+      phoneNumber: "+15550001002",
       flowId: "delivery-rescheduling",
       flowName: "Delivery rescheduling",
       flowRevision: 2,
@@ -43,6 +48,8 @@ const populated: FlowCallsPageState = {
     },
     {
       id: "018f2791-f803-781c-9e96-35cc46d612cc",
+      direction: "web",
+      phoneNumber: null,
       flowId: "delivery-rescheduling",
       flowName: "Delivery rescheduling",
       flowRevision: 4,
@@ -130,7 +137,10 @@ test("searches, selects, and resets a flow filter through injected actions", asy
       state={{ ...populated, selectedFlowId: "delivery-rescheduling" }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Show all calls" }));
+  expect(screen.queryByRole("button", { name: "Show all calls" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Flow", { exact: true })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
+  fireEvent.click(await screen.findByRole("option", { name: "All flows" }));
   expect(selectFlow).toHaveBeenLastCalledWith(null);
 });
 
@@ -178,10 +188,10 @@ test("keeps valid empty filters distinct from unknown filters", () => {
 test("shows the compact call directory columns and only public lifecycle states", () => {
   render(<FlowCallsPage state={populated} />);
 
-  expect(screen.getByText("Call info")).toBeVisible();
-  expect(screen.getAllByText("Flow")).toHaveLength(1);
+  expect(screen.getByText("Caller / destination")).toBeVisible();
+  expect(screen.getByText("Call Info")).toBeVisible();
   expect(screen.getByText("State")).toBeVisible();
-  expect(screen.getByText("Time")).toBeVisible();
+  expect(screen.getByText("Time (UTC)")).toBeVisible();
   expect(screen.getByText("Ongoing")).toBeVisible();
   expect(screen.getAllByText("Ended")).toHaveLength(2);
   expect(screen.queryByText("Archive")).not.toBeInTheDocument();
@@ -202,6 +212,8 @@ test("shows local call time with a dash for an unfinished duration", () => {
             flowName: "Delivery rescheduling",
             flowRevision: 1,
             state: "ongoing",
+            direction: "incoming",
+            phoneNumber: "+15550001001",
             createdAt,
           },
         ],
@@ -366,16 +378,168 @@ test("call story clears stale pagination when its flow filter changes", async ()
     screen.queryByRole("button", { name: "Next page" }),
   ).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Show all calls" }));
+  expect(screen.queryByRole("button", { name: "Show all calls" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Flow", { exact: true })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
+  fireEvent.click(await screen.findByRole("option", { name: "All flows" }));
   expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(9);
   expect(
     screen.queryByRole("button", { name: "Next page" }),
   ).not.toBeInTheDocument();
 });
 
-test("groups the flow version under call identity and finalized duration under time", () => {
+test("groups the flow version with call info and finalized duration under time", () => {
   render(<FlowCallsPage state={{ ...populated, calls: [{ ...populated.calls[1], durationMs: 4326000 }] }} />);
-  const row = screen.getByRole("link", { name: /open call 018f27a2/i });
-  expect(within(row).getByText("Delivery rescheduling").closest("span.min-w-0")?.parentElement).toHaveTextContent("v2");
-  expect(within(row).getByText("1h 12m 6s").parentElement?.querySelector("time")).not.toBeNull();
+  const row = screen.getByRole("link", { name: /open call 018f27a2/i }).closest("li")!;
+  expect(within(row).getByRole("group", { name: "Call info" })).toHaveTextContent("v2");
+  const duration = within(row).getByText("1h 12m 6s");
+  expect(duration.parentElement?.querySelector("time")).not.toBeNull();
+});
+
+test("uses the tenant's local calendar day for the displayed instant and tooltip", () => {
+  const tenant = { ...populated.tenant, timezone: "America/Los_Angeles" };
+  render(<FlowCallsPage state={{ ...populated, tenant }} />);
+  const time = document.querySelector('time[datetime="2026-09-17T02:20:00.000Z"]');
+  expect(time).toHaveTextContent(/Sep(?:tember)? 16, 2026/i);
+  expect(time).toHaveTextContent(/7:20\s*pm/i);
+  expect(time?.getAttribute("title")).toMatch(/September 16|Sep 16/i);
+});
+
+test("shows the remote number with a labeled direction icon", () => {
+  render(<FlowCallsPage state={populated} />);
+
+  const incoming = screen.getByRole("link", { name: /open call 018f27cb/i });
+  expect(incoming).toHaveAccessibleName(/incoming call.*\+15550001001/i);
+  expect(within(incoming).getByRole("img", { name: "Incoming call" })).toBeVisible();
+  expect(within(incoming).getByText("+15550001001")).toBeVisible();
+
+  const outgoing = screen.getByRole("link", { name: /open call 018f27a2/i });
+  expect(within(outgoing).getByRole("img", { name: "Outgoing call" })).toBeVisible();
+  expect(within(outgoing).getByText("+15550001002")).toBeVisible();
+
+  const web = screen.getByRole("link", { name: /open call 018f2791/i });
+  expect(within(web).getByRole("img", { name: "Web call" })).toBeVisible();
+  expect(within(web).getByText("Web call")).toBeVisible();
+});
+
+test("groups flow and copyable ID in Call Info, separate from the caller", async () => {
+  render(<FlowCallsPage state={populated} />);
+  const id = populated.calls[0].id;
+  const link = screen.getByRole("link", { name: /open call 018f27cb/i });
+  const row = link.closest("li")!;
+  expect(within(row).getByRole("group", { name: "Call info" })).toContainElement(within(row).getByText("Delivery rescheduling"));
+  const identifier = within(row).getByText(id);
+  expect(within(row).getByRole("group", { name: "Call info" })).toContainElement(identifier);
+  expect(within(row).getByRole("group", { name: "Call info" })).not.toContainElement(within(row).getByText("+15550001001"));
+  const copy = within(row).getByRole("button", { name: `Copy call ID ${id}` });
+  expect(copy.closest("a")).toBeNull();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const old = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    fireEvent.click(copy);
+    await waitFor(() => expect(copy).toHaveTextContent("Copied"));
+    expect(writeText).toHaveBeenCalledWith(id);
+  } finally {
+    if (old) Object.defineProperty(navigator, "clipboard", old);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
+test("labels fallback rows without a telephone number accurately", () => {
+  render(
+    <FlowCallsPage
+      state={{
+        ...populated,
+        calls: [
+          {
+            id: "web-call",
+            flowId: "delivery-rescheduling",
+            flowName: "Delivery rescheduling",
+            flowRevision: 1,
+            state: "ended",
+            direction: "web",
+            phoneNumber: null,
+            createdAt: "2026-09-17T02:20:00.000Z",
+          },
+          {
+            id: "legacy-call",
+            flowId: "delivery-rescheduling",
+            flowName: null,
+            flowRevision: 1,
+            state: "ongoing",
+            direction: "unknown",
+            phoneNumber: null,
+            createdAt: "2026-09-17T02:20:00.000Z",
+          },
+        ],
+      }}
+    />,
+  );
+
+  expect(screen.getByText("Web call")).toBeVisible();
+  expect(screen.getByText("Unknown number")).toBeVisible();
+  expect(screen.getByRole("img", { name: "Web call" })).toBeVisible();
+  expect(screen.getByRole("img", { name: "Unknown call" })).toBeVisible();
+});
+
+test("renders call time in the tenant timezone with a localized tooltip", () => {
+  const createdAt = "2026-09-17T02:20:00.000Z";
+  const { container } = render(
+    <FlowCallsPage
+      state={{
+        ...populated,
+        tenant: { ...populated.tenant, timezone: "America/New_York" },
+        calls: [
+          {
+            id: "018f27cb-6f87-7d1c-a61f-8873cb667342",
+            flowId: "delivery-rescheduling",
+            flowName: "Delivery rescheduling",
+            flowRevision: 3,
+            state: "ongoing",
+            direction: "incoming",
+            phoneNumber: "+15550001001",
+            createdAt,
+          },
+        ],
+      }}
+    />,
+  );
+
+  expect(screen.getByText("Time (America/New_York)")).toBeVisible();
+  const time = container.querySelector(`time[datetime="${createdAt}"]`);
+  expect(time).not.toBeNull();
+  // 02:20 UTC is 22:20 the previous day in New York (EDT).
+  expect(time).toHaveTextContent("Sep 16, 2026, 10:20pm");
+  expect(time?.getAttribute("title")).toMatch(/EDT/);
+});
+
+test("keeps a non-UTC day boundary and daylight saving offset in tenant time", () => {
+  const winter = "2026-01-17T02:20:00.000Z";
+  const { container } = render(
+    <FlowCallsPage
+      state={{
+        ...populated,
+        tenant: { ...populated.tenant, timezone: "America/New_York" },
+        calls: [
+          {
+            id: "winter-call",
+            flowId: "delivery-rescheduling",
+            flowName: "Delivery rescheduling",
+            flowRevision: 3,
+            state: "ended",
+            direction: "outgoing",
+            phoneNumber: "+15550001002",
+            createdAt: winter,
+          },
+        ],
+      }}
+    />,
+  );
+
+  const time = container.querySelector(`time[datetime="${winter}"]`);
+  expect(time).not.toBeNull();
+  // 02:20 UTC is 21:20 the previous day in New York (EST).
+  expect(time).toHaveTextContent("Jan 16, 2026, 09:20pm");
+  expect(time?.getAttribute("title")).toMatch(/EST/);
 });

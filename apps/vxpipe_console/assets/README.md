@@ -63,11 +63,11 @@ spoken through the configured Deepgram path.
 2. From the repository root, run `bin/dev`.
 3. Open `https://<this-machine's-tailscale-fqdn>:4000/admin/samples/pipecat-console`, choose **Create room**,
    and then choose **Connect** in the Pipecat console.
-4. Type or say: `Use the get_current_time tool and tell me the current UTC time.`
+4. Type or say: `Use the get_current_time tool and tell me the current time in the tenant timezone.`
 5. In the console event log, verify an `llm-function-call-in-progress` event for
    `get_current_time`, followed by an `llm-function-call-stopped` event whose
    `cancelled` value is `false`.
-6. Verify that the assistant then displays and speaks a UTC time as one normal
+6. Verify that the assistant then displays and speaks the tenant time as one normal
    assistant turn.
 
 The development system prompt requires the model to call this tool for current

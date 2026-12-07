@@ -155,6 +155,7 @@ defmodule Vxpipe.Console.Router do
   scope "/" do
     pipe_through [:browser, :operator_pages, :user_pages]
     get "/tenants", Vxpipe.Console.CanonicalPageController, :index
+    get "/tenants/:tenant_key/edit", Vxpipe.Console.CanonicalPageController, :index
     get "/tenants/new", Vxpipe.Console.CanonicalPageController, :index
     get "/getting-started", Vxpipe.Console.CanonicalPageController, :index
     get "/my-tenants", Vxpipe.Console.CanonicalPageController, :index
@@ -495,6 +496,8 @@ defmodule Vxpipe.Console.Router do
   scope "/admin/api" do
     pipe_through :session_product_api
 
+    get "/tenants/:tenant_key", Vxpipe.Console.TenantSettingsController, :show
+    patch "/tenants/:tenant_key", Vxpipe.Console.TenantSettingsController, :update
     post "/tenants", Vxpipe.Console.AdminTenantsController, :create
 
     post "/users/:id/reset-password", Vxpipe.Console.UserManagementController, :reset_password

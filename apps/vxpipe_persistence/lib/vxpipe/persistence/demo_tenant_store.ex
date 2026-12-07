@@ -83,7 +83,12 @@ defmodule Vxpipe.Persistence.DemoTenantStore do
   end
 
   defp to_domain(tenant) do
-    %DomainTenant{key: tenant.key, name: tenant.name, inserted_at: tenant.inserted_at}
+    %DomainTenant{
+      key: tenant.key,
+      name: tenant.name,
+      timezone: tenant.timezone,
+      inserted_at: tenant.inserted_at
+    }
   end
 
   defp repository_result(operation) do

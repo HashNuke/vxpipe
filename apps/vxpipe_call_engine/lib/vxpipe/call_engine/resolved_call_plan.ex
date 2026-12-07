@@ -35,6 +35,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   ]
   defstruct @enforce_keys ++
               [
+                tenant_timezone: "UTC",
                 credential_bindings: nil,
                 agent_protocol: nil,
                 decisions: nil,
@@ -99,6 +100,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
           flow_revision: pos_integer(),
           schema_version: String.t(),
           tenant_id: String.t(),
+          tenant_timezone: String.t(),
           credential_bindings: nil | %{{String.t(), String.t()} => map()},
           agent_protocol: map() | nil,
           decisions: nil | Vxpipe.CallEngine.Flow.CapabilitySelection.t(),

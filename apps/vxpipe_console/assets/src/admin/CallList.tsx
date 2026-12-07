@@ -13,16 +13,18 @@ export function CallList({
   callHref?: (callId: string) => string;
   linkCallDetails?: boolean;
 }) {
+  const timezone = tenant.timezone || "UTC";
   return (
     <div aria-label="Calls" className="overflow-x-auto">
-      <div className="min-w-[640px]">
+      <div className="min-w-[840px]">
         <div
           aria-hidden="true"
-          className="grid grid-cols-[minmax(260px,1fr)_104px_210px_16px] gap-4 border-b border-[var(--admin-line)] px-4 py-3 font-mono text-xs font-bold uppercase tracking-[0.05em] text-[var(--admin-muted)]"
+          className="grid grid-cols-[minmax(165px,0.75fr)_minmax(250px,1.25fr)_104px_210px_16px] gap-4 border-b border-[var(--admin-line)] px-4 py-3 font-mono text-xs font-bold uppercase tracking-[0.05em] text-[var(--admin-muted)]"
         >
-          <span>Call info</span>
+          <span>Caller / destination</span>
+          <span>Call Info</span>
           <span>State</span>
-          <span>Time</span>
+          <span>Time ({timezone})</span>
           <span className="sr-only">Open</span>
         </div>
         <ul className="m-0 list-none divide-y divide-[var(--admin-row-line)] p-0">

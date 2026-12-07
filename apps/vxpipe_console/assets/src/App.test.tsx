@@ -446,7 +446,7 @@ test("opens a tenant's approved flows page and canonicalizes the workspace URL",
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
 
   fireEvent.click(
-    await screen.findByRole("link", { name: "Open Example tenant" }),
+    await screen.findByRole("link", { name: "View Example tenant" }),
   );
   await screen.findByText("No calls yet");
   fireEvent.click(within(screen.getByRole("complementary")).getByRole("link", { name: "Flows" }));

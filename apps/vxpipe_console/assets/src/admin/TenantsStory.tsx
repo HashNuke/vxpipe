@@ -44,6 +44,10 @@ export function TenantsStory({
           `#/admin/tenants/${encodeURIComponent(tenantKey)}`,
         );
       }}
+      onEditTenant={(tenantKey) => {
+        if (onNavigate) { onNavigate(`/tenants/${tenantKey}/edit`); return; }
+        window.history.pushState({ tenantKey }, "", `#/tenants/${encodeURIComponent(tenantKey)}/edit`);
+      }}
       state={state}
       theme={theme}
     />
