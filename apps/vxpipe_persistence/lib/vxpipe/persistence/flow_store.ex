@@ -64,6 +64,34 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   @impl true
+  def participant_key_floor(repo, tenant_key, flow_id, through_revision) do
+    query =
+      from(revision in StoredRevision,
+        join: flow in assoc(revision, :flow),
+        join: tenant in assoc(flow, :tenant),
+        where:
+          tenant.key == ^tenant_key and flow.id == ^FlowId.database_id(flow_id) and
+            revision.revision <= ^through_revision,
+        select:
+          max(
+            fragment(
+              """
+              greatest((?->>'participant_key_sequence')::bigint,
+                (select max(n) from (
+                   select case when ref ~ '^p[1-9][0-9]{0,15}$' then substring(ref from 2)::bigint end as n
+                   from jsonb_object_keys(?->'participants') as refs(ref)
+                 ) numbered where n <= 9007199254740991))
+              """,
+              revision.source,
+              revision.source
+            )
+          )
+      )
+
+    {:ok, repo.one(query) || 0}
+  end
+
+  @impl true
   def next_revision(repo, tenant_key, flow_id) do
     query =
       from(revision in StoredRevision,

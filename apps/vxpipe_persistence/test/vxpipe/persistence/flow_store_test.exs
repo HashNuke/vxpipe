@@ -105,6 +105,40 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert still_live.published_at == live.published_at
   end
 
+  test "legacy allocation history returns only safe numbered refs up to the selected revision", %{
+    tenant: tenant,
+    options: options
+  } do
+    initial =
+      flow_input()
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.merge(%{
+        schema_version: "20261125.01",
+        incoming_call: %{caller: "caller", handled_by: "assistant"}
+      })
+
+    source =
+      initial
+      |> put_in([:participants, "p7"], initial.participants["assistant"])
+      |> put_in([:participants, "p9007199254740992"], initial.participants["assistant"])
+
+    assert {:ok, first} = Flows.save(tenant.key, source, options)
+
+    assert {:ok, second} =
+             Flows.save(tenant.key, initial, Keyword.put(options, :flow_id, first.flow_id))
+
+    operator = Vxpipe.Calls.InstallationOperator.authority()
+
+    assert {:ok, %{flow: opened, participant_key_floor: 7}} =
+             Vxpipe.Calls.fetch_operator_flow(operator, tenant.key, first.flow_id, options)
+
+    assert opened.source == second.source
+    refute Map.has_key?(opened.source, "participant_key_sequence")
+    assert {:ok, 7} = FlowStore.participant_key_floor(Repo, tenant.key, first.flow_id, 2)
+    assert {:ok, 0} = FlowStore.participant_key_floor(Repo, tenant.key, first.flow_id, 0)
+    assert {:ok, 0} = FlowStore.participant_key_floor(Repo, "other-tenant", first.flow_id, 2)
+  end
+
   test "publication history is bounded and republishing an older source is a new publication", %{
     tenant: tenant,
     options: options

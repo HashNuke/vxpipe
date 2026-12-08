@@ -15,6 +15,11 @@ defmodule Vxpipe.Calls.FlowRepository do
 
   @callback allocate_id(context()) :: {:ok, String.t()} | {:error, term()}
 
+  @doc "Greatest generated participant number in a tenant's saved source history up to a revision."
+  @callback participant_key_floor(context(), String.t(), String.t(), non_neg_integer()) ::
+              {:ok, non_neg_integer()} | {:error, term()}
+  @optional_callbacks participant_key_floor: 4
+
   @callback next_revision(context(), String.t(), String.t()) ::
               {:ok, pos_integer()} | {:error, term()}
   @callback insert_revision(

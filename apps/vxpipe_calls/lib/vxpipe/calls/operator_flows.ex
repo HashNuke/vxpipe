@@ -17,8 +17,10 @@ defmodule Vxpipe.Calls.OperatorFlows do
          true <- is_integer(next) and next > 1,
          {:ok, stored} <- Flows.fetch(tenant, id, requested || next - 1, options),
          true <- stored.tenant_key == tenant and stored.flow_id == id,
-         {:ok, published} <- published_revision(repository, tenant, id) do
+         {:ok, published} <- published_revision(repository, tenant, id),
+         {:ok, floor} <- allocation_floor(repository, stored, requested) do
       result = %{flow: stored, latest_revision: next - 1, published_revision: published}
+      result = if floor > 0, do: Map.put(result, :participant_key_floor, floor), else: result
       {:ok, maybe_include_voice_summaries(result, repository, options)}
     else
       false ->
@@ -33,6 +35,23 @@ defmodule Vxpipe.Calls.OperatorFlows do
 
   def fetch(_authority, _tenant, _id, _options),
     do: {:error, :installation_operator_required}
+
+  # Historical views never allocate. Managed revisions already carry their own counter.
+  defp allocation_floor({module, _context} = repository, stored, nil) do
+    if stored.revision > 1 and not Map.has_key?(stored.source, "participant_key_sequence") and
+         Vxpipe.CallEngine.Flow.inherits_entry_settings?(stored.schema_version) and
+         function_exported?(module, :participant_key_floor, 4) do
+      Repositories.call(repository, :participant_key_floor, [
+        stored.tenant_key,
+        stored.flow_id,
+        stored.revision
+      ])
+    else
+      {:ok, 0}
+    end
+  end
+
+  defp allocation_floor(_repository, _stored, _requested), do: {:ok, 0}
 
   defp maybe_include_voice_summaries(result, repository, options) do
     with true <- Keyword.get(options, :include_voice_summaries, false),
