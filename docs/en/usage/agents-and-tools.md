@@ -31,6 +31,10 @@ entries belong inside an agent's `tools` map:
 }
 ```
 
+`get_current_time` keeps working for existing flows. New flows can use the
+`get_datetime` alias for the same operation. Both return the current date and
+time in the configured tenant timezone. Tenants default to UTC. Regional zones follow daylight saving time where applicable.
+
 Agents with a dedicated TTS voice can give the caller a short announcement before
 hangup or transfer. For example, an agent can invoke `end_call` with
 `{"announcement":"Thanks for calling. Goodbye."}`. A transfer takes the same

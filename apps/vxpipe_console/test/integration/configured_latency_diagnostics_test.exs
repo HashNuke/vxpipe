@@ -3650,22 +3650,29 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
     end)
 
     wire =
-      if scenario == :native_sts do
-        nil
-      else
-        assert_receive {:scribe_started, wire}, 5_000
+      cond do
+        scenario == :native_sts ->
+          ready_room = prepared.room_id
+          assert_receive {:test_call_ready, ^ready_room}, 5_000
+          nil
 
-        :ok =
-          Wire.deliver_frame(
-            wire,
-            JSON.encode!(%{
-              "message_type" => "session_started",
-              "session_id" => "synthetic",
-              "config" => echoed_settings()
-            })
-          )
+        sts_mode ->
+          await_sts_startup(prepared.room_id, nil, System.monotonic_time(:millisecond) + 5_000)
 
-        wire
+        true ->
+          assert_receive {:scribe_started, wire}, 5_000
+
+          :ok =
+            Wire.deliver_frame(
+              wire,
+              JSON.encode!(%{
+                "message_type" => "session_started",
+                "session_id" => "synthetic",
+                "config" => echoed_settings()
+              })
+            )
+
+          wire
       end
 
     if input_only? do
@@ -3712,10 +3719,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
       )
     end
 
-    if sts_mode do
-      ready_room = prepared.room_id
-      assert_receive {:test_call_ready, ^ready_room}, 5_000
-    else
+    unless sts_mode do
       assert_receive {:configured_speech_ready, ^connection}, 5_000
     end
 
@@ -3791,6 +3795,35 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
     end
 
     {claim.call, connection, SpeechConnection.attachment(connection), wire, command}
+  end
+
+  # Startup policy can rotate the caller's recognizer before the room opens.
+  # Each replacement needs its own provider handshake under the same startup budget.
+  defp await_sts_startup(room_id, wire, deadline) do
+    receive do
+      {:test_call_ready, ^room_id} when is_pid(wire) ->
+        wire
+
+      {:scribe_started, replacement} ->
+        frame =
+          JSON.encode!(%{
+            "message_type" => "session_started",
+            "session_id" => "synthetic",
+            "config" => echoed_settings()
+          })
+
+        acknowledge_starting_wire(replacement, frame)
+        await_sts_startup(room_id, replacement, deadline)
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        flunk("speech-to-speech room did not acknowledge startup")
+    end
+  end
+
+  defp acknowledge_starting_wire(wire, frame) do
+    :ok = Wire.deliver_frame(wire, frame)
+  catch
+    :exit, {reason, {GenServer, :call, _}} when reason in [:normal, :shutdown, :noproc] -> :ok
   end
 
   defp specialist_request do

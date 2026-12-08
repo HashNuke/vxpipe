@@ -47,7 +47,9 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
         started_at: ~U[2026-09-17 02:20:03Z],
         ended_at: nil,
         terminal_reason: nil,
-        archive_state: :unconfirmed
+        archive_state: :unconfirmed,
+        direction: :incoming,
+        phone_number: "+15550001001"
       },
       %CallDirectorySummary{
         id: "018f27a2-51d5-77c9-a44f-e5c648bf8495",
@@ -59,7 +61,9 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
         started_at: ~U[2026-09-17 02:10:03Z],
         ended_at: ~U[2026-09-17 02:10:04Z],
         terminal_reason: :session_start_failed,
-        archive_state: :incomplete
+        archive_state: :incomplete,
+        direction: :outgoing,
+        phone_number: "+15550001002"
       }
     ]
 
@@ -71,7 +75,11 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
       |> get("/api/tenants/#{@tenant_key}/calls?page=2&flow_id=delivery-rescheduling")
 
     assert json_response(conn, 200) == %{
-             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
+             "tenant" => %{
+               "key" => @tenant_key,
+               "name" => "Example tenant",
+               "timezone" => "UTC"
+             },
              "flows" => [
                %{"id" => "delivery-rescheduling", "name" => "Delivery rescheduling"}
              ],
@@ -84,6 +92,8 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
                  "flow_name" => "Delivery rescheduling",
                  "flow_revision" => 3,
                  "state" => "ongoing",
+                 "direction" => "incoming",
+                 "phone_number" => "+15550001001",
                  "created_at" => "2026-09-17T02:20:00Z",
                  "duration_ms" => nil
                },
@@ -93,6 +103,8 @@ defmodule Vxpipe.Console.AdminCallsEndpointTest do
                  "flow_name" => "Delivery rescheduling",
                  "flow_revision" => 2,
                  "state" => "ended",
+                 "direction" => "outgoing",
+                 "phone_number" => "+15550001002",
                  "created_at" => "2026-09-17T02:10:00Z",
                  "duration_ms" => 1000
                }

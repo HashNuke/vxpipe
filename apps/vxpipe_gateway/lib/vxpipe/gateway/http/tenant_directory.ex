@@ -44,12 +44,23 @@ defmodule Vxpipe.Gateway.HTTP.TenantDirectory do
     with {:ok, query} <- query(conn.query_params),
          {:ok, %TenantPage{} = page} <-
            safely(fn -> Calls.search_operator_tenants(actor, query ++ options.calls_options) end) do
-      json(conn, 200, TenantJSON.page(page))
+      json(conn, 200, directory_page(page, actor))
     else
       {:error, reason} -> error(conn, reason)
       _invalid -> error(conn, :repository_unavailable)
     end
   end
+
+  defp directory_page(page, %Vxpipe.Identity.Principal{} = actor) do
+    can_edit =
+      Vxpipe.Calls.UserAuthorization.authorize_installation(actor, "tenants.write") == :ok
+
+    Map.update!(TenantJSON.page(page), :items, fn rows ->
+      Enum.map(rows, &Map.put(&1, :can_edit, can_edit))
+    end)
+  end
+
+  defp directory_page(page, _actor), do: TenantJSON.page(page)
 
   defp fetch(conn, options, actor, key) do
     case safely(fn -> Calls.fetch_visible_tenant(actor, key, options.calls_options) end) do

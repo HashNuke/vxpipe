@@ -1,5 +1,6 @@
 import type {
   CallDirectoryItem,
+  CallDirection,
   CallSummary,
   FlowCallsPageState,
   FlowContext,
@@ -130,6 +131,7 @@ function flowContext(flowId: string): FlowContext | null {
 }
 
 function directoryItem(call: CallSummary): CallDirectoryItem {
+  const phone = callPhone[call.id] ?? { direction: "unknown", phoneNumber: null };
   return {
     id: call.id,
     flowId: call.flowId,
@@ -137,10 +139,27 @@ function directoryItem(call: CallSummary): CallDirectoryItem {
     flowRevision: call.flowRevision,
     state:
       call.state === "ended" || call.state === "failed" ? "ended" : "ongoing",
+    direction: phone.direction,
+    phoneNumber: phone.phoneNumber,
     createdAt: call.createdAt,
     durationMs: call.startedAt && call.endedAt ? Math.max(0, Date.parse(call.endedAt) - Date.parse(call.startedAt)) : null,
   };
 }
+
+// Remote numbers are projected from the persisted call: the inbound caller
+// for incoming calls, the dialed destination for outgoing calls, and a
+// truthful fallback for browser rows or historical rows without numbers.
+const callPhone: Record<string, { direction: CallDirection; phoneNumber: string | null }> = {
+  "018f27cb-6f87-7d1c-a61f-8873cb667342": { direction: "incoming", phoneNumber: "+15550001001" },
+  "018f27a2-51d5-77c9-a44f-e5c648bf8495": { direction: "incoming", phoneNumber: null },
+  "018f2791-f803-781c-9e96-35cc46d612cc": { direction: "web", phoneNumber: null },
+  "018f271e-4f94-7209-a69c-3df2d1523a3f": { direction: "incoming", phoneNumber: null },
+  "018f2708-76d2-72f5-885c-d2d62a8a8ea1": { direction: "unknown", phoneNumber: null },
+  "018f26f2-3bd6-73cd-b778-03150883006a": { direction: "outgoing", phoneNumber: "+15550001004" },
+  "018f26d9-1f04-7e4e-81c9-362cbab1d5f8": { direction: "unknown", phoneNumber: null },
+  "018f26a1-76e8-74f0-bc09-f65a2f7e3002": { direction: "unknown", phoneNumber: null },
+  "018f2677-b50a-75d7-9267-bd72827f4aa2": { direction: "outgoing", phoneNumber: "+15550001005" },
+};
 
 export function callsForFlow(flowId: string): CallDirectoryItem[] {
   return (flowCalls[flowId] ?? []).map(directoryItem);
@@ -187,7 +206,7 @@ export function callFixture(
   scenario: CallFixtureScenario,
 ): FlowCallsPageState {
   const context = {
-    tenant: demoTenant,
+    tenant: { ...demoTenant, timezone: "America/New_York" },
     flows: flows.map(({ id, name }) => ({ id, name })),
     selectedFlowId: null,
   };
@@ -241,6 +260,7 @@ export function callFixture(
         tenant: {
           key: "tn_international_customer_experience_operations_southeast_asia_2026",
           name: "International customer experience and delivery operations",
+          timezone: "America/New_York",
         },
         flows: [
           {

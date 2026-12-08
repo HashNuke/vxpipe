@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { modelCatalogFixture } from "./admin/modelCatalogFixtures";
 
 vi.mock("@vxpipe/react", () => ({ CallConsole: () => <div>Call inspector</div> }));
 vi.mock("./FlowEditorRoute", () => ({ FlowEditorRoute: () => <main>Flow editor</main> }));
@@ -75,6 +76,48 @@ test("canonical dashboard uses the shared rail, server capabilities and real lin
   expect(screen.queryByRole("navigation", { name: "Platform" })).not.toBeInTheDocument();
   expect(screen.getByText("No calls yet")).toBeVisible();
   expect(screen.queryByText(key)).not.toBeInTheDocument();
+});
+
+test("Demo reopens onboarding until dashboard completion succeeds", async () => {
+  const dashboard = `/t/${key}/dashboard`;
+  window.history.replaceState({}, "", dashboard);
+  const base = fetcher();
+  let pending = true;
+  let saveAvailable = false;
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/admin/api/navigation") {
+      const projection = await (await base(input)).json();
+      if (projection.tenant?.key === key) projection.tenant.onboarding_pending = pending;
+      return response(projection);
+    }
+    if (url.pathname === "/admin/api/session") return response({ user, role: { ...role, kind: "superadmin" } });
+    if (url.pathname === "/api/onboarding/demo-tenant") {
+      return response({ tenant: { key, name: "Demo", created_at: "2026-10-13T00:00:00Z" } });
+    }
+    if (url.pathname.endsWith("/service-bindings")) return response({
+      tenant: { key, name: "Demo" }, bindings: [], model_catalog: modelCatalogFixture, provider_capabilities: {},
+    });
+    if (url.pathname === "/api/onboarding/demo-tenant/complete") {
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ tenant_key: key });
+      if (!saveAvailable) return response({}, 503);
+      pending = false;
+      return new Response(null, { status: 204 });
+    }
+    return base(input);
+  });
+  const first = render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Go to dashboard" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not finish onboarding");
+  expect(window.location.pathname).toBe("/getting-started");
+  saveAvailable = true;
+  fireEvent.click(screen.getByRole("button", { name: "Go to dashboard" }));
+  expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
+  first.unmount();
+  window.history.replaceState({}, "", dashboard);
+  render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
+  expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
 test("remote tenant search switches from a resource page to the chosen dashboard", async () => {
@@ -216,13 +259,13 @@ test("returning to the tenant directory loads current tenant access", async () =
   const fetchImpl = vi.fn((input: RequestInfo | URL) => revoked && String(input).startsWith("/api/tenants?")
     ? response({ items: [{ tenant_key: other, name: "Beta", created_at: "2026-10-13T00:00:00Z" }], pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 } }) : base(input));
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
-  await screen.findByRole("link", { name: "Open Acme" });
-  fireEvent.click(screen.getByRole("link", { name: "Open Beta" }));
+  await screen.findByRole("link", { name: "View Acme" });
+  fireEvent.click(screen.getByRole("link", { name: "View Beta" }));
   await screen.findByText("No calls yet");
   revoked = true;
   fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Open Acme" })).not.toBeInTheDocument());
-  expect(await screen.findByRole("link", { name: "Open Beta" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("link", { name: "View Acme" })).not.toBeInTheDocument());
+  expect(await screen.findByRole("link", { name: "View Beta" })).toBeVisible();
 });
 
 test("session expiry on the next navigation clears private navigation and account identity", async () => {
@@ -268,11 +311,11 @@ test("tenant directory searches remotely and shows creation dates", async () => 
   window.history.replaceState({}, "", "/tenants");
   const fetchImpl = fetcher();
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
-  await screen.findByRole("link", { name: "Open Acme" });
+  await screen.findByRole("link", { name: "View Acme" });
   expect(screen.getAllByText(/^Created /)).toHaveLength(2);
   expect(screen.queryByRole("link", { name: "New tenant" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Find a tenant" }), { target: { value: "Beta" } });
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Open Acme" })).not.toBeInTheDocument());
-  expect(await screen.findByRole("link", { name: "Open Beta" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("link", { name: "View Acme" })).not.toBeInTheDocument());
+  expect(await screen.findByRole("link", { name: "View Beta" })).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith(expect.stringContaining("q=Beta"), expect.anything());
 });

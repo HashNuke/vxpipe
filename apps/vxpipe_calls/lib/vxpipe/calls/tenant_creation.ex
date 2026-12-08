@@ -7,22 +7,13 @@ defmodule Vxpipe.Calls.TenantCreation do
 
   def create(%Principal{} = principal, name, options) do
     with :ok <- UserAuthorization.authorize_installation(principal, "tenants.write"),
-         {:ok, name} <- normalize_name(name),
+         {:ok, name} <- Tenant.normalize_name(name),
          {:ok, repository} <- Repositories.fetch(options, :credential_repository) do
       insert(repository, name, 4)
     end
   end
 
   def create(_principal, _name, _options), do: {:error, :forbidden}
-
-  defp normalize_name(name) when is_binary(name) do
-    if String.valid?(name) and String.length(String.trim(name)) in 1..256 and
-         not String.contains?(name, <<0>>),
-       do: {:ok, String.trim(name)},
-       else: {:error, :invalid_tenant_name}
-  end
-
-  defp normalize_name(_), do: {:error, :invalid_tenant_name}
 
   defp insert(_repository, _name, 0), do: {:error, :identifier_generation_exhausted}
 

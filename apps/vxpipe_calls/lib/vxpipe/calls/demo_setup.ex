@@ -30,6 +30,14 @@ defmodule Vxpipe.Calls.DemoSetup do
 
   def ensure_tenant(_authority, _options), do: {:error, :installation_operator_required}
 
+  def complete(%UserPrincipal{} = actor, key, options) do
+    with :ok <- UserAuthorization.authorize_installation(actor, "tenants.write"),
+         :ok <- Vxpipe.Calls.ProviderAuth.tenant_key(key),
+         {:ok, repository} <- Repositories.fetch(options, :demo_tenant_repository) do
+      Repositories.call(repository, :complete, [key])
+    end
+  end
+
   defp ensure_authorized(options) do
     with {:ok, repository} <- Repositories.fetch(options, :demo_tenant_repository) do
       ensure(repository, options, @maximum_attempts)

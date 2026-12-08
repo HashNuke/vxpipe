@@ -48,7 +48,7 @@ export function ServiceDirectory({ category, onCategory, categoryHref, connected
     <div className="mcp-page-heading service-directory-heading">
       <h1>{platform ? "Platform Integrations" : "Integrations"}</h1>
       <div className="mcp-search"><Search size={17} aria-hidden /><input aria-label="Search integrations" type="search" placeholder="Search all integrations…" value={search} maxLength={200} onChange={event => onSearch(event.target.value)} /></div>
-      {!platform && !readOnly && <Button className="mcp-primary service-directory-custom-action" onClick={event => { event.currentTarget.focus(); onSelect(customPreset); }}><Plus size={16} aria-hidden />Connect other MCP</Button>}
+      {!platform && !readOnly && <Button variant="primary" className="service-directory-custom-action" onClick={event => { event.currentTarget.focus(); onSelect(customPreset); }}><Plus size={16} aria-hidden />Connect other MCP</Button>}
     </div>
     <div className="service-directory-layout">
       <aside className="service-directory-sidebar" aria-label="Integration categories and status">

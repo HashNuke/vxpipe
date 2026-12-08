@@ -283,7 +283,7 @@ test("an empty installation opens onboarding only when explicitly selected", asy
   window.history.replaceState({}, "", "/getting-started");
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   expect(
-    await screen.findByRole("heading", { name: "Demo tenant is ready" }),
+    await screen.findByRole("heading", { name: "We created a demo tenant" }),
   ).toBeVisible();
   expect(
     screen.getByRole("heading", { name: "Connect your services" }),
@@ -446,7 +446,7 @@ test("opens a tenant's approved flows page and canonicalizes the workspace URL",
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
 
   fireEvent.click(
-    await screen.findByRole("link", { name: "Open Example tenant" }),
+    await screen.findByRole("link", { name: "View Example tenant" }),
   );
   await screen.findByText("No calls yet");
   fireEvent.click(within(screen.getByRole("complementary")).getByRole("link", { name: "Flows" }));

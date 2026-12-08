@@ -225,14 +225,12 @@
   flex: 0 0 auto;
   background: var(--admin-panel);
 }
-.mcp-services-preview .mcp-primary,
-.service-directory-heading .mcp-primary {
+.mcp-services-preview .mcp-primary {
   color: var(--admin-bg);
   background: var(--admin-ink);
   border-color: var(--admin-ink);
 }
-.mcp-services-preview .mcp-primary:hover,
-.service-directory-heading .mcp-primary:hover {
+.mcp-services-preview .mcp-primary:hover {
   background: color-mix(in oklch, var(--admin-ink) 90%, var(--admin-bg));
 }
 .mcp-services-preview .mcp-danger {

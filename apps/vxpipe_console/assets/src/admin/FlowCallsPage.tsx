@@ -1,6 +1,6 @@
 import type { FlowSearch } from "./flowSearch";
-import { AdminLayoutContext } from "./AdminLayoutContext";
 import { useContext, type ReactNode } from "react";
+import { AdminLayoutContext } from "./AdminLayoutContext";
 
 import { AdminShell } from "./AdminShell";
 import { CallList } from "./CallList";
@@ -68,40 +68,30 @@ export function FlowCallsPage({
         aria-busy={state.status === "loading" ? "true" : undefined}
         className="mx-auto w-full max-w-[1600px] px-4 pb-6 sm:px-6"
       >
-        <h1 className={embedded ? "mb-5" : "sr-only"}>Calls</h1>
         <TenantWorkspaceNavigation
           active="calls"
           destinations={workspaceDestinations}
           onSelect={onSelectWorkspace}
           tenant={state.tenant}
         />
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="flex w-full min-w-0 max-w-md items-center gap-3 text-sm text-[var(--admin-muted)]">
-            <span className="shrink-0">Flow</span>
+        <header className="mb-4 flex items-center justify-between gap-4">
+          <h1 className={embedded ? undefined : "sr-only"}>Calls</h1>
+          <div className="ml-auto w-64 min-w-0">
             <FlowCombobox
-                key={state.tenant.key}
-                search={searchFlows}
+              key={state.tenant.key}
+              search={searchFlows}
               onSelect={onSelectFlow}
               options={state.flows}
               selectedId={state.selectedFlowId}
               unknownSelection={unknownFilter}
             />
           </div>
-          <button
-            className="h-10 rounded-sm border border-[var(--admin-line)] bg-transparent px-3 text-sm font-semibold text-[var(--admin-muted)] hover:bg-[var(--admin-soft)] hover:text-[var(--admin-ink)] disabled:opacity-40"
-            disabled={!state.selectedFlowId}
-            onClick={() => onSelectFlow?.(null)}
-            type="button"
-          >
-            Show all calls
-          </button>
-          {state.flowsTruncated && !searchFlows ? (
-            <p className="basis-full text-xs text-[var(--admin-muted)]">
-              Showing the first 100 flows. Open Flows to find
-              another.
-            </p>
-          ) : null}
-        </div>
+        </header>
+        {state.flowsTruncated && !searchFlows ? (
+          <p className="mb-4 text-xs text-[var(--admin-muted)]">
+            Showing the first 100 flows. Open Flows to find another.
+          </p>
+        ) : null}
         <section aria-label="Call directory" className="overflow-hidden">
           {state.status === "loading" ? <CallListSkeleton /> : null}
           {state.status === "unavailable" ? (
@@ -114,7 +104,7 @@ export function FlowCallsPage({
           {state.status === "ready" && unknownFilter ? (
             <PageNotice
               kind="unavailable"
-              message="This flow is not available for this tenant. Show all calls or choose another flow."
+              message="This flow is not available for this tenant. Choose All flows or select another flow."
               title="Unknown flow"
             />
           ) : null}

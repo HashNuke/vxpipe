@@ -3,6 +3,7 @@ export type TenantSummary = {
   name: string;
   createdAt: string;
   canSetup?: boolean;
+  canEdit?: boolean;
 };
 
 export type PaginationModel = {

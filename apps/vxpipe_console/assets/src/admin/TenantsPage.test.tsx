@@ -26,7 +26,7 @@ const populated: TenantsPageState = {
   },
 };
 
-test("renders stable tenant identity as a real admin link", () => {
+test("keeps tenant identity separate from the View link", () => {
   const selectTenant = vi.fn();
 
   render(<TenantsPage state={populated} onSelectTenant={selectTenant} />);
@@ -35,7 +35,8 @@ test("renders stable tenant identity as a real admin link", () => {
   expect(screen.getByText("Demo workspace")).toBeVisible();
   expect(screen.getByText("tn_demo_01")).toBeVisible();
 
-  const link = screen.getByRole("link", { name: /open demo workspace/i });
+  const link = screen.getByRole("link", { name: /view demo workspace/i });
+  expect(screen.getByText("Demo workspace").closest("a")).toBeNull();
   expect(link).toHaveAttribute("href", "/admin/tenants/tn_demo_01");
 
   fireEvent.click(link);
@@ -50,7 +51,7 @@ test("leaves modified tenant-link clicks to the browser", () => {
     once: true,
   });
 
-  fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }), {
+  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }), {
     metaKey: true,
   });
 
@@ -120,7 +121,7 @@ test("story selection keeps the preview document reloadable", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-tenants--populated");
   render(<TenantsStory scenario="populated" theme="dark" />);
 
-  fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }));
+  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }));
 
   expect(window.location.pathname).toBe("/iframe.html");
   expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01");

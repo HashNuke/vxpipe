@@ -1,10 +1,11 @@
 defmodule Vxpipe.CallEngine.Tool.PlatformCatalog do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.Tool.{CurrentTime, Hangup, Idle}
+  alias Vxpipe.CallEngine.Tool.{CurrentTime, GetDatetime, Hangup, Idle}
 
   @tools %{
     "get_current_time" => CurrentTime,
+    "get_datetime" => GetDatetime,
     "hangup" => Hangup,
     "idle" => Idle
   }

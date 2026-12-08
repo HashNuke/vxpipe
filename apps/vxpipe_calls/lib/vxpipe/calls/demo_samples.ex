@@ -2,6 +2,7 @@ defmodule Vxpipe.Calls.DemoSamples do
   @moduledoc "Checked-in first-call catalog and explicit tenant installer."
 
   alias Vxpipe.Calls.{
+    DemoSampleCapabilities,
     FlowAuthoring,
     Flows,
     EffectiveServiceBindings,
@@ -26,48 +27,19 @@ defmodule Vxpipe.Calls.DemoSamples do
 
   @spec catalog(String.t()) :: [map()]
   def catalog(model_provider) when model_provider in @model_providers do
+    entries(capabilities(model_provider))
+  end
+
+  defp entries(selections) do
     [
       entry(
         "sample-voice-conversation",
-        "Voice conversation",
+        "Demo AI Receptionist",
         "A direct browser conversation with a concise voice assistant.",
         participants(%{
           "assistant" => agent("You are a concise, helpful voice assistant.")
         }),
-        model_provider
-      ),
-      entry(
-        "sample-agent-handoff",
-        "Agent handoff",
-        "A receptionist can hand the conversation to a specialist agent.",
-        participants(%{
-          "assistant" =>
-            agent(
-              "You are a receptionist. Transfer to specialist when the caller asks for specialist help.",
-              transfers: ["specialist"]
-            ),
-          "specialist" => agent("You are a concise product specialist.")
-        }),
-        model_provider
-      ),
-      entry(
-        "sample-human-handoff",
-        "Human handoff",
-        "An assistant can transfer the caller to a separately joined support seat.",
-        participants(%{
-          "assistant" =>
-            agent(
-              "You are a support assistant. Transfer to human-support when the caller asks for a person.",
-              transfers: ["human-support"]
-            ),
-          "human-support" => %{
-            type: "human",
-            description: "Browser support seat",
-            connection: %{service: "web", mode: "receive", admission: "transfer"},
-            transfer_notice: "A caller is waiting for human support."
-          }
-        }),
-        model_provider
+        selections
       )
     ]
   end
@@ -100,29 +72,20 @@ defmodule Vxpipe.Calls.DemoSamples do
 
   defp install_locked(actor, tenant_key, options) do
     with {:ok, directory} <- EffectiveServiceBindings.list(tenant_key, options),
-         {:ok, model_provider} <- sample_providers(directory.bindings),
-         :ok <- authorize_bindings(actor, directory.bindings, model_provider),
+         {:ok, selections} <-
+           DemoSampleCapabilities.resolve(
+             directory.bindings,
+             UserAuthorization.platform_authoring_allowed?(actor)
+           ),
          {:ok, repository} <- Repositories.fetch(options, :flow_repository) do
       results =
         Enum.map(
-          catalog(model_provider),
+          entries(selections),
           &install_entry(&1, actor, tenant_key, repository, options)
         )
 
       {:ok, results}
     end
-  end
-
-  defp authorize_bindings(actor, bindings, model_provider) do
-    inherited? =
-      Enum.any?(bindings, fn binding ->
-        binding.provider in ["deepgram", model_provider] and binding.name == binding.provider and
-          binding.source == :platform
-      end)
-
-    if inherited? and not UserAuthorization.platform_authoring_allowed?(actor),
-      do: {:error, :forbidden},
-      else: :ok
   end
 
   # Revision one is immutable even when the display name changes. At most two
@@ -210,22 +173,7 @@ defmodule Vxpipe.Calls.DemoSamples do
     %{id: entry.id, name: entry.name, status: :failed, reason: reason}
   end
 
-  defp sample_providers(bindings) do
-    active =
-      bindings
-      |> Enum.filter(&(&1.status == :connected and &1.name == &1.provider))
-      |> MapSet.new(& &1.provider)
-
-    with true <- MapSet.member?(active, "deepgram"),
-         provider when is_binary(provider) <-
-           Enum.find(@model_providers, &MapSet.member?(active, &1)) do
-      {:ok, provider}
-    else
-      _missing -> {:error, :sample_prerequisites_missing}
-    end
-  end
-
-  defp entry(id, name, description, participants, model_provider) do
+  defp entry(id, name, description, participants, selections) do
     %{
       id: id,
       name: name,
@@ -236,7 +184,7 @@ defmodule Vxpipe.Calls.DemoSamples do
         name: name,
         entry_caller: "caller",
         entry_receiver: "assistant",
-        defaults: %{capabilities: capabilities(model_provider)},
+        defaults: %{capabilities: selections},
         participants: participants,
         limits: %{max_duration_ms: 900_000}
       }
@@ -251,13 +199,13 @@ defmodule Vxpipe.Calls.DemoSamples do
     })
   end
 
-  defp agent(prompt, options \\ []) do
+  defp agent(prompt) do
     %{
       type: "agent",
       prompt: prompt,
       first_message: %{mode: "wait_for_input"},
       tools: %{"hangup" => %{type: "platform", tool: "hangup"}},
-      transfers: Keyword.get(options, :transfers, [])
+      transfers: []
     }
   end
 

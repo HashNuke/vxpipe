@@ -12,6 +12,7 @@ export function TenantsPage({
   state,
   theme = "dark",
   onSelectTenant,
+  onEditTenant,
   onPreviousPage,
   onNextPage,
   headerActions,
@@ -19,6 +20,7 @@ export function TenantsPage({
   state: TenantsPageState;
   theme?: "dark" | "light";
   onSelectTenant?: (tenantKey: string) => void;
+  onEditTenant?: (tenantKey: string) => void;
   onPreviousPage?: () => void;
   onNextPage?: () => void;
   headerActions?: ReactNode;
@@ -56,6 +58,7 @@ export function TenantsPage({
             <>
               <TenantList
                 onSelectTenant={onSelectTenant}
+                onEditTenant={onEditTenant}
                 tenants={state.tenants}
               />
               {state.pagination ? (

@@ -42,6 +42,7 @@ defmodule Vxpipe.Calls.EditorToolCatalogTest do
     assert Enum.map(result.tools, &{&1.type, &1.tool}) == [
              {"host", "prepare_background_report"},
              {"platform", "get_current_time"},
+             {"platform", "get_datetime"},
              {"platform", "hangup"},
              {"platform", "idle"},
              {"mcp", "find_slots"}
@@ -191,6 +192,6 @@ defmodule Vxpipe.Calls.EditorToolCatalogTest do
       )
 
     refute result.mcp_available
-    assert Enum.map(result.tools, & &1.tool) == ["get_current_time", "hangup", "idle"]
+    assert Enum.map(result.tools, & &1.tool) == ["get_current_time", "get_datetime", "hangup", "idle"]
   end
 end

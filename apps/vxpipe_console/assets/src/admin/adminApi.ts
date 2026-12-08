@@ -209,7 +209,7 @@ export function parseCallPage(value: unknown): CallDirectoryPage {
   }
 
   return {
-    tenant: { key: value.tenant.key, name: value.tenant.name },
+    tenant: parseTenantContext(value.tenant),
     flows,
     flowsTruncated: value.flows_truncated,
     selectedFlowId,
@@ -509,6 +509,9 @@ function parseFlowOption(
 }
 
 function parseCall(value: unknown): CallDirectoryItem {
+  if (isRecord(value) && !Object.hasOwn(value, "direction") && !Object.hasOwn(value, "phone_number")) {
+    value = { ...value, direction: "unknown", phone_number: null };
+  }
   if (
     !isRecord(value) ||
     !exactKeys(value, [
@@ -517,6 +520,8 @@ function parseCall(value: unknown): CallDirectoryItem {
       "flow_name",
       "flow_revision",
       "state",
+      "direction",
+      "phone_number",
       "created_at",
       ...(Object.hasOwn(value, "duration_ms") ? ["duration_ms"] : []),
     ]) ||
@@ -531,6 +536,11 @@ function parseCall(value: unknown): CallDirectoryItem {
     ) ||
     !isPositiveInteger(value.flow_revision) ||
     !member(value.state, ["ongoing", "ended"]) ||
+    !member(value.direction, ["incoming", "outgoing", "web", "unknown"]) ||
+    !(
+      value.phone_number === null ||
+      (typeof value.phone_number === "string" && value.phone_number.length > 0)
+    ) ||
     !(value.duration_ms == null || (typeof value.duration_ms === "number" && Number.isSafeInteger(value.duration_ms) && value.duration_ms >= 0)) ||
     !validTimestamp(value.created_at)
   ) {
@@ -543,8 +553,31 @@ function parseCall(value: unknown): CallDirectoryItem {
     flowName: value.flow_name,
     flowRevision: value.flow_revision,
     state: value.state,
+    direction: value.direction,
+    phoneNumber: value.phone_number,
     createdAt: value.created_at,
     ...(Object.hasOwn(value, "duration_ms") ? { durationMs: value.duration_ms as number | null } : {}),
+  };
+}
+
+function parseTenantContext(value: unknown): TenantContext {
+  if (
+    !isRecord(value) ||
+    typeof value.key !== "string" ||
+    value.key.length === 0 ||
+    typeof value.name !== "string" ||
+    value.name.length === 0
+  ) {
+    throw invalidCallResponse();
+  }
+
+  return {
+    key: value.key,
+    name: value.name,
+    timezone:
+      typeof value.timezone === "string" && value.timezone.length > 0
+        ? value.timezone
+        : "UTC",
   };
 }
 
@@ -620,7 +653,9 @@ function parseTenant(value: unknown): TenantSummary {
     throw invalidResponse();
   }
 
-  return { key: value.key, name: value.name, createdAt: value.created_at, ...(typeof value.can_setup === "boolean" ? { canSetup: value.can_setup } : {}) };
+  return { key: value.key, name: value.name, createdAt: value.created_at,
+    ...(typeof value.can_setup === "boolean" ? { canSetup: value.can_setup } : {}),
+    ...(typeof value.can_edit === "boolean" ? { canEdit: value.can_edit as boolean } : {}) };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
