@@ -19,17 +19,39 @@ defmodule Vxpipe.Providers.MorseCodeApi.TTS do
   end
 
   def new(options) do
-    with {:ok, endpoint} <- Endpoint.configured(), do: new(options, endpoint)
+    if Keyword.keyword?(options) and Keyword.has_key?(options, :base_url) do
+      new(options, nil)
+    else
+      with {:ok, endpoint} <- Endpoint.configured(), do: new(options, endpoint)
+    end
   end
 
   # The second argument is a privately resolved origin, never a flow option.
-  def new(options, %Endpoint{} = endpoint) when is_list(options) do
+  def new(options, endpoint) when is_list(options) do
     with true <- Keyword.keyword?(options),
          true <- unique_options?(options),
-         {:ok, public} <- public_options(Keyword.drop(options, [:api_key])),
-         key <- Keyword.get(options, :api_key),
-         :ok <- Credential.validate("api_key", %{"api_key" => key}) do
-      {:ok, struct(__MODULE__, Map.merge(public, %{api_key: key, endpoint: endpoint.http}))}
+         {:ok, public} <- public_options(Keyword.drop(options, [:api_key, :base_url])) do
+      case Keyword.fetch(options, :base_url) do
+        {:ok, origin} when is_binary(origin) ->
+          with {:ok, tenant} <- Endpoint.resolve_tenant_origin(origin),
+               :ok <- optional_legacy_key(Keyword.get(options, :api_key)) do
+            {:ok, struct(__MODULE__, Map.merge(public, %{api_key: nil, endpoint: tenant.http}))}
+          else
+            _invalid -> {:error, :invalid_configuration}
+          end
+
+        :error ->
+          with %Endpoint{} <- endpoint,
+               key <- Keyword.get(options, :api_key),
+               :ok <- Credential.validate("api_key", %{"api_key" => key}) do
+            {:ok, struct(__MODULE__, Map.merge(public, %{api_key: key, endpoint: endpoint.http}))}
+          else
+            _invalid -> {:error, :invalid_configuration}
+          end
+
+        {:ok, _invalid} ->
+          {:error, :invalid_configuration}
+      end
     else
       _invalid -> {:error, :invalid_configuration}
     end
@@ -138,4 +160,7 @@ defmodule Vxpipe.Providers.MorseCodeApi.TTS do
 
   defp unique_options?(options),
     do: length(options) == length(Enum.uniq(Keyword.keys(options)))
+
+  defp optional_legacy_key(nil), do: :ok
+  defp optional_legacy_key(key), do: Credential.validate("api_key", %{"api_key" => key})
 end

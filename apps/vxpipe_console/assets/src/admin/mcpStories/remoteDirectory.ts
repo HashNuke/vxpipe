@@ -1,4 +1,4 @@
-import { setupProviders } from "../setupCatalog";
+import { storySetupProviders } from "../stories/morseProviderFixture";
 import type { Connection, Preset } from "./fixtures";
 
 /** Proposed hosted API v1 contract. This preview never performs a network request. */
@@ -136,7 +136,7 @@ export type RemoteIntegrationsPage = RemotePage<RemoteIntegration> & { resource:
 
 /** Remote search registry simulation; native implementations remain in the app. */
 export function catalogWithProviders(catalog: RemoteDirectoryFixture, includeFuture = false): RemoteDirectoryFixture {
-  const providers: RemoteProviderIntegration[] = setupProviders.map(provider => ({
+  const providers: RemoteProviderIntegration[] = storySetupProviders().map(provider => ({
     id: `provider-${provider.id}`, revision: 1, kind: "provider", minimum_vxpipe_version: "0.1.0", name: provider.name,
     category_ids: [provider.capabilities.includes("telephony") ? "telephony" : "ai"], availability: "available",
     documentation_url: "https://directory.example.test/providers",

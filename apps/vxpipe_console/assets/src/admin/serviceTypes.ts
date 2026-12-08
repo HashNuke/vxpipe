@@ -56,7 +56,7 @@ export type CredentialSetupStatus =
 export type CredentialDraft = {
   provider: ServiceProvider;
   name?: string;
-  values: Partial<Record<CredentialField | "region", string>>;
+  values: Partial<Record<CredentialField | "region" | "baseUrl", string>>;
 };
 
 export type CredentialTest = (
@@ -83,5 +83,5 @@ export type TenantServicesPageState = ServicesContext &
   (
     | { status: "loading" }
     | { status: "unavailable"; message: string }
-    | { status: "ready"; services: ServiceInventoryItem[] }
+    | { status: "ready"; services: ServiceInventoryItem[]; morseProviderEnabled?: boolean }
   );

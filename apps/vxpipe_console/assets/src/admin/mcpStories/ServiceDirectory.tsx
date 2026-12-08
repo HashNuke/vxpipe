@@ -1,8 +1,9 @@
+import { storySetupProviders } from "../stories/morseProviderFixture";
 import { LoaderCircle, Plus, RefreshCw, Search } from "lucide-react";
 import { Fragment, useId, type ReactNode } from "react";
 import { Button } from "../Button";
 import { ServiceLogo } from "../ServiceLogo";
-import { capabilityLabels, setupProviders, type SetupConnection, type SetupProviderId } from "../setupCatalog";
+import { capabilityLabels, type SetupConnection, type SetupProviderId } from "../setupCatalog";
 import { customPreset, type Connection, type Preset } from "./fixtures";
 import { RemoteDirectoryResults } from "./RemoteDirectoryResults";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
@@ -11,11 +12,6 @@ import { DirectorySkeleton } from "./DirectorySkeleton";
 import { type RemoteDirectoryFixture, type ConnectionLoadState, type DirectoryLoadState } from "./remoteDirectory";
 import type { DirectoryCategory } from "./integrationCategoryRoute";
 export type { DirectoryCategory } from "./integrationCategoryRoute";
-
-const localCategories = [
-  { id: "ai", label: "AI models", count: setupProviders.filter(provider => !provider.capabilities.includes("telephony")).length },
-  { id: "telephony", label: "Telephony", count: setupProviders.filter(provider => provider.capabilities.includes("telephony")).length },
-];
 
 export function ServiceDirectory({ category, onCategory, categoryHref, connectedCount, renderConnected, readOnly = false, platform = false, canManagePlatform = false,
   search, onSearch, cursor, onCursor, pageSize, previewPageState,
@@ -30,6 +26,11 @@ export function ServiceDirectory({ category, onCategory, categoryHref, connected
   onRetryDirectory: () => void; onRetryConnections: () => void;
   onSelect: (preset: Preset) => void; onProvider: (id: SetupProviderId) => void;
 }) {
+  const setupProviders = storySetupProviders();
+  const localCategories = [
+    { id: "ai", label: "AI models", count: setupProviders.filter(provider => !provider.capabilities.includes("telephony")).length },
+    { id: "telephony", label: "Telephony", count: setupProviders.filter(provider => provider.capabilities.includes("telephony")).length },
+  ];
   const hasCatalog = ["ready", "stale"].includes(directoryState);
   const fallback = directoryState === "unavailable";
   const remoteCategories = hasCatalog && !platform ? [...catalog.categories].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)).map(item => ({

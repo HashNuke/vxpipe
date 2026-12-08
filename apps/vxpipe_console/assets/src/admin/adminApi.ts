@@ -34,6 +34,7 @@ export type CallDirectoryPage = {
 };
 
 export type ServiceDirectory = {
+  morseProviderEnabled?: boolean;
   tenant: TenantContext;
   services: ServiceInventoryItem[];
   truncated: boolean;
@@ -229,6 +230,7 @@ export function parseServiceDirectory(value: unknown): ServiceDirectory {
     !exactKeys(value, [
       "tenant",
       "credentials",
+      ...(value.morse_provider_enabled === undefined ? [] : ["morse_provider_enabled"]),
       "telephony_services",
       "truncated",
     ]) ||
@@ -238,6 +240,7 @@ export function parseServiceDirectory(value: unknown): ServiceDirectory {
     value.tenant.key.length === 0 ||
     typeof value.tenant.name !== "string" ||
     value.tenant.name.length === 0 ||
+    (value.morse_provider_enabled !== undefined && typeof value.morse_provider_enabled !== "boolean") ||
     !Array.isArray(value.credentials) ||
     !Array.isArray(value.telephony_services) ||
     typeof value.truncated !== "boolean"
@@ -273,6 +276,7 @@ export function parseServiceDirectory(value: unknown): ServiceDirectory {
   return {
     tenant: parseTenantContext(value.tenant),
     services,
+    ...(value.morse_provider_enabled ? { morseProviderEnabled: true } : {}),
     truncated,
   };
 }

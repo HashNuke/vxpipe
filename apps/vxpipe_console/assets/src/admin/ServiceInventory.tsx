@@ -49,7 +49,7 @@ export function ServiceInventory({
                 </div>
               </div>
               {showCredentials ? <div className="col-start-1 min-w-0 text-sm sm:col-auto">
-                {service.credentialPreview?.map((preview) => (
+                {(service.provider === "morse_code_api" ? [] : (service.credentialPreview ?? [])).map((preview) => (
                   <div
                     className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-2 font-mono text-xs text-[var(--admin-muted)]"
                     key={preview.label}

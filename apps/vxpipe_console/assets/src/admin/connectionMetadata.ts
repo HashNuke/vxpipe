@@ -36,7 +36,7 @@ export function connectionMetadata(value: Record<string, unknown>, invalid: () =
   }
   if (settings !== undefined) {
     if (!record(settings) || Object.entries(settings).some(([name, setting]) =>
-      !/^[a-z][a-z0-9_]{0,127}$/.test(name) || typeof setting !== "string" || setting.length > 128))
+      !/^[a-z][a-z0-9_]{0,127}$/.test(name) || typeof setting !== "string" || setting.length > (name === "base_url" ? 2048 : 128)))
       throw invalid();
     result.settings = settings as Record<string, string>;
   }

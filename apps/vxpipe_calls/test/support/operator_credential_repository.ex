@@ -41,6 +41,9 @@ defmodule Vxpipe.Calls.TestOperatorCredentialRepository do
   end
 
   @impl true
+  def resolve_owned({_caller, result}, _scope, _id), do: result
+
+  @impl true
   def list(_context, _tenant_key), do: {:error, :not_implemented}
 
   @impl true

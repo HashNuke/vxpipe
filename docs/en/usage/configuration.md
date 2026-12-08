@@ -100,8 +100,10 @@ they cannot set transport URLs, authentication headers or arbitrary modules.
 
 `VXPIPE_DEV_TENANT` selects a provisioned tenant for the managed voice playground.
 `VXPIPE_DEV_TLS`, `VXPIPE_DEV_TLS_CERTFILE` and `VXPIPE_DEV_TLS_KEYFILE` control local
-TLS. `MORSE_CODE_API_BASE_URL` is used only when the
-remote Morse test provider is selected.
+TLS. To use a self-hosted MorseCode API, set `MORSE_CODE_API_BASE_URL` to its
+trusted origin, enable the provider in **Installation → Diagnostics**, and enter
+that origin as the connection’s **Base URL**. The hosted service uses
+`https://morsecode.vxpipe.com/`.
 
 `bin/dev` loads the checkout's ignored `.env`; direct Mix commands do not. See
 [Development workflow](../development/local-development.md).

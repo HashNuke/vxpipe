@@ -22,9 +22,14 @@ export function validateCredentialDraft(draft: CredentialDraft, keepRegion = fal
       return draft.provider === "soniox" ? "Select the project region." : "Select a region.";
     }
     if (draft.provider === "morse_code_api") {
-      return byteLength(apiKey) <= 8_192 && apiKey.trim() !== "" && /^[\x20-\x7E]+$/.test(apiKey)
-        ? null
-        : "Enter a nonempty compatibility key using printable ASCII characters.";
+      const origin = draft.values.baseUrl ?? "";
+      try {
+        const url = new URL(origin);
+        if (origin.length <= 2048 && /^https?:\/\/[^/?#@\s\\]+\/?$/i.test(origin) && !url.username && !url.password) return null;
+      } catch {
+        // Invalid origins share the same field error.
+      }
+      return "Enter the Base URL of the MorseCode API server.";
     }
     if (
       byteLength(apiKey) > maximumApiKeyBytes(draft.provider) ||

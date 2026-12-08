@@ -557,7 +557,7 @@ test("the directory offers installed AI services and telephony in separate group
   function expectProviders(category: "AI models" | "Telephony") {
     const group = within(screen.getByRole("region", { name: category }));
     const expected = setupProviders.filter(provider =>
-      provider.capabilities.includes("telephony") === (category === "Telephony")
+      provider.id !== "morse_code_api" && provider.capabilities.includes("telephony") === (category === "Telephony")
     );
     expect(group.getAllByRole("button", { name: /^Connect / })).toHaveLength(expected.length);
     for (const provider of expected) {

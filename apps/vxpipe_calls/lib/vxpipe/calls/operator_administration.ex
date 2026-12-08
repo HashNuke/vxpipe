@@ -12,6 +12,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
     ProviderAuth,
     ProviderCredential,
     ProviderCredentialHints,
+    ProviderVisibility,
     PublicId,
     Repositories,
     ServiceDirectory,
@@ -279,7 +280,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       {:ok,
        %ServiceDirectory{
          tenant: tenant,
-         credentials: if(key_read?, do: credentials, else: []),
+         credentials: if(key_read?, do: ProviderVisibility.bindings(credentials), else: []),
          telephony_services: if(service_read?, do: telephony_services, else: []),
          truncated: truncated
        }}
@@ -304,7 +305,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
       {:ok,
        %ServiceDirectory{
          tenant: tenant,
-         credentials: credentials,
+         credentials: ProviderVisibility.bindings(credentials),
          telephony_services: telephony_services,
          truncated: truncated
        }}
@@ -405,7 +406,7 @@ defmodule Vxpipe.Calls.OperatorAdministration do
         credential.provider,
         credential.name,
         credential.auth_kind,
-        Map.merge(resolved.payload, changes),
+        ProviderAuth.merge_changes(credential.provider, resolved.payload, changes),
         options
       )
     end

@@ -231,6 +231,28 @@ test("account email changes omit password fields", async () => {
   });
 });
 
+test("diagnostics settings round-trip the MorseCode provider opt-in", async () => {
+  const fetchImpl = vi.fn()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ enabled: false, morse_provider_enabled: true, revision: 3 }), { status: 200 }),
+    )
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ enabled: true, morse_provider_enabled: true, revision: 4 }), { status: 200 }),
+    );
+  const api = new AuthenticationApi("csrf-token", fetchImpl);
+
+  expect(await api.diagnosticsSettings()).toEqual({ enabled: false, morse_provider_enabled: true, revision: 3 });
+
+  await api.updateDiagnosticsSettings(true, true, 3);
+
+  expect(fetchImpl.mock.calls[1][0]).toBe("/api/installation/diagnostics");
+  expect(JSON.parse(String(fetchImpl.mock.calls[1][1]?.body))).toEqual({
+    enabled: true,
+    morse_provider_enabled: true,
+    revision: 3,
+  });
+});
+
 test("full role directories fetch exactly the requested canonical page", async () => {
   const fetchImpl = vi.fn().mockResolvedValue(Response.json({roles: [], pagination: {page: 1, page_size: 25, total: 0, total_pages: 0}}));
   const api = new AuthenticationApi("csrf", fetchImpl);

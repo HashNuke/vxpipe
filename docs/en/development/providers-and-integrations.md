@@ -53,11 +53,12 @@ this is a trusted internal startup option, not flow data or service
 configuration. Legacy test fixtures are captured by the test startup helper only.
 These overrides cannot replace the selected provider/model or credential source.
 
-The separately hosted Morse API still has a private deployment-origin setting,
-`MORSE_CODE_API_BASE_URL`, shared by discovery and speech transport. This is live
-endpoint wiring, not a provider/model selection or enablement gate; it remains
-outside this cleanup. Hosted speech adapters use their implemented protocol
-endpoints.
+MorseCode API connections store a Base URL. The hosted origin is
+`https://morsecode.vxpipe.com/`. Operators can trust a self-hosted origin with
+`MORSE_CODE_API_BASE_URL`. Discovery, STT and TTS use the selected origin and
+append their own versioned paths. Existing key-only connections continue using
+the configured deployment origin. Provider discovery follows the saved
+**Enable MorseCode provider** option in **Installation → Diagnostics**.
 
 Regression coverage exercises database-backed ElevenLabs STT, TTS and STS with no
 host registration, tenant-over-platform precedence and credential deletion. Room

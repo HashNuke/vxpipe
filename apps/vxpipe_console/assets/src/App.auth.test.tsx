@@ -54,10 +54,10 @@ test("production Installation settings load and save through the session API wit
 test("an admin saves Diagnostics with a revision without fetching URL settings", async () => {
   window.history.replaceState({}, "", "/platform/installation");
   const base = sessionFetch(adminRole);
-  let saved = { enabled: false, revision: 2 };
+  let saved = { enabled: false, morse_provider_enabled: false, revision: 2 };
   const fetchImpl = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === "/api/installation/diagnostics") {
-      if (init?.method === "PATCH") saved = { enabled: true, revision: 3 };
+      if (init?.method === "PATCH") saved = { enabled: true, morse_provider_enabled: true, revision: 3 };
       return response(saved);
     }
     return base(input, init);
@@ -67,8 +67,11 @@ test("an admin saves Diagnostics with a revision without fetching URL settings",
   expect(toggle).not.toBeChecked();
   expect(screen.queryByLabelText("Vxpipe URL")).not.toBeInTheDocument();
   fireEvent.click(toggle);
-  await waitFor(() => expect(toggle).toBeChecked());
-  expect(fetchImpl).toHaveBeenCalledWith("/api/installation/diagnostics", expect.objectContaining({ method: "PATCH", headers: expect.objectContaining({ "x-csrf-token": "csrf-token" }), body: JSON.stringify({ enabled: true, revision: 2 }) }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enable MorseCode provider" }));
+  expect(fetchImpl.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("Diagnostics setting saved.");
+  expect(fetchImpl).toHaveBeenCalledWith("/api/installation/diagnostics", expect.objectContaining({ method: "PATCH", headers: expect.objectContaining({ "x-csrf-token": "csrf-token" }), body: JSON.stringify({ enabled: true, morse_provider_enabled: true, revision: 2 }) }));
   expect(fetchImpl.mock.calls.some(([path]) => path === "/api/installation")).toBe(false);
   mounted.unmount();
   render(<App csrfToken="csrf-token" fetchImpl={fetchImpl} />);
