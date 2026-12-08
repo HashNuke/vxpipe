@@ -151,7 +151,7 @@ export function TenantServicesPage({
           {state.status === "loading" ? <div className="min-h-56 animate-pulse bg-[var(--admin-soft)] motion-reduce:animate-none" /> : null}
           {state.status === "unavailable" ? <PageNotice kind="unavailable" message={state.message} title="Services unavailable" /> : null}
           {state.status === "ready" && state.services.length === 0 ? <PageNotice kind="empty" message="Configured provider services will appear here." title="No services yet" /> : null}
-          {state.status === "ready" && state.services.length > 0 ? <ServiceInventory showCredentials={canReadCredentials} onEdit={canConnect ? (service) => { setEditingService(service); setFreshAttempt(true); setOpen(true); } : undefined} services={state.services} /> : null}
+          {state.status === "ready" && state.services.length > 0 ? <ServiceInventory timezone={state.tenant.timezone} showCredentials={canReadCredentials} onEdit={canConnect ? (service) => { setEditingService(service); setFreshAttempt(true); setOpen(true); } : undefined} services={state.services} /> : null}
         </section>
         </div>
         {open ? (

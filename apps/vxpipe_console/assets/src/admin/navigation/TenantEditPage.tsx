@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { CopyButton } from "../CopyButton";
 import { Button } from "../Button";
 import { canCreateTenants } from "../authentication/access";
 import { useConsoleNavigation } from "./navigationContext";
 import { NavigationError } from "./navigationApi";
-import { availableTimezones, isValidTimezone, validateTenantName } from "./tenantEditValidation";
+import { TenantTimezonePicker } from "./TenantTimezonePicker";
+import { isValidTimezone, validateTenantName } from "./tenantEditValidation";
 
 export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave, onCancel }: {
   tenantKey: string;
@@ -19,7 +20,6 @@ export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave
   const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const timezones = useMemo(() => availableTimezones(initialTimezone), [initialTimezone]);
 
   const nameError = validateTenantName(name);
   const showNameError = nameTouched && nameError !== undefined;
@@ -37,12 +37,7 @@ export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave
         aria-invalid={showNameError ? "true" : undefined} aria-describedby={showNameError ? "tenant-name-error" : undefined}
         onChange={(event) => { setName(event.target.value); setNameTouched(true); }} /></label>
       {showNameError ? <p id="tenant-name-error" role="alert" className="setup-error">{nameError}</p> : null}
-      <label>Timezone
-        <select required disabled={busy} value={timezone} onChange={(event) => setTimezone(event.target.value)}>
-          {!timezone && <option value="" disabled>Select a timezone</option>}
-          {timezones.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
+      <TenantTimezonePicker value={timezone} disabled={busy} onChange={setTimezone} />
       {error ? <p role="alert" className="setup-error">Could not save the tenant. Please try again.</p> : null}
       <div className="setup-create-actions">
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>

@@ -104,7 +104,7 @@ defmodule Vxpipe.Console.AdminServicesController do
     case Vxpipe.Calls.list_operator_services(conn.assigns.user_principal, tenant_key) do
       {:ok, directory} ->
         json(conn, %{
-          tenant: %{key: directory.tenant.key, name: directory.tenant.name},
+          tenant: Map.take(directory.tenant, [:key, :name, :timezone]),
           credentials: Enum.map(directory.credentials, &credential_json/1),
           telephony_services: Enum.map(directory.telephony_services, &telephony_json/1),
           truncated: directory.truncated

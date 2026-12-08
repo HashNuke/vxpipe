@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { parseAdminCallDetails } from "./adminCallDetailsApi";
 
 export const adminCallDetailsResponse = (state: "running" | "ended" = "running") => ({
-  tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+  tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "Asia/Kolkata" },
   flow: { id: "delivery-rescheduling", name: "Delivery rescheduling" },
   flow_revision: 3,
   inspection: {
@@ -35,7 +35,7 @@ export const adminCallDetailsResponse = (state: "running" | "ended" = "running")
 test("validates call details context and inspection snapshot", () => {
   const parsed = parseAdminCallDetails(adminCallDetailsResponse());
 
-  expect(parsed.tenant).toEqual({ key: "AAAAAAAAAAAAAAAA", name: "Example tenant" });
+  expect(parsed.tenant).toEqual({ key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "Asia/Kolkata" });
   expect(parsed.flow).toEqual({
     id: "delivery-rescheduling",
     name: "Delivery rescheduling",

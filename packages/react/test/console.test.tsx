@@ -504,9 +504,9 @@ test("a message time exposes its correlated turn metrics on focus", async () => 
   expect(screen.getByRole("heading", { name: "TTS" })).toBeVisible();
 });
 
-test("timeline times show local clock time and disclose the UTC instant", async () => {
+test("timeline times show tenant clock time and disclose the UTC instant", async () => {
   const { container } = render(
-    <CallConsole controller={createFixtureController("conversation")} />,
+    <CallConsole timeZone="Asia/Kolkata" controller={createFixtureController("conversation")} />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Show Events" }));
 
@@ -514,13 +514,13 @@ test("timeline times show local clock time and disclose the UTC instant", async 
     'time[datetime="2026-09-16T22:30:00.000Z"]',
   );
   expect(timestamp).not.toBeNull();
-  expect(timestamp).not.toHaveTextContent("00:00");
+  expect(timestamp).toHaveTextContent("4:00");
 
   fireEvent.focus(timestamp as HTMLElement);
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip).toHaveTextContent("2026-09-16T22:30:00.000Z");
   expect(tooltip).toHaveTextContent(
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
+    "Asia/Kolkata",
   );
 });
 

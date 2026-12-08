@@ -143,7 +143,7 @@ export function parseFlowPage(value: unknown): FlowDirectoryPage {
   }
 
   return {
-    tenant: { key: value.tenant.key, name: value.tenant.name },
+    tenant: parseTenantContext(value.tenant),
     flows,
     pagination: {
       page: Number(page),
@@ -233,7 +233,7 @@ export function parseServiceDirectory(value: unknown): ServiceDirectory {
       "truncated",
     ]) ||
     !isRecord(value.tenant) ||
-    !exactKeys(value.tenant, ["key", "name"]) ||
+    !exactKeys(value.tenant, value.tenant.timezone === undefined ? ["key", "name"] : ["key", "name", "timezone"]) ||
     typeof value.tenant.key !== "string" ||
     value.tenant.key.length === 0 ||
     typeof value.tenant.name !== "string" ||
@@ -271,7 +271,7 @@ export function parseServiceDirectory(value: unknown): ServiceDirectory {
     .map(credentialInventory);
 
   return {
-    tenant: { key: value.tenant.key, name: value.tenant.name },
+    tenant: parseTenantContext(value.tenant),
     services,
     truncated,
   };
@@ -654,6 +654,7 @@ function parseTenant(value: unknown): TenantSummary {
   }
 
   return { key: value.key, name: value.name, createdAt: value.created_at,
+    ...(typeof value.timezone === "string" ? { timezone: value.timezone } : {}),
     ...(typeof value.can_setup === "boolean" ? { canSetup: value.can_setup } : {}),
     ...(typeof value.can_edit === "boolean" ? { canEdit: value.can_edit as boolean } : {}) };
 }

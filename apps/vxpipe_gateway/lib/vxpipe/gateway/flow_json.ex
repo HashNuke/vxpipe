@@ -5,7 +5,7 @@ defmodule Vxpipe.Gateway.FlowJSON do
 
   def page(%FlowPage{} = page) do
     %{
-      tenant: %{key: page.tenant.key, name: page.tenant.name},
+      tenant: Map.take(page.tenant, [:key, :name, :timezone]),
       flows: Enum.map(page.flows, &summary/1),
       pagination: %{
         page: page.page,
@@ -49,13 +49,14 @@ defmodule Vxpipe.Gateway.FlowJSON do
           }
         )
     }
-    |> with_publication(revision.publication)
+    |> with_publication(revision.publication, revision.tenant_timezone)
   end
 
-  defp with_publication(result, nil), do: result
+  defp with_publication(result, nil, _timezone), do: result
 
-  defp with_publication(result, publication) do
+  defp with_publication(result, publication, timezone) do
     Map.put(result, :publication, %{
+      timezone: timezone,
       version: publication.version,
       revision: publication.revision,
       unpublished_changes: publication.unpublished_changes,
