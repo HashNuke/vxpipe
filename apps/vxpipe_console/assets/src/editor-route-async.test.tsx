@@ -5,7 +5,7 @@ import { modelCatalogFixture } from "./admin/modelCatalogFixtures";
 import { newFlow } from "./admin/flowEditor/seed";
 import type { FlowCanvasProps } from "./admin/flowEditor/flow-canvas";
 
-vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode("assistant")}>Select assistant</button></div> }));
+vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ document, onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode(document.source.incoming_call?.handled_by ?? null)}>Select assistant</button></div> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 
 const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
