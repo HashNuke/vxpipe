@@ -1,85 +1,48 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "../Button";
-import { PageToast } from "../PageToast";
-import { FormMessage } from "./FormField";
-import { AuthenticationError, type DiagnosticsSettings } from "./authenticationApi";
+import type { DiagnosticsSettings } from "./authenticationApi";
 
 export type DiagnosticsSettingsApi = {
   diagnosticsSettings(): Promise<DiagnosticsSettings>;
-  updateDiagnosticsSettings(enabled: boolean, revision: number): Promise<DiagnosticsSettings>;
+  updateDiagnosticsSettings(enabled: boolean, morseProviderEnabled: boolean, revision: number): Promise<DiagnosticsSettings>;
 };
 
-function checked(value: DiagnosticsSettings): DiagnosticsSettings {
-  if (typeof value?.enabled !== "boolean" || !Number.isSafeInteger(value.revision) || value.revision < 0) {
+/** Normalizes stored diagnostics payloads; missing opt-ins default to off. */
+export function normalizeDiagnosticsSettings(value: unknown): DiagnosticsSettings {
+  if (typeof value !== "object" || value === null) {
     throw new Error("Diagnostics settings could not be read.");
   }
-  return value;
+  const record = value as Record<string, unknown>;
+  if (typeof record.enabled !== "boolean" || !Number.isSafeInteger(record.revision) || (record.revision as number) < 0) {
+    throw new Error("Diagnostics settings could not be read.");
+  }
+  const morse = record.morse_provider_enabled;
+  if (morse !== undefined && typeof morse !== "boolean") {
+    throw new Error("Diagnostics settings could not be read.");
+  }
+  return {
+    enabled: record.enabled,
+    morse_provider_enabled: morse ?? false,
+    revision: record.revision as number,
+  };
 }
 
-export function DiagnosticsSettingsControl({ api, onSessionExpired }: {
-  api: DiagnosticsSettingsApi; onSessionExpired?: () => void;
+/**
+ * Deferred diagnostics checkboxes. Edits only update the draft; the parent
+ * Installation page persists both checkboxes with its shared Save button.
+ */
+export function DiagnosticsSettingsControl({ enabled, morseProviderEnabled, disabled, onChange }: {
+  enabled: boolean; morseProviderEnabled: boolean; disabled?: boolean;
+  onChange: (next: { enabled: boolean; morseProviderEnabled: boolean }) => void;
 }) {
-  const [settings, setSettings] = useState<DiagnosticsSettings>();
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(false);
-  const [needsReload, setNeedsReload] = useState(false);
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
-  const generation = useRef(0);
-
-  const load = useCallback(async () => {
-    const request = ++generation.current;
-    setLoading(true); setSettings(undefined); setError(undefined); setNotice(undefined);
-    setNeedsReload(false); setPending(false);
-    try {
-      const value = checked(await api.diagnosticsSettings());
-      if (request === generation.current) setSettings(value);
-    } catch (error) {
-      if (request !== generation.current) return;
-      if (error instanceof AuthenticationError && error.status === 401) onSessionExpired?.();
-      setError("Diagnostics settings could not be loaded. Try again.");
-    } finally {
-      if (request === generation.current) setLoading(false);
-    }
-  }, [api, onSessionExpired]);
-
-  const dismissNotice = useCallback(() => setNotice(undefined), []);
-  const retire = useCallback(() => { generation.current++; }, []);
-  useEffect(() => {
-    void load();
-    return retire;
-  }, [load, retire]);
-
-  async function save(enabled: boolean) {
-    if (!settings || pending || needsReload) return;
-    const request = ++generation.current;
-    setPending(true); setError(undefined); setNotice(undefined);
-    try {
-      const value = checked(await api.updateDiagnosticsSettings(enabled, settings.revision));
-      if (request !== generation.current) return;
-      setSettings(value); setNotice("Diagnostics setting saved.");
-    } catch (error) {
-      if (request !== generation.current) return;
-      if (error instanceof AuthenticationError && error.status === 401) onSessionExpired?.();
-      const stale = error instanceof AuthenticationError && error.status === 409;
-      setNeedsReload(true);
-      setError(stale ? "This setting changed elsewhere. Reload before saving again." : "Could not confirm this change. Reload diagnostics settings to check the saved value.");
-    } finally {
-      if (request === generation.current) setPending(false);
-    }
-  }
-
-  return <div className="access-form">
-    {loading ? <p role="status">Loading diagnostics settings…</p> : settings ? <>
-      <label className="installation-benchmark-control">
-        <input type="checkbox" checked={settings.enabled} disabled={pending || needsReload}
-          onChange={event => void save(event.target.checked)} />
-        <span>Benchmark using Silero VAD</span>
-      </label>
-      {pending ? <p role="status">Saving diagnostics setting…</p> : null}
-    </> : null}
-    {notice ? <PageToast message={notice} onDismiss={dismissNotice} /> : null}
-    {error ? <FormMessage error>{error}</FormMessage> : null}
-    {!loading && (!settings || needsReload) ? <Button onClick={() => void load()}>Reload diagnostics settings</Button> : null}
+  return <div className="installation-diagnostics-controls">
+    <label className="installation-benchmark-control">
+      <input type="checkbox" checked={enabled} disabled={disabled}
+        onChange={event => onChange({ enabled: event.target.checked, morseProviderEnabled })} />
+      <span>Benchmark using Silero VAD</span>
+    </label>
+    <label className="installation-morse-control">
+      <input type="checkbox" checked={morseProviderEnabled} disabled={disabled}
+        onChange={event => onChange({ enabled, morseProviderEnabled: event.target.checked })} />
+      <span>Enable MorseCode provider</span>
+    </label>
   </div>;
 }

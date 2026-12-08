@@ -29,6 +29,7 @@ export function TenantServicesPage({
   onUpdateCredential,
   onTestCredential,
   onDismissCredential,
+  onLoadMorseBaseUrl,
   headerActions,
   workspaceDestinations,
   canConnect = true,
@@ -43,6 +44,11 @@ export function TenantServicesPage({
   onUpdateCredential?: (service: ServiceInventoryItem, draft: CredentialDraft) => void;
   onTestCredential?: (draft: CredentialDraft) => Promise<CredentialTestResult>;
   onDismissCredential?: () => void;
+  /**
+   * Loads the safely projected Morse base URL for one binding (no secrets).
+   * Backed by the single-binding detail endpoint, never the whole directory.
+   */
+  onLoadMorseBaseUrl?: (service: ServiceInventoryItem) => Promise<string | null>;
   headerActions?: ReactNode;
   workspaceDestinations?: TenantDestination[];
   /**
@@ -57,6 +63,7 @@ export function TenantServicesPage({
   const [open, setOpen] = useState(state.setup.open);
   const [freshAttempt, setFreshAttempt] = useState(false);
   const [editingService, setEditingService] = useState<ServiceInventoryItem | null>(null);
+  const [editingBaseUrl, setEditingBaseUrl] = useState<string | null | undefined>();
   const [dismissedResult, setDismissedResult] = useState<number | null>(null);
   const notification =
     state.setup.status === "success"
@@ -77,14 +84,29 @@ export function TenantServicesPage({
     if (contentRef.current) contentRef.current.inert = false;
     setOpen(false);
     setEditingService(null);
+    setEditingBaseUrl(undefined);
     setFreshAttempt(true);
     triggerRef.current?.focus();
   }, [state.setup.resultVersion, state.setup.status]);
+
+  useEffect(() => {
+    if (!editingService || editingService.provider !== "morse_code_api" || !onLoadMorseBaseUrl) {
+      if (!editingService) setEditingBaseUrl(undefined);
+      return;
+    }
+    let cancelled = false;
+    setEditingBaseUrl(undefined);
+    onLoadMorseBaseUrl(editingService).then((baseUrl) => {
+      if (!cancelled) setEditingBaseUrl(baseUrl);
+    }).catch(() => { if (!cancelled) setEditingBaseUrl(null); });
+    return () => { cancelled = true; };
+  }, [editingService, onLoadMorseBaseUrl]);
 
   function closeSetup() {
     if (contentRef.current) contentRef.current.inert = false;
     setOpen(false);
     setEditingService(null);
+    setEditingBaseUrl(undefined);
     setFreshAttempt(true);
     onDismissCredential?.();
     triggerRef.current?.focus();
@@ -135,7 +157,7 @@ export function TenantServicesPage({
           active="services"
           actions={
             canConnect ? (
-            <Button disabled={state.status !== "ready"} onClick={() => { setEditingService(null); setFreshAttempt(true); setOpen(true); }} ref={triggerRef} type="button"><Plus aria-hidden="true" className="size-4" />Connect a service</Button>
+            <Button disabled={state.status !== "ready"} onClick={() => { setEditingService(null); setEditingBaseUrl(undefined); setFreshAttempt(true); setOpen(true); }} ref={triggerRef} type="button"><Plus aria-hidden="true" className="size-4" />Connect a service</Button>
             ) : undefined
           }
           destinations={workspaceDestinations}
@@ -151,7 +173,7 @@ export function TenantServicesPage({
           {state.status === "loading" ? <div className="min-h-56 animate-pulse bg-[var(--admin-soft)] motion-reduce:animate-none" /> : null}
           {state.status === "unavailable" ? <PageNotice kind="unavailable" message={state.message} title="Services unavailable" /> : null}
           {state.status === "ready" && state.services.length === 0 ? <PageNotice kind="empty" message="Configured provider services will appear here." title="No services yet" /> : null}
-          {state.status === "ready" && state.services.length > 0 ? <ServiceInventory showCredentials={canReadCredentials} onEdit={canConnect ? (service) => { setEditingService(service); setFreshAttempt(true); setOpen(true); } : undefined} services={state.services} /> : null}
+          {state.status === "ready" && state.services.length > 0 ? <ServiceInventory timezone={state.tenant.timezone} showCredentials={canReadCredentials} onEdit={canConnect ? (service) => { setEditingService(service); setEditingBaseUrl(undefined); setFreshAttempt(true); setOpen(true); } : undefined} services={state.services} /> : null}
         </section>
         </div>
         {open ? (
@@ -161,7 +183,9 @@ export function TenantServicesPage({
                 <h2 className="text-lg font-bold" id="credential-dialog-title">{editingService ? "Edit credential" : "Connect a service"}</h2>
                 <Button aria-label="Close credential setup" onClick={closeSetup} type="button" variant="ghost"><X aria-hidden="true" className="size-4" /></Button>
               </header>
-              <ServiceCredentialForm initialProvider={editingService?.provider} message={freshAttempt ? undefined : state.setup.message} onCancel={closeSetup} onSubmit={(draft) => { setFreshAttempt(false); if (editingService) { onUpdateCredential?.(editingService, draft); } else { onCreateCredential?.(draft); } }} onTest={onTestCredential} providerLocked={Boolean(editingService)} status={freshAttempt ? "idle" : state.setup.status} submitLabel="Save" />
+              {editingService?.provider === "morse_code_api" && onLoadMorseBaseUrl && editingBaseUrl === undefined
+                ? <p role="status">Loading connection…</p>
+                : <ServiceCredentialForm key={editingService?.id ?? "new"} initialBaseUrl={editingBaseUrl ?? ""} morseProviderEnabled={state.status === "ready" && state.morseProviderEnabled} initialProvider={editingService?.provider} message={freshAttempt ? undefined : state.setup.message} onCancel={closeSetup} onSubmit={(draft) => { setFreshAttempt(false); if (editingService) { onUpdateCredential?.(editingService, draft); } else { onCreateCredential?.(draft); } }} onTest={onTestCredential} providerLocked={Boolean(editingService)} status={freshAttempt ? "idle" : state.setup.status} submitLabel="Save" />}
             </section>
           </div>
         ) : null}

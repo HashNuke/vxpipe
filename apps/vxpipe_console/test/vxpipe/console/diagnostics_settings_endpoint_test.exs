@@ -88,6 +88,59 @@ defmodule Vxpipe.Console.DiagnosticsSettingsEndpointTest do
     end
   end
 
+  test "Morse provider visibility is off by default and changes independently of benchmarking" do
+    {session, _} = setup_superadmin()
+    path = "https://localhost/api/installation/diagnostics"
+
+    assert %{"morse_provider_enabled" => false} =
+             session |> recycle() |> get(path) |> json_response(200)
+
+    refute Enum.any?(
+             Vxpipe.Console.IntegrationsDirectory.NativeCatalog.items(),
+             &(&1["connection"]["provider_id"] == "morse_code_api")
+           )
+
+    assert %{"enabled" => false, "morse_provider_enabled" => true, "revision" => 1} =
+             session
+             |> recycle()
+             |> patch(path, %{enabled: false, morse_provider_enabled: true, revision: 0})
+             |> json_response(200)
+
+    assert Enum.any?(
+             Vxpipe.Console.IntegrationsDirectory.NativeCatalog.items(),
+             &(&1["connection"]["provider_id"] == "morse_code_api")
+           )
+
+    settings = Application.fetch_env!(:vxpipe_calls, Vxpipe.Calls)
+
+    repository =
+      {Vxpipe.Console.Test.OperatorCredentialRepository,
+       {self(), {:ok, %{tenant: nil, bindings: []}}}}
+
+    Application.put_env(
+      :vxpipe_calls,
+      Vxpipe.Calls,
+      Keyword.put(settings, :provider_credential_repository, repository)
+    )
+
+    on_exit(fn -> Application.put_env(:vxpipe_calls, Vxpipe.Calls, settings) end)
+
+    directory =
+      session
+      |> recycle()
+      |> get("https://localhost/api/platform/services")
+      |> json_response(200)
+
+    assert "stt" in directory["provider_capabilities"]["morse_code_api"]
+    assert directory["model_catalog"]["text_to_speech"]["morse_code_api"]
+
+    assert %{"morse_provider_enabled" => true} =
+             session
+             |> recycle()
+             |> patch(path, %{enabled: true, revision: 1})
+             |> json_response(200)
+  end
+
   test "custom role sessions cannot read, change or open Diagnostics" do
     {session, _} = setup_superadmin()
 

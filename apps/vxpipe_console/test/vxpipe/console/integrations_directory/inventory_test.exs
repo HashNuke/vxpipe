@@ -15,6 +15,30 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     "TypeSafe"
   ]
 
+  test "a search containing only the hidden MorseCode API yields an empty directory page" do
+    item = put_in(provider_row(), ["connection", "provider_id"], "morse_code_api")
+
+    pagination = %{
+      "total_items" => 1,
+      "start_index" => 1,
+      "end_index" => 1,
+      "next_cursor" => nil,
+      "previous_cursor" => nil
+    }
+
+    fetcher = fn _, _ -> {:ok, %{body: %{"items" => [item], "pagination" => pagination}}} end
+    opts = options(fetcher, ["morse_code_api"])
+
+    assert {:ok, result} =
+             Inventory.list(FakeUserIdentity.principal(), @tenant, %{"q" => "morsecode"}, opts)
+
+    assert result.page["items"] == []
+    assert result.connections == []
+    assert result.page["pagination"]["total_items"] == 0
+    assert result.page["pagination"]["start_index"] == 0
+    assert result.page["pagination"]["end_index"] == 0
+  end
+
   test "joins effective local status while sending only public parameters" do
     owner = self()
 

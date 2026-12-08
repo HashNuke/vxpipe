@@ -66,7 +66,11 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
     response = json_response(conn, 200)
     inspection = response["inspection"]
 
-    assert response["tenant"] == %{"key" => @tenant_key, "name" => "Example tenant"}
+    assert response["tenant"] == %{
+             "key" => @tenant_key,
+             "name" => "Example tenant",
+             "timezone" => "Asia/Kolkata"
+           }
 
     assert response["flow"] == %{
              "id" => "flow-public-id",
@@ -229,7 +233,12 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
   end
 
   defp tenant do
-    %Tenant{key: @tenant_key, name: "Example tenant", inserted_at: ~U[2026-09-17 01:00:00Z]}
+    %Tenant{
+      key: @tenant_key,
+      name: "Example tenant",
+      timezone: "Asia/Kolkata",
+      inserted_at: ~U[2026-09-17 01:00:00Z]
+    }
   end
 
   defp call_directory_summary do

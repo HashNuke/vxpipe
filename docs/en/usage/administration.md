@@ -37,15 +37,21 @@ not authorize editing them.
 
 ### Tenant name and timezone
 
-From **Tenants**, choose **Edit** beside a tenant to change its name or timezone.
+With a tenant selected, open **Tenant Settings** in the sidebar to change its name or timezone. You can also choose **Edit** beside that tenant in the directory.
 Choose **View** to open its workspace. The editor displays its key below the form with a **Copy** button. Saving returns you to the directory and shows a confirmation.
-Editing requires the installation permission `tenants.write`. Names must contain
+Admin and Superadmin can edit these settings. Custom roles need the installation permission `tenants.write`, which also allows creating tenants and editing settings across the installation. The Tenant Manager and Tenant Member templates do not include it. Names must contain
 at least three characters after trimming. The tenant key remains the same when
 you rename a tenant.
 
-Choose an IANA timezone such as `America/New_York`. Existing and new tenants
-default to UTC. The calls list uses the selected zone to display each call’s
-creation date and time, including the daylight saving offset for that date. Incoming
+Search **Timezone** by city, timezone name, or GMT offset. Each option shows its
+current offset and lists major cities when available. Choose the region that
+matches the tenant so daylight saving changes apply on the correct dates.
+
+Database timestamps use UTC. Tenant pages display each instant in the selected
+timezone, and voice agents’ `get_datetime` tool returns the current time in that
+zone. The default is UTC.
+
+Incoming
 phone calls show the caller’s number and outgoing calls show the dialed number.
 WebRTC calls show **Web call**. In **Call Info**, the call ID appears below the flow name and revision. Use the copy icon beside it to copy the full ID.
 

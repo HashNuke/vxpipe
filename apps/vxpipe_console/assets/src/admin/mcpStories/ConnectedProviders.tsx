@@ -1,7 +1,8 @@
 import { SetupServiceCard } from "../SetupServiceCard";
-import { setupProviders, type SetupConnection, type SetupProvider, type SetupProviderId } from "../setupCatalog";
+import { storySetupProviders } from "../stories/morseProviderFixture";
+import { type SetupConnection, type SetupProvider, type SetupProviderId } from "../setupCatalog";
 
-export function ConnectedProviders({ connections, providers = setupProviders, platformConnections = [], platform = false, readOnly = false, canManagePlatform = false, query = "", onManage, onRemove }: {
+export function ConnectedProviders({ connections, providers = storySetupProviders(), platformConnections = [], platform = false, readOnly = false, canManagePlatform = false, query = "", onManage, onRemove }: {
   connections: SetupConnection[];
   providers?: SetupProvider[];
   platformConnections?: SetupConnection[];

@@ -7,10 +7,34 @@ defmodule Vxpipe.Providers.MorseCodeApi.Endpoint do
   @type t :: %__MODULE__{http: String.t(), websocket: String.t()}
   @type error :: :endpoint_not_configured | :invalid_endpoint
 
+  @hosted_origin "https://morsecode.vxpipe.com"
+
+  @doc "The hosted Morse API origin. It carries no path; adapters append `/v1`."
+  @spec hosted_origin() :: String.t()
+  def hosted_origin, do: @hosted_origin
+
   @spec configured() :: {:ok, t()} | {:error, error()}
   def configured do
     settings = Application.get_env(:vxpipe_providers, :morse_code_api, [])
     new(Keyword.get(settings, :base_url), allow_http?: Keyword.get(settings, :allow_http?, false))
+  end
+
+  @doc """
+  Resolves a tenant-supplied base URL against the outbound security boundary.
+
+  Only the hosted origin and the operator-configured trusted self-hosted origin
+  are accepted. Arbitrary tenant origins, including private hosts, are rejected
+  without performing any fetch.
+  """
+  @spec resolve_tenant_origin(term()) :: {:ok, t()} | {:error, error()}
+  def resolve_tenant_origin(origin) do
+    with {:ok, endpoint} <- new(origin, allow_http?: true),
+         true <- trusted?(endpoint) do
+      {:ok, endpoint}
+    else
+      {:error, _reason} = error -> error
+      false -> {:error, :invalid_endpoint}
+    end
   end
 
   @spec new(term(), keyword()) :: {:ok, t()} | {:error, error()}
@@ -42,4 +66,15 @@ defmodule Vxpipe.Providers.MorseCodeApi.Endpoint do
   end
 
   def new(_origin, _options), do: {:error, :invalid_endpoint}
+
+  defp trusted?(%__MODULE__{http: http}) do
+    with {:ok, hosted} <- new(@hosted_origin),
+         false <- http == hosted.http,
+         {:ok, configured} <- configured() do
+      http == configured.http
+    else
+      true -> true
+      _untrusted -> false
+    end
+  end
 end

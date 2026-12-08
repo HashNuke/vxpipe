@@ -90,19 +90,34 @@ defmodule Vxpipe.Console.DiagnosticsSettingsBrowserTest do
         refute command.(["eval", "!!document.querySelector('input[type=url]')"])
       end
 
-      command.(["focus", "input[type=checkbox]"])
+      command.(["find", "role", "checkbox", "check", "--name", "Enable MorseCode provider"])
+
+      assert {:ok, %{morse_provider_enabled: false, revision: 0}} =
+               DiagnosticsSettingsStore.snapshot()
+
+      command.(["focus", ".installation-benchmark-control input"])
       command.(["press", "Space"])
+      command.(["find", "role", "button", "click", "--name", "Save changes", "--exact"])
       wait_toggle(command, true)
-      assert {:ok, %{enabled: true, revision: 1}} = DiagnosticsSettingsStore.snapshot()
+      wait_saved(command)
+
+      assert {:ok, %{enabled: true, morse_provider_enabled: true, revision: 1}} =
+               DiagnosticsSettingsStore.snapshot()
+
       command.(["reload"])
       wait_toggle(command, true)
 
-      refute command.(["eval", "!!document.querySelector('#benchmark-setting-status')"])
+      assert command.([
+               "eval",
+               "document.querySelector('.installation-morse-control input').checked"
+             ])
 
       desktop = screenshot(command, c.session <> "-desktop")
-      command.(["focus", "input[type=checkbox]"])
+      command.(["focus", ".installation-benchmark-control input"])
       command.(["press", "Space"])
+      command.(["find", "role", "button", "click", "--name", "Save changes", "--exact"])
       wait_toggle(command, false)
+      wait_saved(command)
       assert {:ok, %{enabled: false, revision: 2}} = DiagnosticsSettingsStore.snapshot()
       command.(["reload"])
       wait_toggle(command, false)
@@ -121,8 +136,9 @@ defmodule Vxpipe.Console.DiagnosticsSettingsBrowserTest do
                  """
                ])
 
-      command.(["focus", "input[type=checkbox]"])
+      command.(["focus", ".installation-benchmark-control input"])
       command.(["press", "Space"])
+      command.(["find", "role", "button", "click", "--name", "Save changes", "--exact"])
 
       command.([
         "wait",
@@ -148,9 +164,11 @@ defmodule Vxpipe.Console.DiagnosticsSettingsBrowserTest do
 
       command.(["press", "Enter"])
       wait_toggle(command, true)
-      command.(["focus", "input[type=checkbox]"])
+      command.(["focus", ".installation-benchmark-control input"])
       command.(["press", "Space"])
+      command.(["find", "role", "button", "click", "--name", "Save changes", "--exact"])
       wait_toggle(command, false)
+      wait_saved(command)
       command.(["reload"])
       wait_toggle(command, false)
       assert {:ok, %{enabled: false, revision: 4}} = DiagnosticsSettingsStore.snapshot()
@@ -159,8 +177,9 @@ defmodule Vxpipe.Console.DiagnosticsSettingsBrowserTest do
 
       # A real store failure is isolated to this test's transaction.
       Repo.query!("DELETE FROM installation_diagnostics_settings")
-      command.(["focus", "input[type=checkbox]"])
+      command.(["focus", ".installation-benchmark-control input"])
       command.(["press", "Space"])
+      command.(["find", "role", "button", "click", "--name", "Save changes", "--exact"])
 
       command.([
         "wait",
@@ -169,13 +188,21 @@ defmodule Vxpipe.Console.DiagnosticsSettingsBrowserTest do
       ])
 
       assert command.(["eval", "document.querySelector('input[type=checkbox]').disabled"])
-      refute command.(["eval", "document.querySelector('input[type=checkbox]').checked"])
+
+      assert command.([
+               "eval",
+               "document.querySelector('[role=alert]').textContent.includes('Reload')"
+             ])
 
       IO.puts(
         "DIAGNOSTICS_BROWSER " <>
           JSON.encode!(%{role: @kind, desktop: desktop, conflict: conflict, mobile: mobile})
       )
     end
+  end
+
+  defp wait_saved(command) do
+    command.(["wait", "--fn", "document.body.textContent.includes('Diagnostics setting saved')"])
   end
 
   defp wait_toggle(command, enabled) do
@@ -199,7 +226,7 @@ defmodule Vxpipe.Console.DiagnosticsSettingsBrowserTest do
     {output, status} =
       System.cmd(setsid, ["--wait", executable, "--session", session, "--json" | arguments],
         stderr_to_stdout: true,
-        env: [{"AGENT_BROWSER_DEFAULT_TIMEOUT", "15000"}]
+        env: [{"AGENT_BROWSER_DEFAULT_TIMEOUT", "15000"}, {"AGENT_BROWSER_ARGS", "--no-sandbox"}]
       )
 
     case {status, JSON.decode(output)} do

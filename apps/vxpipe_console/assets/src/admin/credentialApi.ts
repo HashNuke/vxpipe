@@ -5,12 +5,13 @@ type Fetch = (
 ) => Promise<Response>;
 
 export function credentialRequest(draft: CredentialDraft, name: string | undefined = draft.name) {
-  const { apiKey, publicKey, accountSid, authToken, region } = draft.values;
+  const { apiKey, publicKey, accountSid, authToken, region, baseUrl } = draft.values;
   const values = {
     ...(apiKey !== undefined ? { api_key: apiKey } : {}),
     ...(publicKey !== undefined ? { public_key: publicKey } : {}),
     ...(accountSid !== undefined ? { account_sid: accountSid } : {}),
     ...(authToken !== undefined ? { auth_token: authToken } : {}),
+    ...(baseUrl !== undefined ? { base_url: baseUrl } : {}),
     ...(region !== undefined ? { region } : {}),
   };
 

@@ -1,9 +1,8 @@
-import { AlertTriangle, Check, LoaderCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Square, SquareCheck, LoaderCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AdminShell } from "./AdminShell";
 import { Button } from "./Button";
-import { RecipeDiagram } from "./RecipeDiagram";
 import "./onboarding.css";
 import type {
   OnboardingCredentialSubmit,
@@ -59,7 +58,6 @@ export function OnboardingPage({
   onSelectProviders,
   onSubmitCredential,
   onTestCredential,
-  onManageServices,
   onRetry,
   serviceControls,
   onDashboard,
@@ -70,7 +68,6 @@ export function OnboardingPage({
   onSelectProviders?: (providers: ServiceProvider[]) => void;
   onSubmitCredential?: OnboardingCredentialSubmit;
   onTestCredential?: OnboardingCredentialTest;
-  onManageServices?: () => void;
   onRetry?: () => void;
   serviceControls?: ReactNode;
   onDashboard?: () => Promise<void>;
@@ -81,17 +78,16 @@ export function OnboardingPage({
   const [leaving, setLeaving] = useState(false);
   const [exitFailed, setExitFailed] = useState(false);
   const tenantReady = state.tenant.status === "ready";
-  const providersValid = onManageServices
+  const providersValid = serviceControls
     ? state.samples.status !== "blocked"
     : state.providers.length > 0 &&
       state.providers.every((provider) => provider.status === "valid");
-  const visibleProviders = onManageServices
-    ? state.providers.filter((provider) => provider.source !== "platform")
-    : state.providers;
 
   return (
     <AdminShell breadcrumbs={[{ label: "Getting started" }]} theme={theme}>
-      <main className="mx-auto w-full max-w-[1040px] px-4 py-6 sm:px-6 sm:py-8">
+      <div className="onboarding-page">
+      <main className="onboarding-scroll" aria-label="Onboarding setup" tabIndex={0}>
+        <div className="onboarding-inner">
         <header className="mb-6 max-w-[70ch]">
           <h1 className="text-2xl font-bold tracking-[-0.03em]">Set up your first call</h1>
         </header>
@@ -131,46 +127,45 @@ export function OnboardingPage({
               <div className="mb-5 max-w-[70ch]">
                 <h2 className="text-lg font-bold" id="services-heading">Connect your services</h2>
               </div>
-              {onManageServices && !serviceControls && <Button className="mb-5" onClick={onManageServices}>Manage services</Button>}
               {serviceControls ?? (
-                visibleProviders.length === 0 && onSelectProviders ? (
+                state.providers.length === 0 && onSelectProviders ? (
                 <ProviderSelection
                   onChange={setSelectedProviders}
                   onContinue={() => onSelectProviders(selectedProviders)}
                   selected={selectedProviders}
                 />
-              ) : visibleProviders.length === 0 && onManageServices ? (
-                <p className="border-y border-[var(--admin-line)] py-5 text-sm text-[var(--admin-muted)]">
-                  No tenant credentials configured.
-                </p>
               ) : (
                 <div className="divide-y divide-[var(--admin-row-line)] border-y border-[var(--admin-line)]">
-                  {visibleProviders.map((provider) => (
+                  {state.providers.map((provider) => (
                     <ProviderSetup
                       key={provider.provider}
                       onSubmit={onSubmitCredential}
                       onTest={onTestCredential}
-                      managed={Boolean(onManageServices)}
                       provider={provider}
                     />
                   ))}
                 </div>
               ))}
-              {serviceControls && onManageServices && <Button className="mt-3" variant="ghost" onClick={onManageServices}>Manage services</Button>}
             </section>
           ) : null}
 
         </div>
-        {tenantReady && <SampleSection onInstall={onInstallSamples} samples={state.samples} />}
-        {tenantReady && onDashboard && <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+        </div>
+      </main>
+      {tenantReady && <footer className="onboarding-footer" aria-label="Onboarding actions">
+        <div className="onboarding-footer-inner">
+        <SampleSection capabilities={state.capabilities} onInstall={onInstallSamples} samples={state.samples} />
+        {onDashboard && <div className="onboarding-dashboard">
           {exitFailed && <p role="alert">Could not finish onboarding. Try again.</p>}
-          <Button disabled={leaving} onClick={async () => {
+          <Button variant="primary" disabled={leaving} onClick={async () => {
             setLeaving(true);
             setExitFailed(false);
             try { await onDashboard(); } catch { setExitFailed(true); } finally { setLeaving(false); }
-          }}>{leaving ? "Opening dashboard…" : "Go to dashboard"}</Button>
+          }}>{leaving ? "Opening dashboard…" : "Go to dashboard"}<ArrowRight size={16} aria-hidden /></Button>
         </div>}
-      </main>
+        </div>
+      </footer>}
+      </div>
     </AdminShell>
   );
 }
@@ -334,12 +329,10 @@ function ProviderSetup({
   provider,
   onSubmit,
   onTest,
-  managed = false,
 }: {
   provider: OnboardingPageState["providers"][number];
   onSubmit?: OnboardingCredentialSubmit;
   onTest?: OnboardingCredentialTest;
-  managed?: boolean;
 }) {
   return (
     <div className="grid gap-4 py-5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
@@ -347,11 +340,6 @@ function ProviderSetup({
         <ServiceLogo name={provider.label} provider={provider.provider} />
         <div>
           <h3 className="text-sm font-semibold">{provider.label}</h3>
-          {managed && provider.status === "invalid" ? (
-            <p className="mt-2 text-sm text-[var(--admin-red)]">
-              Credentials need attention. Open Manage services to update them.
-            </p>
-          ) : null}
           <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-[var(--admin-muted)]">
             {provider.services.map((service) => (
               <span key={service}>{service}</span>
@@ -369,8 +357,7 @@ function ProviderSetup({
           ) : null}
         </div>
       </div>
-      {!managed &&
-      onSubmit &&
+      {onSubmit &&
       (provider.status === "needs_credentials" ||
         provider.status === "invalid") ? (
         <ServiceCredentialForm
@@ -389,10 +376,23 @@ function ProviderSetup({
   );
 }
 
+const pipelineRequirements = [
+  ["llm", "LLM"], ["tts", "Text-to-Speech"], ["stt", "Speech-to-Text"],
+] as const;
+
+function Requirement({ label, connected }: { label: string; connected: boolean }) {
+  const Icon = connected ? SquareCheck : Square;
+  return <span className="onboarding-requirement" role="img" aria-label={`${label}: ${connected ? "connected" : "missing"}`}>
+    <Icon size={14} aria-hidden className={connected ? "requirement-met" : undefined} />{label}
+  </span>;
+}
+
 function SampleSection({
+  capabilities,
   samples,
   onInstall,
 }: {
+  capabilities: OnboardingPageState["capabilities"];
   samples: OnboardingPageState["samples"];
   onInstall: () => void;
 }) {
@@ -400,16 +400,24 @@ function SampleSection({
   if (!sample) return null;
   return (
     <article aria-labelledby="sample-title" className="onboarding-flow-card">
-      <div className="onboarding-flow-art"><RecipeDiagram kind="voice" /></div>
-      <div className="onboarding-flow-body">
+      <div className="onboarding-flow-heading">
         <h2 id="sample-title">{sample.name}</h2>
-        <p>An AI receptionist flow you can play with</p>
-        {samples.status === "error" && <p role="alert">{samples.message}</p>}
-        {samples.status === "complete" ? <p role="status">Flow created</p> :
-          <Button variant="primary" disabled={samples.status === "blocked" || samples.status === "loading"} onClick={onInstall}>
-            {samples.status === "loading" ? "Creating sample flow…" : "Create sample flow"}
+        {samples.status === "complete" ? <span role="status">Flow created</span> :
+          <Button className="onboarding-create" disabled={samples.status === "blocked" || samples.status === "loading"} onClick={onInstall}>
+            {samples.status === "loading" ? "Creating…" : "Create sample"}
           </Button>}
       </div>
+      <p className="onboarding-requirements" aria-live="polite">
+        <span className="onboarding-requirement-group">
+          This requires <Requirement label="Speech-to-Speech" connected={capabilities.includes("s2s")} />
+        </span>
+        <span className="onboarding-requirement-group">
+          <span className="onboarding-or">or</span>
+          {pipelineRequirements.map(([key, label]) =>
+            <Requirement key={key} label={label} connected={capabilities.includes(key)} />)}
+        </span>
+      </p>
+      {samples.status === "error" && <p role="alert">{samples.message}</p>}
     </article>
   );
 }

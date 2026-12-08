@@ -1,7 +1,18 @@
 defmodule Vxpipe.Providers.MorseCodeApi.EndpointTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Vxpipe.Providers.MorseCodeApi.Endpoint
+
+  setup do
+    previous = Application.fetch_env(:vxpipe_providers, :morse_code_api)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:vxpipe_providers, :morse_code_api, value)
+        :error -> Application.delete_env(:vxpipe_providers, :morse_code_api)
+      end
+    end)
+  end
 
   test "one normalized origin supplies HTTP and WebSocket transports" do
     assert {:ok, endpoint} = Endpoint.new("https://morse-audio.definerun.com/")
@@ -51,5 +62,34 @@ defmodule Vxpipe.Providers.MorseCodeApi.EndpointTest do
         ] do
       assert {:error, :invalid_endpoint} = Endpoint.new(origin, allow_http?: true)
     end
+  end
+
+  test "tenant origins accept the hosted origin and the trusted self-hosted origin only" do
+    assert Endpoint.hosted_origin() == "https://morsecode.vxpipe.com"
+
+    assert {:ok, hosted} = Endpoint.resolve_tenant_origin("https://morsecode.vxpipe.com/")
+    assert hosted.http == "https://morsecode.vxpipe.com"
+    assert hosted.websocket == "wss://morsecode.vxpipe.com"
+
+    Application.delete_env(:vxpipe_providers, :morse_code_api)
+
+    for origin <- [
+          "https://evil.example",
+          "http://127.0.0.1:8787",
+          "http://morse-api:9876",
+          "https://morsecode.vxpipe.com/v1"
+        ] do
+      assert {:error, :invalid_endpoint} = Endpoint.resolve_tenant_origin(origin)
+    end
+
+    Application.put_env(:vxpipe_providers, :morse_code_api,
+      base_url: "https://morse.example.test",
+      allow_http?: false
+    )
+
+    assert {:ok, trusted} = Endpoint.resolve_tenant_origin("https://morse.example.test")
+    assert trusted.http == "https://morse.example.test"
+    assert {:ok, _hosted} = Endpoint.resolve_tenant_origin(Endpoint.hosted_origin())
+    assert {:error, :invalid_endpoint} = Endpoint.resolve_tenant_origin("https://other.example")
   end
 end

@@ -1,4 +1,5 @@
 export type FlowPublication = {
+  timezone?: string;
   version: number | null;
   revision: number | null;
   unpublishedChanges: boolean;
@@ -25,7 +26,7 @@ export function parseFlowPublication(value: unknown): FlowPublication | undefine
     return { version: entry.version, publishedAt: entry.published_at };
   });
   if (value.version !== null && history.at(0)?.version !== value.version) throw new Error("Missing live publication");
-  return { version: value.version, revision: value.revision, unpublishedChanges: value.unpublished_changes, draftSavedAt: value.draft_saved_at, history };
+  return { timezone: typeof value.timezone === "string" ? value.timezone : "UTC", version: value.version, revision: value.revision, unpublishedChanges: value.unpublished_changes, draftSavedAt: value.draft_saved_at, history };
 }
 
 export function publicationLabel(version: number | null, changes: boolean): string {

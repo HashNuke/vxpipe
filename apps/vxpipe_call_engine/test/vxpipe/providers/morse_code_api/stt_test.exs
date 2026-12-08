@@ -55,6 +55,25 @@ defmodule Vxpipe.Providers.MorseCodeApi.STTTest do
     assert String.starts_with?(STT.connection_options(config).url, "wss://morse.example.test/")
   end
 
+  test "a tenant base URL routes recognition with no key while untrusted origins fail closed" do
+    assert {:ok, config} = STT.new(base_url: "https://morsecode.vxpipe.com")
+    assert config.api_key == nil
+
+    connection = STT.connection_options(config)
+    assert connection.headers == []
+
+    assert String.starts_with?(
+             connection.url,
+             "wss://morsecode.vxpipe.com/v1/speech-to-text/realtime"
+           )
+
+    refute connection.url =~ "morsecode.vxpipe.com/v1/v1"
+    refute inspect(config) =~ "morsecode"
+
+    assert {:error, :invalid_configuration} = STT.new(base_url: "https://evil.example")
+    assert {:error, :invalid_configuration} = STT.new(base_url: "https://morsecode.vxpipe.com/v1")
+  end
+
   test "readiness requires the server to acknowledge the actual Morse endpoint profile" do
     ready = %{
       "message_type" => "session_started",

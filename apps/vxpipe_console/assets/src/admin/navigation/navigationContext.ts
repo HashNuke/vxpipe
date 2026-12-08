@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { NavigationApi, type NavigationData, type NavigationTenant } from "./navigationApi";
 import type { Role, User } from "../authentication/types";
-import type { NavigationItem } from "./navigationPolicy";
+import { tenantSettingsLink, type NavigationItem } from "./navigationPolicy";
 
 export const NavigationContext = createContext<{
   sessionUnavailable: boolean; session?: { user: User; role: Role }; api: NavigationApi; data: NavigationData; refresh: () => void; fail: (error: unknown) => void;
@@ -18,6 +18,7 @@ export function tenantItems(tenant: NavigationTenant | null): NavigationItem[] {
     ...(caps.calls.read ? [{ label: "Calls", href: `/t/${tenant.key}/calls` }] : []),
     ...(caps.flows.read ? [{ label: "Flows", href: `/t/${tenant.key}/flows` }] : []),
     ...(caps.services.read || caps.api_keys.read ? [{ label: "Services", href: `/t/${tenant.key}/services` }] : []),
+    ...(tenant.canEdit ? [tenantSettingsLink(tenant.key)] : []),
   ];
 }
 

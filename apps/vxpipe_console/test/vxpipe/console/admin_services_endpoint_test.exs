@@ -66,7 +66,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
     conn = authenticate() |> recycle() |> https_get("/api/tenants/#{@tenant_key}/services")
 
     assert json_response(conn, 200) == %{
-             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
+             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant", "timezone" => "UTC"},
              "credentials" => [
                %{
                  "id" => credential.id,
@@ -82,6 +82,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
                  "updated_at" => "2026-09-17T02:00:00Z"
                }
              ],
+             "morse_provider_enabled" => false,
              "telephony_services" => [
                %{
                  "id" => service.id,
@@ -614,7 +615,6 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
              ],
              "jev" => ["credential", "credential_validation", "decisions"],
              "morse" => ["sts", "stt", "tts"],
-             "morse_code_api" => ["credential", "credential_validation", "stt", "tts"],
              "openai" => ["credential", "credential_validation", "decisions", "llm", "sts"],
              "openrouter" => ["credential", "credential_validation", "llm"],
              "rime" => ["credential", "credential_validation", "tts"],

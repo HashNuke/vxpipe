@@ -1,5 +1,5 @@
 defmodule Vxpipe.Identity.DiagnosticsSettings do
-  @moduledoc "Browser-session administration of the installation's passive benchmark opt-in."
+  @moduledoc "Browser-session administration of the installation diagnostics settings."
   alias Vxpipe.Identity.Principal
 
   def fetch(deps, actor) do
@@ -18,6 +18,16 @@ defmodule Vxpipe.Identity.DiagnosticsSettings do
     with :ok <- validate_enabled(enabled), do: validate_revision(revision)
   end
 
+  @doc "Reads the installation opt-in for provider discovery without exposing diagnostics settings."
+  def morse_provider_enabled? do
+    with {:ok, deps} <- Vxpipe.Identity.dependencies(),
+         {:ok, snapshot} <- dispatch(deps, :snapshot, []) do
+      Map.get(snapshot, :morse_provider_enabled, false) == true
+    else
+      _unavailable -> false
+    end
+  end
+
   def authorize(%Principal{
         account_kind: kind,
         credential_kind: :browser_session,
@@ -31,6 +41,9 @@ defmodule Vxpipe.Identity.DiagnosticsSettings do
       do: :ok
 
   def authorize(_actor), do: {:error, :forbidden}
+
+  defp validate_enabled(%{enabled: enabled, morse_provider_enabled: morse} = values)
+       when map_size(values) == 2 and is_boolean(enabled) and is_boolean(morse), do: :ok
 
   defp validate_enabled(enabled) when is_boolean(enabled), do: :ok
   defp validate_enabled(_enabled), do: {:error, :invalid_enabled}

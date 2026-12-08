@@ -9,6 +9,11 @@ defmodule Vxpipe.Calls.ProviderAuth do
     end
   end
 
+  def merge_changes("morse_code_api", stored, changes) when is_map(changes),
+    do: Vxpipe.Providers.MorseCodeApi.Credential.merge_for_save(stored, changes)
+
+  def merge_changes(_provider, stored, changes), do: Map.merge(stored, changes)
+
   @spec binding(term(), term(), term()) :: :ok | {:error, atom()}
   def binding(owner, provider, name) do
     with {:ok, _schema} <- Vxpipe.Providers.Registry.resolve_capability(provider, :credential) do

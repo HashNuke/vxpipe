@@ -56,7 +56,9 @@ defmodule Vxpipe.Gateway.HTTP.TenantDirectory do
       Vxpipe.Calls.UserAuthorization.authorize_installation(actor, "tenants.write") == :ok
 
     Map.update!(TenantJSON.page(page), :items, fn rows ->
-      Enum.map(rows, &Map.put(&1, :can_edit, can_edit))
+      Enum.zip_with(rows, page.tenants, fn row, tenant ->
+        Map.merge(row, %{can_edit: can_edit, timezone: tenant.timezone})
+      end)
     end)
   end
 

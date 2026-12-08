@@ -23,6 +23,8 @@ defmodule Vxpipe.Console.NavigationProjection do
     %{
       key: tenant.key,
       name: tenant.name,
+      timezone: tenant.timezone,
+      can_edit: installed?(principal, "tenants.write"),
       dashboard_path: dashboard_path(tenant.key),
       capabilities:
         Map.new(

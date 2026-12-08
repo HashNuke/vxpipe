@@ -5,7 +5,8 @@ import { PageNotice } from "./PageNotice";
 import { PageToast } from "./PageToast";
 import { ServiceConnectionsPreview } from "./mcpStories/ServiceConnectionsPreview";
 import { StoryProviderDialog } from "./mcpStories/StoryProviderDialog";
-import { setupProviders, type SetupTenant } from "./setupCatalog";
+import { storySetupProviders } from "./stories/morseProviderFixture";
+import { type SetupTenant } from "./setupCatalog";
 
 /** Storybook inventory adapter; production TenantServicesPage is unchanged. */
 export function TenantServicesStory({ scenario, tenant, readOnly = false, canReadCredentials = true }: {
@@ -37,7 +38,7 @@ export function TenantServicesStory({ scenario, tenant, readOnly = false, canRea
           : state.status === "unavailable" ? <PageNotice kind="unavailable" message={state.message} title="Integrations unavailable" />
           : <ConnectedProviders query={query} readOnly={readOnly || !canReadCredentials}
               connections={state.services.map(service => ({ provider: service.provider, status: "connected", source: "tenant" }))}
-              providers={[...setupProviders, { id: "vertex_ai", name: "Google Vertex AI", description: "", capabilities: [], defaultModels: {}, recommendedModels: {}, sampleCapabilities: [] }]}
+              providers={[...storySetupProviders(), { id: "vertex_ai", name: "Google Vertex AI", description: "", capabilities: [], defaultModels: {}, recommendedModels: {}, sampleCapabilities: [] }]}
               onManage={provider => { setFreshAttempt(true); onConnect(provider); }} />}
       </section>
     </>}
@@ -45,7 +46,7 @@ export function TenantServicesStory({ scenario, tenant, readOnly = false, canRea
       applicationId={applications[state.tenant.key] ?? ""}
       onSaveApplication={id => setApplications(current => ({ ...current, [state.tenant.key]: id }))}
       state={{ provider: providerId, status: freshAttempt ? "idle" : state.setup.status === "submitting" ? "submitting" : state.setup.message ? "error" : "idle", message: freshAttempt ? undefined : state.setup.message }}
-      providers={[...setupProviders, { id: "vertex_ai", name: "Google Vertex AI", description: "", capabilities: [], defaultModels: {}, recommendedModels: {}, sampleCapabilities: [] }]}
+      providers={[...storySetupProviders(), { id: "vertex_ai", name: "Google Vertex AI", description: "", capabilities: [], defaultModels: {}, recommendedModels: {}, sampleCapabilities: [] }]}
       connections={editing && state.status === "ready" ? state.services.map(service => ({ provider: service.provider, status: "connected", source: "tenant" })) : []}
       scope={{ kind: "tenant", tenantKey: state.tenant.key, tenantName: state.tenant.name }}
       onClose={() => { setFreshAttempt(true); onClose(); }}

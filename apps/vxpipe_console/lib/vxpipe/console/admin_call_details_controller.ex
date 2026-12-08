@@ -11,7 +11,7 @@ defmodule Vxpipe.Console.AdminCallDetailsController do
     case CallInspectionQuery.fetch(authority, tenant_key, call_id) do
       {:ok, context, result} ->
         respond(conn, :ok, %{
-          tenant: %{key: context.tenant.key, name: context.tenant.name},
+          tenant: Map.take(context.tenant, [:key, :name, :timezone]),
           flow: %{id: context.call.flow_id, name: context.call.flow_name},
           flow_revision: context.call.flow_revision,
           inspection: CallInspectionPresenter.present(result)

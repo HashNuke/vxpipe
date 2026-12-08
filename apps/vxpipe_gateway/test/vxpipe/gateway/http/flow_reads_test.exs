@@ -20,7 +20,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       assert get_resp_header(response, "cache-control") == ["no-store"]
 
       assert JSON.decode!(response.resp_body) == %{
-               "tenant" => %{"key" => @tenant, "name" => "Example"},
+               "tenant" => %{"key" => @tenant, "name" => "Example", "timezone" => "Asia/Kolkata"},
                "flows" => [
                  %{
                    "id" => "example",
@@ -341,8 +341,12 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
             ]
 
         {:ok,
-         {%Tenant{key: tenant, name: "Example", inserted_at: ~U[2026-10-15 00:00:00Z]}, summaries,
-          if(context.empty, do: 0, else: 3)}}
+         {%Tenant{
+            key: tenant,
+            name: "Example",
+            timezone: "Asia/Kolkata",
+            inserted_at: ~U[2026-10-15 00:00:00Z]
+          }, summaries, if(context.empty, do: 0, else: 3)}}
     end
   end
 

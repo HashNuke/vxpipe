@@ -4,7 +4,9 @@ import { PageToast } from "../PageToast";
 import { Search } from "lucide-react";
 import { formatAdminRelativeTime } from "../formatAdminRelativeTime";
 
-export type DirectoryTenant = { key: string; name: string; createdAt?: string; canSetup?: boolean; canEdit?: boolean };
+import { formatTenantCallTooltip } from "../formatAdminTimestamp";
+
+export type DirectoryTenant = { key: string; name: string; timezone?: string; createdAt?: string; canSetup?: boolean; canEdit?: boolean };
 export type DirectoryLink = (href: string, children: ReactNode, label?: string) => ReactNode;
 export function DirectorySkeleton({ label = "Loading tenants" }: { label?: string }) {
   return <div role="status" aria-label={label} className="animate-pulse motion-reduce:animate-none"><span className="sr-only">{label}</span>{[0, 1, 2, 3].map(row => <div key={row} className="flex min-h-20 flex-col justify-center gap-3 border-b border-[var(--admin-line)] px-3"><span className="h-4 w-40 max-w-full rounded bg-[var(--admin-soft)]" /><span className="h-3 w-64 max-w-full rounded bg-[var(--admin-soft)]" /></div>)}</div>;
@@ -26,7 +28,7 @@ export function TenantDirectoryView({ title, state, tenants, query, onQueryChang
     {state === "loading" ? <DirectorySkeleton /> : state === "unavailable" ? <div role="alert"><DirectoryEmpty title="Tenants unavailable">We could not load your tenants.</DirectoryEmpty></div> : state === "no-access" ? <DirectoryEmpty title="No tenant access">You do not have access to any tenants. Contact an administrator to request access.</DirectoryEmpty> : !tenants.length ? <DirectoryEmpty title={query ? "No matching tenants" : "No tenants yet"}>{query ? "Try another name or tenant key." : canCreate ? "Create a tenant to get started." : "You do not have access to any tenants. Contact an administrator to request access."}</DirectoryEmpty> : <ul className="navigation-directory">{tenants.map(tenant => {
       const canEdit = tenant.canEdit === true;
       return <li key={tenant.key}>
-        <span className="navigation-tenant-identity"><strong>{link(`/t/${tenant.key}/dashboard`, tenant.name)}</strong>{tenant.createdAt && <span className="navigation-tenant-meta"><time dateTime={tenant.createdAt} title={new Date(tenant.createdAt).toLocaleString()}>Created {formatAdminRelativeTime(tenant.createdAt)}</time></span>}</span>
+        <span className="navigation-tenant-identity"><strong>{link(`/t/${tenant.key}/dashboard`, tenant.name)}</strong>{tenant.createdAt && <span className="navigation-tenant-meta"><time dateTime={tenant.createdAt} title={formatTenantCallTooltip(tenant.createdAt, tenant.timezone ?? "UTC")}>Created {formatAdminRelativeTime(tenant.createdAt)}</time></span>}</span>
         <span className="navigation-tenant-actions">
           {link(`/t/${tenant.key}/dashboard`, "View", `View ${tenant.name}`)}
           {canEdit && link(`/tenants/${encodeURIComponent(tenant.key)}/edit`, "Edit", `Edit ${tenant.name}`)}

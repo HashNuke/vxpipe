@@ -64,7 +64,8 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const [filter, setFilter] = useState<string | null>(new URLSearchParams(initialPath.split("?")[1]).get("flow_id"));
   const [phase] = useState(state);
   const [pickerPhase, setPickerPhase] = useState(pickerState);
-  const key = path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
+  const editMatch = path.match(/^\/tenants\/([^/]+)\/edit$/);
+  const key = editMatch ? decodeURIComponent(editMatch[1]) : path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
   const tenant = visible.find(item => item.key === key);
   useEffect(() => {
     const listener = () => { const next = window.location.hash.slice(1); if (next.startsWith("/") && !next.startsWith("/admin")) setPath(next === "/" ? landing : next); };
@@ -106,7 +107,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (demo && (path === "/getting-started" || (onboardingPending && path === `/t/${demo.key}/dashboard`))) {
     return shell(<OnboardingPreview tenant={demo} connected={demoServices} installed={sampleCreated}
       onConnect={id => setDemoServices(current => current.includes(id) ? current : [...current, id])}
-      onInstall={() => setSampleCreated(true)} onManageServices={() => navigate(`/t/${demo.key}/services`)}
+      onInstall={() => setSampleCreated(true)}
       onDashboard={async () => { setOnboardingPending(false); navigate(`/t/${demo.key}/dashboard`); }} />);
   }
   if (path === "/tenants/new") return shell(canCreateTenants(role) ? <TenantCreationForm onCancel={() => navigate("/tenants")} onCreate={async name => {
@@ -127,7 +128,6 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       pagination={pages > 1 ? <Pagination ariaLabel="Tenant pages" pagination={{ label: `Page ${directoryPage} of ${pages}`, hasPrevious: directoryPage > 1, hasNext: directoryPage < pages }} onPrevious={() => setDirectoryPage(value => value - 1)} onNext={() => setDirectoryPage(value => value + 1)} /> : null}
     />);
   }
-  const editMatch = path.match(/^\/tenants\/([^/]+)\/edit$/);
   if (editMatch) {
     const editKey = decodeURIComponent(editMatch[1]);
     const editTenant = visible.find((item) => item.key === editKey);
@@ -151,7 +151,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const canCalls = tenantAccess(role, user, tenant, "calls") !== "none";
   const list = callsForTenant().filter(call => !filter || call.flowId === filter);
   const callHref = (id: string) => `?id=vxpipe-console-calls-history--ended&viewMode=story#/t/${tenant.key}/calls/${id}`;
-  const calls = leaf === "dashboard" ? <RecentCalls calls={list.slice(0, 5)} callHref={callHref} /> : <CallList calls={list} tenant={tenant} callHref={callHref} />;
+  const calls = leaf === "dashboard" ? <RecentCalls timezone={tenantDetails[tenant.key]?.timezone} calls={list.slice(0, 5)} callHref={callHref} /> : <CallList calls={list} tenant={tenant} callHref={callHref} />;
   if (leaf !== "dashboard" && !["api-keys", "samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
   if (leaf === "services") return shell(<main><NavigationServices key={tenant.key} tenant={tenant} canManagePlatform={canWritePlatformServices(role)} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} /></main>);
   if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "api-keys" && tenantAccess(role, user, tenant, "tenant_api_keys") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
