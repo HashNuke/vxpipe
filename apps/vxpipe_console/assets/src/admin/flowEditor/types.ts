@@ -59,10 +59,28 @@ export type GuardrailQuestion = {
 };
 export type GuardrailEvent = "before_turn" | "after_turn" | "before_outgoing_transfer";
 export type Guardrails = Partial<Record<GuardrailEvent, GuardrailQuestion[]>>;
+/** A bound range inside an agent prompt, measured in UTF-8 bytes of the prompt string. */
+export type ParticipantPromptMention = {
+  start: number;
+  end: number;
+  text: string;
+  kind: "participant";
+  participant_ref: string;
+};
+export type VariablePromptMention = {
+  start: number;
+  end: number;
+  text: string;
+  kind: "variable";
+  section: string;
+  field: string;
+};
+export type PromptMention = ParticipantPromptMention | VariablePromptMention;
 export type AgentParticipant = ParticipantBase & {
   type: "agent";
   model_type?: "llm" | "speech_to_speech";
   prompt: string;
+  prompt_mentions?: PromptMention[];
   first_message?: FirstMessage | LegacyFirstMessage;
   tools?: Record<string, ToolSelection>;
   transfers?: string[];
@@ -99,7 +117,6 @@ export type Visibility = "hidden" | "metadata" | "full";
 
 // Optional fields stay omitted until explicitly edited. Parsing never inserts defaults.
 export type FlowSource = {
-  participant_key_sequence?: number;
   conversation_languages?: string[];
   schema_version: "20261128.01" | "20261125.01" | "20261004.01" | "20260915.01";
   name?: string | null;
@@ -117,6 +134,8 @@ export type FlowSource = {
   tool_visibility?: Visibility;
   tool_visibility_overrides?: Record<string, Record<string, Visibility>>;
   limits?: { max_duration_ms?: number };
+  /** Highest allocated per-flow `pN` participant ref. Holes are preserved; never reused. */
+  participant_key_sequence?: number;
 };
 export type SourceDocument = { source: FlowSource; readOnly: boolean; participantKeyFloor?: number; notice?: string };
 export type SourceIssue = { code: string; path: string[]; reason: string };

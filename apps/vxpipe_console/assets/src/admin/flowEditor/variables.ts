@@ -1,5 +1,6 @@
 import { editSource, requireIdentifier } from "./editSource";
 import { agent } from "./edits";
+import { repointVariableMentions } from "./prompt-mentions";
 import type { FlowSource, SourceDocument, VariablePermission, VariableSchema, VariableSection } from "./types";
 
 export function addSection(document: SourceDocument, key: string, value: VariableSection = { schema: { type: "object", properties: {}, additionalProperties: false } }): SourceDocument {
@@ -23,6 +24,13 @@ export function renameSection(document: SourceDocument, previous: string, next: 
     for (const value of Object.values(source.participants)) {
       if (value.type === "agent" && value.variable_permissions) value.variable_permissions = renameKey(value.variable_permissions, previous, next);
       if (value.type === "human" && value.connection.number_from_variable?.section === previous) value.connection.number_from_variable.section = next;
+      if (value.type === "agent" && value.prompt_mentions?.length) {
+        if (!value.prompt_mentions.some((mention) => mention.kind === "variable" && mention.section === previous)) continue;
+        const rewritten = repointVariableMentions(value.prompt, value.prompt_mentions,
+          (mention) => mention.kind === "variable" && mention.section === previous, { section: next });
+        value.prompt = rewritten.prompt;
+        value.prompt_mentions = rewritten.mentions;
+      }
     }
   });
 }
@@ -73,6 +81,14 @@ export function renameVariableField(document: SourceDocument, sectionKey: string
     schema.properties = renameKey(schema.properties!, previous, next);
     if (schema.required) schema.required = schema.required.map((key) => key === previous ? next : key);
     rewriteNumberReferences(source, sectionKey, previous, next);
+    for (const value of Object.values(source.participants)) {
+      if (value.type !== "agent" || !value.prompt_mentions?.length) continue;
+      if (!value.prompt_mentions.some((mention) => mention.kind === "variable" && mention.section === sectionKey && mention.field === previous)) continue;
+      const rewritten = repointVariableMentions(value.prompt, value.prompt_mentions,
+        (mention) => mention.kind === "variable" && mention.section === sectionKey && mention.field === previous, { field: next });
+      value.prompt = rewritten.prompt;
+      value.prompt_mentions = rewritten.mentions;
+    }
   });
 }
 
