@@ -232,6 +232,64 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
     refute Enum.any?(rows, &(&1.field_key == helper))
   end
 
+  test "editing participant labels preserves historical source, the human route ref and the agent voice",
+       %{
+         tenant: tenant,
+         options: options
+       } do
+    source =
+      voice_source(%{})
+      |> Map.drop([:entry_caller, :entry_receiver, :opening_audio])
+      |> Map.merge(%{
+        schema_version: "20261128.01",
+        incoming_call: %{caller: "caller", handled_by: "assistant"}
+      })
+      |> put_in([:participants, "assistant", :capabilities], %{text_to_speech: @tts})
+
+    assert {:ok, first} = Flows.save(tenant.key, source, options)
+    assert {:ok, live} = Flows.publish(tenant.key, first.flow_id, first.revision, options)
+    assert [route] = live.routes
+    field = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
+
+    assert :ok =
+             FlowStore.upsert_voice_summary(
+               Repo,
+               tenant.key,
+               first.flow_id,
+               first.revision,
+               entry(field, "morse", %{"id" => "morse"})
+             )
+
+    named =
+      first.source
+      |> put_in(["participants", "assistant", "name"], "Billing desk")
+      |> put_in(["participants", "caller", "name"], "Customer")
+
+    assert {:ok, draft} =
+             Flows.save(tenant.key, named, Keyword.put(options, :flow_id, first.flow_id))
+
+    assert draft.publication.unpublished_changes
+    assert {:ok, old} = Flows.fetch(tenant.key, first.flow_id, first.revision, options)
+    assert old.source == first.source
+    assert old.source_digest == first.source_digest
+    assert {:ok, current} = Flows.resolve_route(tenant.key, route.key, options)
+    assert current.flow_revision == first.revision
+
+    assert {:ok, published} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
+    assert published.source == named
+    assert [next_route] = published.routes
+    assert published.publication.version == live.publication.version + 1
+    assert route.participant_ref == "caller"
+    assert next_route.participant_ref == route.participant_ref
+    assert {:error, :route_unavailable} = Flows.resolve_route(tenant.key, route.key, options)
+    assert {:ok, active} = Flows.resolve_route(tenant.key, next_route.key, options)
+    assert active.flow_revision == draft.revision
+    refute next_route.key == route.key
+
+    assert {:ok, [%{field_key: ^field, voice_id: "morse"}]} =
+             FlowStore.fetch_voice_summaries(Repo, tenant.key, first.flow_id)
+  end
+
   test "a failed summary move rolls back the new revision", %{tenant: tenant, options: options} do
     {:ok, draft} = Flows.save(tenant.key, voice_source(%{"helper" => agent()}), options)
     key = FlowVoiceSummaries.field_key("helper", "text_to_speech")
