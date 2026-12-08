@@ -58,7 +58,7 @@
   font-size: 14px;
   font-weight: 600;
 }
-.setup-create-form input {
+.setup-create-form :is(input, select) {
   width: 100%;
   min-width: 0;
   padding: 10px 12px;
@@ -72,7 +72,7 @@
 .setup-create-form input::placeholder {
   color: var(--admin-muted);
 }
-.setup-create-form input:disabled {
+.setup-create-form :is(input, select):disabled {
   opacity: 0.6;
 }
 .setup-create-actions {

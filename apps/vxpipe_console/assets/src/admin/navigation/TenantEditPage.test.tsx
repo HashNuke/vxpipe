@@ -178,12 +178,12 @@ test("edit form shows no hint before input and validates the trimmed name after 
   expect(screen.getByRole("button", { name: "Save changes" })).not.toBeDisabled();
 });
 
-test("edit form validates IANA timezones after input", () => {
+test("timezone dropdown shows readable places and keeps IANA values", () => {
   render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="UTC" onCancel={() => {}} onSave={async () => {}} />);
-  expect(screen.queryByText(/IANA/i)).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Timezone"), { target: { value: "Not/AZone" } });
-  expect(screen.getByText(/IANA/i)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  const timezone = screen.getByRole("combobox", { name: "Timezone" });
+  expect(timezone).toHaveDisplayValue("Coordinated Universal Time (UTC)");
+  expect(timezone.querySelector('option[value="America/New_York"]')).toHaveTextContent("New York (America)");
+  expect(timezone.querySelectorAll("option").length).toBeGreaterThan(300);
 });
 
 test("edit form trims the name before saving", async () => {
@@ -283,42 +283,31 @@ test("legacy short names show no error until the user edits", () => {
   expect(screen.getByText(/at least 3/i)).toBeVisible();
 });
 
-test("legacy short timezones show no error until the user edits", () => {
+test("an unknown saved timezone prompts for a replacement", () => {
   render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="Not/AZone" onCancel={() => {}} onSave={async () => {}} />);
-  expect(screen.queryByText(/IANA/i)).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Timezone"), { target: { value: "Not/AZone " } });
-  expect(screen.getByText(/IANA/i)).toBeVisible();
+  const timezone = screen.getByRole("combobox", { name: "Timezone" });
+  expect(timezone).toHaveDisplayValue("Select a timezone");
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  fireEvent.change(timezone, { target: { value: "UTC" } });
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
 });
 
 test("edit form exposes errors through labels and aria", () => {
   render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="UTC" onCancel={() => {}} onSave={async () => {}} />);
   const name = screen.getByLabelText("Tenant name");
-  const timezone = screen.getByLabelText("Timezone");
   fireEvent.change(name, { target: { value: "ab" } });
   const nameError = screen.getByText(/at least 3/i);
   expect(name).toHaveAttribute("aria-invalid", "true");
   expect(name.getAttribute("aria-describedby")).toContain(nameError.id);
   expect(nameError).toHaveAttribute("role", "alert");
-  fireEvent.change(name, { target: { value: "Acme" } });
-  fireEvent.change(timezone, { target: { value: "Not/AZone" } });
-  const timezoneError = screen.getByText(/IANA/i);
-  expect(timezone).toHaveAttribute("aria-invalid", "true");
-  expect(timezone.getAttribute("aria-describedby")).toContain(timezoneError.id);
 });
 
-test("edit form accepts UTC, canonical aliases and multi-region timezones", () => {
-  render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="UTC" onCancel={() => {}} onSave={async () => {}} />);
-  const timezone = screen.getByLabelText("Timezone");
-  for (const zone of ["UTC", "US/Eastern", "Asia/Calcutta", "America/Argentina/Buenos_Aires"]) {
-    fireEvent.change(timezone, { target: { value: zone } });
-    expect(screen.queryByText(/IANA/i)).not.toBeInTheDocument();
-  }
-  expect(timezone).toHaveAttribute("list", "tenant-timezones");
-  const list = document.getElementById("tenant-timezones");
-  expect(list).not.toBeNull();
-  expect(list?.querySelector('option[value="UTC"]')).not.toBeNull();
-  expect(list?.querySelector('option[value="America/New_York"]')).not.toBeNull();
-  expect(list?.querySelectorAll("option").length).toBeGreaterThan(300);
+test("an existing timezone alias remains selected and saves unchanged", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="US/Eastern" onCancel={() => {}} onSave={onSave} />);
+  expect(screen.getByRole("combobox", { name: "Timezone" })).toHaveValue("US/Eastern");
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: "Acme", timezone: "US/Eastern" }));
 });
 
 test("directory requires affirmative can_edit and hides edits without it", () => {
