@@ -1,0 +1,769 @@
+{
+  "cases": [
+    {
+      "name": "plain_no_literals",
+      "prompt": "Hello world.",
+      "literals": [],
+      "probes": [
+        {
+          "start": 0,
+          "end": 5,
+          "suppressed": false,
+          "note": "outside, no literal"
+        }
+      ]
+    },
+    {
+      "name": "inline_single",
+      "prompt": "Use `code` here.",
+      "literals": [
+        [
+          4,
+          10
+        ]
+      ],
+      "probes": [
+        {
+          "start": 5,
+          "end": 9,
+          "suppressed": true,
+          "note": "inside inline"
+        },
+        {
+          "start": 0,
+          "end": 3,
+          "suppressed": false,
+          "note": "outside inline"
+        },
+        {
+          "start": 10,
+          "end": 15,
+          "suppressed": false,
+          "note": "adjacent after is not overlap"
+        }
+      ]
+    },
+    {
+      "name": "inline_equal_run_inner_single",
+      "prompt": "Use ``a ` b`` done.",
+      "literals": [
+        [
+          4,
+          13
+        ]
+      ],
+      "probes": [
+        {
+          "start": 6,
+          "end": 11,
+          "suppressed": true,
+          "note": "inside double run"
+        },
+        {
+          "start": 0,
+          "end": 4,
+          "suppressed": false,
+          "note": "before"
+        }
+      ]
+    },
+    {
+      "name": "inline_multiline",
+      "prompt": "A `line1\nline2` B.",
+      "literals": [
+        [
+          2,
+          15
+        ]
+      ],
+      "probes": [
+        {
+          "start": 3,
+          "end": 8,
+          "suppressed": true,
+          "note": "first line inside"
+        },
+        {
+          "start": 9,
+          "end": 14,
+          "suppressed": true,
+          "note": "second line inside"
+        }
+      ]
+    },
+    {
+      "name": "inline_unclosed_no_range",
+      "prompt": "Use `code here.",
+      "literals": [],
+      "probes": [
+        {
+          "start": 5,
+          "end": 9,
+          "suppressed": false,
+          "note": "unclosed stays literal text"
+        }
+      ]
+    },
+    {
+      "name": "inline_escaped_opening_no_range",
+      "prompt": "A \\`code` B.",
+      "literals": [],
+      "probes": [
+        {
+          "start": 3,
+          "end": 9,
+          "suppressed": false,
+          "note": "escaped opening is not code"
+        }
+      ]
+    },
+    {
+      "name": "fenced_backtick",
+      "prompt": "Intro\n```\ncode\n```\n",
+      "literals": [
+        [
+          6,
+          18
+        ]
+      ],
+      "probes": [
+        {
+          "start": 10,
+          "end": 14,
+          "suppressed": true,
+          "note": "inside fenced"
+        },
+        {
+          "start": 0,
+          "end": 5,
+          "suppressed": false,
+          "note": "before fence"
+        }
+      ]
+    },
+    {
+      "name": "fenced_tilde_indented_3spaces",
+      "prompt": "Intro\n   ~~~\ncode\n   ~~~\n",
+      "literals": [
+        [
+          6,
+          24
+        ]
+      ],
+      "probes": [
+        {
+          "start": 13,
+          "end": 17,
+          "suppressed": true,
+          "note": "inside tilde fence"
+        }
+      ]
+    },
+    {
+      "name": "fenced_unclosed_to_end",
+      "prompt": "Intro\n```\ncode without close",
+      "literals": [
+        [
+          6,
+          28
+        ]
+      ],
+      "probes": [
+        {
+          "start": 10,
+          "end": 14,
+          "suppressed": true,
+          "note": "inside unclosed fence"
+        }
+      ]
+    },
+    {
+      "name": "fenced_4spaces_not_fence",
+      "prompt": "    ```\ncode\nplain\n",
+      "literals": [],
+      "probes": [
+        {
+          "start": 8,
+          "end": 12,
+          "suppressed": false,
+          "note": "4-space indent is not a fence"
+        }
+      ]
+    },
+    {
+      "name": "fenced_closing_shorter_not_closed",
+      "prompt": "````\ncode\n```\n",
+      "literals": [
+        [
+          0,
+          14
+        ]
+      ],
+      "probes": [
+        {
+          "start": 5,
+          "end": 9,
+          "suppressed": true,
+          "note": "shorter closing does not close"
+        }
+      ]
+    },
+    {
+      "name": "fenced_mismatched_char_not_closed",
+      "prompt": "```\ncode\n~~~\n",
+      "literals": [
+        [
+          0,
+          13
+        ]
+      ],
+      "probes": [
+        {
+          "start": 4,
+          "end": 8,
+          "suppressed": true,
+          "note": "tilde does not close backtick"
+        }
+      ]
+    },
+    {
+      "name": "link_simple",
+      "prompt": "See [docs](https://example.com) end.",
+      "literals": [
+        [
+          11,
+          30
+        ]
+      ],
+      "probes": [
+        {
+          "start": 11,
+          "end": 30,
+          "suppressed": true,
+          "note": "inside link URL"
+        },
+        {
+          "start": 5,
+          "end": 9,
+          "suppressed": false,
+          "note": "link text is not suppressed"
+        }
+      ]
+    },
+    {
+      "name": "link_balanced_parens",
+      "prompt": "See [a](https://example.com/foo(bar)) end.",
+      "literals": [
+        [
+          8,
+          36
+        ]
+      ],
+      "probes": [
+        {
+          "start": 8,
+          "end": 36,
+          "suppressed": true,
+          "note": "balanced parens inside URL"
+        },
+        {
+          "start": 32,
+          "end": 35,
+          "suppressed": true,
+          "note": "inside inner parens"
+        }
+      ]
+    },
+    {
+      "name": "link_escaped_parens",
+      "prompt": "See [a](https://example.com/\\(x\\)) end.",
+      "literals": [
+        [
+          8,
+          33
+        ]
+      ],
+      "probes": [
+        {
+          "start": 8,
+          "end": 33,
+          "suppressed": true,
+          "note": "escaped parens do not end URL"
+        }
+      ]
+    },
+    {
+      "name": "link_escaped_bracket_no_link",
+      "prompt": "See [a\\](https://example.com) end.",
+      "literals": [],
+      "probes": [
+        {
+          "start": 9,
+          "end": 28,
+          "suppressed": false,
+          "note": "escaped ] never opens a link"
+        }
+      ]
+    },
+    {
+      "name": "link_inside_inline_code_ignored",
+      "prompt": "`[a](https://example.com)`",
+      "literals": [
+        [
+          0,
+          26
+        ]
+      ],
+      "probes": [
+        {
+          "start": 1,
+          "end": 25,
+          "suppressed": true,
+          "note": "link inside code is code"
+        }
+      ]
+    },
+    {
+      "name": "link_inside_fenced_ignored",
+      "prompt": "```\n[a](https://example.com)\n```\n",
+      "literals": [
+        [
+          0,
+          32
+        ]
+      ],
+      "probes": [
+        {
+          "start": 4,
+          "end": 28,
+          "suppressed": true,
+          "note": "link inside fence is fence"
+        }
+      ]
+    },
+    {
+      "name": "escaped_odd_suppressed",
+      "prompt": "A \\@B",
+      "literals": [],
+      "probes": [
+        {
+          "start": 3,
+          "end": 5,
+          "suppressed": true,
+          "note": "odd backslash escapes trigger"
+        }
+      ]
+    },
+    {
+      "name": "escaped_even_not_suppressed",
+      "prompt": "A \\\\@B",
+      "literals": [],
+      "probes": [
+        {
+          "start": 4,
+          "end": 6,
+          "suppressed": false,
+          "note": "even backslashes do not escape"
+        }
+      ]
+    },
+    {
+      "name": "email_context_suppressed",
+      "prompt": "a@b.com",
+      "literals": [],
+      "probes": [
+        {
+          "start": 1,
+          "end": 3,
+          "suppressed": true,
+          "note": "@ preceded by email char"
+        },
+        {
+          "start": 0,
+          "end": 1,
+          "suppressed": false,
+          "note": "local part itself is not suppressed"
+        }
+      ]
+    },
+    {
+      "name": "partial_overlap_suppressed",
+      "prompt": "Use `code` here.",
+      "literals": [
+        [
+          4,
+          10
+        ]
+      ],
+      "probes": [
+        {
+          "start": 3,
+          "end": 5,
+          "suppressed": true,
+          "note": "starts outside ends inside"
+        },
+        {
+          "start": 9,
+          "end": 12,
+          "suppressed": true,
+          "note": "starts inside ends outside"
+        },
+        {
+          "start": 0,
+          "end": 4,
+          "suppressed": false,
+          "note": "ends exactly at literal start"
+        },
+        {
+          "start": 10,
+          "end": 16,
+          "suppressed": false,
+          "note": "starts exactly at literal end"
+        }
+      ]
+    },
+    {
+      "name": "link_url_with_backticks",
+      "prompt": "See [docs](x`y`{{case.id}}) end.",
+      "literals": [
+        [
+          11,
+          26
+        ]
+      ],
+      "probes": [
+        {
+          "start": 12,
+          "end": 14,
+          "suppressed": true,
+          "note": "backtick span inside link URL stays literal"
+        },
+        {
+          "start": 15,
+          "end": 25,
+          "suppressed": true,
+          "note": "variable reference inside link URL stays literal"
+        },
+        {
+          "start": 5,
+          "end": 9,
+          "suppressed": false,
+          "note": "link text itself still binds"
+        },
+        {
+          "start": 27,
+          "end": 31,
+          "suppressed": false,
+          "note": "text after link still binds"
+        }
+      ]
+    },
+    {
+      "name": "link_angle_with_title",
+      "prompt": "See [a](<https://x/{{case.id}}> \"title\") end.",
+      "literals": [
+        [
+          9,
+          30
+        ]
+      ],
+      "probes": [
+        {
+          "start": 10,
+          "end": 20,
+          "suppressed": true,
+          "note": "inside angle URL"
+        },
+        {
+          "start": 33,
+          "end": 37,
+          "suppressed": false,
+          "note": "link title text still binds"
+        }
+      ]
+    },
+    {
+      "name": "link_bare_leading_space",
+      "prompt": "See [a]( https://x/{{case.id}} ) end.",
+      "literals": [
+        [
+          9,
+          30
+        ]
+      ],
+      "probes": [
+        {
+          "start": 10,
+          "end": 20,
+          "suppressed": true,
+          "note": "inside bare URL after leading space"
+        },
+        {
+          "start": 8,
+          "end": 9,
+          "suppressed": false,
+          "note": "leading space before URL still binds"
+        },
+        {
+          "start": 30,
+          "end": 31,
+          "suppressed": false,
+          "note": "space before close still binds"
+        }
+      ]
+    },
+    {
+      "name": "link_unmatched_bracket_paren",
+      "prompt": "a ]( b",
+      "literals": [],
+      "probes": [
+        {
+          "start": 2,
+          "end": 4,
+          "suppressed": false,
+          "note": "unmatched ]( never suppresses"
+        }
+      ]
+    },
+    {
+      "name": "escaped_single_brace_not_suppressed",
+      "prompt": "A \\{B",
+      "literals": [],
+      "probes": [
+        {
+          "start": 3,
+          "end": 4,
+          "suppressed": false,
+          "note": "lone escaped { is not a trigger"
+        }
+      ]
+    },
+    {
+      "name": "escaped_double_brace_suppressed",
+      "prompt": "A \\{{B}}",
+      "literals": [],
+      "probes": [
+        {
+          "start": 3,
+          "end": 5,
+          "suppressed": true,
+          "note": "escaped {{ still suppresses"
+        }
+      ]
+    },
+    {
+      "name": "inline_closing_after_backslash",
+      "prompt": "`a\\`{{case.id}}`",
+      "literals": [
+        [
+          0,
+          4
+        ]
+      ],
+      "probes": [
+        {
+          "start": 1,
+          "end": 3,
+          "suppressed": true,
+          "note": "backslash is literal inside code"
+        },
+        {
+          "start": 4,
+          "end": 15,
+          "suppressed": false,
+          "note": "variable after early close still binds"
+        }
+      ]
+    },
+    {
+      "name": "inline_blank_line_breaks",
+      "prompt": "A `a\n\nb` C.",
+      "literals": [],
+      "probes": [
+        {
+          "start": 3,
+          "end": 4,
+          "suppressed": false,
+          "note": "blank line breaks inline code"
+        },
+        {
+          "start": 0,
+          "end": 1,
+          "suppressed": false,
+          "note": "outside text still binds"
+        }
+      ]
+    },
+    {
+      "name": "inline_blank_line_spaces_breaks",
+      "prompt": "A `a\n   \nb` C.",
+      "literals": [],
+      "probes": [
+        {
+          "start": 3,
+          "end": 4,
+          "suppressed": false,
+          "note": "whitespace-only line breaks inline code"
+        }
+      ]
+    },
+    {
+      "name": "autolink_simple",
+      "prompt": "See <https://x/{{case.id}}> end.",
+      "literals": [
+        [
+          5,
+          26
+        ]
+      ],
+      "probes": [
+        {
+          "start": 15,
+          "end": 26,
+          "suppressed": true,
+          "note": "variable inside autolink URL stays literal"
+        },
+        {
+          "start": 5,
+          "end": 10,
+          "suppressed": true,
+          "note": "inside autolink URL"
+        },
+        {
+          "start": 0,
+          "end": 3,
+          "suppressed": false,
+          "note": "text before autolink still binds"
+        },
+        {
+          "start": 28,
+          "end": 31,
+          "suppressed": false,
+          "note": "text after autolink still binds"
+        }
+      ]
+    },
+    {
+      "name": "refdef_bare",
+      "prompt": "[docs]: https://x/{{case.id}}",
+      "literals": [
+        [
+          8,
+          29
+        ]
+      ],
+      "probes": [
+        {
+          "start": 18,
+          "end": 29,
+          "suppressed": true,
+          "note": "variable inside reference URL stays literal"
+        },
+        {
+          "start": 1,
+          "end": 5,
+          "suppressed": false,
+          "note": "reference label still binds"
+        }
+      ]
+    },
+    {
+      "name": "refdef_angle",
+      "prompt": "[docs]: <https://x/{{case.id}}>",
+      "literals": [
+        [
+          9,
+          30
+        ]
+      ],
+      "probes": [
+        {
+          "start": 19,
+          "end": 30,
+          "suppressed": true,
+          "note": "variable inside angle reference URL stays literal"
+        },
+        {
+          "start": 1,
+          "end": 5,
+          "suppressed": false,
+          "note": "reference label still binds"
+        }
+      ]
+    },
+    {
+      "name": "link_missing_open_bracket",
+      "prompt": "literal ](@Desk)",
+      "literals": [],
+      "probes": [
+        {
+          "start": 10,
+          "end": 15,
+          "suppressed": false,
+          "note": "missing [ never opens a link"
+        }
+      ]
+    },
+    {
+      "name": "link_valid_closing_paren",
+      "prompt": "[hi](@Desk)",
+      "literals": [
+        [
+          5,
+          10
+        ]
+      ],
+      "probes": [
+        {
+          "start": 5,
+          "end": 10,
+          "suppressed": true,
+          "note": "matching brackets keep valid link literal"
+        },
+        {
+          "start": 1,
+          "end": 3,
+          "suppressed": false,
+          "note": "link text itself still binds"
+        }
+      ]
+    },
+    {
+      "name": "link_bracket_paragraph_scope",
+      "prompt": "[foo]\n\n](bar)",
+      "literals": [],
+      "probes": [
+        {
+          "start": 9,
+          "end": 12,
+          "suppressed": false,
+          "note": "blank line clears open bracket scope"
+        }
+      ]
+    },
+    {
+      "name": "inline_single_crlf_protected",
+      "prompt": "A `a\r\n{{case.id}}` B.",
+      "literals": [
+        [
+          2,
+          18
+        ]
+      ],
+      "probes": [
+        {
+          "start": 6,
+          "end": 17,
+          "suppressed": true,
+          "note": "single CRLF stays inside code span"
+        },
+        {
+          "start": 0,
+          "end": 1,
+          "suppressed": false,
+          "note": "outside text still binds"
+        }
+      ]
+    }
+  ]
+}
