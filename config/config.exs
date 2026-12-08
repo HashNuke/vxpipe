@@ -41,7 +41,7 @@ config :vxpipe_persistence,
 
 config :vxpipe_persistence, :call_details_publication_recovery, enabled: false
 
-config :vxpipe_persistence, Vxpipe.Persistence.Repo, log: false
+config :vxpipe_persistence, Vxpipe.Persistence.Repo, log: false, parameters: [timezone: "UTC"]
 
 config :vxpipe_persistence, :oauth_client_metadata,
   default_cache_seconds: 300,

@@ -1,5 +1,5 @@
 import { isTechnicalEvent } from "./conversationFilters.js";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   ActivityEvent,
   GuardrailEvaluation,
@@ -18,7 +18,7 @@ import {
 import { Icon } from "./Icon.js";
 import type { ConversationFilters } from "./conversationFilters.js";
 import {
-  formatTimelineClock,
+  TimelineFormatters,
   TimelineTimestamp,
 } from "./TimelineTimestamp.js";
 import { TurnMetricsTooltip } from "./TurnMetricsTooltip.js";
@@ -70,6 +70,7 @@ function MessageRow({
   theme: "light" | "dark";
   onSelectParticipant?: (participantId: string) => void;
 }) {
+  const { clock } = useContext(TimelineFormatters);
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
     if (focus) { article.current?.focus(); article.current?.scrollIntoView({ block: "nearest" }); }
@@ -126,13 +127,13 @@ function MessageRow({
               <TurnMetricsTooltip
                 metrics={message.metrics}
                 speaker={person?.name ?? "Unknown speaker"}
-                time={formatTimelineClock(message.occurredAt)}
+                time={clock.format(new Date(message.occurredAt))}
                 theme={theme}
               />
             ) : (
               <button
                 className="vx-turn-metrics-button"
-                aria-label={`Metrics unavailable for ${person?.name ?? "Unknown speaker"} at ${formatTimelineClock(message.occurredAt)}`}
+                aria-label={`Metrics unavailable for ${person?.name ?? "Unknown speaker"} at ${clock.format(new Date(message.occurredAt))}`}
                 title="Metrics unavailable"
                 disabled
               >

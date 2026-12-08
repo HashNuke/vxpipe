@@ -2,17 +2,19 @@ import { Pencil } from "lucide-react";
 
 import type { ServiceInventoryItem } from "./serviceTypes";
 import { formatAdminRelativeTime } from "./formatAdminRelativeTime";
-import { formatAdminLocalTimestamp } from "./formatAdminTimestamp";
+import { formatTenantCallTooltip } from "./formatAdminTimestamp";
 import { ServiceLogo } from "./ServiceLogo";
 import { capabilityLabels, setupProviders } from "./setupCatalog";
 
 export function ServiceInventory({
   onEdit,
   services,
+  timezone = "UTC",
   showCredentials = true,
 }: {
   onEdit?: (service: ServiceInventoryItem) => void;
   services: ServiceInventoryItem[];
+  timezone?: string;
   showCredentials?: boolean;
 }) {
   return (
@@ -69,7 +71,7 @@ export function ServiceInventory({
               <time
                 className="col-start-1 text-xs text-[var(--admin-muted)] sm:col-auto sm:text-sm"
                 dateTime={service.updatedAt}
-                title={formatAdminLocalTimestamp(service.updatedAt)}
+                title={formatTenantCallTooltip(service.updatedAt, timezone)}
               >
                 {formatAdminRelativeTime(service.updatedAt)}
               </time>

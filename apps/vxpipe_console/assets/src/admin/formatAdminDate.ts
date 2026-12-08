@@ -1,9 +1,8 @@
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-export function formatAdminDate(value: string) {
-  return dateFormatter.format(new Date(value));
+export function formatAdminDate(value: string, timeZone = "UTC") {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
 }

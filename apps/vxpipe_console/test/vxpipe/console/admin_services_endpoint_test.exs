@@ -66,7 +66,7 @@ defmodule Vxpipe.Console.AdminServicesEndpointTest do
     conn = authenticate() |> recycle() |> https_get("/api/tenants/#{@tenant_key}/services")
 
     assert json_response(conn, 200) == %{
-             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
+             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant", "timezone" => "UTC"},
              "credentials" => [
                %{
                  "id" => credential.id,

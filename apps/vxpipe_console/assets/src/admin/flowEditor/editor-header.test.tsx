@@ -18,7 +18,7 @@ test("a publication status slot replaces revision counters without hiding unsave
 });
 
 test("publication badge uses the published number and opens a reference-only history", async () => {
-  render(<FlowEditorHeader backHref="/flows" revision={12} publishedRevision={9} dirty publication={{
+  render(<FlowEditorHeader backHref="/flows" revision={12} publishedRevision={9} dirty publication={{ timezone: "Asia/Kolkata",
     version: 6, revision: 9, unpublishedChanges: true, draftSavedAt: "2026-11-17T12:00:00Z",
     history: [{ version: 6, publishedAt: "2026-11-17T11:00:00Z" }, { version: 5, publishedAt: "2026-11-16T10:00:00Z" }],
   }} {...callbacks()} />);
@@ -28,6 +28,7 @@ test("publication badge uses the published number and opens a reference-only his
   const dialog = within(screen.getByRole("dialog", { name: "Version history" }));
   expect(dialog.getByText("Showing 2 recent published versions")).toBeVisible();
   expect(dialog.getByText("Unpublished changes")).toBeVisible();
+  expect(dialog.getByText(/16:30/)).toBeVisible();
   expect(dialog.getByText("Live")).toBeVisible();
   expect(dialog.queryByRole("button", { name: /View|Continue editing/ })).not.toBeInTheDocument();
   expect(screen.queryByText("v12")).not.toBeInTheDocument();

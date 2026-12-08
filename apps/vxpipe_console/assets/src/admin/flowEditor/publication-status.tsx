@@ -4,8 +4,8 @@ import { Badge } from "../components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { publicationChangeClasses, publicationLabel, publicationLiveClasses, type FlowPublication } from "../flowPublication";
 
-const formatDate = (date: string) => new Intl.DateTimeFormat("en-GB", {
-  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC", timeZoneName: "short",
+const formatDate = (date: string, timeZone = "UTC") => new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone, timeZoneName: "short",
 }).format(new Date(date));
 
 export function PublicationStatus({ publication }: { publication: FlowPublication }) {
@@ -22,13 +22,13 @@ export function PublicationStatus({ publication }: { publication: FlowPublicatio
         <div className="divide-y divide-border">
           {publication.unpublishedChanges && publication.draftSavedAt && <div className="py-4">
             <h3 className="text-sm font-medium">Unpublished changes</h3>
-            <time dateTime={publication.draftSavedAt} className="mt-1 block text-xs text-muted-foreground">{formatDate(publication.draftSavedAt)}</time>
+            <time dateTime={publication.draftSavedAt} className="mt-1 block text-xs text-muted-foreground">{formatDate(publication.draftSavedAt, publication.timezone)}</time>
           </div>}
           {history.map(event => <div key={event.version} className="py-4">
             <div className="flex items-center gap-2"><h3 className="text-sm font-medium">Version {event.version}</h3>
               {event.version === publication.version && <Badge className={publicationLiveClasses}>Live</Badge>}
             </div>
-            <time dateTime={event.publishedAt} className="mt-1 block text-xs text-muted-foreground">{formatDate(event.publishedAt)}</time>
+            <time dateTime={event.publishedAt} className="mt-1 block text-xs text-muted-foreground">{formatDate(event.publishedAt, publication.timezone)}</time>
           </div>)}
         </div>
       </DialogContent>

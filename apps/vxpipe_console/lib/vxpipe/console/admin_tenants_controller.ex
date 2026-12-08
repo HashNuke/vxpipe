@@ -71,6 +71,7 @@ defmodule Vxpipe.Console.AdminTenantsController do
     %{
       key: tenant.key,
       name: tenant.name,
+      timezone: tenant.timezone,
       dashboard_path: Vxpipe.Console.NavigationProjection.dashboard_path(tenant.key),
       created_at: DateTime.to_iso8601(tenant.inserted_at)
     }

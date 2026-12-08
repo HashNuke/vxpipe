@@ -50,7 +50,7 @@ function TenantDashboard() {
     {unavailable ? <div role="alert"><Empty title="Dashboard unavailable">Your workspace could not be loaded.</Empty></div>
       : !current ? <DirectorySkeleton label="Loading dashboard" /> : data.tenant?.capabilities.calls.read && current.recentCalls ? <section aria-label="Recent calls"><div className="navigation-section-title"><h2>Recent calls</h2><Link to={`/t/${tenantKey}/calls`}>View all calls</Link></div>
         {current.recentCalls.status === "unavailable" ? <div role="alert"><Empty title="Recent calls unavailable">The call directory could not be loaded. Your other workspace tools are available.</Empty></div>
-          : current.recentCalls.calls.length ? <RecentCalls calls={current.recentCalls.calls} callHref={id => `/admin/tenants/${tenantKey}/calls/${encodeURIComponent(id)}`} />
+          : current.recentCalls.calls.length ? <RecentCalls timezone={current.tenant.timezone} calls={current.recentCalls.calls} callHref={id => `/admin/tenants/${tenantKey}/calls/${encodeURIComponent(id)}`} />
             : <Empty title="No calls yet">Calls will appear here when this tenant starts receiving traffic.</Empty>}
       </section> : null}
   </main>;

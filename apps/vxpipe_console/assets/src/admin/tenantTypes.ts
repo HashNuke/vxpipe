@@ -1,6 +1,7 @@
 export type TenantSummary = {
   key: string;
   name: string;
+  timezone?: string;
   createdAt: string;
   canSetup?: boolean;
   canEdit?: boolean;
