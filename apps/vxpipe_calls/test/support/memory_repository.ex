@@ -121,6 +121,25 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end)
   end
 
+  def participant_key_floor(agent, tenant_key, flow_id, through_revision) do
+    Agent.get(agent, fn state ->
+      floor =
+        for {number, revision} <- Map.get(state.flows, {tenant_key, flow_id}, %{}),
+            number <= through_revision,
+            reduce: 0 do
+          high ->
+            occupied =
+              Vxpipe.CallEngine.Flow.ParticipantKeySequence.max_occupied(
+                revision.source["participants"]
+              )
+
+            max(high, max(occupied, revision.source["participant_key_sequence"] || 0))
+        end
+
+      {:ok, floor}
+    end)
+  end
+
   def next_revision(agent, tenant_key, flow_id) do
     Agent.get(agent, fn state ->
       revisions = Map.get(state.flows, {tenant_key, flow_id}, %{})

@@ -86,6 +86,24 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     refute_received {:list_specs, _, _, _}
   end
 
+  test "get_flow includes the legacy allocation floor outside the portable source", ctx do
+    source = Map.put(source(), "schema_version", "20261125.01")
+    original = put_in(source, ["participants", "p7"], source["participants"]["assistant"])
+    assert {:ok, first} = Calls.Flows.save(ctx.tenant.key, original, ctx.calls_options)
+    options = Keyword.put(ctx.calls_options, :flow_id, first.flow_id)
+    assert {:ok, _second} = Calls.Flows.save(ctx.tenant.key, source, options)
+
+    read =
+      invoke(ctx.endpoint, initialize(ctx.endpoint), 2, "get_flow", %{
+        tenant_key: ctx.tenant.key,
+        flow_id: first.flow_id
+      })
+      |> result()
+
+    assert read["structuredContent"]["participant_key_floor"] == 7
+    assert read["structuredContent"]["flow_definition"] == source
+  end
+
   test "create, update, historical read and explicit publication use shared immutable revisions",
        ctx do
     session = initialize(ctx.endpoint)
