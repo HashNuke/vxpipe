@@ -122,3 +122,18 @@ test("model errors stay off the participant name across inspector tabs", async (
   view.rerender(<AgentInspector {...props} tab="prompt" issues={[{ ...problem, path: ["participants", "intake", "name"], reason: "Choose a unique name" }]} />);
   expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAccessibleDescription("Choose a unique name");
 });
+
+test("Show on a stale mention opens and focuses the agent prompt with one inline message", async () => {
+  const { AgentInspector } = await import("./agent-inspector");
+  const { editorFixture } = await import("./editorFixtures");
+  const { modelCatalogFixture } = await import("../modelCatalogFixtures");
+  const { locateIssue } = await import("./errorPresentation");
+  const problem = { ...issue, path: ["participants", "intake", "prompt_mentions", "0", "section"], reason: "Choose a readable variable." };
+  expect(locateIssue(editorFixture.source, problem.path)?.tab).toBe("prompt");
+  render(<AgentInspector document={editorFixture} onChange={vi.fn()} participantKey="intake" tab="prompt" catalog={modelCatalogFixture}
+    lookups={lookups} issues={[problem]} focusRequest={{ id: 1, path: problem.path }} />);
+  const field = screen.getByRole("textbox", { name: "Prompt" });
+  expect(field).toHaveFocus();
+  expect(field).toHaveAccessibleDescription(/Choose a readable variable/);
+  expect(screen.getAllByText(problem.reason)).toHaveLength(1);
+});

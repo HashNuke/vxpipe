@@ -24,7 +24,8 @@ export function IssueScope({ issues, request, includeIssue, children }: { includ
     const field = match?.[0] ?? summary.current;
     const distance = match ? Math.abs(match[1].path.length - request.path.length) * 2 + (match[1].control ? 0 : 1) : Infinity;
     if (!field || (focused.current?.id === request.id && distance >= focused.current.distance)) return;
-    const control = field.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex="0"]') ?? field;
+    const control = field.querySelector<HTMLElement>("[data-issue-control]:not(:disabled)")
+      ?? field.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex="0"]') ?? field;
     field.scrollIntoView({ block: "nearest" });
     control.focus({ preventScroll: true });
     focused.current = { id: request.id, distance };

@@ -25,7 +25,7 @@ const capabilityNames: Record<string, string> = {
   decisions: "Decisions",
 };
 const participantFields: Record<string, [string, string]> = {
-  type: ["prompt", "Participant type"], prompt: ["prompt", "Prompt"],
+  type: ["prompt", "Participant type"], prompt: ["prompt", "Prompt"], prompt_mentions: ["prompt", "Prompt"],
   first_message: ["prompt", "First message"], connection: ["connection", "Connection"],
   transfer_notice: ["connection", "Private briefing"], capabilities: ["voice", "Models"],
   model_type: ["voice", "Model type"], guardrails: ["guardrails", "Guardrails"],
