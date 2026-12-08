@@ -128,6 +128,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
           :revision,
           :latest_revision,
           :published_revision,
+          :participant_key_floor,
           :publication
         ])
 
