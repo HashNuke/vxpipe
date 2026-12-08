@@ -1,3 +1,4 @@
+import { retainParticipantFloor } from "./participant-names";
 import { applySavedIds, copyEditableSource } from "./saved-question-ids";
 import type { FlowPublication } from "../flowPublication";
 import { stringifySourceJson } from "./source-json";
@@ -43,6 +44,7 @@ export type EditorEvent =
 
 export function createEditorState(snapshot: EditorSnapshot): EditorState {
   const { voiceSummaries, ...copy } = structuredClone(snapshot);
+  copy.document = retainParticipantFloor(copy.document);
   const keys = snapshotKeys(copy.saved ? copy.document.source : undefined);
   const savedSource = copy.saved ? structuredClone(copy.document.source) : undefined;
   const openedVoiceSummaries = copy.saved && { flowId: copy.saved.flowId, revision: copy.saved.revision, summaries: voiceSummaries, source: savedSource };
@@ -63,7 +65,7 @@ export function editorReducer(state: EditorState, event: EditorEvent, catalog: M
       return { ...createEditorState(event.snapshot), nextRequestId: state.nextRequestId };
     case "edit":
       if (state.document.readOnly) return state;
-      return { ...state, document: event.document,
+      return { ...state, document: retainParticipantFloor(event.document, state.document.participantKeyFloor),
         savedKeys: editedKeys(state.savedKeys, event.document.source, event.rename),
         openedKeys: editedKeys(state.openedKeys, event.document.source, event.rename),
         submittedKeys: state.submittedKeys && editedKeys(state.submittedKeys, event.document.source, event.rename),

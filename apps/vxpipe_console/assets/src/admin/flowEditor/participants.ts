@@ -1,14 +1,39 @@
 import { editSource, requireIdentifier } from "./editSource";
+import { canonicalParticipantName, generatedParticipantNumber, nextParticipantKey, occupiedParticipantSequence, uniqueParticipantName } from "./participant-names";
 import type { FlowSource, MediaPolicy, Participant, SourceDocument } from "./types";
 
-export function addParticipant(document: SourceDocument, key: string, type: Participant["type"]): SourceDocument {
+export function addParticipant(document: SourceDocument, key: string, type: Participant["type"], name?: string): SourceDocument {
   return editSource(document, (source) => {
     requireIdentifier(key);
     if (Object.hasOwn(source.participants, key)) throw new Error("That participant key already exists.");
     const participant: Participant = type === "agent"
       ? { type, prompt: "", tools: { hangup: { type: "platform", tool: "hangup" } }, transfers: [] }
       : { type, connection: { service: "web", mode: "receive", admission: "transfer" } };
+    const canonical = name === undefined ? undefined : canonicalParticipantName(name);
+    if (canonical) participant.name = canonical;
     source.participants = { ...source.participants, [key]: participant };
+    if (generatedParticipantNumber(key) !== undefined) {
+      source.participant_key_sequence = Math.max(document.participantKeyFloor ?? 0,
+        source.participant_key_sequence ?? 0, occupiedParticipantSequence(source.participants));
+    }
+  });
+}
+
+/** Add a participant with the next numbered ref, a unique default name and a bumped sequence. */
+export function addParticipantWithDefaults(document: SourceDocument, type: Participant["type"]): { document: SourceDocument; key: string } {
+  const allocated = nextParticipantKey(document.source, document.participantKeyFloor);
+  const name = uniqueParticipantName(document.source, type === "agent" ? "Agent" : "Human");
+  return { document: addParticipant(document, allocated.key, type, name), key: allocated.key };
+}
+
+/** Rename the display label in place. The source ref and every reference stay untouched. */
+export function setParticipantName(document: SourceDocument, key: string, name: string): SourceDocument {
+  return editSource(document, (source) => {
+    requireParticipant(source, key);
+    const canonical = canonicalParticipantName(name);
+    const participant = source.participants[key]!;
+    if (!canonical) delete participant.name;
+    else participant.name = canonical;
   });
 }
 

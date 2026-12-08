@@ -118,5 +118,5 @@ export type FlowSource = {
   tool_visibility_overrides?: Record<string, Record<string, Visibility>>;
   limits?: { max_duration_ms?: number };
 };
-export type SourceDocument = { source: FlowSource; readOnly: boolean; notice?: string };
+export type SourceDocument = { source: FlowSource; readOnly: boolean; participantKeyFloor?: number; notice?: string };
 export type SourceIssue = { code: string; path: string[]; reason: string };

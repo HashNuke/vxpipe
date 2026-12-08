@@ -1,3 +1,4 @@
+import { addParticipantWithDefaults } from "./participants";
 import { expect, test } from "vitest";
 import { editorFixture } from "./editorFixtures";
 import { createEditorState, editorReducer, isDirty } from "./editor-state";
@@ -141,4 +142,18 @@ test("a committed new draft with unavailable IDs can be reloaded without repeati
   expect(completed.pending).toBeUndefined();
   expect(completed.feedback.toast).toMatchObject({ action: "reload" });
   expect(editorReducer(completed, { type: "start", action: "save" }).pending).toBeUndefined();
+});
+
+test.each([
+  { storedFloor: 0, watermark: undefined, expected: "p8" },
+  { storedFloor: 10, watermark: undefined, expected: "p11" },
+  { storedFloor: 0, watermark: 12, expected: "p13" },
+])("a source replacement cannot recycle an allocated participant ($expected)", ({ storedFloor, watermark, expected }) => {
+  const initial = structuredClone(document);
+  initial.source.participants.p7 = {type: "agent", prompt: "Legacy."};
+  if (watermark) initial.source.participant_key_sequence = watermark;
+  const opened = createEditorState({ document: { ...initial, participantKeyFloor: storedFloor }, saved: {flowId: "appointments", revision: 1, publishedRevision: null} });
+  const replaced = editorReducer(opened, {type: "edit", document: structuredClone(document)});
+  expect(addParticipantWithDefaults(replaced.document, "agent").key).toBe(expected);
+  expect(replaced.document.source).toEqual(document.source);
 });

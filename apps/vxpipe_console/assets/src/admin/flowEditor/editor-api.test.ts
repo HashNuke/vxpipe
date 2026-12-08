@@ -1,3 +1,4 @@
+import { addParticipantWithDefaults } from "./participants";
 import { expect, test, vi } from "vitest";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { createModelCatalogClient } from "./model-catalog-client";
@@ -17,6 +18,13 @@ test("reads immutable source and historical metadata with scoped, abortable requ
   expect(snapshot.document.readOnly).toBe(true);
   expect(snapshot.saved).toEqual({ flowId: "hello", revision: 2, publishedRevision: 1 });
   expect(fetch).toHaveBeenCalledWith("/api/tenants/tenant%20%2F%20one/flows/hello?revision=2", expect.objectContaining({ signal, credentials: "same-origin", cache: "no-store" }));
+});
+
+test("allocates above historical refs without adding a watermark on open", async () => {
+  const api = createEditorApi("tenant", "csrf", vi.fn(() => reply({ flow: { ...stored, participant_key_floor: 7 } })));
+  const { document } = await api.read("hello", new AbortController().signal);
+  expect(document.source).toEqual(editorFixture.source);
+  expect(addParticipantWithDefaults(document, "agent").key).toBe("p8");
 });
 
 test("create, append and publish use exact bodies and CSRF; failures retain field paths", async () => {
