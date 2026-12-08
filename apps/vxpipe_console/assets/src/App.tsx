@@ -81,7 +81,7 @@ import { TenantsPage } from "./admin/TenantsPage";
 import { FlowEditorRoute } from "./FlowEditorRoute";
 import { OnboardingConnections } from "./admin/OnboardingConnections";
 import { ScopedServicesApp } from "./ScopedServicesApp";
-import { installedSetupProviders, receptionistReady } from "./admin/setupCatalog";
+import { installedSetupProviders, receptionistRequirements } from "./admin/setupCatalog";
 import { IntegrationsApp } from "./IntegrationsApp";
 import { parseBindingDirectory } from "./admin/serviceBindingsApi";
 import { AccessFrame } from "./admin/authentication/AccessFrame";
@@ -1267,6 +1267,7 @@ function RoutedApp({
   const [onboarding, setOnboarding] = useState<OnboardingPageState>({
     tenant: { status: "creating", name: "Demo" },
     providers: [],
+    capabilities: [],
     samples: { status: "blocked", items: onboardingSamples },
   });
   const [onboardingReload, setOnboardingReload] = useState(0);
@@ -1353,6 +1354,7 @@ function RoutedApp({
       if (onboardingReload === 0) setOnboarding({
         tenant: { status: "creating", name: "Demo" },
         providers: [],
+        capabilities: [],
         samples: { status: "blocked", items: onboardingSamples },
       });
       loadOnboarding(csrfToken, controller.signal, fetchImpl, onSessionExpired, isCurrent)
@@ -1371,6 +1373,7 @@ function RoutedApp({
                 message: "The setup endpoint is unavailable. Try again after the Console reconnects.",
               },
               providers: [],
+              capabilities: [],
               samples: { status: "blocked", items: onboardingSamples },
             });
           }
@@ -1847,12 +1850,16 @@ async function loadOnboarding(
         ],
   );
 
+  const { capabilities, ready } = receptionistRequirements(
+    directory.bindings, installedSetupProviders(directory.providerCapabilities, directory.modelCatalog),
+  );
   return {
     tenant: { status: "ready", key: tenant.key, name: tenant.name },
     directory,
     providers,
+    capabilities,
     samples: {
-      status: receptionistReady(directory.bindings, installedSetupProviders(directory.providerCapabilities, directory.modelCatalog)) ? "ready" : "blocked",
+      status: ready ? "ready" : "blocked",
       items: onboardingSamples,
     },
   };

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Check, LoaderCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Square, SquareCheck, LoaderCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AdminShell } from "./AdminShell";
@@ -154,7 +154,7 @@ export function OnboardingPage({
       </main>
       {tenantReady && <footer className="onboarding-footer" aria-label="Onboarding actions">
         <div className="onboarding-footer-inner">
-        <SampleSection onInstall={onInstallSamples} samples={state.samples} />
+        <SampleSection capabilities={state.capabilities} onInstall={onInstallSamples} samples={state.samples} />
         {onDashboard && <div className="onboarding-dashboard">
           {exitFailed && <p role="alert">Could not finish onboarding. Try again.</p>}
           <Button variant="primary" disabled={leaving} onClick={async () => {
@@ -376,10 +376,16 @@ function ProviderSetup({
   );
 }
 
+const receptionistLabels = [
+  ["llm", "LLM"], ["tts", "Text-to-Speech"], ["stt", "Speech-to-Text"], ["s2s", "Speech-to-Speech"],
+] as const;
+
 function SampleSection({
+  capabilities,
   samples,
   onInstall,
 }: {
+  capabilities: OnboardingPageState["capabilities"];
   samples: OnboardingPageState["samples"];
   onInstall: () => void;
 }) {
@@ -389,7 +395,19 @@ function SampleSection({
     <article aria-labelledby="sample-title" className="onboarding-flow-card">
       <div className="onboarding-flow-body">
         <h2 id="sample-title">{sample.name}</h2>
-        <p>An AI receptionist flow you can play with</p>
+        <p className="onboarding-requirements" aria-live="polite">
+          <span>This demo flow requires</span>
+          {receptionistLabels.map(([key, label]) => {
+            const connected = capabilities.includes(key);
+            const Icon = connected ? SquareCheck : Square;
+            return <span className="onboarding-requirement" key={key}>
+              {key === "s2s" && <strong>or</strong>}
+              <span role="img" aria-label={`${label}: ${connected ? "connected" : "missing"}`}>
+                <Icon size={14} aria-hidden className={connected ? "requirement-met" : undefined} />{label}
+              </span>
+            </span>;
+          })}
+        </p>
       </div>
       <div className="onboarding-create">
         {samples.status === "error" && <p role="alert">{samples.message}</p>}

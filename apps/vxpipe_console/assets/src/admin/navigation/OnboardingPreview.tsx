@@ -5,7 +5,7 @@ import { OnboardingPage } from "../OnboardingPage";
 import { StoryProviderDialog } from "../mcpStories/StoryProviderDialog";
 import { onboardingProvider, onboardingSamples } from "../onboardingFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
-import { installedSetupProviders, receptionistReady, setupProviders, type SetupProviderId } from "../setupCatalog";
+import { installedSetupProviders, receptionistRequirements, setupProviders, type SetupProviderId } from "../setupCatalog";
 import type { Tenant } from "../authentication/types";
 
 export function OnboardingPreview({ tenant, connected, installed, onConnect, onInstall, onDashboard }: {
@@ -22,11 +22,12 @@ export function OnboardingPreview({ tenant, connected, installed, onConnect, onI
     provider.id, ["credential", ...provider.capabilities.map(capability => capability === "s2s" ? "sts" : capability)],
   ])), modelCatalogFixture);
   const connections = connected.map(provider => ({ provider, name: provider, status: "connected" as const, source: "tenant" as const }));
-  const ready = receptionistReady(connections, providers);
+  const { capabilities, ready } = receptionistRequirements(connections, providers);
   return <AdminLayoutContext.Provider value>
     <OnboardingPage state={{
       tenant: { status: "ready", key: tenant.key, name: tenant.name },
       providers: connected.flatMap(provider => provider === "vertex_ai" ? [] : [onboardingProvider(provider, "valid")]),
+      capabilities,
       samples: { status: installed ? "complete" : ready ? "ready" : "blocked", items: onboardingSamples },
     }} onDashboard={onDashboard} onInstallSamples={onInstall}
       serviceControls={<OnboardingConnections providers={providers} connections={connections} onManage={setSelected} />} />
