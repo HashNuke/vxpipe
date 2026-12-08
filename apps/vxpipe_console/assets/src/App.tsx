@@ -1599,16 +1599,6 @@ function RoutedApp({
             providers={installedSetupProviders(directory.providerCapabilities, directory.modelCatalog)}
             connections={directory.bindings} onManage={canEdit ? onManage : undefined} />}
         /> : undefined}
-        onManageServices={
-          onboarding.tenant.status === "ready"
-            ? () => {
-                if (onboarding.tenant.status === "ready")
-                  routerNavigate(
-                    `/admin/tenants/${encodeURIComponent(onboarding.tenant.key)}/services`,
-                  );
-              }
-            : undefined
-        }
         state={onboarding}
       />
     );
@@ -1850,7 +1840,7 @@ async function loadOnboarding(
               source: service.source,
               message:
                 service.status === "unavailable"
-                  ? "Service unavailable. Open Manage services to check its configuration."
+                  ? "Service unavailable."
                   : undefined,
             },
           ),

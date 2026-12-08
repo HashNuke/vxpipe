@@ -8,14 +8,13 @@ import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { installedSetupProviders, receptionistReady, setupProviders, type SetupProviderId } from "../setupCatalog";
 import type { Tenant } from "../authentication/types";
 
-export function OnboardingPreview({ tenant, connected, installed, onConnect, onInstall, onDashboard, onManageServices }: {
+export function OnboardingPreview({ tenant, connected, installed, onConnect, onInstall, onDashboard }: {
   tenant: Tenant;
   connected: SetupProviderId[];
   installed: boolean;
   onConnect: (id: SetupProviderId) => void;
   onInstall: () => void;
   onDashboard: () => Promise<void>;
-  onManageServices: () => void;
 }) {
   const [selected, setSelected] = useState<SetupProviderId | null>(null);
   const [applicationId, setApplicationId] = useState("");
@@ -29,7 +28,7 @@ export function OnboardingPreview({ tenant, connected, installed, onConnect, onI
       tenant: { status: "ready", key: tenant.key, name: tenant.name },
       providers: connected.flatMap(provider => provider === "vertex_ai" ? [] : [onboardingProvider(provider, "valid")]),
       samples: { status: installed ? "complete" : ready ? "ready" : "blocked", items: onboardingSamples },
-    }} onDashboard={onDashboard} onInstallSamples={onInstall} onManageServices={onManageServices}
+    }} onDashboard={onDashboard} onInstallSamples={onInstall}
       serviceControls={<OnboardingConnections providers={providers} connections={connections} onManage={setSelected} />} />
     {selected && <StoryProviderDialog state={{ provider: selected, status: "idle" }} scope={{ kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }}
       providers={providers} connections={connections} applicationId={applicationId} onSaveApplication={setApplicationId}

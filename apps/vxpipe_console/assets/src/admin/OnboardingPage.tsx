@@ -59,7 +59,6 @@ export function OnboardingPage({
   onSelectProviders,
   onSubmitCredential,
   onTestCredential,
-  onManageServices,
   onRetry,
   serviceControls,
   onDashboard,
@@ -70,7 +69,6 @@ export function OnboardingPage({
   onSelectProviders?: (providers: ServiceProvider[]) => void;
   onSubmitCredential?: OnboardingCredentialSubmit;
   onTestCredential?: OnboardingCredentialTest;
-  onManageServices?: () => void;
   onRetry?: () => void;
   serviceControls?: ReactNode;
   onDashboard?: () => Promise<void>;
@@ -81,13 +79,10 @@ export function OnboardingPage({
   const [leaving, setLeaving] = useState(false);
   const [exitFailed, setExitFailed] = useState(false);
   const tenantReady = state.tenant.status === "ready";
-  const providersValid = onManageServices
+  const providersValid = serviceControls
     ? state.samples.status !== "blocked"
     : state.providers.length > 0 &&
       state.providers.every((provider) => provider.status === "valid");
-  const visibleProviders = onManageServices
-    ? state.providers.filter((provider) => provider.source !== "platform")
-    : state.providers;
 
   return (
     <AdminShell breadcrumbs={[{ label: "Getting started" }]} theme={theme}>
@@ -131,32 +126,25 @@ export function OnboardingPage({
               <div className="mb-5 max-w-[70ch]">
                 <h2 className="text-lg font-bold" id="services-heading">Connect your services</h2>
               </div>
-              {onManageServices && !serviceControls && <Button className="mb-5" onClick={onManageServices}>Manage services</Button>}
               {serviceControls ?? (
-                visibleProviders.length === 0 && onSelectProviders ? (
+                state.providers.length === 0 && onSelectProviders ? (
                 <ProviderSelection
                   onChange={setSelectedProviders}
                   onContinue={() => onSelectProviders(selectedProviders)}
                   selected={selectedProviders}
                 />
-              ) : visibleProviders.length === 0 && onManageServices ? (
-                <p className="border-y border-[var(--admin-line)] py-5 text-sm text-[var(--admin-muted)]">
-                  No tenant credentials configured.
-                </p>
               ) : (
                 <div className="divide-y divide-[var(--admin-row-line)] border-y border-[var(--admin-line)]">
-                  {visibleProviders.map((provider) => (
+                  {state.providers.map((provider) => (
                     <ProviderSetup
                       key={provider.provider}
                       onSubmit={onSubmitCredential}
                       onTest={onTestCredential}
-                      managed={Boolean(onManageServices)}
                       provider={provider}
                     />
                   ))}
                 </div>
               ))}
-              {serviceControls && onManageServices && <Button className="mt-3" variant="ghost" onClick={onManageServices}>Manage services</Button>}
             </section>
           ) : null}
 
@@ -334,12 +322,10 @@ function ProviderSetup({
   provider,
   onSubmit,
   onTest,
-  managed = false,
 }: {
   provider: OnboardingPageState["providers"][number];
   onSubmit?: OnboardingCredentialSubmit;
   onTest?: OnboardingCredentialTest;
-  managed?: boolean;
 }) {
   return (
     <div className="grid gap-4 py-5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
@@ -347,11 +333,6 @@ function ProviderSetup({
         <ServiceLogo name={provider.label} provider={provider.provider} />
         <div>
           <h3 className="text-sm font-semibold">{provider.label}</h3>
-          {managed && provider.status === "invalid" ? (
-            <p className="mt-2 text-sm text-[var(--admin-red)]">
-              Credentials need attention. Open Manage services to update them.
-            </p>
-          ) : null}
           <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-[var(--admin-muted)]">
             {provider.services.map((service) => (
               <span key={service}>{service}</span>
@@ -369,8 +350,7 @@ function ProviderSetup({
           ) : null}
         </div>
       </div>
-      {!managed &&
-      onSubmit &&
+      {onSubmit &&
       (provider.status === "needs_credentials" ||
         provider.status === "invalid") ? (
         <ServiceCredentialForm
