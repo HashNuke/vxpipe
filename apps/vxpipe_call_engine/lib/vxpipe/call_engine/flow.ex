@@ -11,6 +11,7 @@ defmodule Vxpipe.CallEngine.Flow do
     MediaPolicy,
     OpeningAudio,
     Participant,
+    ParticipantKeySequence,
     TransferPolicy,
     ToolVisibility,
     WaitSounds
@@ -37,6 +38,7 @@ defmodule Vxpipe.CallEngine.Flow do
     :media_policy,
     :call_variables,
     :participants,
+    :participant_key_sequence,
     :transfer_policy,
     :tool_visibility,
     :tool_visibility_overrides,
@@ -64,7 +66,8 @@ defmodule Vxpipe.CallEngine.Flow do
                 wait_sounds: %WaitSounds{},
                 direction: :incoming,
                 ring_timeout_ms: nil,
-                conversation_languages: nil
+                conversation_languages: nil,
+                participant_key_sequence: nil
               ]
 
   @type t :: %__MODULE__{
@@ -83,6 +86,7 @@ defmodule Vxpipe.CallEngine.Flow do
           media_policy: MediaPolicy.t(),
           call_variables: CallVariables.t(),
           participants: %{String.t() => Participant.t()},
+          participant_key_sequence: nil | non_neg_integer(),
           transfer_policy: TransferPolicy.t(),
           tool_visibility: ToolVisibility.t(),
           max_duration_ms: nil | pos_integer()
@@ -134,6 +138,12 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, participants_input} <-
            FlowValidation.fetch(input, :participants, code, message, []),
          {:ok, participants} <- participants(participants_input, direction, schema_input),
+         {:ok, sequence} <-
+           ParticipantKeySequence.from_optional(
+             Map.fetch(input, :participant_key_sequence),
+             participants,
+             inherits_entry_settings?(schema_input)
+           ),
          :ok <- unique_participant_names(participants),
          :ok <- Direction.validate(direction, participants),
          :ok <- validate_decisions_guardrails(defaults, participants, code, message),
@@ -168,6 +178,7 @@ defmodule Vxpipe.CallEngine.Flow do
          media_policy: media_policy,
          call_variables: call_variables,
          participants: participants,
+         participant_key_sequence: sequence,
          transfer_policy: transfer_policy,
          tool_visibility: tool_visibility,
          max_duration_ms: max_duration_ms

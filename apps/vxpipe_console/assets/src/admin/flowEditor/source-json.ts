@@ -6,8 +6,8 @@ export function parseSourceNumber(text: string): number | bigint {
   return /^-?\d+$/.test(text) && !Number.isSafeInteger(number) ? BigInt(text) : number;
 }
 
-export function parseSourceJson(text: string): unknown {
-  const options = { parseNumber: parseSourceNumber };
+export function parseSourceJson(text: string, parseNumber: (token: string) => unknown = parseSourceNumber): unknown {
+  const options = { parseNumber };
   if (!text.includes("__proto__") && !text.includes("\\u")) return parse(text, undefined, options);
 
   // Lossless JSON assigns object properties to a plain object. Shield the one

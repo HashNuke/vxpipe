@@ -70,3 +70,8 @@ test("large non-negative schema length limits remain valid, but negative limits 
   expect(validateSource(parseSource(raw.replace('"maxLength":9007199254740993', '"maxLength":-9007199254740993')).source))
     .toContainEqual(expect.objectContaining({ path: ["call_variables", "sections", "account", "schema", "properties", "id", "maxLength"] }));
 });
+
+test.each(["9007199254740991.1", "3.0", "3e0"])("raw allocation counter %s requires a JSON integer token", (token) => {
+  const raw = JSON.stringify({ ...editorFixture.source, participant_key_sequence: "COUNTER" }).replace('"COUNTER"', token);
+  expect(() => parseSource(raw)).toThrow(/participant_key_sequence/);
+});

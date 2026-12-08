@@ -99,6 +99,7 @@ export type Visibility = "hidden" | "metadata" | "full";
 
 // Optional fields stay omitted until explicitly edited. Parsing never inserts defaults.
 export type FlowSource = {
+  participant_key_sequence?: number;
   conversation_languages?: string[];
   schema_version: "20261128.01" | "20261125.01" | "20261004.01" | "20260915.01";
   name?: string | null;

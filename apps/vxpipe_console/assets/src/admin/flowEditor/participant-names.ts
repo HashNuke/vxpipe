@@ -1,5 +1,16 @@
 import { Fields, record, type ObjectValue } from "./validationFields";
 
+const numberedKey = /^p([1-9]\d*)$/;
+
+export function occupiedParticipantSequence(participants: Record<string, unknown>): number {
+  let highest = 0;
+  for (const key of Object.keys(participants)) {
+    const match = numberedKey.exec(key);
+    if (match && Number.isSafeInteger(Number(match[1]))) highest = Math.max(highest, Number(match[1]));
+  }
+  return highest;
+}
+
 export function validateParticipantNames(fields: Fields, participants: ObjectValue) {
   const groups = new Map<string, string[]>();
   for (const [key, participant] of Object.entries(participants)) {
