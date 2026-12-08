@@ -34,9 +34,11 @@ defmodule Vxpipe.Persistence.DiagnosticsSettingsStore do
     end)
   end
 
-  @doc "Internal call-start snapshot read; never exposed as an unauthenticated browser operation."
+  @doc "Internal snapshot for call diagnostics and provider discovery."
+  @impl true
   def snapshot do
-    with {:ok, row} <- current(false), do: {:ok, %{enabled: row.enabled, revision: row.revision}}
+    with {:ok, row} <- current(false),
+         do: {:ok, Map.take(row, [:enabled, :morse_provider_enabled, :revision])}
   rescue
     _ -> {:error, :unavailable}
   catch
@@ -103,27 +105,37 @@ defmodule Vxpipe.Persistence.DiagnosticsSettingsStore do
     end
   end
 
-  defp change(%{enabled: enabled} = row, _actor, enabled), do: {:ok, row}
+  defp change(row, actor, enabled) when is_boolean(enabled),
+    do:
+      change(row, actor, %{enabled: enabled, morse_provider_enabled: row.morse_provider_enabled})
 
-  defp change(row, actor, enabled) do
+  defp change(%{enabled: enabled, morse_provider_enabled: morse} = row, _actor, %{
+         enabled: enabled,
+         morse_provider_enabled: morse
+       }),
+       do: {:ok, row}
+
+  defp change(row, actor, values) do
     with {:ok, updated} <-
            row
-           |> Settings.changeset(%{
-             enabled: enabled,
-             revision: row.revision + 1,
-             updated_by: actor.user_public_id,
-             updated_at: DateTime.utc_now()
-           })
+           |> Settings.changeset(
+             Map.merge(values, %{
+               revision: row.revision + 1,
+               updated_by: actor.user_public_id,
+               updated_at: DateTime.utc_now()
+             })
+           )
            |> Repo.update(),
          :ok <-
            IdentityAuditStore.append(%{
              action: "diagnostics_settings_updated",
              actor_user_public_id: actor.user_public_id,
-             summary: %{enabled: enabled, revision: updated.revision}
+             summary: Map.merge(values, %{revision: updated.revision})
            }) do
       {:ok, updated}
     end
   end
 
-  defp public(row), do: Map.take(row, [:enabled, :revision, :updated_by, :updated_at])
+  defp public(row),
+    do: Map.take(row, [:enabled, :morse_provider_enabled, :revision, :updated_by, :updated_at])
 end

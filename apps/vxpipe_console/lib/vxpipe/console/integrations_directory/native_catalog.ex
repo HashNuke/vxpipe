@@ -6,8 +6,9 @@ defmodule Vxpipe.Console.IntegrationsDirectory.NativeCatalog do
   @external_resource @catalog_path
   @catalog @catalog_path |> File.read!() |> JSON.decode!() |> Map.fetch!("providers")
 
-  def items do
+  def items(hidden \\ Vxpipe.Calls.ProviderVisibility.hidden_ids()) do
     @catalog
+    |> Enum.reject(&(&1["id"] in hidden))
     |> Enum.filter(&installed?/1)
     |> Enum.map(&entry/1)
     |> Enum.sort_by(&{String.downcase(&1["name"]), &1["id"]})

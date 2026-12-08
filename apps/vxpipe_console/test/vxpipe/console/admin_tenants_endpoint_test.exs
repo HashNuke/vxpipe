@@ -44,6 +44,7 @@ defmodule Vxpipe.Console.AdminTenantsEndpointTest do
                  "name" => "Second",
                  "dashboard_path" => "/t/BBBBBBBBBBBBBBBB/dashboard",
                  "can_setup" => true,
+                 "timezone" => "UTC",
                  "created_at" => "2026-09-17T02:00:00Z"
                },
                %{
@@ -51,6 +52,7 @@ defmodule Vxpipe.Console.AdminTenantsEndpointTest do
                  "name" => "First",
                  "dashboard_path" => "/t/AAAAAAAAAAAAAAAA/dashboard",
                  "can_setup" => true,
+                 "timezone" => "UTC",
                  "created_at" => "2026-09-17T01:00:00Z"
                }
              ],
@@ -132,6 +134,7 @@ defmodule Vxpipe.Console.AdminTenantsEndpointTest do
                  "tenant_key" => tenant.key,
                  "name" => tenant.name,
                  "can_edit" => true,
+                 "timezone" => "UTC",
                  "created_at" => DateTime.to_iso8601(tenant.inserted_at)
                }
              ],

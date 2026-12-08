@@ -55,7 +55,7 @@ test("an unavailable optional service does not block sample readiness or progres
   );
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(
-    await screen.findByRole("button", { name: "Create sample flow" }),
+    await screen.findByRole("button", { name: "Create sample" }),
   ).toBeEnabled();
   expect(
     within(screen.getByRole("list", { name: "Setup progress" })).getByText(
@@ -77,17 +77,17 @@ test("retries a failed effective directory read without treating it as empty set
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "Create sample flow" }),
+    screen.queryByRole("button", { name: "Create sample" }),
   ).not.toBeInTheDocument();
   available = true;
   fireEvent.click(screen.getByRole("button", { name: "Retry setup" }));
   expect(
-    await screen.findByRole("button", { name: "Create sample flow" }),
+    await screen.findByRole("button", { name: "Create sample" }),
   ).toBeEnabled();
   expect(screen.queryByText("Inherited from platform")).not.toBeInTheDocument();
 });
 
-test("onboarding counts inherited services and opens the tenant service inventory", async () => {
+test("onboarding shows inherited services without sending users to the inventory", async () => {
   window.history.replaceState({}, "", "/admin/onboarding");
   const fetchImpl = vi.fn((url: RequestInfo | URL) => {
     if (url === "/api/onboarding/demo-tenant")
@@ -110,7 +110,7 @@ test("onboarding counts inherited services and opens the tenant service inventor
   });
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(
-    await screen.findByRole("button", { name: "Create sample flow" }),
+    await screen.findByRole("button", { name: "Create sample" }),
   ).toBeEnabled();
   expect(screen.queryByText("Inherited from platform")).not.toBeInTheDocument();
   expect(
@@ -119,16 +119,9 @@ test("onboarding counts inherited services and opens the tenant service inventor
   expect(
     screen.queryByRole("heading", { name: "Deepgram" }),
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Review Google AI Studio" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Review Google AI Studio" })).toHaveTextContent("LLM");
   expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Manage services" }));
-  expect(await screen.findByRole("heading", { name: "Integrations" })).toBeVisible();
-  expect(await screen.findByRole("button", { name: "Edit Google AI Studio" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Edit Deepgram" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Remove .* credentials/ })).not.toBeInTheDocument();
-  expect(window.location.pathname).toBe(
-    "/t/AAAAAAAAAAAAAAAA/services",
-  );
+  expect(screen.queryByRole("button", { name: "Manage services" })).not.toBeInTheDocument();
 });
 
 test("a connected named binding can supply speech capabilities", async () => {
@@ -147,9 +140,8 @@ test("a connected named binding can supply speech capabilities", async () => {
         }),
   );
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
-  await screen.findByRole("button", { name: "Manage services" });
-  expect(screen.getByRole("button", { name: "Create sample flow" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Manage services" })).toBeEnabled();
+  await screen.findByRole("button", { name: "Review Deepgram · another-speech" });
+  expect(screen.getByRole("button", { name: "Create sample" })).toBeEnabled();
 });
 
 const capabilityCases: [string, Record<string, string[]>, boolean][] = [
@@ -170,8 +162,13 @@ test.each(capabilityCases)("sample readiness with %s", async (_label, enabled, r
     provider_capabilities: Object.fromEntries(Object.entries(enabled).map(([id, capabilities]) => [id, ["credential", ...capabilities]])),
   }));
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
-  const button = await screen.findByRole("button", { name: "Create sample flow" });
+  const button = await screen.findByRole("button", { name: "Create sample" });
   expect(button.hasAttribute("disabled")).toBe(!ready);
+  const capabilities = Object.values(enabled).flat();
+  for (const [key, label] of [["llm", "LLM"], ["tts", "Text-to-Speech"], ["stt", "Speech-to-Text"], ["sts", "Speech-to-Speech"]]) {
+    const status = capabilities.includes(key) ? "connected" : "missing";
+    expect(screen.getByRole("img", { name: `${label}: ${status}` })).toBeVisible();
+  }
 });
 
 test.each(["openai", "deepseek", "openrouter", "fireworks"])("%s model bindings enable sample installation with the explicit demo tenant", async (provider) => {
@@ -187,7 +184,7 @@ test.each(["openai", "deepseek", "openrouter", "fireworks"])("%s model bindings 
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   expect(await screen.findByText("Demo AI Receptionist")).toBeVisible();
   expect(screen.getAllByRole("article", { name: "Demo AI Receptionist" })).toHaveLength(1);
-  fireEvent.click(await screen.findByRole("button", { name: "Create sample flow" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create sample" }));
   expect(await screen.findByText("Flow created")).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith("/api/onboarding/demo-tenant/samples", expect.objectContaining({
     method: "POST", headers: expect.objectContaining({ "content-type": "application/json", "x-csrf-token": "csrf" }),
@@ -213,7 +210,7 @@ test("adds a missing onboarding service through its logo button and unlocks the 
   fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "example-google-key" } });
   fireEvent.click(within(screen.getByRole("dialog", { name: "Google AI Studio" })).getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("button", { name: "Review Google AI Studio" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Create sample flow" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Create sample" })).toBeEnabled();
 });
 
 function withSession(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {

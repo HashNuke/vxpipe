@@ -11,25 +11,27 @@ import { ServiceCredentialForm } from "./ServiceCredentialForm";
 
 afterEach(cleanup);
 
-test("Morse tests endpoint reachability and accepts a caller-chosen compatibility key", async () => {
+test("Morse tests and saves the chosen Base URL", async () => {
   const submit = vi.fn();
   const probe = vi.fn().mockResolvedValue({ status: "valid" });
   render(<ServiceCredentialForm initialProvider="morse_code_api" onCancel={vi.fn()} onSubmit={submit} onTest={probe} status="idle" />);
-  expect(screen.getByText(/Choose any nonempty compatibility key/)).toBeVisible();
-  expect(screen.getByText(/MorseCodeApiSTT recognizes Morse tones/)).toBeVisible();
-  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "my compatibility key" } });
+  const url = screen.getByLabelText("Base URL");
+  expect(url).toHaveAttribute("placeholder", "https://morsecode.vxpipe.com/");
+  expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
+  fireEvent.change(url, { target: { value: "https://morse.example.test/" } });
   fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Morse API is reachable."));
-  expect(screen.queryByText("Credentials tested successfully.")).not.toBeInTheDocument();
+  await screen.findByText("Morse API is reachable.");
+  const draft = { provider: "morse_code_api", values: { baseUrl: "https://morse.example.test/" } };
+  expect(probe).toHaveBeenCalledWith(draft);
   fireEvent.submit(screen.getByRole("form", { name: "Credential setup" }));
-  expect(submit).toHaveBeenCalledWith({ provider: "morse_code_api", values: { apiKey: "my compatibility key" } });
+  expect(submit).toHaveBeenCalledWith(draft);
 });
 
-test("Morse reports an unavailable endpoint without claiming key ownership failure", async () => {
+test("Morse reports an unavailable endpoint", async () => {
   render(<ServiceCredentialForm initialProvider="morse_code_api" onCancel={vi.fn()} onSubmit={vi.fn()} onTest={vi.fn().mockRejectedValue(new Error("offline"))} status="idle" />);
-  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic" } });
+  fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "https://morsecode.vxpipe.com/" } });
   fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
-  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Morse API could not be reached. Check the configured endpoint and try again."));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Morse API could not be reached"));
 });
 
 test("credential setup offers the installed provider catalog", () => {

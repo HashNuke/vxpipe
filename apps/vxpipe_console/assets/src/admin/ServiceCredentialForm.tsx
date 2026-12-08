@@ -59,10 +59,12 @@ const credentialTestUnavailableProviders: ReadonlySet<ServiceProvider> = new Set
 
 export function ServiceCredentialForm({
   initialProvider = "google",
+  initialBaseUrl = "",
   providerLocked = false,
   showCancel = true,
   showProvider = true,
   showTelnyxPublicKey = false,
+  morseProviderEnabled = false,
   status,
   submitLabel = "Save",
   submittingLabel = "Saving…",
@@ -78,10 +80,12 @@ export function ServiceCredentialForm({
   sectionActions,
 }: {
   initialProvider?: ServiceProvider;
+  initialBaseUrl?: string;
   providerLocked?: boolean;
   showCancel?: boolean;
   showProvider?: boolean;
   showTelnyxPublicKey?: boolean;
+  morseProviderEnabled?: boolean;
   status: CredentialSetupStatus;
   submitLabel?: string;
   submittingLabel?: string;
@@ -103,6 +107,8 @@ export function ServiceCredentialForm({
   const fieldsRef = useRef<HTMLDivElement>(null);
   const moveFocus = useRef(false);
   const [editing, setEditing] = useState(false);
+  const savedOrigin = connection?.settings?.base_url ?? initialBaseUrl;
+  const [baseUrl, setBaseUrl] = useState(savedOrigin);
   const [region, setRegion] = useState(connection?.settings?.region ?? "");
   const [serviceName, setServiceName] = useState(bindingName ?? initialProvider);
   const [apiKey, setApiKey] = useState("");
@@ -112,7 +118,7 @@ export function ServiceCredentialForm({
   const supportsCredentialTest = supportedProvider && !credentialTestUnavailableProviders.has(provider);
   const regionOptions = credentialRegions[provider];
   const morse = provider === "morse_code_api";
-  const connectionError = "Morse API could not be reached. Check the configured endpoint and try again.";
+  const connectionError = "Morse API could not be reached. Check the Base URL and try again.";
   const includePublicKey = provider === "telnyx" && showTelnyxPublicKey;
   const [accountSid, setAccountSid] = useState(connection?.settings?.account_sid ?? "");
   const [authToken, setAuthToken] = useState("");
@@ -139,6 +145,7 @@ export function ServiceCredentialForm({
   function draft(): CredentialDraft {
     const name = provider === "fish_audio" ? serviceName.trim()
       : provider === "zenmux" ? bindingName ?? provider : undefined;
+    if (morse) return { provider, values: { baseUrl: baseUrl.trim() } };
     return {
       provider,
       ...(name ? { name } : {}),
@@ -157,6 +164,7 @@ export function ServiceCredentialForm({
 
   function changes(next: CredentialDraft): CredentialDraft {
     if (!connection) return next;
+    if (morse) return { ...next, values: next.values.baseUrl === savedOrigin ? {} : next.values };
     const { apiKey, publicKey, authToken } = next.values;
     return { ...next, values: {
       ...(apiKey ? { apiKey } : {}),
@@ -247,7 +255,7 @@ export function ServiceCredentialForm({
   }, [dialog, savedConnection]);
 
   function toggleEditing() {
-    if (editing) clearSecrets();
+    if (editing) { clearSecrets(); setBaseUrl(savedOrigin); }
     clearTestResult();
     moveFocus.current = true;
     setEditing(!editing);
@@ -256,6 +264,7 @@ export function ServiceCredentialForm({
   useEffect(() => {
     setProvider(initialProvider);
     setRegion(connection?.settings?.region ?? "");
+    setBaseUrl(savedOrigin);
     clearSecrets();
     setTestResult(null);
   }, [initialProvider]);
@@ -309,6 +318,13 @@ export function ServiceCredentialForm({
   </label>;
   const credentials = !supportedProvider ? (
     <p className="connection-error" role="alert">Credential setup is unavailable for this provider.</p>
+  ) : morse ? (
+    <label className="connection-field grid gap-1.5 text-sm font-semibold">
+      Base URL
+      <input className={credentialInputClass} type="url" spellCheck={false} autoComplete="url" maxLength={2048}
+        placeholder="https://morsecode.vxpipe.com/" value={baseUrl} disabled={pending}
+        onChange={event => { setBaseUrl(event.target.value); clearTestResult(); }} />
+    </label>
   ) : provider === "twilio" ? (
     scope ? authTokenField : <TwilioCredentialFields
       accountSid={accountSid} accountSidPlaceholder={savedPlaceholder("accountSid")}
@@ -354,13 +370,14 @@ export function ServiceCredentialForm({
             onChange={(event) => {
               setProvider(event.target.value as ServiceProvider);
               setServiceName(event.target.value);
+              setBaseUrl("");
               setRegion("");
               clearSecrets();
               clearTestResult();
             }}
             value={provider}
           >
-            {providers.map((candidate) => (
+            {providers.filter(candidate => candidate.value !== "morse_code_api" || morseProviderEnabled || initialProvider === "morse_code_api").map((candidate) => (
               <option key={candidate.value} value={candidate.value}>
                 {candidate.label}
               </option>
@@ -371,7 +388,7 @@ export function ServiceCredentialForm({
       {scope ? <>
         <section aria-labelledby={sectionId}>
           <div className="connection-heading">
-            <h3 id={sectionId}>Credentials</h3>
+            <h3 id={sectionId}>{morse ? "Connection" : "Credentials"}</h3>
             <div className="connection-actions">
               {sectionActions}
               {connection && <Button type="button" variant="ghost" disabled={pending}
@@ -381,6 +398,7 @@ export function ServiceCredentialForm({
             </div>
           </div>
           {!connection || editing ? <div className="connection-fields" ref={fieldsRef}>{credentials}</div>
+            : morse ? <dl className="connection-summary"><div><dt>Base URL</dt><dd>{savedOrigin || "Not configured"}</dd></div></dl>
             : <CredentialSummary fields={secretFields} saved={savedFields} hints={connection.secretHints} />}
         </section>
         {regionField}
@@ -390,13 +408,6 @@ export function ServiceCredentialForm({
             onChange={event => { setAccountSid(event.target.value); clearTestResult(); }} />
         </label>}
       </> : <>{regionField}{credentials}</>}
-      {morse ? (
-        <p className={scope ? "connection-hint" : "text-sm text-[var(--admin-muted)]"}>
-          Choose any nonempty compatibility key. MorseCodeApiTTS produces Morse tones;
-          MorseCodeApiSTT recognizes Morse tones. Human speech is not supported.
-          The connection test checks the configured server.
-        </p>
-      ) : null}
       {beforeActions}
       {!scope && <ConnectionMessage message={feedback} />}
       </div>

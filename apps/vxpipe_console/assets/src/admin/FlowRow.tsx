@@ -54,7 +54,7 @@ export function FlowRow({
           className="text-sm text-[var(--admin-muted)]"
           dateTime={flow.updatedAt}
         >
-          {formatAdminDate(flow.updatedAt)}
+          {formatAdminDate(flow.updatedAt, tenant.timezone)}
         </time>
       </td>
     </tr>

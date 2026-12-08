@@ -18,11 +18,6 @@ export function validateTenantName(value: string): string | undefined {
   return undefined;
 }
 
-export function availableTimezones(): string[] {
-  const zones = Intl.supportedValuesOf("timeZone");
-  return zones.includes("UTC") ? zones : ["UTC", ...zones];
-}
-
 export function isValidTimezone(timezone: string): boolean {
   if (!timezone) return false;
   const trimmed = timezone.trim();
@@ -33,10 +28,4 @@ export function isValidTimezone(timezone: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function validateTimezone(value: string): string | undefined {
-  const trimmed = value.trim();
-  if (!trimmed || !isValidTimezone(trimmed)) return "Enter a valid IANA timezone.";
-  return undefined;
 }

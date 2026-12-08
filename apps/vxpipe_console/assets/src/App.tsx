@@ -20,9 +20,9 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import { DiagnosticsSettingsControl } from "./admin/authentication/DiagnosticsSettingsControl";
-import { InstallationSettingsPage } from "./admin/authentication/InstallationSettingsPage";
-import type { InstallationSettings } from "./admin/authentication/authenticationApi";
+import { normalizeDiagnosticsSettings } from "./admin/authentication/DiagnosticsSettingsControl";
+import { InstallationSettingsPage, type InstallationSaveOutcome } from "./admin/authentication/InstallationSettingsPage";
+import type { DiagnosticsSettings, InstallationSettings } from "./admin/authentication/authenticationApi";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -81,7 +81,7 @@ import { TenantsPage } from "./admin/TenantsPage";
 import { FlowEditorRoute } from "./FlowEditorRoute";
 import { OnboardingConnections } from "./admin/OnboardingConnections";
 import { ScopedServicesApp } from "./ScopedServicesApp";
-import { installedSetupProviders, receptionistReady } from "./admin/setupCatalog";
+import { installedSetupProviders, receptionistRequirements } from "./admin/setupCatalog";
 import { IntegrationsApp } from "./IntegrationsApp";
 import { parseBindingDirectory } from "./admin/serviceBindingsApi";
 import { AccessFrame } from "./admin/authentication/AccessFrame";
@@ -265,6 +265,9 @@ function InstallationRoute(props: AppProps) {
   const [settings, setSettings] = useState<InstallationSettings>();
   const [state, setState] = useState<AccessLoadState>("loading");
   const [retry, setRetry] = useState(0);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsSettings>();
+  const [diagnosticsState, setDiagnosticsState] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [diagnosticsRetry, setDiagnosticsRetry] = useState(0);
   useEffect(() => {
     if (sessionState !== "ready" || session?.role.kind !== "superadmin") return;
     let active = true;
@@ -277,20 +280,54 @@ function InstallationRoute(props: AppProps) {
     });
     return () => { active = false; };
   }, [api, sessionState, session?.role.kind, onSessionExpired, retry]);
+  useEffect(() => {
+    if (sessionState !== "ready" || !session?.role.kind) return;
+    let active = true;
+    setDiagnosticsState("loading");
+    api.diagnosticsSettings().then(value => {
+      if (active) { setDiagnostics(normalizeDiagnosticsSettings(value)); setDiagnosticsState("ready"); }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      if (isSessionExpired(error)) onSessionExpired();
+      setDiagnostics(undefined); setDiagnosticsState("unavailable");
+    });
+    return () => { active = false; };
+  }, [api, sessionState, session?.role.kind, onSessionExpired, diagnosticsRetry]);
   if (!session) return <div className="access-ui"><main className="access-page" role="status">{sessionState === "unavailable" ? "Installation settings could not be loaded." : "Loading installation settings…"}</main></div>;
   return <div className="access-ui"><InstallationSettingsPage
-    roleKind={session.role.kind} publicUrl={settings?.public_url ?? ""} state={state}
-    diagnostics={<DiagnosticsSettingsControl api={api} onSessionExpired={onSessionExpired} />}
+    roleKind={session.role.kind} publicUrl={settings?.public_url ?? ""} installationRevision={settings?.revision ?? 0}
+    diagnostics={diagnostics} diagnosticsState={diagnosticsState}
+    state={state}
     onRetry={() => { setState("loading"); setRetry(value => value + 1); }}
-    onSave={async url => {
-      try {
-        const updated = await api.updateInstallation(url, settings!.revision);
-        setSettings(updated);
-        return {};
-      } catch (error) {
-        if (isSessionExpired(error)) onSessionExpired();
-        return { error: error instanceof Error ? error.message : "Unable to save the Installation URL." };
+    onReloadDiagnostics={() => { setDiagnostics(undefined); setDiagnosticsState("loading"); setDiagnosticsRetry(value => value + 1); }}
+    onSave={async ({ publicUrl, enabled, morseProviderEnabled }) => {
+      const outcome: InstallationSaveOutcome = {};
+      if (session.role.kind === "superadmin" && publicUrl !== null && settings && publicUrl !== (settings.public_url ?? "")) {
+        try {
+          const updated = await api.updateInstallation(publicUrl, settings.revision);
+          setSettings(updated);
+          outcome.installation = updated;
+        } catch (error) {
+          if (isSessionExpired(error)) onSessionExpired();
+          outcome.urlError = error instanceof Error ? error.message : "Unable to save the Installation URL.";
+        }
       }
+      if (diagnostics && (enabled !== diagnostics.enabled || morseProviderEnabled !== diagnostics.morse_provider_enabled)) {
+        try {
+          const updated = normalizeDiagnosticsSettings(await api.updateDiagnosticsSettings(enabled, morseProviderEnabled, diagnostics.revision));
+          setDiagnostics(updated);
+          outcome.diagnostics = updated;
+        } catch (error) {
+          if (isSessionExpired(error)) onSessionExpired();
+          if (error instanceof AuthenticationError && error.status === 409) {
+            outcome.diagnosticsError = "This setting changed elsewhere. Reload before saving again.";
+          } else {
+            outcome.diagnosticsError = "Could not confirm this change. Reload diagnostics settings to check the saved value.";
+          }
+          outcome.needsDiagnosticsReload = true;
+        }
+      }
+      return outcome;
     }} /></div>;
 }
 
@@ -1267,6 +1304,7 @@ function RoutedApp({
   const [onboarding, setOnboarding] = useState<OnboardingPageState>({
     tenant: { status: "creating", name: "Demo" },
     providers: [],
+    capabilities: [],
     samples: { status: "blocked", items: onboardingSamples },
   });
   const [onboardingReload, setOnboardingReload] = useState(0);
@@ -1353,6 +1391,7 @@ function RoutedApp({
       if (onboardingReload === 0) setOnboarding({
         tenant: { status: "creating", name: "Demo" },
         providers: [],
+        capabilities: [],
         samples: { status: "blocked", items: onboardingSamples },
       });
       loadOnboarding(csrfToken, controller.signal, fetchImpl, onSessionExpired, isCurrent)
@@ -1371,6 +1410,7 @@ function RoutedApp({
                 message: "The setup endpoint is unavailable. Try again after the Console reconnects.",
               },
               providers: [],
+              capabilities: [],
               samples: { status: "blocked", items: onboardingSamples },
             });
           }
@@ -1599,16 +1639,6 @@ function RoutedApp({
             providers={installedSetupProviders(directory.providerCapabilities, directory.modelCatalog)}
             connections={directory.bindings} onManage={canEdit ? onManage : undefined} />}
         /> : undefined}
-        onManageServices={
-          onboarding.tenant.status === "ready"
-            ? () => {
-                if (onboarding.tenant.status === "ready")
-                  routerNavigate(
-                    `/admin/tenants/${encodeURIComponent(onboarding.tenant.key)}/services`,
-                  );
-              }
-            : undefined
-        }
         state={onboarding}
       />
     );
@@ -1721,6 +1751,33 @@ function RoutedApp({
             onSessionExpired,
           )
         }
+        onLoadMorseBaseUrl={async (service) => {
+          if (service.provider !== "morse_code_api") return null;
+          const bindingName = service.credentialName ?? service.provider;
+          try {
+            const response = await fetchImpl(
+              `/api/tenants/${encodeURIComponent(route.tenantKey)}/service-bindings/morse_code_api/${encodeURIComponent(bindingName)}`,
+              { headers: { accept: "application/json" } },
+            );
+            if (response.status === 401) {
+              onSessionExpired();
+              return null;
+            }
+            if (!response.ok) return null;
+            const directory = parseBindingDirectory(await response.json(), {
+              kind: "tenant",
+              tenantKey: route.tenantKey,
+              tenantName: "",
+            });
+            const binding = directory.bindings.find(
+              (item) => item.provider === "morse_code_api",
+            );
+            const baseUrl = binding?.settings?.["base_url"];
+            return typeof baseUrl === "string" && baseUrl.length > 0 ? baseUrl : null;
+          } catch {
+            return null;
+          }
+        }}
         onDismissCredential={() => {
           submissionRef.current?.controller.abort();
           submissionRef.current = undefined;
@@ -1850,19 +1907,23 @@ async function loadOnboarding(
               source: service.source,
               message:
                 service.status === "unavailable"
-                  ? "Service unavailable. Open Manage services to check its configuration."
+                  ? "Service unavailable."
                   : undefined,
             },
           ),
         ],
   );
 
+  const { capabilities, ready } = receptionistRequirements(
+    directory.bindings, installedSetupProviders(directory.providerCapabilities, directory.modelCatalog),
+  );
   return {
     tenant: { status: "ready", key: tenant.key, name: tenant.name },
     directory,
     providers,
+    capabilities,
     samples: {
-      status: receptionistReady(directory.bindings, installedSetupProviders(directory.providerCapabilities, directory.modelCatalog)) ? "ready" : "blocked",
+      status: ready ? "ready" : "blocked",
       items: onboardingSamples,
     },
   };
@@ -2068,6 +2129,7 @@ async function loadServices(
     status: "ready",
     tenant: result.tenant,
     services: result.services,
+    morseProviderEnabled: result.morseProviderEnabled,
     truncated: result.truncated,
     setup: { open: false, status: "idle", resultVersion: 0 },
   };

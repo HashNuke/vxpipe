@@ -35,9 +35,11 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
         can_connect_mcp: scope != :platform and can_write?(principal, scope)
       }
 
+      hidden = Vxpipe.Calls.ProviderVisibility.hidden_ids()
+
       if request.params["category"] == "connected" do
         local =
-          NativeCatalog.items()
+          NativeCatalog.items(hidden)
           |> join(bindings, context.can_connect_native)
           |> Enum.filter(&(&1["connections"] != []))
 
@@ -49,7 +51,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
            fallback_items: []
          })}
       else
-        browse(request.params, context, options)
+        browse(request.params, context, options, hidden)
       end
     end
   end
@@ -71,12 +73,15 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
     end
   end
 
-  defp browse(params, context, options) do
+  defp browse(params, context, options, hidden) do
     fetcher = Keyword.get(options, :fetcher, &Cache.fetch/2)
 
     case fetcher.(:integrations, params) do
       {:ok, %{body: page}} ->
-        page = platform_listings(page, params)
+        page =
+          page
+          |> platform_listings(params)
+          |> visible_page(hidden)
 
         page =
           Map.update!(
@@ -91,7 +96,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
             )
           )
 
-        additions = installed_additions(page, params, context)
+        additions = installed_additions(page, params, context, hidden)
         first_page? = is_nil(get_in(page, ["pagination", "previous_cursor"]))
 
         {:ok,
@@ -105,7 +110,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
 
       {:error, reason} when reason in @outages ->
         items =
-          NativeCatalog.items()
+          NativeCatalog.items(hidden)
           |> join(context.connections, context.can_connect_native)
           |> Enum.concat(Enum.map(context.mcp_connections, &mcp_item/1))
           |> filter_fallback(params)
@@ -124,16 +129,32 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
     end
   end
 
+  defp visible_page(page, []), do: page
+
+  defp visible_page(page, hidden) do
+    items = Enum.reject(page["items"], &(get_in(&1, ["connection", "provider_id"]) in hidden))
+
+    case page["pagination"] do
+      %{"previous_cursor" => nil, "next_cursor" => nil} = pagination ->
+        count = length(items)
+        indices = %{"total_items" => count, "start_index" => min(1, count), "end_index" => count}
+        %{page | "items" => items, "pagination" => Map.merge(pagination, indices)}
+
+      _ ->
+        %{page | "items" => items}
+    end
+  end
+
   # The published 0.1.0 directory manifest predates these providers. Keep installed
   # additions outside the public page so its cursors still describe the upstream data.
-  defp installed_additions(_page, %{"category" => category}, _context)
+  defp installed_additions(_page, %{"category" => category}, _context, _hidden)
        when category != "ai",
        do: []
 
-  defp installed_additions(page, params, %{installation_version: "0.1.0"} = context) do
+  defp installed_additions(page, params, %{installation_version: "0.1.0"} = context, hidden) do
     published = MapSet.new(page["items"], &get_in(&1, ["connection", "provider_id"]))
 
-    NativeCatalog.items()
+    NativeCatalog.items(hidden)
     |> Enum.filter(fn item ->
       provider = get_in(item, ["connection", "provider_id"])
       provider in @native_additions_0_1_0 and not MapSet.member?(published, provider)
@@ -142,7 +163,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
     |> join(context.connections, context.can_connect_native)
   end
 
-  defp installed_additions(_page, _params, _context), do: []
+  defp installed_additions(_page, _params, _context, _hidden), do: []
 
   # Platform scope is custom endpoints only. Listed recipe actions stay disabled
   # (can_connect_mcp false) and no tenant listing reference is attached, while

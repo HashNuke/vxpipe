@@ -89,12 +89,15 @@ defmodule Vxpipe.CallEngine.Tool.TenantTimezoneTest do
       tenant_timezone: "Asia/Kolkata"
     }
 
-    assert {:ok, %{"timezone" => "Asia/Kolkata", "iso8601" => iso}} =
-             CurrentTime.execute(%{}, context)
+    for name <- ["get_datetime", "get_current_time"] do
+      assert {:ok, tool} = PlatformCatalog.fetch(name)
 
-    assert {:ok, _dt, offset} = DateTime.from_iso8601(iso)
-    # Asia/Kolkata is UTC+5:30 with no DST; from_iso8601 normalizes to UTC.
-    assert offset == 5 * 3_600 + 30 * 60
+      assert {:ok, %{"timezone" => "Asia/Kolkata", "iso8601" => iso}} =
+               tool.execute(%{}, context)
+
+      assert {:ok, _dt, offset} = DateTime.from_iso8601(iso)
+      assert offset == 5 * 3_600 + 30 * 60
+    end
   end
 
   test "platform catalog supports requested get_datetime name alongside legacy binding" do

@@ -32,6 +32,7 @@ defmodule Vxpipe.Gateway.FlowJSONTest do
     assert result.validation_warnings == []
 
     assert result.publication == %{
+             timezone: "UTC",
              version: 2,
              revision: 7,
              unpublished_changes: false,

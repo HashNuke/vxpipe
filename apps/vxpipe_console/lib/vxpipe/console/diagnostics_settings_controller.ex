@@ -11,11 +11,16 @@ defmodule Vxpipe.Console.DiagnosticsSettingsController do
       conn,
       UserIdentity.update_diagnostics_settings(
         conn.assigns.user_principal,
-        params["enabled"],
+        change(params),
         params["revision"]
       )
     )
   end
+
+  defp change(%{"morse_provider_enabled" => morse} = params),
+    do: %{enabled: params["enabled"], morse_provider_enabled: morse}
+
+  defp change(params), do: params["enabled"]
 
   defp respond(conn, {:ok, settings}), do: json(conn, settings)
 

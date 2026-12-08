@@ -74,6 +74,7 @@ export function CallDetailsPage({
           <h1 className="sr-only">Call details</h1>
           <InspectionConsole
             controller={state.controller}
+            timeZone={state.tenant.timezone ?? "UTC"}
             initialHistoryFilters={initialHistoryFilters}
             initialTab={initialTab}
             header={header}

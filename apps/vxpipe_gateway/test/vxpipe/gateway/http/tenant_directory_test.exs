@@ -84,7 +84,10 @@ defmodule Vxpipe.Gateway.HTTP.TenantDirectoryTest do
     browser_auth = {__MODULE__, {self(), principal}}
     response = request("/api/tenants", nil, browser_auth: browser_auth)
     assert response.status == 200
-    assert [%{"can_edit" => false}] = JSON.decode!(response.resp_body)["items"]
+
+    assert [%{"can_edit" => false, "timezone" => "UTC"}] =
+             JSON.decode!(response.resp_body)["items"]
+
     assert_received :browser_authenticated
     assert_received {:search_tenants, {:keys, [@tenant]}, "", 25, 0}
 

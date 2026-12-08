@@ -52,6 +52,13 @@ Call-details JSON published with schema version `20261204.01` identifies the flo
 
 The published call-details JSON includes private `decisions` facts. Match question results, feedback dispatches and attempts by their recorded identities. The dispatch receipt records which feedback lines reached the model. The delivery record identifies the response that reached the caller. A denied or unknown storage interval withholds the question text, scores, feedback and draft. Older call histories can lack these records.
 
+## MorseCode API provider
+
+To make MorseCode API available in onboarding and integrations, open
+**Installation → Diagnostics**, check **Enable MorseCode provider**, and select
+**Save changes**. New installations keep this option off. To connect the hosted
+service, enter `https://morsecode.vxpipe.com/` in the **Base URL** field.
+
 ## Passive latency diagnostics
 
 Collection is off by default. In **Installation → Diagnostics**, built-in Admin

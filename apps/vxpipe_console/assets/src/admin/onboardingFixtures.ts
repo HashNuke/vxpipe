@@ -48,6 +48,7 @@ export function onboardingProvider(
 
 export const readyOnboardingState: OnboardingPageState = {
   tenant: { status: "ready", key: "demo-tenant", name: "Demo" },
+  capabilities: ["llm", "tts", "stt"],
   providers: [
     onboardingProvider("deepgram", "valid", {
       lastValidatedAt: "2026-09-18T04:30:00Z",

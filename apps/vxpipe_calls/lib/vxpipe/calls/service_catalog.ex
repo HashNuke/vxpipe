@@ -7,6 +7,7 @@ defmodule Vxpipe.Calls.ServiceCatalog do
     FlowAuthorization,
     EffectiveServiceBindings,
     SavedMCPCatalog,
+    ProviderVisibility,
     UserAuthorization
   }
 
@@ -29,6 +30,7 @@ defmodule Vxpipe.Calls.ServiceCatalog do
          {:ok, mcps} <- SavedMCPCatalog.records(tenant, options) do
       native =
         bindings
+        |> ProviderVisibility.bindings()
         |> Enum.filter(&(&1.status == :connected and visible?(authority, &1)))
         |> Enum.map(&native_service/1)
 

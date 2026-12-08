@@ -7,6 +7,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
   alias Vxpipe.Calls.{ProviderAuth, ProviderCredentialHints, ResolvedProviderCredential}
   alias Vxpipe.Calls.ProviderCredential, as: Credential
   alias Vxpipe.Persistence.{CredentialCipher, CredentialKeyring, ProviderCredentialScope}
+  alias Vxpipe.Providers.MorseCodeApi.Credential, as: MorseCredential
   alias Vxpipe.Persistence.Schema.ProviderCredential
 
   @private_query_options [log: false, telemetry_event: nil]
@@ -14,6 +15,11 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
   @impl true
   def provision(context, %Credential{} = credential, payload) do
     repo = Keyword.fetch!(context, :repo)
+
+    payload =
+      if is_map(payload),
+        do: ProviderAuth.merge_changes(credential.provider, %{}, payload),
+        else: payload
 
     with :ok <-
            ProviderAuth.binding(
@@ -97,7 +103,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
                repo.one(query, @private_query_options) ||
                  repo.rollback(:provider_credential_not_found)
 
-             payload = replacement(context, stored, owner.key, auth_kind, payload)
+             {previous, payload} = replacement(context, stored, owner.key, auth_kind, payload)
              secret_hints = ProviderCredentialHints.from_payload(provider, payload)
 
              next = %{
@@ -109,7 +115,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
                  last_validated_at: last_validated_at
              }
 
-             with :ok <- ProviderAuth.validate(provider, auth_kind, payload),
+             with :ok <- validate_replacement(previous, provider, auth_kind, payload),
                   {:ok, key_id, encrypted} <-
                     CredentialCipher.encrypt(Keyword.get(context, :keyring), next, payload),
                   {:ok, updated} <-
@@ -200,7 +206,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
         verified_hints = ProviderCredentialHints.from_payload(stored.provider, resolved.payload)
 
         %{
-          status: if(stored.status == "revoked", do: :invalid, else: :connected),
+          status: connection_status(stored, resolved),
           saved_fields: fields,
           settings: public_settings(stored.provider, resolved.payload),
           secret_hints:
@@ -218,6 +224,22 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
         }
     end
   end
+
+  # A stored Morse origin that the operator no longer trusts stays visible for
+  # editing but is reported unavailable: fetches would fail closed.
+  defp connection_status(%{status: "revoked"}, _resolved), do: :invalid
+
+  defp connection_status(%{provider: "morse_code_api"}, %{payload: %{"base_url" => origin}})
+       when is_binary(origin) do
+    case Vxpipe.Providers.MorseCodeApi.Endpoint.resolve_tenant_origin(origin) do
+      {:ok, _endpoint} -> :connected
+      {:error, _reason} -> :unavailable
+    end
+  end
+
+  defp connection_status(_stored, _resolved), do: :connected
+
+  defp public_settings("morse_code_api", payload), do: MorseCredential.stored_settings(payload)
 
   defp public_settings(provider, payload) do
     case Vxpipe.Providers.Registry.resolve_capability(provider, :credential) do
@@ -479,12 +501,12 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
        when is_map(changes) and map_size(changes) > 0 do
     case resolve_payload(context, stored, owner) do
       {:ok, resolved} ->
-        Map.merge(resolved.payload, changes)
+        {resolved.payload, ProviderAuth.merge_changes(stored.provider, resolved.payload, changes)}
 
       {:error, reason} ->
         # Complete credentials can repair an unreadable record.
         case ProviderAuth.validate(stored.provider, auth_kind, changes) do
-          :ok -> changes
+          :ok -> {%{}, ProviderAuth.merge_changes(stored.provider, %{}, changes)}
           {:error, _invalid} -> Keyword.fetch!(context, :repo).rollback(reason)
         end
     end
@@ -504,13 +526,33 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
              stored.encryption_key_id,
              stored.encrypted_payload
            ),
-         :ok <- ProviderAuth.validate(credential.provider, credential.auth_kind, payload) do
+         :ok <- validate_for_read(credential.provider, credential.auth_kind, payload) do
       {:ok, %ResolvedProviderCredential{credential: credential, payload: payload}}
     else
       {:error, :credential_key_unavailable} = error -> error
       _invalid -> {:error, :provider_credential_unreadable}
     end
   end
+
+  defp validate_for_read("morse_code_api", kind, payload) do
+    if MorseCredential.stored_valid?(kind, payload),
+      do: :ok,
+      else: {:error, :invalid_provider_auth}
+  end
+
+  defp validate_for_read(provider, kind, payload),
+    do: ProviderAuth.validate(provider, kind, payload)
+
+  defp validate_replacement(
+         %{"base_url" => origin},
+         "morse_code_api",
+         kind,
+         %{"base_url" => origin} = payload
+       ),
+       do: validate_for_read("morse_code_api", kind, payload)
+
+  defp validate_replacement(_previous, provider, kind, payload),
+    do: ProviderAuth.validate(provider, kind, payload)
 
   defp resolve_selected(context, tenant_key, provider, name) do
     repo = Keyword.fetch!(context, :repo)

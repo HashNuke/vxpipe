@@ -31,7 +31,7 @@ export function TenantRow({
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold">{tenant.name}</span>
         <span className="mt-1 block text-xs text-[var(--admin-muted)] sm:hidden">
-          {formatAdminDate(tenant.createdAt)}
+          {formatAdminDate(tenant.createdAt, tenant.timezone)}
         </span>
       </span>
       <span
@@ -44,7 +44,7 @@ export function TenantRow({
         className="hidden text-sm text-[var(--admin-muted)] sm:block"
         dateTime={tenant.createdAt}
       >
-        {formatAdminDate(tenant.createdAt)}
+        {formatAdminDate(tenant.createdAt, tenant.timezone)}
       </time>
       <span className="navigation-tenant-actions">
         <a aria-label={`View ${tenant.name}`} href={href} onClick={handleClick}>View</a>

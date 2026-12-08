@@ -136,7 +136,7 @@ test("rejects pagination metadata that contradicts the returned page", () => {
 test("validates and maps a tenant flow page", () => {
   expect(
     parseFlowPage({
-      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "Asia/Kolkata" },
       flows: [
         {
           id: "delivery-rescheduling",
@@ -150,7 +150,7 @@ test("validates and maps a tenant flow page", () => {
       pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 },
     }),
   ).toEqual({
-    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "Asia/Kolkata" },
     flows: [
       {
         id: "delivery-rescheduling",
@@ -294,7 +294,7 @@ test("rejects malformed calls, unknown selected flows, and contradictory call pa
 test("validates and projects metadata-only service inventory", () => {
   expect(
     parseServiceDirectory({
-      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+      tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "Asia/Kolkata" },
       truncated: false,
       credentials: [
         {
@@ -336,7 +336,7 @@ test("validates and projects metadata-only service inventory", () => {
       ],
     }),
   ).toEqual({
-    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant" },
+    tenant: { key: "AAAAAAAAAAAAAAAA", name: "Example tenant", timezone: "Asia/Kolkata" },
     truncated: false,
     services: [
       {

@@ -3,6 +3,7 @@ defmodule Vxpipe.Console.AdminServicesController do
 
   use Phoenix.Controller, formats: [:json]
 
+  alias Vxpipe.Calls.ProviderVisibility
   alias Vxpipe.Providers.Registry
   alias Vxpipe.Providers.Telnyx.PublicEndpoint
 
@@ -17,7 +18,7 @@ defmodule Vxpipe.Console.AdminServicesController do
 
   # A connection modal needs one binding and its provider, not the whole directory.
   defp binding(conn, scope, provider, name) do
-    case Registry.catalog() do
+    case visible_providers() do
       %{^provider => capabilities} ->
         principal = conn.assigns.user_principal
 
@@ -65,9 +66,11 @@ defmodule Vxpipe.Console.AdminServicesController do
       conn,
       scope,
       Vxpipe.Calls.list_operator_service_bindings(conn.assigns.user_principal, scope),
-      Registry.catalog()
+      visible_providers()
     )
   end
+
+  defp visible_providers, do: Map.drop(Registry.catalog(), ProviderVisibility.hidden_ids())
 
   defp directory_response(conn, scope, result, provider_capabilities) do
     with {:ok, directory} <- result,
@@ -104,8 +107,9 @@ defmodule Vxpipe.Console.AdminServicesController do
     case Vxpipe.Calls.list_operator_services(conn.assigns.user_principal, tenant_key) do
       {:ok, directory} ->
         json(conn, %{
-          tenant: %{key: directory.tenant.key, name: directory.tenant.name},
+          tenant: Map.take(directory.tenant, [:key, :name, :timezone]),
           credentials: Enum.map(directory.credentials, &credential_json/1),
+          morse_provider_enabled: Vxpipe.Identity.DiagnosticsSettings.morse_provider_enabled?(),
           telephony_services: Enum.map(directory.telephony_services, &telephony_json/1),
           truncated: directory.truncated
         })

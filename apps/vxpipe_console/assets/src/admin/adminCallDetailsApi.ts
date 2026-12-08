@@ -16,7 +16,7 @@ export function parseAdminCallDetails(value: unknown): AdminCallDetails {
     !record(value) ||
     !exactKeys(value, ["tenant", "flow", "flow_revision", "inspection"]) ||
     !record(value.tenant) ||
-    !exactKeys(value.tenant, ["key", "name"]) ||
+    !exactKeys(value.tenant, value.tenant.timezone === undefined ? ["key", "name"] : ["key", "name", "timezone"]) ||
     typeof value.tenant.key !== "string" ||
     value.tenant.key.length === 0 ||
     typeof value.tenant.name !== "string" ||
@@ -33,7 +33,7 @@ export function parseAdminCallDetails(value: unknown): AdminCallDetails {
   }
 
   return {
-    tenant: { key: value.tenant.key, name: value.tenant.name },
+    tenant: { key: value.tenant.key, name: value.tenant.name, timezone: typeof value.tenant.timezone === "string" ? value.tenant.timezone : "UTC" },
     flow: { id: value.flow.id, name: value.flow.name },
     flowRevision: Number(value.flow_revision),
     snapshot: parseCallInspectionResponse(value.inspection),

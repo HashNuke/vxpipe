@@ -95,6 +95,28 @@ defmodule Vxpipe.Providers.MorseCodeApi.TTSTest do
     assert {:ok, ^expected} = TTSSession.configure(sample_rate: 24_000)
   end
 
+  test "a tenant base URL routes with no key while untrusted origins fail closed" do
+    assert {:ok, config} = TTS.new(base_url: "https://morsecode.vxpipe.com")
+    assert config.api_key == nil
+    assert config.endpoint == "https://morsecode.vxpipe.com"
+
+    connection = TTS.connection_options(config)
+    uri = URI.new!(connection.url)
+    assert uri.scheme == "wss"
+    assert uri.host == "morsecode.vxpipe.com"
+    assert uri.path == "/v1/text-to-speech/morse/multi-stream-input"
+    assert connection.headers == []
+    refute inspect(config) =~ "morsecode"
+
+    assert {:error, :invalid_configuration} = TTS.new(base_url: "https://evil.example")
+    assert {:error, :invalid_configuration} = TTS.new(base_url: "https://morsecode.vxpipe.com/v1")
+
+    assert {:ok, endpoint} = Endpoint.new("https://morse.example.test")
+    assert {:ok, legacy} = TTS.new([api_key: "my compatibility key"], endpoint)
+    assert legacy.api_key == "my compatibility key"
+    assert legacy.endpoint == "https://morse.example.test"
+  end
+
   test "frames one context per utterance with correlated completion" do
     assert {:ok, endpoint} = Endpoint.new("http://morse-local:9876", allow_http?: true)
     assert {:ok, config} = TTS.new([api_key: "synthetic"], endpoint)

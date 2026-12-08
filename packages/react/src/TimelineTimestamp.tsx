@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import {
   autoUpdate,
   flip,
@@ -13,25 +13,16 @@ import {
   useRole,
 } from "@floating-ui/react";
 
-const clockFormatter = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-const localFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-  timeZoneName: "long",
-});
-
-export function formatTimelineClock(occurredAt: string) {
-  return clockFormatter.format(new Date(occurredAt));
+export function timelineFormatters(timeZone?: string) {
+  const clock = new Intl.DateTimeFormat(undefined, { timeZone, hour: "numeric", minute: "2-digit" });
+  const full = new Intl.DateTimeFormat(undefined, {
+    timeZone, weekday: "long", year: "numeric", month: "long", day: "numeric",
+    hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "long",
+  });
+  return { clock, full, zone: timeZone ?? clock.resolvedOptions().timeZone };
 }
+
+export const TimelineFormatters = createContext(timelineFormatters());
 
 export function TimelineTimestamp({
   occurredAt,
@@ -42,8 +33,8 @@ export function TimelineTimestamp({
 }) {
   const [open, setOpen] = useState(false);
   const instant = new Date(occurredAt);
-  const visible = formatTimelineClock(occurredAt);
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { clock, full, zone } = useContext(TimelineFormatters);
+  const visible = clock.format(instant);
   const { refs, floatingStyles, context } = useFloating({
     open,
     onOpenChange: setOpen,
@@ -84,8 +75,8 @@ export function TimelineTimestamp({
             {...getFloatingProps()}
           >
             <div>
-              <span>Local · {timeZone}</span>
-              <strong>{localFormatter.format(instant)}</strong>
+              <span>Local · {zone}</span>
+              <strong>{full.format(instant)}</strong>
             </div>
             <div>
               <span>UTC</span>

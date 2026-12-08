@@ -1,4 +1,5 @@
 import {
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,6 +29,8 @@ import { DeviceControls } from "./DeviceControls.js";
 import { Metrics } from "./Metrics.js";
 import type { ConsoleSnapshot } from "./types.js";
 import { Variables } from "./Variables.js";
+
+import { TimelineFormatters, timelineFormatters } from "./TimelineTimestamp.js";
 
 type Tab = "chat" | "variables" | "metrics" | "participants";
 
@@ -116,6 +119,7 @@ function defaultParticipantId(snapshot: ConsoleSnapshot) {
 }
 
 export interface CallConsoleProps {
+  timeZone?: string;
   controller: CallConsoleController;
   header?: ReactNode;
   headerVisibility?: "always" | "desktop";
@@ -129,6 +133,7 @@ export interface CallConsoleProps {
 }
 
 export function CallConsole({
+  timeZone,
   controller,
   header,
   headerVisibility = "always",
@@ -140,6 +145,7 @@ export function CallConsole({
   theme = "dark",
   maxHeight,
 }: CallConsoleProps) {
+  const formatters = useMemo(() => timelineFormatters(timeZone), [timeZone]);
   const details = useSyncExternalStore(
     controller.details.subscribe,
     controller.details.getSnapshot,
@@ -331,16 +337,18 @@ export function CallConsole({
             ) : null}
           </nav>
           {tab === "chat" && (
-            <Conversation
-              focusMessageId={transcriptTarget?.callId === snapshot.callId ? transcriptTarget?.messageId : undefined}
-              focusEvaluationId={evaluationTarget?.callId === snapshot.callId ? evaluationTarget.id : undefined}
-              filters={inspection ? conversationVisibility(historyFilters) : conversationFilters}
-              historyFilters={inspection ? historyFilters : undefined}
-              showAllHistory={inspection ? () => setHistoryFilters(allHistoryFilters) : undefined}
-              snapshot={snapshot}
-              theme={theme}
-              onSelectParticipant={selectParticipant}
-            />
+            <TimelineFormatters.Provider value={formatters}>
+              <Conversation
+                focusMessageId={transcriptTarget?.callId === snapshot.callId ? transcriptTarget?.messageId : undefined}
+                focusEvaluationId={evaluationTarget?.callId === snapshot.callId ? evaluationTarget.id : undefined}
+                filters={inspection ? conversationVisibility(historyFilters) : conversationFilters}
+                historyFilters={inspection ? historyFilters : undefined}
+                showAllHistory={inspection ? () => setHistoryFilters(allHistoryFilters) : undefined}
+                snapshot={snapshot}
+                theme={theme}
+                onSelectParticipant={selectParticipant}
+              />
+            </TimelineFormatters.Provider>
           )}
           {tab === "variables" && <Variables snapshot={snapshot.variables} />}
           {tab === "metrics" && <div className="vx-call-metrics" key={snapshot.callId}>

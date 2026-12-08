@@ -1,10 +1,11 @@
 import { expect, test, vi } from "vitest";
+import { tenantItems } from "./navigationContext";
 import { NavigationApi } from "./navigationApi";
 
 const key = "AAAAAAAAAAAAAAAA";
 const capability = { read: true, write: false };
 const tenant = {
-  key, name: "Acme", dashboard_path: `/t/${key}/dashboard`,
+  key, name: "Acme", timezone: "Asia/Kolkata", dashboard_path: `/t/${key}/dashboard`,
   capabilities: { calls: capability, flows: capability, services: capability, api_keys: capability },
 };
 const navigation = {
@@ -19,8 +20,20 @@ test("loads the authoritative navigation with abort support and safe destination
   const signal = new AbortController().signal;
   const data = await new NavigationApi(fetchImpl).navigation(key, signal);
   expect(data).toMatchObject({ scope: "assigned", landingPath: tenant.dashboard_path, directoryAccess: true, platform: [{ label: "Users", href: "/users" }] });
+  expect(data.tenant?.timezone).toBe("Asia/Kolkata");
   expect(data.tenant?.capabilities.api_keys.write).toBe(false);
   expect(fetchImpl).toHaveBeenCalledWith(`/admin/api/navigation?tenant=${key}`, expect.objectContaining({ signal, credentials: "same-origin", cache: "no-store" }));
+});
+
+test("settings links require an affirmative permission on the selected tenant", async () => {
+  const link = { label: "Tenant Settings", href: `/tenants/${key}/edit` };
+  for (const can_edit of [true, false, undefined]) {
+    const api = new NavigationApi(vi.fn().mockResolvedValue(response({ ...navigation, tenant: { ...tenant, can_edit } })));
+    const links = tenantItems((await api.navigation(key)).tenant);
+    if (can_edit) expect(links).toContainEqual(link);
+    else expect(links).not.toContainEqual(link);
+  }
+  expect(tenantItems(null)).toEqual([]);
 });
 
 test("does not accept foreign or malformed server destinations/capabilities", async () => {
