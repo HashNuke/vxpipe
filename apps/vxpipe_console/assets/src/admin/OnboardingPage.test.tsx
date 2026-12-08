@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 const readyState: OnboardingPageState = {
   tenant: { status: "ready", key: "demo-tenant", name: "Demo" },
+  capabilities: ["llm", "tts", "stt"],
   providers: [
     {
       provider: "deepgram",

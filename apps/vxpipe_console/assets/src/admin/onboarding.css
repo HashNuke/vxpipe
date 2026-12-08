@@ -38,3 +38,13 @@ html:has(.onboarding-page), body:has(.onboarding-page) { overscroll-behavior: no
   .onboarding-capabilities { grid-row: 2; grid-column: 2 / -1; }
   .onboarding-connection-status { grid-column: 3; grid-row: 1; }
 }
+.onboarding-requirements { display: flex; align-items: center; flex-wrap: wrap; gap: .15rem .65rem; margin-top: .25rem; }
+.onboarding-requirement, .onboarding-requirement [role=img] { display: inline-flex; align-items: center; gap: .3rem; }
+.onboarding-requirement strong { margin-right: .25rem; font-weight: 500; }
+.onboarding-requirement .requirement-met { color: var(--admin-green); }
+@media (max-width: 760px) {
+  .onboarding-footer-inner { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .65rem .5rem; }
+  .onboarding-flow-card { display: contents; }
+  .onboarding-flow-body { grid-column: 1 / -1; }
+  .onboarding-create { grid-column: 1; }
+}

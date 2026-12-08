@@ -1,3 +1,4 @@
+import type { VoiceCapability } from "./setupCatalog";
 import type {
   CredentialDraft,
   CredentialTestResult,
@@ -34,6 +35,7 @@ export type OnboardingPageState = {
     | { status: "ready"; key: string; name: string }
     | { status: "unavailable"; name: string; message: string };
   providers: OnboardingProvider[];
+  capabilities: VoiceCapability[];
   samples: {
     status: "blocked" | "ready" | "loading" | "complete" | "error";
     items: OnboardingSample[];

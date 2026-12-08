@@ -164,6 +164,11 @@ test.each(capabilityCases)("sample readiness with %s", async (_label, enabled, r
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
   const button = await screen.findByRole("button", { name: "Create sample flow" });
   expect(button.hasAttribute("disabled")).toBe(!ready);
+  const capabilities = Object.values(enabled).flat();
+  for (const [key, label] of [["llm", "LLM"], ["tts", "Text-to-Speech"], ["stt", "Speech-to-Text"], ["sts", "Speech-to-Speech"]]) {
+    const status = capabilities.includes(key) ? "connected" : "missing";
+    expect(screen.getByRole("img", { name: `${label}: ${status}` })).toBeVisible();
+  }
 });
 
 test.each(["openai", "deepseek", "openrouter", "fireworks"])("%s model bindings enable sample installation with the explicit demo tenant", async (provider) => {
