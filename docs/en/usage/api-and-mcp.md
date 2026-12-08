@@ -42,10 +42,12 @@ In the tables below, `T` means `/api/tenants/:tenant_key`.
 | `GET T/flows` | `page`, `page_size`; `{tenant,flows,pagination}`. |
 | `GET T/flows/:id` | Optional integer `revision`; `{flow}` with source, selected/latest/published revisions and routes. |
 | `POST T/flows` | Exactly `{source: <flow object>}`; 201 with a saved revision. |
-| `PUT T/flows/:id` | Same body; 201 with a new immutable revision of the existing flow. |
+| `PUT T/flows/:id` | Send `source`. Include `base_revision` to guard the update against concurrent edits. Returns 201 with the new immutable revision. |
 | `POST T/flows/:id/revisions/:revision/publish` | Empty object; 200 with the publication result. |
 | `GET T/providers` | Required `capability`; safe provider/credential-availability metadata. |
 | `GET T/providers/:provider/models` | Required `capability`; supported models, voices and options. |
+
+For example, an update based on revision 3 sends `{"source": …, "base_revision": 3}`. The MCP `update_flow` tool accepts the same revision alongside `flow_definition`. The base revision is required when adding, editing or removing numbered participants, or advancing the allocation counter. A missing required base or stale revision returns 409. Reload the latest flow and reapply the edit using the new revision. For new participants, allocate above the source’s `participant_key_sequence`, any occupied key from `p1` through `p9007199254740991` without leading zeroes, and any `participant_key_floor` returned on a legacy flow read. Include the new maximum in the source. Keep the counter when deleting a participant.
 
 Tenant discovery accepts all three key types. Flow/catalog reads and writes need
 Full Tenant or Full Platform access, or the equivalent browser permission.
@@ -162,6 +164,8 @@ Content-Type: application/json
 
 The result contains `call_id`, `participant_key` and
 `join_token: {token,expires_at}`. TTL defaults to 300 seconds and allows 300–86400.
+The web join `participant_key` is the route UUID. In the route response, `participant_ref` identifies the participant by its flow source key (for example, `p5`), and `flow.source.participants[participant_ref].name` supplies its editable label when present.
+
 Optional `participant_key` selects an eligible web participant from the pinned
 revision; omission selects only an eligible web entry. Ended/failed calls cannot
 issue usable tokens. Treat the token as a secret and redeem it through the

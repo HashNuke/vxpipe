@@ -16,7 +16,7 @@ Hangup tool enabled; you can edit or remove it in Tools.
 ## Identity and publication
 
 Flow IDs are database integers encoded as decimal strings, such as `"123"`.
-They are allocated by the server and are not editable slugs or UUIDs. Names are
+They are allocated by the server and are not editable slugs or UUIDs. Flow names are
 display labels and need not be unique. Every lookup remains tenant-scoped.
 
 Saving updates the working draft without changing the published version number.
@@ -104,8 +104,50 @@ Use the agent participant's `first_message.mode` to choose who speaks first.
 
 The initial incoming agent defaults to **Wait for input**. The initial outgoing
 agent defaults to **Agent speaks first**. Saved flows using the earlier
-`generated` and `fixed` values still work. Prompts should refer to destination
-participant keys when describing when to transfer.
+`generated` and `fixed` values still work.
+
+### Participant names and prompt mentions
+
+Give each participant a unique name in the flow editor. Select that name on the canvas, in **Handled by**, or in the transfer tool’s allowed destinations. New participants receive a short reference such as `p5`. Renaming a participant updates its label throughout the editor and preserves its connections. Existing participants use their original reference as their name until you give them one.
+
+Agent prompts accept Markdown. Type `@` or use the participant button and choose one of this agent’s allowed transfer destinations. A selected mention stays highlighted when you reopen the editor. Typing an email address or pasting an unselected participant name leaves it as ordinary text.
+
+Type `{{` or use the variable button to find fields in sections this agent can read. A complete reference such as `{{case.status}}` binds automatically when typed or pasted in prose. Inline and fenced code can contain literal examples. For example, an author could write:
+
+```markdown
+## Escalation
+
+If **{{case.status}}** is disputed, transfer to @Billing desk.
+```
+
+With **Billing desk** selected and bound to `p5`, the model receives the instruction “If **case.status** is disputed, transfer to p5.” The model can read the current value through the `read_variables` tool. If a mention’s destination, variable or permission is removed, replace the mention or convert it to plain text before saving.
+
+In portable source, the agent stores the exact prompt alongside its selected mentions. Here is a fragment for an agent allowed to transfer to the human whose source key is `p5`:
+
+```json
+{
+  "participants": {
+    "p2": {
+      "type": "agent",
+      "prompt": "Transfer to @Billing desk when the caller says they want to dispute a charge. Ask which charge they mean first.",
+      "transfers": ["p5"],
+      "prompt_mentions": [
+        {"start": 12, "end": 25, "text": "@Billing desk", "kind": "participant", "participant_ref": "p5"}
+      ]
+    },
+    "p5": {
+      "type": "human",
+      "name": "Billing desk",
+      "connection": {"service": "web", "mode": "receive", "admission": "transfer"}
+    }
+  }
+}
+```
+
+Source ranges count UTF-8 bytes from the start of the prompt. The end offset is exclusive. When sending source through HTTP or MCP, include a binding for each occurrence that should compile. For example, a prompt beginning with `{{case.status}}` uses `{"kind":"variable","section":"case","field":"status","text":"{{case.status}}","start":0,"end":15}`. The agent needs read access to the declared section. The editor uses bracket notation for fields such as `{{case["claim number"]}}`. Text with no binding is passed through verbatim.
+
+Existing flows using `20261125.01` or `20261128.01` can adopt names and mentions on their next draft edit. Opening them preserves the original references and source. Historical versions `20260915.01` and `20261004.01` remain read-only.
+
 
 ### Participant guardrails
 
