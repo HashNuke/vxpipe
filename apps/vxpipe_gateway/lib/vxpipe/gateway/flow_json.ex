@@ -22,7 +22,7 @@ defmodule Vxpipe.Gateway.FlowJSON do
         stored
         |> revision()
         |> Map.merge(%{latest_revision: latest, published_revision: published})
-        |> Map.merge(Map.take(result, [:voice_summaries]))
+        |> Map.merge(Map.take(result, [:voice_summaries, :participant_key_floor]))
     }
   end
 
