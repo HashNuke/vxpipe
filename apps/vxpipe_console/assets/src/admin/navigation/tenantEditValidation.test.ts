@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isValidTimezone, tenantNameLength, validateTenantName, validateTimezone } from "./tenantEditValidation";
+import { isValidTimezone, tenantNameLength, validateTenantName } from "./tenantEditValidation";
 
 test("tenant names trim before the minimum length check", () => {
   expect(validateTenantName("  ab  ")).toMatch(/at least 3/i);
@@ -11,7 +11,6 @@ test("tenant names trim before the minimum length check", () => {
 test("timezone accepts UTC, canonical aliases and multi-region names", () => {
   for (const zone of ["UTC", "US/Eastern", "Asia/Calcutta", "America/Argentina/Buenos_Aires", "America/New_York", "Asia/Kolkata"]) {
     expect(isValidTimezone(zone)).toBe(true);
-    expect(validateTimezone(zone)).toBeUndefined();
   }
   expect(isValidTimezone("Not/AZone")).toBe(false);
 });

@@ -5,7 +5,7 @@ import { Button } from "../Button";
 import { canCreateTenants } from "../authentication/access";
 import { useConsoleNavigation } from "./navigationContext";
 import { NavigationError } from "./navigationApi";
-import { availableTimezones, validateTenantName, validateTimezone } from "./tenantEditValidation";
+import { availableTimezones, isValidTimezone, validateTenantName } from "./tenantEditValidation";
 
 export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave, onCancel }: {
   tenantKey: string;
@@ -15,23 +15,20 @@ export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initialName);
-  const [timezone, setTimezone] = useState(initialTimezone);
+  const [timezone, setTimezone] = useState(() => isValidTimezone(initialTimezone) ? initialTimezone : "");
   const [nameTouched, setNameTouched] = useState(false);
-  const [timezoneTouched, setTimezoneTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const timezones = useMemo(() => availableTimezones(), []);
+  const timezones = useMemo(() => availableTimezones(initialTimezone), [initialTimezone]);
 
   const nameError = validateTenantName(name);
-  const timezoneError = validateTimezone(timezone);
   const showNameError = nameTouched && nameError !== undefined;
-  const showTimezoneError = timezoneTouched && timezoneError !== undefined;
-  const valid = nameError === undefined && timezoneError === undefined;
+  const valid = nameError === undefined && timezone !== "";
 
   return <main><div className="navigation-heading"><div><h1>Edit tenant</h1></div></div>
     <form className="setup-create-form max-w-lg" onSubmit={async (event) => {
       event.preventDefault();
-      setNameTouched(true); setTimezoneTouched(true);
+      setNameTouched(true);
       if (busy || !valid) return;
       setBusy(true); setError(false);
       try { await onSave({ name: name.trim(), timezone: timezone.trim() }); } catch { setError(true); } finally { setBusy(false); }
@@ -40,11 +37,12 @@ export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave
         aria-invalid={showNameError ? "true" : undefined} aria-describedby={showNameError ? "tenant-name-error" : undefined}
         onChange={(event) => { setName(event.target.value); setNameTouched(true); }} /></label>
       {showNameError ? <p id="tenant-name-error" role="alert" className="setup-error">{nameError}</p> : null}
-      <label>Timezone<input autoComplete="off" required maxLength={64} disabled={busy} value={timezone} list="tenant-timezones"
-        aria-invalid={showTimezoneError ? "true" : undefined} aria-describedby={showTimezoneError ? "tenant-timezone-error" : undefined}
-        onChange={(event) => { setTimezone(event.target.value); setTimezoneTouched(true); }} /></label>
-      <datalist id="tenant-timezones">{timezones.map((zone) => <option key={zone} value={zone} />)}</datalist>
-      {showTimezoneError ? <p id="tenant-timezone-error" role="alert" className="setup-error">{timezoneError}</p> : null}
+      <label>Timezone
+        <select required disabled={busy} value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+          {!timezone && <option value="" disabled>Select a timezone</option>}
+          {timezones.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
       {error ? <p role="alert" className="setup-error">Could not save the tenant. Please try again.</p> : null}
       <div className="setup-create-actions">
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
