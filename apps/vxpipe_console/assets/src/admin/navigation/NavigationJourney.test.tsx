@@ -148,3 +148,12 @@ test("API key stories open Settings without a selected tenant", async () => {
   expect(screen.queryByRole("combobox", { name: "Switch tenant" })).not.toBeInTheDocument();
   expect(await screen.findByRole("table", { name: "API keys" })).toHaveTextContent("Website calls");
 });
+
+test("reopening Demo resumes setup until Go to dashboard is clicked", async () => {
+  render(<NavigationJourney initialPath="/getting-started" />);
+  fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
+  fireEvent.click(screen.getByRole("link", { name: "Acme" }));
+  expect(screen.getByRole("heading", { name: "Set up your first call" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Go to dashboard" }));
+  expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
+});

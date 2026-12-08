@@ -29,6 +29,8 @@ import { RecentCalls } from "./RecentCalls";
 import { navigationFixture, type Persona } from "./navigationFixtures";
 import { NavigationShell } from "./NavigationShell";
 import { NavigationEditor } from "./NavigationEditor";
+import { OnboardingPreview } from "./OnboardingPreview";
+import type { SetupProviderId } from "../setupCatalog";
 import { NavigationServices } from "./NavigationServices";
 import { landingPath, navigationItems, tenantAccess, visibleTenants } from "./navigationPolicy";
 import "./navigation.css";
@@ -50,6 +52,10 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const visible = visibleTenants(role, user, directoryTenants);
   const landing = landingPath(role, user, directoryTenants);
   const [path, setPath] = useState(initialPath === "/" ? landing : initialPath.split("?")[0]);
+  const demo = directoryTenants[0];
+  const [onboardingPending, setOnboardingPending] = useState(initialPath === "/getting-started");
+  const [demoServices, setDemoServices] = useState<SetupProviderId[]>([]);
+  const [sampleCreated, setSampleCreated] = useState(false);
   const [selection, setSelection] = useState<string>();
   const [signedOut, setSignedOut] = useState(false);
   const [tenantSaved, setTenantSaved] = useState(false);
@@ -97,7 +103,12 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
     const permitted = navigationItems(role, user).platform.some(item => item.href === "/api-keys");
     return shell(permitted ? <ApiKeysPage key={path} api={keysApi} initialCreating={path.endsWith("/new")} onCreatingChange={creating => navigate(creating ? "/api-keys/new" : "/api-keys")} /> : <main>{heading("Access unavailable")}</main>);
   }
-  if (path === "/getting-started") return shell(<NavigationAuxiliary page="getting-started" tenant={tenant ?? tenants[0]} onNavigate={navigate} />);
+  if (demo && (path === "/getting-started" || (onboardingPending && path === `/t/${demo.key}/dashboard`))) {
+    return shell(<OnboardingPreview tenant={demo} connected={demoServices} installed={sampleCreated}
+      onConnect={id => setDemoServices(current => current.includes(id) ? current : [...current, id])}
+      onInstall={() => setSampleCreated(true)} onManageServices={() => navigate(`/t/${demo.key}/services`)}
+      onDashboard={async () => { setOnboardingPending(false); navigate(`/t/${demo.key}/dashboard`); }} />);
+  }
   if (path === "/tenants/new") return shell(canCreateTenants(role) ? <TenantCreationForm onCancel={() => navigate("/tenants")} onCreate={async name => {
     if (creationOutcome === "error") throw new Error("Storybook creation unavailable");
     if (creationOutcome === "pending") await new Promise<void>(() => {});

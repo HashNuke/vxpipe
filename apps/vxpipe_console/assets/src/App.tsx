@@ -79,6 +79,9 @@ import {
 import { TenantServicesPage } from "./admin/TenantServicesPage";
 import { TenantsPage } from "./admin/TenantsPage";
 import { FlowEditorRoute } from "./FlowEditorRoute";
+import { OnboardingConnections } from "./admin/OnboardingConnections";
+import { ScopedServicesApp } from "./ScopedServicesApp";
+import { installedSetupProviders, receptionistReady } from "./admin/setupCatalog";
 import { IntegrationsApp } from "./IntegrationsApp";
 import { parseBindingDirectory } from "./admin/serviceBindingsApi";
 import { AccessFrame } from "./admin/authentication/AccessFrame";
@@ -1347,14 +1350,17 @@ function RoutedApp({
     const isCurrent = () => current;
 
     if (route.kind === "onboarding") {
-      setOnboarding({
+      if (onboardingReload === 0) setOnboarding({
         tenant: { status: "creating", name: "Demo" },
         providers: [],
         samples: { status: "blocked", items: onboardingSamples },
       });
       loadOnboarding(csrfToken, controller.signal, fetchImpl, onSessionExpired, isCurrent)
         .then((state) => {
-          if (current && state) setOnboarding(state);
+          if (current && state) setOnboarding(previous =>
+            previous.tenant.status === "ready" && state.tenant.status === "ready" &&
+            previous.tenant.key === state.tenant.key && previous.samples.status === "complete"
+              ? { ...state, samples: previous.samples } : state);
         })
         .catch((error: unknown) => {
           if (current && !aborted(error)) {
@@ -1559,6 +1565,9 @@ function RoutedApp({
   // Privileged destinations stay hidden until the server principal arrives;
   // falling back to the full list would flash Services to read-only members.
   if (route.kind === "onboarding") {
+    const tenant = onboarding.tenant;
+    const directory = onboarding.directory;
+    const canEdit = tenant.status === "ready" && !!principal && canWriteTenantCredentials(principal.role, membershipAccess(principal.user, tenant.key));
     return (
       <OnboardingPage
         onRetry={() => setOnboardingReload((version) => version + 1)}
@@ -1571,6 +1580,25 @@ function RoutedApp({
             setOnboarding,
           )
         }
+        onDashboard={tenant.status === "ready" ? async () => {
+          const response = await fetchImpl("/api/onboarding/demo-tenant/complete", {
+            method: "POST", credentials: "same-origin",
+            headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+            body: JSON.stringify({ tenant_key: tenant.key }),
+          });
+          if (response.status === 401) onSessionExpired();
+          if (!response.ok) throw new Error("Onboarding completion failed");
+          routerNavigate(`/t/${encodeURIComponent(tenant.key)}/dashboard`, { replace: true });
+        } : undefined}
+        serviceControls={tenant.status === "ready" && directory ? <ScopedServicesApp inline
+          scope={{ kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }}
+          csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired}
+          canEdit={canEdit} canEditApplications={!!principal && effectiveAccess(principal.role, "tenant_services", membershipAccess(principal.user, tenant.key)) === "write"}
+          onNavigate={routerNavigate} onConnectionsChanged={() => setOnboardingReload(version => version + 1)}
+          renderInventory={({ onManage }) => <OnboardingConnections
+            providers={installedSetupProviders(directory.providerCapabilities, directory.modelCatalog)}
+            connections={directory.bindings} onManage={canEdit ? onManage : undefined} />}
+        /> : undefined}
         onManageServices={
           onboarding.tenant.status === "ready"
             ? () => {
@@ -1831,21 +1859,13 @@ async function loadOnboarding(
 
   return {
     tenant: { status: "ready", key: tenant.key, name: tenant.name },
+    directory,
     providers,
     samples: {
-      status: samplePrerequisitesMet(providers) ? "ready" : "blocked",
+      status: receptionistReady(directory.bindings, installedSetupProviders(directory.providerCapabilities, directory.modelCatalog)) ? "ready" : "blocked",
       items: onboardingSamples,
     },
   };
-}
-
-function samplePrerequisitesMet(providers: OnboardingPageState["providers"]) {
-  const valid = new Set(
-    providers
-      .filter((provider) => provider.status === "valid")
-      .map((provider) => provider.provider),
-  );
-  return valid.has("deepgram") && (["google", "zenmux", "openai", "deepseek", "openrouter", "fireworks", "mistral"] as const).some((provider) => valid.has(provider));
 }
 
 async function installOnboardingSamples(
@@ -1883,7 +1903,7 @@ async function installOnboardingSamples(
     if (!response.ok) throw new Error("Sample installation unavailable");
 
     const items = parseInstalledSamples(await response.json());
-    const complete = items.every((sample) => sample.status === "installed");
+    const complete = items.length === 1 && items[0].status === "installed";
     setOnboarding((state) => ({
       ...state,
       samples: {
@@ -1891,7 +1911,7 @@ async function installOnboardingSamples(
         items,
         message: complete
           ? undefined
-          : "Some sample flows were not installed. Existing edited flows were preserved.",
+          : "The sample flow could not be created.",
       },
     }));
   } catch {
@@ -1900,7 +1920,7 @@ async function installOnboardingSamples(
       samples: {
         ...state.samples,
         status: "error",
-        message: "Sample flows could not be loaded. Check the required services and retry.",
+        message: "The sample flow could not be created. Check the required services and retry.",
       },
     }));
   }

@@ -7,5 +7,7 @@ defmodule Vxpipe.Calls.DemoTenantRepository do
 
   @callback fetch(context()) :: {:ok, Tenant.t()} | {:error, term()}
 
+  @callback complete(context(), String.t()) :: :ok | {:error, term()}
+
   @callback ensure(context(), Tenant.t()) :: {:ok, Tenant.t()} | {:error, term()}
 end

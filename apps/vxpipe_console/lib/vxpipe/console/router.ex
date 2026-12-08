@@ -226,6 +226,9 @@ defmodule Vxpipe.Console.Router do
     post "/onboarding/demo-tenant", Vxpipe.Console.AdminOnboardingController, :ensure_demo_tenant,
       metadata: %{console_product_api: true}
 
+    post "/onboarding/demo-tenant/complete", Vxpipe.Console.AdminOnboardingController, :complete,
+      metadata: %{console_product_api: true}
+
     post "/onboarding/demo-tenant/samples",
          Vxpipe.Console.AdminOnboardingController,
          :install_samples, metadata: %{console_product_api: true}

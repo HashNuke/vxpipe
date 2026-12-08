@@ -27,6 +27,11 @@ export function WorkspaceDirectory() {
   />;
 }
 export function WorkspaceDashboard() {
+  const { data } = useConsoleNavigation();
+  return data.tenant?.onboardingPending ? <p role="status">Opening onboarding…</p> : <TenantDashboard />;
+}
+
+function TenantDashboard() {
   const { tenantKey = "" } = useParams();
   const { api, data, fail } = useConsoleNavigation();
   const [result, setResult] = useState<DashboardData>();
