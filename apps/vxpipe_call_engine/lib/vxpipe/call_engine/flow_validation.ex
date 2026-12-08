@@ -76,6 +76,16 @@ defmodule Vxpipe.CallEngine.FlowValidation do
     end
   end
 
+  @spec valid_participant_name?(term()) :: boolean()
+  def valid_participant_name?(value) when is_binary(value) do
+    String.valid?(value) and byte_size(value) in 1..128 and
+      String.normalize(value, :nfc) == value and String.trim(value) == value and
+      not String.starts_with?(value, "\uFEFF") and not String.ends_with?(value, "\uFEFF") and
+      not Regex.match?(~r/[\p{Cc}\p{Zl}\p{Zp}]/u, value)
+  end
+
+  def valid_participant_name?(_value), do: false
+
   def invalid(code, message, path, reason) do
     {:error, Error.new(code, message, details: %{"path" => path, "reason" => reason})}
   end

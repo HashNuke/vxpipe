@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   }
 
   alias Vxpipe.CallEngine.FlowValidation
+  alias Vxpipe.CallEngine.Flow.PromptMentions
 
   @all_fields [
     :name,
@@ -20,6 +21,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :connection,
     :transfer_notice,
     :prompt,
+    :prompt_mentions,
     :first_message,
     :model_type,
     :capabilities,
@@ -44,6 +46,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :type,
     :description,
     :prompt,
+    :prompt_mentions,
     :first_message,
     :model_type,
     :capabilities,
@@ -71,12 +74,14 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :transfer_history,
     :variable_permissions
   ]
-  defstruct @enforce_keys ++ [name: nil, model_type: nil, guardrails: %Guardrails{}]
+  defstruct @enforce_keys ++
+              [name: nil, prompt_mentions: [], model_type: nil, guardrails: %Guardrails{}]
 
   @type t :: %__MODULE__{
           flow_key: String.t(),
           kind: :human | :agent,
           name: nil | String.t(),
+          prompt_mentions: [map()],
           model_type: nil | :llm | :speech_to_speech,
           description: nil | String.t(),
           connection: nil | ConnectionIntent.t(),
@@ -114,7 +119,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
         do: @all_fields -- [:capabilities, :model_type, :while_present],
         else: @all_fields
 
-    fields = if Keyword.get(options, :names?), do: fields, else: List.delete(fields, :name)
+    fields =
+      if Keyword.get(options, :names?), do: fields, else: fields -- [:name, :prompt_mentions]
 
     with {:ok, flow_key} <-
            FlowValidation.identifier(flow_key, code, message, path),
@@ -156,6 +162,21 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
        )}
     end
   end
+
+  def transfer_destination?(%__MODULE__{kind: :agent}), do: true
+
+  def transfer_destination?(%__MODULE__{
+        kind: :human,
+        connection: %ConnectionIntent{admission: :transfer} = connection
+      }) do
+    case connection do
+      %{service: :web, mode: :receive} -> true
+      %{service: service, mode: :dial} when is_binary(service) -> true
+      _ -> false
+    end
+  end
+
+  def transfer_destination?(_participant), do: false
 
   defp model_type(%{model_type: value}, capabilities, code, message, path) do
     with {:ok, mode} <-
@@ -205,10 +226,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   end
 
   defp participant_name(%{name: name}, path) do
-    if is_binary(name) and String.valid?(name) and byte_size(name) in 1..128 and
-         String.normalize(name, :nfc) == name and String.trim(name) == name and
-         not String.starts_with?(name, "\uFEFF") and not String.ends_with?(name, "\uFEFF") and
-         not Regex.match?(~r/[\p{Cc}\p{Zl}\p{Zp}]/u, name) do
+    if FlowValidation.valid_participant_name?(name) do
       {:ok, name}
     else
       FlowValidation.invalid(
@@ -256,7 +274,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          transfers: [],
          transfer_history: nil,
          variable_permissions: %VariablePermissions{},
-         guardrails: %Guardrails{}
+         guardrails: %Guardrails{},
+         prompt_mentions: []
        }}
     end
   end
@@ -265,6 +284,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     with {:ok, prompt_input} <- FlowValidation.fetch(input, :prompt, code, message, path),
          {:ok, prompt} <-
            FlowValidation.string(prompt_input, code, message, path ++ ["prompt"], maximum: 32_768),
+         {:ok, prompt_mentions} <-
+           PromptMentions.parse(Map.get(input, :prompt_mentions, []), path ++ ["prompt_mentions"]),
          {:ok, first_message, first_message_text} <-
            first_message(
              Map.get(input, :first_message, %{
@@ -295,7 +316,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          transfers: transfers,
          transfer_history: transfer_history,
          variable_permissions: variable_permissions,
-         guardrails: guardrails
+         guardrails: guardrails,
+         prompt_mentions: prompt_mentions
        }}
     end
   end
