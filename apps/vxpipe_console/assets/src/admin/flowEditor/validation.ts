@@ -2,12 +2,13 @@ import type { SourceIssue } from "./types";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { validatePolicies } from "./validationPolicies";
 import { validateVariables } from "./validationVariables";
-import { validateParticipantNames } from "./participant-names";
+import { editableSchemaVersions } from "./editSource";
+import { occupiedParticipantSequence, validateParticipantNames } from "./participant-names";
 import { validateParticipant } from "./validationParticipants";
 
 import { conversationLanguageCodes } from "./conversation-language-codes";
 
-const rootFields = ["conversation_languages", "schema_version", "name", "incoming_call", "outgoing_call", "entry_caller", "entry_receiver", "participants", "defaults", "opening_audio", "wait_sounds", "media_policy", "call_variables", "transfer_policy", "tool_visibility", "tool_visibility_overrides", "limits"];
+const rootFields = ["conversation_languages", "schema_version", "name", "incoming_call", "outgoing_call", "entry_caller", "entry_receiver", "participants", "defaults", "opening_audio", "wait_sounds", "media_policy", "call_variables", "transfer_policy", "tool_visibility", "tool_visibility_overrides", "limits", "participant_key_sequence"];
 
 export function validateSource(value: unknown): SourceIssue[] {
   const fields = new Fields();
@@ -19,6 +20,14 @@ export function validateSource(value: unknown): SourceIssue[] {
   }
   fields.text(source.name, ["name"], 256, true);
   const participants = fields.object(source.participants, ["participants"]);
+  if (source.participant_key_sequence !== undefined) {
+    const path = ["participant_key_sequence"];
+    if (typeof source.schema_version === "string" && editableSchemaVersions.includes(source.schema_version)) {
+      fields.integer(source.participant_key_sequence, path, occupiedParticipantSequence(participants), Number.MAX_SAFE_INTEGER);
+    } else {
+      fields.issue(path, "is not supported in this schema version");
+    }
+  }
   if (!Object.keys(participants).length) fields.issue(["participants"], "must be a non-empty object");
   for (const [key, participant] of Object.entries(participants)) validateParticipant(fields, source, key, participant, participants);
   validateParticipantNames(fields, participants);
