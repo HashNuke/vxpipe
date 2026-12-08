@@ -1,3 +1,4 @@
+import { storySetupProviders } from "./stories/morseProviderFixture";
 import { modelCatalogFixture } from "./modelCatalogFixtures";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -27,7 +28,6 @@ import {
   effectiveSetupConnections,
   voiceSetupReady,
   installedSetupProviders,
-  setupProviders,
   modelRecommendation,
   providersFor,
   setupProvider,
@@ -233,7 +233,7 @@ export function OnboardingStory({
   scenario: OnboardingScenario;
   theme: "dark" | "light";
 }) {
-  const providers = installedSetupProviders(Object.fromEntries(setupProviders.map((provider) => [
+  const providers = installedSetupProviders(Object.fromEntries(storySetupProviders().map((provider) => [
     provider.id, ["credential", ...provider.capabilities.map((capability) => capability === "s2s" ? "sts" : capability)],
   ])), modelCatalogFixture);
   const [initialKeysForm, setInitialKeysForm] = useState(scenario.startsWith("api-key") && !["api-key-existing", "api-key-created"].includes(scenario));
@@ -301,7 +301,7 @@ export function OnboardingStory({
   const connections = effectiveSetupConnections(
     platformConnections,
     tenantConnections,
-  );
+  ).filter(connection => providers.some(provider => provider.id === connection.provider));
   const platformPage = page === "platform";
   const [modal, setModal] = useState(() => initialModal(scenario));
   const [telnyxApplications, setTelnyxApplications] = useState<Record<string, string>>(() =>

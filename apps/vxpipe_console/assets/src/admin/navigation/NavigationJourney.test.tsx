@@ -157,3 +157,9 @@ test("reopening Demo resumes setup until Go to dashboard is clicked", async () =
   fireEvent.click(screen.getByRole("button", { name: "Go to dashboard" }));
   expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
+
+test("onboarding preview hides the diagnostic MorseCode API by default", () => {
+  render(<NavigationJourney initialPath="/getting-started" />);
+  expect(screen.getByRole("button", { name: "Add Deepgram" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Add MorseCode API" })).not.toBeInTheDocument();
+});

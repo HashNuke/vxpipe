@@ -4,6 +4,7 @@ defmodule Vxpipe.Calls.OperatorServiceBindings do
     EffectiveServiceBindings,
     InstallationOperator,
     ProviderAuth,
+    ProviderVisibility,
     UserAuthorization
   }
 
@@ -23,7 +24,12 @@ defmodule Vxpipe.Calls.OperatorServiceBindings do
 
   def list(%InstallationOperator{grant: :installation_operator}, scope, options) do
     with {:ok, directory} <- EffectiveServiceBindings.list(scope, options) do
-      {:ok, Map.put(directory, :model_catalog, Vxpipe.CallEngine.ModelCatalog.catalog())}
+      {:ok,
+       ProviderVisibility.directory(
+         directory,
+         model_catalog(nil),
+         ProviderVisibility.hidden_ids()
+       )}
     end
   end
 
@@ -47,7 +53,12 @@ defmodule Vxpipe.Calls.OperatorServiceBindings do
   defp read(principal, :platform, fetch, provider) do
     with :ok <- UserAuthorization.authorize_installation(principal, "platform_services.read"),
          {:ok, directory} <- fetch.(:platform) do
-      {:ok, Map.put(directory, :model_catalog, model_catalog(provider))}
+      {:ok,
+       ProviderVisibility.directory(
+         directory,
+         model_catalog(provider),
+         ProviderVisibility.hidden_ids()
+       )}
     end
   end
 
@@ -65,7 +76,12 @@ defmodule Vxpipe.Calls.OperatorServiceBindings do
           end)
         end
 
-      {:ok, Map.put(directory, :model_catalog, model_catalog(provider))}
+      {:ok,
+       ProviderVisibility.directory(
+         directory,
+         model_catalog(provider),
+         ProviderVisibility.hidden_ids()
+       )}
     end
   end
 

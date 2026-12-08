@@ -42,24 +42,44 @@ export const Light: Story = { args: { theme: "light" } };
 export const BenchmarkEnabled: Story = { play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("checkbox", { name: "Benchmark using Silero VAD" }));
-  await expect(canvas.getByRole("checkbox")).toBeChecked();
+  await expect(canvas.getByRole("checkbox", { name: "Benchmark using Silero VAD" })).toBeChecked();
+  await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+  await expect(await canvas.findByText("Diagnostics setting saved.")).toBeVisible();
 } };
 export const BenchmarkSaveFailure: Story = { args: { saveBehavior: "failure" }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("checkbox", { name: "Benchmark using Silero VAD" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
   await expect(canvas.getByRole("alert")).toBeVisible();
 } };
 
+export const MorseProviderEnabled: Story = { play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const morse = await canvas.findByRole("checkbox", { name: "Enable MorseCode provider" });
+  await expect(morse).not.toBeChecked();
+  await userEvent.click(morse);
+  await expect(morse).toBeChecked();
+  await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+  await expect(await canvas.findByText("Diagnostics setting saved.")).toBeVisible();
+} };
+export const MorseProviderSaveFailure: Story = { args: { saveBehavior: "failure" }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(await canvas.findByRole("checkbox", { name: "Enable MorseCode provider" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+  await expect(canvas.getByRole("alert")).toBeVisible();
+} };
 
 export const BenchmarkSaving: Story = { args: { actor: "admin", saveBehavior: "pending" }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("checkbox", { name: "Benchmark using Silero VAD" }));
-  await expect(canvas.getByRole("checkbox")).toBeDisabled();
-  await expect(canvas.getByText("Saving diagnostics setting…")).toBeVisible();
+  await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+  await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(canvas.getByText("Saving…")).toBeVisible();
 } };
 export const BenchmarkConflict: Story = { args: { actor: "admin", diagnosticsScenario: "conflict" }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("checkbox", { name: "Benchmark using Silero VAD" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
   await expect(canvas.getByRole("alert")).toHaveTextContent("changed elsewhere");
-  await expect(canvas.getByRole("checkbox")).toBeDisabled();
+  await expect(canvas.getByRole("checkbox", { name: "Benchmark using Silero VAD" })).toBeDisabled();
 } };

@@ -6,6 +6,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
   alias Vxpipe.Calls.{
     FlowAuthorization,
     EffectiveServiceBindings,
+    ProviderVisibility,
     UserAuthorization
   }
 
@@ -24,7 +25,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
          {:ok, providers} <- ModelCatalog.providers(capability),
          {:ok, %{bindings: bindings}} <- EffectiveServiceBindings.list(tenant_key, options) do
       visible = visible_bindings(principal, bindings)
-      {:ok, %{providers: Enum.map(providers, &availability(&1, visible))}}
+      {:ok, %{providers: available_providers(providers, visible)}}
     end
   end
 
@@ -32,7 +33,7 @@ defmodule Vxpipe.Calls.ProviderCatalog do
     with :ok <- FlowAuthorization.authorize(authority, :read, tenant_key),
          {:ok, providers} <- ModelCatalog.providers(capability),
          {:ok, %{bindings: bindings}} <- EffectiveServiceBindings.list(tenant_key, options) do
-      {:ok, %{providers: Enum.map(providers, &availability(&1, bindings))}}
+      {:ok, %{providers: available_providers(providers, bindings)}}
     end
   end
 
@@ -42,6 +43,12 @@ defmodule Vxpipe.Calls.ProviderCatalog do
          {:ok, _directory} <- EffectiveServiceBindings.list(tenant_key, options) do
       {:ok, %{models: models}}
     end
+  end
+
+  defp available_providers(providers, bindings) do
+    providers
+    |> ProviderVisibility.filter(& &1.id, ProviderVisibility.hidden_ids())
+    |> Enum.map(&availability(&1, bindings))
   end
 
   defp availability(provider, bindings) do

@@ -30,7 +30,12 @@ defmodule Vxpipe.Persistence.DiagnosticsSettingsStoreTest do
     [event] =
       Repo.all(from(e in UserAccessEvent, where: e.action == "diagnostics_settings_updated"))
 
-    assert event.summary == %{"enabled" => true, "revision" => 1}
+    assert event.summary == %{
+             "enabled" => true,
+             "morse_provider_enabled" => false,
+             "revision" => 1
+           }
+
     user = Repo.get_by!(IdentityUser, public_id: actor.user_public_id)
     assert event.actor_user_id == user.id
     assert {:ok, %{enabled: true, revision: 1}} = DiagnosticsSettingsStore.snapshot()

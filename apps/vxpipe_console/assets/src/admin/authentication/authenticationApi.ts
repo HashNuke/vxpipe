@@ -8,7 +8,7 @@ export type ConnectedClient = {
   expires_at: string;
 };
 
-export type DiagnosticsSettings = { enabled: boolean; revision: number };
+export type DiagnosticsSettings = { enabled: boolean; morse_provider_enabled: boolean; revision: number };
 
 export type InstallationSettings = { public_url: string | null; revision: number };
 
@@ -158,8 +158,8 @@ export class AuthenticationApi {
 
   diagnosticsSettings() { return this.request<DiagnosticsSettings>("/api/installation/diagnostics"); }
 
-  updateDiagnosticsSettings(enabled: boolean, revision: number) {
-    return this.request<DiagnosticsSettings>("/api/installation/diagnostics", "PATCH", { enabled, revision });
+  updateDiagnosticsSettings(enabled: boolean, morseProviderEnabled: boolean, revision: number) {
+    return this.request<DiagnosticsSettings>("/api/installation/diagnostics", "PATCH", { enabled, morse_provider_enabled: morseProviderEnabled, revision });
   }
 
   installation() { return this.request<InstallationSettings>("/api/installation"); }

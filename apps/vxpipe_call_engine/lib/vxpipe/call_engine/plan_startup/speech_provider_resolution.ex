@@ -160,6 +160,20 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
   defp authenticate_speech(options, nil), do: {:ok, options}
 
   defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
+         provider: "morse_code_api",
+         payload: %{"base_url" => origin, "api_key" => key}
+       })
+       when is_binary(origin) and is_binary(key),
+       do: {:ok, [base_url: origin, api_key: key] ++ options}
+
+  defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
+         provider: "morse_code_api",
+         payload: %{"base_url" => origin}
+       })
+       when is_binary(origin),
+       do: {:ok, [base_url: origin] ++ options}
+
+  defp authenticate_speech(options, %Vxpipe.CallEngine.ProviderCredential{
          provider: provider,
          auth_kind: "api_key",
          payload: %{"api_key" => key, "region" => region}

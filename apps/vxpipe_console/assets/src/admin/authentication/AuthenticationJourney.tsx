@@ -5,7 +5,6 @@ import { ConnectedClientsPage } from "./ConnectedClientsPage";
 import { connectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
 import { AuthPage } from "./AuthPage";
 import { DiagnosticsSettingsFixture, type DiagnosticsScenario } from "./DiagnosticsSettingsFixture";
-import { InstallationSettingsPage } from "./InstallationSettingsPage";
 import { FormMessage } from "./FormField";
 import { ResetPasswordPage } from "./ResetPasswordPage";
 import { RoleEditorPage } from "./RoleEditorPage";
@@ -56,7 +55,6 @@ export function AuthenticationJourney({
   );
   const [notice, setNotice] = useState<string>();
   const [publicUrl, setPublicUrl] = useState(initialPublicUrl);
-  const [installationState, setInstallationState] = useState(state);
   useEffect(() => {
     const update = () => {
       if (window.location.hash.startsWith("#/"))
@@ -142,14 +140,8 @@ export function AuthenticationJourney({
       />
     );
   } else if (path === "/platform/installation") {
-    page = <InstallationSettingsPage roleKind={currentRole.kind} publicUrl={publicUrl} state={installationState}
-      diagnostics={<DiagnosticsSettingsFixture behavior={saveBehavior} state={state} scenario={diagnosticsScenario} />}
-      onRetry={() => setInstallationState("ready")} onSave={async url => {
-        const error = await result();
-        if (error) return { error };
-        setPublicUrl(url);
-        return {};
-      }} />;
+    page = <DiagnosticsSettingsFixture behavior={saveBehavior} state={state}
+      scenario={diagnosticsScenario} roleKind={currentRole.kind} initialPublicUrl={publicUrl} />;
   } else if (path === "/account/connections") {
     page = <ConnectedClientsPage api={connectionsApi} />;
   } else if (path === "/account") {

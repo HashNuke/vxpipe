@@ -1,3 +1,4 @@
+import { storyMorseProviderEnabled } from "../stories/morseProviderFixture";
 import { StoryNavigationContext } from "../stories/storyNavigation";
 import {
   ArrowRight,
@@ -133,6 +134,8 @@ export function ServiceConnectionsPreview({
     { provider: "telnyx", source: "tenant", status: "connected" },
     ...(scenario === "already-connected-ai" ? [{ provider: "google" as const, source: "tenant" as const, status: "connected" as const }] : []),
   ]);
+  const visibleConnections = (providerConnections ?? providers).filter(connection =>
+    connection.provider !== "morse_code_api" || storyMorseProviderEnabled());
   const [existingService, setExistingService] = useState<ExistingService | null>(
     scenario === "already-connected-ai" ? { name: "Google AI Studio" }
       : scenario === "already-connected-mcp" ? { name: "Cal.com" } : null,
@@ -320,10 +323,10 @@ export function ServiceConnectionsPreview({
             search={search} onSearch={setSearch} cursor={cursor} onCursor={setCursor}
             pageSize={paginated ? 3 : 20} previewPageState={scenario === "directory-page-loading" ? "loading" : scenario === "directory-page-error" ? "error" : "ready"}
             catalog={catalog} directoryState={directoryState} connectionState={connectionLoadState ?? connectionState}
-            providerConnections={providerConnections ?? providers} mcpConnections={connections}
+            providerConnections={visibleConnections} mcpConnections={connections}
             onRetryDirectory={() => setDirectoryState("ready")} onRetryConnections={onRetryConnectionStatus ?? (() => setConnectionState("ready"))}
             category={directoryCategory} onCategory={setDirectoryCategory} categoryHref={categoryHref}
-            connectedCount={(providerConnections ?? providers).length + (platform ? 0 : connections.length)}
+            connectedCount={visibleConnections.length + (platform ? 0 : connections.length)}
             onSelect={choose} onProvider={chooseProvider}
             renderConnected={query => <div className="connected-integrations">
               {renderInventory ? renderInventory({ query,

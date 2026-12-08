@@ -8,6 +8,7 @@ defmodule Vxpipe.Calls.DemoSampleCapabilities do
   def resolve(bindings, allow_platform?) do
     connected =
       bindings
+      |> Vxpipe.Calls.ProviderVisibility.bindings()
       |> Enum.filter(&(&1.status == :connected))
       |> Enum.sort_by(
         &{&1.source == :platform, &1.provider != "deepgram", &1.provider, &1.name != &1.provider,
