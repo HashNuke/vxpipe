@@ -106,7 +106,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (demo && (path === "/getting-started" || (onboardingPending && path === `/t/${demo.key}/dashboard`))) {
     return shell(<OnboardingPreview tenant={demo} connected={demoServices} installed={sampleCreated}
       onConnect={id => setDemoServices(current => current.includes(id) ? current : [...current, id])}
-      onInstall={() => setSampleCreated(true)} onManageServices={() => navigate(`/t/${demo.key}/services`)}
+      onInstall={() => setSampleCreated(true)}
       onDashboard={async () => { setOnboardingPending(false); navigate(`/t/${demo.key}/dashboard`); }} />);
   }
   if (path === "/tenants/new") return shell(canCreateTenants(role) ? <TenantCreationForm onCancel={() => navigate("/tenants")} onCreate={async name => {

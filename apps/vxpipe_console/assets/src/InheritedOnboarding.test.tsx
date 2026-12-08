@@ -87,7 +87,7 @@ test("retries a failed effective directory read without treating it as empty set
   expect(screen.queryByText("Inherited from platform")).not.toBeInTheDocument();
 });
 
-test("onboarding counts inherited services and opens the tenant service inventory", async () => {
+test("onboarding shows inherited services without sending users to the inventory", async () => {
   window.history.replaceState({}, "", "/admin/onboarding");
   const fetchImpl = vi.fn((url: RequestInfo | URL) => {
     if (url === "/api/onboarding/demo-tenant")
@@ -121,14 +121,7 @@ test("onboarding counts inherited services and opens the tenant service inventor
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Review Google AI Studio" })).toBeVisible();
   expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Manage services" }));
-  expect(await screen.findByRole("heading", { name: "Integrations" })).toBeVisible();
-  expect(await screen.findByRole("button", { name: "Edit Google AI Studio" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Edit Deepgram" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Remove .* credentials/ })).not.toBeInTheDocument();
-  expect(window.location.pathname).toBe(
-    "/t/AAAAAAAAAAAAAAAA/services",
-  );
+  expect(screen.queryByRole("button", { name: "Manage services" })).not.toBeInTheDocument();
 });
 
 test("a connected named binding can supply speech capabilities", async () => {
@@ -147,9 +140,8 @@ test("a connected named binding can supply speech capabilities", async () => {
         }),
   );
   render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
-  await screen.findByRole("button", { name: "Manage services" });
+  await screen.findByRole("button", { name: "Review Deepgram · another-speech" });
   expect(screen.getByRole("button", { name: "Create sample flow" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Manage services" })).toBeEnabled();
 });
 
 const capabilityCases: [string, Record<string, string[]>, boolean][] = [
