@@ -478,3 +478,20 @@ test("participant JSON can be drafted while a first guardrail save assigns row i
   expect((screen.getByRole("textbox", { name: "Participant JSON" }) as HTMLTextAreaElement).value).toContain("My pending edit");
   expect(screen.getByRole("button", { name: "Apply JSON" })).toBeDisabled();
 });
+
+test("undoing in a freshly selected agent cannot import another participant's instructions", () => {
+  const initial = structuredClone(snapshot);
+  const participants = initial.document.source.participants;
+  if (participants.intake?.type !== "agent") throw new Error("Expected an intake agent");
+  const mention = { start: 0, end: 5, text: "@Desk", kind: "participant" as const, participant_ref: "specialist" };
+  participants.intake.prompt = "@Desk first agent.";
+  participants.intake.prompt_mentions = [mention];
+  participants.billing = { ...participants.intake, prompt: "@Desk second agent." };
+  render(<FlowEditor {...properties()} snapshot={initial} />);
+  click("Select intake");
+  click("Select billing");
+  const field = screen.getByRole("textbox", { name: "Prompt" });
+  expect(field).toHaveValue("@specialist second agent.");
+  fireEvent.keyDown(field, { key: "z", ctrlKey: true });
+  expect(field).toHaveValue("@specialist second agent.");
+});

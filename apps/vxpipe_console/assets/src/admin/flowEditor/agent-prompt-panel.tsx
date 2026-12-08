@@ -1,9 +1,16 @@
+import { useId } from "react";
 import { ChoiceField, TextField } from "./editor-fields";
 import { editSource } from "./editSource";
 import { agent, setFirstMessage } from "./edits";
+import { isTransferDestination } from "./participants";
+import { effectiveParticipantName } from "./participant-names";
+import { PromptEditor, type TransferOption, type VariableOption } from "./prompt-editor";
 import type { InspectorProps } from "./inspectorTypes";
+import { useIssueField } from "./issue-context";
+import type { PromptMention } from "./types";
 
 export function AgentPromptPanel({ document, onChange, issues, participantKey }: InspectorProps & { participantKey: string }) {
+  const helpId = useId();
   const target = agent(document.source, participantKey);
   const path = ["participants", participantKey];
   const outgoingHandler = document.source.outgoing_call?.handled_by === participantKey;
@@ -11,9 +18,43 @@ export function AgentPromptPanel({ document, onChange, issues, participantKey }:
   const firstMessage = target.first_message;
   const savedMode = firstMessage?.mode;
   const mode = savedMode === "generated" ? "agent_speaks_first" : savedMode === "fixed" ? "fixed_text" : savedMode;
+  const { ref, errors } = useIssueField([...path, "prompt"], issues ?? []);
+  const { ref: mentionRef, errors: mentionErrors } = useIssueField([...path, "prompt_mentions"], issues ?? []);
+
+  const configured = Array.isArray(target.transfers) ? target.transfers : [];
+  const transferOptions: TransferOption[] = configured
+    .filter((ref) => ref !== participantKey && isTransferDestination(document.source, ref))
+    .map((ref) => ({ ref, label: effectiveParticipantName(document.source, ref) }));
+
+  const sections = document.source.call_variables?.sections ?? {};
+  const grants = target.variable_permissions ?? {};
+  const variableOptions: VariableOption[] = Object.entries(sections).flatMap(([section, value]) => {
+    if (!Object.hasOwn(grants, section) || !grants[section]?.includes("read")) return [];
+    return Object.keys(value.schema.properties ?? {}).map((field) => ({ section, field }));
+  });
+
+  const getDisplayLabel = (mention: PromptMention) => {
+    if (mention.kind === "variable") return mention.text;
+    if (!Object.hasOwn(document.source.participants, mention.participant_ref)) return mention.text;
+    return `@${effectiveParticipantName(document.source, mention.participant_ref)}`;
+  };
+
   return <fieldset disabled={document.readOnly} className="space-y-5">
-    <TextField label="Prompt" path={[...path, "prompt"]} issues={issues} disabled={document.readOnly} value={target.prompt} multiline rows={10} hint="Describe how this agent should handle the conversation. Use at least 100 characters."
-      onChange={(prompt) => onChange(editSource(document, (source) => { agent(source, participantKey).prompt = prompt; }))} />
+    <div ref={ref} tabIndex={-1} className="space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-field-path={JSON.stringify([...path, "prompt"])}>
+      <div ref={mentionRef} tabIndex={-1}><PromptEditor key={participantKey} invalid={errors.length + mentionErrors.length > 0} describedBy={helpId} value={target.prompt} mentions={target.prompt_mentions ?? []} readOnly={document.readOnly}
+        transferOptions={transferOptions} variableOptions={variableOptions} getDisplayLabel={getDisplayLabel}
+        onCommit={(prompt, mentions) => onChange(editSource(document, (source) => {
+          const next = agent(source, participantKey);
+          next.prompt = prompt;
+          if (mentions.length) next.prompt_mentions = mentions;
+          else delete next.prompt_mentions;
+        }))} /></div>
+      <div id={helpId} className="space-y-1 text-xs">
+        <p className="text-muted-foreground">Describe how this agent should handle the conversation. Use at least 100 characters.</p>
+        {errors.map((issue, index) => <p className="text-destructive" key={`prompt-${index}`}>{issue.reason}</p>)}
+        {mentionErrors.map((issue, index) => <p className="text-destructive" key={`mention-${index}`}>{issue.reason}</p>)}
+      </div>
+    </div>
     <ChoiceField label="First message" path={[...path, "first_message", "mode"]} issues={issues} disabled={document.readOnly} value={mode ?? defaultMode}
       choices={[{ value: "wait_for_input", label: "Wait for input" }, { value: "agent_speaks_first", label: "Agent speaks first" }, { value: "fixed_text", label: "Fixed text" }]}
       hint={outgoingHandler ? "This agent speaks first by default." : "This agent waits for input by default."}
