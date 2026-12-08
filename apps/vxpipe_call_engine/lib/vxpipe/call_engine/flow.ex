@@ -134,6 +134,7 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, participants_input} <-
            FlowValidation.fetch(input, :participants, code, message, []),
          {:ok, participants} <- participants(participants_input, direction, schema_input),
+         :ok <- unique_participant_names(participants),
          :ok <- Direction.validate(direction, participants),
          :ok <- validate_decisions_guardrails(defaults, participants, code, message),
          :ok <- validate_transfers(participants, code, message),
@@ -233,7 +234,7 @@ defmodule Vxpipe.CallEngine.Flow do
                key,
                participant_input,
                Direction.participant_options(direction, key, inherit_entry_settings?) ++
-                 [guardrails?: guardrails?]
+                 [guardrails?: guardrails?, names?: inherit_entry_settings?]
              ) do
           {:ok, participant} -> {:cont, {:ok, Map.put(participants, key, participant)}}
           {:error, _error} = error -> {:halt, error}
@@ -246,6 +247,21 @@ defmodule Vxpipe.CallEngine.Flow do
 
   defp participants(_value, _direction, _inherit_entry_settings?) do
     invalid(["participants"], "must be a non-empty object")
+  end
+
+  defp unique_participant_names(participants) do
+    duplicates =
+      participants
+      |> Enum.group_by(fn {key, participant} -> participant.name || key end)
+      |> Enum.flat_map(fn
+        {_name, [_]} -> []
+        {_name, conflicts} -> for {key, %{name: name}} <- conflicts, name != nil, do: key
+      end)
+
+    case Enum.min(duplicates, fn -> nil end) do
+      nil -> :ok
+      key -> invalid(["participants", key, "name"], "must be unique within the flow")
+    end
   end
 
   defp limits(value, code, message) do

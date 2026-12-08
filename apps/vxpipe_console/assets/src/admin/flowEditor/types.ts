@@ -40,6 +40,7 @@ export type MediaPolicy = {
 };
 export type VariablePermission = ["read"] | ["read", "write"] | ["write", "read"];
 export type ParticipantBase = {
+  name?: string;
   description?: string | null;
   capabilities?: Capabilities;
   while_present?: MediaPolicy;

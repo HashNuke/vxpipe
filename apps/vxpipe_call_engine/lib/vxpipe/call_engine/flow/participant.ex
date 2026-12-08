@@ -14,6 +14,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   alias Vxpipe.CallEngine.FlowValidation
 
   @all_fields [
+    :name,
     :type,
     :description,
     :connection,
@@ -30,6 +31,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :guardrails
   ]
   @human_fields [
+    :name,
     :type,
     :description,
     :connection,
@@ -38,6 +40,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :while_present
   ]
   @agent_fields [
+    :name,
     :type,
     :description,
     :prompt,
@@ -68,11 +71,12 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :transfer_history,
     :variable_permissions
   ]
-  defstruct @enforce_keys ++ [model_type: nil, guardrails: %Guardrails{}]
+  defstruct @enforce_keys ++ [name: nil, model_type: nil, guardrails: %Guardrails{}]
 
   @type t :: %__MODULE__{
           flow_key: String.t(),
           kind: :human | :agent,
+          name: nil | String.t(),
           model_type: nil | :llm | :speech_to_speech,
           description: nil | String.t(),
           connection: nil | ConnectionIntent.t(),
@@ -110,6 +114,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
         do: @all_fields -- [:capabilities, :model_type, :while_present],
         else: @all_fields
 
+    fields = if Keyword.get(options, :names?), do: fields, else: List.delete(fields, :name)
+
     with {:ok, flow_key} <-
            FlowValidation.identifier(flow_key, code, message, path),
          {:ok, input} <-
@@ -124,6 +130,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
              path ++ ["type"]
            ),
          :ok <- reject_kind_fields(input, kind, code, message, path),
+         {:ok, name} <- participant_name(input, path),
          {:ok, description} <- optional_description(input, code, message, path),
          {:ok, capabilities} <-
            Capabilities.new(Map.get(input, :capabilities, %{}), path ++ ["capabilities"]),
@@ -140,6 +147,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          Map.merge(attributes, %{
            flow_key: flow_key,
            kind: kind,
+           name: name,
            model_type: model_type,
            description: description,
            capabilities: capabilities,
@@ -195,6 +203,24 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
         )
     end
   end
+
+  defp participant_name(%{name: name}, path) do
+    if is_binary(name) and String.valid?(name) and byte_size(name) in 1..128 and
+         String.normalize(name, :nfc) == name and String.trim(name) == name and
+         not String.starts_with?(name, "\uFEFF") and not String.ends_with?(name, "\uFEFF") and
+         not Regex.match?(~r/[\p{Cc}\p{Zl}\p{Zp}]/u, name) do
+      {:ok, name}
+    else
+      FlowValidation.invalid(
+        :invalid_flow,
+        "The flow is invalid.",
+        path ++ ["name"],
+        "must be a trimmed, single-line NFC name of at most 128 bytes"
+      )
+    end
+  end
+
+  defp participant_name(_input, _path), do: {:ok, nil}
 
   defp optional_description(input, code, message, path) do
     FlowValidation.optional_string(

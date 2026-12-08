@@ -238,6 +238,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          participant_id: identity.participant_id,
          activation_id: identity.activation_id,
          kind: participant.kind,
+         name: participant.name,
          description: participant.description,
          connection: participant.connection,
          transfer_notice: participant.transfer_notice,
@@ -331,13 +332,15 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
       Map.new(source.transfers, fn flow_key ->
         destination = Map.fetch!(participants, flow_key)
 
+        target = %{
+          flow_key: flow_key,
+          participant_id: destination.participant_id,
+          description: destination.description,
+          reason_required: destination.kind == :human
+        }
+
         {flow_key,
-         %{
-           flow_key: flow_key,
-           participant_id: destination.participant_id,
-           description: destination.description,
-           reason_required: destination.kind == :human
-         }}
+         if(destination.name, do: Map.put(target, :name, destination.name), else: target)}
       end)
 
     {:ok,

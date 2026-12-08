@@ -25,13 +25,14 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
     :transfer_history,
     :variable_permissions
   ]
-  defstruct @enforce_keys ++ [telephony_service: nil, guardrails: %Guardrails{}]
+  defstruct @enforce_keys ++ [name: nil, telephony_service: nil, guardrails: %Guardrails{}]
 
   @type t :: %__MODULE__{
           flow_key: String.t(),
           participant_id: String.t(),
           activation_id: nil | String.t(),
           kind: :human | :agent,
+          name: nil | String.t(),
           description: nil | String.t(),
           connection: nil | ConnectionIntent.t(),
           telephony_service: nil | Vxpipe.CallEngine.Telephony.ServiceReference.t(),

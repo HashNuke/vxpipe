@@ -80,6 +80,11 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
     }
   end
 
+  defp describe_target({flow_key, %{name: name, description: description}}) do
+    details = Enum.reject([name, description], &is_nil/1)
+    "#{flow_key} (#{Enum.join(details, ", ")})"
+  end
+
   defp describe_target({flow_key, %{description: description}})
        when is_binary(description),
        do: "#{flow_key} (#{description})"
