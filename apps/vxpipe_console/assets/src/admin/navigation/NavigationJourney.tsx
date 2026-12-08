@@ -64,7 +64,8 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const [filter, setFilter] = useState<string | null>(new URLSearchParams(initialPath.split("?")[1]).get("flow_id"));
   const [phase] = useState(state);
   const [pickerPhase, setPickerPhase] = useState(pickerState);
-  const key = path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
+  const editMatch = path.match(/^\/tenants\/([^/]+)\/edit$/);
+  const key = editMatch ? decodeURIComponent(editMatch[1]) : path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
   const tenant = visible.find(item => item.key === key);
   useEffect(() => {
     const listener = () => { const next = window.location.hash.slice(1); if (next.startsWith("/") && !next.startsWith("/admin")) setPath(next === "/" ? landing : next); };
@@ -127,7 +128,6 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       pagination={pages > 1 ? <Pagination ariaLabel="Tenant pages" pagination={{ label: `Page ${directoryPage} of ${pages}`, hasPrevious: directoryPage > 1, hasNext: directoryPage < pages }} onPrevious={() => setDirectoryPage(value => value - 1)} onNext={() => setDirectoryPage(value => value + 1)} /> : null}
     />);
   }
-  const editMatch = path.match(/^\/tenants\/([^/]+)\/edit$/);
   if (editMatch) {
     const editKey = decodeURIComponent(editMatch[1]);
     const editTenant = visible.find((item) => item.key === editKey);

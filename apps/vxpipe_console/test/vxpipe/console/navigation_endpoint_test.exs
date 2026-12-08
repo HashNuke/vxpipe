@@ -271,6 +271,23 @@ defmodule Vxpipe.Console.NavigationEndpointTest do
              "/t/#{@key}/dashboard"
   end
 
+  test "tenant settings navigation requires installation tenant write access" do
+    member(["tenants.read", "calls.read", "flows.write", "tenant_services.write"], %{
+      @key => :read_write
+    })
+
+    conn = login()
+    path = "/admin/api/navigation?tenant=#{@key}"
+
+    assert %{"tenant" => %{"can_edit" => false}} =
+             conn |> recycle() |> get(path) |> json_response(200)
+
+    member(["tenants.read", "tenants.write"], %{})
+
+    assert %{"tenant" => %{"can_edit" => true}} =
+             conn |> recycle() |> get(path) |> json_response(200)
+  end
+
   test "authenticated bootstrap is private, scoped, and re-resolves permission changes" do
     member(["calls.read", "tenant_services.read", "tenant_api_keys.write", "users.read"])
     conn = login()

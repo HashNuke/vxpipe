@@ -37,9 +37,9 @@ not authorize editing them.
 
 ### Tenant name and timezone
 
-From **Tenants**, choose **Edit** beside a tenant to change its name or timezone.
+With a tenant selected, open **Tenant Settings** in the sidebar to change its name or timezone. You can also choose **Edit** beside that tenant in the directory.
 Choose **View** to open its workspace. The editor displays its key below the form with a **Copy** button. Saving returns you to the directory and shows a confirmation.
-Editing requires the installation permission `tenants.write`. Names must contain
+Admin and Superadmin can edit these settings. Custom roles need the installation permission `tenants.write`, which also allows creating tenants and editing settings across the installation. The Tenant Manager and Tenant Member templates do not include it. Names must contain
 at least three characters after trimming. The tenant key remains the same when
 you rename a tenant.
 

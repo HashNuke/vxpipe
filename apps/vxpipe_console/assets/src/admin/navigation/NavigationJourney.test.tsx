@@ -119,10 +119,18 @@ test("dashboard has no duplicate resource buttons or retry action", () => {
   expect(screen.getAllByRole("link", { name: "Calls" })).toHaveLength(1);
 });
 
+test("Tenant Settings opens the selected tenant editor and marks only its link current", () => {
+  render(<NavigationJourney initialPath="/t/acme_demo_000001/dashboard" />);
+  fireEvent.click(screen.getByRole("link", { name: "Tenant Settings" }));
+  expect(screen.getByRole("heading", { name: "Edit tenant" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Tenant Settings" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("navigation", { name: "Tenants" }).querySelector("a")).not.toHaveAttribute("aria-current");
+});
+
 test("API Keys moves from tenant navigation into Settings", async () => {
   render(<NavigationJourney initialPath="/t/acme_demo_000001/services" />);
   const links = within(screen.getByRole("navigation", { name: "Tenant" })).getAllByRole("link");
-  expect(links.map(link => link.textContent)).toEqual(["Calls", "Flows", "Integrations"]);
+  expect(links.map(link => link.textContent)).toEqual(["Calls", "Flows", "Integrations", "Tenant Settings"]);
   fireEvent.click(screen.getByRole("link", { name: "Settings" }));
   expect(screen.getByRole("link", { name: "API Keys" })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByRole("table", { name: "API keys" })).toBeVisible();
