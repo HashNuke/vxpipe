@@ -189,7 +189,7 @@ test("timezone dropdown shows readable places and keeps IANA values", () => {
   const timezone = screen.getByRole("combobox", { name: "Timezone" });
   fireEvent.click(timezone);
   fireEvent.change(screen.getByRole("combobox", { name: "Search timezones" }), { target: { value: "Mumbai" } });
-  const india = screen.getByRole("option", { name: /GMT \+05:30 - India(n)? Standard Time/i });
+  const india = screen.getByRole("option", { name: /GMT \+05:30 India(n)? Standard Time/i });
   expect(india).toHaveTextContent(/Mumbai/);
   fireEvent.click(india);
   expect(timezone).toHaveTextContent(/GMT \+05:30/);
@@ -197,8 +197,8 @@ test("timezone dropdown shows readable places and keeps IANA values", () => {
 
 test("fixed-offset timezone choices show the GMT offset once", () => {
   render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="UTC" onCancel={() => {}} onSave={async () => {}} />);
-  chooseTimezone("-12:00", /^GMT -12:00$/);
-  expect(screen.getByRole("combobox", { name: "Timezone" })).toHaveTextContent(/^GMT -12:00$/);
+  chooseTimezone("-09:00", /^GMT -09:00$/);
+  expect(screen.getByRole("combobox", { name: "Timezone" })).toHaveTextContent(/^GMT -09:00$/);
 });
 
 test("edit form trims the name before saving", async () => {

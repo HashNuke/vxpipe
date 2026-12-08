@@ -5,6 +5,11 @@ import { Button } from "../components/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 
+function timezoneLabel(offset: string, name?: string) {
+  const prefix = `GMT ${offset}`;
+  return name && !/^GMT(?:[+-][\d:]+)?$/.test(name) ? `${prefix} ${name}` : prefix;
+}
+
 function timezoneOptions(current: string) {
   const now = new Date();
   const options = getTimeZones({ includeUtc: true, includeGmtOffsets: true, date: now }).map(zone => {
@@ -13,7 +18,7 @@ function timezoneOptions(current: string) {
       .formatToParts(now).find(part => part.type === "timeZoneName")?.value;
     const name = longName && !longName.startsWith("GMT") ? longName : zone.alternativeName;
     const offset = zone.currentTimeFormat.split(" ")[0];
-    const label = name === `GMT${offset}` ? `GMT ${offset}` : `GMT ${offset} - ${name}`;
+    const label = timezoneLabel(offset, name);
     return { value, label, places: zone.mainCities.filter(Boolean).join(", "),
       aliases: zone.group, keywords: [zone.countryName, zone.currentAbbreviation, ...zone.group] };
   });
@@ -21,7 +26,9 @@ function timezoneOptions(current: string) {
   if (current && !options.some(option => option.value === current || option.aliases.includes(current))) {
     const offset = new Intl.DateTimeFormat("en", { timeZone: current, timeZoneName: "longOffset" })
       .formatToParts(now).find(part => part.type === "timeZoneName")?.value ?? "GMT";
-    options.push({ value: current, label: `GMT ${offset.slice(3) || "+00:00"} - ${current}`,
+    const name = new Intl.DateTimeFormat("en", { timeZone: current, timeZoneName: "long" })
+      .formatToParts(now).find(part => part.type === "timeZoneName")?.value;
+    options.push({ value: current, label: timezoneLabel(offset.slice(3) || "+00:00", name),
       places: "", aliases: [current], keywords: [current] });
   }
   return options;
