@@ -59,7 +59,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       |> get("/admin/api/tenants/#{@tenant_key}/flows?page=2")
 
     assert json_response(conn, 200) == %{
-             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant"},
+             "tenant" => %{"key" => @tenant_key, "name" => "Example tenant", "timezone" => "UTC"},
              "flows" => [
                %{
                  "id" => "delivery-rescheduling",
