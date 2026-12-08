@@ -13,7 +13,8 @@ function timezoneOptions(current: string) {
       .formatToParts(now).find(part => part.type === "timeZoneName")?.value;
     const name = longName && !longName.startsWith("GMT") ? longName : zone.alternativeName;
     const offset = zone.currentTimeFormat.split(" ")[0];
-    return { value, label: `GMT ${offset} - ${name}`, places: zone.mainCities.filter(Boolean).join(", "),
+    const label = name === `GMT${offset}` ? `GMT ${offset}` : `GMT ${offset} - ${name}`;
+    return { value, label, places: zone.mainCities.filter(Boolean).join(", "),
       aliases: zone.group, keywords: [zone.countryName, zone.currentAbbreviation, ...zone.group] };
   });
   // Keep a saved identifier even when this version of the catalog lacks its group.

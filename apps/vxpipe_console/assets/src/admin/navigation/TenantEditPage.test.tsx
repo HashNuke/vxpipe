@@ -195,6 +195,12 @@ test("timezone dropdown shows readable places and keeps IANA values", () => {
   expect(timezone).toHaveTextContent(/GMT \+05:30/);
 });
 
+test("fixed-offset timezone choices show the GMT offset once", () => {
+  render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="UTC" onCancel={() => {}} onSave={async () => {}} />);
+  chooseTimezone("-12:00", /^GMT -12:00$/);
+  expect(screen.getByRole("combobox", { name: "Timezone" })).toHaveTextContent(/^GMT -12:00$/);
+});
+
 test("edit form trims the name before saving", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
   render(<TenantEditForm tenantKey="acme_demo_000001" initialName="Acme" initialTimezone="UTC" onCancel={() => {}} onSave={onSave} />);
