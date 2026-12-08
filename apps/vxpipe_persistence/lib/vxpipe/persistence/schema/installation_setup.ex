@@ -4,6 +4,7 @@ defmodule Vxpipe.Persistence.Schema.InstallationSetup do
 
   @primary_key {:key, :string, autogenerate: false}
   schema "installation_setups" do
+    field(:onboarding_complete, :boolean, default: false)
     belongs_to(:demo_tenant, Vxpipe.Persistence.Schema.Tenant)
     timestamps(type: :utc_datetime_usec, updated_at: false)
   end

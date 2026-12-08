@@ -28,16 +28,14 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
     assert {:error, :invalid_tenant_key} = DemoSamples.install(actor, "", [])
   end
 
-  test "ships three parseable, versioned sample flows" do
+  test "ships one parseable, versioned onboarding flow" do
     entries = DemoSamples.catalog("google")
 
-    assert Enum.map(entries, & &1.id) == [
-             "sample-voice-conversation",
-             "sample-agent-handoff",
-             "sample-human-handoff"
-           ]
+    assert Enum.map(entries, & &1.id) == ["sample-voice-conversation"]
 
     for entry <- entries do
+      assert entry.name == "Demo AI Receptionist"
+      assert entry.source.name == entry.name
       assert entry.version == 1
 
       assert {:ok, flow} =

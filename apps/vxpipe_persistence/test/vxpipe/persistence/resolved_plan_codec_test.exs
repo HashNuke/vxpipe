@@ -218,6 +218,34 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
     end
   end
 
+  test "tenant timezone round-trips as a string key and legacy plans default to UTC" do
+    alias Vxpipe.Persistence.ResolvedPlanCodec
+
+    decoded_legacy =
+      legacy_plan(%{})
+      |> :erlang.term_to_binary([:deterministic])
+      |> ResolvedPlanCodec.decode()
+
+    assert {:ok, legacy} = decoded_legacy
+    assert legacy.tenant_timezone == "UTC"
+
+    buenos =
+      legacy_plan(%{})
+      |> Map.put(:tenant_id, "tenant-tz")
+      |> then(fn m ->
+        {:ok, plan} = ResolvedPlanCodec.decode(:erlang.term_to_binary(m))
+        %{plan | tenant_timezone: "America/Argentina/Buenos_Aires"}
+      end)
+
+    encoded = ResolvedPlanCodec.encode(buenos)
+    stored = :erlang.binary_to_term(encoded, [:safe])
+
+    refute Map.has_key?(stored, :tenant_timezone)
+    assert Map.get(stored, "tenant_timezone") == "America/Argentina/Buenos_Aires"
+    assert {:ok, reloaded} = ResolvedPlanCodec.decode(encoded)
+    assert reloaded.tenant_timezone == "America/Argentina/Buenos_Aires"
+  end
+
   defp legacy_plan(capabilities) do
     %{
       __struct__: Vxpipe.CallEngine.ResolvedCallPlan,

@@ -24,6 +24,9 @@ defmodule Vxpipe.Persistence.AdminStore do
   @flow_filter_limit 100
   @service_inventory_limit 100
 
+  @compiled_direction_sql "?->>'direction'"
+  @compiled_service_sql "? #>> ARRAY['participants', ?->>'entry_caller', 'connection', 'service']"
+
   @impl true
   defdelegate search_tenants(repo, scope, query, limit, offset),
     to: Vxpipe.Persistence.TenantDirectoryStore,
@@ -35,70 +38,13 @@ defmodule Vxpipe.Persistence.AdminStore do
     as: :candidates
 
   @impl true
-  def list_tenants(repo, limit, offset) do
-    page_query =
-      from(tenant in Tenant,
-        order_by: [desc: tenant.inserted_at, desc: tenant.key],
-        limit: ^limit,
-        offset: ^offset,
-        select: %{
-          key: tenant.key,
-          name: tenant.name,
-          inserted_at: tenant.inserted_at
-        }
-      )
-
-    total_query = from(tenant in Tenant, select: %{value: count(tenant.id)})
-
-    query =
-      from(total in subquery(total_query),
-        left_join: tenant in subquery(page_query),
-        on: true,
-        order_by: [desc: tenant.inserted_at, desc: tenant.key],
-        select: {tenant.key, tenant.name, tenant.inserted_at, total.value}
-      )
-
-    repository_result(fn ->
-      query
-      |> repo.all()
-      |> tenant_page()
-    end)
-  end
+  def list_tenants(repo, limit, offset),
+    do: Vxpipe.Persistence.TenantDirectoryStore.list(repo, :all, limit, offset)
 
   @impl true
-  def list_tenants_scoped(repo, :all, limit, offset), do: list_tenants(repo, limit, offset)
-  def list_tenants_scoped(_repo, {:keys, []}, _limit, _offset), do: {:ok, {[], 0}}
-
-  def list_tenants_scoped(repo, {:keys, keys}, limit, offset) when is_list(keys) do
-    page_query =
-      from(tenant in Tenant,
-        where: tenant.key in ^keys,
-        order_by: [desc: tenant.inserted_at, desc: tenant.key],
-        limit: ^limit,
-        offset: ^offset,
-        select: %{
-          key: tenant.key,
-          name: tenant.name,
-          inserted_at: tenant.inserted_at
-        }
-      )
-
-    total_query =
-      from(tenant in Tenant,
-        where: tenant.key in ^keys,
-        select: %{value: count(tenant.id)}
-      )
-
-    query =
-      from(total in subquery(total_query),
-        left_join: tenant in subquery(page_query),
-        on: true,
-        order_by: [desc: tenant.inserted_at, desc: tenant.key],
-        select: {tenant.key, tenant.name, tenant.inserted_at, total.value}
-      )
-
-    repository_result(fn -> query |> repo.all() |> tenant_page() end)
-  end
+  defdelegate list_tenants_scoped(repo, scope, limit, offset),
+    to: Vxpipe.Persistence.TenantDirectoryStore,
+    as: :list
 
   @impl true
   def list_flows(repo, tenant_key, limit, offset) do
@@ -167,6 +113,7 @@ defmodule Vxpipe.Persistence.AdminStore do
         select: {
           tenant.key,
           tenant.name,
+          tenant.timezone,
           tenant.inserted_at,
           flow.id,
           flow.name,
@@ -202,26 +149,23 @@ defmodule Vxpipe.Persistence.AdminStore do
 
   @impl true
   def recent_calls(repo, tenant_key, limit) do
-    query =
-      from(call in Call,
-        join: tenant in Tenant,
-        on: tenant.id == call.tenant_id,
-        join: revision in FlowRevision,
-        on: revision.id == call.flow_revision_id,
-        join: flow in Flow,
-        on: flow.id == revision.flow_id,
-        left_join: publication in CallDetailsPublication,
-        on: publication.id == call.latest_details_publication_id,
-        where: tenant.key == ^tenant_key,
-        order_by: [desc: call.created_at, desc: call.public_id],
-        limit: ^limit,
-        select:
-          {call.public_id, type(flow.id, :string), fragment("?->>'name'", revision.source),
-           revision.revision, call.state, call.created_at, call.started_at, call.ended_at,
-           call.terminal_reason, publication.completeness}
-      )
+    repository_result(fn ->
+      case fetch_tenant(repo, tenant_key) do
+        {:error, :tenant_not_found} ->
+          {:ok, []}
 
-    repository_result(fn -> {:ok, Enum.map(repo.all(query), &call_summary/1)} end)
+        {:ok, {_tenant, tenant_id}} ->
+          rows =
+            tenant_id
+            |> directory_base()
+            |> directory_select()
+            |> directory_order()
+            |> limit(^limit)
+            |> repo.all()
+
+          {:ok, Enum.map(rows, &call_summary/1)}
+      end
+    end)
   end
 
   @impl true
@@ -229,27 +173,10 @@ defmodule Vxpipe.Persistence.AdminStore do
     repository_result(fn ->
       with {:ok, {tenant, tenant_id}} <- fetch_tenant(repo, tenant_key) do
         query =
-          from(call in Call,
-            join: revision in FlowRevision,
-            on: revision.id == call.flow_revision_id,
-            join: flow in Flow,
-            on: flow.id == revision.flow_id,
-            left_join: publication in CallDetailsPublication,
-            on: publication.id == call.latest_details_publication_id,
-            where: call.tenant_id == ^tenant_id and call.public_id == ^call_id,
-            select: {
-              call.public_id,
-              type(flow.id, :string),
-              fragment("?->>'name'", revision.source),
-              revision.revision,
-              call.state,
-              call.created_at,
-              call.started_at,
-              call.ended_at,
-              call.terminal_reason,
-              publication.completeness
-            }
-          )
+          tenant_id
+          |> directory_base()
+          |> where([call, _revision, _flow, _publication], call.public_id == ^call_id)
+          |> directory_select()
 
         case repo.one(query) do
           nil -> {:error, :call_not_found}
@@ -397,37 +324,37 @@ defmodule Vxpipe.Persistence.AdminStore do
     end)
   end
 
-  defp tenant_page([{nil, nil, nil, total}]), do: {:ok, {[], total}}
-
-  defp tenant_page(rows) do
-    {tenants, totals} =
-      Enum.map_reduce(rows, [], fn {key, name, inserted_at, total}, totals ->
-        {%DomainTenant{key: key, name: name, inserted_at: inserted_at}, [total | totals]}
-      end)
-
-    case Enum.uniq(totals) do
-      [total] -> {:ok, {tenants, total}}
-      _inconsistent -> {:error, :repository_unavailable}
-    end
-  end
-
   defp flow_page([]), do: {:error, :tenant_not_found}
 
   defp flow_page([
-         {key, tenant_name, tenant_inserted_at, nil, nil, nil, nil, nil, nil, nil, nil, total}
+         {key, tenant_name, tenant_zone, tenant_inserted_at, nil, nil, nil, nil, nil, nil, nil,
+          nil, total}
        ]) do
-    tenant = %DomainTenant{key: key, name: tenant_name, inserted_at: tenant_inserted_at}
+    tenant = %DomainTenant{
+      key: key,
+      name: tenant_name,
+      timezone: tenant_zone,
+      inserted_at: tenant_inserted_at
+    }
+
     {:ok, {tenant, [], total}}
   end
 
   defp flow_page(rows) do
-    [{key, tenant_name, tenant_inserted_at, _, _, _, _, _, _, _, _, total} | _rest] = rows
-    tenant = %DomainTenant{key: key, name: tenant_name, inserted_at: tenant_inserted_at}
+    [{key, tenant_name, tenant_zone, tenant_inserted_at, _, _, _, _, _, _, _, _, total} | _rest] =
+      rows
+
+    tenant = %DomainTenant{
+      key: key,
+      name: tenant_name,
+      timezone: tenant_zone,
+      inserted_at: tenant_inserted_at
+    }
 
     flows =
-      Enum.map(rows, fn {_key, _tenant_name, _tenant_inserted_at, id, name, latest_revision,
-                         published_revision, published_version, unpublished_changes, call_count,
-                         updated_at, ^total} ->
+      Enum.map(rows, fn {_key, _tenant_name, _tenant_zone, _tenant_inserted_at, id, name,
+                         latest_revision, published_revision, published_version,
+                         unpublished_changes, call_count, updated_at, ^total} ->
         %FlowSummary{
           id: id,
           name: name,
@@ -447,15 +374,16 @@ defmodule Vxpipe.Persistence.AdminStore do
     query =
       from(tenant in Tenant,
         where: tenant.key == ^tenant_key,
-        select: {tenant.id, tenant.key, tenant.name, tenant.inserted_at}
+        select: {tenant.id, tenant.key, tenant.name, tenant.timezone, tenant.inserted_at}
       )
 
     case repo.one(query) do
       nil ->
         {:error, :tenant_not_found}
 
-      {id, key, name, inserted_at} ->
-        {:ok, {%DomainTenant{key: key, name: name, inserted_at: inserted_at}, id}}
+      {id, key, name, timezone, inserted_at} ->
+        {:ok,
+         {%DomainTenant{key: key, name: name, timezone: timezone, inserted_at: inserted_at}, id}}
     end
   end
 
@@ -561,65 +489,72 @@ defmodule Vxpipe.Persistence.AdminStore do
   end
 
   defp call_page(repo, tenant_id, flow_id, limit, offset) do
-    base_query =
-      from(call in Call,
-        join: revision in FlowRevision,
-        on: revision.id == call.flow_revision_id,
-        join: flow in Flow,
-        on: flow.id == revision.flow_id,
-        left_join: publication in CallDetailsPublication,
-        on: publication.id == call.latest_details_publication_id,
-        where: call.tenant_id == ^tenant_id
-      )
-      |> flow_filter(flow_id)
+    base = tenant_id |> directory_base() |> flow_filter(flow_id)
 
     page_query =
-      from([call, revision, flow, publication] in base_query,
-        order_by: [desc: call.created_at, desc: call.public_id],
-        limit: ^limit,
-        offset: ^offset,
-        select: %{
-          id: call.public_id,
-          flow_id: type(flow.id, :string),
-          flow_name: fragment("?->>'name'", revision.source),
-          flow_revision: revision.revision,
-          state: call.state,
-          created_at: call.created_at,
-          started_at: call.started_at,
-          ended_at: call.ended_at,
-          terminal_reason: call.terminal_reason,
-          archive_state: publication.completeness
-        }
-      )
+      base
+      |> directory_select()
+      |> directory_order()
+      |> limit(^limit)
+      |> offset(^offset)
 
     total_query =
-      from([call, _revision, _flow, _publication] in base_query,
+      from([call, _revision, _flow, _publication] in base,
         select: %{value: count(call.id)}
       )
 
     query =
       from(total in subquery(total_query),
-        left_join: call in subquery(page_query),
+        left_join: row in subquery(page_query),
         on: true,
-        order_by: [desc: call.created_at, desc: call.id],
-        select: {
-          call.id,
-          call.flow_id,
-          call.flow_name,
-          call.flow_revision,
-          call.state,
-          call.created_at,
-          call.started_at,
-          call.ended_at,
-          call.terminal_reason,
-          call.archive_state,
-          total.value
-        }
+        order_by: [desc: row.created_at, desc: row.id],
+        select: {row, total.value}
       )
 
     query
     |> repo.all()
     |> call_rows()
+  end
+
+  defp directory_base(tenant_id) do
+    from(call in Call,
+      join: revision in FlowRevision,
+      on: revision.id == call.flow_revision_id,
+      join: flow in Flow,
+      on: flow.id == revision.flow_id,
+      left_join: publication in CallDetailsPublication,
+      on: publication.id == call.latest_details_publication_id,
+      where: call.tenant_id == ^tenant_id
+    )
+  end
+
+  defp directory_select(query) do
+    from([call, revision, flow, publication] in query,
+      select: %{
+        id: call.public_id,
+        flow_id: type(flow.id, :string),
+        flow_name: fragment("?->>'name'", revision.source),
+        flow_revision: revision.revision,
+        state: call.state,
+        created_at: call.created_at,
+        started_at: call.started_at,
+        ended_at: call.ended_at,
+        terminal_reason: call.terminal_reason,
+        archive_state: publication.completeness,
+        to_number: call.to_number,
+        caller_id_number: call.caller_id_number,
+        incoming_from: call.incoming_from,
+        revision_direction: fragment(@compiled_direction_sql, revision.compiled_metadata),
+        entry_service:
+          fragment(@compiled_service_sql, revision.compiled_metadata, revision.compiled_metadata)
+      }
+    )
+  end
+
+  defp directory_order(query) do
+    from([call, _revision, _flow, _publication] in query,
+      order_by: [desc: call.created_at, desc: call.public_id]
+    )
   end
 
   defp flow_filter(query, nil), do: query
@@ -630,30 +565,13 @@ defmodule Vxpipe.Persistence.AdminStore do
     )
   end
 
-  defp call_rows([{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, total}]),
-    do: {:ok, {[], total}}
+  defp call_rows([{nil, total}]), do: {:ok, {[], total}}
+  defp call_rows([{%{id: nil}, total}]), do: {:ok, {[], total}}
 
   defp call_rows(rows) do
     {calls, totals} =
-      Enum.map_reduce(rows, [], fn
-        {id, flow_id, flow_name, flow_revision, state, created_at, started_at, ended_at,
-         terminal_reason, archive_state, total},
-        totals ->
-          call =
-            call_summary({
-              id,
-              flow_id,
-              flow_name,
-              flow_revision,
-              state,
-              created_at,
-              started_at,
-              ended_at,
-              terminal_reason,
-              archive_state
-            })
-
-          {call, [total | totals]}
+      Enum.map_reduce(rows, [], fn {row, total}, totals ->
+        {call_summary(row), [total | totals]}
       end)
 
     case Enum.uniq(totals) do
@@ -662,10 +580,32 @@ defmodule Vxpipe.Persistence.AdminStore do
     end
   end
 
-  defp call_summary(
-         {id, flow_id, flow_name, flow_revision, state, created_at, started_at, ended_at,
-          terminal_reason, archive_state}
-       ) do
+  defp call_summary(%{
+         id: id,
+         flow_id: flow_id,
+         flow_name: flow_name,
+         flow_revision: flow_revision,
+         state: state,
+         created_at: created_at,
+         started_at: started_at,
+         ended_at: ended_at,
+         terminal_reason: terminal_reason,
+         archive_state: archive_state,
+         to_number: to_number,
+         caller_id_number: caller_id_number,
+         incoming_from: incoming_from,
+         revision_direction: revision_direction,
+         entry_service: entry_service
+       }) do
+    {direction, phone_number} =
+      call_direction_phone(
+        to_number,
+        caller_id_number,
+        incoming_from,
+        revision_direction,
+        entry_service
+      )
+
     %CallDirectorySummary{
       id: id,
       flow_id: flow_id,
@@ -676,9 +616,44 @@ defmodule Vxpipe.Persistence.AdminStore do
       started_at: started_at,
       ended_at: ended_at,
       terminal_reason: terminal_reason,
-      archive_state: archive_state || :unconfirmed
+      archive_state: archive_state || :unconfirmed,
+      direction: direction,
+      phone_number: phone_number
     }
   end
+
+  # Remote party is the dialed destination for outgoing calls and the inbound
+  # caller for incoming calls. Only validated telephone numbers are shown; SIP
+  # and withheld inbound still count as inbound without a number. Rows without
+  # call evidence fall back to the pinned revision entry service and direction,
+  # otherwise unknown.
+  @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
+
+  defp call_direction_phone(
+         to_number,
+         caller_id_number,
+         incoming_from,
+         revision_direction,
+         entry_service
+       ) do
+    cond do
+      phone_number?(to_number) -> {:outgoing, to_number}
+      present_number?(to_number) -> {:outgoing, nil}
+      phone_number?(caller_id_number) -> {:incoming, caller_id_number}
+      present_number?(caller_id_number) -> {:incoming, nil}
+      phone_number?(incoming_from) -> {:incoming, incoming_from}
+      present_number?(incoming_from) -> {:incoming, nil}
+      entry_service == "web" -> {:web, nil}
+      revision_direction == "outgoing" -> {:outgoing, nil}
+      revision_direction == "incoming" -> {:incoming, nil}
+      true -> {:unknown, nil}
+    end
+  end
+
+  defp present_number?(value) when is_binary(value) and byte_size(value) > 0, do: true
+  defp present_number?(_value), do: false
+
+  defp phone_number?(value), do: present_number?(value) and Regex.match?(@phone_number, value)
 
   defp latest_revision_numbers do
     from(revision in FlowRevision,

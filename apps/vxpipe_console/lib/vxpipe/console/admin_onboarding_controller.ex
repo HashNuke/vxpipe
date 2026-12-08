@@ -26,6 +26,16 @@ defmodule Vxpipe.Console.AdminOnboardingController do
     end
   end
 
+  def complete(conn, params) do
+    case Vxpipe.Calls.complete_demo_onboarding(conn.assigns.user_principal, params["tenant_key"]) do
+      :ok -> send_resp(conn, 204, "")
+      {:error, :not_found} -> send_resp(conn, 404, "")
+      {:error, :invalid_tenant_key} -> send_resp(conn, 422, "")
+      {:error, :forbidden} -> send_resp(conn, 403, "")
+      {:error, _reason} -> send_resp(conn, 503, "")
+    end
+  end
+
   def install_samples(conn, params) do
     result = Vxpipe.Calls.install_demo_samples(conn.assigns.user_principal, params["tenant_key"])
 

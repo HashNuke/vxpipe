@@ -108,7 +108,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
   test "installs and resumes under actual write-only actor beyond the directory page", context do
     provision(context.tenant.key, ["deepgram", "openai"], context.options)
     assert {:ok, first} = DemoSamples.install(context.actor, context.tenant.key, context.options)
-    assert length(first) == 3
+    assert length(first) == 1
     assert Enum.all?(first, &(&1.status == :installed and &1.revision == 1))
     # Later unrelated specs would push the samples off the former first-100 directory.
     [entry | _] = DemoSamples.catalog("openai")
@@ -124,7 +124,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
     end
 
     assert {:ok, ^first} = DemoSamples.install(context.actor, context.tenant.key, context.options)
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 104
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 102
     [sample | _] = first
 
     {:ok, _} =
@@ -145,6 +145,37 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     assert published.revision == 1
     assert published.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
+  end
+
+  for {services, expected} <- [
+        {["deepseek", "soniox", "rime"],
+         %{
+           "model_inference" => "deepseek",
+           "speech_to_text" => "soniox",
+           "text_to_speech" => "rime"
+         }},
+        {["mistral"],
+         %{
+           "model_inference" => "mistral",
+           "speech_to_text" => "mistral",
+           "text_to_speech" => "mistral"
+         }},
+        {["openai"], %{"speech_to_speech" => "openai"}}
+      ] do
+    @services services
+    @expected expected
+    test "publishes the enabled capability combination #{inspect(services)}", context do
+      provision(context.tenant.key, @services, context.options)
+
+      assert {:ok, [%{status: :installed, flow_id: id}]} =
+               DemoSamples.install(context.actor, context.tenant.key, context.options)
+
+      assert {:ok, flow} = FlowStore.fetch_revision(Repo, context.tenant.key, id, 1)
+      capabilities = flow.source["defaults"]["capabilities"]
+
+      assert Map.new(capabilities, fn {kind, selection} -> {kind, selection["provider"]} end) ==
+               @expected
+    end
   end
 
   test "a missing demo binding is not created by installation", context do
@@ -196,7 +227,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     [first, second] = results
     assert first == second
-    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 3
+    assert Repo.aggregate(Vxpipe.Persistence.Schema.Flow, :count) == 1
     [entry | _] = DemoSamples.catalog("google")
     id = hd(first).flow_id
 
@@ -219,7 +250,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
              FlowStore.fetch_published_revision(Repo, context.tenant.key, id)
   end
 
-  test "missing, alternate-named and unreadable shadow credentials cannot satisfy prerequisites",
+  test "connected named bindings supply the sample credentials",
        context do
     assert {:error, :sample_prerequisites_missing} =
              DemoSamples.install(context.actor, context.tenant.key, context.options)
@@ -236,10 +267,18 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
         )
     end
 
-    assert {:error, :sample_prerequisites_missing} =
+    assert {:ok, [%{status: :installed, flow_id: id}]} =
              DemoSamples.install(context.actor, context.tenant.key, context.options)
 
-    provision(:platform, ["deepgram", "google"], context.options)
+    {:ok, flow} = FlowStore.fetch_revision(Repo, context.tenant.key, id, 1)
+
+    assert Enum.all?(flow.source["defaults"]["capabilities"], fn {_, config} ->
+             config["credential_name"] == "alternate"
+           end)
+  end
+
+  test "an unreadable shadow credential cannot satisfy prerequisites", context do
+    provision(:platform, ["deepgram", "deepseek"], context.options)
     actor = %{context.actor | grants: MapSet.put(context.actor.grants, "platform_services.read")}
 
     {:ok, own} =
@@ -277,7 +316,10 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
           provider,
           provider,
           "api_key",
-          %{"api_key" => "synthetic-test-key"},
+          if(provider == "soniox",
+            do: %{"api_key" => "synthetic-test-key", "region" => "eu"},
+            else: %{"api_key" => "synthetic-test-key"}
+          ),
           options
         )
     end

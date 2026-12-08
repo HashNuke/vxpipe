@@ -1,10 +1,10 @@
 import { AlertTriangle, Check, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { AdminShell } from "./AdminShell";
 import { Button } from "./Button";
-import { formatAdminLocalTimestamp } from "./formatAdminTimestamp";
-import { formatAdminRelativeTime } from "./formatAdminRelativeTime";
+import { RecipeDiagram } from "./RecipeDiagram";
+import "./onboarding.css";
 import type {
   OnboardingCredentialSubmit,
   OnboardingCredentialTest,
@@ -61,6 +61,8 @@ export function OnboardingPage({
   onTestCredential,
   onManageServices,
   onRetry,
+  serviceControls,
+  onDashboard,
 }: {
   state: OnboardingPageState;
   theme?: "dark" | "light";
@@ -70,10 +72,14 @@ export function OnboardingPage({
   onTestCredential?: OnboardingCredentialTest;
   onManageServices?: () => void;
   onRetry?: () => void;
+  serviceControls?: ReactNode;
+  onDashboard?: () => Promise<void>;
 }) {
   const [selectedProviders, setSelectedProviders] = useState<ServiceProvider[]>(
     [],
   );
+  const [leaving, setLeaving] = useState(false);
+  const [exitFailed, setExitFailed] = useState(false);
   const tenantReady = state.tenant.status === "ready";
   const providersValid = onManageServices
     ? state.samples.status !== "blocked"
@@ -88,10 +94,6 @@ export function OnboardingPage({
       <main className="mx-auto w-full max-w-[1040px] px-4 py-6 sm:px-6 sm:py-8">
         <header className="mb-6 max-w-[70ch]">
           <h1 className="text-2xl font-bold tracking-[-0.03em]">Set up your first call</h1>
-          <p className="mt-2 text-sm leading-6 text-[var(--admin-muted)]">
-            Vxpipe creates Demo, checks the services you choose, then can load three sample
-            flows. You can rename the tenant later.
-          </p>
         </header>
 
         <ol
@@ -110,7 +112,7 @@ export function OnboardingPage({
           />
           <ProgressStep
             complete={state.samples.status === "complete"}
-            label="Sample flows"
+            label="Sample flow"
             value={
               state.samples.status === "complete"
                 ? "Loaded"
@@ -128,17 +130,10 @@ export function OnboardingPage({
             <section aria-labelledby="services-heading" className="border-t border-[var(--admin-line)] p-4 sm:p-6">
               <div className="mb-5 max-w-[70ch]">
                 <h2 className="text-lg font-bold" id="services-heading">Connect your services</h2>
-                <p className="mt-1 text-sm leading-6 text-[var(--admin-muted)]">
-                  Choose only what you want to configure now. Test credentials when the provider supports a safe check, then save separately.
-                </p>
               </div>
-
-              {onManageServices ? (
-                <div className="mb-5">
-                  <Button onClick={onManageServices}>Manage services</Button>
-                </div>
-              ) : null}
-              {visibleProviders.length === 0 && onSelectProviders ? (
+              {onManageServices && !serviceControls && <Button className="mb-5" onClick={onManageServices}>Manage services</Button>}
+              {serviceControls ?? (
+                visibleProviders.length === 0 && onSelectProviders ? (
                 <ProviderSelection
                   onChange={setSelectedProviders}
                   onContinue={() => onSelectProviders(selectedProviders)}
@@ -160,14 +155,21 @@ export function OnboardingPage({
                     />
                   ))}
                 </div>
-              )}
+              ))}
+              {serviceControls && onManageServices && <Button className="mt-3" variant="ghost" onClick={onManageServices}>Manage services</Button>}
             </section>
           ) : null}
 
-          {tenantReady ? (
-            <SampleSection onInstall={onInstallSamples} samples={state.samples} />
-          ) : null}
         </div>
+        {tenantReady && <SampleSection onInstall={onInstallSamples} samples={state.samples} />}
+        {tenantReady && onDashboard && <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          {exitFailed && <p role="alert">Could not finish onboarding. Try again.</p>}
+          <Button disabled={leaving} onClick={async () => {
+            setLeaving(true);
+            setExitFailed(false);
+            try { await onDashboard(); } catch { setExitFailed(true); } finally { setLeaving(false); }
+          }}>{leaving ? "Opening dashboard…" : "Go to dashboard"}</Button>
+        </div>}
       </main>
     </AdminShell>
   );
@@ -254,17 +256,16 @@ function TenantSection({
   return (
     <section
       aria-labelledby="tenant-heading"
-      className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6"
+      className="p-4 sm:p-6"
     >
       <div>
         <h2 className="text-lg font-bold" id="tenant-heading">
-          {tenant.name} tenant is ready
+          We created a demo tenant
         </h2>
         <p className="mt-1 text-sm text-[var(--admin-muted)]">
-          Your demo tenant is ready! You can rename the tenant later.
+          Tenants are used to organize workflows, integrations and calls. You can rename this tenant or create more later.
         </p>
       </div>
-      <span className="font-mono text-xs text-[var(--admin-muted)]">{tenant.key}</span>
     </section>
   );
 }
@@ -340,7 +341,6 @@ function ProviderSetup({
   onTest?: OnboardingCredentialTest;
   managed?: boolean;
 }) {
-  const validatedAt = provider.lastValidatedAt ?? null;
   return (
     <div className="grid gap-4 py-5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
       <div className="flex items-start gap-3">
@@ -357,11 +357,6 @@ function ProviderSetup({
               <span key={service}>{service}</span>
             ))}
           </p>
-          {provider.status === "valid" && validatedAt ? (
-            <p className="mt-2 text-sm text-[var(--admin-green)]" title={formatAdminLocalTimestamp(validatedAt)}>
-              Last tested {formatAdminRelativeTime(validatedAt)}
-            </p>
-          ) : null}
           {provider.status === "validating" ? (
             <p className="mt-2 text-sm text-[var(--admin-muted)]">
               Testing credentials with {provider.label}…
@@ -401,48 +396,20 @@ function SampleSection({
   samples: OnboardingPageState["samples"];
   onInstall: () => void;
 }) {
+  const [sample] = samples.items;
+  if (!sample) return null;
   return (
-    <section aria-labelledby="samples-heading" className="border-t border-[var(--admin-line)] p-4 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="max-w-[65ch]">
-          <h2 className="text-lg font-bold" id="samples-heading">Start with sample flows</h2>
-          <p className="mt-1 text-sm leading-6 text-[var(--admin-muted)]">
-            Load three versioned examples into Demo. This is optional and never overwrites
-            an edited flow.
-          </p>
-        </div>
-        {samples.status === "ready" || samples.status === "error" ? (
-          <Button onClick={onInstall}>Load sample flows</Button>
-        ) : null}
-        {samples.status === "loading" ? (
-          <Button disabled>Loading samples…</Button>
-        ) : null}
+    <article aria-labelledby="sample-title" className="onboarding-flow-card">
+      <div className="onboarding-flow-art"><RecipeDiagram kind="voice" /></div>
+      <div className="onboarding-flow-body">
+        <h2 id="sample-title">{sample.name}</h2>
+        <p>An AI receptionist flow you can play with</p>
+        {samples.status === "error" && <p role="alert">{samples.message}</p>}
+        {samples.status === "complete" ? <p role="status">Flow created</p> :
+          <Button variant="primary" disabled={samples.status === "blocked" || samples.status === "loading"} onClick={onInstall}>
+            {samples.status === "loading" ? "Creating sample flow…" : "Create sample flow"}
+          </Button>}
       </div>
-
-      {samples.status === "blocked" ? (
-        <p className="mt-4 text-sm text-[var(--admin-muted)]">
-          Sample calls require connected Deepgram and a supported model service: Google AI Studio, ZenMux, OpenAI, DeepSeek, OpenRouter, Fireworks, or Mistral.
-        </p>
-      ) : null}
-      {samples.status === "error" && samples.message ? (
-        <p className="mt-4 text-sm text-[var(--admin-red)]" role="alert">
-          {samples.message}
-        </p>
-      ) : null}
-      {samples.items.length > 0 ? (
-        <ul className="mt-5 divide-y divide-[var(--admin-row-line)] border-y border-[var(--admin-line)]">
-          {samples.items.map((sample) => (
-            <li className="flex items-center justify-between gap-4 py-3" key={sample.id}>
-              <span className="text-sm font-semibold">{sample.name}</span>
-              <span
-                className={`font-mono text-xs uppercase ${sample.status === "failed" ? "text-[var(--admin-red)]" : sample.status === "installed" ? "text-[var(--admin-green)]" : "text-[var(--admin-muted)]"}`}
-              >
-                {sample.status}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
+    </article>
   );
 }

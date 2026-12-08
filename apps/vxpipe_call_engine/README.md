@@ -226,8 +226,9 @@ Schema `20260910.06` added inbound transfer history and selected projections; sc
 `20260910.04` added the transfer allowlists and generated binding. Schema `20260910.03`
 added explicitly selected platform
 tools to the participant's unified `tools` map. The fixed initial catalog contains
-`get_current_time` and
-immediate `hangup`; local aliases and conversation mode are pinned into the resolved plan without
+`get_current_time` (with `get_datetime` as a requested alias for the same operation) and
+immediate `hangup`; both time tools return the current date and time in the tenant timezone
+(`UTC` by default, with DST where applicable). Local aliases and conversation mode are pinned into the resolved plan without
 accepting modules from flow input. Schema `20260910.02` added
 an optional, closed `opening_audio` source that is pinned into the resolved call plan. A text
 source carries fixed text and a file source carries an HTTPS URL without embedded credentials or a fragment;

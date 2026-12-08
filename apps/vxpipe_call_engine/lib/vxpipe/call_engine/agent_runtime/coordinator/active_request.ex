@@ -304,7 +304,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
           do: Evidence.agent_revision(command.incarnation_id, agent_participant_id)
         ),
       structured_caller_input?: match?(%Input{}, command.model_input),
-      audio_response: command.audio_response
+      audio_response: command.audio_response,
+      tenant_timezone: command.tenant_timezone
     }
   end
 end

@@ -444,6 +444,27 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
     }
   end
 
+  test "candidate preparation returns to the hold step when a listener has joined", context do
+    room = start_room(context.plan)
+    held = attach_entries(room, keys: [room.plan.entry_caller])
+    attach_entries(room, keys: [room.plan.entry_receiver])
+
+    options = [
+      owner: self(),
+      attempt_id: "audience-change",
+      generation: 1,
+      deadline_ms: System.monotonic_time(:millisecond) + 5_000
+    ]
+
+    assert {:error, :room_changed, []} =
+             Preparation.prepare_candidate(
+               room.room,
+               current_candidate(room.policy),
+               options,
+               held
+             )
+  end
+
   test "prepares all selected connections and individual recording writers before collection",
        context do
     room = start_room(context.plan, recording?: true, recording_targets: [:individual_tracks])

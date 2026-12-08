@@ -12,8 +12,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
       Vxpipe.CallEngine.Flow.CapabilityRequirements,
     Vxpipe.CallEngine.CallDefinition.CapabilitySelection =>
       Vxpipe.CallEngine.Flow.CapabilitySelection,
-    Vxpipe.CallEngine.CallDefinition.ConnectionIntent =>
-      Vxpipe.CallEngine.Flow.ConnectionIntent,
+    Vxpipe.CallEngine.CallDefinition.ConnectionIntent => Vxpipe.CallEngine.Flow.ConnectionIntent,
     Vxpipe.CallEngine.CallDefinition.MediaPolicy => Vxpipe.CallEngine.Flow.MediaPolicy,
     Vxpipe.CallEngine.CallDefinition.NumberFromVariable =>
       Vxpipe.CallEngine.Flow.NumberFromVariable,
@@ -21,14 +20,12 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
     Vxpipe.CallEngine.CallDefinition.Participant => Vxpipe.CallEngine.Flow.Participant,
     Vxpipe.CallEngine.CallDefinition.ToolSelection => Vxpipe.CallEngine.Flow.ToolSelection,
     Vxpipe.CallEngine.CallDefinition.ToolVisibility => Vxpipe.CallEngine.Flow.ToolVisibility,
-    Vxpipe.CallEngine.CallDefinition.TransferHistory =>
-      Vxpipe.CallEngine.Flow.TransferHistory,
+    Vxpipe.CallEngine.CallDefinition.TransferHistory => Vxpipe.CallEngine.Flow.TransferHistory,
     Vxpipe.CallEngine.CallDefinition.TransferPolicy => Vxpipe.CallEngine.Flow.TransferPolicy,
     Vxpipe.CallEngine.CallDefinition.VariablePermissions =>
       Vxpipe.CallEngine.Flow.VariablePermissions,
     Vxpipe.CallEngine.CallDefinition.VariableSchema => Vxpipe.CallEngine.Flow.VariableSchema,
-    Vxpipe.CallEngine.CallDefinition.VariableSection =>
-      Vxpipe.CallEngine.Flow.VariableSection,
+    Vxpipe.CallEngine.CallDefinition.VariableSection => Vxpipe.CallEngine.Flow.VariableSection,
     Vxpipe.CallEngine.CallDefinition.WaitSounds => Vxpipe.CallEngine.Flow.WaitSounds,
     Vxpipe.CallEngine.DefinitionCompiler => Vxpipe.CallEngine.FlowCompiler,
     Vxpipe.CallEngine.ResolvedCallPlan => Vxpipe.CallEngine.ResolvedCallPlan,
@@ -71,19 +68,31 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
   }
 
   @spec encode(ResolvedCallPlan.t()) :: binary()
-  # Older releases decode with binary_to_term(:safe) and do not know the new atom.
-  def encode(%ResolvedCallPlan{transfer_policy: %TransferPolicy{} = policy} = plan) do
-    {destination, stored} = Map.pop(policy, :recovery_destination)
+  # Older releases decode with binary_to_term(:safe) and do not know new atoms.
+  # Both recovery_destination and tenant_timezone encode as string keys.
+  def encode(%ResolvedCallPlan{} = plan) do
+    {timezone, without_tz} = Map.pop(plan, :tenant_timezone, "UTC")
+
+    encoded_policy =
+      case Map.get(without_tz, :transfer_policy) do
+        %TransferPolicy{} = policy ->
+          {destination, stored} = Map.pop(policy, :recovery_destination)
+
+          if is_nil(destination),
+            do: stored,
+            else: Map.put(stored, "recovery_destination", destination)
+
+        other ->
+          other
+      end
 
     stored =
-      if is_nil(destination),
-        do: stored,
-        else: Map.put(stored, "recovery_destination", destination)
+      without_tz
+      |> Map.put(:transfer_policy, encoded_policy)
+      |> Map.put("tenant_timezone", timezone)
 
-    :erlang.term_to_binary(%{plan | transfer_policy: stored}, [:deterministic])
+    :erlang.term_to_binary(stored, [:deterministic])
   end
-
-  def encode(%ResolvedCallPlan{} = plan), do: :erlang.term_to_binary(plan, [:deterministic])
 
   @spec decode(binary()) :: {:ok, ResolvedCallPlan.t()} | {:error, :invalid_stored_call_plan}
   def decode(encoded) when is_binary(encoded) do
@@ -128,13 +137,16 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.Telephony.ServiceReference),
     do: value |> Map.put_new(:credential_owner, nil) |> Map.put_new(:credential_name, nil)
 
-  defp normalize_reference_defaults(value, ResolvedCallPlan),
-    do:
-      value
-      |> Map.put_new(:direction, :incoming)
-      |> Map.put_new(:ring_timeout_ms, nil)
-      |> Map.put_new(:agent_protocol, nil)
-      |> Map.put_new(:decisions, nil)
+  defp normalize_reference_defaults(value, ResolvedCallPlan) do
+    {timezone, fields} = Map.pop(value, "tenant_timezone")
+
+    fields
+    |> Map.put_new(:tenant_timezone, timezone || "UTC")
+    |> Map.put_new(:direction, :incoming)
+    |> Map.put_new(:ring_timeout_ms, nil)
+    |> Map.put_new(:agent_protocol, nil)
+    |> Map.put_new(:decisions, nil)
+  end
 
   defp normalize_reference_defaults(
          value,

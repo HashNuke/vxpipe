@@ -297,7 +297,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
       correlation_id: turn.correlation_id,
       tool_call_id: tool_call_id,
       source_capability: capability,
-      request_origin: :sts
+      request_origin: :sts,
+      tenant_timezone: state.snapshot.tenant_timezone
     }
   end
 

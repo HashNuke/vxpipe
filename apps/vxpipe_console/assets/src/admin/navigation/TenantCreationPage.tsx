@@ -4,20 +4,28 @@ import { Button } from "../Button";
 import { canCreateTenants } from "../authentication/access";
 import { useConsoleNavigation } from "./navigationContext";
 
+import { validateTenantName } from "./tenantEditValidation";
+
 export function TenantCreationForm({ onCreate, onCancel }: { onCreate: (name: string) => Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState("");
+  const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const nameError = validateTenantName(name);
+  const showNameError = touched && nameError !== undefined;
+  const valid = nameError === undefined;
   return <main><div className="navigation-heading"><div><h1>New tenant</h1></div></div>
     <form className="setup-create-form max-w-lg" onSubmit={async event => {
       event.preventDefault();
-      if (busy || !name.trim()) return;
+      setTouched(true);
+      if (busy || !valid) return;
       setBusy(true); setError(false);
       try { await onCreate(name.trim()); } catch { setError(true); } finally { setBusy(false); }
     }}>
-      <label>Give your tenant a name<input autoComplete="off" required maxLength={256} disabled={busy} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>Give your tenant a name<input autoComplete="off" required disabled={busy} value={name} onChange={event => { setName(event.target.value); setTouched(true); }} /></label>
+      {showNameError ? <p role="alert" className="setup-error">{nameError}</p> : null}
       {error ? <p role="alert" className="setup-error">Could not create the tenant. Please try again.</p> : null}
-      <div className="setup-create-actions"><Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button><Button type="submit" disabled={busy || !name.trim()}>{busy ? "Creating…" : "Create tenant"}</Button></div>
+      <div className="setup-create-actions"><Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button><Button type="submit" disabled={busy || !valid}>{busy ? "Creating…" : "Create tenant"}</Button></div>
     </form>
   </main>;
 }

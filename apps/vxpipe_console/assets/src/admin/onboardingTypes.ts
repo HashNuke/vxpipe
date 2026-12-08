@@ -28,6 +28,7 @@ export type OnboardingSample = {
 };
 
 export type OnboardingPageState = {
+  directory?: import("./serviceBindingsApi").BindingDirectory;
   tenant:
     | { status: "creating"; name: string }
     | { status: "ready"; key: string; name: string }

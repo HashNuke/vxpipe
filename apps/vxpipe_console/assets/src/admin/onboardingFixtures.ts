@@ -2,9 +2,7 @@ import type { OnboardingPageState, OnboardingProvider } from "./onboardingTypes"
 import type { ServiceProvider } from "./serviceTypes";
 
 export const onboardingSamples: OnboardingPageState["samples"]["items"] = [
-  { id: "voice-conversation", name: "Voice conversation", status: "available" },
-  { id: "agent-handoff", name: "Agent handoff", status: "available" },
-  { id: "human-handoff", name: "Human handoff", status: "available" },
+  { id: "sample-voice-conversation", name: "Demo AI Receptionist", status: "available" },
 ];
 
 const providerDetails: Record<

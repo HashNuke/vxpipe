@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.CallInvocation do
   Trusted call identity combined with caller-safe invocation input.
   """
 
-  alias Vxpipe.CallEngine.{FlowValidation, Id}
+  alias Vxpipe.CallEngine.{FlowValidation, Id, TenantTimezone}
 
   @fields [:flow, :initial_variables, :transport]
 
@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.CallInvocation do
     :initial_variables,
     :transport
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [tenant_timezone: "UTC"]
 
   @type t :: %__MODULE__{
           tenant_id: String.t(),
@@ -27,7 +27,8 @@ defmodule Vxpipe.CallEngine.CallInvocation do
           flow_id: String.t(),
           flow_revision: pos_integer(),
           initial_variables: map(),
-          transport: :web | :telephony
+          transport: :web | :telephony,
+          tenant_timezone: String.t()
         }
 
   @spec new(map(), keyword()) :: {:ok, t()} | {:error, Vxpipe.CallEngine.Error.t()}
@@ -52,7 +53,8 @@ defmodule Vxpipe.CallEngine.CallInvocation do
            initial_variables(Map.get(input, :initial_variables, %{}), code, message),
          {:ok, transport_input} <-
            FlowValidation.fetch(input, :transport, code, message, []),
-         {:ok, transport} <- transport(transport_input, code, message) do
+         {:ok, transport} <- transport(transport_input, code, message),
+         {:ok, tenant_timezone} <- tenant_timezone(options, code, message) do
       {:ok,
        %__MODULE__{
          tenant_id: tenant_id,
@@ -62,7 +64,8 @@ defmodule Vxpipe.CallEngine.CallInvocation do
          flow_id: flow_id,
          flow_revision: flow_revision,
          initial_variables: initial_variables,
-         transport: transport
+         transport: transport,
+         tenant_timezone: tenant_timezone
        }}
     end
   end
@@ -85,6 +88,21 @@ defmodule Vxpipe.CallEngine.CallInvocation do
   defp trusted_id(options, key, kind, code, message) do
     value = Keyword.get(options, key, Id.generate(kind))
     FlowValidation.identifier(value, code, message, [Atom.to_string(key)])
+  end
+
+  defp tenant_timezone(options, code, message) do
+    case TenantTimezone.validate(Keyword.get(options, :tenant_timezone, "UTC")) do
+      {:ok, normalized} ->
+        {:ok, normalized}
+
+      {:error, :invalid_timezone} ->
+        FlowValidation.invalid(
+          code,
+          message,
+          ["tenant_timezone"],
+          "must be a valid IANA timezone"
+        )
+    end
   end
 
   defp flow_ref(value, code, message) do

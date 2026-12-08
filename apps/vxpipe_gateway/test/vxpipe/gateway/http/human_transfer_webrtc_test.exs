@@ -880,12 +880,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     for {id, connection} <- Map.delete(before.connections, observer_client.connection_id),
         do: assert(completed.connections[id] == connection)
 
-    send_tone(support_client, 1_500, 1)
+    send_tone(support_client, 1_500, 1, paced?: true)
 
     for peer <- audience ++ [second_sink],
         do: assert_handoff_audio_order(peer, 1_500, 250, true)
 
-    send_tone(caller_client, 500, 1)
+    send_tone(caller_client, 500, 1, paced?: true)
     assert_handoff_audio_order(support_client, 500, 250, true)
     assert wait_players(room.incarnation_id) == %{}
     assert_receive {:DOWN, ^source_monitor, :process, ^source_tts, _}, 2_000
@@ -5268,13 +5268,23 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     end
   end
 
-  defp send_tone(connection, frequency, first_sequence) do
+  defp send_tone(connection, frequency, first_sequence, options \\ []) do
     encoder =
       Encoder.Native.create(48_000, 1, @application_voip, @automatic_bitrate, @signal_voice)
 
-    started_at = System.monotonic_time(:millisecond) * 48
+    started_ms = System.monotonic_time(:millisecond)
+    paced? = Keyword.get(options, :paced?, false)
 
     for frame <- 0..9 do
+      # In the multi-listener handoff the mixer fans out live audio. Deliver each
+      # 20 ms RTP frame at its capture time instead of bursting ten frames at once.
+      if paced? do
+        receive do
+        after
+          max(started_ms + frame * 20 - System.monotonic_time(:millisecond), 0) -> :ok
+        end
+      end
+
       pcm =
         for sample <- 0..959, into: <<>> do
           amplitude =
@@ -5291,7 +5301,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         Packet.new(payload,
           payload_type: 111,
           sequence_number: first_sequence + frame,
-          timestamp: Integer.mod(started_at + frame * 960, 4_294_967_296),
+          timestamp: Integer.mod(started_ms * 48 + frame * 960, 4_294_967_296),
           ssrc: 123
         )
 

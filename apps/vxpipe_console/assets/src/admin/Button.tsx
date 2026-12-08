@@ -12,7 +12,7 @@ const buttonStyles = cva(
         default:
           "border-[var(--admin-line)] bg-[var(--admin-panel)] text-[var(--admin-ink)] hover:bg-[var(--admin-soft)]",
         primary:
-          "border-[var(--admin-ink)] bg-[var(--admin-ink)] text-[var(--admin-bg)] hover:bg-[color-mix(in_oklch,var(--admin-ink)_90%,var(--admin-bg))]",
+          "border-[var(--admin-ink)] bg-[var(--admin-ink)] text-[var(--admin-bg)] [&:hover]:bg-[color-mix(in_oklch,var(--admin-ink)_90%,var(--admin-bg))]",
         danger:
           "border-[var(--admin-line)] bg-[var(--admin-panel)] text-[var(--admin-red)] hover:bg-[var(--admin-soft)]",
         ghost:

@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "All calls for one tenant, with an optional URL-backed flow filter.",
+          "Incoming calls show the caller and outgoing calls show the dialed number. Call Info groups the flow with its copyable call ID. Times follow the tenant timezone. Use the flow filter to narrow the list.",
       },
     },
   },

@@ -45,6 +45,7 @@ defmodule Vxpipe.CallEngine.MixProject do
       {:req, "~> 0.7.4"},
       {:req_llm, "1.31.0"},
       {:telemetry, "~> 1.3"},
+      {:tz, "~> 0.28"},
       {:vxpipe_agent_runtime, in_umbrella: true},
       {:vxpipe_mcp, in_umbrella: true},
       {:vxpipe_providers, in_umbrella: true}

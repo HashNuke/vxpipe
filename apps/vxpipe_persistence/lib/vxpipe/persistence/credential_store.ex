@@ -33,6 +33,20 @@ defmodule Vxpipe.Persistence.CredentialStore do
   end
 
   @impl true
+  def update_tenant(repo, key, name, timezone) do
+    query = from(t in Tenant, where: t.key == ^key, select: t)
+
+    case repo.update_all(query,
+           set: [name: name, timezone: timezone, updated_at: DateTime.utc_now(:microsecond)]
+         ) do
+      {1, [stored]} -> {:ok, to_domain_tenant(stored)}
+      {0, []} -> {:error, :tenant_not_found}
+    end
+  rescue
+    _error in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, :repository_unavailable}
+  end
+
+  @impl true
   def fetch_tenant(repo, tenant_key) do
     case repo.get_by(Tenant, key: tenant_key) do
       nil -> {:error, :not_found}
@@ -180,7 +194,12 @@ defmodule Vxpipe.Persistence.CredentialStore do
   end
 
   defp to_domain_tenant(tenant) do
-    %DomainTenant{key: tenant.key, name: tenant.name, inserted_at: tenant.inserted_at}
+    %DomainTenant{
+      key: tenant.key,
+      name: tenant.name,
+      timezone: tenant.timezone,
+      inserted_at: tenant.inserted_at
+    }
   end
 
   defp to_key_record(key, tenant_key) do

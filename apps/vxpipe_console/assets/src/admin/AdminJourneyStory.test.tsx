@@ -29,7 +29,7 @@ test("links the tenant directory to flows and back", () => {
   render(<AdminJourneyStory theme="dark" />);
 
   expect(screen.getByRole("heading", { name: "Tenants" })).toBeVisible();
-  fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }));
+  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }));
 
   expect(
     screen.getByRole("heading", { name: "Flows" }),
@@ -71,7 +71,7 @@ test("keeps a non-default flow context when a call route is reloaded", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-full-journey");
   const view = render(<AdminJourneyStory theme="dark" />);
 
-  fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }));
+  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }));
   fireEvent.click(
     screen.getByRole("link", {
       name: /view 2 calls for appointment reminders/i,
@@ -126,7 +126,7 @@ test("moves between sibling flows and all tenant calls", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-full-journey");
   render(<AdminJourneyStory theme="dark" />);
 
-  fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }));
+  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }));
   fireEvent.click(screen.getByRole("link", { name: "Calls" }));
 
   expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/calls");
@@ -145,7 +145,7 @@ test("reaches services through the tenant workspace", () => {
   window.history.replaceState({}, "", "/iframe.html?id=admin-full-journey");
   render(<AdminJourneyStory theme="dark" />);
 
-  fireEvent.click(screen.getByRole("link", { name: /open demo workspace/i }));
+  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }));
   fireEvent.click(screen.getByRole("link", { name: "Services" }));
 
   expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/services");

@@ -25,8 +25,9 @@ test("history links point to the standalone history story", async () => {
 test("directory fixture rows open that tenant's sidebar dashboard", async () => {
   const { TenantDirectoryStory } = await import("./ResourceStories");
   render(<TenantDirectoryStory scenario="populated" theme="dark" />);
+  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
   const { fireEvent } = await import("@testing-library/react");
-  fireEvent.click(screen.getByRole("link", { name: "Open Courier operations" }));
+  fireEvent.click(screen.getByRole("link", { name: "View Courier operations" }));
   expect(screen.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Switch tenant" })).toHaveTextContent("Courier operations");
 });

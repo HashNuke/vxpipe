@@ -1,0 +1,23 @@
+.onboarding-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.onboarding-chip, .onboarding-connections li button { display: flex; align-items: center; gap: .55rem; font-size: .875rem; }
+.onboarding-chip { min-height: 38px; padding: .25rem .7rem .25rem .35rem; border: 1px solid var(--admin-line); border-radius: 999px; background: var(--admin-bg); }
+.onboarding-chip:hover, .onboarding-connections button:enabled:hover { background: var(--admin-soft); }
+.onboarding-chip .service-logo, .onboarding-connections .service-logo { width: 26px; height: 26px; flex: none; }
+.onboarding-chip .service-logo-image, .onboarding-connections .service-logo-image { width: 18px; height: 18px; }
+.onboarding-connections { margin-top: 1.5rem; }
+.onboarding-connections h3 { font-weight: 600; font-size: .875rem; margin-bottom: .5rem; }
+.onboarding-connections p { color: var(--admin-muted); font-size: .875rem; }
+.onboarding-connections li button { width: 100%; padding: .6rem .25rem; text-align: left; }
+.onboarding-connections li button span:last-child { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; color: var(--admin-muted); font-size: .75rem; }
+.onboarding-flow-card { display: grid; grid-template-columns: minmax(160px, .7fr) 1.8fr; align-items: stretch; margin-top: 1.25rem; overflow: hidden; border: 1px solid var(--admin-line); border-radius: .75rem; background: var(--admin-panel); }
+.onboarding-flow-art { display: grid; place-items: center; background-color: var(--admin-soft); background-image: radial-gradient(var(--admin-line) 1px, transparent 1px); background-size: 12px 12px; }
+.onboarding-flow-art .recipe-diagram { max-width: 260px; }
+.onboarding-flow-body { align-self: center; padding: 1.5rem; }
+.onboarding-flow-body h2 { font-size: 1.375rem; font-weight: 650; letter-spacing: -.025em; }
+.onboarding-flow-body p { font-size: .875rem; color: var(--admin-muted); margin-top: .5rem; }
+.onboarding-flow-body button, .onboarding-flow-body [role=status] { margin-top: .9rem; }
+@media (max-width: 560px) {
+  .onboarding-flow-card { grid-template-columns: 1fr; }
+  .onboarding-flow-art .recipe-diagram { width: 170px; }
+  .onboarding-flow-body { padding: 1rem; }
+}

@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.FlowRevision do
     :published_at,
     :inserted_at
   ]
-  defstruct @enforce_keys ++ [publication: nil, validation_warnings: []]
+  defstruct @enforce_keys ++ [publication: nil, validation_warnings: [], tenant_timezone: "UTC"]
 
   @type t :: %__MODULE__{
           tenant_key: String.t(),
@@ -33,6 +33,7 @@ defmodule Vxpipe.Calls.FlowRevision do
           routes: [ParticipantRoute.t()],
           telephony_routes: [TelephonyRoute.t()],
           published_at: nil | DateTime.t(),
-          inserted_at: DateTime.t()
+          inserted_at: DateTime.t(),
+          tenant_timezone: String.t()
         }
 end

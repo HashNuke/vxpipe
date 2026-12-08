@@ -28,6 +28,10 @@ defmodule Vxpipe.Calls.AdministrationTest do
     refute Map.has_key?(stored, :secret)
   end
 
+  test "bootstrap rejects a trimmed two-character tenant name", %{options: options} do
+    assert {:error, :invalid_name} = Administration.bootstrap_tenant(" ab ", [:calls], options)
+  end
+
   test "authenticates explicit tenant scopes without an implicit hierarchy", %{options: options} do
     assert {:ok, tenant, admin_key} =
              Administration.bootstrap_tenant("Example tenant", [:admin], options)
@@ -57,6 +61,7 @@ defmodule Vxpipe.Calls.AdministrationTest do
 
     assert first.id != second.id
     assert first.secret != second.secret
+
     assert {:ok, _principal} =
              Administration.authenticate(tenant.key, first.secret, :calls, options)
 

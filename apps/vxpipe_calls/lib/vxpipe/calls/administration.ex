@@ -9,10 +9,13 @@ defmodule Vxpipe.Calls.Administration do
   @spec bootstrap_tenant(String.t(), [atom()], keyword()) ::
           {:ok, Tenant.t(), IssuedApiKey.t()} | {:error, term()}
   def bootstrap_tenant(name, scopes, options \\ []) do
-    with {:ok, name} <- validate_name(name),
+    with {:ok, name} <- Tenant.normalize_name(name),
          {:ok, scopes} <- validate_scopes(scopes),
          {:ok, repository} <- Repositories.fetch(options, :credential_repository) do
       attempt_bootstrap(repository, name, scopes, options, @maximum_attempts)
+    else
+      {:error, :invalid_tenant_name} -> {:error, :invalid_name}
+      error -> error
     end
   end
 

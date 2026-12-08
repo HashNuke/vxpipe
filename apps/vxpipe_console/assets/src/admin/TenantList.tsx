@@ -4,9 +4,11 @@ import type { TenantSummary } from "./tenantTypes";
 export function TenantList({
   tenants,
   onSelectTenant,
+  onEditTenant,
 }: {
   tenants: TenantSummary[];
   onSelectTenant?: (tenantKey: string) => void;
+  onEditTenant?: (tenantKey: string) => void;
 }) {
   return (
     <div aria-label="Tenants">
@@ -25,6 +27,7 @@ export function TenantList({
             key={tenant.key}
             tenant={tenant}
             onSelect={onSelectTenant}
+            onEdit={onEditTenant}
           />
         ))}
       </ul>

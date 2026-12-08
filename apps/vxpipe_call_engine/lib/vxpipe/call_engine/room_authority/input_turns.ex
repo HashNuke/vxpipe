@@ -52,6 +52,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
 
   defp accept_authorized_text(command, capability, state) do
     source_policy = EventPublisher.transcript_source_policy(state, command.participant_id)
+    command = %{command | tenant_timezone: state.snapshot.tenant_timezone}
     command = with_model_input(command, TurnState.mode(state), source_policy)
     state = CallerIdle.activity(state)
 
@@ -369,7 +370,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
           content: content,
           run_immediately: false,
           audio_response: true,
-          deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+          deadline: DateTime.add(DateTime.utc_now(), 5, :second),
+          tenant_timezone: state.snapshot.tenant_timezone
         )
       end
 

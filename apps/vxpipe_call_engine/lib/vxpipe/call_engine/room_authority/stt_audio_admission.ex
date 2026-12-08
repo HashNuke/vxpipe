@@ -59,16 +59,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STTAudioAdmission do
          %{
            identity: ^expected_identity,
            allocation_generation: generation,
+           resource: %{policy_interval: interval},
            audio_origin: origin
          }} ->
-          {:ok, generation, origin}
+          {:ok, generation, interval, origin}
 
         _unready_or_changed ->
           {:error, :source_origin_unavailable}
       end
 
-    with {:ok, generation, origin} <- binding,
-         :ok <- Ingress.bind_native_generation(ingress, generation) do
+    with {:ok, generation, interval, origin} <- binding,
+         :ok <- Ingress.bind_native_generation(ingress, generation, interval) do
       origin = if is_map(origin) and Map.get(origin, :agent_id) == agent, do: origin
       Ingress.bind_audio_origin(ingress, origin)
     end

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { DirectoryEmpty as Empty, DirectorySkeleton, TenantDirectoryView } from "./TenantDirectoryView";
 import { RecentCalls } from "./RecentCalls";
 import { TenantContextLine } from "./ConsoleNavigation";
@@ -11,9 +11,15 @@ import { canCreateTenants } from "../authentication/access";
 
 export function WorkspaceDirectory() {
   const { data, session } = useConsoleNavigation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const justSaved = location.state?.tenantSaved === true;
+  useEffect(() => {
+    if (justSaved) void navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [justSaved, location.pathname, location.search, navigate]);
   const search = useTenantDirectory();
   const tenants = search.result?.tenants ?? [];
-  return <TenantDirectoryView title="Tenants"
+  return <TenantDirectoryView title="Tenants" justSaved={justSaved}
     state={!data.directoryAccess ? "no-access" : search.state} tenants={tenants}
     query={search.query} onQueryChange={search.setQuery} canCreate={!!session && canCreateTenants(session.role)}
     link={(href, children, label) => <Link to={href} aria-label={label}>{children}</Link>}
@@ -21,6 +27,11 @@ export function WorkspaceDirectory() {
   />;
 }
 export function WorkspaceDashboard() {
+  const { data } = useConsoleNavigation();
+  return data.tenant?.onboardingPending ? <p role="status">Opening onboarding…</p> : <TenantDashboard />;
+}
+
+function TenantDashboard() {
   const { tenantKey = "" } = useParams();
   const { api, data, fail } = useConsoleNavigation();
   const [result, setResult] = useState<DashboardData>();

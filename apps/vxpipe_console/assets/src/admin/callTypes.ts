@@ -1,6 +1,8 @@
 import type { PaginationModel } from "./tenantTypes";
 import type { TenantContext } from "./flowTypes";
 
+export type CallDirection = "incoming" | "outgoing" | "web" | "unknown";
+
 export type FlowContext = {
   id: string;
   name: string | null;
@@ -25,6 +27,8 @@ export type CallDirectoryItem = {
   flowName: string | null;
   flowRevision: number;
   state: CallDirectoryState;
+  direction: CallDirection;
+  phoneNumber: string | null;
   durationMs?: number | null;
   createdAt: string;
 };
