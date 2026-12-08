@@ -1,5 +1,4 @@
 import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
-import { StoryPageBreadcrumbs } from "../stories/StoryPageBreadcrumbs";
 import { demoTenant } from "../flowFixtures";
 import { toolCatalogFixture } from "./toolCatalogFixture";
 import { storyPhoneNumbers } from "./phone-number-fixtures";
@@ -14,8 +13,6 @@ import { EditorPageState } from "./editor-page-state";
 import type { EditorResult } from "./editor-state";
 import { EditorTheme } from "./EditorTheme";
 import { FlowEditor } from "./flow-editor";
-import { NewFlow as NewFlowForm } from "./new-flow";
-import type { SourceDocument } from "./types";
 import { pageSnapshot, type EditorScenario } from "./page-fixtures";
 import "../admin.css";
 
@@ -25,10 +22,9 @@ type Props = { transferExample?: boolean; guardrailsExample?: boolean; guardrail
 // Adapted from Callpipe's flow_editor.stories: whole-page fixtures and real UI actions.
 function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
   const [destination, setDestination] = useState<string>();
-  const [created, setCreated] = useState<SourceDocument>();
   const [retried, setRetried] = useState(false);
   const [revision, setRevision] = useState(() => pageSnapshot(scenario).saved?.revision ?? 0);
-  const snapshot = scenario === "new" && created ? { document: created } : pageSnapshot(scenario);
+  const snapshot = pageSnapshot(scenario);
   if (transferExample) {
     snapshot.document = setAgentModelMode(snapshot.document, "intake", guardrailMode, modelCatalogFixture);
     const { participants } = snapshot.document.source;
@@ -61,7 +57,6 @@ function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLan
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
   </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref="#flows" onRetry={() => setRetried(true)} />
-    : scenario === "new" && !created ? <><div className="px-4 pt-4 sm:px-6"><StoryPageBreadcrumbs items={[{ label: "Flows", href: "#flows" }, { label: "New flow" }]} /></div><NewFlowForm catalog={modelCatalogFixture} services={[{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }]} servicesHref="#services" onCreate={setCreated} onCancel={() => setDestination("#flows")} /></>
     : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
       backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {

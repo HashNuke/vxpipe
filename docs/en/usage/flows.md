@@ -5,9 +5,11 @@ sidebar:
   order: 7
 ---
 
-Open a tenant's **Flows**, then create a flow or select an existing one.
-Choose incoming or outgoing when creating it; direction cannot change in later
-revisions. In the editor, give each agent a prompt of at least 100 characters, select its
+Open a tenant's **Flows** and click **New flow** to open an unsaved incoming-call
+draft in the editor. The caller starts on the web connection. You can also open an
+existing flow from the list. Call direction is fixed after the first save.
+
+In the editor, give each agent a prompt of at least 100 characters, select its
 capabilities and define the transfers it may request. New agents start with the
 Hangup tool enabled; you can edit or remove it in Tools.
 
