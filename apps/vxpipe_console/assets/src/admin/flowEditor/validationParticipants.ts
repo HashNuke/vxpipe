@@ -1,9 +1,22 @@
 import { Fields, record, type ObjectValue } from "./validationFields";
+import { editableSchemaVersions } from "./editSource";
+import { isTransferDestination } from "./participants";
+import {
+  createPromptByteIndex,
+  formatVariableReference,
+  hasUnpairedSurrogates,
+  isCanonicalVariableReference,
+  literalByteRanges,
+  parseVariableReference,
+} from "./prompt-mentions";
 
 const common = ["type", "description", "capabilities", "while_present"];
-const agentFields = ["model_type", "prompt", "first_message", "tools", "transfers", "transfer_history", "variable_permissions", "guardrails"];
+const agentFields = ["model_type", "prompt", "prompt_mentions", "first_message", "tools", "transfers", "transfer_history", "variable_permissions", "guardrails"];
 const humanFields = ["connection", "transfer_notice"];
 const reservedTools = ["transfer", "read_variables", "update_variables", "update_variable"];
+const mentionAllowed = ["start", "end", "text", "kind", "participant_ref", "section", "field"];
+
+const textEncoder = new TextEncoder();
 
 export function validateParticipant(fields: Fields, source: ObjectValue, key: string, value: unknown, participants: ObjectValue): void {
   const path = ["participants", key];
@@ -11,7 +24,7 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   const item = fields.object(value, path);
   fields.enumeration(item.type, [...path, "type"], ["agent", "human"]);
   const allowed = [...common, ...(item.type === "agent" ? agentFields : humanFields)];
-  if (source.schema_version === "20261125.01" || source.schema_version === "20261128.01") allowed.push("name");
+  if (typeof source.schema_version === "string" && (editableSchemaVersions as readonly string[]).includes(source.schema_version)) allowed.push("name");
   for (const field of Object.keys(item)) if (!allowed.includes(field)) fields.issue([...path, field], "is not supported for this participant type");
   fields.text(item.description, [...path, "description"], 1024, true);
   if (item.type === "human") {
@@ -20,13 +33,16 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   } else if (item.type === "agent") {
     if (typeof item.prompt !== "string" || Array.from(item.prompt.trim()).length < 100) {
       fields.issue([...path, "prompt"], "Write at least 100 characters of instructions for this agent.");
-    } else if (new TextEncoder().encode(item.prompt).length > 32768) {
+    } else if (hasUnpairedSurrogates(item.prompt)) {
+      fields.issue([...path, "prompt"], "must be valid UTF-8 text");
+    } else if (textEncoder.encode(item.prompt).length > 32768) {
       fields.issue([...path, "prompt"], "This prompt is too long. Shorten the instructions and try again.");
     }
     if (item.model_type !== undefined) fields.enumeration(item.model_type, [...path, "model_type"], ["llm", "speech_to_speech"]);
     firstMessage(fields, item, path);
     tools(fields, item, path);
-    transfers(fields, item, key, path, participants);
+    transfers(fields, source, item, key, path, participants);
+    promptMentions(fields, source, key, item, path, participants);
     history(fields, item, path);
     guardrails(fields, source, item, path);
   }
@@ -56,7 +72,14 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
   }
 }
 
-function transfers(fields: Fields, item: ObjectValue, key: string, path: string[], participants: ObjectValue): void {
+function transfers(
+  fields: Fields,
+  source: ObjectValue,
+  item: ObjectValue,
+  key: string,
+  path: string[],
+  participants: ObjectValue,
+): void {
   if (item.transfers === undefined) return;
   if (!Array.isArray(item.transfers)) { fields.issue([...path, "transfers"], "must be an array of participant references"); return; }
   const seen = new Set<string>();
@@ -66,14 +89,241 @@ function transfers(fields: Fields, item: ObjectValue, key: string, path: string[
     if (seen.has(target)) fields.issue(location, "must not be duplicated");
     seen.add(target);
     if (!Object.hasOwn(participants, target)) { fields.issue(location, "must reference a participant"); return; }
-    if (target === key) fields.issue(location, "must reference another participant");
-    const destination = participants[target];
-    if (!record(destination) || destination.type === "agent") return;
-    const connection = destination.connection;
-    const valid = record(connection) && ((connection.service === "web" && connection.mode === "receive" && connection.admission === "transfer") ||
-      (connection.service !== "web" && connection.mode === "dial" && (connection.admission === "transfer" || connection.admission === undefined)));
-    if (!valid) fields.issue(location, "must reference an agent or transfer-admission human participant");
+    if (target === key) { fields.issue(location, "must reference another participant"); return; }
+    // Allowed + eligible, including rejecting the outgoing callee via entry exclusion.
+    try {
+      const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+      if (!isTransferDestination(flowSource, target)) {
+        fields.issue(location, "must reference an agent or transfer-admission human participant");
+      }
+    } catch {
+      const destination = participants[target];
+      if (!record(destination) || destination.type !== "agent") {
+        fields.issue(location, "must reference an agent or transfer-admission human participant");
+      }
+    }
   });
+}
+
+function isValidParticipantName(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  if (hasUnpairedSurrogates(value)) return false;
+  const bytes = textEncoder.encode(value).length;
+  if (bytes < 1 || bytes > 128) return false;
+  if (value.normalize("NFC") !== value) return false;
+  if (value.trim() !== value) return false;
+  if (value.startsWith("\uFEFF") || value.endsWith("\uFEFF")) return false;
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) return false;
+  return true;
+}
+
+function promptMentions(fields: Fields, source: ObjectValue, key: string, item: ObjectValue, path: string[], participants: ObjectValue): void {
+  if (item.prompt_mentions === undefined) return;
+  const location = [...path, "prompt_mentions"];
+  if (!Array.isArray(item.prompt_mentions)) { fields.issue(location, "must be a list of prompt mentions"); return; }
+  // Historical and unknown schemas reject the field entirely, even when empty.
+  if (typeof source.schema_version !== "string" || !(editableSchemaVersions as readonly string[]).includes(source.schema_version)) {
+    fields.issue(location, "is not supported in this schema version");
+    return;
+  }
+  if (typeof item.prompt !== "string") return;
+  const prompt = item.prompt as string;
+  const index = createPromptByteIndex(prompt);
+  const promptBytes = index.bytes;
+  const promptSize = index.total;
+  const literals = literalByteRanges(prompt);
+  let previousEnd = 0;
+  let compiledBytes = promptSize;
+  item.prompt_mentions.forEach((entry: unknown, indexPos) => {
+    const mentionPath = [...location, String(indexPos)];
+    const mention = fields.object(entry, mentionPath);
+    // Unknown top-level fields, mirroring server normalize_map.
+    for (const field of Object.keys(mention)) {
+      if (!mentionAllowed.includes(field)) fields.issue([...mentionPath, field], "is not supported");
+    }
+    const kind = mention.kind;
+    fields.enumeration(kind, [...mentionPath, "kind"], ["participant", "variable"]);
+    const start = mention.start;
+    const end = mention.end;
+    const startIsInt = (typeof start === "number" && Number.isSafeInteger(start) && start >= 0) || (typeof start === "bigint" && start >= 0n);
+    const endIsInt = (typeof end === "number" && Number.isSafeInteger(end) && end >= 0) || (typeof end === "bigint" && end >= 0n);
+    if (!startIsInt) fields.issue([...mentionPath, "start"], "must be a non-negative integer");
+    if (!endIsInt) fields.issue([...mentionPath, "end"], "must be a non-negative integer");
+    const startNum = typeof start === "bigint" ? Number(start) : (start as number);
+    const endNum = typeof end === "bigint" ? Number(end) : (end as number);
+    const shapeOk = startIsInt && endIsInt;
+    if (shapeOk) {
+      if (!(startNum < endNum)) {
+        fields.issue(mentionPath, "must have start less than end");
+      } else if (startNum < previousEnd) {
+        fields.issue(mentionPath, "must be sorted and non-overlapping");
+      }
+    }
+    if (shapeOk && (startNum < 0 || endNum > promptSize)) {
+      fields.issue(mentionPath, "must be within the prompt bytes");
+    }
+    const inBounds = shapeOk && startNum >= 0 && endNum <= promptSize && startNum < endNum;
+    if (inBounds) previousEnd = Math.max(previousEnd, endNum);
+    const charStart = shapeOk && inBounds ? index.byteToChar.get(startNum) : undefined;
+    const charEnd = shapeOk && inBounds ? index.byteToChar.get(endNum) : undefined;
+    if (shapeOk && inBounds && (charStart === undefined || charEnd === undefined)) {
+      fields.issue(mentionPath, "must align to character boundaries");
+    }
+    const boundaryOk = shapeOk && inBounds && charStart !== undefined && charEnd !== undefined;
+    const slice = boundaryOk ? prompt.slice(charStart!, charEnd!) : null;
+    const text = mention.text;
+    if (typeof text !== "string" || text === "") {
+      fields.issue([...mentionPath, "text"], "must be a non-empty string");
+    } else if (hasUnpairedSurrogates(text)) {
+      fields.issue([...mentionPath, "text"], "must be valid UTF-8 text");
+    } else if (slice === null || text !== slice) {
+      fields.issue([...mentionPath, "text"], "must exactly match the prompt text for its range");
+    }
+    if (boundaryOk && typeof text === "string" && text === slice) {
+      if (isEscapedTriggerBytes(promptBytes, startNum)) {
+        fields.issue(mentionPath, "must not bind an escaped trigger");
+      } else if (kind === "participant" && isEmailByteContext(promptBytes, startNum)) {
+        fields.issue(mentionPath, "must not bind inside an email address");
+      } else if (overlapsBytes(literals, startNum, endNum)) {
+        fields.issue(mentionPath, "must not bind inside a literal range");
+      }
+    }
+    if (kind === "participant") {
+      for (const extra of ["section", "field"] as const) {
+        if (Object.hasOwn(mention, extra)) fields.issue([...mentionPath, extra], "is not supported for this mention kind");
+      }
+      if (typeof text === "string") {
+        if (!text.startsWith("@")) {
+          fields.issue([...mentionPath, "text"], "must start with @");
+        } else if (!isValidParticipantName(text.slice(1))) {
+          fields.issue([...mentionPath, "text"], "must contain valid label text");
+        }
+      }
+      const refPath = [...mentionPath, "participant_ref"];
+      const ref = mention.participant_ref;
+      if (typeof ref !== "string") {
+        fields.issue(refPath, "must be a string");
+      } else if (fields.identifier(ref, refPath)) {
+        const refStr = ref;
+        const configured = Array.isArray(item.transfers) ? (item.transfers as unknown[]).includes(refStr) : false;
+        if (!configured) {
+          fields.issue(refPath, "must reference an allowed transfer destination for this agent");
+        } else if (!Object.hasOwn(participants, refStr)) {
+          fields.issue(refPath, "must reference a participant");
+        } else if (refStr === key) {
+          fields.issue(refPath, "must reference another participant");
+        } else {
+          try {
+            const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+            if (!isTransferDestination(flowSource, refStr)) {
+              fields.issue(refPath, "must reference an agent or transfer-admission human participant");
+            }
+          } catch {
+            const destination = participants[refStr];
+            if (record(destination) && destination.type === "human") {
+              fields.issue(refPath, "must reference an agent or transfer-admission human participant");
+            }
+          }
+        }
+      }
+      if (inBounds && typeof text === "string" && typeof (mention as ObjectValue).participant_ref === "string") {
+        compiledBytes += textEncoder.encode((mention as ObjectValue).participant_ref as string).length - (endNum - startNum);
+      }
+    } else if (kind === "variable") {
+      if (Object.hasOwn(mention, "participant_ref")) fields.issue([...mentionPath, "participant_ref"], "is not supported for this mention kind");
+      const section = mention.section;
+      const field = mention.field;
+      if (typeof section !== "string") {
+        fields.issue([...mentionPath, "section"], "must be a string");
+      } else {
+        fields.identifier(section, [...mentionPath, "section"]);
+      }
+      if (typeof field !== "string") {
+        fields.issue([...mentionPath, "field"], "must be a string");
+      } else if (field === "" || /[\n\r\0]/.test(field) || /[\p{Cc}]/u.test(field) || hasUnpairedSurrogates(field)) {
+        fields.issue([...mentionPath, "field"], "must be a non-empty string");
+      }
+      if (typeof text === "string" && text !== slice) {
+        // slice mismatch already reported; skip further text checks to avoid noise
+      } else if (typeof text !== "string") {
+        // already reported
+      } else {
+        const parsed = parseVariableReference(text);
+        if (!parsed) {
+          fields.issue([...mentionPath, "text"], "must be a readable variable reference");
+        } else if (
+          parsed.section !== section ||
+          parsed.field !== field ||
+          typeof section !== "string" ||
+          typeof field !== "string" ||
+          !isCanonicalVariableReference(text, section, field)
+        ) {
+          fields.issue([...mentionPath, "text"], "must match its section and field");
+        }
+      }
+      const sections = record(source.call_variables) && record((source.call_variables as ObjectValue).sections)
+        ? ((source.call_variables as ObjectValue).sections as ObjectValue) : {};
+      if (typeof section !== "string" || !Object.hasOwn(sections, section)) {
+        fields.issue([...mentionPath, "section"], "must reference a declared Call Variables section");
+      } else {
+        const sectionValue = sections[section];
+        const properties = record(sectionValue) && record((sectionValue as ObjectValue).schema) && record(((sectionValue as ObjectValue).schema as ObjectValue).properties)
+          ? ((((sectionValue as ObjectValue).schema as ObjectValue).properties) as ObjectValue) : {};
+        if (typeof field !== "string" || !Object.hasOwn(properties, field)) {
+          fields.issue([...mentionPath, "field"], "must reference a declared Call Variable");
+        }
+        const grants = record(item.variable_permissions) ? (item.variable_permissions as ObjectValue) : {};
+        const grant = typeof section === "string" && Object.hasOwn(grants, section) ? grants[section] : undefined;
+        if (!Array.isArray(grant) || !(grant as unknown[]).includes("read")) {
+          fields.issue([...mentionPath, "section"], "must reference a section this agent can read");
+        }
+      }
+      if (inBounds && typeof text === "string" && typeof section === "string" && typeof field === "string") {
+        const inner = formatVariableReference(section, field).slice(2, -2);
+        compiledBytes += textEncoder.encode(inner).length - (endNum - startNum);
+      }
+    } else {
+      fields.object(entry, mentionPath, ["start", "end", "text", "kind"]);
+    }
+  });
+  if (compiledBytes > 32768) fields.issue([...path, "prompt"], "The resolved prompt is too long. Shorten the instructions and try again.");
+}
+
+function isTriggerByteStart(promptBytes: Uint8Array, start: number): boolean {
+  if (start < 0 || start >= promptBytes.length) return false;
+  if (promptBytes[start] === 0x40) return true;
+  return promptBytes[start] === 0x7b && start + 1 < promptBytes.length && promptBytes[start + 1] === 0x7b;
+}
+
+function isEscapedTriggerBytes(promptBytes: Uint8Array, start: number): boolean {
+  if (!isTriggerByteStart(promptBytes, start)) return false;
+  let count = 0;
+  for (let i = start - 1; i >= 0 && promptBytes[i] === 0x5c; i--) count++;
+  return count % 2 === 1;
+}
+
+function isEmailByteContext(promptBytes: Uint8Array, start: number): boolean {
+  if (start <= 0 || start >= promptBytes.length) return false;
+  if (promptBytes[start] !== 0x40) return false;
+  const prev = promptBytes[start - 1]!;
+  return (prev >= 0x61 && prev <= 0x7a) || (prev >= 0x41 && prev <= 0x5a) || (prev >= 0x30 && prev <= 0x39) || prev === 0x2e || prev === 0x5f || prev === 0x25 || prev === 0x2b || prev === 0x2d;
+}
+
+function overlapsBytes(ranges: readonly { start: number; end: number }[], start: number, end: number): boolean {
+  // Ranges are sorted disjoint, so binary search for the first range ending after start.
+  let lo = 0;
+  let hi = ranges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ranges[mid]!.end <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let i = lo; i < ranges.length; i++) {
+    const range = ranges[i]!;
+    if (range.start >= end) break;
+    if (start < range.end && end > range.start) return true;
+  }
+  return false;
 }
 
 function history(fields: Fields, item: ObjectValue, path: string[]): void {
@@ -110,10 +360,10 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
         if (seen.has(question.id)) fields.issue([...questionPath, "id"], "must be unique within the participant");
         seen.add(question.id);
       }
-      if (typeof question.question !== "string" || !question.question.trim() || new TextEncoder().encode(question.question).length > 1024) {
+      if (typeof question.question !== "string" || !question.question.trim() || textEncoder.encode(question.question).length > 1024) {
         fields.issue([...questionPath, "question"], "must be a non-empty string of at most 1024 bytes");
       } else {
-        bytes += new TextEncoder().encode(question.question).length;
+        bytes += textEncoder.encode(question.question).length;
       }
       if (question.required_answer !== "yes" && question.required_answer !== "no") {
         fields.issue([...questionPath, "required_answer"], question.required_answer === undefined ? "is required" : "must be a supported value");
@@ -124,7 +374,7 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
           /^(0(\.\d{1,2})?|1(\.0{1,2})?)$/.test(String(threshold));
         if (!valid) fields.issue([...questionPath, "probability_threshold"], "must be between 0.00 and 1.00 in hundredth increments");
       }
-      if (question.response !== undefined && (typeof question.response !== "string" || new TextEncoder().encode(question.response).length > 1024)) {
+      if (question.response !== undefined && (typeof question.response !== "string" || textEncoder.encode(question.response).length > 1024)) {
         fields.issue([...questionPath, "response"], "must be a string of at most 1024 bytes");
       }
     });

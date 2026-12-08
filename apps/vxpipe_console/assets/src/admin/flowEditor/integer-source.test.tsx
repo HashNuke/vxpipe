@@ -75,3 +75,13 @@ test.each(["9007199254740991.1", "3.0", "3e0"])("raw allocation counter %s requi
   const raw = JSON.stringify({ ...editorFixture.source, participant_key_sequence: "COUNTER" }).replace('"COUNTER"', token);
   expect(() => parseSource(raw)).toThrow(/participant_key_sequence/);
 });
+
+test.each(["flow", "participant"])("raw %s JSON rejects fractional mention byte offsets before rounding", async (scope) => {
+  const { applyJson } = await import("./json-edits");
+  const participant = { ...editorFixture.source.participants.intake,
+    prompt: "See @specialist. " + "Make sure the caller understands the next steps. ".repeat(3),
+    prompt_mentions: [{ start: 4, end: 15, text: "@specialist", kind: "participant", participant_ref: "specialist" }] };
+  const flow = { ...editorFixture.source, participants: { ...editorFixture.source.participants, intake: participant } };
+  const raw = JSON.stringify(scope === "flow" ? flow : participant).replace('"start":4', '"start":4.0');
+  expect(() => applyJson(editorFixture, raw, scope === "flow" ? undefined : "intake")).toThrow(/prompt_mentions.*start/);
+});
