@@ -14,6 +14,7 @@ defmodule Vxpipe.Calls.Flows do
     CallPlanCompiler,
     FlowCredentials,
     FlowGuardrailIds,
+    FlowKeySequence,
     FlowRevision,
     FlowVoiceRequirements,
     FlowVoiceSummaries,
@@ -38,28 +39,8 @@ defmodule Vxpipe.Calls.Flows do
            Repositories.fetch(options, :flow_repository),
          {:ok, source} <- json_safe(source),
          :ok <- validate_voice_requirements(source, options),
-         {:ok, flow_id} <- flow_id(flow_repository, options),
-         {:ok, next} <-
-           Repositories.call(flow_repository, :next_revision, [tenant_key, flow_id]),
-         {:ok, source, guardrail_known} <-
-           assign_guardrail_ids(
-             flow_repository,
-             tenant_key,
-             flow_id,
-             next,
-             source,
-             options
-           ) do
-      attempt_save(
-        flow_repository,
-        tenant_key,
-        flow_id,
-        next,
-        source,
-        guardrail_known,
-        options,
-        @maximum_attempts
-      )
+         {:ok, flow_id} <- flow_id(flow_repository, options) do
+      save_loop(flow_repository, tenant_key, flow_id, source, options, @maximum_attempts)
     else
       {:error, :not_found} -> {:error, :tenant_not_found}
       {:error, _reason} = error -> error
@@ -145,67 +126,113 @@ defmodule Vxpipe.Calls.Flows do
     end
   end
 
-  defp assign_guardrail_ids(repository, tenant_key, flow_id, next, source, options) do
-    if FlowGuardrailIds.supported?(source) and
-         FlowGuardrailIds.has_guardrail_questions?(source) do
-      id_generator =
-        Keyword.get(options, :guardrail_id_generator, &FlowGuardrailIds.default_id/0)
+  defp guardrail_source(source, predecessor, options, nil) do
+    if FlowGuardrailIds.supported?(source) and FlowGuardrailIds.has_guardrail_questions?(source) do
+      generator = Keyword.get(options, :guardrail_id_generator, &FlowGuardrailIds.default_id/0)
+      known = FlowGuardrailIds.known_ids(predecessor)
 
-      predecessor = if Keyword.has_key?(options, :flow_id), do: next, else: 1
+      result =
+        if predecessor,
+          do: FlowGuardrailIds.assign_update(source, known, generator),
+          else: FlowGuardrailIds.assign_new(source, generator)
 
-      with {:ok, known} <-
-             fetch_known_guardrail_ids(repository, tenant_key, flow_id, predecessor),
-           {:ok, assigned} <- assign_questions(source, known, id_generator) do
-        {:ok, assigned, known}
+      with {:ok, assigned} <- result do
+        {:ok, assigned, {assigned["participants"], known}}
       end
     else
-      {:ok, source, %{}}
+      {:ok, source, nil}
     end
   end
 
-  defp assign_questions(source, known, generator) when map_size(known) == 0,
-    do: FlowGuardrailIds.assign_new(source, generator)
+  defp guardrail_source(source, predecessor, _options, {participants, known} = original) do
+    assigned = Map.put(source, "participants", participants)
 
-  defp assign_questions(source, known, generator),
-    do: FlowGuardrailIds.assign_update(source, known, generator)
+    with :ok <-
+           FlowGuardrailIds.verify_persisted(
+             assigned,
+             FlowGuardrailIds.known_ids(predecessor),
+             known
+           ) do
+      {:ok, assigned, original}
+    end
+  end
 
-  # Recheck caller-owned references against the winner without reallocating new IDs.
-  defp verify_retry_guardrails(repository, tenant_key, flow_id, next, source, known) do
-    if FlowGuardrailIds.supported?(source) and
-         FlowGuardrailIds.has_guardrail_questions?(source) do
-      with {:ok, winning} <- fetch_known_guardrail_ids(repository, tenant_key, flow_id, next) do
-        FlowGuardrailIds.verify_persisted(source, winning, known)
+  defp save_loop(
+         repository,
+         tenant_key,
+         flow_id,
+         client_source,
+         options,
+         attempts_left,
+         guardrails \\ nil
+       ) do
+    with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant_key, flow_id]),
+         :ok <- check_save_head(next, options),
+         {:ok, inputs} <-
+           fetch_prior_sources(repository, tenant_key, flow_id, next, client_source),
+         {:ok, effective_source} <-
+           FlowKeySequence.prepare(client_source, options, inputs),
+         {:ok, source, assigned} <-
+           guardrail_source(effective_source, inputs.predecessor_source, options, guardrails) do
+      case insert_draft(
+             repository,
+             tenant_key,
+             flow_id,
+             next,
+             source,
+             inputs.predecessor_source,
+             options
+           ) do
+        {:error, :revision_conflict} = conflict ->
+          cond do
+            Keyword.has_key?(options, :base_revision) ->
+              conflict
+
+            attempts_left == 1 ->
+              {:error, :revision_generation_exhausted}
+
+            true ->
+              save_loop(
+                repository,
+                tenant_key,
+                flow_id,
+                client_source,
+                options,
+                attempts_left - 1,
+                assigned
+              )
+          end
+
+        result ->
+          result
       end
+    end
+  end
+
+  # Base freshness is validated centrally in FlowKeySequence.prepare/3, which
+  # rejects any explicit base on creation and requires a strict positive
+  # integer equal to the predecessor on update. This guard only catches an
+  # allocated creation colliding with existing revisions.
+  defp check_save_head(next, options) do
+    if next > 1 and not Keyword.has_key?(options, :flow_id) do
+      {:error, :revision_conflict}
     else
       :ok
     end
   end
 
-  defp fetch_known_guardrail_ids(_repository, _tenant_key, _flow_id, 1), do: {:ok, %{}}
-
-  defp fetch_known_guardrail_ids(repository, tenant_key, flow_id, next) do
-    with {:ok, stored} <-
-           Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, next - 1]) do
-      {:ok, FlowGuardrailIds.known_ids(stored.source)}
-    end
-  end
-
-  defp attempt_save(_repository, _tenant_key, _id, _revision, _source, _known, _options, 0),
-    do: {:error, :revision_generation_exhausted}
-
-  defp attempt_save(
+  defp insert_draft(
          repository,
          tenant_key,
          flow_id,
          revision_number,
          source,
-         known,
-         options,
-         attempts_left
+         predecessor,
+         options
        ) do
     with {:ok, flow} <-
            Flow.new(source, resource_id: flow_id, revision: revision_number),
-         :ok <- preserve_direction(repository, tenant_key, flow),
+         :ok <- preserve_direction(predecessor, flow),
          :ok <- FlowCredentials.check(flow, tenant_key, options),
          {:ok, protocol} <- Vxpipe.CallEngine.AgentProtocol.capture(),
          {:ok, validation_errors, validation_warnings} <-
@@ -236,40 +263,65 @@ defmodule Vxpipe.Calls.Flows do
       renames =
         FlowVoiceSummaries.normalize_renames(Keyword.get(options, :participant_renames))
 
-      result =
-        FlowCredentials.with_active(flow, tenant_key, options, fn ->
-          Repositories.call(repository, :insert_revision, [tenant_key, revision, routes, renames])
-        end)
+      FlowCredentials.with_active(flow, tenant_key, options, fn ->
+        Repositories.call(repository, :insert_revision, [tenant_key, revision, routes, renames])
+      end)
+    end
+  end
 
-      case result do
-        {:error, :revision_conflict} ->
-          with {:ok, next} <-
-                 Repositories.call(repository, :next_revision, [tenant_key, flow_id]),
-               :ok <-
-                 verify_retry_guardrails(
-                   repository,
-                   tenant_key,
-                   flow_id,
-                   next,
-                   source,
-                   known
-                 ) do
-            attempt_save(
-              repository,
-              tenant_key,
-              flow_id,
-              next,
-              source,
-              known,
-              options,
-              attempts_left - 1
-            )
-          end
+  defp fetch_prior_sources(_repository, _tenant_key, _flow_id, 1, _source),
+    do: {:ok, %{predecessor_revision: nil, predecessor_source: nil, history_high: 0}}
 
-        outcome ->
-          outcome
+  defp fetch_prior_sources(repository, tenant_key, flow_id, next, source) do
+    predecessor = next - 1
+
+    with {:ok, stored} <-
+           Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, predecessor]) do
+      prior = stored.source
+      occupied = FlowKeySequence.occupied(prior)
+      floor = FlowKeySequence.watermark(prior)
+
+      needs_history =
+        is_nil(floor) and
+          (Map.has_key?(source, "participant_key_sequence") or
+             not MapSet.subset?(FlowKeySequence.occupied(source), occupied))
+
+      prior_floor =
+        if needs_history and predecessor > 1,
+          do: sequence_floor(repository, tenant_key, flow_id, predecessor),
+          else: {:ok, floor || 0}
+
+      with {:ok, high} <- prior_floor do
+        {:ok,
+         %{
+           predecessor_revision: predecessor,
+           predecessor_source: prior,
+           history_high: max(high, Enum.max(occupied, fn -> 0 end))
+         }}
       end
     end
+  end
+
+  defp sequence_floor(repository, tenant_key, flow_id, predecessor) do
+    {module, _context} = repository
+
+    if function_exported?(module, :participant_key_floor, 4) do
+      Repositories.call(repository, :participant_key_floor, [tenant_key, flow_id, predecessor])
+    else
+      fallback_history_high(repository, tenant_key, flow_id, predecessor)
+    end
+  end
+
+  defp fallback_history_high(repository, tenant_key, flow_id, predecessor) do
+    Enum.reduce_while(1..predecessor, {:ok, 0}, fn revision_number, {:ok, acc} ->
+      case Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, revision_number]) do
+        {:ok, stored} ->
+          {:cont, {:ok, max(acc, FlowKeySequence.floor(stored.source))}}
+
+        {:error, _reason} = error ->
+          {:halt, error}
+      end
+    end)
   end
 
   defp validate_voice_requirements(source, options) do
@@ -278,24 +330,21 @@ defmodule Vxpipe.Calls.Flows do
       else: :ok
   end
 
-  defp preserve_direction(_repository, _tenant_key, %Flow{revision: 1}), do: :ok
+  defp preserve_direction(nil, _flow), do: :ok
 
-  defp preserve_direction(repository, tenant_key, flow) do
-    with {:ok, first} <-
-           Repositories.call(repository, :fetch_revision, [tenant_key, flow.resource_id, 1]) do
-      original = if is_map(first.source["outgoing_call"]), do: :outgoing, else: :incoming
+  defp preserve_direction(predecessor, flow) do
+    original = if is_map(predecessor["outgoing_call"]), do: :outgoing, else: :incoming
 
-      if flow.direction == original do
-        :ok
-      else
-        {:error,
-         Error.new(:invalid_flow, "Call direction cannot be changed.",
-           details: %{
-             "path" => ["#{flow.direction}_call"],
-             "reason" => "cannot be changed after creation; create a new flow"
-           }
-         )}
-      end
+    if flow.direction == original do
+      :ok
+    else
+      {:error,
+       Error.new(:invalid_flow, "Call direction cannot be changed.",
+         details: %{
+           "path" => ["#{flow.direction}_call"],
+           "reason" => "cannot be changed after creation; create a new flow"
+         }
+       )}
     end
   end
 

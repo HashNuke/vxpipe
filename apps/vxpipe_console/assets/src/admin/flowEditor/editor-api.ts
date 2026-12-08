@@ -55,11 +55,18 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     const path = request.action === "publish"
       ? `${target}/revisions/${request.revision}/publish`
       : target;
+    const payload = request.action === "publish" ? {} : {
+      source: request.source,
+      ...(request.action === "save" && request.participantRenames && Object.keys(request.participantRenames).length
+        ? { participant_renames: request.participantRenames }
+        : {}),
+      ...(request.action === "save" && request.flowId && revision(request.revision)
+        ? { base_revision: request.revision }
+        : {}),
+    };
     const response = await fetch(path, { ...options(signal), method: request.action === "save" && request.flowId ? "PUT" : "POST",
       headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": csrf },
-      body: stringifySourceJson(request.action === "publish" ? {} : request.action === "save" && request.participantRenames && Object.keys(request.participantRenames).length
-        ? { source: request.source, participant_renames: request.participantRenames }
-        : { source: request.source }) });
+      body: stringifySourceJson(payload) });
     // A gateway may return an HTML login/error page. Preserve the HTTP outcome.
     const body: unknown = await response.text().then(parseSourceJson).catch(() => undefined);
     if (!response.ok) {

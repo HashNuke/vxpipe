@@ -469,7 +469,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
     saveDraft();
     await screen.findByText("Draft saved");
     const save = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1];
-    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed flow" } });
+    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed flow" }, base_revision: 2 });
   }
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(0);
 });
