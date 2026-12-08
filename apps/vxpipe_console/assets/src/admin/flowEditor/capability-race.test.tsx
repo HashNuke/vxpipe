@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { CapabilityFields } from "./capability-fields";
-import { NewFlow } from "./new-flow";
+import { loadIncomingDraft } from "./new-flow";
 import { setAgentModelMode } from "./agent-models";
 import { setDefaultAgentModelMode } from "./default-agent-models";
 import { newFlow } from "./seed";
@@ -165,27 +165,16 @@ test("leaving the field discards an unfinished selection", async () => {
 test("new drafts fetch only the seeded provider models", async () => {
   const models = vi.fn(async (provider: string): Promise<ModelDescriptor[]> => [{ id: `${provider}-model`, name: provider, default: true, voices: null }]);
   const client = { providers: async () => [{ id: "openai" }, { id: "google" }], models } as unknown as ModelCatalogClient;
-  const onCreate = vi.fn();
-  render(<NewFlow catalog={{}} modelClient={client} services={[]} servicesHref="#services" onCreate={onCreate} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole("radio", { name: /incoming call/i }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Create flow" })).not.toBeDisabled());
+  await loadIncomingDraft(client, new AbortController().signal);
   expect(models).toHaveBeenCalledTimes(1);
   expect(String(models.mock.calls[0]?.[0])).toBe("google");
-  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
-  expect(onCreate).toHaveBeenCalledTimes(1);
-  expect(models.mock.calls.every(([provider]) => provider === "google")).toBe(true);
 });
 
 test("a new draft uses the next runnable provider when Google's model list is empty", async () => {
   const client = testClient(["google", "openai", "zenmux"], async provider =>
     provider === "google" ? [] : [{id: "usable", name: "Usable", default: false, voices: null}]);
-  const onCreate = vi.fn();
-  render(<NewFlow catalog={{}} modelClient={client} services={[]} servicesHref="#" onCreate={onCreate} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole("radio", {name: /incoming call/i}));
-  const create = screen.getByRole("button", {name: "Create flow"});
-  await waitFor(() => expect(create).toBeEnabled());
-  fireEvent.click(create);
-  expect(onCreate.mock.calls[0]?.[0].source.defaults.capabilities.model_inference).toEqual({provider: "openai", model: "usable"});
+  const draft = await loadIncomingDraft(client, new AbortController().signal);
+  expect(draft.source.defaults?.capabilities?.model_inference).toEqual({provider: "openai", model: "usable"});
   expect(client.models).toHaveBeenCalledTimes(2);
 });
 

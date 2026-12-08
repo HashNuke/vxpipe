@@ -32,10 +32,6 @@ function transport() {
     return reply({}, 404);
   });
 }
-const createIncoming = async () => {
-  fireEvent.click(await screen.findByRole("radio", { name: "Incoming call" }));
-  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
-};
 const saveDraft = () => {
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
   fireEvent.click(screen.getByRole("menuitem", { name: "Save as draft" }));
@@ -53,7 +49,6 @@ const writeInitialPrompt = () => {
 test("new route creates a flow, replaces its URL without losing edits, and publishes saved identity", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await createIncoming();
   await screen.findByRole("button", { name: "Edit flow name" }); rename("New draft");
   expect(screen.queryByLabelText(/public.?id|flow id/i)).not.toBeInTheDocument();
   saveDraft();
@@ -73,7 +68,7 @@ test("new route creates a flow, replaces its URL without losing edits, and publi
 test("Publish creates and publishes a new draft across URL replacement without reloading it", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await createIncoming();
+  await screen.findByRole("button", { name: "Select assistant" });
   writeInitialPrompt();
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
@@ -141,7 +136,6 @@ test("browser history back restores the editor until discard is confirmed", asyn
   window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/flows");
   render(<App csrfToken="csrf" fetchImpl={transport()} />);
   fireEvent.click(await screen.findByRole("link", { name: "New flow" }));
-  await createIncoming();
   await screen.findByRole("button", { name: "Edit flow name" }); rename("Unsaved history");
   act(() => window.history.back());
   await screen.findByRole("alertdialog");
@@ -160,7 +154,6 @@ test("URL replacement after creation preserves changes made during the request",
   let complete!: (response: Response) => void;
   fetch.mockImplementation((input, init) => init?.method === "POST" ? new Promise((resolve) => { complete = resolve; }) : good(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await createIncoming();
   await screen.findByRole("button", { name: "Edit flow name" }); rename("Sent draft");
   writeInitialPrompt();
   fireEvent.click(screen.getByRole("button", { name: "Add agent" }));
@@ -196,48 +189,25 @@ test("the list opens a saved flow by its server-generated public UUID", async ()
 });
 
 
-test("new flows ask for direction before showing the editor", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
-  const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  expect(await screen.findByRole("heading", { name: "New flow" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("radio", { name: /Incoming call/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
-  expect(await screen.findByRole("button", { name: "More actions" })).toBeEnabled();
-  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
-});
-
-test("outgoing creation requires a phone service and saves the chosen direction", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
-  const fetch = transport(); const good = fetch.getMockImplementation()!;
+test("New flow opens an unsaved incoming draft even with a phone service configured", async () => {
+  window.history.replaceState({}, "", "/t/AAAAAAAAAAAAAAAA/flows");
+  const fetch = transport(); const standard = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => String(input).endsWith("/flow-editor-lookups")
-    ? reply({ credential_names: {}, telephony_services: [{ key: "office", name: "Office phone" }], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } }) : good(input, init));
+    ? reply({ credential_names: {}, telephony_services: [{ key: "office", name: "Office phone" }], mcp_integrations: [], tool_catalog: { tools: [], mcp_available: true } }) : standard(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  fireEvent.click(await screen.findByRole("radio", { name: /Outgoing call/ }));
-  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Phone service" }), { key: "ArrowDown" });
-  fireEvent.click(await screen.findByRole("option", { name: "Office phone" }));
-  fireEvent.click(screen.getByRole("button", { name: "Create flow" }));
-  await screen.findByRole("button", { name: "More actions" }); writeInitialPrompt(); saveDraft();
+  fireEvent.click(await screen.findByRole("link", { name: "New flow" }));
+  expect(await screen.findByRole("button", { name: "More actions" })).toBeEnabled();
+  expect(screen.queryByRole("radiogroup", { name: "Call direction" })).not.toBeInTheDocument();
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  writeInitialPrompt();
+  saveDraft();
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
   const saved = JSON.parse(String(submitted?.[1]?.body)).source;
-  expect(saved.incoming_call).toBeUndefined();
-  expect(saved.outgoing_call).toEqual({ callee: "caller", handled_by: "assistant" });
-  expect(saved.participants.caller.connection).toEqual({ service: "office", mode: "dial", admission: "start_call" });
+  expect(saved.incoming_call).toEqual({ caller: "caller", handled_by: "assistant" });
+  expect(saved.outgoing_call).toBeUndefined();
+  expect(saved.participants.caller.connection).toEqual({ service: "web", mode: "receive", admission: "start_call" });
 });
-
-test("outgoing creation explains missing phone services and can be cancelled", async () => {
-  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
-  render(<App csrfToken="csrf" fetchImpl={transport()} />);
-  fireEvent.click(await screen.findByRole("radio", { name: /Outgoing call/ }));
-  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
-  expect(screen.getByRole("link", { name: "Configure a phone service" })).toHaveAttribute("href", "/admin/tenants/AAAAAAAAAAAAAAAA/services");
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(await screen.findByText("No flows yet")).toBeVisible();
-});
-
 
 test.each([
   { site: "defaults", tenant: true, sts: false, zenmux: true },

@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./test/ResourceApp";
 import { modelCatalogFixture } from "./admin/modelCatalogFixtures";
-import type { CatalogCapability } from "./admin/modelCatalog";
 import { newFlow } from "./admin/flowEditor/seed";
 import type { FlowCanvasProps } from "./admin/flowEditor/flow-canvas";
 
@@ -39,16 +38,21 @@ test("the editor renders the saved flow without waiting for any model catalog", 
   expect(await screen.findByRole("status", { name: /loading models/i })).toBeInTheDocument();
 });
 
-test("the new-flow chooser renders without a model catalog and seeds once it arrives", async () => {
+test("a new draft opens after retrying an empty model catalog", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
-  const fetch = hangingCatalogTransport();
+  const fallback = hangingCatalogTransport();
+  let configured = false;
+  const fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/providers")) return reply({ providers: configured ? [{ id: "google", credential_available: true }] : [] });
+    if (url.pathname.endsWith("/models")) return reply({ models: modelCatalogFixture.model_inference?.google });
+    return fallback(input, init);
+  };
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  expect(await screen.findByRole("heading", { name: "New flow" })).toBeVisible();
-  fireEvent.click(screen.getByRole("radio", { name: /Incoming call/ }));
-  expect(screen.getByRole("button", { name: "Create flow" })).toBeDisabled();
-  expect(screen.getByRole("status", { name: /loading language models/i })).toBeInTheDocument();
-  expect(fetch.mock.calls.some(([url]) => String(url).includes("/providers?"))).toBe(true);
-  await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes("/providers?"))).toBe(true));
+  expect(await screen.findByRole("heading", { name: "Model catalog unavailable" })).toBeVisible();
+  configured = true;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Edit flow name" })).toBeVisible();
 });
 
 test("the saved editor loads each provider list and only the selected models before opening an inspector", async () => {
