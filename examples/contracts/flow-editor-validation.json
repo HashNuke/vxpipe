@@ -2049,6 +2049,19 @@
         }
       ],
       "expected_path": null
-    }
+    },
+    {"name": "named editable participants", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}, {"path": ["participants", "caller", "name"], "value": "Guest"}], "expected_path": null},
+    {"name": "named guardrail schema", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}], "expected_path": null},
+    {"name": "name collides with fallback", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "caller"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name rejects null", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": null}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name rejects whitespace", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": " Front desk"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name exceeds UTF-8 limit", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name rejects controls", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": "a\nb"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "historical participant grammar", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261004.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "bom-only name", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "﻿"}], "expected_path": ["participants", "caller", "name"]},
+    {"name": "exact byte budget", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}], "expected_path": null},
+    {"name": "decomposed name", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "é"}], "expected_path": ["participants", "caller", "name"]},
+    {"name": "duplicate explicit names", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "support", "name"], "value": "Staff"}, {"path": ["participants", "assistant", "name"], "value": "Staff"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "case-sensitive names", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "Sales"}, {"path": ["participants", "assistant", "name"], "value": "sales"}], "expected_path": null}
   ]
 }

@@ -11,6 +11,7 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   const item = fields.object(value, path);
   fields.enumeration(item.type, [...path, "type"], ["agent", "human"]);
   const allowed = [...common, ...(item.type === "agent" ? agentFields : humanFields)];
+  if (source.schema_version === "20261125.01" || source.schema_version === "20261128.01") allowed.push("name");
   for (const field of Object.keys(item)) if (!allowed.includes(field)) fields.issue([...path, field], "is not supported for this participant type");
   fields.text(item.description, [...path, "description"], 1024, true);
   if (item.type === "human") {

@@ -53,3 +53,11 @@ test.each(["a".repeat(100), "🙂".repeat(100)])("100-character prompts are acce
   const source = changed(fixture.bases.incoming, [{ path: ["participants", "assistant", "prompt"], value: prompt }]);
   expect(validateSource(source).filter((issue) => issue.path.at(-1) === "prompt")).toEqual([]);
 });
+
+test("a participant name must contain well-formed Unicode", () => {
+  const path = ["participants", "assistant", "name"];
+  const source = changed(fixture.bases.incoming, [
+    { path: ["schema_version"], value: "20261128.01" }, { path, value: "\uD800" },
+  ]);
+  expect(validateSource(source)).toContainEqual(expect.objectContaining({path}));
+});

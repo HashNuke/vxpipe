@@ -2,6 +2,7 @@ import type { SourceIssue } from "./types";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { validatePolicies } from "./validationPolicies";
 import { validateVariables } from "./validationVariables";
+import { validateParticipantNames } from "./participant-names";
 import { validateParticipant } from "./validationParticipants";
 
 import { conversationLanguageCodes } from "./conversation-language-codes";
@@ -20,6 +21,7 @@ export function validateSource(value: unknown): SourceIssue[] {
   const participants = fields.object(source.participants, ["participants"]);
   if (!Object.keys(participants).length) fields.issue(["participants"], "must be a non-empty object");
   for (const [key, participant] of Object.entries(participants)) validateParticipant(fields, source, key, participant, participants);
+  validateParticipantNames(fields, participants);
   direction(fields, source, participants);
   validatePolicies(fields, source, participants);
   validateVariables(fields, source, participants);

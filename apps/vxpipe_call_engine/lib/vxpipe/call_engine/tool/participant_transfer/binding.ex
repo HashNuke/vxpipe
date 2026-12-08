@@ -18,6 +18,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding do
               ]
 
   @type target :: %{
+          optional(:name) => String.t(),
           required(:flow_key) => String.t(),
           required(:participant_id) => String.t(),
           required(:description) => nil | String.t(),

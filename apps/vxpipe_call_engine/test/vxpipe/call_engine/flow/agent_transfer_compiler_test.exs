@@ -83,6 +83,65 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
     refute inspect(descriptor) =~ billing.participant_id
   end
 
+  test "named destinations expose the name and dispatch key together" do
+    input =
+      transfer_flow()
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.merge(%{
+        schema_version: "20261128.01",
+        incoming_call: %{caller: "caller", handled_by: "reception"}
+      })
+      |> put_in([:participants, "billing", :name], "Accounts team")
+
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+    assert {:ok, [descriptor]} = ToolDescriptors.compile(plan.participants["reception"].tools)
+    destination = descriptor.input_schema["properties"]["destination"]
+    assert destination["enum"] == ["billing"]
+    assert destination["description"] =~ "billing (Accounts team"
+    assert destination["description"] =~ "A billing specialist"
+  end
+
+  test "labels identify short destinations with no descriptions and preserve human briefing requirements" do
+    source =
+      transfer_flow()
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.merge(%{
+        schema_version: "20261128.01",
+        incoming_call: %{caller: "caller", handled_by: "reception"}
+      })
+      |> put_in([:participants, "p5"], %{
+        type: "agent",
+        prompt: "Handle billing.",
+        name: "Billing team"
+      })
+      |> put_in([:participants, "p6"], %{
+        type: "human",
+        name: "Billing desk",
+        connection: %{service: "web", mode: "receive", admission: "transfer"}
+      })
+      |> put_in([:participants, "reception", :transfers], ["p5", "p6"])
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+    assert {:ok, [descriptor]} = ToolDescriptors.compile(plan.participants["reception"].tools)
+    properties = descriptor.input_schema["properties"]
+    assert properties["destination"]["enum"] == ["p5", "p6"]
+    assert properties["destination"]["description"] =~ "p5 (Billing team)"
+    assert properties["destination"]["description"] =~ "p6 (Billing desk)"
+    assert properties["reason"]["description"] =~ "p6"
+    assert {:ok, registry} = ToolRegistry.new([descriptor])
+
+    assert {:ok, ^descriptor} =
+             ToolRegistry.resolve(registry, "transfer", %{
+               "destination" => "p6",
+               "reason" => "A dispute"
+             })
+
+    assert {:participant_transfer, binding} = descriptor.binding.handler
+    assert binding.targets["p6"].participant_id == plan.participants["p6"].participant_id
+  end
+
   test "one agent can choose speech-to-speech while its peer follows call settings" do
     input =
       transfer_flow()
