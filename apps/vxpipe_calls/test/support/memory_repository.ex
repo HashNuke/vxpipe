@@ -128,12 +128,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
             number <= through_revision,
             reduce: 0 do
           high ->
-            occupied =
-              Vxpipe.CallEngine.Flow.ParticipantKeySequence.max_occupied(
-                revision.source["participants"]
-              )
-
-            max(high, max(occupied, revision.source["participant_key_sequence"] || 0))
+            max(high, Vxpipe.Calls.FlowKeySequence.floor(revision.source))
         end
 
       {:ok, floor}

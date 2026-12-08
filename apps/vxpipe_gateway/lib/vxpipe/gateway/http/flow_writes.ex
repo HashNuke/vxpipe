@@ -58,10 +58,21 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
     end)
   end
 
-  defp input({:save, id}, %{"source" => source} = body)
+  defp input({:save, nil}, %{"source" => source} = body)
        when is_map(source) do
-    if (is_nil(id) or valid_id?(id)) and valid_save_body?(body) do
-      {:ok, :save, [source, id, Map.get(body, "participant_renames", %{})], 201}
+    if valid_create_body?(body) do
+      {:ok, :save, [source, nil, Map.get(body, "participant_renames", %{}), nil], 201}
+    else
+      {:error, :invalid_request}
+    end
+  end
+
+  defp input({:save, id}, %{"source" => source} = body)
+       when is_map(source) and is_binary(id) do
+    if valid_id?(id) and valid_update_body?(body) do
+      {:ok, :save,
+       [source, id, Map.get(body, "participant_renames", %{}), Map.get(body, "base_revision")],
+       201}
     else
       {:error, :invalid_request}
     end
@@ -78,7 +89,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
 
   defp input(_operation, _body), do: {:error, :invalid_request}
 
-  defp valid_save_body?(%{"source" => source} = body) when is_map(source) do
+  defp valid_create_body?(%{"source" => source} = body) when is_map(source) do
     keys = Map.keys(body) -- ["source", "participant_renames"]
 
     keys == [] and
@@ -86,7 +97,18 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
          valid_renames_input?(body["participant_renames"]))
   end
 
-  defp valid_save_body?(_body), do: false
+  defp valid_create_body?(_body), do: false
+
+  defp valid_update_body?(%{"source" => source} = body) when is_map(source) do
+    keys = Map.keys(body) -- ["source", "participant_renames", "base_revision"]
+
+    keys == [] and
+      (not is_map_key(body, "participant_renames") or
+         valid_renames_input?(body["participant_renames"])) and
+      (not is_map_key(body, "base_revision") or valid_base_revision?(body["base_revision"]))
+  end
+
+  defp valid_update_body?(_body), do: false
 
   defp valid_renames_input?(renames) when is_map(renames) do
     MapSet.size(MapSet.new(Map.values(renames))) == map_size(renames) and
@@ -94,6 +116,9 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
   end
 
   defp valid_renames_input?(_renames), do: false
+
+  defp valid_base_revision?(value),
+    do: is_integer(value) and value > 0 and value <= 2_147_483_647
 
   defp identifier?(value),
     do:

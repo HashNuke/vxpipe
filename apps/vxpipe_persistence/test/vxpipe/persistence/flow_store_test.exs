@@ -125,7 +125,11 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert {:ok, first} = Flows.save(tenant.key, source, options)
 
     assert {:ok, second} =
-             Flows.save(tenant.key, initial, Keyword.put(options, :flow_id, first.flow_id))
+             Flows.save(
+               tenant.key,
+               initial,
+               Keyword.merge(options, flow_id: first.flow_id, base_revision: first.revision)
+             )
 
     operator = Vxpipe.Calls.InstallationOperator.authority()
 
@@ -137,6 +141,56 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert {:ok, 7} = FlowStore.participant_key_floor(Repo, tenant.key, first.flow_id, 2)
     assert {:ok, 0} = FlowStore.participant_key_floor(Repo, tenant.key, first.flow_id, 0)
     assert {:ok, 0} = FlowStore.participant_key_floor(Repo, "other-tenant", first.flow_id, 2)
+  end
+
+  test "a name-only editor save cannot retry over a concurrent numbered allocation", %{
+    tenant: tenant,
+    options: options
+  } do
+    source =
+      flow_input()
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.merge(%{
+        schema_version: "20261125.01",
+        incoming_call: %{caller: "caller", handled_by: "assistant"}
+      })
+
+    assert {:ok, first} = Flows.save(tenant.key, source, options)
+    update = Keyword.merge(options, flow_id: first.flow_id, base_revision: first.revision)
+    parent = self()
+
+    route_id = fn ->
+      unless Process.put(:first_route_generated, true) do
+        send(parent, {:building_route, self()})
+
+        receive do
+          :continue_save -> :ok
+        after
+          5_000 -> raise "concurrent writer did not finish"
+        end
+      end
+
+      Ecto.UUID.generate()
+    end
+
+    editor =
+      Task.async(fn ->
+        renamed = put_in(first.source, ["participants", "assistant", "name"], "Front desk")
+        Flows.save(tenant.key, renamed, Keyword.put(update, :uuid_generator, route_id))
+      end)
+
+    assert_receive {:building_route, writer}, 5_000
+
+    added =
+      first.source
+      |> put_in(["participants", "p1"], first.source["participants"]["assistant"])
+      |> Map.put("participant_key_sequence", 1)
+
+    assert {:ok, winner} = Flows.save(tenant.key, added, update)
+    send(writer, :continue_save)
+    assert Task.await(editor) == {:error, :revision_conflict}
+    assert winner.source == added
+    assert {:error, :not_found} = Flows.fetch(tenant.key, first.flow_id, 3, options)
   end
 
   test "publication history is bounded and republishing an older source is a new publication", %{

@@ -40,8 +40,10 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
      Map.put(@tenant, :flow_definition, %{type: "object"}), ["tenant_key", "flow_definition"]},
     {"update_flow",
      "Append a complete source replacement as a draft revision of an existing flow. Does not publish.",
-     Map.put(@identity, :flow_definition, %{type: "object"}),
-     ["tenant_key", "flow_id", "flow_definition"]},
+     Map.merge(@identity, %{
+       flow_definition: %{type: "object"},
+       base_revision: %{type: "integer", minimum: 1, maximum: 2_147_483_647}
+     }), ["tenant_key", "flow_id", "flow_definition"]},
     {"publish_flow_revision",
      "Explicitly publish a saved, valid revision. Does not start a call.",
      Map.put(@identity, :revision, @revision), ["tenant_key", "flow_id", "revision"]},
@@ -141,6 +143,19 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
       if name == "update_flow",
         do: Keyword.put(options, :flow_id, args["flow_id"]),
         else: Keyword.delete(options, :flow_id)
+
+    options =
+      if name == "update_flow" do
+        case args["base_revision"] do
+          revision when is_integer(revision) and revision > 0 ->
+            Keyword.put(options, :base_revision, revision)
+
+          _ ->
+            options
+        end
+      else
+        Keyword.delete(options, :base_revision)
+      end
 
     with {:ok, revision} <-
            Calls.save_authorized_flow(
