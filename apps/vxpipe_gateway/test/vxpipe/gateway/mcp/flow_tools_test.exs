@@ -90,7 +90,10 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     source = Map.put(source(), "schema_version", "20261125.01")
     original = put_in(source, ["participants", "p7"], source["participants"]["assistant"])
     assert {:ok, first} = Calls.Flows.save(ctx.tenant.key, original, ctx.calls_options)
-    options = Keyword.put(ctx.calls_options, :flow_id, first.flow_id)
+
+    options =
+      Keyword.merge(ctx.calls_options, flow_id: first.flow_id, base_revision: first.revision)
+
     assert {:ok, _second} = Calls.Flows.save(ctx.tenant.key, source, options)
 
     read =
