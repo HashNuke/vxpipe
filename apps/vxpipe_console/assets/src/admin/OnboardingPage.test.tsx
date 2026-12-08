@@ -45,7 +45,7 @@ test("shows automatic Demo creation as the first resumable step", () => {
 
   expect(screen.getByRole("heading", { name: "Preparing Demo" })).toBeVisible();
   expect(screen.getByText("Creating the first tenant for this installation…")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Create sample flow" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create sample" })).not.toBeInTheDocument();
 });
 
 test("shows which services each connected provider covers without test timestamps", () => {
@@ -63,7 +63,7 @@ test("shows which services each connected provider covers without test timestamp
   expect(screen.getByText("Text to speech")).toBeVisible();
   expect(screen.getByText("Language model")).toBeVisible();
   expect(screen.queryByText(/Last tested /)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Create sample flow" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Create sample" })).toBeEnabled();
 });
 
 test("submits provider selection and offers sample installation after validation", () => {
@@ -93,7 +93,7 @@ test("submits provider selection and offers sample installation after validation
       state={readyState}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Create sample flow" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create sample" }));
   expect(installSamples).toHaveBeenCalledOnce();
 });
 
@@ -122,12 +122,13 @@ test("keeps a failed provider actionable without claiming it was tested", () => 
 
   expect(screen.getByRole("alert")).toHaveTextContent("Google rejected this API key");
   expect(screen.queryByText(/Last tested /)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Create sample flow" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create sample" })).toBeDisabled();
 });
 
 test("groups the receptionist and dashboard actions in the onboarding footer", () => {
   render(<OnboardingPage state={readyState} onInstallSamples={vi.fn()} onDashboard={vi.fn()} />);
   const footer = screen.getByRole("contentinfo", { name: "Onboarding actions" });
   expect(footer).toContainElement(screen.getByRole("button", { name: "Go to dashboard" }));
-  expect(footer).toContainElement(screen.getByRole("button", { name: "Create sample flow" }));
+  expect(footer).toContainElement(screen.getByRole("button", { name: "Create sample" }));
+  expect(footer).toHaveTextContent(/This requires\s*Speech-to-Speech\s*or\s*LLM\s*Text-to-Speech\s*Speech-to-Text/);
 });
