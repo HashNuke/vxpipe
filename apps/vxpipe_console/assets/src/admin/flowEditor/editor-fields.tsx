@@ -21,10 +21,10 @@ export function Field({ exactIssuePath = false, label, displayLabel, path, issue
     </div>}
   </div>;
 }
-export function TextField({ value, onChange, multiline, rows, ...props }: FieldProps & { value: string; onChange: (value: string) => void; multiline?: boolean; rows?: number }) {
+export function TextField({ value, onChange, multiline, rows, placeholder, ...props }: FieldProps & { value: string; onChange: (value: string) => void; multiline?: boolean; rows?: number; placeholder?: string }) {
   return <Field {...props}>{(control) => multiline
-    ? <Textarea {...control} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} className={rows ? "field-sizing-fixed" : "min-h-28"} />
-    : <Input {...control} value={value} onChange={(event) => onChange(event.target.value)} />}</Field>;
+    ? <Textarea {...control} rows={rows} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className={rows ? "field-sizing-fixed" : "min-h-28"} />
+    : <Input {...control} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />}</Field>;
 }
 export function NumberField({ value, onChange, ...props }: FieldProps & { value?: number; onChange: (value: number | undefined) => void }) {
   return <Field {...props}>{(control) => <Input {...control} type="number" value={value ?? ""} onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))} />}</Field>;

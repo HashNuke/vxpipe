@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button";
 import { applyJson } from "./json-edits";
 import { JsonEditor } from "./json-editor";
 import { useJsonDrafts } from "./json-drafts";
+import { effectiveParticipantName } from "./participant-names";
 import { stringifySourceJson } from "./source-json";
 import type { InspectorProps } from "./inspectorTypes";
 
@@ -25,7 +26,7 @@ export function ParticipantSource({ document, onChange, participantKey, heading,
       </div>
     </div>
     {json ? <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
-      <div><h3 className="break-all text-sm font-semibold">{participantKey}</h3><p className="mt-1 text-xs text-muted-foreground">{document.readOnly ? "Participant JSON is read-only." : "Edit this participant, including model and provider options."}</p></div>
+      <div><h3 className="break-all text-sm font-semibold">{effectiveParticipantName(document.source, participantKey)}</h3><p className="mt-1 text-xs text-muted-foreground">{document.readOnly ? "Participant JSON is read-only." : "Edit this participant, including model and provider options."}</p></div>
       <JsonEditor key={participantKey} label="Participant JSON" value={value} draft={draft} readOnly={document.readOnly}
         onDraftChange={(draft) => setDraft(scope, draft)} onApply={(text) => onChange(applyJson(document, text, participantKey))} />
     </div> : children}

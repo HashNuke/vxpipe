@@ -6,7 +6,8 @@ import { FlowNode } from "./flow-node";
 import { canvasGraph } from "./flow-layout";
 import { editorStoryFixture as editorFixture } from "./editorFixtures";
 import { FlowEditorLayout } from "./flow-editor-layout";
-import { addParticipant, setTransfer } from "./participants";
+import { effectiveParticipantName } from "./participant-names";
+import { addParticipantWithDefaults, setTransfer } from "./participants";
 import { EditorTheme } from "./EditorTheme";
 import { FlowEditorHeader, FlowNameDialog } from "./editor-header";
 import { FlowEditorToolbar } from "./editor-toolbar";
@@ -94,15 +95,16 @@ function CanvasShellStory({ issues }: { issues?: Record<string, number> } = {}) 
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(document.source.name ?? "");
   const [dirty, setDirty] = useState(false);
-  const title = edge ? "Selected transfer" : !selected || selected === "$entry" ? "Call settings" : selected;
+  const title = edge ? "Selected transfer" : !selected || selected === "$entry" ? "Call settings" : effectiveParticipantName(document.source, selected);
   return <EditorTheme><FlowEditorLayout {...header} document={document} selectedNodeId={selected} issues={issues}
     onSelectNode={(id) => { setSelected(id); setEdge(null); }} onSelectEdge={(id) => { setEdge(id); setSelected(null); }}
     onConnect={(source, target) => { setDocument((current) => setTransfer(current, source, target, true)); setDirty(true); }}
     onAddNode={(kind) => {
-      let count = 1;
-      while (Object.hasOwn(document.source.participants, `${kind}_${count}`)) count++;
-      const key = `${kind}_${count}`;
-      setDocument((current) => addParticipant(current, key, kind)); setSelected(key); setEdge(null); setDirty(true);
+      const allocated = addParticipantWithDefaults(document, kind);
+      setDocument(allocated.document);
+      setSelected(allocated.key);
+      setEdge(null);
+      setDirty(true);
     }}
     onEditFlowName={() => { setName(document.source.name ?? ""); setEditingName(true); }} dirty={dirty}
     inspectorTitle={title} inspector={<div className="space-y-3 p-6"><h2 className="text-lg font-semibold">{title}</h2><p className="text-sm text-muted-foreground">{edge ? "Transfer between participants" : selected && selected !== "$entry" ? "Participant settings" : "Call connection and settings"}</p></div>} />

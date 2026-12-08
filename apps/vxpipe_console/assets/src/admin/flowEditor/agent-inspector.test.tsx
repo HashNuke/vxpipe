@@ -143,14 +143,17 @@ test("historical agent models remain visible with every model control disabled",
   for (const control of screen.getAllByRole("combobox")) expect(control).toBeDisabled();
   expect(saved()).toEqual(initial.source);
 });
-test("agent renaming rewrites the entry handler and deletion leaves a required handler choice", async () => {
+test("agent name edits keep the entry handler ref and deletion leaves a required handler choice", async () => {
   render(<Harness />);
-  fill("Participant key", "reception"); fireEvent.blur(screen.getByRole("textbox", { name: "Participant key" }));
-  expect(saved().incoming_call.handled_by).toBe("reception");
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("intake");
+  fill("Participant name", "Reception"); fireEvent.blur(screen.getByRole("textbox", { name: "Participant name" }));
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Reception");
+  expect(saved().participants.intake).toMatchObject({ name: "Reception" });
+  expect(saved().incoming_call.handled_by).toBe("intake");
   fireEvent.click(screen.getByRole("button", { name: "Delete participant" }));
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete participant" }));
   expect(saved().incoming_call.handled_by).toBe("");
-  expect(saved().participants).not.toHaveProperty("reception");
+  expect(saved().participants).not.toHaveProperty("intake");
 });
 test("agent voice choices preserve saved values and clear when switching providers", async () => {
   const initial = structuredClone(editorFixture);
@@ -283,7 +286,7 @@ test("host tools keep their registered names without exposing a key field", () =
 });
 test("historical agent inspectors allow tab navigation and disable mutation controls", () => {
   render(<Harness initial={{ ...editorFixture, readOnly: true }} />);
-  for (const name of ["Participant key", "Prompt"]) expect(screen.getByRole("textbox", { name })).toBeDisabled();
+  for (const name of ["Participant name", "Prompt"]) expect(screen.getByRole("textbox", { name })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Delete participant" })).toBeDisabled();
   switchTab("Transfers"); expect(screen.getByRole("button", { name: "Add destination" })).toBeDisabled();
   switchTab("Tools"); expect(screen.getByRole("button", { name: "Add tool" })).toBeDisabled();
@@ -299,6 +302,15 @@ test("agent variables retain saved grants for missing sections so they can be cl
   expect(screen.getByRole("combobox", { name: "contact access for intake" })).toHaveTextContent("Read");
   await choose("contact access for intake", "No access");
   expect(saved().participants.intake.variable_permissions).toEqual({});
+});
+
+test("section columns and access labels use effective names", async () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.intake!.name = "Reception";
+  render(<Harness initial={initial} initialTab="variables" />);
+  expect(screen.getByRole("columnheader", { name: "Reception" })).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "intake" })).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "appointment access for Reception" })).toBeEnabled();
 });
 
 

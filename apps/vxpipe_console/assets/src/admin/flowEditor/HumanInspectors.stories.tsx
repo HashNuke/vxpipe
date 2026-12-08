@@ -43,7 +43,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const HumanInspectorDefault: Story = { play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByLabelText("Participant key")).resolves.toHaveValue("specialist");
+  await expect(canvas.findByLabelText("Participant name")).resolves.toHaveValue("specialist");
   await expect(canvas.findByLabelText("Phone number")).resolves.toHaveValue("+15550001000");
 } };
 export const WebDestination: Story = { args: { initial: editorFixture } };

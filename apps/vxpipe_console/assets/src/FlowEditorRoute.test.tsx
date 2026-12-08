@@ -7,10 +7,10 @@ import { capabilityProviderName } from "./admin/setupCatalog";
 import { newFlow } from "./admin/flowEditor/seed";
 import type { FlowCanvasProps } from "./admin/flowEditor/flow-canvas";
 
-vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode("assistant")}>Select assistant</button><button onClick={() => onSelectNode("$entry")}>Select entry</button></div> }));
+vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode("p2")}>Select Agent</button><button onClick={() => onSelectNode("$entry")}>Select entry</button></div> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
-if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly.";
+if (source.participants.p2?.type === "agent") source.participants.p2.prompt = "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly.";
 const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 function transport() {
@@ -42,7 +42,7 @@ const rename = (value: string) => {
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
 };
 const writeInitialPrompt = () => {
-  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Prompt" }), { target: { value: "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly." } });
 };
 
@@ -68,7 +68,7 @@ test("new route creates a flow, replaces its URL without losing edits, and publi
 test("Publish creates and publishes a new draft across URL replacement without reloading it", async () => {
   window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
   const fetch = transport(); render(<App csrfToken="csrf" fetchImpl={fetch} />);
-  await screen.findByRole("button", { name: "Select assistant" });
+  await screen.findByRole("button", { name: "Select Agent" });
   writeInitialPrompt();
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
@@ -204,9 +204,9 @@ test("New flow opens an unsaved incoming draft even with a phone service configu
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
   const saved = JSON.parse(String(submitted?.[1]?.body)).source;
-  expect(saved.incoming_call).toEqual({ caller: "caller", handled_by: "assistant" });
+  expect(saved.incoming_call).toEqual({ caller: "p1", handled_by: "p2" });
   expect(saved.outgoing_call).toBeUndefined();
-  expect(saved.participants.caller.connection).toEqual({ service: "web", mode: "receive", admission: "start_call" });
+  expect(saved.participants.p1.connection).toEqual({ service: "web", mode: "receive", admission: "start_call" });
 });
 
 test.each([
@@ -242,7 +242,7 @@ test.each([
     if (url.pathname.endsWith("/voice-summaries")) {
       expect(url.searchParams.get("revision")).toBe(String(persisted.revision));
       const current = persisted.source.defaults!.capabilities![capability]!;
-      const participant = persisted.source.participants.assistant!.capabilities?.[capability] ?? current;
+      const participant = persisted.source.participants.p2!.capabilities?.[capability] ?? current;
       function summary(value: typeof current) {
         const id = value.options?.voice;
         if (zenmux && id !== chosenId) return null;
@@ -251,7 +251,7 @@ test.each([
       }
       return reply({summaries: {
         [JSON.stringify([capability])]: summary(current),
-        [JSON.stringify(["assistant", capability])]: summary(participant),
+        [JSON.stringify(["p2", capability])]: summary(participant),
         ...(sts ? {} : {[JSON.stringify(["opening_audio"])]: summary(current)}),
       }});
     }
@@ -284,7 +284,7 @@ test.each([
       expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome");
       expect(screen.queryByRole("button", { name: /^Voice:/ })).not.toBeInTheDocument();
     }
-    if (site === "participant") fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+    if (site === "participant") fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0, ctrlKey: false });
   };
   const view = render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
@@ -304,7 +304,7 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
   if (!sts) expect(persisted.source.opening_audio).toEqual({ type: "text", text: "Welcome" });
-  const selected = site === "participant" ? persisted.source.participants.assistant!.capabilities![capability] : persisted.source.defaults!.capabilities![capability];
+  const selected = site === "participant" ? persisted.source.participants.p2!.capabilities![capability] : persisted.source.defaults!.capabilities![capability];
   expect(selected).toEqual({ ...selection, options: { ...selection.options, voice: chosenId } });
   expect(fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path)))).toHaveLength(catalogsBeforePublish);
   view.unmount(); render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
@@ -332,7 +332,7 @@ function expectAuthoringBlocked() {
 test("guardrails block Save and Publish until a call-level Decisions model is selected", async () => {
   window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const savedSource = structuredClone(source);
-  const agent = savedSource.participants.assistant!;
+  const agent = savedSource.participants.p2!;
   if (agent.type !== "agent") throw new Error("Missing agent fixture");
   agent.guardrails = { before_turn: [{ question: "Can the agent respond?", required_answer: "yes" }] };
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
@@ -378,7 +378,7 @@ test("switching TTS models clears the selected voice and blocks both write actio
   fireEvent.click(await screen.findByRole("option", { name: other.name }));
   expect(await screen.findByRole("button", { name: "Voice: Choose a voice" })).toBeVisible();
   expectAuthoringBlocked();
-  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
   expectAuthoringBlocked();
   expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT" || init?.method === "POST")).toBe(false);
 });
@@ -451,7 +451,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
     if (String(input).endsWith(`/${stored.flow_id}`) && init?.method !== "PUT") {
       const voices = selection === "no TTS" ? {} : { text_to_speech: inlineVoice };
       return reply({ flow: { ...stored, source: savedSource,
-        voice_summaries: { defaults: voices, participants: selection === "no TTS" ? {} : { assistant: voices } } } });
+        voice_summaries: { defaults: voices, participants: selection === "no TTS" ? {} : { p2: voices } } } });
     }
     return standard(input, init);
   });
@@ -487,7 +487,7 @@ test("a partial inline projection renders hits during fallback and retries only 
     }
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
       return reply({ flow: { ...stored, source: inlineVoiceSource,
-        voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { assistant: { text_to_speech: null } } } } });
+        voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { p2: { text_to_speech: null } } } } });
     }
     return standard(input, init);
   });
@@ -496,7 +496,7 @@ test("a partial inline projection renders hits during fallback and retries only 
   openModels();
   expect(await screen.findByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
   expect(batches).toEqual(["?revision=2"]);
-  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
   openModels();
   expect(await screen.findByRole("button", { name: "Voice: Loading voice details…" })).toBeVisible();
   await act(async () => settle(new Response(null, { status: 503 })));
@@ -505,12 +505,12 @@ test("a partial inline projection renders hits during fallback and retries only 
   openModels();
   expect(screen.getByRole("button", { name: "Voice: Inline voice" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Retry voice summaries" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
   openModels();
   fireEvent.click(screen.getByRole("button", { name: "Retry voice summaries" }));
   expect(batches).toEqual(["?revision=2", "?revision=2"]);
   await act(async () => settle(new Response(JSON.stringify({ summaries: {
-    '["assistant","text_to_speech"]': { ...inlineVoice, name: "Resolved voice" },
+    '["p2","text_to_speech"]': { ...inlineVoice, name: "Resolved voice" },
     '["text_to_speech"]': { ...inlineVoice, name: "Unexpected replacement" },
   } }))));
   expect(await screen.findByRole("button", { name: "Voice: Resolved voice" })).toBeVisible();
@@ -528,21 +528,21 @@ test("renaming a participant while its summary is pending preserves its opened f
     if (url.pathname.endsWith("/voice-summaries")) return new Promise((resolve) => { settle = resolve; });
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
       return reply({ flow: { ...stored, source: inlineVoiceSource,
-        voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { assistant: { text_to_speech: null } } } } });
+        voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { p2: { text_to_speech: null } } } } });
     }
     return standard(input, init);
   });
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await screen.findByRole("button", { name: "Edit flow name" });
-  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
-  const key = screen.getByRole("textbox", { name: "Participant key" });
-  fireEvent.change(key, { target: { value: "receptionist" } });
-  fireEvent.blur(key);
-  expect(screen.getByRole("textbox", { name: "Participant key" })).toHaveValue("receptionist");
+  fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
+  const name = screen.getByRole("textbox", { name: "Participant name" });
+  fireEvent.change(name, { target: { value: "Receptionist" } });
+  fireEvent.blur(name);
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Receptionist");
   openModels();
   expect(await screen.findByRole("button", { name: "Voice: Loading voice details…" })).toBeVisible();
   await act(async () => settle(new Response(JSON.stringify({ summaries: {
-    '["assistant","text_to_speech"]': { ...inlineVoice, name: "Original participant voice" },
+    '["p2","text_to_speech"]': { ...inlineVoice, name: "Original participant voice" },
   } }))));
   expect(await screen.findByRole("button", { name: "Voice: Original participant voice" })).toBeVisible();
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(1);
@@ -574,7 +574,7 @@ test("confirmed reload replaces the opened projection and aborts its pending fal
       const current = ++reads === 2;
       const voice = current ? { ...picked, name: "Reloaded voice" } : null;
       return reply({ flow: { ...stored, revision: current ? 3 : 2, latest_revision: current ? 3 : 2, source: current ? reloadedSource : inlineVoiceSource,
-        voice_summaries: { defaults: { text_to_speech: voice }, participants: { assistant: { text_to_speech: voice } } } } });
+        voice_summaries: { defaults: { text_to_speech: voice }, participants: { p2: { text_to_speech: voice } } } } });
     }
     return standard(input, init);
   });

@@ -12,10 +12,11 @@ import { HumanInspectorTabs, type HumanInspectorTab } from "./human-inspector-ta
 import type { EditorLookups, InspectorProps } from "./inspectorTypes";
 import { MediaPolicyFields } from "./media-policy-fields";
 import { ParticipantCapabilities } from "./participant-capabilities";
-import { removeParticipant, renameParticipant } from "./participants";
-import { RenameField } from "./rename-field";
+import { removeParticipant } from "./participants";
+import { ParticipantNameField } from "./participant-name-field";
+import { effectiveParticipantName } from "./participant-names";
 
-export function HumanInspector({ catalog, lookups, participantKey, onRenamed, onRemoved, tab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: EditorLookups; participantKey: string; onRenamed?: (key: string) => void; onRemoved?: () => void; tab?: HumanInspectorTab; onTabChange?: (tab: HumanInspectorTab) => void }) {
+export function HumanInspector({ catalog, lookups, participantKey, onRemoved, tab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: EditorLookups; participantKey: string; onRenamed?: (key: string) => void; onRemoved?: () => void; tab?: HumanInspectorTab; onTabChange?: (tab: HumanInspectorTab) => void }) {
   const [deleting, setDeleting] = useState(false);
   const { document, onChange, issues } = props;
   const target = participant(document.source, participantKey);
@@ -26,7 +27,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRenamed, on
     <ParticipantSource {...props} participantKey={participantKey} heading={<><UserRound className="h-3.5 w-3.5" /><span>Human destination</span></>}
       actions={participantKey !== entry && <Button variant="outline" size="icon-sm" aria-label="Delete participant" disabled={document.readOnly} onClick={() => setDeleting(true)}><Trash2 className="h-4 w-4" /></Button>}>
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
-      <RenameField key={participantKey} name={participantKey} label="Participant key" path={path} disabled={document.readOnly} onRename={(key) => { onChange(renameParticipant(document, participantKey, key), { previous: participantKey, next: key }); onRenamed?.(key); }} />
+      <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
       <ConnectionFields {...props} participantKey={participantKey} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />
       <TextField label="Private briefing" path={[...path, "transfer_notice"]} issues={issues} disabled={document.readOnly} multiline value={target.transfer_notice ?? ""} hint="Spoken privately to this person before they join the caller."
         onChange={(notice) => onChange(editSource(document, (source) => { const human = participant(source, participantKey); if (human.type === "human") { if (notice === "") delete human.transfer_notice; else human.transfer_notice = notice; } }))} />
@@ -36,7 +37,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRenamed, on
       </section>
     </div>} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
     </ParticipantSource>
-    <Dialog open={deleting} onOpenChange={setDeleting}><DialogContent><DialogHeader><DialogTitle>Delete {participantKey}?</DialogTitle><DialogDescription>Remove this participant and its references from transfers, routes and overrides. If it handles incoming calls, choose a new handler before saving.</DialogDescription></DialogHeader><DialogFooter>
+    <Dialog open={deleting} onOpenChange={setDeleting}><DialogContent><DialogHeader><DialogTitle>Delete {effectiveParticipantName(document.source, participantKey)}?</DialogTitle><DialogDescription>Remove this participant and its references from transfers, routes and overrides. If it handles incoming calls, choose a new handler before saving.</DialogDescription></DialogHeader><DialogFooter>
       <Button variant="outline" onClick={() => setDeleting(false)}>Cancel</Button><Button variant="destructive" disabled={document.readOnly} onClick={() => { onChange(removeParticipant(document, participantKey)); setDeleting(false); onRemoved?.(); }}>Delete participant</Button>
     </DialogFooter></DialogContent></Dialog>
   </aside>;

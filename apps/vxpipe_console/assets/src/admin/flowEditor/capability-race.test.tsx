@@ -182,8 +182,8 @@ test("mode toggles select a recommended model without extra provider fetches", (
   const document = newFlow(modelCatalogFixture, { direction: "incoming" });
   const kinds = modelCatalogFixture.speech_to_speech ?? {};
   const firstProvider = Object.keys(kinds).sort()[0]!;
-  const speech = setAgentModelMode(document, "assistant", "speech_to_speech", modelCatalogFixture);
-  expect(speech.source.participants.assistant.capabilities?.speech_to_speech?.model).toBe(
+  const speech = setAgentModelMode(document, "p2", "speech_to_speech", modelCatalogFixture);
+  expect(speech.source.participants.p2.capabilities?.speech_to_speech?.model).toBe(
     kinds[firstProvider]!.find((model) => model.default)!.id);
   const defaults = setDefaultAgentModelMode(document, "speech_to_speech", modelCatalogFixture);
   expect(defaults.source.defaults?.capabilities?.speech_to_speech?.provider).toBeTruthy();

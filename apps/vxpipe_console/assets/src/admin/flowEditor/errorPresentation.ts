@@ -1,5 +1,6 @@
 import type { FlowPublication } from "../flowPublication";
 import { catalogCapabilities } from "../modelCatalog";
+import { effectiveParticipantName } from "./participant-names";
 import type { FlowSource, SourceIssue } from "./types";
 import { record } from "./validationFields";
 
@@ -50,12 +51,16 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
   if (root === "participants" && key) {
     if (!Object.hasOwn(source.participants, key)) return null;
     const participant = source.participants[key]!;
+    const display = effectiveParticipantName(source, key);
     if (key === entry) {
       if (field === "connection") return location("$settings", "connection", "Call settings › Connection");
+      if (field === "name") return location("$settings", "connection", "Call settings › Name");
       return location("$source", "json", `Flow JSON › ${entryLabel}`);
     }
-    const title = `${participant.type === "agent" ? "Agent" : "Human"} ${key}`;
+    const role = participant.type === "agent" ? "Agent" : "Human";
+    const title = display === role || display.startsWith(`${role} `) ? display : `${role} ${display}`;
     if (!field) return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Key`);
+    if (field === "name") return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Name`);
     if (!Object.hasOwn(participantFields, field)) return null;
     const [tab, label] = participantFields[field]!;
     if (field === "capabilities" && path[3] && !catalogCapabilities.some((kind) => kind === path[3])) return null;

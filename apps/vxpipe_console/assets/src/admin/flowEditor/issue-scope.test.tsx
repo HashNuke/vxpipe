@@ -4,7 +4,7 @@ import { IssueScope, UnplacedIssues } from "./issue-scope";
 import { TextField } from "./editor-fields";
 import type { SourceIssue } from "./types";
 afterEach(cleanup);
-const lookups = { telephonyServices: [] };
+const lookups = { telephonyServices: [], credentialNames: {}, mcpIntegrations: [] };
 const issue: SourceIssue = { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
 function Fields({ issues = [issue], request, showPrompt = true }: { showPrompt?: boolean; issues?: SourceIssue[]; request?: { id: number; path: string[] } }) {
   return <IssueScope issues={issues} request={request}><UnplacedIssues />{showPrompt && <TextField label="Prompt" path={issue.path} value="" onChange={vi.fn()} />}<TextField label="Other" path={["other"]} value="" onChange={vi.fn()} /></IssueScope>;
@@ -106,19 +106,19 @@ test("flow-wide errors stay in the summary instead of blaming an unrelated field
   expect(screen.getByRole("region", { name: "Other issues in this tab" })).toHaveFocus();
 });
 
-test("model errors stay off the participant key across inspector tabs", async () => {
+test("model errors stay off the participant name across inspector tabs", async () => {
   const { AgentInspector } = await import("./agent-inspector");
   const { editorFixture } = await import("./editorFixtures");
   const { modelCatalogFixture } = await import("../modelCatalogFixtures");
   const problem = { ...issue, path: ["participants", "intake", "capabilities", "model_inference", "model"], reason: "The agent reply configuration could not be validated. Review the highlighted settings." };
   const props = { document: editorFixture, onChange: vi.fn(), participantKey: "intake", catalog: modelCatalogFixture, lookups: { telephonyServices: [], credentialNames: {}, mcpIntegrations: [] }, issues: [problem] };
   const view = render(<AgentInspector {...props} tab="prompt" />);
-  expect(screen.getByRole("textbox", { name: "Participant key" })).toHaveAttribute("aria-invalid", "false");
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAttribute("aria-invalid", "false");
   expect(screen.queryByText(problem.reason)).not.toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Models" })).toHaveAttribute("aria-description", "1 issue");
   view.rerender(<AgentInspector {...props} tab="voice" />);
-  expect(screen.getByRole("textbox", { name: "Participant key" })).toHaveAttribute("aria-invalid", "false");
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAttribute("aria-invalid", "false");
   expect(screen.getAllByText(problem.reason)).toHaveLength(1);
-  view.rerender(<AgentInspector {...props} tab="prompt" issues={[{ ...problem, path: ["participants", "intake"], reason: "Invalid participant key" }]} />);
-  expect(screen.getByRole("textbox", { name: "Participant key" })).toHaveAccessibleDescription("Invalid participant key");
+  view.rerender(<AgentInspector {...props} tab="prompt" issues={[{ ...problem, path: ["participants", "intake", "name"], reason: "Choose a unique name" }]} />);
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAccessibleDescription("Choose a unique name");
 });
