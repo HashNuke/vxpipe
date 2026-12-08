@@ -123,3 +123,10 @@ test("keeps a failed provider actionable without claiming it was tested", () => 
   expect(screen.queryByText(/Last tested /)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Create sample flow" })).toBeDisabled();
 });
+
+test("groups the receptionist and dashboard actions in the onboarding footer", () => {
+  render(<OnboardingPage state={readyState} onInstallSamples={vi.fn()} onDashboard={vi.fn()} />);
+  const footer = screen.getByRole("contentinfo", { name: "Onboarding actions" });
+  expect(footer).toContainElement(screen.getByRole("button", { name: "Go to dashboard" }));
+  expect(footer).toContainElement(screen.getByRole("button", { name: "Create sample flow" }));
+});

@@ -119,7 +119,7 @@ test("onboarding shows inherited services without sending users to the inventory
   expect(
     screen.queryByRole("heading", { name: "Deepgram" }),
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Review Google AI Studio" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Review Google AI Studio" })).toHaveTextContent("LLM");
   expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Manage services" })).not.toBeInTheDocument();
 });

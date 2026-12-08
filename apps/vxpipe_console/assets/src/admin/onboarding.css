@@ -8,16 +8,33 @@
 .onboarding-connections h3 { font-weight: 600; font-size: .875rem; margin-bottom: .5rem; }
 .onboarding-connections p { color: var(--admin-muted); font-size: .875rem; }
 .onboarding-connections li button { width: 100%; padding: .6rem .25rem; text-align: left; }
-.onboarding-connections li button span:last-child { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; color: var(--admin-muted); font-size: .75rem; }
-.onboarding-flow-card { display: grid; grid-template-columns: minmax(160px, .7fr) 1.8fr; align-items: stretch; margin-top: 1.25rem; overflow: hidden; border: 1px solid var(--admin-line); border-radius: .75rem; background: var(--admin-panel); }
-.onboarding-flow-art { display: grid; place-items: center; background-color: var(--admin-soft); background-image: radial-gradient(var(--admin-line) 1px, transparent 1px); background-size: 12px 12px; }
-.onboarding-flow-art .recipe-diagram { max-width: 260px; }
-.onboarding-flow-body { align-self: center; padding: 1.5rem; }
-.onboarding-flow-body h2 { font-size: 1.375rem; font-weight: 650; letter-spacing: -.025em; }
-.onboarding-flow-body p { font-size: .875rem; color: var(--admin-muted); margin-top: .5rem; }
-.onboarding-flow-body button, .onboarding-flow-body [role=status] { margin-top: .9rem; }
-@media (max-width: 560px) {
-  .onboarding-flow-card { grid-template-columns: 1fr; }
-  .onboarding-flow-art .recipe-diagram { width: 170px; }
-  .onboarding-flow-body { padding: 1rem; }
+
+/* Only the setup content scrolls. Its actions and the mobile menu stay in view. */
+html:has(.onboarding-page), body:has(.onboarding-page) { overscroll-behavior: none; }
+.navigation-workspace:has(.onboarding-page),
+.vx-admin:has(> .onboarding-page) { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+.navigation-content:has(.onboarding-page) { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: none; padding: 0; margin: 0; }
+.onboarding-page { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--admin-bg); }
+.onboarding-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.onboarding-inner, .onboarding-footer-inner { width: 100%; max-width: 1104px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 40px); }
+.onboarding-inner { padding-block: 32px; }
+.onboarding-footer { flex: none; border-top: 1px solid var(--admin-line); background: var(--admin-panel); padding-bottom: env(safe-area-inset-bottom); }
+.onboarding-footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 16px; }
+.onboarding-flow-card { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+.onboarding-flow-body h2 { font-size: 1rem; font-weight: 650; letter-spacing: -.015em; }
+.onboarding-flow-body p, .onboarding-create [role=status] { font-size: .8125rem; color: var(--admin-muted); }
+.onboarding-dashboard { margin-inline-start: auto; flex: none; }
+.onboarding-footer [role=alert] { font-size: .8125rem; color: var(--admin-red); }
+.onboarding-capabilities { display: flex; flex-wrap: wrap; gap: .3rem; }
+.onboarding-capabilities > span { padding: .12rem .45rem; border-radius: .3rem; background: var(--admin-soft); color: var(--admin-muted); font-size: .75rem; }
+.onboarding-connection-status { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; color: var(--admin-muted); font-size: .75rem; }
+@media (max-width: 600px) {
+  .onboarding-inner { padding-block: 20px; }
+  .onboarding-footer-inner { gap: 8px; align-items: end; padding-block: 12px; }
+  .onboarding-flow-card { flex-direction: column; align-items: start; }
+  .onboarding-footer button { min-height: 40px; }
+  .onboarding-connections li button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .onboarding-connections strong { overflow-wrap: anywhere; }
+  .onboarding-capabilities { grid-row: 2; grid-column: 2 / -1; }
+  .onboarding-connection-status { grid-column: 3; grid-row: 1; }
 }

@@ -1,9 +1,8 @@
-import { AlertTriangle, Check, LoaderCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AdminShell } from "./AdminShell";
 import { Button } from "./Button";
-import { RecipeDiagram } from "./RecipeDiagram";
 import "./onboarding.css";
 import type {
   OnboardingCredentialSubmit,
@@ -86,7 +85,9 @@ export function OnboardingPage({
 
   return (
     <AdminShell breadcrumbs={[{ label: "Getting started" }]} theme={theme}>
-      <main className="mx-auto w-full max-w-[1040px] px-4 py-6 sm:px-6 sm:py-8">
+      <div className="onboarding-page">
+      <main className="onboarding-scroll" aria-label="Onboarding setup" tabIndex={0}>
+        <div className="onboarding-inner">
         <header className="mb-6 max-w-[70ch]">
           <h1 className="text-2xl font-bold tracking-[-0.03em]">Set up your first call</h1>
         </header>
@@ -149,16 +150,22 @@ export function OnboardingPage({
           ) : null}
 
         </div>
-        {tenantReady && <SampleSection onInstall={onInstallSamples} samples={state.samples} />}
-        {tenantReady && onDashboard && <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+        </div>
+      </main>
+      {tenantReady && <footer className="onboarding-footer" aria-label="Onboarding actions">
+        <div className="onboarding-footer-inner">
+        <SampleSection onInstall={onInstallSamples} samples={state.samples} />
+        {onDashboard && <div className="onboarding-dashboard">
           {exitFailed && <p role="alert">Could not finish onboarding. Try again.</p>}
-          <Button disabled={leaving} onClick={async () => {
+          <Button variant="primary" disabled={leaving} onClick={async () => {
             setLeaving(true);
             setExitFailed(false);
             try { await onDashboard(); } catch { setExitFailed(true); } finally { setLeaving(false); }
-          }}>{leaving ? "Opening dashboard…" : "Go to dashboard"}</Button>
+          }}>{leaving ? "Opening dashboard…" : "Go to dashboard"}<ArrowRight size={16} aria-hidden /></Button>
         </div>}
-      </main>
+        </div>
+      </footer>}
+      </div>
     </AdminShell>
   );
 }
@@ -380,13 +387,14 @@ function SampleSection({
   if (!sample) return null;
   return (
     <article aria-labelledby="sample-title" className="onboarding-flow-card">
-      <div className="onboarding-flow-art"><RecipeDiagram kind="voice" /></div>
       <div className="onboarding-flow-body">
         <h2 id="sample-title">{sample.name}</h2>
         <p>An AI receptionist flow you can play with</p>
+      </div>
+      <div className="onboarding-create">
         {samples.status === "error" && <p role="alert">{samples.message}</p>}
         {samples.status === "complete" ? <p role="status">Flow created</p> :
-          <Button variant="primary" disabled={samples.status === "blocked" || samples.status === "loading"} onClick={onInstall}>
+          <Button disabled={samples.status === "blocked" || samples.status === "loading"} onClick={onInstall}>
             {samples.status === "loading" ? "Creating sample flow…" : "Create sample flow"}
           </Button>}
       </div>
