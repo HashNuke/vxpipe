@@ -1,5 +1,6 @@
 import { ChoiceField } from "./editor-fields";
 import { editSource } from "./editSource";
+import { effectiveParticipantName } from "./participant-names";
 import type { InspectorProps } from "./inspectorTypes";
 
 export function EntryHandlerField({ document, onChange, issues }: InspectorProps) {
@@ -9,8 +10,8 @@ export function EntryHandlerField({ document, onChange, issues }: InspectorProps
   const block = source.outgoing_call ?? source.incoming_call;
   const handler = block?.handled_by ?? source.entry_receiver ?? "";
   const entry = source.outgoing_call?.callee ?? source.incoming_call?.caller ?? source.entry_caller ?? "";
-  const agents = Object.entries(source.participants).filter(([, participant]) => participant.type === "agent").map(([key]) => ({ value: key, label: key }));
-  const humans = Object.entries(source.participants).filter(([, participant]) => participant.type === "human").map(([key]) => ({ value: key, label: key }));
+  const agents = Object.keys(source.participants).filter((key) => source.participants[key]?.type === "agent").map((key) => ({ value: key, label: effectiveParticipantName(source, key) }));
+  const humans = Object.keys(source.participants).filter((key) => source.participants[key]?.type === "human").map((key) => ({ value: key, label: effectiveParticipantName(source, key) }));
   function changeHandler(value: string) {
     onChange(editSource(document, (next) => {
       if (next.outgoing_call) next.outgoing_call.handled_by = value;

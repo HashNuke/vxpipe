@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import { projectGraph } from "./graph";
+import { effectiveParticipantName } from "./participant-names";
 import { isTransferDestination } from "./participants";
 import type { SourceDocument } from "./types";
 
@@ -20,6 +21,8 @@ export type CanvasNode = Node<FlowNodeData, "flowNode">;
 
 export function canvasGraph(document: SourceDocument, selectedNodeId: string | null = null, issues: Record<string, number> = {}, countTransferTool = false): { nodes: CanvasNode[]; edges: Edge[] } {
   const graph = projectGraph(document);
+  const entryKey = graph.nodes[0]?.participantKey ?? "";
+  const entryName = entryKey ? effectiveParticipantName(document.source, entryKey) : "Entry";
   return {
     nodes: graph.nodes.map((node) => {
       const participant = document.source.participants[node.participantKey];
@@ -35,8 +38,8 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
         deletable: false,
         data: {
           kind: node.kind,
-          label: node.kind === "entry" ? "Entry" : node.participantKey,
-          subtitle: node.kind === "entry" ? `${document.source.outgoing_call ? "Outgoing" : "Incoming"} · ${node.participantKey}` : "",
+          label: node.kind === "entry" ? "Entry" : effectiveParticipantName(document.source, node.participantKey),
+          subtitle: node.kind === "entry" ? `${document.source.outgoing_call ? "Outgoing" : "Incoming"} · ${effectiveParticipantName(document.source, node.participantKey)}` : "",
           toolCount: Object.keys(agent?.tools ?? {}).length + (countTransferTool && agent?.transfers?.length ? 1 : 0),
           variableCount: Object.entries(agent?.variable_permissions ?? {}).reduce((count, [key, permissions]) => {
             const sections = document.source.call_variables?.sections;
@@ -48,10 +51,16 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
         },
       };
     }),
-    edges: graph.edges.map((edge) => ({ ...edge, type: "smoothstep", deletable: false, reconnectable: false,
-      label: edge.locked ? undefined : "transfer", style: { stroke: "var(--muted-foreground)" },
-      labelStyle: { fill: "var(--foreground)" }, labelBgStyle: { fill: "var(--background)" },
-    })),
+    edges: graph.edges.map((edge) => {
+      const sourceName = edge.source === "$entry" ? "Entry" : effectiveParticipantName(document.source, edge.source);
+      const targetName = edge.target === "$entry" ? entryName : effectiveParticipantName(document.source, edge.target);
+      const accessible = edge.locked ? `Entry to ${targetName}` : `Transfer from ${sourceName} to ${targetName}`;
+      return {
+        ...edge, type: "smoothstep", deletable: false, reconnectable: false, ariaLabel: accessible,
+        label: edge.locked ? undefined : "transfer", style: { stroke: "var(--muted-foreground)" },
+        labelStyle: { fill: "var(--foreground)" }, labelBgStyle: { fill: "var(--background)" },
+      };
+    }),
   };
 }
 

@@ -2,6 +2,7 @@ import { EntryHandlerField } from "./entry-handler-field";
 import { ConnectionFields } from "./connection-fields";
 import { DurationField } from "./editor-fields";
 import { editSource } from "./editSource";
+import { ParticipantNameField } from "./participant-name-field";
 import type { EditorLookups, InspectorProps } from "./inspectorTypes";
 import { OpeningAudioFields } from "./opening-audio-fields";
 
@@ -14,6 +15,7 @@ export function CallConnectionPanel({ lookups, onOpenModels, ...props }: Inspect
   const key = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller;
   if (!key || !Object.hasOwn(source.participants, key)) return <p className="text-sm">The Entry participant is missing. Restore it in the flow JSON.</p>;
   return <div className="space-y-5 text-sm">
+    <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={key} />
     <EntryHandlerField {...props} />
     <ConnectionFields {...props} participantKey={key} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />
     {source.outgoing_call && <DurationField label="Ring timeout (seconds)" path={["outgoing_call", "ring_timeout_ms"]} issues={issues} disabled={readOnly} value={source.outgoing_call.ring_timeout_ms} hint="5–60 seconds. Leave blank for the 30-second default."

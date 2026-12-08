@@ -135,23 +135,23 @@ export const LargeIntegers: Story = { args: { scenario: "large-integers" } };
 export const LongContent: Story = { args: { scenario: "long" } };
 export const AddParticipant: Story = { play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "Add agent" }));
-  await expect(body.getByRole("textbox", { name: "Participant key" })).toHaveValue("agent");
+  await expect(body.getByRole("textbox", { name: "Participant name" })).toHaveValue("Agent");
 } };
 export const RenameParticipant: Story = { play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "Add agent" }));
-  const key = body.getByRole("textbox", { name: "Participant key" }); await userEvent.clear(key); await userEvent.type(key, "assistant"); await userEvent.tab();
-  await expect(body.getByRole("textbox", { name: "Participant key" })).toHaveValue("assistant");
+  const name = body.getByRole("textbox", { name: "Participant name" }); await userEvent.clear(name); await userEvent.type(name, "Assistant"); await userEvent.tab();
+  await expect(body.getByRole("textbox", { name: "Participant name" })).toHaveValue("Assistant");
 } };
 export const DrawTransfer: Story = { play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "Add agent" }));
   const close = body.queryByRole("button", { name: "Close" });
   if (close) { await userEvent.click(close); await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument()); }
-  await userEvent.click(body.getByLabelText("Transfer from intake")); await userEvent.click(body.getByLabelText("Transfer to agent"));
+  await userEvent.click(body.getByLabelText("Transfer from intake")); await userEvent.click(body.getByLabelText("Transfer to Agent"));
   await userEvent.click(body.getByRole("button", { name: "More actions" }));
   await userEvent.click(body.getByRole("menuitem", { name: "JSON editor" }));
   await waitFor(() => {
     const source = JSON.parse((body.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
-    expect(source.participants.intake.transfers).toContain("agent");
+    expect(source.participants.intake.transfers).toContain("p1");
   });
 } };
 export const ShowBackendField: Story = { ...BackendFieldError, play: async (context) => {

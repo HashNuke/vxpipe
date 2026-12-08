@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { agent } from "./edits";
 import { isTransferDestination, setTransfer } from "./participants";
+import { effectiveParticipantName } from "./participant-names";
 import type { InspectorProps } from "./inspectorTypes";
 
 export function TransferToolEditor({ document, onChange, participantKey, onClose }: InspectorProps & {
@@ -16,7 +17,10 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
   const [selected, setSelected] = useState(saved);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const eligible = Object.keys(document.source.participants).filter(key => key !== participantKey && isTransferDestination(document.source, key)).sort();
+  const eligible = Object.keys(document.source.participants)
+    .filter(key => key !== participantKey && isTransferDestination(document.source, key))
+    .map(key => ({ key, name: effectiveParticipantName(document.source, key) }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   function toggle(key: string) {
     setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key]);
     setQuery("");
@@ -36,8 +40,8 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
         <Popover open={open} onOpenChange={visible => { setOpen(visible); setQuery(""); }}>
           <div className="relative flex min-h-10 items-center rounded-md border border-control-border bg-background focus-within:ring-2 focus-within:ring-ring">
             <div className="flex min-w-0 flex-wrap gap-1 py-1.5 pl-2">
-              {selected.map(key => <Badge key={key} variant="outline" className="max-w-full bg-control pr-0.5"><span className="truncate">{key}</span>
-                <Button variant="ghost" size="icon-sm" className="size-6" aria-label={`Remove destination ${key}`} onClick={() => toggle(key)}><X className="size-3" /></Button>
+              {selected.map(key => <Badge key={key} variant="outline" className="max-w-full bg-control pr-0.5"><span className="truncate">{effectiveParticipantName(document.source, key)}</span>
+                <Button variant="ghost" size="icon-sm" className="size-6" aria-label={`Remove destination ${effectiveParticipantName(document.source, key)}`} onClick={() => toggle(key)}><X className="size-3" /></Button>
               </Badge>)}
               {!selected.length && <span className="text-sm text-muted-foreground">Choose participants</span>}
             </div>
@@ -46,8 +50,8 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
           <PopoverContent align="end" className="w-[min(24rem,calc(100vw-4rem))] p-0">
             <Command loop label="Participants"><CommandInput aria-label="Search participants" placeholder="Search participants…" value={query} onValueChange={setQuery} />
               <CommandList><CommandEmpty>No matching participants.</CommandEmpty><CommandGroup>
-                {eligible.map(key => <CommandItem key={key} value={key} onSelect={() => toggle(key)}>
-                  <Check className={selected.includes(key) ? "size-4" : "invisible size-4"} />{key}
+                {eligible.map(({ key, name }) => <CommandItem key={key} value={`${name} ${key}`} onSelect={() => toggle(key)}>
+                  <Check className={selected.includes(key) ? "size-4" : "invisible size-4"} />{name}
                   {selected.includes(key) && <span className="sr-only">selected</span>}
                 </CommandItem>)}
               </CommandGroup></CommandList>

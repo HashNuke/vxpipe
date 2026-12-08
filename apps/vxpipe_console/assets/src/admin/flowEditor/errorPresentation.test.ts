@@ -83,3 +83,12 @@ test("an occupied number blocks publishing with a useful message while drafts re
     tone: "error", message: "This phone number is already assigned to another published flow. Choose a different number.",
   });
 });
+
+test("default display names avoid a duplicated role prefix", () => {
+  const named = structuredClone(source);
+  named.participants["assistant"] = { ...(named.participants["assistant"] as Record<string, unknown>), name: "Agent" } as never;
+  expect(locateIssue(named, ["participants", "assistant", "prompt"])?.label).toBe("Agent › Prompt");
+  const second = structuredClone(source);
+  second.participants["assistant"] = { ...(second.participants["assistant"] as Record<string, unknown>), name: "Agent 2" } as never;
+  expect(locateIssue(second, ["participants", "assistant", "prompt"])?.label).toBe("Agent 2 › Prompt");
+});

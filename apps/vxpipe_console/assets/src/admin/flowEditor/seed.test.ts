@@ -7,11 +7,12 @@ import type { ModelCatalog } from "../modelCatalog";
 test("outgoing seeds dial the selected service and use the outgoing first-message default", () => {
   const document = newFlow(modelCatalogFixture, { direction: "outgoing", service: "office" });
   expect(document.source.incoming_call).toBeUndefined();
-  expect(document.source.outgoing_call).toEqual({ callee: "caller", handled_by: "assistant" });
-  expect(document.source.participants.caller).toMatchObject({ type: "human", connection: { service: "office", mode: "dial", admission: "start_call" } });
-  expect(document.source.participants.assistant).not.toHaveProperty("first_message");
-  expect(document.source.participants.assistant).toHaveProperty("prompt", "");
-  expect(validateSource(document.source).map((issue) => issue.path)).toEqual([["participants", "assistant", "prompt"]]);
+  expect(document.source.outgoing_call).toEqual({ callee: "p1", handled_by: "p2" });
+  expect(document.source.participant_key_sequence).toBe(2);
+  expect(document.source.participants.p1).toMatchObject({ type: "human", name: "Callee", connection: { service: "office", mode: "dial", admission: "start_call" } });
+  expect(document.source.participants.p2).not.toHaveProperty("first_message");
+  expect(document.source.participants.p2).toHaveProperty("prompt", "");
+  expect(validateSource(document.source).map((issue) => issue.path)).toEqual([["participants", "p2", "prompt"]]);
   expect(() => newFlow(modelCatalogFixture, { direction: "outgoing", service: "web" })).toThrow("phone service");
 });
 
@@ -22,14 +23,15 @@ test("a new flow starts with an incoming web caller and agent using the catalog 
   ] } };
   const doc = newFlow(catalog, { direction: "incoming" });
   expect(doc.readOnly).toBe(false);
-  expect(doc.source.incoming_call).toEqual({ caller: "caller", handled_by: "assistant" });
-  expect(doc.source.participants.caller).toMatchObject({ type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } });
-  expect(doc.source.participants.assistant).toMatchObject({ type: "agent", first_message: { mode: "wait_for_input" }, transfers: [], tools: {} });
+  expect(doc.source.incoming_call).toEqual({ caller: "p1", handled_by: "p2" });
+  expect(doc.source.participant_key_sequence).toBe(2);
+  expect(doc.source.participants.p1).toMatchObject({ type: "human", name: "Caller", connection: { service: "web", mode: "receive", admission: "start_call" } });
+  expect(doc.source.participants.p2).toMatchObject({ type: "agent", name: "Agent", first_message: { mode: "wait_for_input" }, transfers: [], tools: {} });
   expect(doc.source.defaults?.capabilities).toEqual({ model_inference: { provider: "custom", model: "new-model" } });
-  expect(doc.source.participants.assistant).toHaveProperty("prompt", "");
-  expect(validateSource(doc.source).map((issue) => issue.path)).toEqual([["participants", "assistant", "prompt"]]);
-  doc.source.participants.assistant!.description = "Changed";
-  expect(newFlow(catalog, { direction: "incoming" }).source.participants.assistant?.description).toBeUndefined();
+  expect(doc.source.participants.p2).toHaveProperty("prompt", "");
+  expect(validateSource(doc.source).map((issue) => issue.path)).toEqual([["participants", "p2", "prompt"]]);
+  doc.source.participants.p2!.description = "Changed";
+  expect(newFlow(catalog, { direction: "incoming" }).source.participants.p2?.description).toBeUndefined();
 });
 
 test("TTS recommendations keep the public model ID and leave the voice unselected", () => {
@@ -53,6 +55,6 @@ test("adapter-owned public options accompany a recommended model", () => {
 test("incoming and outgoing starter agents include Hangup", () => {
   for (const choice of [{ direction: "incoming" }, { direction: "outgoing", service: "office" }] as const) {
     const doc = newFlow(modelCatalogFixture, choice);
-    expect(doc.source.participants.assistant).toHaveProperty("tools.hangup", { type: "platform", tool: "hangup" });
+    expect(doc.source.participants.p2).toHaveProperty("tools.hangup", { type: "platform", tool: "hangup" });
   }
 });

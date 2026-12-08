@@ -67,3 +67,26 @@ test("human cards show only their name whether or not a saved description exists
     expect(graph.nodes.find((node) => node.id === "$entry")?.data.subtitle).toBe("Incoming · caller");
   }
 });
+
+test("canvas labels follow current names while graph identity stays on refs", () => {
+  const document = structuredClone(editorFixture);
+  document.source.participants.specialist!.name = "Billing desk";
+  document.source.participants.caller!.name = "Front desk";
+  const graph = canvasGraph(document, "specialist");
+  expect(graph.nodes.find((node) => node.id === "specialist")?.data).toMatchObject({ label: "Billing desk" });
+  expect(graph.nodes.find((node) => node.id === "$entry")?.data.subtitle).toBe("Incoming · Front desk");
+  expect(graph.nodes.find((node) => node.id === "specialist")).toMatchObject({ id: "specialist" });
+  expect(graph.edges.find((edge) => edge.id === "transfer:intake:specialist")).toMatchObject({ source: "intake", target: "specialist", ariaLabel: "Transfer from intake to Billing desk" });
+  expect(graph.edges.find((edge) => edge.id === "$entry-edge")).toMatchObject({ ariaLabel: "Entry to intake" });
+});
+
+test("edge accessible names use effective names and stay identifiable when dangling", () => {
+  const document = structuredClone(editorFixture);
+  document.source.participants.intake!.name = "Reception";
+  const graph = canvasGraph(document);
+  expect(graph.edges.find((edge) => edge.id === "transfer:intake:specialist")).toMatchObject({ ariaLabel: "Transfer from Reception to specialist" });
+  const dangling = structuredClone(editorFixture);
+  dangling.source.participants.intake = { type: "agent", prompt: "Help.", transfers: ["constructor"] };
+  const danglingGraph = canvasGraph(dangling);
+  expect(danglingGraph.edges.find((edge) => edge.id === "transfer:intake:constructor")).toMatchObject({ source: "intake", target: "constructor", ariaLabel: "Transfer from intake to constructor" });
+});

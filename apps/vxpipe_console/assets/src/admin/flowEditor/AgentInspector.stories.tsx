@@ -54,7 +54,7 @@ type Story = StoryObj<typeof meta>;
 // Adapted from the committed Callpipe component and page stories.
 export const AgentInspectorDefault: Story = { play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByLabelText("Participant key")).resolves.toHaveValue("intake");
+  await expect(canvas.findByLabelText("Participant name")).resolves.toHaveValue("intake");
   await expect(canvas.findByRole("tab", { name: "Variables" })).resolves.toBeInTheDocument();
 } };
 export const AgentVariables: Story = { args: { initialTab: "variables" }, play: async ({ canvasElement }) => {

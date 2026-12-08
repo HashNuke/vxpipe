@@ -33,7 +33,7 @@ function outgoing(): SourceDocument {
 test("entry connection edits preserve incoming admission and remove phone fields when returning to web", async () => {
   render(<Harness entry />);
   expect(saved()).toEqual(editorFixture.source);
-  expect(screen.queryByRole("textbox", { name: "Participant key" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("caller");
   expect(screen.queryByRole("button", { name: "Delete participant" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
   if (screen.queryByRole("button", { name: "Assign number" })) {
@@ -47,7 +47,7 @@ test("entry connection edits preserve incoming admission and remove phone fields
 test("outgoing entry offers request or fixed number, never variable or web, and validates its ring timeout", async () => {
   render(<Harness entry initial={outgoing()} />);
   expect(saved()).toEqual(outgoing().source);
-  expect(screen.queryByRole("textbox", { name: "Participant key" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("caller");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" }), { target: { value: "25.6" } });
   expect(saved().outgoing_call.ring_timeout_ms).toBe(25600);
   expect(screen.getByRole("combobox", { name: "Number source" })).toHaveTextContent("Outgoing request (to)");
@@ -92,18 +92,23 @@ test("human destinations switch between phone, string variable and web without s
   fireEvent.click(screen.getByRole("radio", { name: "Web" }));
   expect(saved().participants.specialist.connection).toEqual({ service: "web", mode: "receive", admission: "transfer" });
 });
-test("human identity edits rewrite references, retain literal text and reject collisions", () => {
+test("human name edits keep refs, expose duplicates and preserve saved fields", async () => {
   render(<Harness />);
-  const key = screen.getByRole("textbox", { name: "Participant key" });
-  fireEvent.change(key, { target: { value: "intake" } }); fireEvent.blur(key);
-  expect(screen.getByRole("alert")).toHaveTextContent("already exists");
-  fireEvent.change(key, { target: { value: "support" } }); fireEvent.blur(key);
-  expect(saved().participants.intake.transfers).toEqual(["support"]);
-  expect(saved().participants.support.transfer_notice).toBe(editorFixture.source.participants.specialist!.type === "human" ? editorFixture.source.participants.specialist.transfer_notice : undefined);
+  const name = screen.getByRole("textbox", { name: "Participant name" });
+  expect(name).toHaveValue("specialist");
+  fireEvent.change(name, { target: { value: "intake" } }); fireEvent.blur(name);
+  expect(await screen.findByText("must be unique within the flow")).toBeVisible();
+  expect(saved().participants.specialist).toMatchObject({ name: "intake" });
+  expect(saved().participants.intake.transfers).toEqual(["specialist"]);
+  fireEvent.change(screen.getByRole("textbox", { name: "Participant name" }), { target: { value: "Support desk" } });
+  fireEvent.blur(screen.getByRole("textbox", { name: "Participant name" }));
+  expect(screen.queryByText("must be unique within the flow")).not.toBeInTheDocument();
+  expect(saved().participants.intake.transfers).toEqual(["specialist"]);
+  expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description });
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Private briefing" }), { target: { value: "A caller needs your help." } });
   fireEvent.change(screen.getByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" }), { target: { value: "25.6" } });
-  expect(saved().participants.support).toMatchObject({ description: editorFixture.source.participants.specialist!.description, transfer_notice: "A caller needs your help." });
+  expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description, transfer_notice: "A caller needs your help." });
   expect(saved().transfer_policy).toEqual({ attempt_timeout_ms: 25600 });
 });
 test("deleting a human destination confirms removal and cleans transfer references", async () => {

@@ -12,6 +12,7 @@ import { AddToolsModal } from "./add-tools-modal";
 import { EditToolModal } from "./edit-tool-modal";
 import { TransferToolEditor } from "./transfer-tool-editor";
 import { agent, setTools } from "./edits";
+import { effectiveParticipantName } from "./participant-names";
 import { integrationLabel, type InspectorProps, type ToolCatalog } from "./inspectorTypes";
 
 export function AgentToolsPanel({ participantKey, integrations, catalog, ...props }: InspectorProps & { participantKey: string; integrations: string[]; catalog?: ToolCatalog }) {
@@ -45,7 +46,7 @@ export function AgentToolsPanel({ participantKey, integrations, catalog, ...prop
       {index > 0 && <ItemSeparator />}<IssueAnchor path={["participants", participantKey, "tools", name]} issues={props.issues}><Item size="sm">
         <ItemContent className="min-w-0"><ItemTitle className="max-w-full gap-1.5"><span className="min-w-0 wrap-anywhere">{tool.type === "mcp" ? label(name, tool) : `${tool.type} · ${name}`}</span>{tool.conversation_mode !== "non_blocking" && <Tooltip><TooltipTrigger asChild><button type="button" aria-label={`${label(name, tool)}: Blocking`} className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"><RotateCwFadingClock aria-hidden className="size-4" /></button></TooltipTrigger><TooltipContent side="top" sideOffset={4}>Blocking</TooltipContent></Tooltip>}</ItemTitle>
           {hasTransfer && name === "transfer" && <div aria-label="Allowed destinations" className="flex flex-wrap gap-1">
-            {destinations.map(key => <Badge variant="outline" key={key}>{key}</Badge>)}
+            {destinations.map(key => <Badge variant="outline" key={key}>{effectiveParticipantName(props.document.source, key)}</Badge>)}
           </div>}</ItemContent>
         <ItemActions><Button variant="ghost" size="icon-sm" aria-label={`Edit ${label(name, tool)}`} disabled={props.document.readOnly} onClick={() => setEditing({ name })}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon-sm" aria-label={`Remove ${label(name, tool)}`} disabled={props.document.readOnly} onClick={() => remove(name)}><Trash2 className="h-4 w-4" /></Button></ItemActions>
       </Item></IssueAnchor>

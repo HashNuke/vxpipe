@@ -36,18 +36,20 @@ export function newFlow(catalog: ModelCatalog, choice: NewCallDirection): Source
     if (!choice.service || choice.service === "web") throw new Error("Choose a phone service for outgoing calls.");
     requireIdentifier(choice.service);
   }
-  const entry = "caller";
+  const entry = "p1";
+  const handler = "p2";
   return {
     readOnly: false,
     source: {
       schema_version: "20261128.01",
-      ...(choice.direction === "outgoing" ? { outgoing_call: { callee: entry, handled_by: "assistant" } } : { incoming_call: { caller: entry, handled_by: "assistant" } }),
+      ...(choice.direction === "outgoing" ? { outgoing_call: { callee: entry, handled_by: handler } } : { incoming_call: { caller: entry, handled_by: handler } }),
       defaults: { capabilities: { model_inference: recommendedSelection(catalog, "model_inference", provider) } },
+      participant_key_sequence: 2,
       participants: {
-        [entry]: { type: "human", connection: choice.direction === "outgoing"
+        [entry]: { type: "human", name: choice.direction === "outgoing" ? "Callee" : "Caller", connection: choice.direction === "outgoing"
           ? { service: choice.service, mode: "dial", admission: "start_call" }
           : { service: "web", mode: "receive", admission: "start_call" } },
-        assistant: { type: "agent", prompt: "", ...(choice.direction === "incoming" ? { first_message: { mode: "wait_for_input" as const } } : {}), tools: { hangup: { type: "platform", tool: "hangup" } }, transfers: [] },
+        [handler]: { type: "agent", name: "Agent", prompt: "", ...(choice.direction === "incoming" ? { first_message: { mode: "wait_for_input" as const } } : {}), tools: { hangup: { type: "platform", tool: "hangup" } }, transfers: [] },
       },
     },
   };
