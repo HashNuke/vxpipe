@@ -38,6 +38,9 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     if (!record(saved) || saved.flow_id !== id || !revision(saved.revision) || !revision(saved.latest_revision) ||
       !(saved.published_revision === null || revision(saved.published_revision))) throw new Error("Invalid saved revision");
     const document = parseSource(stringifySourceJson(saved.source)!);
+    if (Number.isSafeInteger(saved.participant_key_floor) && Number(saved.participant_key_floor) > 0) {
+      document.participantKeyFloor = Number(saved.participant_key_floor);
+    }
     if (requestedRevision !== undefined) {
       document.readOnly = true;
       document.notice = `Viewing revision ${saved.revision}. This saved revision is read-only.`;

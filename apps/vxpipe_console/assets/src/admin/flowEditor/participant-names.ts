@@ -1,14 +1,55 @@
 import { Fields, record, type ObjectValue } from "./validationFields";
+import type { FlowSource, SourceDocument } from "./types";
 
-const numberedKey = /^p([1-9]\d*)$/;
+/** The label an author sees for a participant: its explicit name, else its ref. */
+export function effectiveParticipantName(source: FlowSource, key: string): string {
+  const participant = Object.hasOwn(source.participants, key) ? source.participants[key] : undefined;
+  if (participant && typeof participant.name === "string" && participant.name) return participant.name;
+  return key;
+}
+
+/** Canonical editor input: trimmed NFC spelling used for display and comparison. */
+export function canonicalParticipantName(input: string): string {
+  return input.trim().normalize("NFC");
+}
+
+export function generatedParticipantNumber(key: string): number | undefined {
+  if (!/^p[1-9]\d{0,15}$/.test(key)) return undefined;
+  const number = Number(key.slice(1));
+  return Number.isSafeInteger(number) ? number : undefined;
+}
 
 export function occupiedParticipantSequence(participants: Record<string, unknown>): number {
   let highest = 0;
-  for (const key of Object.keys(participants)) {
-    const match = numberedKey.exec(key);
-    if (match && Number.isSafeInteger(Number(match[1]))) highest = Math.max(highest, Number(match[1]));
-  }
+  for (const key of Object.keys(participants)) highest = Math.max(highest, generatedParticipantNumber(key) ?? 0);
   return highest;
+}
+
+/** Carry identity history outside the portable source, including across raw JSON edits. */
+export function retainParticipantFloor(document: SourceDocument, previousFloor = 0): SourceDocument {
+  const watermark = document.source.participant_key_sequence;
+  const floor = Math.max(previousFloor, document.participantKeyFloor ?? 0, occupiedParticipantSequence(document.source.participants),
+    typeof watermark === "number" && Number.isSafeInteger(watermark) ? watermark : 0);
+  return floor > 0 ? { ...document, participantKeyFloor: floor } : document;
+}
+
+/** Allocate the next per-flow `pN` ref without reusing retired numbers. */
+export function nextParticipantKey(source: FlowSource, floor = 0): { key: string; sequence: number } {
+  const stored = source.participant_key_sequence ?? 0;
+  const next = Math.max(floor, stored, occupiedParticipantSequence(source.participants)) + 1;
+  if (!Number.isSafeInteger(next) || next < 1) throw new Error("The flow has used every available participant reference.");
+  return { key: `p${next}`, sequence: next };
+}
+
+/** Choose `Base`, `Base 2`, … avoiding every effective name in the flow. */
+export function uniqueParticipantName(source: FlowSource, base: string): string {
+  const taken = new Set(Object.keys(source.participants).map((key) => canonicalParticipantName(effectiveParticipantName(source, key))));
+  const root = canonicalParticipantName(base) || "Participant";
+  if (!taken.has(root)) return root;
+  for (let index = 2; ; index++) {
+    const candidate = `${root} ${index}`;
+    if (!taken.has(candidate)) return candidate;
+  }
 }
 
 export function validateParticipantNames(fields: Fields, participants: ObjectValue) {

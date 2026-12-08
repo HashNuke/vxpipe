@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { parseSource } from "./source";
-import { addParticipant, removeParticipant, renameParticipant, setTransfer } from "./participants";
+import { addParticipant, addParticipantWithDefaults, removeParticipant, renameParticipant, setParticipantName, setTransfer } from "./participants";
+import { editedKeys, participantRenames, snapshotKeys } from "./participant-renames";
 
 function document() {
   return parseSource(JSON.stringify({schema_version: "20261125.01", incoming_call: {caller: "caller", handled_by: "assistant"}, participants: {
@@ -73,4 +74,71 @@ test("new agents start with Hangup without changing existing participants", () =
   expect(next.source.participants.new_agent).toMatchObject({ tools: { hangup: { type: "platform", tool: "hangup" } } });
   expect(next.source.participants.assistant).toEqual(initial.source.participants.assistant);
   expect(addParticipant(initial, "guest", "human").source.participants.guest).not.toHaveProperty("tools");
+});
+
+test("numbered adds assign collision-safe refs, unique default names and a retained sequence", () => {
+  const initial = document();
+  const first = addParticipantWithDefaults(initial, "agent");
+  expect(first.key).toBe("p1");
+  expect(first.document.source.participants.p1).toMatchObject({ type: "agent", name: "Agent" });
+  expect(first.document.source.participant_key_sequence).toBe(1);
+  const second = addParticipantWithDefaults(first.document, "human");
+  expect(second.key).toBe("p2");
+  expect(second.document.source.participants.p2).toMatchObject({ type: "human", name: "Human" });
+  expect(second.document.source.participant_key_sequence).toBe(2);
+});
+
+test("add, delete and re-add never reuses a retired numbered ref", () => {
+  const first = addParticipantWithDefaults(document(), "agent");
+  const removed = removeParticipant(first.document, first.key);
+  const readded = addParticipantWithDefaults(removed, "agent");
+  expect(readded.key).not.toBe(first.key);
+  expect(readded.document.source.participants[first.key]).toBeUndefined();
+  expect(readded.document.source.participant_key_sequence).toBe(2);
+});
+
+test("a name edit changes only the name and preserves every reference", () => {
+  const renamed = setParticipantName(document(), "assistant", "  Billing desk  ");
+  expect(renamed.source.participants.assistant).toMatchObject({ name: "Billing desk", transfers: ["human"] });
+  expect(renamed.source.incoming_call?.handled_by).toBe("assistant");
+  expect(renamed.source.participants.observer).toMatchObject({ transfers: ["assistant"] });
+  expect(renamed.source.media_policy?.audio_routes).toEqual({ caller: ["assistant"], assistant: ["human"] });
+});
+
+test("clearing a name falls back to the ref without touching references", () => {
+  const named = setParticipantName(document(), "assistant", "Billing desk");
+  const cleared = setParticipantName(named, "assistant", "   ");
+  expect(cleared.source.participants.assistant).not.toHaveProperty("name");
+  expect(cleared.source.incoming_call?.handled_by).toBe("assistant");
+});
+
+test("a name edit preserves recovery and keyed policies with no rename map", () => {
+  const initial = parseSource(JSON.stringify({
+    schema_version: "20261125.01",
+    incoming_call: { caller: "caller", handled_by: "assistant" },
+    transfer_policy: { attempt_timeout_ms: 10000, recovery_destination: "assistant" },
+    participants: {
+      caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
+      assistant: { type: "agent", prompt: "Help.", transfers: ["human"], while_present: { audio_routes: { assistant: ["caller"] }, transcript_routes: { caller: ["assistant"] } } },
+      human: { type: "human", connection: { service: "web", mode: "receive", admission: "transfer" } },
+    },
+    media_policy: { audio_routes: { caller: ["assistant"], assistant: ["human"] }, transcript_routes: { assistant: ["caller"] } },
+    tool_visibility_overrides: { assistant: { transfer: "full" } },
+  }));
+  const renamed = setParticipantName(initial, "assistant", "Billing desk");
+  const expected = structuredClone(initial.source);
+  if (expected.participants.assistant?.type === "agent") expected.participants.assistant.name = "Billing desk";
+  expect(renamed.source).toEqual(expected);
+  expect(renamed.source.transfer_policy).toEqual({ attempt_timeout_ms: 10000, recovery_destination: "assistant" });
+  expect(renamed.source.media_policy).toEqual(initial.source.media_policy);
+  expect(renamed.source.tool_visibility_overrides).toEqual({ assistant: { transfer: "full" } });
+  expect(renamed.source.participants.assistant).toMatchObject({ transfers: ["human"] });
+  const keys = editedKeys(snapshotKeys(initial.source), renamed.source);
+  expect(participantRenames(keys)).toBeUndefined();
+});
+
+test("an explicit imported ref outside the generator range leaves the counter alone", () => {
+  const saved = addParticipant(document(), "p9007199254740992", "agent");
+  expect(saved.source.participant_key_sequence).toBeUndefined();
+  expect(addParticipantWithDefaults(saved, "agent").key).toBe("p1");
 });
