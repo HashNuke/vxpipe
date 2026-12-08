@@ -10,6 +10,7 @@ export type NavigationTenant = {
   timezone?: string;
   dashboardPath: string;
   onboardingPending?: boolean;
+  canEdit?: boolean;
   capabilities: Record<"calls" | "flows" | "services" | "api_keys", Capability>;
 };
 export type NavigationData = {
@@ -143,7 +144,7 @@ function parseTenant(value: unknown): NavigationTenant {
     typeof tenant.name !== "string" || !tenant.name || tenant.dashboard_path !== `/t/${tenant.key}/dashboard`) throw invalid();
   const capabilities = record(tenant.capabilities);
   return {
-    key: tenant.key, name: tenant.name, timezone: typeof tenant.timezone === "string" ? tenant.timezone : "UTC", dashboardPath: tenant.dashboard_path, onboardingPending: tenant.onboarding_pending === true,
+    key: tenant.key, name: tenant.name, timezone: typeof tenant.timezone === "string" ? tenant.timezone : "UTC", canEdit: tenant.can_edit === true, dashboardPath: tenant.dashboard_path, onboardingPending: tenant.onboarding_pending === true,
     capabilities: {
       calls: parseCapability(capabilities.calls), flows: parseCapability(capabilities.flows),
       services: parseCapability(capabilities.services), api_keys: parseCapability(capabilities.api_keys),
