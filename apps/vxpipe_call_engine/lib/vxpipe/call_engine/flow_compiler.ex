@@ -4,6 +4,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   """
 
   alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.Flow.PromptMentions
 
   alias Vxpipe.CallEngine.Flow.{CapabilitySelection, ToolSelection}
 
@@ -202,6 +203,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     Enum.reduce_while(flow.participants, {:ok, %{}}, fn {key, participant}, {:ok, acc} ->
       case resolve_participant(
              participant,
+             flow,
              flow.default_capabilities,
              host_tools,
              mcp_integrations,
@@ -217,6 +219,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
 
   defp resolve_participant(
          %Flow.Participant{} = participant,
+         flow,
          defaults,
          host_tools,
          mcp_integrations,
@@ -231,7 +234,8 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
              participant.while_present,
              participant_ids,
              ["participants", participant.flow_key, "while_present"]
-           ) do
+           ),
+         {:ok, prompt} <- resolve_prompt(participant, flow) do
       {:ok,
        %ResolvedCallPlan.Participant{
          flow_key: participant.flow_key,
@@ -242,7 +246,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          description: participant.description,
          connection: participant.connection,
          transfer_notice: participant.transfer_notice,
-         prompt: participant.prompt,
+         prompt: prompt,
          first_message: participant.first_message,
          first_message_text: participant.first_message_text,
          capabilities: capabilities,
@@ -255,6 +259,30 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          guardrails: participant.guardrails
        }}
     end
+  end
+
+  defp resolve_prompt(
+         %Flow.Participant{kind: :human, prompt_mentions: []},
+         _flow
+       ),
+       do: {:ok, nil}
+
+  defp resolve_prompt(%Flow.Participant{kind: :human} = participant, _flow) do
+    invalid(
+      ["participants", participant.flow_key, "prompt_mentions"],
+      "is not supported for this participant type"
+    )
+  end
+
+  defp resolve_prompt(%Flow.Participant{} = participant, %Flow{} = flow) do
+    PromptMentions.compile_resolved(
+      participant.prompt,
+      Map.get(participant, :prompt_mentions, []),
+      participant,
+      flow.participants,
+      flow.call_variables,
+      schema_version: flow.schema_version
+    )
   end
 
   defp participant_ids(participants) do

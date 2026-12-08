@@ -17,6 +17,7 @@ defmodule Vxpipe.CallEngine.Flow do
     WaitSounds
   }
 
+  alias Vxpipe.CallEngine.Flow.PromptMentions
   alias Vxpipe.CallEngine.FlowValidation
 
   @schema_version "20261128.01"
@@ -148,6 +149,7 @@ defmodule Vxpipe.CallEngine.Flow do
          :ok <- Direction.validate(direction, participants),
          :ok <- validate_decisions_guardrails(defaults, participants, code, message),
          :ok <- validate_transfers(participants, code, message),
+         :ok <- PromptMentions.validate_flow(participants, call_variables, schema_input),
          :ok <- validate_media_policies(media_policy, participants),
          {:ok, transfer_policy} <-
            TransferPolicy.new(Map.get(input, :transfer_policy), direction, participants),
@@ -426,39 +428,17 @@ defmodule Vxpipe.CallEngine.Flow do
               "must reference another participant"
             )
 
-          {:ok, %{kind: :agent}} ->
-            :ok
-
-          {:ok,
-           %{
-             kind: :human,
-             connection: %Vxpipe.CallEngine.Flow.ConnectionIntent{
-               service: :web,
-               mode: :receive,
-               admission: :transfer
-             }
-           }} ->
-            :ok
-
-          {:ok,
-           %{
-             kind: :human,
-             connection: %Vxpipe.CallEngine.Flow.ConnectionIntent{
-               service: service,
-               mode: :dial,
-               admission: :transfer
-             }
-           }}
-          when is_binary(service) ->
-            :ok
-
-          {:ok, _destination} ->
-            FlowValidation.invalid(
-              code,
-              message,
-              path,
-              "must reference an agent or transfer-admission human participant"
-            )
+          {:ok, destination} ->
+            if Participant.transfer_destination?(destination) do
+              :ok
+            else
+              FlowValidation.invalid(
+                code,
+                message,
+                path,
+                "must reference an agent or transfer-admission human participant"
+              )
+            end
         end
 
       case result do
