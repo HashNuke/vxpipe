@@ -88,6 +88,28 @@ defmodule Vxpipe.Console.AdminOnboardingEndpointTest do
     end
   end
 
+  test "only an installation tenant manager can complete onboarding for the bound demo" do
+    key = "DEMOabcdefgh1234"
+    path = "/api/onboarding/demo-tenant/complete"
+    configure_demo_repository(:ok)
+    conn = authenticate()
+    csrf = admin_csrf(conn)
+
+    submit = fn ->
+      conn
+      |> recycle()
+      |> put_req_header("x-csrf-token", csrf)
+      |> post("https://localhost" <> path, %{"tenant_key" => key})
+    end
+
+    assert response(submit.(), 204) == ""
+    assert_received {:complete_demo, ^key}
+    Application.put_env(:vxpipe_console, :user_identity_backend, NavigationIdentity)
+    put_member([], %{})
+    assert submit.().status == 403
+    refute_received {:complete_demo, _}
+  end
+
   test "demo ensure rejects explicit Authorization and insufficient actual actor grants" do
     authenticated = authenticate()
 

@@ -70,6 +70,8 @@ export function ScopedServicesApp({
   canEdit = true,
   canEditApplications = canEdit,
   renderInventory,
+  inline = false,
+  onConnectionsChanged,
 }: {
   scope: SetupServiceScope;
   csrfToken: string;
@@ -85,6 +87,8 @@ export function ScopedServicesApp({
   accessDenied?: boolean;
   canEdit?: boolean;
   canEditApplications?: boolean;
+  inline?: boolean;
+  onConnectionsChanged?: () => void;
   renderInventory?: (props: InventoryProps) => ReactNode;
 }) {
   const Inventory = renderInventory;
@@ -347,6 +351,7 @@ export function ScopedServicesApp({
         );
       stored = true;
       if (Inventory) {
+        onConnectionsChanged?.();
         setDirectory(null);
         setRetry(value => value + 1);
         if (activeModal) setModal(null);
@@ -424,41 +429,12 @@ export function ScopedServicesApp({
   const platformConnections = bindings.filter(
     (binding) => binding.platformAvailable,
   );
-  return (
-    <AdminShell
-      breadcrumbs={
-        tenantKey === null
-          ? [{ label: "Platform" }, { label: renderInventory ? "Integrations" : "Services" }]
-          : [
-              {
-                label: "Tenants",
-                href: "/admin",
-                onSelect: () => onNavigate("/admin"),
-              },
-              { label: tenant.name },
-              { label: renderInventory ? "Integrations" : "Setup services" },
-            ]
-      }
-      headerInert={dialogOpen}
-      headerActions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            onClick={() =>
-              onNavigate(
-                tenantKey === null ? "/admin" : "/admin/platform/services",
-              )
-            }
-          >
-            {tenantKey === null ? "Tenants" : "Platform services"}
-          </Button>
-          {headerActions}
-        </div>
-      }
-    >
-      <main
-        ref={main}
-        className="tenant-setup"
+  const Container = inline ? "div" : "main";
+  const content = (
+    <>
+      <Container
+        ref={element => { main.current = element; }}
+        className={inline ? undefined : "tenant-setup"}
         tabIndex={-1}
         inert={dialogOpen ? true : undefined}
         aria-hidden={dialogOpen ? true : undefined}
@@ -559,7 +535,7 @@ export function ScopedServicesApp({
             </Button>
           </footer>
         ) : null}
-      </main>
+      </Container>
       {notice ? <PageToast message={notice.message} kind={notice.kind} onDismiss={() => setNotice(null)} /> : null}
       {removal ? <RemoveCredentialsDialog
         providerName={setupProvider(removal.provider)?.name ?? removal.provider}
@@ -571,7 +547,7 @@ export function ScopedServicesApp({
         <TelnyxConnectionModal scope={scope} csrfToken={csrfToken} fetchImpl={fetchImpl} onClose={close} onTest={testCredentials}
           canEditCredentials={canEdit} canEditApplication={canEditApplications}
           onSessionExpired={onSessionExpired} onSaved={() => {
-            setModal(null); setRetry(value => value + 1);
+            setModal(null); setRetry(value => value + 1); onConnectionsChanged?.();
             setNotice({ kind: "success", message: "Telnyx connection saved." });
             requestAnimationFrame(() => trigger.current?.focus());
           }} />
@@ -621,6 +597,40 @@ export function ScopedServicesApp({
         <ConnectionLoadingDialog provider={loadingNative.provider}
           scope={tenantKey ? { kind: "tenant", tenantKey, tenantName: tenant.name } : scope} onClose={close} />
       ) : null}
-    </AdminShell>
+    </>
+  );
+  if (inline) return content;
+  return (
+    <AdminShell
+      breadcrumbs={
+        tenantKey === null
+          ? [{ label: "Platform" }, { label: renderInventory ? "Integrations" : "Services" }]
+          : [
+              {
+                label: "Tenants",
+                href: "/admin",
+                onSelect: () => onNavigate("/admin"),
+              },
+              { label: tenant.name },
+              { label: renderInventory ? "Integrations" : "Setup services" },
+            ]
+      }
+      headerInert={dialogOpen}
+      headerActions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="ghost"
+            onClick={() =>
+              onNavigate(
+                tenantKey === null ? "/admin" : "/admin/platform/services",
+              )
+            }
+          >
+            {tenantKey === null ? "Tenants" : "Platform services"}
+          </Button>
+          {headerActions}
+        </div>
+      }
+    >{content}</AdminShell>
   );
 }

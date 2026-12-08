@@ -34,6 +34,27 @@ defmodule Vxpipe.Persistence.DemoTenantStoreTest do
              1
   end
 
+  test "Demo opens onboarding until its dashboard completion is saved" do
+    key = "DEMOabcdefgh1234"
+
+    {:ok, _} =
+      DemoTenantStore.ensure(Repo, %Tenant{
+        key: key,
+        name: "Demo",
+        inserted_at: DateTime.utc_now()
+      })
+
+    candidates = fn ->
+      Vxpipe.Persistence.TenantDirectoryStore.candidates(Repo, {:keys, [key]}, 1)
+    end
+
+    assert {:ok, [%{onboarding_pending: true}]} = candidates.()
+    assert {:error, :not_found} = DemoTenantStore.complete(Repo, "OTHERabcdefgh123")
+    assert :ok = DemoTenantStore.complete(Repo, key)
+    assert :ok = DemoTenantStore.complete(Repo, key)
+    assert {:ok, [%{onboarding_pending: false}]} = candidates.()
+  end
+
   test "does not adopt an unrelated tenant with the display name" do
     unrelated =
       %StoredTenant{}

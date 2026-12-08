@@ -8,6 +8,7 @@ export type NavigationTenant = {
   key: string;
   name: string;
   dashboardPath: string;
+  onboardingPending?: boolean;
   capabilities: Record<"calls" | "flows" | "services" | "api_keys", Capability>;
 };
 export type NavigationData = {
@@ -141,7 +142,7 @@ function parseTenant(value: unknown): NavigationTenant {
     typeof tenant.name !== "string" || !tenant.name || tenant.dashboard_path !== `/t/${tenant.key}/dashboard`) throw invalid();
   const capabilities = record(tenant.capabilities);
   return {
-    key: tenant.key, name: tenant.name, dashboardPath: tenant.dashboard_path,
+    key: tenant.key, name: tenant.name, dashboardPath: tenant.dashboard_path, onboardingPending: tenant.onboarding_pending === true,
     capabilities: {
       calls: parseCapability(capabilities.calls), flows: parseCapability(capabilities.flows),
       services: parseCapability(capabilities.services), api_keys: parseCapability(capabilities.api_keys),

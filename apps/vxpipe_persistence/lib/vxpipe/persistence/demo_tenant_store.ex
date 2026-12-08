@@ -42,6 +42,22 @@ defmodule Vxpipe.Persistence.DemoTenantStore do
   @impl true
   def fetch(repo), do: repository_result(fn -> fetch_binding(repo) end)
 
+  @impl true
+  def complete(repo, key) do
+    repository_result(fn ->
+      query =
+        from(s in InstallationSetup,
+          join: t in assoc(s, :demo_tenant),
+          where: s.key == ^@setup_key and t.key == ^key
+        )
+
+      case repo.update_all(query, set: [onboarding_complete: true]) do
+        {1, _} -> :ok
+        {0, _} -> {:error, :not_found}
+      end
+    end)
+  end
+
   defp fetch_binding(repo) do
     query =
       from(setup in InstallationSetup,

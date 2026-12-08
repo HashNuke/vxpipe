@@ -77,12 +77,19 @@ defmodule Vxpipe.Persistence.TenantDirectoryStore do
   end
 
   def candidates(repo, scope, limit) do
-    query = scope |> scoped_query() |> ordered() |> limit(^limit)
+    query =
+      from(t in ordered(scoped_query(scope)),
+        left_join: setup in Vxpipe.Persistence.Schema.InstallationSetup,
+        on: setup.demo_tenant_id == t.id,
+        limit: ^limit,
+        select: {t, not is_nil(setup.key) and not setup.onboarding_complete}
+      )
 
     repository_result(fn ->
       {:ok,
-       Enum.map(repo.all(query), fn tenant ->
+       Enum.map(repo.all(query), fn {tenant, pending} ->
          %DomainTenant{
+           onboarding_pending: pending,
            key: tenant.key,
            name: tenant.name,
            timezone: tenant.timezone,

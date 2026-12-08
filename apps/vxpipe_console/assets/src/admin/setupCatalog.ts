@@ -158,3 +158,10 @@ export function voiceSetupReady(
     missingCapabilities(connections, providers).length === 0
   );
 }
+
+export function receptionistReady(connections: SetupConnection[], providers: SetupProvider[]) {
+  const connected = new Set(connections.filter(item => item.status === "connected").map(item => item.provider));
+  const available = new Set(providers.filter(provider => connected.has(provider.id))
+    .flatMap(provider => Object.keys(provider.defaultModels)));
+  return available.has("s2s") || voiceCapabilities.every(capability => available.has(capability));
+}

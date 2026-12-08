@@ -27,9 +27,7 @@ const readyState: OnboardingPageState = {
   samples: {
     status: "ready",
     items: [
-      { id: "voice-conversation", name: "Voice conversation", status: "available" },
-      { id: "agent-handoff", name: "Agent handoff", status: "available" },
-      { id: "human-handoff", name: "Human handoff", status: "available" },
+      { id: "sample-voice-conversation", name: "Demo AI Receptionist", status: "available" },
     ],
   },
 };
@@ -46,10 +44,10 @@ test("shows automatic Demo creation as the first resumable step", () => {
 
   expect(screen.getByRole("heading", { name: "Preparing Demo" })).toBeVisible();
   expect(screen.getByText("Creating the first tenant for this installation…")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Load sample flows" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create sample flow" })).not.toBeInTheDocument();
 });
 
-test("shows which services each connected provider covers and when it was tested", () => {
+test("shows which services each connected provider covers without test timestamps", () => {
   render(
     <OnboardingPage
       onInstallSamples={vi.fn()}
@@ -63,8 +61,8 @@ test("shows which services each connected provider covers and when it was tested
   expect(screen.getByText("Speech to text")).toBeVisible();
   expect(screen.getByText("Text to speech")).toBeVisible();
   expect(screen.getByText("Language model")).toBeVisible();
-  expect(screen.getAllByText(/Last tested /)).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Load sample flows" })).toBeEnabled();
+  expect(screen.queryByText(/Last tested /)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create sample flow" })).toBeEnabled();
 });
 
 test("submits provider selection and offers sample installation after validation", () => {
@@ -94,7 +92,7 @@ test("submits provider selection and offers sample installation after validation
       state={readyState}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Load sample flows" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create sample flow" }));
   expect(installSamples).toHaveBeenCalledOnce();
 });
 
@@ -123,5 +121,5 @@ test("keeps a failed provider actionable without claiming it was tested", () => 
 
   expect(screen.getByRole("alert")).toHaveTextContent("Google rejected this API key");
   expect(screen.queryByText(/Last tested /)).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Load sample flows" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create sample flow" })).toBeDisabled();
 });

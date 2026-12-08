@@ -204,7 +204,7 @@ MCP grant:
 | --- | --- |
 | Tenant creation | `POST /api/tenants` with `{name}`; no automatic API key. |
 | Installation URL | `GET/PATCH /api/installation`; update `{public_url,revision}`. |
-| Onboarding | `POST /api/onboarding/demo-tenant`, `/api/onboarding/demo-tenant/samples`. |
+| Onboarding | `POST /api/onboarding/demo-tenant` prepares Demo. `POST /api/onboarding/demo-tenant/samples` creates the Demo AI Receptionist sample flow when connected services together provide speech-to-text, a language model, and text-to-speech, or when a speech-to-speech service is connected. **Go to dashboard** posts the Demo tenant key to `/api/onboarding/demo-tenant/complete` and saves completion for future visits. |
 | Sample calls | `POST /api/samples/calls`, `/api/samples/transfers`; explicit tenant/call targets. |
 | Access keys | `GET/POST /api/api-keys`, `GET /api/api-keys/tenants`, `DELETE /api/api-keys/:id`. Creation returns the secret once. |
 | Provider bindings | `GET /api/platform/services`, `GET T/service-bindings`, `GET T/services`, `GET T/credentials`. |

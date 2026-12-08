@@ -26,7 +26,7 @@ export function TenantDirectoryView({ title, state, tenants, query, onQueryChang
     {state === "loading" ? <DirectorySkeleton /> : state === "unavailable" ? <div role="alert"><DirectoryEmpty title="Tenants unavailable">We could not load your tenants.</DirectoryEmpty></div> : state === "no-access" ? <DirectoryEmpty title="No tenant access">You do not have access to any tenants. Contact an administrator to request access.</DirectoryEmpty> : !tenants.length ? <DirectoryEmpty title={query ? "No matching tenants" : "No tenants yet"}>{query ? "Try another name or tenant key." : canCreate ? "Create a tenant to get started." : "You do not have access to any tenants. Contact an administrator to request access."}</DirectoryEmpty> : <ul className="navigation-directory">{tenants.map(tenant => {
       const canEdit = tenant.canEdit === true;
       return <li key={tenant.key}>
-        <span className="navigation-tenant-identity"><strong>{tenant.name}</strong>{tenant.createdAt && <span className="navigation-tenant-meta"><time dateTime={tenant.createdAt} title={new Date(tenant.createdAt).toLocaleString()}>Created {formatAdminRelativeTime(tenant.createdAt)}</time></span>}</span>
+        <span className="navigation-tenant-identity"><strong>{link(`/t/${tenant.key}/dashboard`, tenant.name)}</strong>{tenant.createdAt && <span className="navigation-tenant-meta"><time dateTime={tenant.createdAt} title={new Date(tenant.createdAt).toLocaleString()}>Created {formatAdminRelativeTime(tenant.createdAt)}</time></span>}</span>
         <span className="navigation-tenant-actions">
           {link(`/t/${tenant.key}/dashboard`, "View", `View ${tenant.name}`)}
           {canEdit && link(`/tenants/${encodeURIComponent(tenant.key)}/edit`, "Edit", `Edit ${tenant.name}`)}

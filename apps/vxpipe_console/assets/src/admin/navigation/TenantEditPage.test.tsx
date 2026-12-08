@@ -325,7 +325,7 @@ test("directory requires affirmative can_edit and hides edits without it", () =>
   const link = (href: string, children: React.ReactNode, label?: string) => <a href={href} aria-label={label}>{children}</a>;
   const { rerender } = render(<TenantDirectoryView title="Tenants" state="ready" query="" onQueryChange={() => {}} canCreate link={link}
     tenants={[{ key: "acme_demo_000001", name: "Acme", canEdit: true }]} />);
-  expect(screen.getByText("Acme").closest("a")).toBeNull();
+  expect(screen.getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/t/acme_demo_000001/dashboard");
   expect(screen.getByRole("link", { name: "View Acme" })).toHaveTextContent("View");
   expect(screen.getByRole("link", { name: "Edit Acme" })).toHaveAttribute("href", "/tenants/acme_demo_000001/edit");
   rerender(<TenantDirectoryView title="Tenants" state="ready" query="" onQueryChange={() => {}} canCreate link={link}

@@ -283,7 +283,7 @@ test("an empty installation opens onboarding only when explicitly selected", asy
   window.history.replaceState({}, "", "/getting-started");
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   expect(
-    await screen.findByRole("heading", { name: "Demo tenant is ready" }),
+    await screen.findByRole("heading", { name: "We created a demo tenant" }),
   ).toBeVisible();
   expect(
     screen.getByRole("heading", { name: "Connect your services" }),

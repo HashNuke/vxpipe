@@ -41,6 +41,10 @@ export function ConsoleNavigation({ csrfToken, fetchImpl, onSessionExpired = exp
       if (controller.signal.aborted || expired.current) return;
       setResult({ key: selectedKey, data });
       if (tenantKey) setSelection(tenantKey);
+      if (data.tenant?.onboardingPending && location.pathname === data.tenant.dashboardPath) {
+        navigate("/getting-started", { replace: true });
+        return;
+      }
       if (location.pathname === "/" || location.pathname === "/admin") navigate(data.landingPath, { replace: true });
       else if (location.pathname === "/my-tenants") navigate("/tenants" + legacyQuery, { replace: true });
     }).catch(async error => {
