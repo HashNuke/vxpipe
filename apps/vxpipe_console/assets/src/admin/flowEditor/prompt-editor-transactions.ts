@@ -1,4 +1,5 @@
-import type { PromptMention } from "./types";
+import { sameToolTarget } from "./prompt-tools";
+import type { PromptMention, ToolMentionTarget } from "./types";
 import {
   byteLength,
   charToByteOffset,
@@ -112,8 +113,7 @@ export function projectPrompt(
     if (startChar < cursorChar) continue;
     if (source.slice(startChar, endChar) !== mention.text) continue;
     projected += source.slice(cursorChar, startChar);
-    const display =
-      mention.kind === "participant" && getDisplayLabel ? getDisplayLabel(mention) : mention.text;
+    const display = getDisplayLabel ? getDisplayLabel(mention) : mention.text;
     const spanStart = projected.length;
     projected += display;
     spans.push({
@@ -285,7 +285,8 @@ export function isInsideSpan(spans: readonly ProjectedSpan[], offset: number): b
 }
 
 export type NewMentionData =
-  | { text: string; kind: "participant"; participant_ref: string }
+  | { text: string; kind: "participant"; participant_ref: string; syntax?: "qualified" }
+  | { text: string; kind: "tool"; tool_ref: string; target: ToolMentionTarget }
   | { text: string; kind: "variable"; section: string; field: string };
 
 function sortedMentions(mentions: readonly PromptMention[]): PromptMention[] {
@@ -329,6 +330,9 @@ export function mentionsEqual(a: readonly PromptMention[], b: readonly PromptMen
     if (x.start !== y.start || x.end !== y.end || x.text !== y.text || x.kind !== y.kind) return false;
     if (x.kind === "participant" && y.kind === "participant") {
       if (x.participant_ref !== y.participant_ref) return false;
+      if (x.syntax !== y.syntax) return false;
+    } else if (x.kind === "tool" && y.kind === "tool") {
+      if (x.tool_ref !== y.tool_ref || !sameToolTarget(x.target, y.target)) return false;
     } else if (x.kind === "variable" && y.kind === "variable") {
       if (x.section !== y.section || x.field !== y.field) return false;
     } else return false;
@@ -465,8 +469,10 @@ export function insertMentionAtProjectedSelection(options: {
   const authoredBytes = byteLength(authored);
   const mentionByte: PromptMention =
     mention.kind === "participant"
-      ? { start: mentionStart, end: mentionStart + authoredBytes, text: authored, kind: mention.kind, participant_ref: mention.participant_ref }
-      : { start: mentionStart, end: mentionStart + authoredBytes, text: authored, kind: mention.kind, section: mention.section, field: mention.field };
+      ? { start: mentionStart, end: mentionStart + authoredBytes, text: authored, kind: mention.kind, participant_ref: mention.participant_ref, ...(mention.syntax === undefined ? {} : { syntax: mention.syntax }) }
+      : mention.kind === "tool"
+        ? { start: mentionStart, end: mentionStart + authoredBytes, text: authored, kind: mention.kind, tool_ref: mention.tool_ref, target: { ...mention.target } }
+        : { start: mentionStart, end: mentionStart + authoredBytes, text: authored, kind: mention.kind, section: mention.section, field: mention.field };
   // Explicit coordinates already drop overlapped bindings by position.
   const kept = remapMentions(sourceBefore, sourceAfter, mentionsBefore, coords).kept;
   return { prompt: sourceAfter, mentions: sortedMentions([...kept, mentionByte]), sourceCaret: mapped.sourceStart + inserted.length };
@@ -482,4 +488,31 @@ export function detachMention(
     .sort((a, b) => a.start - b.start || a.end - b.end)
     .filter((mention) => !(mention.start === target.start && mention.end === target.end && mention.text === target.text));
   return { prompt: source, mentions: kept };
+}
+
+/**
+ * Builds clipboard text for a normalized-textarea selection: any bound chip
+ * the selection touches (even partially at an edge) contributes its full
+ * authored Markdown token, so a copied chip pastes back as the same source
+ * spelling instead of a bare display label.
+ */
+export function selectedAuthoredText(
+  normalized: string,
+  spans: readonly ProjectedSpan[],
+  selStart: number,
+  selEnd: number,
+): string {
+  const a = Math.max(0, Math.min(selStart, selEnd));
+  const b = Math.min(normalized.length, Math.max(selStart, selEnd));
+  if (b <= a) return "";
+  let out = "";
+  let cursor = a;
+  for (const span of spans) {
+    if (span.projectedEnd <= a || span.projectedStart >= b) continue;
+    if (span.projectedStart > cursor) out += normalized.slice(cursor, span.projectedStart);
+    out += span.mention.text;
+    cursor = span.projectedEnd;
+  }
+  if (cursor < b) out += normalized.slice(cursor, b);
+  return out;
 }

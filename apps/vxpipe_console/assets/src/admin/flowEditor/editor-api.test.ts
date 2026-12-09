@@ -33,7 +33,7 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
   const signal = new AbortController().signal;
   const request = { id: 1, action: "save" as const, source: editorFixture.source };
   expect(await api.execute(request, signal)).toEqual({ status: 201, flowId: "hello", revision: 2 });
-  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.source }) }));
+  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.source, prompt_mentions_version: 1 }) }));
   await api.execute({ ...request, flowId: "hello" }, signal);
   expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/flows/hello"), expect.objectContaining({ method: "PUT" }));
   await api.execute({ ...request, action: "publish", flowId: "hello", revision: 2 }, signal);

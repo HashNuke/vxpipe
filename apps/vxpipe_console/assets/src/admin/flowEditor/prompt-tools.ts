@@ -4,6 +4,20 @@ import type { FlowSource, ToolMentionTarget } from "./types";
 
 export type PromptToolOption = { ref: string; label: string; target: ToolMentionTarget };
 
+export function sameToolTarget(a: ToolMentionTarget, b: ToolMentionTarget): boolean {
+  if (a.type === "participant_transfer" || b.type === "participant_transfer") return a.type === b.type;
+  if (a.type === "mcp" || b.type === "mcp") {
+    return a.type === "mcp" && b.type === "mcp" && a.integration === b.integration && a.tool === b.tool;
+  }
+  return a.type === b.type && a.tool === b.tool;
+}
+
+export function promptToolLabel(ref: string, target: ToolMentionTarget, catalog?: ToolCatalog): string {
+  if (target.type !== "mcp") return ref;
+  const connection = catalog ? integrationLabel(catalog, target.integration) : target.integration;
+  return `${connection}.${target.tool}`;
+}
+
 /**
  * Pure inventory of mentionable tools for the owning agent: generated
  * transfer first, permission-derived variable actions next, then enabled
@@ -56,8 +70,8 @@ export function promptToolOptions(
     } else if (selection.type === "mcp") {
       if (typeof selection.tool !== "string" || !selection.tool) continue;
       if (typeof selection.integration !== "string" || !selection.integration) continue;
-      const display = catalog ? integrationLabel(catalog, selection.integration) : selection.integration;
-      options.push({ ref, label: `${display}.${selection.tool}`, target: { type: "mcp", integration: selection.integration, tool: selection.tool } });
+      const target = { type: "mcp" as const, integration: selection.integration, tool: selection.tool };
+      options.push({ ref, label: promptToolLabel(ref, target, catalog), target });
     }
   }
   return options;

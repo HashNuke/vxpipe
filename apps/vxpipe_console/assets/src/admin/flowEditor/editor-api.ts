@@ -57,6 +57,10 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       : target;
     const payload = request.action === "publish" ? {} : {
       source: request.source,
+      // Modern editor marker: this browser understands typed prompt mentions
+      // (qualified participant/tool bindings). Older browsers omit it, so the
+      // server can fail their saves closed over typed predecessors.
+      prompt_mentions_version: 1,
       ...(request.action === "save" && request.participantRenames && Object.keys(request.participantRenames).length
         ? { participant_renames: request.participantRenames }
         : {}),

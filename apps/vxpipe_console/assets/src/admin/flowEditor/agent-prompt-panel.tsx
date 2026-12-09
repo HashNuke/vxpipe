@@ -5,11 +5,12 @@ import { agent, setFirstMessage } from "./edits";
 import { isTransferDestination } from "./participants";
 import { effectiveParticipantName } from "./participant-names";
 import { PromptEditor, type TransferOption, type VariableOption } from "./prompt-editor";
-import type { InspectorProps } from "./inspectorTypes";
-import { useIssueField } from "./issue-context";
 import type { PromptMention } from "./types";
+import { promptToolLabel, promptToolOptions } from "./prompt-tools";
+import type { InspectorProps, ToolCatalog } from "./inspectorTypes";
+import { useIssueField } from "./issue-context";
 
-export function AgentPromptPanel({ document, onChange, issues, participantKey }: InspectorProps & { participantKey: string }) {
+export function AgentPromptPanel({ document, onChange, issues, participantKey, catalog }: InspectorProps & { participantKey: string; catalog?: ToolCatalog }) {
   const helpId = useId();
   const target = agent(document.source, participantKey);
   const path = ["participants", participantKey];
@@ -24,7 +25,14 @@ export function AgentPromptPanel({ document, onChange, issues, participantKey }:
   const configured = Array.isArray(target.transfers) ? target.transfers : [];
   const transferOptions: TransferOption[] = configured
     .filter((ref) => ref !== participantKey && isTransferDestination(document.source, ref))
-    .map((ref) => ({ ref, label: effectiveParticipantName(document.source, ref) }));
+    .map((ref) => {
+      const participant = document.source.participants[ref];
+      return {
+        ref,
+        label: effectiveParticipantName(document.source, ref),
+        kind: participant?.type === "agent" ? "agent" : "human",
+      };
+    });
 
   const sections = document.source.call_variables?.sections ?? {};
   const grants = target.variable_permissions ?? {};
@@ -33,8 +41,11 @@ export function AgentPromptPanel({ document, onChange, issues, participantKey }:
     return Object.keys(value.schema.properties ?? {}).map((field) => ({ section, field }));
   });
 
+  const toolOptions = promptToolOptions(document.source, participantKey, catalog);
+
   const getDisplayLabel = (mention: PromptMention) => {
-    if (mention.kind !== "participant") return mention.text;
+    if (mention.kind === "variable") return mention.text;
+    if (mention.kind === "tool") return `@${promptToolLabel(mention.tool_ref, mention.target, catalog)}`;
     if (!Object.hasOwn(document.source.participants, mention.participant_ref)) return mention.text;
     return `@${effectiveParticipantName(document.source, mention.participant_ref)}`;
   };
@@ -42,7 +53,7 @@ export function AgentPromptPanel({ document, onChange, issues, participantKey }:
   return <fieldset disabled={document.readOnly} className="space-y-5">
     <div ref={ref} tabIndex={-1} className="space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-field-path={JSON.stringify([...path, "prompt"])}>
       <div ref={mentionRef} tabIndex={-1}><PromptEditor key={participantKey} invalid={errors.length + mentionErrors.length > 0} describedBy={helpId} value={target.prompt} mentions={target.prompt_mentions ?? []} readOnly={document.readOnly}
-        transferOptions={transferOptions} variableOptions={variableOptions} getDisplayLabel={getDisplayLabel}
+        transferOptions={transferOptions} toolOptions={toolOptions} variableOptions={variableOptions} getDisplayLabel={getDisplayLabel}
         onCommit={(prompt, mentions) => onChange(editSource(document, (source) => {
           const next = agent(source, participantKey);
           next.prompt = prompt;

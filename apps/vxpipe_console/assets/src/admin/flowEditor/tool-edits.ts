@@ -1,3 +1,4 @@
+import { sameToolTarget } from "./prompt-tools";
 import { editSource, requireIdentifier } from "./editSource";
 import { agent } from "./edits";
 import { repointToolMentions } from "./prompt-mentions";
@@ -54,16 +55,16 @@ export function setTool(document: SourceDocument, participantKey: string, previo
       // Changing target identity leaves occurrences stale for explicit repair;
       // only a pure alias rename (same identity) rewrites bound occurrences.
       // Key order in stored JSON never changes semantics.
-      if (oldTarget && newTarget && !targetsEqual(oldTarget, newTarget)) return;
+      if (oldTarget && newTarget && !sameToolTarget(oldTarget, newTarget)) return;
       const hasMatch = target.prompt_mentions.some(
         (mention) => mention.kind === "tool" && mention.tool_ref === previous &&
-          (oldTarget === undefined || targetsEqual(mention.target, oldTarget)),
+          (oldTarget === undefined || sameToolTarget(mention.target, oldTarget)),
       );
       // Preserve source byte snapshots when no bound occurrence matches.
       if (!hasMatch) return;
       const rewritten = repointToolMentions(target.prompt, target.prompt_mentions,
         (mention) => mention.kind === "tool" && mention.tool_ref === previous &&
-          (oldTarget === undefined || targetsEqual(mention.target, oldTarget)),
+          (oldTarget === undefined || sameToolTarget(mention.target, oldTarget)),
         { tool_ref: name, target: newTarget });
       target.prompt = rewritten.prompt;
       target.prompt_mentions = rewritten.mentions;
@@ -74,18 +75,4 @@ export function setTool(document: SourceDocument, participantKey: string, previo
 function selectionToTarget(selection: ToolSelection): ToolMentionTarget {
   if (selection.type === "mcp") return { type: "mcp", integration: selection.integration!, tool: selection.tool };
   return { type: selection.type, tool: selection.tool } as ToolMentionTarget;
-}
-
-function targetsEqual(a: ToolMentionTarget, b: ToolMentionTarget): boolean {
-  if (a.type !== b.type) return false;
-  switch (a.type) {
-    case "participant_transfer": return true;
-    case "call_variable": return a.tool === (b as { tool: string }).tool;
-    case "host":
-    case "platform": return a.tool === (b as { tool: string }).tool;
-    case "mcp": {
-      const other = b as { integration: string; tool: string };
-      return a.integration === other.integration && a.tool === other.tool;
-    }
-  }
 }
