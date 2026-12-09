@@ -49,6 +49,9 @@ In the tables below, `T` means `/api/tenants/:tenant_key`.
 
 For example, an update based on revision 3 sends `{"source": …, "base_revision": 3}`. The MCP `update_flow` tool accepts the same revision alongside `flow_definition`. The base revision is required when adding, editing or removing numbered participants, or advancing the allocation counter. A missing required base or stale revision returns 409. Reload the latest flow and reapply the edit using the new revision. For new participants, allocate above the source’s `participant_key_sequence`, any occupied key from `p1` through `p9007199254740991` without leading zeroes, and any `participant_key_floor` returned on a legacy flow read. Include the new maximum in the source. Keep the counter when deleting a participant.
 
+Flow updates replace the authored source. Preserve the agent’s `prompt` and `prompt_mentions` together during unrelated edits. A selected participant stores a qualified token such as `@participant:p5`. A selected tool stores `@tool:<local alias>` and the underlying target identity. For example, an MCP target carries `{"type":"mcp","integration":"tasks","tool":"create_tasks"}`, where `tasks` is the configured connection ID. Its display name can change independently. Mentions grant no tools or permissions. See the [flow prompt source example](flows.md#participant-names-and-prompt-mentions).
+
+
 Tenant discovery accepts all three key types. Flow/catalog reads and writes need
 Full Tenant or Full Platform access, or the equivalent browser permission.
 Flow IDs are decimal strings, such as `"123"`; tenant keys are separate public
