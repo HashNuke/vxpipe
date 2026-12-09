@@ -13,13 +13,13 @@ test("a save with renames sends the rename map alongside the source", async () =
   Object.defineProperty(renames, "intake", { value: "greeter", writable: true, enumerable: true, configurable: true });
   await api.execute({ id: 1, action: "save", flowId: "hello", source: editorFixture.source, participantRenames: renames }, new AbortController().signal);
   const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-  expect(JSON.parse(String(init.body))).toEqual({ source: editorFixture.source, participant_renames: { intake: "greeter" } });
+  expect(JSON.parse(String(init.body))).toEqual({ prompt_mentions_version: 1, source: editorFixture.source, participant_renames: { intake: "greeter" } });
 });
 
-test("a save without renames keeps the exact source-only body", async () => {
+test("a save without renames sends the source and writer capability", async () => {
   const fetch = vi.fn((_input: RequestInfo | URL) => reply({ flow: stored }, 201));
   const api = createEditorApi("tenant", "csrf", fetch as EditorFetch);
   await api.execute({ id: 1, action: "save", source: editorFixture.source }, new AbortController().signal);
   const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-  expect(JSON.parse(String(init.body))).toEqual({ source: editorFixture.source });
+  expect(JSON.parse(String(init.body))).toEqual({ prompt_mentions_version: 1, source: editorFixture.source });
 });
