@@ -236,8 +236,8 @@ defmodule Vxpipe.Calls.Flows do
   # refresh-required conflict instead of rebasing through the retry loop.
   defp check_browser_mentions_support(predecessor_source, options) do
     cond do
-      not Keyword.get(options, :browser_authoring, false) -> :ok
-      Keyword.get(options, :prompt_mentions_version) == @prompt_mentions_version -> :ok
+      Keyword.get(options, :browser_authoring) !== true -> :ok
+      Keyword.get(options, :prompt_mentions_version) === @prompt_mentions_version -> :ok
       typed_prompt_mentions?(predecessor_source) -> {:error, :revision_conflict}
       true -> :ok
     end
