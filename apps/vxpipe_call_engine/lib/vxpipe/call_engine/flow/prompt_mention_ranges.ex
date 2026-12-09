@@ -47,11 +47,16 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionRanges do
       not is_binary(text) or not String.valid?(text) ->
         invalid(path ++ ["text"], "must be a non-empty string")
 
-      kind not in [:participant, :variable] ->
+      kind not in [:participant, :variable, :tool] ->
         invalid(path ++ ["kind"], "must be a supported value")
 
-      (kind == :participant and map_size(mention) != 5) or
-          (kind == :variable and map_size(mention) != 6) ->
+      kind == :participant and not valid_participant_shape?(mention) ->
+        invalid(path, "contains unsupported mention attributes")
+
+      kind == :variable and not valid_variable_shape?(mention) ->
+        invalid(path, "contains unsupported mention attributes")
+
+      kind == :tool and not valid_tool_shape?(mention) ->
         invalid(path, "contains unsupported mention attributes")
 
       true ->
@@ -61,6 +66,24 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionRanges do
 
   defp shape(_mention, path) do
     invalid(path, "must be an object")
+  end
+
+  defp valid_participant_shape?(mention) do
+    keys = Map.keys(mention) |> MapSet.new()
+    base = MapSet.new([:start, :end, :text, :kind, :participant_ref])
+    qualified = MapSet.new([:start, :end, :text, :kind, :participant_ref, :syntax])
+
+    keys == base or keys == qualified
+  end
+
+  defp valid_variable_shape?(mention) do
+    keys = Map.keys(mention) |> MapSet.new()
+    keys == MapSet.new([:start, :end, :text, :kind, :section, :field])
+  end
+
+  defp valid_tool_shape?(mention) do
+    keys = Map.keys(mention) |> MapSet.new()
+    keys == MapSet.new([:start, :end, :text, :kind, :tool_ref, :target])
   end
 
   defp order(start, finish, prev_end, path) do
