@@ -68,21 +68,31 @@ body[data-admin-editor-theme] {
   --radius: 0.5rem;
 }
 
-/* Paint the mirror without changing glyph widths or the native caret position. */
+/* Extend the fill on both sides without moving text relative to the native caret. */
 .prompt-binding {
-  @apply box-decoration-clone rounded-sm font-medium underline decoration-2 underline-offset-2;
+  @apply box-decoration-clone rounded-sm font-medium;
+  background-color: var(--prompt-fill);
+  box-shadow: -2px 0 var(--prompt-fill), 2px 0 var(--prompt-fill);
 }
 .prompt-binding[data-binding="participant"] {
-  @apply bg-blue-200 text-blue-950 dark:bg-blue-800 dark:text-blue-50;
+  --prompt-fill: var(--color-blue-200);
+  @variant dark { --prompt-fill: var(--color-blue-800); }
+  @apply text-blue-950 dark:text-blue-50;
 }
 .prompt-binding[data-binding="tool"] {
-  @apply bg-emerald-200 text-emerald-950 dark:bg-emerald-800 dark:text-emerald-50;
+  --prompt-fill: var(--color-emerald-200);
+  @variant dark { --prompt-fill: var(--color-emerald-800); }
+  @apply text-emerald-950 dark:text-emerald-50;
 }
 .prompt-binding[data-binding="variable"] {
-  @apply bg-amber-200 text-amber-950 dark:bg-amber-800 dark:text-amber-50;
+  --prompt-fill: var(--color-amber-200);
+  @variant dark { --prompt-fill: var(--color-amber-800); }
+  @apply text-amber-950 dark:text-amber-50;
 }
 .prompt-binding[data-binding="unresolved"] {
-  @apply bg-red-100 text-red-900 decoration-wavy dark:bg-red-950 dark:text-red-100;
+  --prompt-fill: var(--color-red-100);
+  @variant dark { --prompt-fill: var(--color-red-950); }
+  @apply text-red-900 dark:text-red-100;
 }
 
 /* Keep selected literal text readable over the transparent textarea value. */
@@ -101,7 +111,7 @@ body[data-admin-editor-theme] {
   position: absolute;
   inset-inline-start: 0;
   top: 50%;
-  width: 100%;
+  width: calc(100% - 2px);
   height: 1em;
   transform: translateY(-50%);
 }
