@@ -149,7 +149,7 @@ defmodule Vxpipe.CallEngine.Flow do
          :ok <- Direction.validate(direction, participants),
          :ok <- validate_decisions_guardrails(defaults, participants, code, message),
          :ok <- validate_transfers(participants, code, message),
-         :ok <- PromptMentions.validate_flow(participants, call_variables, schema_input),
+         :ok <- PromptMentions.validate_flow(participants, call_variables, schema_input, defaults),
          :ok <- validate_media_policies(media_policy, participants),
          {:ok, transfer_policy} <-
            TransferPolicy.new(Map.get(input, :transfer_policy), direction, participants),

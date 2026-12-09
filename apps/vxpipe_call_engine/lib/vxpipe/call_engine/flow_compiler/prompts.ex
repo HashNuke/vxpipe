@@ -2,7 +2,9 @@ defmodule Vxpipe.CallEngine.FlowCompiler.Prompts do
   @moduledoc false
 
   alias Vxpipe.CallEngine.{Flow, FlowValidation, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.CallVariables.Binding, as: VariablesBinding
   alias Vxpipe.CallEngine.Flow.PromptMentions
+  alias Vxpipe.CallEngine.Tool.Idle
 
   def resolve(participants, %Flow{} = flow, sources) do
     participants
@@ -73,8 +75,12 @@ defmodule Vxpipe.CallEngine.FlowCompiler.Prompts do
   end
 
   defp effective_tools(%ResolvedCallPlan.Participant{} = resolved) do
+    speech? = speech_activation?(resolved)
+
     from_bindings =
-      Map.new(resolved.tools, fn {alias_name, binding} ->
+      resolved.tools
+      |> Enum.reject(fn {_alias_name, binding} -> speech? and idle_binding?(binding) end)
+      |> Map.new(fn {alias_name, binding} ->
         {alias_name, effective_identity(binding)}
       end)
 
@@ -85,6 +91,19 @@ defmodule Vxpipe.CallEngine.FlowCompiler.Prompts do
 
     Map.merge(from_bindings, from_variables)
   end
+
+  defp speech_activation?(%ResolvedCallPlan.Participant{
+         capabilities: %{speech_to_speech: selection}
+       })
+       when not is_nil(selection),
+       do: true
+
+  defp speech_activation?(_resolved), do: false
+
+  defp idle_binding?(%{type: :platform, action: action}) when is_atom(action),
+    do: action == Idle
+
+  defp idle_binding?(_binding), do: false
 
   defp effective_identity(%{type: :participant_transfer} = binding) do
     %{type: :participant_transfer, name: Map.get(binding, :name, "transfer")}
@@ -100,32 +119,29 @@ defmodule Vxpipe.CallEngine.FlowCompiler.Prompts do
   end
 
   defp effective_identity(%{type: type, action: action} = binding)
-       when type in [:host, :platform] do
-    underlying =
-      try do
-        action.definition().name
-      rescue
-        _ -> Map.get(binding, :name)
-      catch
-        _, _ -> Map.get(binding, :name)
-      end
+       when type in [:host, :platform] and is_atom(action) do
+    if Code.ensure_loaded?(action) and function_exported?(action, :definition, 0) do
+      %{type: type, tool: action.definition().name, name: Map.get(binding, :name)}
+    else
+      %{type: type, tool: Map.get(binding, :name), name: Map.get(binding, :name)}
+    end
+  end
 
-    %{type: type, tool: underlying, name: Map.get(binding, :name)}
+  defp effective_identity(%{type: type} = binding) when type in [:host, :platform] do
+    %{type: type, tool: Map.get(binding, :name), name: Map.get(binding, :name)}
   end
 
   defp effective_identity(%{type: type} = binding) do
     %{type: type, name: Map.get(binding, :name)}
   end
 
-  defp variable_tool_names(%ResolvedCallPlan.Participant{variable_permissions: %{grants: grants}})
-       when is_map(grants) and map_size(grants) > 0 do
-    base = ["read_variables"]
-
-    if Enum.any?(grants, fn {_s, g} -> g == :read_write end) do
-      base ++ ["update_variables", "update_variable"]
-    else
-      base
-    end
+  defp variable_tool_names(%ResolvedCallPlan.Participant{
+         variable_permissions: %{grants: grants}
+       })
+       when is_map(grants) do
+    grants
+    |> VariablesBinding.actions()
+    |> Enum.map(& &1.definition().name)
   end
 
   defp variable_tool_names(_resolved), do: []

@@ -10,7 +10,12 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
     id = "123e4567-e89b-12d3-a456-426614174000"
     tool = "Search"
     legacy = legacy_name(id, tool)
-    names = SavedMCPToolNames.from_records([%{id: id, server_name: "todo", catalog: [%{"name" => tool}]}])
+
+    names =
+      SavedMCPToolNames.from_records([
+        %{id: id, server_name: "todo", catalog: [%{"name" => tool}]}
+      ])
+
     new_name = names[{id, tool}]
     assert new_name != legacy
 
@@ -44,7 +49,7 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
     [mention] = upgraded.participants["reception"].prompt_mentions
     assert mention.tool_ref == legacy
     assert upgraded.participants["reception"].prompt == prompt
-    assert %{ "reception" => {_original, aliases} } = sources
+    assert %{"reception" => {_original, aliases}} = sources
     assert aliases[legacy] == new_name
 
     # Intentional custom alias is preserved with no mapping.
@@ -167,7 +172,15 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
     id = "33333333-3333-3333-3333-333333333333"
     tool = "Search"
     legacy = legacy_name(id, tool)
-    records = [%{id: id, server_name: "todo", catalog: [%{"name" => tool}]}]
+
+    records = [
+      %{
+        id: id,
+        server_name: "todo-connection-with-a-long-descriptive-name",
+        catalog: [%{"name" => tool}]
+      }
+    ]
+
     names = SavedMCPToolNames.from_records(records)
     new_alias = names[{id, tool}]
 
@@ -220,10 +233,33 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
 
     assert Map.has_key?(plan.participants["reception"].tools, new_alias)
     assert plan.participants["reception"].prompt == "Use #{new_alias} now."
+
+    # An intermediate qualified token would exceed the limit. The compiled name fits exactly.
+    assert byte_size(new_alias) > byte_size("@tool:" <> legacy)
+    padding = String.duplicate("x", 32_768 - byte_size(plan.participants["reception"].prompt))
+
+    for {suffix, expected} <- [{padding, :ok}, {padding <> "x", :error}] do
+      padded = put_in(flow_input, [:participants, "reception", :prompt], prompt <> suffix)
+      assert {:ok, parsed} = Flow.new(padded, resource_id: "support", revision: 1)
+      {registered, sources} = SavedMCPToolNames.prepare_registration(parsed, names)
+      result = FlowCompiler.compile(registered, invocation(), registries, prompt_sources: sources)
+
+      case expected do
+        :ok ->
+          assert {:ok, plan} = result
+          assert byte_size(plan.participants["reception"].prompt) == 32_768
+
+        :error ->
+          assert {:error, %Error{details: %{"path" => ["participants", "reception", "prompt"]}}} =
+                   result
+      end
+    end
   end
 
   defp legacy_name(id, tool) do
-    digest = :crypto.hash(:sha256, [id, 0, tool]) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+    digest =
+      :crypto.hash(:sha256, [id, 0, tool]) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+
     prefix = tool |> String.replace(~r/[^a-zA-Z0-9_]+/, "_") |> String.slice(0, 47)
     "mcp_" <> prefix <> "_" <> digest
   end
