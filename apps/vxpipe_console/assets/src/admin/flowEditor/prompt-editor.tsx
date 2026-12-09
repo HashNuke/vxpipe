@@ -657,13 +657,11 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
           </button>
         </div>
       </div>
-      <div className="relative">
+      <div className="relative rounded-md dark:bg-input/30">
         <div ref={highlightRef} aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-md border border-transparent bg-transparent px-3 py-2 text-base whitespace-pre-wrap break-words md:text-sm">
           {compositionText ?? segments.map((segment) => segment.mention
-            ? <span key={segment.key} className={segment.resolved
-              ? "rounded bg-primary/15"
-              : "rounded bg-destructive/10 text-destructive underline decoration-dotted"}>{segment.display}</span>
+            ? <span key={segment.key} className="prompt-binding" data-binding={segment.resolved ? segment.mention.kind : "unresolved"}>{segment.display}</span>
             : <span key={segment.key}>{segment.text}</span>)}
           {textareaValue.endsWith("\n") ? "\n" : ""}
         </div>
@@ -671,7 +669,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
           data-issue-control aria-invalid={invalid} aria-describedby={describedBy} spellCheck={false}
           aria-controls={pickerOpen ? listboxId : undefined} aria-expanded={pickerOpen}
           aria-activedescendant={activeOptionId} aria-autocomplete="list"
-          className="field-sizing-fixed relative block min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base text-transparent caret-foreground shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30"
+          className="field-sizing-fixed relative block min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base text-transparent caret-foreground shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
           onScroll={syncScroll}
           onChange={(event) => {
             const field = event.currentTarget;

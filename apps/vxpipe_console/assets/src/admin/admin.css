@@ -68,6 +68,20 @@ body[data-admin-editor-theme] {
   --radius: 0.5rem;
 }
 
+/* Paint the mirror without changing glyph widths or the native caret position. */
+.prompt-binding {
+  @apply box-decoration-clone rounded-sm underline decoration-2 underline-offset-2;
+}
+.prompt-binding[data-binding="participant"] {
+  @apply bg-blue-200 text-blue-950 dark:bg-blue-800 dark:text-blue-50;
+}
+.prompt-binding[data-binding="variable"] {
+  @apply bg-amber-200 text-amber-950 dark:bg-amber-800 dark:text-amber-50;
+}
+.prompt-binding[data-binding="unresolved"] {
+  @apply bg-red-100 text-red-900 decoration-wavy dark:bg-red-950 dark:text-red-100;
+}
+
 /* Keep both controls legible across the tool picker’s light and dark surfaces. */
 .mcp-tool-checkbox {
   width: 1.125rem;
