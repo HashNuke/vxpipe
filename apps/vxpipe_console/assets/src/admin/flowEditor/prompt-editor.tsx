@@ -288,13 +288,6 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
 
   };
 
-  const matchesTransfer = (query: string) => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return transferOptions;
-    return transferOptions.filter((option) =>
-      option.label.toLowerCase().includes(needle) || option.ref.toLowerCase().includes(needle));
-  };
-
   const matchesTool = (query: string) => {
     const needle = query.trim().toLowerCase();
     if (!needle) return toolOptions;
@@ -332,9 +325,6 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
       // Already-bound "@Label" must not reopen the picker.
       if (isInsideSpan(textareaSpans, participant.start)) { setTrigger(null); return; }
       if (textareaSpans.some((s) => caret > s.projectedStart && caret < s.projectedEnd)) { setTrigger(null); return; }
-      const candidates = [...matchesTransfer(participant.query), ...matchesTool(participant.query)];
-      // Arbitrary prose with whitespace and no candidate stays closed.
-      if (candidates.length === 0 && /\s/.test(participant.query)) { setTrigger(null); return; }
       setTrigger({ ...participant, kind: "mention" });
       setMenu(null);
       return;
@@ -1045,7 +1035,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
                   ? "No readable variables match."
                   : unified.kind === "tool"
                     ? "No enabled tools match."
-                    : unified.kind === "mention" && toolOptions.length > 0
+                    : unified.kind === "mention"
                       ? "No participants or tools match."
                       : "No transfer destinations match. Add destinations in the Transfers tab."}</p>
               : unified.kind === "variable"
