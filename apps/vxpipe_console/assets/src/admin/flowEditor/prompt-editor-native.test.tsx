@@ -157,9 +157,9 @@ test("toolbar insertion on either side of the CRLF preserves line endings", () =
   input.setSelectionRange(3, 3);
   fireEvent.click(screen.getByRole("button", { name: "Insert transfer mention" }));
   fireEvent.mouseDown(screen.getByRole("option", { name: "@Desk" }));
-  expect(storedPrompt()).toBe("Hi\r\n@Desk ok!");
-  expect(storedMentions()).toEqual([expect.objectContaining({ text: "@Desk" })]);
-  expect(box().value).toBe("Hi\n@Desk ok!");
+  expect(storedPrompt()).toBe("Hi\r\n@participant:p5 ok!");
+  expect(storedMentions()).toEqual([expect.objectContaining({ text: "@participant:p5", participant_ref: "p5" })]);
+  expect(box().value).toBe("Hi\n@participant:p5 ok!");
 });
 
 test("lone CR is shown as LF but stored as authored", () => {

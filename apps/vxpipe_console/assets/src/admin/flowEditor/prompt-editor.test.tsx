@@ -62,8 +62,10 @@ test("selecting a destination binds that occurrence", () => {
   fireEvent.mouseDown(screen.getByRole("option", { name: /billing desk/i }));
   // Release React's select-plugin mouseDown flag so later tests observe onSelect.
   fireEvent.mouseUp(screen.getByRole("textbox", { name: "Prompt" }));
-  expect(prompt()).toContain("@Billing desk");
-  expect(storedMentions()).toEqual([expect.objectContaining({ kind: "participant", participant_ref: "p5", text: "@Billing desk" })]);
+  // New selections store the qualified token; the editor shows the label.
+  expect(prompt()).toContain("@participant:p5");
+  expect(storedMentions()).toEqual([expect.objectContaining({ kind: "participant", syntax: "qualified", participant_ref: "p5", text: "@participant:p5" })]);
+  expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toContain("@Billing desk");
 });
 
 test("a complete variable reference binds automatically when typed", () => {
@@ -125,7 +127,9 @@ test("a removed prototype-named reference preserves its authored mention label",
       ] },
     },
   } }} onChange={() => {}} />);
-  expect(screen.getByText("@Desk")).toBeInTheDocument();
+  // The legacy authored label survives; the mirror paints the icon over "@".
+  expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("Call @Desk.");
+  expect(screen.getByText("Desk")).toBeInTheDocument();
 });
 
 test("clicking the toolbar in the middle of Help inserts at the caret without deleting the next character", () => {
@@ -136,15 +140,17 @@ test("clicking the toolbar in the middle of Help inserts at the caret without de
   fireEvent.click(screen.getByRole("button", { name: "Insert transfer mention" }));
   expect(box.selectionStart).toBe(2);
   fireEvent.mouseDown(screen.getByRole("option", { name: "@Billing desk" }));
-  expect(prompt()).toBe("He @Billing desk lp");
-  expect(storedMentions()).toEqual([expect.objectContaining({ kind: "participant", participant_ref: "p5", text: "@Billing desk" })]);
+  expect(prompt()).toBe("He @participant:p5 lp");
+  expect(storedMentions()).toEqual([expect.objectContaining({ kind: "participant", syntax: "qualified", participant_ref: "p5", text: "@participant:p5" })]);
+  expect(box.value).toBe("He @Billing desk lp");
 });
 
 test("transfer options never display the internal ref", () => {
   render(<Harness initial="Help" />);
   fireEvent.click(screen.getByRole("button", { name: "Insert transfer mention" }));
   const option = screen.getByRole("option", { name: "@Billing desk" });
-  expect(option.textContent).toBe("@Billing desk");
+  // Rows show icon plus name only; the accessible name preserves the @.
+  expect(option.textContent).toBe("Billing desk");
   expect(option.textContent).not.toContain("p5");
 });
 
@@ -195,7 +201,7 @@ test("undo restores both text and mention metadata", () => {
   box.setSelectionRange(4, 4);
   fireEvent.click(screen.getByRole("button", { name: "Insert transfer mention" }));
   fireEvent.mouseDown(screen.getByRole("option", { name: "@Billing desk" }));
-  expect(prompt()).toContain("@Billing desk");
+  expect(prompt()).toContain("@participant:p5");
   expect(storedMentions()).toHaveLength(1);
   fireEvent.keyDown(box, { key: "z", ctrlKey: true });
   expect(prompt()).toBe("Help");
@@ -417,7 +423,7 @@ test("a mobile tap selection stays closed after a frame so Enter is not swallowe
   expect(screen.getByRole("listbox", { name: "Transfer destinations" })).toBeInTheDocument();
   // Mobile taps activate via click (no mousedown preventDefault focus dance).
   fireEvent.click(screen.getByRole("option", { name: "@Billing desk" }));
-  expect(prompt()).toContain("@Billing desk");
+  expect(prompt()).toContain("@participant:p5");
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   // The stale commitSource frame used to re-derive a trigger from old spans
   // here, reopening the picker so the next Enter inserted another mention.

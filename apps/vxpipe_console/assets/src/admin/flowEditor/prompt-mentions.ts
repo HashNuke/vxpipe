@@ -225,12 +225,12 @@ const EMAIL_LOCAL = /[A-Za-z0-9._%+-]/;
 export function findParticipantTrigger(prompt: string, caret: number, doc?: MarkdownDoc): Trigger | undefined {
   const clamped = Math.max(0, Math.min(caret, prompt.length));
   const at = prompt.lastIndexOf("@", clamped - 1);
-  if (at < 0) return undefined;
+  if (at < 0 || at >= clamped) return undefined;
   if (isEscaped(prompt, at)) return undefined;
   if (at > 0 && EMAIL_LOCAL.test(prompt[at - 1]!)) return undefined;
   const query = prompt.slice(at + 1, clamped);
   if (query.includes("@") || query.includes("\n") || query.includes("\r")) return undefined;
-  if (contains(doc ? doc.ranges : literalRanges(prompt), at)) return undefined;
+  if (overlaps(doc ? doc.ranges : literalRanges(prompt), at, clamped)) return undefined;
   return { start: at, query };
 }
 

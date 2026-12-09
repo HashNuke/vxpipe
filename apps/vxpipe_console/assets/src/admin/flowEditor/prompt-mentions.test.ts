@@ -61,6 +61,9 @@ test("prose queries keep spaces and periods up to the caret", () => {
   expect(findParticipantTrigger(dotted, dotted.length)).toEqual({ start: 0, query: dotted.slice(1) });
   expect(findParticipantTrigger("hi @", 4)).toEqual({ start: 3, query: "" });
   expect(findParticipantTrigger("Write to support@example.com for help", 20)).toBeUndefined();
+  expect(findParticipantTrigger("@`foo`", 4)).toBeUndefined();
+  expect(findParticipantTrigger("@`foo`", 6)).toBeUndefined();
+  expect(findParticipantTrigger("@foo", 0)).toBeUndefined();
   expect(findParticipantTrigger("Use `@Billing` literally", 12)).toBeUndefined();
 });
 

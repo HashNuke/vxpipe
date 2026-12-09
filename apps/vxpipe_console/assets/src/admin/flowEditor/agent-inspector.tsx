@@ -46,7 +46,7 @@ export function AgentInspector({ catalog, lookups, participantKey, onRemoved, ta
       </TabsList></div>
       {tabs.map(({ id }) => <TabsContent key={id} value={id} className="m-0 min-h-0 flex-1 overflow-auto p-4">
         <UnplacedIssues />{id === "guardrails" ? <GuardrailsPanel {...props} participantKey={participantKey} />
-          : id === "prompt" ? <AgentPromptPanel {...props} participantKey={participantKey} />
+          : id === "prompt" ? <AgentPromptPanel {...props} participantKey={participantKey} catalog={lookups.toolCatalog} />
           : id === "voice" ? <AgentModelsPanel {...props} participantKey={participantKey} catalog={catalog} />
           : id === "variables" ? <SectionPermissionMatrix key={participantKey} {...props} agentKey={participantKey} />
           : id === "transfers" ? <AgentTransfersPanel {...props} participantKey={participantKey} />

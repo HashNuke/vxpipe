@@ -13,11 +13,13 @@ test("save includes base_revision for managed flows and omits it for new flows",
   await api.execute({ id: 1, action: "save", flowId: "hello", revision: 2, source: editorFixture.source }, signal);
   const updateBody = JSON.parse(fetch.mock.calls.at(-1)?.[1]?.body as string);
   expect(updateBody.base_revision).toBe(2);
+  expect(updateBody.prompt_mentions_version).toBe(1);
   expect(updateBody.source).toEqual(editorFixture.source);
 
   await api.execute({ id: 2, action: "save", source: editorFixture.source }, signal);
   const createBody = JSON.parse(fetch.mock.calls.at(-1)?.[1]?.body as string);
   expect(createBody.base_revision).toBeUndefined();
+  expect(createBody.prompt_mentions_version).toBe(1);
 });
 
 test("validation accepts a covering watermark and rejects decreases", async () => {
