@@ -1,0 +1,85 @@
+{
+  "source": {
+    "schema_version": "20261128.01",
+    "incoming_call": {
+      "caller": "caller",
+      "handled_by": "owner"
+    },
+    "participants": {
+      "caller": {
+        "type": "human",
+        "connection": {
+          "service": "web",
+          "mode": "receive",
+          "admission": "start_call"
+        }
+      },
+      "owner": {
+        "type": "agent",
+        "tools": {
+          "tasks": {
+            "type": "mcp",
+            "integration": "work",
+            "tool": "create_tasks"
+          },
+          "wait": {
+            "type": "platform",
+            "tool": "idle"
+          },
+          "lookup": {
+            "type": "host",
+            "tool": "lookup"
+          }
+        },
+        "transfers": [
+          "p5"
+        ],
+        "variable_permissions": {
+          "case": [
+            "read",
+            "write"
+          ]
+        }
+      },
+      "p5": {
+        "type": "human",
+        "connection": {
+          "service": "web",
+          "mode": "receive",
+          "admission": "transfer"
+        }
+      }
+    },
+    "call_variables": {
+      "sections": {
+        "case": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {"name": "qualified participant", "text": "@participant:p5", "valid": true, "kind": "participant", "participant_ref": "p5", "syntax": "qualified"},
+    {"name": "legacy namespace-like label", "text": "@participant:p6", "valid": true, "kind": "participant", "participant_ref": "p5"},
+    {"name": "qualified target mismatch", "text": "@participant:p6", "valid": false, "kind": "participant", "participant_ref": "p5", "syntax": "qualified"},
+    {"name": "explicit null syntax", "text": "@participant:p5", "valid": false, "kind": "participant", "participant_ref": "p5", "syntax": null},
+    {"name": "transfer", "text": "@tool:transfer", "valid": true, "kind": "tool", "tool_ref": "transfer", "target": {"type": "participant_transfer"}},
+    {"name": "lookup", "text": "@tool:lookup", "valid": true, "kind": "tool", "tool_ref": "lookup", "target": {"type": "host", "tool": "lookup"}},
+    {"name": "wait", "text": "@tool:wait", "valid": true, "kind": "tool", "tool_ref": "wait", "target": {"type": "platform", "tool": "idle"}},
+    {"name": "tasks", "text": "@tool:tasks", "valid": true, "kind": "tool", "tool_ref": "tasks", "target": {"tool": "create_tasks", "integration": "work", "type": "mcp"}},
+    {"name": "read_variables", "text": "@tool:read_variables", "valid": true, "kind": "tool", "tool_ref": "read_variables", "target": {"type": "call_variable", "tool": "read_variables"}},
+    {"name": "update_variables", "text": "@tool:update_variables", "valid": true, "kind": "tool", "tool_ref": "update_variables", "target": {"type": "call_variable", "tool": "update_variables"}},
+    {"name": "update_variable", "text": "@tool:update_variable", "valid": true, "kind": "tool", "tool_ref": "update_variable", "target": {"type": "call_variable", "tool": "update_variable"}},
+    {"name": "retargeted connection", "text": "@tool:tasks", "valid": false, "kind": "tool", "tool_ref": "tasks", "target": {"type": "mcp", "integration": "home", "tool": "create_tasks"}},
+    {"name": "missing remote name", "text": "@tool:tasks", "valid": false, "kind": "tool", "tool_ref": "tasks", "target": {"type": "mcp", "integration": "work"}},
+    {"name": "extra label", "text": "@tool:tasks", "valid": false, "kind": "tool", "tool_ref": "tasks", "target": {"type": "mcp", "integration": "work", "tool": "create_tasks", "label": "remember me"}},
+    {"name": "unknown target type", "text": "@tool:transfer", "valid": false, "kind": "tool", "tool_ref": "transfer", "target": {"type": "constructor"}}
+  ]
+}
