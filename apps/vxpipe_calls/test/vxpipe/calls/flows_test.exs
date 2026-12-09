@@ -451,6 +451,23 @@ defmodule Vxpipe.Calls.FlowsTest do
 
     assert {:error, _reason} =
              Vxpipe.Calls.PreparedCallFactory.build(revision, %{}, :web, catalog_options.([]))
+
+    refreshed = %{
+      record
+      | generation: 2,
+        catalog: [%{"name" => "list_notes", "inputSchema" => %{"type" => "object"}}]
+    }
+
+    refreshed_options = catalog_options.([refreshed])
+
+    assert {:error, %Vxpipe.CallEngine.Error{code: :flow_resolution_failed}} =
+             Vxpipe.Calls.PreparedCallFactory.build(revision, %{}, :web, refreshed_options)
+
+    assert {:ok, unchanged} =
+             Flows.fetch(data.tenant.key, draft.flow_id, draft.revision, refreshed_options)
+
+    assert unchanged.source == revision.source
+    assert unchanged.source_digest == revision.source_digest
   end
 
   test "publishes selected tools from saved tenant MCP records and rejects revoked selections", %{
