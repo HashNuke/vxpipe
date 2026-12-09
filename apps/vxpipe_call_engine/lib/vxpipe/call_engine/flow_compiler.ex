@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   """
 
   alias Vxpipe.CallEngine.Flow
-  alias Vxpipe.CallEngine.Flow.PromptMentions
+  alias Vxpipe.CallEngine.FlowCompiler.Prompts
 
   alias Vxpipe.CallEngine.Flow.{CapabilitySelection, ToolSelection}
 
@@ -63,10 +63,12 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
              ["media_policy"]
            ),
          {:ok, participants} <- resolve_transfer_bindings(base_participants, flow.revision),
+         {:ok, prompted} <-
+           Prompts.resolve(participants, flow, Keyword.get(options, :prompt_sources, %{})),
          {:ok, tool_visibility} <-
            resolve_tool_visibility(
              Keyword.get(options, :tool_visibility, flow.tool_visibility),
-             participants
+             prompted
            ),
          {:ok, max_duration_ms} <- DurationLimit.resolve(flow.max_duration_ms, options),
          {:ok, conversation_languages} <- resolve_conversation_languages(flow),
@@ -88,7 +90,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         opening_audio: opening_audio,
         wait_sounds: flow.wait_sounds,
         media_policy: media_policy,
-        participants: participants,
+        participants: prompted,
         transfer_policy: flow.transfer_policy,
         call_variables: call_variables,
         tool_visibility: tool_visibility,
@@ -219,7 +221,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
 
   defp resolve_participant(
          %Flow.Participant{} = participant,
-         flow,
+         _flow,
          defaults,
          host_tools,
          mcp_integrations,
@@ -234,8 +236,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
              participant.while_present,
              participant_ids,
              ["participants", participant.flow_key, "while_present"]
-           ),
-         {:ok, prompt} <- resolve_prompt(participant, flow) do
+           ) do
       {:ok,
        %ResolvedCallPlan.Participant{
          flow_key: participant.flow_key,
@@ -246,7 +247,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          description: participant.description,
          connection: participant.connection,
          transfer_notice: participant.transfer_notice,
-         prompt: prompt,
+         prompt: nil,
          first_message: participant.first_message,
          first_message_text: participant.first_message_text,
          capabilities: capabilities,
@@ -259,30 +260,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          guardrails: participant.guardrails
        }}
     end
-  end
-
-  defp resolve_prompt(
-         %Flow.Participant{kind: :human, prompt_mentions: []},
-         _flow
-       ),
-       do: {:ok, nil}
-
-  defp resolve_prompt(%Flow.Participant{kind: :human} = participant, _flow) do
-    invalid(
-      ["participants", participant.flow_key, "prompt_mentions"],
-      "is not supported for this participant type"
-    )
-  end
-
-  defp resolve_prompt(%Flow.Participant{} = participant, %Flow{} = flow) do
-    PromptMentions.compile_resolved(
-      participant.prompt,
-      Map.get(participant, :prompt_mentions, []),
-      participant,
-      flow.participants,
-      flow.call_variables,
-      schema_version: flow.schema_version
-    )
   end
 
   defp participant_ids(participants) do

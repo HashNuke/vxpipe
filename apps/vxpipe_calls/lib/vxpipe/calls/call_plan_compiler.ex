@@ -65,8 +65,10 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
     if remote? do
       with {:ok, records} <- SavedMCPCatalog.records(tenant, options),
            {:ok, catalog} <- SavedMCPCompilationCatalog.from_records(tenant, records) do
-        flow = SavedMCPToolNames.upgrade_flow(flow, SavedMCPToolNames.from_records(records))
-        {:ok, flow, [mcp_catalog_store: catalog]}
+        {upgraded, sources} =
+          SavedMCPToolNames.prepare_registration(flow, SavedMCPToolNames.from_records(records))
+
+        {:ok, upgraded, [mcp_catalog_store: catalog, prompt_sources: sources]}
       end
     else
       {:ok, flow, []}
