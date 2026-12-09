@@ -242,14 +242,14 @@ test("the picker stays closed on an already-bound occurrence", () => {
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 });
 
-test("arbitrary prose with whitespace and no candidate stays closed", () => {
+test("an unmatched multiword query keeps the empty list open until dismissed", () => {
   render(<Harness initial="Help" />);
   const box = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement;
   box.focus();
   fireEvent.change(box, { target: { value: "note @nobody here xyz" } });
   box.setSelectionRange("note @nobody here xyz".length, "note @nobody here xyz".length);
   fireEvent.select(box);
-  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  expect(screen.getByRole("listbox")).toHaveTextContent("No participants or tools match");
 });
 
 test("Enter with zero suggestions does not swallow the newline", () => {
