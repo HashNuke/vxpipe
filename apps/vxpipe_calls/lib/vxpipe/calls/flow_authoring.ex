@@ -6,7 +6,7 @@ defmodule Vxpipe.Calls.FlowAuthoring do
   def save(authority, tenant_key, source, options) do
     with {:ok, options} <- authorize(authority, tenant_key, options),
          :ok <- existing_target(tenant_key, options) do
-      Flows.save(tenant_key, source, options)
+      Flows.save(tenant_key, source, browser_options(authority, options))
     end
   end
 
@@ -27,6 +27,15 @@ defmodule Vxpipe.Calls.FlowAuthoring do
         with {:ok, _revision} <- Flows.fetch(tenant_key, id, 1, options), do: :ok
     end
   end
+
+  # The Console flow editor authenticates as a browser-session user principal;
+  # bearer API keys and MCP OAuth grants are raw authors. Only the browser
+  # path is subject to stale-browser typed-mention protection in Flows, and
+  # the flag is derived from the authority itself so callers cannot spoof it.
+  defp browser_options(%UserPrincipal{credential_kind: :browser_session}, options),
+    do: Keyword.put(options, :browser_authoring, true)
+
+  defp browser_options(_authority, options), do: Keyword.delete(options, :browser_authoring)
 
   defp authorize(authority, tenant_key, options) do
     with :ok <- FlowAuthorization.authorize(authority, :write, tenant_key) do

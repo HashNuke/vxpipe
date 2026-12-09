@@ -27,6 +27,10 @@ defmodule Vxpipe.Calls.Flows do
 
   @maximum_attempts 4
 
+  # Browser editors advertise typed prompt-mention support with this version.
+  # Older browsers send no signal and must fail closed over typed bindings.
+  @prompt_mentions_version 1
+
   @spec save(String.t(), map(), keyword()) :: {:ok, FlowRevision.t()} | {:error, term()}
   def save(tenant_key, source, options \\ [])
 
@@ -170,6 +174,7 @@ defmodule Vxpipe.Calls.Flows do
          :ok <- check_save_head(next, options),
          {:ok, inputs} <-
            fetch_prior_sources(repository, tenant_key, flow_id, next, client_source),
+         :ok <- check_browser_mentions_support(inputs.predecessor_source, options),
          {:ok, effective_source} <-
            FlowKeySequence.prepare(client_source, options, inputs),
          {:ok, source, assigned} <-
@@ -220,6 +225,59 @@ defmodule Vxpipe.Calls.Flows do
       :ok
     end
   end
+
+  # Stale-browser authoring protection for typed prompt mentions. A browser
+  # editor that does not advertise typed-mention support must not save over a
+  # revision that already carries qualified participant/tool bindings: the old
+  # editor cannot render that metadata and would silently discard it. Modern
+  # browsers send :prompt_mentions_version; raw external authors (bearer keys,
+  # MCP) own their bytes and need no signal. This runs on every save-loop
+  # attempt so a concurrent typed-mention introduction fails closed with a
+  # refresh-required conflict instead of rebasing through the retry loop.
+  defp check_browser_mentions_support(predecessor_source, options) do
+    cond do
+      not Keyword.get(options, :browser_authoring, false) -> :ok
+      Keyword.get(options, :prompt_mentions_version) == @prompt_mentions_version -> :ok
+      typed_prompt_mentions?(predecessor_source) -> {:error, :revision_conflict}
+      true -> :ok
+    end
+  end
+
+  # The guard scans raw stored bytes so historic revisions keep their exact
+  # checks; only the new typed markers trigger it. Legacy participant and
+  # variable occurrences never do.
+  defp typed_prompt_mentions?(%{} = source) do
+    case mention_participants(source) do
+      participants when is_map(participants) ->
+        Enum.any?(participants, fn {_ref, participant} -> typed_participant?(participant) end)
+
+      _other ->
+        false
+    end
+  end
+
+  defp typed_prompt_mentions?(_source), do: false
+
+  defp mention_participants(source) do
+    Map.get(source, "participants", Map.get(source, :participants))
+  end
+
+  defp typed_participant?(%{} = participant) do
+    mentions = Map.get(participant, "prompt_mentions", Map.get(participant, :prompt_mentions))
+
+    is_list(mentions) and Enum.any?(mentions, &typed_mention?/1)
+  end
+
+  defp typed_participant?(_participant), do: false
+
+  defp typed_mention?(%{} = mention) do
+    syntax = Map.get(mention, "syntax", Map.get(mention, :syntax))
+    kind = Map.get(mention, "kind", Map.get(mention, :kind))
+
+    syntax in ["qualified", :qualified] or kind in ["tool", :tool]
+  end
+
+  defp typed_mention?(_mention), do: false
 
   defp insert_draft(
          repository,
