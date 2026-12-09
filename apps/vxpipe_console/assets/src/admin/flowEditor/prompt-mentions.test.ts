@@ -55,6 +55,15 @@ test("an @ inside an email address never opens the participant picker", () => {
   expect(findParticipantTrigger("mail \\@Billing", 14)).toBeUndefined();
 });
 
+test("prose queries keep spaces and periods up to the caret", () => {
+  expect(findParticipantTrigger("Contact @billing l", 18)).toEqual({ start: 8, query: "billing l" });
+  const dotted = "@" + "a.".repeat(100);
+  expect(findParticipantTrigger(dotted, dotted.length)).toEqual({ start: 0, query: dotted.slice(1) });
+  expect(findParticipantTrigger("hi @", 4)).toEqual({ start: 3, query: "" });
+  expect(findParticipantTrigger("Write to support@example.com for help", 20)).toBeUndefined();
+  expect(findParticipantTrigger("Use `@Billing` literally", 12)).toBeUndefined();
+});
+
 test("typing an exact participant name never binds without a selection", () => {
   const before = "Transfer to @";
   const after = "Transfer to @Billing desk.";

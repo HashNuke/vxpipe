@@ -1,10 +1,11 @@
-import type { PromptMention } from "./types";
+import type { PromptMention, ToolMentionTarget } from "./types";
 import { literalRanges, type MarkdownDoc } from "./prompt-markdown";
 
 /** A mention positioned with UTF-16 code-unit offsets for editor caret math. */
 export type CharMention =
-  | { start: number; end: number; text: string; kind: "participant"; participant_ref: string }
-  | { start: number; end: number; text: string; kind: "variable"; section: string; field: string };
+  | { start: number; end: number; text: string; kind: "participant"; participant_ref: string; syntax?: "qualified" }
+  | { start: number; end: number; text: string; kind: "variable"; section: string; field: string }
+  | { start: number; end: number; text: string; kind: "tool"; tool_ref: string; target: ToolMentionTarget };
 
 /** A variable-only caret mention returned by the variable scanner. */
 export type VariableCharMention = Extract<CharMention, { kind: "variable" }>;
@@ -88,9 +89,15 @@ export function toByteMentions(prompt: string, mentions: readonly CharMention[])
   return mentions.map((mention) => {
     const start = toByteSafe(index, mention.start);
     const end = toByteSafe(index, mention.end);
-    return mention.kind === "participant"
-      ? { start, end, text: mention.text, kind: mention.kind, participant_ref: mention.participant_ref }
-      : { start, end, text: mention.text, kind: mention.kind, section: mention.section, field: mention.field };
+    if (mention.kind === "participant") {
+      return mention.syntax === "qualified"
+        ? { start, end, text: mention.text, kind: mention.kind, syntax: "qualified" as const, participant_ref: mention.participant_ref }
+        : { start, end, text: mention.text, kind: mention.kind, participant_ref: mention.participant_ref };
+    }
+    if (mention.kind === "variable") {
+      return { start, end, text: mention.text, kind: mention.kind, section: mention.section, field: mention.field };
+    }
+    return { start, end, text: mention.text, kind: mention.kind, tool_ref: mention.tool_ref, target: { ...mention.target } };
   });
 }
 
@@ -101,6 +108,28 @@ const BRACKET_FIELD_PATTERN = '"(?:[^"\\\\\\n\\r]|\\\\.)*"';
 
 export function formatVariableReference(section: string, field: string): string {
   return DOT_SAFE.test(field) ? `{{${section}.${field}}}` : `{{${section}[${JSON.stringify(field)}]}}`;
+}
+
+/** Canonical typed participant token for a qualified binding. */
+export function formatParticipantReference(ref: string): string {
+  return `@participant:${ref}`;
+}
+
+/** Canonical typed tool token for a bound tool alias. */
+export function formatToolReference(ref: string): string {
+  return `@tool:${ref}`;
+}
+
+/** Returns the ref when text is exactly the qualified participant token. */
+export function parseParticipantReference(text: string): string | undefined {
+  const match = /^@participant:([A-Za-z0-9_-]{1,128})$/.exec(text);
+  return match ? match[1] : undefined;
+}
+
+/** Returns the alias when text is exactly a typed tool token. */
+export function parseToolReference(text: string): string | undefined {
+  const match = /^@tool:([A-Za-z0-9_-]{1,128})$/.exec(text);
+  return match ? match[1] : undefined;
 }
 
 export function parseVariableReference(text: string): { section: string; field: string } | undefined {
@@ -187,18 +216,20 @@ export function bindVariableMentions(prompt: string, isReadable: Readable): Vari
 const EMAIL_LOCAL = /[A-Za-z0-9._%+-]/;
 
 /**
- * Finds an @ trigger for the transfer picker. An @ counts only at the start of
- * the prompt or after whitespace or opening punctuation, so emails never trigger.
+ * Finds an @ trigger for the transfer picker. Prose queries keep spaces and
+ * periods up to the caret so "@billing l" and long dotted names stay open;
+ * an @ counts only when not escaped, not inside an email address, and not
+ * inside a Markdown literal range. Full delete back to "@" yields an empty
+ * query rather than closing the picker.
  */
 export function findParticipantTrigger(prompt: string, caret: number, doc?: MarkdownDoc): Trigger | undefined {
   const clamped = Math.max(0, Math.min(caret, prompt.length));
   const at = prompt.lastIndexOf("@", clamped - 1);
-  if (at < 0 || clamped - at > 1 + 128) return undefined;
+  if (at < 0) return undefined;
   if (isEscaped(prompt, at)) return undefined;
   if (at > 0 && EMAIL_LOCAL.test(prompt[at - 1]!)) return undefined;
   const query = prompt.slice(at + 1, clamped);
-  if (byteLength(query) > 128) return undefined;
-  if (/[\s@]/.test(query)) return undefined;
+  if (query.includes("@") || query.includes("\n") || query.includes("\r")) return undefined;
   if (contains(doc ? doc.ranges : literalRanges(prompt), at)) return undefined;
   return { start: at, query };
 }
@@ -286,9 +317,15 @@ export function remapMentions(
     const charEnd = afterIndex.byteToChar.get(end);
     if (charStart === undefined || charEnd === undefined) continue;
     if (afterIndex.text.slice(charStart, charEnd) !== mention.text) continue;
-    kept.push(mention.kind === "participant"
-      ? { start, end, text: mention.text, kind: mention.kind, participant_ref: mention.participant_ref }
-      : { start, end, text: mention.text, kind: mention.kind, section: mention.section, field: mention.field });
+    if (mention.kind === "participant") {
+      kept.push(mention.syntax === "qualified"
+        ? { start, end, text: mention.text, kind: mention.kind, syntax: "qualified" as const, participant_ref: mention.participant_ref }
+        : { start, end, text: mention.text, kind: mention.kind, participant_ref: mention.participant_ref });
+    } else if (mention.kind === "variable") {
+      kept.push({ start, end, text: mention.text, kind: mention.kind, section: mention.section, field: mention.field });
+    } else {
+      kept.push({ start, end, text: mention.text, kind: mention.kind, tool_ref: mention.tool_ref, target: { ...mention.target } });
+    }
   }
   return { kept, changedStart, changedEnd };
 }
@@ -359,6 +396,48 @@ export function repointVariableMentions(
     shift = end - mention.end;
     pieces.push(text);
     return { ...mention, section, field, text, start, end };
+  });
+  pieces.push(decoder.decode(bytes.subarray(cursor)));
+  return { prompt: pieces.join(""), mentions: rebuilt };
+}
+
+/**
+ * Rewrites bound tool occurrences after an intentional alias rename, keeping
+ * every other binding byte-identical and recomputing affected ranges.
+ * Stale ranges throw so the caller keeps the whole edit transactional.
+ */
+export function repointToolMentions(
+  prompt: string,
+  mentions: readonly PromptMention[],
+  match: (mention: PromptMention) => boolean,
+  update: { tool_ref?: string; target?: ToolMentionTarget },
+): { prompt: string; mentions: PromptMention[] } {
+  if (!mentions.some(match)) return { prompt, mentions: [...mentions] };
+  const bytes = encoder.encode(prompt);
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const pieces: string[] = [];
+  let cursor = 0;
+  let shift = 0;
+  const rebuilt = sortedMentions(mentions).map((mention) => {
+    if (!Number.isSafeInteger(mention.start) || !Number.isSafeInteger(mention.end) ||
+        mention.start < cursor || mention.end <= mention.start || mention.end > bytes.length ||
+        decoder.decode(bytes.subarray(mention.start, mention.end)) !== mention.text) {
+      throw new Error("Repair stale prompt mentions before renaming this tool.");
+    }
+    const start = mention.start + shift;
+    pieces.push(decoder.decode(bytes.subarray(cursor, mention.start)));
+    cursor = mention.end;
+    if (mention.kind !== "tool" || !match(mention)) {
+      pieces.push(mention.text);
+      return { ...mention, start, end: mention.end + shift };
+    }
+    const tool_ref = update.tool_ref ?? mention.tool_ref;
+    const target = update.target ? { ...update.target } : { ...mention.target };
+    const text = formatToolReference(tool_ref);
+    const end = start + byteLength(text);
+    shift = end - mention.end;
+    pieces.push(text);
+    return { ...mention, tool_ref, target, text, start, end };
   });
   pieces.push(decoder.decode(bytes.subarray(cursor)));
   return { prompt: pieces.join(""), mentions: rebuilt };

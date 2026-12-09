@@ -14,7 +14,8 @@ const common = ["type", "description", "capabilities", "while_present"];
 const agentFields = ["model_type", "prompt", "prompt_mentions", "first_message", "tools", "transfers", "transfer_history", "variable_permissions", "guardrails"];
 const humanFields = ["connection", "transfer_notice"];
 const reservedTools = ["transfer", "read_variables", "update_variables", "update_variable"];
-const mentionAllowed = ["start", "end", "text", "kind", "participant_ref", "section", "field"];
+const mentionAllowed = ["start", "end", "text", "kind", "syntax", "participant_ref", "section", "field", "tool_ref", "target"];
+const variableTools = ["read_variables", "update_variables", "update_variable"];
 
 const textEncoder = new TextEncoder();
 
@@ -70,6 +71,16 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
     if (tool.type === "mcp") fields.identifier(tool.integration, [...location, "integration"]);
     else if (Object.hasOwn(tool, "integration")) fields.issue([...location, "integration"], "is only supported for MCP tools");
   }
+}
+
+function isSpeechAgent(source: ObjectValue, item: ObjectValue): boolean {
+  if (item.model_type === "speech_to_speech") return true;
+  if (item.model_type === "llm") return false;
+  const capabilities = record(item.capabilities) ? (item.capabilities as ObjectValue) : {};
+  const defaults = record(source.defaults) && record((source.defaults as ObjectValue).capabilities)
+    ? ((source.defaults as ObjectValue).capabilities as ObjectValue)
+    : {};
+  return Boolean(capabilities.speech_to_speech ?? defaults.speech_to_speech);
 }
 
 function transfers(
@@ -142,7 +153,7 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
       if (!mentionAllowed.includes(field)) fields.issue([...mentionPath, field], "is not supported");
     }
     const kind = mention.kind;
-    fields.enumeration(kind, [...mentionPath, "kind"], ["participant", "variable"]);
+    fields.enumeration(kind, [...mentionPath, "kind"], ["participant", "variable", "tool"]);
     const start = mention.start;
     const end = mention.end;
     const startIsInt = (typeof start === "number" && Number.isSafeInteger(start) && start >= 0) || (typeof start === "bigint" && start >= 0n);
@@ -182,19 +193,29 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
     if (boundaryOk && typeof text === "string" && text === slice) {
       if (isEscapedTriggerBytes(promptBytes, startNum)) {
         fields.issue(mentionPath, "must not bind an escaped trigger");
-      } else if (kind === "participant" && isEmailByteContext(promptBytes, startNum)) {
+      } else if ((kind === "participant" || kind === "tool") && isEmailByteContext(promptBytes, startNum)) {
         fields.issue(mentionPath, "must not bind inside an email address");
       } else if (overlapsBytes(literals, startNum, endNum)) {
         fields.issue(mentionPath, "must not bind inside a literal range");
       }
     }
     if (kind === "participant") {
-      for (const extra of ["section", "field"] as const) {
+      for (const extra of ["section", "field", "tool_ref", "target"] as const) {
         if (Object.hasOwn(mention, extra)) fields.issue([...mentionPath, extra], "is not supported for this mention kind");
       }
+      const syntax = (mention as ObjectValue).syntax;
+      if (syntax !== undefined && syntax !== "qualified") {
+        fields.issue([...mentionPath, "syntax"], "must be a supported value");
+      }
+      const qualified = syntax === "qualified";
       if (typeof text === "string") {
         if (!text.startsWith("@")) {
           fields.issue([...mentionPath, "text"], "must start with @");
+        } else if (qualified) {
+          // Exact token check happens once the ref is known below.
+          if (!/^@participant:[A-Za-z0-9_-]{1,128}$/.test(text)) {
+            fields.issue([...mentionPath, "text"], "must match its participant ref");
+          }
         } else if (!isValidParticipantName(text.slice(1))) {
           fields.issue([...mentionPath, "text"], "must contain valid label text");
         }
@@ -205,6 +226,9 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
         fields.issue(refPath, "must be a string");
       } else if (fields.identifier(ref, refPath)) {
         const refStr = ref;
+        if (qualified && typeof text === "string" && text !== `@participant:${refStr}`) {
+          fields.issue([...mentionPath, "text"], "must match its participant ref");
+        }
         const configured = Array.isArray(item.transfers) ? (item.transfers as unknown[]).includes(refStr) : false;
         if (!configured) {
           fields.issue(refPath, "must reference an allowed transfer destination for this agent");
@@ -230,7 +254,9 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
         compiledBytes += textEncoder.encode((mention as ObjectValue).participant_ref as string).length - (endNum - startNum);
       }
     } else if (kind === "variable") {
-      if (Object.hasOwn(mention, "participant_ref")) fields.issue([...mentionPath, "participant_ref"], "is not supported for this mention kind");
+      for (const extra of ["participant_ref", "syntax", "tool_ref", "target"] as const) {
+        if (Object.hasOwn(mention, extra)) fields.issue([...mentionPath, extra], "is not supported for this mention kind");
+      }
       const section = mention.section;
       const field = mention.field;
       if (typeof section !== "string") {
@@ -282,11 +308,152 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
         const inner = formatVariableReference(section, field).slice(2, -2);
         compiledBytes += textEncoder.encode(inner).length - (endNum - startNum);
       }
+    } else if (kind === "tool") {
+      for (const extra of ["participant_ref", "section", "field", "syntax"] as const) {
+        if (Object.hasOwn(mention, extra)) fields.issue([...mentionPath, extra], "is not supported for this mention kind");
+      }
+      const toolRefPath = [...mentionPath, "tool_ref"];
+      const toolRef = (mention as ObjectValue).tool_ref;
+      if (typeof toolRef !== "string") {
+        fields.issue(toolRefPath, "must be a string");
+      } else {
+        fields.identifier(toolRef, toolRefPath);
+      }
+      if (typeof text === "string" && typeof toolRef === "string") {
+        if (text !== `@tool:${toolRef}`) {
+          fields.issue([...mentionPath, "text"], "must match its tool ref");
+        }
+      } else if (typeof text === "string" && !text.startsWith("@tool:")) {
+        fields.issue([...mentionPath, "text"], "must start with @tool:");
+      }
+      const target = validateToolTarget(fields, (mention as ObjectValue).target, [...mentionPath, "target"]);
+      if (target && typeof toolRef === "string" && fields.identifier(toolRef, toolRefPath)) {
+        validateToolEligibility(fields, source, item, key, participants, toolRef, target, [...mentionPath, "target"]);
+      }
+      if (inBounds && typeof text === "string" && typeof toolRef === "string") {
+        compiledBytes += textEncoder.encode(toolRef).length - (endNum - startNum);
+      }
     } else {
       fields.object(entry, mentionPath, ["start", "end", "text", "kind"]);
     }
   });
   if (compiledBytes > 32768) fields.issue([...path, "prompt"], "The resolved prompt is too long. Shorten the instructions and try again.");
+}
+
+type ToolTarget =
+  | { type: "participant_transfer" }
+  | { type: "call_variable"; tool: string }
+  | { type: "host"; tool: string }
+  | { type: "platform"; tool: string }
+  | { type: "mcp"; integration: string; tool: string };
+
+function validateToolTarget(fields: Fields, target: unknown, path: string[]): ToolTarget | undefined {
+  const value = fields.object(target, path);
+  const type = (value as ObjectValue).type;
+  fields.enumeration(type, [...path, "type"], ["participant_transfer", "call_variable", "host", "platform", "mcp"]);
+  if (typeof type !== "string") return undefined;
+  const allowedByType: Record<string, readonly string[]> = {
+    participant_transfer: ["type"],
+    call_variable: ["type", "tool"],
+    host: ["type", "tool"],
+    platform: ["type", "tool"],
+    mcp: ["type", "integration", "tool"],
+  };
+  // Prototype keys like constructor/__proto__/toString must not resolve via
+  // inheritance; only own type keys carry field lists.
+  const allowed = Object.hasOwn(allowedByType, type) ? allowedByType[type]! : (["type"] as const);
+  for (const field of Object.keys(value)) {
+    if (!(allowed as readonly string[]).includes(field)) fields.issue([...path, field], "is not supported");
+  }
+  if (type === "participant_transfer") {
+    return { type };
+  }
+  if (type === "call_variable") {
+    const tool = (value as ObjectValue).tool;
+    if (typeof tool !== "string") {
+      fields.issue([...path, "tool"], "must be a string");
+      return undefined;
+    }
+    fields.enumeration(tool, [...path, "tool"], variableTools);
+    return { type, tool };
+  }
+  if (type === "host" || type === "platform") {
+    const tool = (value as ObjectValue).tool;
+    if (typeof tool !== "string") {
+      fields.issue([...path, "tool"], "must be a string");
+      return undefined;
+    }
+    if (!fields.identifier(tool, [...path, "tool"])) return undefined;
+    return { type, tool };
+  }
+  const integration = (value as ObjectValue).integration;
+  const tool = (value as ObjectValue).tool;
+  let ok = true;
+  if (typeof integration !== "string") {
+    fields.issue([...path, "integration"], "must be a string");
+    ok = false;
+  } else if (!fields.identifier(integration, [...path, "integration"])) ok = false;
+  if (typeof tool !== "string") {
+    fields.issue([...path, "tool"], "must be a string");
+    ok = false;
+  } else if (!fields.identifier(tool, [...path, "tool"])) ok = false;
+  if (!ok) return undefined;
+  return { type: "mcp", integration: integration as string, tool: tool as string };
+}
+
+function validateToolEligibility(
+  fields: Fields,
+  source: ObjectValue,
+  item: ObjectValue,
+  key: string,
+  participants: ObjectValue,
+  toolRef: string,
+  target: ToolTarget,
+  path: string[],
+): void {
+  if (target.type === "participant_transfer") {
+    if (toolRef !== "transfer") {
+      fields.issue(path, "must reference the transfer tool");
+      return;
+    }
+    const transfers = Array.isArray(item.transfers) ? (item.transfers as unknown[]) : [];
+    if (!transfers.length) fields.issue(path, "must reference an enabled tool for this agent");
+    return;
+  }
+  if (target.type === "call_variable") {
+    if (toolRef !== target.tool) {
+      fields.issue(path, "must reference an enabled tool for this agent");
+      return;
+    }
+    const grants = record(item.variable_permissions) ? (item.variable_permissions as ObjectValue) : {};
+    const values = Object.values(grants);
+    // Mirror Binding.actions: any grant enables read, only read+write enables updates.
+    const hasRead = Object.keys(grants).length > 0;
+    const hasWrite = values.some(
+      (grant) => Array.isArray(grant) && (grant as unknown[]).includes("read") && (grant as unknown[]).includes("write"),
+    );
+    const permitted = target.tool === "read_variables" ? hasRead : hasWrite;
+    if (!permitted) fields.issue(path, "must reference an enabled tool for this agent");
+    return;
+  }
+  if (target.type === "platform" && target.tool === "idle" && isSpeechAgent(source, item)) {
+    fields.issue(path, "must reference an enabled tool for this agent");
+    return;
+  }
+  const configured = record(item.tools) ? ((item.tools as ObjectValue)[toolRef] as ObjectValue | undefined) : undefined;
+  if (!record(configured)) {
+    fields.issue(path, "must reference an enabled tool for this agent");
+    return;
+  }
+  if (target.type === "host" || target.type === "platform") {
+    if (configured.type !== target.type || configured.tool !== target.tool) {
+      fields.issue(path, "must reference an enabled tool for this agent");
+    }
+    return;
+  }
+  if (configured.type !== "mcp" || configured.integration !== target.integration || configured.tool !== target.tool) {
+    fields.issue(path, "must reference an enabled tool for this agent");
+  }
 }
 
 function isTriggerByteStart(promptBytes: Uint8Array, start: number): boolean {

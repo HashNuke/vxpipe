@@ -65,6 +65,8 @@ export type ParticipantPromptMention = {
   end: number;
   text: string;
   kind: "participant";
+  /** Omitted for legacy display-label bindings; "qualified" requires the exact @participant:ref token. */
+  syntax?: "qualified";
   participant_ref: string;
 };
 export type VariablePromptMention = {
@@ -75,7 +77,22 @@ export type VariablePromptMention = {
   section: string;
   field: string;
 };
-export type PromptMention = ParticipantPromptMention | VariablePromptMention;
+/** Portable identity for a bound tool occurrence. tool_ref is the local source alias. */
+export type ToolMentionTarget =
+  | { type: "participant_transfer" }
+  | { type: "call_variable"; tool: string }
+  | { type: "host"; tool: string }
+  | { type: "platform"; tool: string }
+  | { type: "mcp"; integration: string; tool: string };
+export type ToolPromptMention = {
+  start: number;
+  end: number;
+  text: string;
+  kind: "tool";
+  tool_ref: string;
+  target: ToolMentionTarget;
+};
+export type PromptMention = ParticipantPromptMention | VariablePromptMention | ToolPromptMention;
 export type AgentParticipant = ParticipantBase & {
   type: "agent";
   model_type?: "llm" | "speech_to_speech";

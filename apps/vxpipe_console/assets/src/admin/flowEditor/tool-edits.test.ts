@@ -68,3 +68,118 @@ test("new MCP names fit provider constraints without rewriting the integration o
     { type: "mcp" as const, integration: "calendar", tool: "find_slots-" },
   ]) expect(() => addTools(editorFixture, "intake", [selection])).toThrow();
 });
+
+test("renaming a tool rewrites its bound occurrences and ranges atomically", () => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake!;
+  if (intake.type !== "agent") throw new Error("expected agent");
+  intake.prompt = "Use @tool:hangup now with extra words to pass the length requirement for prompts.";
+  const start = new TextEncoder().encode("Use ").length;
+  intake.prompt_mentions = [
+    { start, end: start + "@tool:hangup".length, text: "@tool:hangup", kind: "tool", tool_ref: "hangup", target: { type: "platform", tool: "hangup" } },
+  ];
+  intake.tools = { hangup: { type: "platform", tool: "hangup" } };
+  // Alias-only rename keeps selection identity, so bound occurrences rewrite.
+  const next = setTool(initial, "intake", "hangup", "end_call", { type: "platform", tool: "hangup" });
+  expect(next.source.participants.intake).toMatchObject({ tools: { end_call: { type: "platform", tool: "hangup" } } });
+  const agent = next.source.participants.intake!;
+  if (agent.type !== "agent") throw new Error("expected agent");
+  expect(agent.prompt).toBe("Use @tool:end_call now with extra words to pass the length requirement for prompts.");
+  expect(agent.prompt_mentions).toEqual([
+    { start, end: start + "@tool:end_call".length, text: "@tool:end_call", kind: "tool", tool_ref: "end_call", target: { type: "platform", tool: "hangup" } },
+  ]);
+  expect(initial.source.participants.intake).toMatchObject({ tools: { hangup: { type: "platform", tool: "hangup" } } });
+});
+
+test("renaming leaves mismatched tool targets for repair instead of rewriting", () => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake!;
+  if (intake.type !== "agent") throw new Error("expected agent");
+  intake.prompt = "Use @tool:availability now.";
+  const start = new TextEncoder().encode("Use ").length;
+  intake.prompt_mentions = [
+    { start, end: start + "@tool:availability".length, text: "@tool:availability", kind: "tool", tool_ref: "availability", target: { type: "mcp", integration: "calendar", tool: "slots" } },
+  ];
+  const next = setTool(initial, "intake", "availability", "renamed", { type: "platform", tool: "hangup" });
+  const agent = next.source.participants.intake!;
+  if (agent.type !== "agent") throw new Error("expected agent");
+  expect(agent.prompt).toBe("Use @tool:availability now.");
+  expect(agent.prompt_mentions).toEqual([
+    { start, end: start + "@tool:availability".length, text: "@tool:availability", kind: "tool", tool_ref: "availability", target: { type: "mcp", integration: "calendar", tool: "slots" } },
+  ]);
+});
+
+test("changing target identity while renaming leaves occurrences stale", () => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake!;
+  if (intake.type !== "agent") throw new Error("expected agent");
+  intake.prompt = "Use @tool:lookup now with extra words to pass the length requirement for prompts.";
+  const start = new TextEncoder().encode("Use ").length;
+  intake.prompt_mentions = [
+    { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: { type: "mcp", integration: "calendar", tool: "find_slots" } },
+  ];
+  intake.tools = { lookup: { type: "mcp", integration: "calendar", tool: "find_slots" } };
+  const next = setTool(initial, "intake", "lookup", "slots", { type: "mcp", integration: "calendar", tool: "other" });
+  const agent = next.source.participants.intake!;
+  if (agent.type !== "agent") throw new Error("expected agent");
+  expect(agent.prompt).toBe("Use @tool:lookup now with extra words to pass the length requirement for prompts.");
+  expect(agent.prompt_mentions).toEqual([
+    { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: { type: "mcp", integration: "calendar", tool: "find_slots" } },
+  ]);
+});
+
+test("alias-only rename rewrites occurrences when identity stays the same", () => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake!;
+  if (intake.type !== "agent") throw new Error("expected agent");
+  intake.prompt = "Use @tool:lookup now with extra words to pass the length requirement for prompts.";
+  const start = new TextEncoder().encode("Use ").length;
+  intake.prompt_mentions = [
+    { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: { type: "mcp", integration: "calendar", tool: "find_slots" } },
+  ];
+  intake.tools = { lookup: { type: "mcp", integration: "calendar", tool: "find_slots" } };
+  const next = setTool(initial, "intake", "lookup", "slots", { type: "mcp", integration: "calendar", tool: "find_slots" });
+  const agent = next.source.participants.intake!;
+  if (agent.type !== "agent") throw new Error("expected agent");
+  expect(agent.prompt).toBe("Use @tool:slots now with extra words to pass the length requirement for prompts.");
+  expect(agent.prompt_mentions).toEqual([
+    { start, end: start + "@tool:slots".length, text: "@tool:slots", kind: "tool", tool_ref: "slots", target: { type: "mcp", integration: "calendar", tool: "find_slots" } },
+  ]);
+});
+
+test("key order in stored targets still matches for alias rewrites", () => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake!;
+  if (intake.type !== "agent") throw new Error("expected agent");
+  intake.prompt = "Use @tool:lookup now with extra words to pass the length requirement for prompts.";
+  const start = new TextEncoder().encode("Use ").length;
+  const reordered = { tool: "find_slots", integration: "calendar", type: "mcp" } as unknown as { type: "mcp"; integration: string; tool: string };
+  intake.prompt_mentions = [
+    { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: reordered },
+  ];
+  intake.tools = { lookup: { type: "mcp", integration: "calendar", tool: "find_slots" } };
+  const next = setTool(initial, "intake", "lookup", "slots", { type: "mcp", integration: "calendar", tool: "find_slots" });
+  const agent = next.source.participants.intake!;
+  if (agent.type !== "agent") throw new Error("expected agent");
+  expect(agent.prompt).toBe("Use @tool:slots now with extra words to pass the length requirement for prompts.");
+});
+
+test("unrelated tool edits preserve prompt byte snapshots", () => {
+  const initial = structuredClone(editorFixture);
+  const intake = initial.source.participants.intake!;
+  if (intake.type !== "agent") throw new Error("expected agent");
+  intake.prompt = "Use @tool:lookup now with extra words to pass the length requirement for prompts.";
+  const start = new TextEncoder().encode("Use ").length;
+  const mentions = [
+    { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool" as const, tool_ref: "lookup", target: { type: "mcp" as const, integration: "calendar", tool: "find_slots" } },
+  ];
+  intake.prompt_mentions = mentions;
+  intake.tools = { lookup: { type: "mcp", integration: "calendar", tool: "find_slots" } };
+  const beforePrompt = intake.prompt;
+  const beforeMentions = intake.prompt_mentions;
+  const next = setTool(initial, "intake", "lookup", "slots", { type: "mcp", integration: "calendar", tool: "other" });
+  const agent = next.source.participants.intake!;
+  if (agent.type !== "agent") throw new Error("expected agent");
+  expect(agent.prompt).toBe(beforePrompt);
+  expect(JSON.stringify(agent.prompt_mentions)).toBe(JSON.stringify(beforeMentions));
+});

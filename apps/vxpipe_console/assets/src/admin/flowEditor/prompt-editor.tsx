@@ -132,7 +132,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
       const resolved =
         stored.kind === "participant"
           ? allowedRefs.has(stored.participant_ref)
-          : isReadable(stored.section, stored.field);
+          : stored.kind === "variable" && isReadable(stored.section, stored.field);
       parts.push({ text: span.display, key: `m-${span.projectedStart}`, mention: stored, display: span.display, resolved });
       cursor = span.projectedEnd;
     }

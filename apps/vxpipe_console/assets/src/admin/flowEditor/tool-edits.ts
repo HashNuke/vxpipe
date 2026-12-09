@@ -1,6 +1,7 @@
 import { editSource, requireIdentifier } from "./editSource";
 import { agent } from "./edits";
-import type { SourceDocument, ToolSelection } from "./types";
+import { repointToolMentions } from "./prompt-mentions";
+import type { SourceDocument, ToolMentionTarget, ToolSelection } from "./types";
 
 const reservedNames = new Set(["transfer", "read_variables", "update_variables", "update_variable"]);
 export const toolIdentity = (tool: Pick<ToolSelection, "type" | "tool" | "integration">) => JSON.stringify([tool.type, tool.integration ?? "", tool.tool]);
@@ -30,12 +31,14 @@ export function setTool(document: SourceDocument, participantKey: string, previo
     requireIdentifier(name);
     requireIdentifier(selection.tool);
     if (reservedNames.has(name)) throw new Error("That key is reserved for a platform tool.");
+    if (reservedNames.has(previous ?? "")) throw new Error("That key is reserved for a platform tool.");
     if (selection.type === "host" && name !== selection.tool) throw new Error("Host tools must use their registered name as the local key.");
     if (selection.type === "mcp") requireIdentifier(selection.integration ?? "");
     const target = agent(source, participantKey);
     const tools = target.tools ?? {};
     if (previous !== undefined && !Object.hasOwn(tools, previous)) throw new Error("That tool no longer exists.");
     if (previous !== name && Object.hasOwn(tools, name)) throw new Error("That tool key already exists.");
+    const previousSelection = previous !== undefined ? (tools[previous] as ToolSelection | undefined) : undefined;
     target.tools = previous === name ? { ...tools, [name]: structuredClone(selection) } : Object.fromEntries([
       ...Object.entries(tools).filter(([key]) => key !== previous),
       [name, structuredClone(selection)],
@@ -45,5 +48,44 @@ export function setTool(document: SourceDocument, participantKey: string, previo
     if (previous !== undefined && previous !== name && visibility && Object.hasOwn(visibility, previous)) {
       overrides![participantKey] = Object.fromEntries(Object.entries(visibility).filter(([key]) => key !== name).map(([key, value]) => [key === previous ? name : key, value]));
     }
+    if (previous !== undefined && previous !== name && target.prompt_mentions?.length && target.prompt) {
+      const oldTarget = previousSelection ? selectionToTarget(previousSelection) : undefined;
+      const newTarget = selectionToTarget(selection);
+      // Changing target identity leaves occurrences stale for explicit repair;
+      // only a pure alias rename (same identity) rewrites bound occurrences.
+      // Key order in stored JSON never changes semantics.
+      if (oldTarget && newTarget && !targetsEqual(oldTarget, newTarget)) return;
+      const hasMatch = target.prompt_mentions.some(
+        (mention) => mention.kind === "tool" && mention.tool_ref === previous &&
+          (oldTarget === undefined || targetsEqual(mention.target, oldTarget)),
+      );
+      // Preserve source byte snapshots when no bound occurrence matches.
+      if (!hasMatch) return;
+      const rewritten = repointToolMentions(target.prompt, target.prompt_mentions,
+        (mention) => mention.kind === "tool" && mention.tool_ref === previous &&
+          (oldTarget === undefined || targetsEqual(mention.target, oldTarget)),
+        { tool_ref: name, target: newTarget });
+      target.prompt = rewritten.prompt;
+      target.prompt_mentions = rewritten.mentions;
+    }
   });
+}
+
+function selectionToTarget(selection: ToolSelection): ToolMentionTarget {
+  if (selection.type === "mcp") return { type: "mcp", integration: selection.integration!, tool: selection.tool };
+  return { type: selection.type, tool: selection.tool } as ToolMentionTarget;
+}
+
+function targetsEqual(a: ToolMentionTarget, b: ToolMentionTarget): boolean {
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case "participant_transfer": return true;
+    case "call_variable": return a.tool === (b as { tool: string }).tool;
+    case "host":
+    case "platform": return a.tool === (b as { tool: string }).tool;
+    case "mcp": {
+      const other = b as { integration: string; tool: string };
+      return a.integration === other.integration && a.tool === other.tool;
+    }
+  }
 }

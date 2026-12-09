@@ -34,7 +34,7 @@ export function AgentPromptPanel({ document, onChange, issues, participantKey }:
   });
 
   const getDisplayLabel = (mention: PromptMention) => {
-    if (mention.kind === "variable") return mention.text;
+    if (mention.kind !== "participant") return mention.text;
     if (!Object.hasOwn(document.source.participants, mention.participant_ref)) return mention.text;
     return `@${effectiveParticipantName(document.source, mention.participant_ref)}`;
   };
