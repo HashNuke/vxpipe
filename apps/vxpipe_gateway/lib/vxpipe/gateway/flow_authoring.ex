@@ -17,7 +17,16 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
   def models(options, author, tenant, provider, capability),
     do: Calls.list_provider_models(author, tenant, provider, capability, options)
 
-  def save(options, author, tenant, source, id, renames \\ %{}, base_revision \\ nil) do
+  def save(
+        options,
+        author,
+        tenant,
+        source,
+        id,
+        renames \\ %{},
+        base_revision \\ nil,
+        mentions_version \\ nil
+      ) do
     options =
       if id,
         do: Keyword.put(options, :flow_id, id),
@@ -32,6 +41,12 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
       if is_integer(base_revision) and base_revision > 0,
         do: Keyword.put(options, :base_revision, base_revision),
         else: options
+
+    options =
+      case mentions_version do
+        1 -> Keyword.put(options, :prompt_mentions_version, 1)
+        _ -> Keyword.delete(options, :prompt_mentions_version)
+      end
 
     Calls.save_authorized_flow(author, tenant, source, options)
   end

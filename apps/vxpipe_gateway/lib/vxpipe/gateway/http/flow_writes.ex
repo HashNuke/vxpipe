@@ -61,7 +61,14 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
   defp input({:save, nil}, %{"source" => source} = body)
        when is_map(source) do
     if valid_create_body?(body) do
-      {:ok, :save, [source, nil, Map.get(body, "participant_renames", %{}), nil], 201}
+      {:ok, :save,
+       [
+         source,
+         nil,
+         Map.get(body, "participant_renames", %{}),
+         nil,
+         Map.get(body, "prompt_mentions_version")
+       ], 201}
     else
       {:error, :invalid_request}
     end
@@ -71,8 +78,13 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
        when is_map(source) and is_binary(id) do
     if valid_id?(id) and valid_update_body?(body) do
       {:ok, :save,
-       [source, id, Map.get(body, "participant_renames", %{}), Map.get(body, "base_revision")],
-       201}
+       [
+         source,
+         id,
+         Map.get(body, "participant_renames", %{}),
+         Map.get(body, "base_revision"),
+         Map.get(body, "prompt_mentions_version")
+       ], 201}
     else
       {:error, :invalid_request}
     end
@@ -90,22 +102,28 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
   defp input(_operation, _body), do: {:error, :invalid_request}
 
   defp valid_create_body?(%{"source" => source} = body) when is_map(source) do
-    keys = Map.keys(body) -- ["source", "participant_renames"]
+    keys = Map.keys(body) -- ["source", "participant_renames", "prompt_mentions_version"]
 
     keys == [] and
       (not is_map_key(body, "participant_renames") or
-         valid_renames_input?(body["participant_renames"]))
+         valid_renames_input?(body["participant_renames"])) and
+      (not is_map_key(body, "prompt_mentions_version") or
+         valid_mentions_version?(body["prompt_mentions_version"]))
   end
 
   defp valid_create_body?(_body), do: false
 
   defp valid_update_body?(%{"source" => source} = body) when is_map(source) do
-    keys = Map.keys(body) -- ["source", "participant_renames", "base_revision"]
+    keys =
+      Map.keys(body) --
+        ["source", "participant_renames", "base_revision", "prompt_mentions_version"]
 
     keys == [] and
       (not is_map_key(body, "participant_renames") or
          valid_renames_input?(body["participant_renames"])) and
-      (not is_map_key(body, "base_revision") or valid_base_revision?(body["base_revision"]))
+      (not is_map_key(body, "base_revision") or valid_base_revision?(body["base_revision"])) and
+      (not is_map_key(body, "prompt_mentions_version") or
+         valid_mentions_version?(body["prompt_mentions_version"]))
   end
 
   defp valid_update_body?(_body), do: false
@@ -119,6 +137,11 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
 
   defp valid_base_revision?(value),
     do: is_integer(value) and value > 0 and value <= 2_147_483_647
+
+  # The modern browser editor advertises typed prompt-mention support with
+  # version 1. Older browsers send no signal; unknown versions fail closed.
+  defp valid_mentions_version?(1), do: true
+  defp valid_mentions_version?(_version), do: false
 
   defp identifier?(value),
     do:
