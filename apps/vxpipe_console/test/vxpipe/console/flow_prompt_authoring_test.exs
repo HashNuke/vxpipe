@@ -7,8 +7,20 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
 
   test "named mixed sources roundtrip across HTTP and MCP with exact compiled instructions",
        data do
+    verify_roundtrip(data, named_mixed_source())
+  end
+
+  test "qualified participants and tools compile to the advertised text and speech names", data do
+    source =
+      Enum.reduce(["reception", "p5"], named_mixed_source(), fn key, flow ->
+        update_in(flow, ["participants", key], &qualify_transfer_instruction/1)
+      end)
+
+    verify_roundtrip(data, source)
+  end
+
+  defp verify_roundtrip(data, source) do
     {:ok, full} = Calls.issue_api_key(data.tenant.key, "Mixed fixture", [:admin, :calls])
-    source = named_mixed_source()
     base = "/api/tenants/#{data.tenant.key}/flows"
 
     created = rest_write(full.secret, :post, base, %{"source" => source}) |> json_response(201)
@@ -354,6 +366,38 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     assert mcp["structuredContent"]["error"]["code"] == "invalid_flow"
     assert mcp["structuredContent"]["error"]["path"] == ["participants", "p4", "name"]
 
+    forged =
+      update_in(source, ["participants", "reception"], fn agent ->
+        agent
+        |> qualify_transfer_instruction()
+        |> update_in(["prompt_mentions"], fn mentions ->
+          Enum.map(mentions, fn
+            %{"kind" => "tool"} = mention ->
+              %{mention | "target" => %{"type" => "platform", "tool" => "hangup"}}
+
+            mention ->
+              mention
+          end)
+        end)
+      end)
+
+    invalid =
+      rest_write(full.secret, :put, base <> "/" <> id, %{"source" => forged, "base_revision" => 1})
+      |> json_response(422)
+
+    invalid_mcp =
+      tool(oauth.access_token, session_id, 14, "update_flow", %{
+        tenant_key: data.tenant.key,
+        flow_id: id,
+        flow_definition: forged,
+        base_revision: 1
+      })
+
+    assert invalid["error"]["code"] == "invalid_flow"
+    assert ["participants", "reception", "prompt_mentions", "1" | _] = invalid["error"]["path"]
+    assert invalid_mcp["isError"]
+    assert invalid_mcp["structuredContent"]["error"] == invalid["error"]
+
     with_p7 =
       put_in(source, ["participants", "p7"], %{
         "type" => "agent",
@@ -448,6 +492,39 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     track = RoomRecording.Streams.identity_with_reconnection(configuration, mode, 0)
     {:ok, stream} = Stream.new(track, mode, %{sample_rate: 8000, channels: 1})
     Vxpipe.Artifacts.RecordingLocator.specification(stream)
+  end
+
+  defp qualify_transfer_instruction(agent) do
+    prompt =
+      String.replace(
+        agent["prompt"],
+        "transfer to @Billing desk",
+        "@tool:transfer to @participant:p4"
+      )
+
+    [variable, participant] = agent["prompt_mentions"]
+
+    {tool_start, tool_length} = :binary.match(prompt, "@tool:transfer")
+    {participant_start, participant_length} = :binary.match(prompt, "@participant:p4")
+
+    tool = %{
+      "kind" => "tool",
+      "tool_ref" => "transfer",
+      "target" => %{"type" => "participant_transfer"},
+      "text" => "@tool:transfer",
+      "start" => tool_start,
+      "end" => tool_start + tool_length
+    }
+
+    participant =
+      Map.merge(participant, %{
+        "syntax" => "qualified",
+        "text" => "@participant:p4",
+        "start" => participant_start,
+        "end" => participant_start + participant_length
+      })
+
+    %{agent | "prompt" => prompt, "prompt_mentions" => [variable, tool, participant]}
   end
 
   defp named_mixed_source do

@@ -58,31 +58,44 @@ defmodule Vxpipe.Calls.SavedMCPToolNames do
     "mcp_" <> prefix <> "_" <> digest
   end
 
-  def upgrade_flow(flow, names) do
-    {participants, visibility} =
-      Enum.map_reduce(flow.participants, flow.tool_visibility.overrides, fn {key, participant},
-                                                                            overrides ->
-        renames = renames(participant.tools, names)
+  # Only the registration and its visibility override change. The prompt compiler
+  # still validates each occurrence against the selection and bytes the author saved.
+  def prepare_registration(flow, names) do
+    {participants, {overrides, prompt_sources}} =
+      Enum.map_reduce(flow.participants, {flow.tool_visibility.overrides, %{}}, fn
+        {key, participant}, {overrides, sources} ->
+          aliases = renames(participant.tools, names)
 
-        tools =
-          Map.new(participant.tools, fn {old, selection} ->
-            name = Map.get(renames, old, old)
-            {name, %{selection | name: name}}
-          end)
+          tools =
+            Map.new(participant.tools, fn {old, selection} ->
+              name = Map.get(aliases, old, old)
+              {name, %{selection | name: name}}
+            end)
 
-        overrides =
-          Map.replace_lazy(overrides, key, fn levels ->
-            Map.new(levels, fn {old, level} -> {Map.get(renames, old, old), level} end)
-          end)
+          overrides =
+            Map.replace_lazy(overrides, key, fn levels ->
+              Map.new(levels, fn {old, level} -> {Map.get(aliases, old, old), level} end)
+            end)
 
-        {{key, %{participant | tools: tools}}, overrides}
+          sources =
+            if map_size(aliases) > 0 and
+                 is_list(participant.prompt_mentions) and
+                 Enum.any?(participant.prompt_mentions, &match?(%{kind: :tool}, &1)) do
+              Map.put(sources, key, {participant, aliases})
+            else
+              sources
+            end
+
+          {{key, %{participant | tools: tools}}, {overrides, sources}}
       end)
 
-    %{
+    upgraded = %{
       flow
       | participants: Map.new(participants),
-        tool_visibility: %{flow.tool_visibility | overrides: visibility}
+        tool_visibility: %{flow.tool_visibility | overrides: overrides}
     }
+
+    {upgraded, prompt_sources}
   end
 
   defp renames(tools, names) do

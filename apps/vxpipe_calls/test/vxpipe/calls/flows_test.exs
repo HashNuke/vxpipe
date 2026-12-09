@@ -19,14 +19,12 @@ defmodule Vxpipe.Calls.FlowsTest do
 
     path = ["defaults", "capabilities", "text_to_speech", "options", "voice"]
 
-    assert {:error,
-            %Vxpipe.CallEngine.Error{code: :invalid_flow, details: %{"path" => ^path}}} =
+    assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow, details: %{"path" => ^path}}} =
              FlowAuthoring.save(authority, tenant.key, source, options)
 
     assert {:ok, draft} = Flows.save(tenant.key, source, options)
 
-    assert {:error,
-            %Vxpipe.CallEngine.Error{code: :invalid_flow, details: %{"path" => ^path}}} =
+    assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow, details: %{"path" => ^path}}} =
              FlowAuthoring.publish(authority, tenant.key, draft.flow_id, 1, options)
 
     picked =
@@ -338,6 +336,7 @@ defmodule Vxpipe.Calls.FlowsTest do
       )
 
     picker = Vxpipe.Calls.EditorToolCatalog.list(data.tenant.key, options)
+
     assert [%{registered_name: "mimepad__create_note", integration: ^id, tool: "create_note"}] =
              Enum.filter(picker.tools, &(&1.type == "mcp"))
 
@@ -381,6 +380,77 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert plan.tool_visibility.overrides[agent.participant_id] == %{
              "mimepad__create_note" => :full
            }
+  end
+
+  test "a bound legacy MCP alias follows its effective registration through publication", data do
+    id = "50000002-0000-4000-8000-000000000002"
+    old = "mcp_create_note_855e604a272c"
+    occupied = "mimepad__create_note"
+    effective = occupied <> "_2"
+    target = %{"type" => "mcp", "integration" => id, "tool" => "create_note"}
+    prompt = "📝 Use @tool:#{old} or @tool:#{occupied}."
+
+    mentions =
+      Enum.map([old, occupied], fn ref ->
+        token = "@tool:" <> ref
+        {start, len} = :binary.match(prompt, token)
+
+        %{
+          "start" => start,
+          "end" => start + len,
+          "text" => token,
+          "kind" => "tool",
+          "tool_ref" => ref,
+          "target" => target
+        }
+      end)
+
+    source =
+      flow_input()
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.merge(%{
+        schema_version: "20261128.01",
+        incoming_call: %{caller: "caller", handled_by: "assistant"}
+      })
+      |> put_in([:participants, "assistant", :prompt], prompt)
+      |> put_in([:participants, "assistant", :prompt_mentions], mentions)
+      |> put_in([:participants, "assistant", :tools], %{old => target, occupied => target})
+
+    record = %{
+      id: id,
+      tenant_key: data.tenant.key,
+      server_name: "mimepad",
+      generation: 1,
+      status: "connected",
+      catalog: [%{"name" => "create_note", "inputSchema" => %{"type" => "object"}}]
+    }
+
+    catalog_options = fn records ->
+      Keyword.put(
+        data.options,
+        :mcp_connection_repository,
+        {Vxpipe.Calls.Test.MCPCatalogFixture, {:ok, records}}
+      )
+    end
+
+    options = catalog_options.([record])
+
+    assert {:ok, draft} = Flows.save(data.tenant.key, source, options)
+    assert draft.validation_errors == []
+
+    assert {:ok, revision} =
+             Flows.publish(data.tenant.key, draft.flow_id, draft.revision, options)
+
+    assert get_in(revision.source, ["participants", "assistant", "prompt_mentions"]) == mentions
+    assert {:ok, prepared} = Vxpipe.Calls.PreparedCallFactory.build(revision, %{}, :web, options)
+    agent = prepared.plan.participants["assistant"]
+    assert agent.prompt == "📝 Use #{effective} or #{occupied}."
+    assert Map.keys(agent.tools) |> Enum.sort() == [occupied, effective]
+    assert agent.tools[effective].remote.integration_id == id
+    assert agent.tools[effective].remote.remote_name == "create_note"
+
+    assert {:error, _reason} =
+             Vxpipe.Calls.PreparedCallFactory.build(revision, %{}, :web, catalog_options.([]))
   end
 
   test "publishes selected tools from saved tenant MCP records and rejects revoked selections", %{
