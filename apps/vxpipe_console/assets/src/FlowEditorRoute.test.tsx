@@ -57,7 +57,7 @@ test("new route creates a flow, replaces its URL without losing edits, and publi
   saveDraft();
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(Object.keys(JSON.parse(String(submitted?.[1]?.body)))).toEqual(["source"]);
+  expect(JSON.parse(String(submitted?.[1]?.body))).toEqual({ source: expect.any(Object), prompt_mentions_version: 1 });
   await waitFor(() => expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf"));
   expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("New draft");
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
@@ -469,7 +469,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
     saveDraft();
     await screen.findByText("Draft saved");
     const save = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1];
-    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed flow" }, base_revision: 2 });
+    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed flow" }, base_revision: 2, prompt_mentions_version: 1 });
   }
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(0);
 });
