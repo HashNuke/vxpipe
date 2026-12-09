@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.PromptMentionTargets do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.CallVariables.Binding
   alias Vxpipe.CallEngine.Flow.{Participant, PromptVariable}
   alias Vxpipe.CallEngine.FlowValidation
 
@@ -213,168 +214,35 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionTargets do
     invalid(path, "must have read access to its section")
   end
 
-  @variable_tool_names ["read_variables", "update_variables", "update_variable"]
-
-  defp validate_tool(mention, participant, path) do
-    with :ok <- check_tool_text(mention, path),
-         :ok <- check_tool_target(mention, participant, path) do
-      :ok
-    end
-  end
-
-  defp check_tool_text(%{text: text, tool_ref: ref}, path)
-       when is_binary(text) and is_binary(ref) do
-    if text == "@tool:" <> ref do
-      :ok
-    else
-      invalid(path ++ ["text"], "must match its tool reference")
-    end
-  end
-
-  defp check_tool_text(_mention, path) do
-    invalid(path ++ ["text"], "must match its tool reference")
-  end
-
-  defp check_tool_target(%{tool_ref: ref, target: target}, participant, path)
-       when is_binary(ref) and is_map(target) do
-    case Map.get(target, :type) || Map.get(target, "type") do
-      :participant_transfer ->
-        check_transfer_tool(ref, target, participant, path)
-
-      "participant_transfer" ->
-        check_transfer_tool(ref, target, participant, path)
-
-      :call_variable ->
-        check_variable_tool(ref, target, participant, path)
-
-      "call_variable" ->
-        check_variable_tool(ref, target, participant, path)
-
-      type when type in [:host, :platform, :mcp, "host", "platform", "mcp"] ->
-        check_configured_tool(ref, target, participant, path)
-
-      _other ->
-        invalid(path ++ ["target", "type"], "must be a supported value")
-    end
-  end
-
-  defp check_tool_target(_mention, _participant, path) do
-    invalid(path, "must reference an enabled tool")
-  end
-
-  defp check_transfer_tool(ref, target, participant, path) do
-    transfers = Map.get(participant, :transfers, [])
-
+  defp validate_tool(%{text: text, tool_ref: ref, target: target}, participant, path) do
     cond do
-      ref != "transfer" ->
-        invalid(path, "must reference an enabled tool")
-
-      map_size(normalize_target(target)) != 1 ->
-        invalid(path, "must reference an enabled tool")
-
-      not is_list(transfers) or transfers == [] ->
-        invalid(path, "must reference an enabled tool")
-
-      true ->
-        :ok
+      text != "@tool:" <> ref -> invalid(path ++ ["text"], "must match its tool reference")
+      enabled_tool?(ref, target, participant) -> :ok
+      true -> invalid(path, "must reference an enabled tool")
     end
   end
 
-  defp check_variable_tool(ref, target, participant, path) do
-    tool = Map.get(target, :tool) || Map.get(target, "tool")
-    grants = get_grants(participant)
+  defp enabled_tool?("transfer", %{type: :participant_transfer}, %{transfers: [_ | _]}), do: true
 
-    cond do
-      ref != tool ->
-        invalid(path, "must reference an enabled tool")
-
-      tool not in @variable_tool_names ->
-        invalid(path ++ ["target", "tool"], "must be a supported value")
-
-      not is_map(grants) ->
-        invalid(path, "must reference an enabled tool")
-
-      tool == "read_variables" and map_size(grants) == 0 ->
-        invalid(path, "must reference an enabled tool")
-
-      tool in ["update_variables", "update_variable"] and
-          not Enum.any?(grants, fn {_s, g} -> g == :read_write end) ->
-        invalid(path, "must reference an enabled tool")
-
-      true ->
-        :ok
-    end
+  defp enabled_tool?(ref, %{type: :call_variable, tool: ref}, %{
+         variable_permissions: %{grants: grants}
+       })
+       when is_map(grants) do
+    Enum.any?(Binding.actions(grants), fn action -> action.definition().name == ref end)
   end
 
-  defp check_configured_tool(ref, target, participant, path) do
-    tools = Map.get(participant, :tools, %{})
-    type = normalize_type(Map.get(target, :type) || Map.get(target, "type"))
-    tool = Map.get(target, :tool) || Map.get(target, "tool")
-    integration = Map.get(target, :integration) || Map.get(target, "integration")
-
-    case fetch_selection(tools, ref) do
-      :error ->
-        invalid(path, "must reference an enabled tool")
-
-      {:ok, selection} ->
-        selection_type = Map.get(selection, :type)
-        selection_tool = Map.get(selection, :tool)
-        selection_integration = Map.get(selection, :integration)
-
-        cond do
-          selection_type != type ->
-            invalid(path, "must reference an enabled tool")
-
-          selection_tool != tool ->
-            invalid(path, "must reference an enabled tool")
-
-          type == :mcp and selection_integration != integration ->
-            invalid(path, "must reference an enabled tool")
-
-          type in [:host, :platform] and not is_nil(integration) ->
-            invalid(path, "must reference an enabled tool")
-
-          true ->
-            :ok
-        end
-    end
-  end
-
-  defp fetch_selection(tools, ref) when is_map(tools) and is_binary(ref) do
+  defp enabled_tool?(ref, %{type: type} = target, %{tools: tools})
+       when type in [:host, :platform, :mcp] and is_map(tools) do
     case Map.fetch(tools, ref) do
-      {:ok, selection} when is_map(selection) -> {:ok, selection}
-      _ -> :error
+      {:ok, selection} when is_map(selection) ->
+        Map.take(selection, Map.keys(target)) == target
+
+      _ ->
+        false
     end
   end
 
-  defp fetch_selection(_tools, _ref), do: :error
-
-  defp get_grants(participant) when is_map(participant) do
-    vp = Map.get(participant, :variable_permissions)
-
-    cond do
-      is_map(vp) and is_map(Map.get(vp, :grants)) -> Map.get(vp, :grants)
-      is_map(vp) -> vp
-      true -> nil
-    end
-  end
-
-  defp get_grants(_participant), do: nil
-
-  defp normalize_target(target) when is_map(target) do
-    Map.new(target, fn
-      {"type", v} -> {:type, v}
-      {"tool", v} -> {:tool, v}
-      {"integration", v} -> {:integration, v}
-      {k, v} -> {k, v}
-    end)
-  end
-
-  defp normalize_type("host"), do: :host
-  defp normalize_type("platform"), do: :platform
-  defp normalize_type("mcp"), do: :mcp
-  defp normalize_type(type) when is_atom(type), do: type
-  defp normalize_type(_), do: nil
+  defp enabled_tool?(_ref, _target, _participant), do: false
 
   defp invalid(path, reason), do: {:error, {path, reason}}
 end

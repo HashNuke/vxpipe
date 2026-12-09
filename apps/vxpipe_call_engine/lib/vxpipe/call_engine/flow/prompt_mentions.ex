@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.PromptMentions do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.Flow.CapabilityRequirements
   alias Vxpipe.CallEngine.Flow.PromptMarkdown
   alias Vxpipe.CallEngine.Flow.PromptMentionRanges
   alias Vxpipe.CallEngine.Flow.PromptMentionTargets
@@ -34,8 +35,6 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
           optional(:tool_ref) => String.t(),
           optional(:target) => tool_target()
         }
-
-  @variable_tools ["read_variables", "update_variables", "update_variable"]
 
   @spec parse(term(), [String.t()]) :: {:ok, [mention()]} | {:error, term()}
   def parse(value, path) when is_list(value) do
@@ -200,7 +199,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
         :call_variable ->
           with {:ok, tool} <- parse_target_tool(Map.get(input, :tool), path ++ ["tool"]),
                :ok <- reject_extra(input, [:integration], path) do
-            if tool in @variable_tools do
+            if Vxpipe.CallEngine.CallVariables.Binding.variable_tool?(tool) do
               {:ok, %{type: :call_variable, tool: tool}}
             else
               invalid(path ++ ["tool"], "must be a supported value")
@@ -284,8 +283,8 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
     end
   end
 
-  @spec validate_flow(map(), map(), String.t()) :: :ok | {:error, term()}
-  def validate_flow(participants, call_variables, schema_version) do
+  @spec validate_flow(map(), map(), String.t(), struct()) :: :ok | {:error, term()}
+  def validate_flow(participants, call_variables, schema_version, defaults) do
     participants
     |> Enum.sort_by(fn {flow_key, _} -> flow_key end)
     |> Enum.reduce_while(:ok, fn {flow_key, participant}, :ok ->
@@ -313,7 +312,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
           case do_validate(
                  Map.get(participant, :prompt),
                  mentions,
-                 participant,
+                 mentionable_tools(participant, defaults),
                  participants,
                  call_variables
                ) do
@@ -322,6 +321,23 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
           end
       end
     end)
+  end
+
+  # Speech activation omits the platform idle action, including local aliases.
+  defp mentionable_tools(participant, defaults) do
+    case CapabilityRequirements.effective_ref(participant, defaults, :speech_to_speech) do
+      {nil, _path} ->
+        participant
+
+      {_selection, _path} ->
+        tools =
+          Map.reject(participant.tools, fn
+            {_ref, %{type: :platform, tool: "idle"}} -> true
+            _entry -> false
+          end)
+
+        %{participant | tools: tools}
+    end
   end
 
   @spec compile_resolved(String.t(), [mention()], map(), map(), map(), keyword()) ::
