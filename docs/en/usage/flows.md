@@ -133,7 +133,7 @@ The model receives “Use transfer to reach p5.” Copying a selected participan
 
 Source ranges count UTF-8 bytes from the start of the prompt. The end offset is exclusive. When sending source through HTTP or MCP, include a binding for each occurrence that should compile. For example, a prompt beginning with `{{case.status}}` uses `{"kind":"variable","section":"case","field":"status","text":"{{case.status}}","start":0,"end":15}`. The model sees `case.status` and can use `read_variables` to read its value. Use bracket notation for fields such as `{{case["claim number"]}}`.
 
-Existing flows using `20261125.01` or `20261128.01` can adopt names and mentions on their next draft edit. Opening them preserves the original references and source. Historical versions `20260915.01` and `20261004.01` remain read-only.
+Existing flows using `20261125.01` or `20261128.01` can adopt names and mentions on their next draft edit. Opening them preserves the original references and source. Historical versions `20260915.01` and `20261004.01` remain read-only. If a tab opened before the editor update encounters a save conflict, copy any unsaved instructions, refresh the browser page, reopen the latest revision and reapply your edit. Select any participant or tool you want to bind.
 
 
 ### Participant guardrails
