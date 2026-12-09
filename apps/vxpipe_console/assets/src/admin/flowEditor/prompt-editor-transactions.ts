@@ -317,9 +317,7 @@ function spliceSource(
 }
 
 function cloneMention(mention: PromptMention): PromptMention {
-  return mention.kind === "participant"
-    ? { start: mention.start, end: mention.end, text: mention.text, kind: mention.kind, participant_ref: mention.participant_ref }
-    : { start: mention.start, end: mention.end, text: mention.text, kind: mention.kind, section: mention.section, field: mention.field };
+  return mention.kind === "tool" ? { ...mention, target: { ...mention.target } } : { ...mention };
 }
 
 /** Semantic equality: same ranges, text, and kind-specific identity. */
