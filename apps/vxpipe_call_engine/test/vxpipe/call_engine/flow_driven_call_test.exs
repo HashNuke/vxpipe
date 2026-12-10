@@ -664,13 +664,13 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert participant_id == caller.participant_id
 
-    assert [{participant_authority, _value}] =
+    assert [{participant_supervisor, _value}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
-               {:participant, plan.tenant_id, room_id, caller.participant_id}
+               {:participant_supervisor, plan.tenant_id, room_id, caller.participant_id}
              )
 
-    Process.exit(participant_authority, :kill)
+    Process.exit(participant_supervisor, :kill)
 
     assert_receive {:test_archive_fact,
                     %Fact{
@@ -1946,12 +1946,12 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert Registry.lookup(
              Vxpipe.CallEngine.RoomRegistry,
-             {:participant, plan.tenant_id, room_id, caller.participant_id}
+             {:participant_supervisor, plan.tenant_id, room_id, caller.participant_id}
            ) == []
 
     assert Registry.lookup(
              Vxpipe.CallEngine.RoomRegistry,
-             {:participant, plan.tenant_id, room_id, receiver.participant_id}
+             {:participant_supervisor, plan.tenant_id, room_id, receiver.participant_id}
            ) == []
 
     assert AgentActivationSupervisor.whereis_child(receiver.activation_id, :session) == nil
@@ -2248,13 +2248,10 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
   end
 
   defp participant_registered?(room_id, participant_id) do
-    case Registry.lookup(
-           Vxpipe.CallEngine.RoomRegistry,
-           {:participant, "tenant-test", room_id, participant_id}
-         ) do
-      [{pid, _value}] -> Process.alive?(pid)
-      [] -> false
-    end
+    match?(
+      {:ok, _snapshot},
+      CallEngine.participant_snapshot("tenant-test", room_id, participant_id)
+    )
   end
 
   defp attach_caller(plan, room, caller, connection_id, output_sink \\ nil) do

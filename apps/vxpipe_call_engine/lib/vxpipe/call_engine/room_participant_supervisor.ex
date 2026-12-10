@@ -4,6 +4,7 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
   use DynamicSupervisor
 
   alias Vxpipe.CallEngine.Command.JoinParticipant
+  alias Vxpipe.CallEngine.Participant.Snapshot
   alias Vxpipe.CallEngine.ParticipantSupervisor
 
   def start_link(options) do
@@ -23,20 +24,19 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
   def init(:ok), do: DynamicSupervisor.init(strategy: :one_for_one)
 
   def start_participant(incarnation_id, %JoinParticipant{} = command, options \\ []) do
+    snapshot = Snapshot.from_join(command, incarnation_id)
+
     participant_options =
       options
       |> Keyword.take([:agent_activation])
-      |> Keyword.merge(command: command, incarnation_id: incarnation_id)
+      |> Keyword.put(:snapshot, snapshot)
 
     case DynamicSupervisor.start_child(
            via(incarnation_id),
            {ParticipantSupervisor, participant_options}
          ) do
       {:ok, participant_supervisor} ->
-        participant_authority = ParticipantSupervisor.authority(participant_supervisor)
-
-        {:ok, participant_supervisor,
-         Vxpipe.CallEngine.ParticipantAuthority.snapshot(participant_authority)}
+        {:ok, participant_supervisor, snapshot}
 
       {:error, {:already_started, _pid}} ->
         {:error, :participant_already_exists}

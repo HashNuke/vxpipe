@@ -139,9 +139,9 @@ restarting authoritative state.
 
 The next slice accepts `Vxpipe.CallEngine.Command.JoinParticipant` for a live
 room. The room authority serializes admission and starts each temporary
-participant authority through the room incarnation's named dynamic participant
-supervisor. The resulting public snapshot contains domain identity and state,
-not gateway sessions, WebRTC, JSON, or RTVI data.
+participant supervisor under the room incarnation's dynamic participant supervisor.
+The participant supervisor registers its immutable public snapshot in the room
+registry, where callers can read its domain identity and state directly.
 
 Development rooms can also resolve a deterministic text agent. Its agent
 participant uses the normal participant supervisor, while its responder runs as
