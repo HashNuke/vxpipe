@@ -767,10 +767,10 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
       command_id: "command-phone",
       correlation_id: "turn-phone",
       codec: :linear16,
-      sample_rate: 48_000,
+      sample_rate: 16_000,
       channels: 1,
       byte_order: :little,
-      payload: :binary.copy(<<1_000::little-signed-16>>, 960),
+      payload: :binary.copy(<<1_000::little-signed-16>>, 320),
       reply_to: reply_to
     }
   end

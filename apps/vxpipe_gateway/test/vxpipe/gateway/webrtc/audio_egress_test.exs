@@ -7,6 +7,8 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
   alias Vxpipe.Gateway.TestOpusEncoder
   alias Vxpipe.Gateway.WebRTC.AudioEgress
 
+  @room_format %{sample_rate: 48_000, frame_samples: 960, channels: 1}
+
   test "reframes split PCM, paces RTP, pads the tail, and acknowledges playout" do
     test_process = self()
 
@@ -23,6 +25,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -87,6 +90,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -146,6 +150,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -213,6 +218,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -246,6 +252,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -302,6 +309,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -357,6 +365,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -393,6 +402,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -440,6 +450,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -482,6 +493,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
@@ -523,6 +535,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
     egress =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant-test",
          room_id: "room-test",
          incarnation_id: "incarnation-test",
