@@ -73,6 +73,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     Vxpipe.CallEngine.Flow.WaitSounds,
     Vxpipe.CallEngine.RemoteMCP.ResolvedTool,
     Vxpipe.CallEngine.WaitSounds.PreparedAssets,
+    Vxpipe.CallEngine.Media.RoomFormat,
     Vxpipe.CallEngine.OpeningAudio.Asset,
     Vxpipe.CallEngine.OpeningAudio.WaveDecoder,
     Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding,
