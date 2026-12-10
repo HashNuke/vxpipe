@@ -111,7 +111,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
             |> put_in([:defaults, :capabilities, :text_to_speech], %{
               provider: "deepgram",
               model: "flux-haley-en",
-              options: %{encoding: "linear16", sample_rate: 48_000}
+              options: %{encoding: "linear16", sample_rate: 16_000}
             })
             |> put_in([:participants, "agent", :tools, "submitted_host_tool"], %{
               type: "host",

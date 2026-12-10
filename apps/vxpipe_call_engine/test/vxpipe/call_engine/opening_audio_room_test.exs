@@ -280,7 +280,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
   for blocker <- [:model, :media] do
     test "resumes the same wait cursor after opening playback while #{blocker} readiness is pending" do
-      configure_48k_room()
+      Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
       configure_speech_runtime()
       configure_agent_runtime_provider(Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider)
       owner = self()
@@ -524,7 +524,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
   for source <- [:file_url, :text] do
     test "records the opening announcement on the room track without attributing it to the caller during #{source} opening" do
-      configure_48k_room()
+      Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
       configure_speech_runtime()
 
       configure_opening_audio(
@@ -819,7 +819,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   end
 
   test "reuses bounded rendered text for the same tenant and text-to-speech identity" do
-    configure_48k_room()
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     configure_speech_runtime()
     configure_opening_audio({:error, :unexpected_file_fetch})
 
@@ -939,7 +939,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   end
 
   test "starting a pre-admitted plan preserves its prepared 16 kHz audio format" do
-    configure_48k_room()
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     configure_speech_runtime()
     format = %{sample_rate: 16_000, frame_samples: 320, channels: 1}
     assert {:ok, plan} = CallEngine.prepare_call_audio(compile_plan(), room_format: format)
@@ -950,7 +950,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   end
 
   test "a historical 48 kHz prepared plan retains its clock after a default change" do
-    configure_48k_room()
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     configure_speech_runtime()
     assert {:ok, plan} = CallEngine.prepare_call_audio(compile_plan())
     legacy_plan = %{plan | wait_sound_assets: Map.delete(plan.wait_sound_assets, :room_format)}
@@ -1015,7 +1015,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   end
 
   test "plays a file opening through a supervised room worker without text-to-speech" do
-    configure_48k_room()
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     configure_speech_runtime()
 
     configure_opening_audio(
@@ -1944,22 +1944,6 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     on_exit(fn ->
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, original)
     end)
-  end
-
-  defp configure_48k_room do
-    app = Vxpipe.CallEngine.Application
-    original = Application.fetch_env!(:vxpipe_call_engine, app)
-    on_exit(fn -> Application.put_env(:vxpipe_call_engine, app, original) end)
-
-    Application.put_env(
-      :vxpipe_call_engine,
-      app,
-      Keyword.update!(
-        original,
-        :room_mixer,
-        &Keyword.merge(&1, sample_rate: 48_000, frame_samples: 960)
-      )
-    )
   end
 
   defp configure_recording_clock(clock) do

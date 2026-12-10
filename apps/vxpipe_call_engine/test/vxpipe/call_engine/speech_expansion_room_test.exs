@@ -80,16 +80,14 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     :ok
   end
 
-  for {provider, model, voice, output_samples_per_input} <- [
-        {"assemblyai", "assemblyai-tts-1", "aai-kyla", 2},
-        {"cartesia", "sonic-3.6", "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4", 2},
-        {"elevenlabs", "eleven_flash_v2_5", "JBFqnCBsd6RMkjVDRZzb", 3}
+  for {provider, model, voice} <- [
+        {"assemblyai", "assemblyai-tts-1", "aai-kyla"},
+        {"cartesia", "sonic-3.6", "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4"},
+        {"elevenlabs", "eleven_flash_v2_5", "JBFqnCBsd6RMkjVDRZzb"}
       ] do
     @tag selection: %{provider: provider, model: model, options: %{voice: voice}}
-    @tag output_samples_per_input: output_samples_per_input
     test "#{provider} compiled room finishes speech only after credited playout", %{
-      selection: selection,
-      output_samples_per_input: output_samples_per_input
+      selection: selection
     } do
       {plan, room} = start_room(selection)
       assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
@@ -107,11 +105,10 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
 
       context = expect_utterance(selection.provider, wire, "Echo: hello")
       pcm = :binary.copy(<<1, 0>>, 320)
-      output_pcm = :binary.copy(<<1, 0>>, 320 * output_samples_per_input)
       wire_reference = TestTextToSpeechTransport.deliver_audio_with_result(wire, {context, pcm})
 
       assert_receive {:test_audio_output, ^sink,
-                      %{correlation_id: "first", payload: ^output_pcm, sample_rate: 48_000}},
+                      %{correlation_id: "first", payload: ^pcm, sample_rate: 16_000}},
                      2_000
 
       assert_receive {:test_tts_audio_result, ^wire_reference, :ok}, 2_000
@@ -123,10 +120,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     end
 
     @tag selection: %{provider: provider, model: model, options: %{voice: voice}}
-    @tag output_samples_per_input: output_samples_per_input
     test "#{provider} compiled room interruption retires synthesis before replacement", %{
-      selection: selection,
-      output_samples_per_input: output_samples_per_input
+      selection: selection
     } do
       {plan, room} = start_room(selection)
       assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
@@ -192,10 +187,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
       next_reference =
         TestTextToSpeechTransport.deliver_audio_with_result(wire, {second_context, <<2, 0>>})
 
-      output_pcm = :binary.copy(<<2, 0>>, output_samples_per_input)
-
       assert_receive {:test_audio_output, ^sink,
-                      %{correlation_id: "second", payload: ^output_pcm, sample_rate: 48_000}},
+                      %{correlation_id: "second", payload: <<2, 0>>, sample_rate: 16_000}},
                      2_000
 
       assert_receive {:test_tts_audio_result, ^next_reference, :ok}, 2_000
@@ -245,10 +238,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
          [text: JSON.encode!(%{event: "task_continued", data: %{audio: Base.encode16(pcm)}})]}
       )
 
-      output = pcm <> pcm
-
       assert_receive {:test_audio_output, ^sink,
-                      %{correlation_id: ^correlation, payload: ^output, sample_rate: 48_000}},
+                      %{correlation_id: ^correlation, payload: ^pcm, sample_rate: 16_000}},
                      2000
 
       if correlation == "first" do

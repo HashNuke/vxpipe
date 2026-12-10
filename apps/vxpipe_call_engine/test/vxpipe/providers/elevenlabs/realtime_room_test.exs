@@ -36,6 +36,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
   alias Vxpipe.Providers.ElevenLabs.{Realtime, RealtimeSession}
 
   setup do
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     settings =
