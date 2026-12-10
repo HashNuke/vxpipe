@@ -378,7 +378,7 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
     [{pid, _value}] =
       Registry.lookup(
         Vxpipe.CallEngine.RoomRegistry,
-        {:participant, plan.tenant_id, plan.room_id, participant_id}
+        {:participant_supervisor, plan.tenant_id, plan.room_id, participant_id}
       )
 
     _ = :sys.get_state(pid)

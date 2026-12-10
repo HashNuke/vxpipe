@@ -3,33 +3,24 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
 
   use Supervisor
 
-  alias Vxpipe.CallEngine.{AgentActivationSupervisor, ParticipantAuthority}
+  alias Vxpipe.CallEngine.AgentActivationSupervisor
 
   def start_link(options) do
-    command = Keyword.fetch!(options, :command)
+    snapshot = Keyword.fetch!(options, :snapshot)
 
-    Supervisor.start_link(__MODULE__, options,
-      name: via(command.tenant_id, command.room_id, command.participant_id)
-    )
+    Supervisor.start_link(__MODULE__, options, name: via(snapshot))
   end
 
   def child_spec(options) do
-    command = Keyword.fetch!(options, :command)
+    snapshot = Keyword.fetch!(options, :snapshot)
 
     %{
-      id: {__MODULE__, command.participant_id},
+      id: {__MODULE__, snapshot.participant_id},
       start: {__MODULE__, :start_link, [options]},
       restart: :temporary,
       shutdown: :infinity,
       type: :supervisor
     }
-  end
-
-  @spec authority(Supervisor.supervisor()) :: pid()
-  def authority(supervisor) do
-    case Supervisor.which_children(supervisor) do
-      children when is_list(children) -> child_pid(children, :authority)
-    end
   end
 
   @spec registered?(String.t(), String.t(), String.t(), pid()) :: boolean()
@@ -47,24 +38,21 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
 
   @impl true
   def init(options) do
-    authority =
-      options
-      |> Keyword.take([:command, :incarnation_id])
-      |> then(&Supervisor.child_spec({ParticipantAuthority, &1}, participant_child(:authority)))
-
     children =
       case Keyword.get(options, :agent_activation) do
         nil ->
-          [authority]
+          []
 
         activation_options when is_list(activation_options) ->
           activation =
             Supervisor.child_spec(
               {AgentActivationSupervisor, activation_options},
-              participant_child(:agent_activation)
+              id: :agent_activation,
+              restart: :temporary,
+              significant: true
             )
 
-          [authority, activation]
+          [activation]
       end
 
     Supervisor.init(children,
@@ -73,18 +61,8 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
     )
   end
 
-  defp participant_child(id), do: [id: id, restart: :temporary, significant: true]
-
-  defp child_pid(children, id) do
-    case List.keyfind(children, id, 0) do
-      {^id, pid, _type, _modules} when is_pid(pid) -> pid
-      _missing -> raise "participant child #{inspect(id)} is unavailable"
-    end
-  end
-
-  defp via(tenant_id, room_id, participant_id) do
-    {:via, Registry,
-     {Vxpipe.CallEngine.RoomRegistry,
-      {:participant_supervisor, tenant_id, room_id, participant_id}}}
+  defp via(snapshot) do
+    key = {:participant_supervisor, snapshot.tenant_id, snapshot.room_id, snapshot.participant_id}
+    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, key, snapshot}}
   end
 end

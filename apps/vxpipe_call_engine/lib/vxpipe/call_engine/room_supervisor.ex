@@ -25,7 +25,6 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
     ConnectionSpeechPreparation,
     Error,
     Id,
-    ParticipantAuthority,
     PlanStartup,
     RoomAuthority,
     RoomCapabilitySupervisor,
@@ -155,13 +154,13 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   end
 
   def participant_snapshot(tenant_id, room_id, participant_id) do
-    key = {:participant, tenant_id, room_id, participant_id}
+    key = {:participant_supervisor, tenant_id, room_id, participant_id}
 
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key) do
-      [{participant_authority, _value}] ->
-        {:ok, ParticipantAuthority.snapshot(participant_authority)}
-
-      [] ->
+    with [{supervisor, snapshot}] <- Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key),
+         true <- Process.alive?(supervisor) do
+      {:ok, snapshot}
+    else
+      _missing ->
         {:error,
          Error.new(
            :participant_not_found,
@@ -169,14 +168,6 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
            details: %{"participant_id" => participant_id}
          )}
     end
-  catch
-    :exit, _reason ->
-      {:error,
-       Error.new(
-         :participant_not_found,
-         "The participant does not exist.",
-         details: %{"participant_id" => participant_id}
-       )}
   end
 
   @spec record_telephony_usage([Observation.t()]) ::

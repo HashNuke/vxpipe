@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.JoinParticipantTest do
   alias Vxpipe.CallEngine.Command.{CreateRoom, JoinParticipant}
   alias Vxpipe.CallEngine.{Error, RoomAuthority, RoomIncarnationSupervisor, RoomSupervisor}
   alias Vxpipe.CallEngine.Participant.Snapshot
-  alias Vxpipe.CallEngine.ParticipantAuthority
+  alias Vxpipe.CallEngine.RoomParticipantSupervisor
 
   test "admits one participant beneath an existing room incarnation" do
     room_id = unique_id("room")
@@ -40,6 +40,34 @@ defmodule Vxpipe.CallEngine.JoinParticipantTest do
              CallEngine.join_participant(command)
   end
 
+  test "a human participant snapshot follows its supervisor's lifetime" do
+    room = create_room(unique_id("room"))
+    command = join_command(room.room_id)
+    participant_id = command.participant_id
+
+    assert {:ok, participant} = CallEngine.join_participant(command)
+
+    assert {:ok, ^participant} =
+             CallEngine.participant_snapshot(command.tenant_id, room.room_id, participant_id)
+
+    key = {:participant_supervisor, command.tenant_id, room.room_id, participant_id}
+    assert [{supervisor, ^participant}] = Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key)
+    monitor = Process.monitor(supervisor)
+    assert [] = Supervisor.which_children(supervisor)
+
+    assert :ok = RoomParticipantSupervisor.stop_participant(room.incarnation_id, supervisor)
+    assert_receive {:DOWN, ^monitor, :process, ^supervisor, :shutdown}
+
+    assert {:error,
+            %Error{
+              code: :participant_not_found,
+              message: "The participant does not exist.",
+              details: %{"participant_id" => ^participant_id}
+            }} = CallEngine.participant_snapshot(command.tenant_id, room.room_id, participant_id)
+
+    assert {:ok, ^participant} = CallEngine.join_participant(command)
+  end
+
   test "rejects admission to a room that does not exist" do
     assert {:ok, command} =
              JoinParticipant.new(
@@ -70,21 +98,21 @@ defmodule Vxpipe.CallEngine.JoinParticipantTest do
 
     assert {:ok, participant} = CallEngine.join_participant(command)
 
-    assert [{participant_authority, _value}] =
+    assert [{participant_supervisor, ^participant}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
-               {:participant, "tenant-demo", room_id, participant_id}
+               {:participant_supervisor, "tenant-demo", room_id, participant_id}
              )
 
     assert [{room_authority, _value}] =
              Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {"tenant-demo", room_id})
 
-    participant_monitor = Process.monitor(participant_authority)
+    participant_monitor = Process.monitor(participant_supervisor)
     # A reply from the monitored process orders monitor installation before room teardown.
-    assert ^participant = ParticipantAuthority.snapshot(participant_authority)
+    _ = :sys.get_state(participant_supervisor)
     Process.exit(room_authority, :kill)
 
-    assert_receive {:DOWN, ^participant_monitor, :process, ^participant_authority, :shutdown}
+    assert_receive {:DOWN, ^participant_monitor, :process, ^participant_supervisor, :shutdown}
   end
 
   test "scoped admission rejects a stale incarnation without creating a participant" do

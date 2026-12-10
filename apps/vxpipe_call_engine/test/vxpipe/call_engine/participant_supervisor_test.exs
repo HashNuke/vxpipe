@@ -35,10 +35,10 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
 
     assert participant.participant_id == participant_id
 
-    assert [{participant_authority, _value}] =
+    assert [{^participant_supervisor, ^participant}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
-               {:participant, "tenant-test", command.room_id, participant_id}
+               {:participant_supervisor, "tenant-test", command.room_id, participant_id}
              )
 
     assert [{activation_supervisor, _value}] =
@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
 
     assert is_pid(AgentActivationSupervisor.whereis_child(activation_id, :session))
 
-    authority_monitor = Process.monitor(participant_authority)
+    participant_monitor = Process.monitor(participant_supervisor)
     activation_monitor = Process.monitor(activation_supervisor)
 
     assert :ok =
@@ -58,7 +58,7 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
                participant_supervisor
              )
 
-    assert_receive {:DOWN, ^authority_monitor, :process, ^participant_authority, :shutdown}
+    assert_receive {:DOWN, ^participant_monitor, :process, ^participant_supervisor, :shutdown}
     assert_receive {:DOWN, ^activation_monitor, :process, ^activation_supervisor, :shutdown}
 
     assert {:ok, human_command} =

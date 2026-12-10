@@ -3,6 +3,8 @@ defmodule Vxpipe.CallEngine.Participant.Snapshot do
   The public state of one participant admitted to a room incarnation.
   """
 
+  alias Vxpipe.CallEngine.Command.JoinParticipant
+
   @enforce_keys [
     :tenant_id,
     :room_id,
@@ -25,6 +27,20 @@ defmodule Vxpipe.CallEngine.Participant.Snapshot do
           created_by_actor_id: String.t(),
           created_by_command_id: String.t()
         }
+
+  @spec from_join(JoinParticipant.t(), String.t()) :: t()
+  def from_join(%JoinParticipant{} = command, incarnation_id) do
+    %__MODULE__{
+      tenant_id: command.tenant_id,
+      room_id: command.room_id,
+      incarnation_id: incarnation_id,
+      participant_id: command.participant_id,
+      role: command.role,
+      state: :joined,
+      created_by_actor_id: command.actor_id,
+      created_by_command_id: command.id
+    }
+  end
 
   @spec to_public(t()) :: map()
   def to_public(%__MODULE__{} = snapshot) do

@@ -154,13 +154,13 @@ defmodule Vxpipe.CallEngine.TextTurnTest do
                       correlation_id: "client-message-1"
                     }}
 
-    assert [{participant_authority, _value}] =
+    assert [{participant_supervisor, _value}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
-               {:participant, "tenant-demo", room_id, participant.participant_id}
+               {:participant_supervisor, "tenant-demo", room_id, participant.participant_id}
              )
 
-    Process.exit(participant_authority, :kill)
+    Process.exit(participant_supervisor, :kill)
 
     assert_receive {:vxpipe_connection_unavailable, :participant_unavailable}
     Process.demonitor(room_monitor, [:flush])

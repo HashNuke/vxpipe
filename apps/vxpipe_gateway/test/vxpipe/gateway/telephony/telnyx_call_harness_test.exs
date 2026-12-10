@@ -1839,7 +1839,8 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       [{source_agent, _value}] =
         Registry.lookup(
           Vxpipe.CallEngine.RoomRegistry,
-          {:participant, context.plan.tenant_id, context.plan.room_id, reception.participant_id}
+          {:participant_supervisor, context.plan.tenant_id, context.plan.room_id,
+           reception.participant_id}
         )
 
       source_monitor = Process.monitor(source_agent)
