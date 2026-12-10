@@ -251,7 +251,7 @@ defmodule Vxpipe.CallEngine.RoomMixer.Fanout do
   end
 
   defp mixed_frame(frames, mode, delivery) do
-    {:ok, payload} = PCM.mix(Enum.map(frames, & &1.payload))
+    {:ok, payload} = PCM.mix(Enum.map(frames, & &1.payload), delivery.format)
 
     %MixedFrame{
       tenant_id: delivery.identity.tenant_id,

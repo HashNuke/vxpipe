@@ -7,16 +7,16 @@ defmodule Vxpipe.Gateway.Media.PCMSource do
   alias Vxpipe.CallEngine.Media.MixedFrame
   alias Vxpipe.Gateway.Media.PlaybackFrame
 
-  @sample_rate 48_000
+  def_options(sample_rate: [spec: pos_integer(), default: 48_000])
 
   def_output_pad(:output,
-    accepted_format: %RawAudio{sample_format: :s16le, sample_rate: @sample_rate, channels: 1},
+    accepted_format: %RawAudio{sample_format: :s16le, channels: 1},
     flow_control: :push
   )
 
   @impl true
   def handle_playing(_context, state) do
-    stream_format = %RawAudio{sample_format: :s16le, sample_rate: @sample_rate, channels: 1}
+    stream_format = %RawAudio{sample_format: :s16le, sample_rate: state.sample_rate, channels: 1}
     {[stream_format: {:output, stream_format}], state}
   end
 

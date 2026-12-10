@@ -409,7 +409,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
         } = state
       ) do
     with true <- recovery_eligible?(state) and state.private_media == nil,
-         {:ok, asset} <- Vxpipe.Gateway.Telephony.CallerRecoveryCue.asset(kind),
+         format = Vxpipe.CallEngine.Media.RoomFormat.for_incarnation(state.binding.incarnation_id),
+         {:ok, asset} <-
+           Vxpipe.Gateway.Telephony.CallerRecoveryCue.asset(kind, format.sample_rate),
          {:ok, player} <-
            state.child_supervisor.start_child(
              state.connection_id,

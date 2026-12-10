@@ -10,7 +10,7 @@ defmodule Vxpipe.Providers.Telnyx.AudioIngressPipeline do
   import Membrane.ChildrenSpec
 
   alias Membrane.{Buffer, Pipeline, Time}
-  alias Vxpipe.CallEngine.Media.AudioFrame
+  alias Vxpipe.CallEngine.Media.{AudioFrame, RoomFormat}
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.Gateway.Media.{MonoMixer, PCMFrame, PCMSink}
 
@@ -19,7 +19,6 @@ defmodule Vxpipe.Providers.Telnyx.AudioIngressPipeline do
     PacketSource
   }
 
-  @sample_rate 48_000
   @channels 1
   @input_format %{codec: :opus, sample_rate: 16000, channels: 1}
 
@@ -43,7 +42,10 @@ defmodule Vxpipe.Providers.Telnyx.AudioIngressPipeline do
   def handle_init(_context, options) do
     preparation_reference = make_ref()
 
+    format = RoomFormat.from_options(options)
+
     state = %{
+      format: format,
       pipeline_id: Keyword.fetch!(options, :pipeline_id),
       owner: Keyword.fetch!(options, :owner),
       tenant_id: Keyword.fetch!(options, :tenant_id),
@@ -71,12 +73,12 @@ defmodule Vxpipe.Providers.Telnyx.AudioIngressPipeline do
       |> child(:clock_aligner, %ClockAligner{
         clock_origin_ms: Keyword.fetch!(options, :clock_origin_ms)
       })
-      |> child(:decoder, %Membrane.Opus.Decoder{sample_rate: @sample_rate})
+      |> child(:decoder, %Membrane.Opus.Decoder{sample_rate: format.sample_rate})
       |> child(:mono_mixer, MonoMixer)
       |> child(:frame_parser, %Membrane.RawAudioParser{
         chunk_duration: Time.milliseconds(20)
       })
-      |> child(:sink, PCMSink)
+      |> child(:sink, %PCMSink{sample_rate: format.sample_rate})
 
     {[spec: specification], state}
   end
@@ -134,8 +136,8 @@ defmodule Vxpipe.Providers.Telnyx.AudioIngressPipeline do
       participant_id: state.participant_id,
       connection_id: state.connection_id,
       track_id: state.track_id,
-      timestamp: Time.as_seconds(buffer.pts * @sample_rate, :round),
-      sample_rate: @sample_rate,
+      timestamp: Time.as_seconds(buffer.pts * state.format.sample_rate, :round),
+      sample_rate: state.format.sample_rate,
       channels: @channels,
       payload: buffer.payload
     }

@@ -193,12 +193,61 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipelineTest do
              AudioPipeline.push(pipeline_id, %{input | sequence_number: 8, track_id: "track-b"})
   end
 
-  defp start_pipeline do
+  test "decodes stereo Opus on a 48 kHz RTP clock into 16 kHz mono room frames" do
+    pipeline_id = start_pipeline(%{sample_rate: 16_000, frame_samples: 320, channels: 1})
+    packet = encode(:binary.copy(<<1000::little-signed-16, 500::little-signed-16>>, 960), 2, 960)
+    assert :ok = AudioPipeline.prepare_track(pipeline_id, @input_track)
+
+    for i <- 0..1 do
+      assert :ok =
+               AudioPipeline.push(
+                 pipeline_id,
+                 frame(7 + i, 96_000 + 960 * i, 1_043 + 20 * i, packet)
+               )
+
+      assert_receive {:vxpipe_audio_pipeline, ^pipeline_id, %PCMFrame{} = pcm}, @pipeline_timeout
+
+      assert {pcm.sample_rate, pcm.channels, pcm.timestamp, byte_size(pcm.payload)} ==
+               {16_000, 1, 640 + 320 * i, 640}
+    end
+  end
+
+  for rate <- [16_000, 48_000] do
+    @rate rate
+    test "reordered and missing RTP packets retain the #{@rate} Hz room timeline" do
+      samples = div(@rate, 50)
+      format = %{sample_rate: @rate, channels: 1, frame_samples: samples}
+      pipeline = start_pipeline(format, 100)
+      assert :ok = AudioPipeline.prepare_track(pipeline, @input_track)
+      packet = encode(:binary.copy(<<1000::little-signed-16>>, 960), 1, 960)
+
+      for {index, arrival} <- Enum.with_index([0, 2, 1, 4, 5]) do
+        assert :ok =
+                 AudioPipeline.push(
+                   pipeline,
+                   frame(7 + index, 96_000 + 960 * index, 1_000 + arrival, packet)
+                 )
+      end
+
+      for index <- [0, 1, 2, 4, 5] do
+        assert_receive {:vxpipe_audio_pipeline, ^pipeline, %PCMFrame{} = pcm}, @pipeline_timeout
+
+        assert {pcm.sample_rate, pcm.timestamp, byte_size(pcm.payload)} ==
+                 {@rate, index * samples, samples * 2}
+      end
+    end
+  end
+
+  defp start_pipeline(
+         format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960},
+         jitter_latency \\ 0
+       ) do
     pipeline_id = "audio-pipeline-#{System.unique_integer([:positive, :monotonic])}"
 
     _supervisor =
       start_supervised!(
         {AudioPipeline,
+         room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
          tenant_id: "tenant-demo",
@@ -207,7 +256,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipelineTest do
          participant_id: "part-human",
          connection_id: "conn-demo",
          clock_origin_ms: 1_000,
-         jitter_latency: 0}
+         jitter_latency: jitter_latency}
       )
 
     assert_receive {:vxpipe_audio_pipeline_ready, ^pipeline_id}, @pipeline_timeout

@@ -16,14 +16,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     Usage
   }
 
-  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, OutputSink, PCMResampler}
+  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, OutputSink, PCMResampler, PlaybackDownsampler}
   alias Vxpipe.CallEngine.MediaPolicy.Effective
   alias Vxpipe.CallEngine.Speech.{Audio, Event, OutputTurn, Session}
   alias Vxpipe.CallEngine.Telemetry
 
   @max_output_stt_buffer 16
-  @max_output_stt_restart_attempts 10
-  @output_stt_retry_ms 200
 
   defdelegate admit_response(turn_ref, context, sequence, state), to: ResponseQueue
   defdelegate admit_reply(turn_ref, sequence, state), to: ResponseQueue
@@ -36,8 +34,17 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         with :ok <- Session.validate_audio(state.session, audio),
              true <- audio_route_permitted?(state, state.agent_id, state.human_id),
              {frame, state} = output_frame(output, audio, state) do
-          {request, timer} = OutputSink.request_push(state.sink, frame)
-          {:noreply, %{state | output_delivery: %{request: request, timer: timer, audio: audio}}}
+          if frame.payload == <<>> do
+            case Session.ack_audio(state.session, audio) do
+              :ok -> {:noreply, feed_output_stt(audio, state)}
+              failure -> stop_audio_failure(:credit, failure, state)
+            end
+          else
+            {request, timer} = OutputSink.request_push(state.sink, frame)
+
+            {:noreply,
+             %{state | output_delivery: %{request: request, timer: timer, audio: audio}}}
+          end
         else
           false -> discard_denied_audio(audio, state)
           failure -> stop_audio_failure(:validation, failure, state)
@@ -62,6 +69,64 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
       {:reply, result} -> delivered(result, state)
       :timeout -> delivered({:error, :timeout}, state)
       _unavailable -> delivered({:error, :sink_unavailable}, state)
+    end
+  end
+
+  def drain_output(%{active_output: %{filter: %PlaybackDownsampler{} = filter} = output} = state) do
+    case PlaybackDownsampler.finish(filter) do
+      {<<>>, _} ->
+        finish_generation(state)
+
+      {pcm, _} ->
+        {request, timer} = OutputSink.request_push(state.sink, playout_frame(output, pcm, state))
+
+        {:noreply,
+         %{state | output_delivery: %{request: request, timer: timer, tail: output.output.ref}}}
+    end
+  end
+
+  def drain_output(state), do: finish_generation(state)
+
+  defp finish_generation(state) do
+    state = OutputTranscript.acknowledge_generation(state)
+    output = state.active_output
+
+    case finish_output_stt_input(state) do
+      :ok ->
+        case OutputSink.finish(state.sink, output.sink_turn, self()) do
+          :ok ->
+            OutputTranscript.generated(state)
+
+          {:error, _reason} = failure ->
+            stop_audio_failure(:finish, failure, state)
+        end
+
+      {:error, reason} ->
+        # A rejected finalization need not terminate its provider. Retire
+        # that recognition generation before admitting another reply.
+        _ = notify_output_stt_unavailable(state, reason)
+
+        case OutputSink.finish(state.sink, output.sink_turn, self()) do
+          :ok ->
+            handle_output_stt_failure(%{
+              state
+              | active_output: %{output | generation_done?: true, stt_text: :failed}
+            })
+
+          {:error, _reason} = failure ->
+            stop_audio_failure(:finish, failure, state)
+        end
+    end
+  end
+
+  defp delivered(result, %{output_delivery: %{tail: ref, timer: timer}} = state) do
+    Process.cancel_timer(timer)
+    state = %{state | output_delivery: nil}
+
+    cond do
+      not match?(%{output: %{ref: ^ref}}, state.active_output) -> {:noreply, state}
+      result == :ok -> finish_generation(state)
+      true -> stop_audio_failure(:push, result, state)
     end
   end
 
@@ -128,7 +193,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
             state
             |> Opening.completed(output.provider_turn)
             |> Map.merge(%{active_output: nil, egress_ms: played_ms})
-            |> drop_stt_buffer()
+            |> OutputRecognizer.drop_stt_buffer()
 
           send(
             state.owner,
@@ -182,25 +247,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     %{state | active_output: %{state.active_output | text_deadline: nil}}
   end
 
-  defp drop_stt_buffer(%{output_stt: nil} = state), do: state
-
-  defp drop_stt_buffer(%{output_stt: %{pending_audio: []}} = state), do: state
-
-  defp drop_stt_buffer(%{output_stt: %{pending_audio: pending} = stt} = state) do
-    %{
-      state
-      | output_stt: %{
-          stt
-          | pending_audio: [],
-            dropped_chunks: stt.dropped_chunks + length(pending)
-        }
-    }
-  end
-
-  def notify_output_stt_unavailable(state, reason) do
-    send(state.owner, {:vxpipe_sts_output_stt_unavailable, self(), reason})
-    :ok
-  end
+  defdelegate notify_output_stt_unavailable(state, reason), to: OutputRecognizer
 
   defp finish_recovered_turn(%{active_output: nil} = state), do: state
   defp finish_recovered_turn(%{output_stt: nil} = state), do: state
@@ -271,78 +318,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
 
   defdelegate start_output_stt(state), to: OutputRecognizer, as: :start
 
-  def close_output_stt(%{output_stt: nil}), do: :ok
-  def close_output_stt(%{output_stt: %{session: nil}}), do: :ok
-  def close_output_stt(%{output_stt: %{session: session}}), do: Session.close(session)
-
-  def restart_output_stt(%{output_stt: nil} = state), do: state
-
-  def restart_output_stt(%{output_stt: %{recovery_failed?: true}} = state), do: state
-
-  # Starts a replacement recognition session, serializing attempts so retired
-  # scope entries (which count toward the scope limit until their trees die)
-  # can never pile up behind a flood of failing pushes.
-  def restart_output_stt(state) do
-    previous = state.output_stt
-    _ = close_output_stt(state)
-    previous = %{previous | session: nil, ready?: false, pending_text: nil}
-
-    if previous.restart_attempts >= @max_output_stt_restart_attempts do
-      fail_output_stt_recovery(%{state | output_stt: previous})
-    else
-      replace_output_stt(state, %{previous | restart_attempts: previous.restart_attempts + 1})
-    end
-  end
-
-  defp replace_output_stt(state, previous) do
-    case start_output_stt(%{state | output_stt: nil}) do
-      {:ok, %{output_stt: nil} = state} ->
-        %{state | output_stt: previous}
-
-      {:ok, state} ->
-        %{state | output_stt: carry_stt_counters(state.output_stt, previous)}
-
-      {:error, _reason} ->
-        schedule_output_stt_retry(%{state | output_stt: previous})
-    end
-  end
-
-  defp carry_stt_counters(fresh, previous) do
-    %{
-      fresh
-      | pending_audio: Map.get(previous, :pending_audio, []),
-        fed_chunks: Map.get(previous, :fed_chunks, 0),
-        dropped_chunks:
-          Map.get(previous, :dropped_chunks, 0) + Map.get(fresh, :dropped_chunks, 0),
-        restart_attempts: previous.restart_attempts,
-        retry_scheduled?: false
-    }
-  end
-
-  defp schedule_output_stt_retry(%{output_stt: nil} = state), do: state
-
-  defp schedule_output_stt_retry(%{output_stt: %{recovery_failed?: true}} = state), do: state
-
-  defp schedule_output_stt_retry(state) do
-    attempts = Map.get(state.output_stt, :restart_attempts, 0)
-
-    if attempts >= @max_output_stt_restart_attempts do
-      fail_output_stt_recovery(state)
-    else
-      if Map.get(state.output_stt, :retry_scheduled?, false) do
-        state
-      else
-        _ = Process.send_after(self(), :vxpipe_retry_output_stt_start, @output_stt_retry_ms)
-        %{state | output_stt: Map.put(state.output_stt, :retry_scheduled?, true)}
-      end
-    end
-  end
-
-  defp fail_output_stt_recovery(state) do
-    _ = notify_output_stt_unavailable(state, :restart_failed)
-    send(self(), :vxpipe_output_stt_recovery_failed)
-    %{state | output_stt: %{state.output_stt | recovery_failed?: true, ready?: false}}
-  end
+  defdelegate close_output_stt(state), to: OutputRecognizer
+  defdelegate restart_output_stt(state), to: OutputRecognizer
 
   defp feed_output_stt(_audio, %{output_stt: nil} = state), do: state
   defp feed_output_stt(_audio, %{active_output: %{stt_text: :failed}} = state), do: state
@@ -413,7 +390,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
   defp push_stt_payload(%{output_stt: nil} = state, _payload), do: state
 
   defp push_stt_payload(%{output_stt: %{session: nil}} = state, payload),
-    do: state |> buffer_output_audio(payload) |> schedule_output_stt_retry()
+    do: state |> buffer_output_audio(payload) |> OutputRecognizer.schedule_output_stt_retry()
 
   defp push_stt_payload(%{output_stt: %{session: session} = stt} = state, payload) do
     case Session.push_audio(session, payload) do
@@ -549,11 +526,11 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
        when is_binary(text) do
     # A later idle-session failure does not invalidate the acknowledged final
     # for already completed generation. Its evidence belongs to this reply.
-    state |> cancel_text_deadline() |> drop_stt_buffer()
+    state |> cancel_text_deadline() |> OutputRecognizer.drop_stt_buffer()
   end
 
   defp fail_output_stt_turn(state) do
-    state = state |> cancel_text_deadline() |> drop_stt_buffer()
+    state = state |> cancel_text_deadline() |> OutputRecognizer.drop_stt_buffer()
 
     case state.active_output do
       %{} = output ->
@@ -622,7 +599,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         _ = settle_fenced_generation(state, output, played_ms)
         _ = emit_turn_usage(state, provider_turn, :cancelled, played_ms, output)
         state = cancel_text_deadline(state)
-        state = drop_stt_buffer(state)
+        state = OutputRecognizer.drop_stt_buffer(state)
         state = restart_output_stt(state)
 
         prefix = interrupted_prefix(output, played_ms, state)
@@ -738,36 +715,55 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     do: Effective.transcript_route_permitted?(policy, source, recipient)
 
   defp output_frame(output, %Audio{payload: payload} = audio, state) do
+    {pcm, filter} =
+      if state.descriptor.format.sample_rate == 24_000 and state.room_format.sample_rate == 16_000 do
+        {pcm, _, filter} =
+          PlaybackDownsampler.push(output.filter || PlaybackDownsampler.new(), payload)
+
+        {pcm, filter}
+      else
+        {pcm, _} =
+          PCMResampler.resample(
+            payload,
+            output.input_samples,
+            state.descriptor.format.sample_rate,
+            state.room_format.sample_rate
+          )
+
+        {pcm, nil}
+      end
+
+    updated = %{
+      output
+      | input_samples: output.input_samples + div(byte_size(audio.payload), 2),
+        filter: filter
+    }
+
+    {playout_frame(output, pcm, state), %{state | active_output: updated}}
+  end
+
+  defp playout_frame(output, payload, state) do
     format = state.descriptor.format
     identity = state.frame_identity
 
-    {payload, _timestamp} =
-      PCMResampler.resample(payload, output.input_samples, format.sample_rate, 48_000)
-
-    input_samples = output.input_samples + div(byte_size(audio.payload), 2)
-    state = %{state | active_output: %{output | input_samples: input_samples}}
-
-    frame =
-      struct!(AudioOutputFrame, %{
-        tenant_id: Map.get(identity, :tenant_id, "tenant"),
-        room_id: Map.get(identity, :room_id, "room"),
-        incarnation_id: Map.get(identity, :incarnation_id, "incarnation"),
-        participant_id: state.agent_id,
-        connection_id: Map.get(identity, :connection_id, "connection"),
-        command_id: Map.get(identity, :command_id, "command"),
-        correlation_id: output.sink_turn,
-        codec: format.encoding,
-        sample_rate: 48_000,
-        channels: format.channels,
-        byte_order: format.byte_order,
-        payload: payload,
-        audio_scope: :conversation,
-        origin: :participant,
-        output_generation: state.output_generation,
-        reply_to: self()
-      })
-
-    {frame, state}
+    struct!(AudioOutputFrame, %{
+      tenant_id: Map.get(identity, :tenant_id, "tenant"),
+      room_id: Map.get(identity, :room_id, "room"),
+      incarnation_id: Map.get(identity, :incarnation_id, "incarnation"),
+      participant_id: state.agent_id,
+      connection_id: Map.get(identity, :connection_id, "connection"),
+      command_id: Map.get(identity, :command_id, "command"),
+      correlation_id: output.sink_turn,
+      codec: format.encoding,
+      sample_rate: state.room_format.sample_rate,
+      channels: format.channels,
+      byte_order: format.byte_order,
+      payload: payload,
+      audio_scope: :conversation,
+      origin: :participant,
+      output_generation: state.output_generation,
+      reply_to: self()
+    })
   end
 
   def stop_audio_failure(stage, result, state) do

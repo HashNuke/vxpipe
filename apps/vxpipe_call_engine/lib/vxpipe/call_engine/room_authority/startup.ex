@@ -310,6 +310,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
         owner
       )
       when is_binary(incarnation_id) and is_pid(owner) do
+    format = Vxpipe.CallEngine.Media.RoomFormat.for_incarnation(incarnation_id)
+
     case RoomCapabilitySupervisor.start_text_to_speech(
            incarnation_id,
            owner,
@@ -317,12 +319,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
            runtime.provider,
            runtime.provider_private,
            runtime.maximum_requests,
-           text_to_speech_usage(runtime, participant_id)
+           text_to_speech_usage(runtime, participant_id),
+           format
          ) do
       {:ok, capability} ->
         text_to_speech_capability = %{
           activation_id: usage_activation(runtime, participant_id),
-          asset_cache_identity: runtime.asset_cache_identity,
+          asset_cache_identity: Map.put(runtime.asset_cache_identity, "room_format", format),
           monitor: nil,
           participant_id: participant_id,
           pid: capability

@@ -9,14 +9,11 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipeline do
 
   alias Membrane.Pipeline
   alias Vxpipe.CallEngine.Media.MixedFrame
+  alias Vxpipe.CallEngine.Media.RoomFormat
   alias Vxpipe.Gateway.Media.PCMSource
   alias Vxpipe.Providers.Twilio.AudioEgressPipeline.SocketSink
   alias Vxpipe.Providers.Twilio.PCMU.{Downsampler, Encoder}
 
-  @sample_rate 48_000
-  @channels 1
-  @frame_samples 960
-  @frame_bytes @frame_samples * @channels * 2
   @children MapSet.new([:source, :downsampler, :encoder, :realtimer, :sink])
 
   @spec start_link(keyword()) :: Pipeline.on_start()
@@ -32,7 +29,10 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipeline do
 
   @impl true
   def handle_init(_context, options) do
+    format = RoomFormat.from_options(options)
+
     state = %{
+      format: format,
       pipeline_id: Keyword.fetch!(options, :pipeline_id),
       owner: Keyword.fetch!(options, :owner),
       subscription_id: Keyword.fetch!(options, :subscription_id),
@@ -44,11 +44,12 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipeline do
     }
 
     specification =
-      child(:source, PCMSource)
+      child(:source, %PCMSource{sample_rate: format.sample_rate})
       |> child(:downsampler, Downsampler)
       |> child(:encoder, Encoder)
       |> child(:realtimer, Membrane.Realtimer)
       |> child(:sink, %SocketSink{
+        room_sample_rate: format.sample_rate,
         socket_owner: Keyword.fetch!(options, :socket_owner),
         stream_id: Keyword.fetch!(options, :stream_id)
       })
@@ -102,17 +103,20 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipeline do
   defp validate(%MixedFrame{mode: mode}, _state) when mode not in [:full_mix, :mix_minus],
     do: {:error, :unsupported_mode}
 
-  defp validate(%MixedFrame{sample_rate: rate}, _state) when rate != @sample_rate,
-    do: {:error, :unsupported_audio}
+  defp validate(%MixedFrame{sample_rate: rate}, %{format: format})
+       when rate != format.sample_rate,
+       do: {:error, :unsupported_audio}
 
-  defp validate(%MixedFrame{channels: channels}, _state) when channels != @channels,
-    do: {:error, :unsupported_audio}
+  defp validate(%MixedFrame{channels: channels}, %{format: format})
+       when channels != format.channels,
+       do: {:error, :unsupported_audio}
 
-  defp validate(%MixedFrame{payload: payload}, _state) when byte_size(payload) != @frame_bytes,
-    do: {:error, :unsupported_audio}
+  defp validate(%MixedFrame{payload: payload}, %{format: format})
+       when byte_size(payload) != format.frame_samples * format.channels * 2,
+       do: {:error, :unsupported_audio}
 
-  defp validate(%MixedFrame{timestamp: timestamp}, _state)
-       when timestamp < 0 or rem(timestamp, @frame_samples) != 0,
+  defp validate(%MixedFrame{timestamp: timestamp}, %{format: format})
+       when timestamp < 0 or rem(timestamp, format.frame_samples) != 0,
        do: {:error, :unaligned_timestamp}
 
   defp validate(_frame, _state), do: :ok

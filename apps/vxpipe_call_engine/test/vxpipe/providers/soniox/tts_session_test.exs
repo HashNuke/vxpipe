@@ -72,7 +72,9 @@ defmodule Vxpipe.Providers.Soniox.TTSSessionTest do
     assert {:ok, request} = Session.speak(session, "Hello")
     assert_receive {:speech_wire_frame, ^peer, :text, start}
     assert_receive {:speech_wire_frame, ^peer, :text, text}
-    id = JSON.decode!(start)["stream_id"]
+    assert %{"stream_id" => id, "sample_rate" => 16_000} = JSON.decode!(start)
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     assert JSON.decode!(text) == %{"stream_id" => id, "text_end" => true, "text" => "Hello"}
     event(session, :input_submitted)
     {request, id}

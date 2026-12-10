@@ -5,6 +5,13 @@ defmodule Vxpipe.Providers.Sarvam.TTSSessionTest do
   alias Vxpipe.CallEngine.TestSpeechWireServer
   alias Vxpipe.Providers.Sarvam.{TTS, TTSSession, Voices}
 
+  test "an explicit 24 kHz selection preserves the wire rate and session format" do
+    assert {:ok, config} = TTS.new(api_key: "fixture", sample_rate: 24_000)
+    assert [%{data: %{speech_sample_rate: "24000"}} | _] = TTS.frames(config, "Hello")
+    assert {:ok, descriptor, _} = TTSSession.request_configuration(config)
+    assert descriptor.format.sample_rate == 24_000
+  end
+
   test "catalog personas retain their exact ID and use case independently of locale" do
     assert {:ok, page} =
              Voices.list(
@@ -132,7 +139,7 @@ defmodule Vxpipe.Providers.Sarvam.TTSSessionTest do
                "language_code" => "od-IN",
                "speaker" => "simran_en_customer",
                "output_audio_codec" => "linear16",
-               "speech_sample_rate" => 24000
+               "speech_sample_rate" => "16000"
              }
            } = frame(peer)
 

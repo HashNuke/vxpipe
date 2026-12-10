@@ -59,7 +59,7 @@ defmodule Vxpipe.Providers.Cartesia.TTS do
              model: "sonic-3.6",
              voice: nil,
              language: nil,
-             sample_rate: 24_000
+             sample_rate: 16_000
            ),
          model <- Keyword.fetch!(options, :model),
          true <- Model.supported?(models(), model),

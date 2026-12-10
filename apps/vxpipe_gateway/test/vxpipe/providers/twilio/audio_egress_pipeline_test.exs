@@ -43,12 +43,25 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipelineTest do
     end
   end
 
-  defp start_pipeline do
+  test "encodes 16 kHz room PCM to 160 PCMU bytes and acknowledges the room clock" do
+    id = start_pipeline(%{sample_rate: 16_000, frame_samples: 320, channels: 1})
+    pcm = :binary.copy(<<-1000::little-signed-16, 1000::little-signed-16>>, 160)
+
+    assert :ok =
+             AudioEgressPipeline.push(id, %{frame(320, 0) | sample_rate: 16_000, payload: pcm})
+
+    assert_receive {:vxpipe_twilio_socket_send, message}, @pipeline_timeout
+    assert media_payload(message) == :binary.copy(<<0xFF>>, 160)
+    assert_receive {:vxpipe_room_audio_output_sent, ^id, 320}, @pipeline_timeout
+  end
+
+  defp start_pipeline(format \\ %{sample_rate: 48_000, frame_samples: 960, channels: 1}) do
     pipeline_id = unique_id("twilio-audio-egress")
 
     _supervisor =
       start_supervised!(
         {AudioEgressPipeline,
+         room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
          socket_owner: self(),

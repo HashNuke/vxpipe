@@ -14,6 +14,7 @@ defmodule Vxpipe.Providers.Zenmux.TTSTest do
     assert {:ok, %{id: "Puck"}} = VoiceCatalog.get(@scope, "Puck", %{})
     assert {:ok, nil} = VoiceCatalog.get(@scope, "puck", %{})
     assert {:ok, descriptor} = TTSSession.configure([])
+    assert descriptor.format.sample_rate == 24_000
     assert descriptor.settings.voice == "Kore"
     assert {:ok, config} = TTS.new(api_key: "fixture", voice: "Puck")
 

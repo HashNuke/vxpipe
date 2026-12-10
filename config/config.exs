@@ -114,9 +114,9 @@ config :vxpipe_call_engine, Vxpipe.CallEngine.Application,
   model_fixture: [enabled: false],
   live_inspection: [maximum_pending_records: 64, maximum_retained_records: 256],
   room_mixer: [
-    sample_rate: 48_000,
+    sample_rate: 16_000,
     channels: 1,
-    frame_samples: 960,
+    frame_samples: 320,
     playout_delay_ms: 300,
     maximum_buffered_timestamps: 32,
     maximum_sink_frames: 50

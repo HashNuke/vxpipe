@@ -52,7 +52,7 @@ defmodule Vxpipe.Providers.Deepgram.FluxTextToSpeech do
              model: "flux-haley-en",
              voice: nil,
              encoding: :linear16,
-             sample_rate: 48_000
+             sample_rate: 16_000
            ),
          {:ok, model} <-
            wire_model(Keyword.fetch!(options, :model), Keyword.fetch!(options, :voice)),

@@ -137,7 +137,7 @@ defmodule Vxpipe.Providers.ElevenLabs.TTSSessionTest do
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: TTSSession,
-               options: [model: "eleven_flash_v2_5", voice: @voice, sample_rate: 16_000],
+               options: [model: "eleven_flash_v2_5", voice: @voice],
                private: [
                  config: config,
                  wire_module: TestTextToSpeechTransport,
@@ -145,8 +145,11 @@ defmodule Vxpipe.Providers.ElevenLabs.TTSSessionTest do
                ]
              )
 
-    assert_receive {:test_tts_transport_started, wire, _connection}, 1_000
+    assert_receive {:test_tts_transport_started, wire, connection}, 1_000
+    assert %{"output_format" => "pcm_16000"} = URI.decode_query(URI.parse(connection.url).query)
     assert %Event{kind: :ready, readiness: :initialized} = next_event(session)
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     {session, wire}
   end
 

@@ -9,6 +9,69 @@ defmodule Vxpipe.Gateway.Media.AudioOutputTest do
   alias Vxpipe.CallEngine.{RoomMixer, RoomRecording, TestRecordingWriter}
   alias Vxpipe.Gateway.Media.{AudioOutput, PlaybackFrame}
 
+  test "an output created before mixer registration uses the configured default room frame" do
+    incarnation = unique_id("new-room")
+    config = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
+    room = Keyword.fetch!(config, :room_mixer)
+    rate = Keyword.fetch!(room, :sample_rate)
+    payload = :binary.copy(<<1, 0>>, div(rate, 50))
+    {output, connection} = start_output(incarnation_id: incarnation)
+    assert_receive {:test_audio_output_pipeline_started, id, _, ^output}
+    send(output, {:vxpipe_audio_output_pipeline_ready, id})
+
+    audio = %{frame(payload, connection) | incarnation_id: incarnation, sample_rate: rate}
+    assert :ok = AudioOutput.push(output, audio)
+
+    assert_receive {:test_audio_output_pipeline_push, ^id,
+                    %PlaybackFrame{sample_rate: ^rate, payload: ^payload}}
+  end
+
+  test "an output attached later inherits its running mixer's format" do
+    incarnation = unique_id("pinned-rate")
+
+    start_supervised!(
+      {RoomMixer,
+       tenant_id: "tenant-test",
+       room_id: "room-test",
+       incarnation_id: incarnation,
+       sample_rate: 16_000,
+       channels: 1,
+       frame_samples: 320,
+       maximum_buffered_timestamps: 4,
+       maximum_sink_frames: 20}
+    )
+
+    {output, connection} = start_output(incarnation_id: incarnation)
+    assert_receive {:test_audio_output_pipeline_started, id, _, ^output}
+    send(output, {:vxpipe_audio_output_pipeline_ready, id})
+
+    audio = %{
+      frame(:binary.copy(<<0, 0>>, 320), connection)
+      | incarnation_id: incarnation,
+        sample_rate: 16_000
+    }
+
+    assert :ok = AudioOutput.push(output, audio)
+    assert_receive {:test_audio_output_pipeline_push, ^id, %PlaybackFrame{sample_rate: 16_000}}
+  end
+
+  test "a 16 kHz room emits consecutive 320-sample playback frames" do
+    {output, connection} =
+      start_output(room_format: %{sample_rate: 16_000, channels: 1, frame_samples: 320})
+
+    assert_receive {:test_audio_output_pipeline_started, id, _pipeline, ^output}
+    send(output, {:vxpipe_audio_output_pipeline_ready, id})
+    audio = %{frame(:binary.copy(<<1, 0>>, 640), connection) | sample_rate: 16_000}
+    assert :ok = AudioOutput.push(output, audio)
+
+    assert_receive {:test_audio_output_pipeline_push, ^id,
+                    %PlaybackFrame{timestamp: 0, sample_rate: 16_000, payload: first}}
+
+    assert byte_size(first) == 640
+    send(output, {:vxpipe_audio_output_pipeline_sent, id, 0})
+    assert_receive {:test_audio_output_pipeline_push, ^id, %PlaybackFrame{timestamp: 320}}
+  end
+
   test "prepares the phone output recording writer before speech and waits for its codec" do
     {output, connection_id} = start_output(maximum_frames: 4)
     assert_receive {:test_audio_output_pipeline_started, pipeline_id, _pipeline, ^output}
@@ -212,6 +275,23 @@ defmodule Vxpipe.Gateway.Media.AudioOutputTest do
     send(output, {:vxpipe_audio_output_pipeline_ready, second_id})
     assert :ok = push(output, connection_id, :binary.copy(<<0>>, 1_920))
     assert_receive {:test_audio_output_pipeline_push, ^second_id, %PlaybackFrame{timestamp: 0}}
+  end
+
+  test "offers acknowledged 16 kHz audio to a recorder at its actual sample rate" do
+    {output, connection} =
+      start_output(room_format: %{sample_rate: 16_000, channels: 1, frame_samples: 320})
+
+    assert_receive {:test_audio_output_pipeline_started, id, _, ^output}
+    send(output, {:vxpipe_audio_output_pipeline_ready, id})
+    handoff = recording_handoff(connection, 16_000)
+    assert :ok = OutputSink.bind_recording(output, handoff)
+    pcm = :binary.copy(<<1000::little-16>>, 320)
+    assert :ok = AudioOutput.push(output, %{frame(pcm, connection) | sample_rate: 16_000})
+    assert_receive {:test_audio_output_pipeline_push, ^id, %PlaybackFrame{timestamp: 0}}
+    send(output, {:vxpipe_audio_output_pipeline_sent, id, 0})
+
+    assert_receive {:vxpipe_recording_egress, ^handoff,
+                    %NormalizedFrame{sample_rate: 16_000, payload: ^pcm}}
   end
 
   test "records only PCM acknowledged by the telephony output pipeline" do
@@ -452,6 +532,19 @@ defmodule Vxpipe.Gateway.Media.AudioOutputTest do
   defp start_output(options) do
     connection_id = unique_id("connection")
 
+    # The legacy PCM fixtures below carry 48 kHz frames. An incarnation-only
+    # attachment exercises discovery of the running mixer's own format.
+    options =
+      if Keyword.has_key?(options, :incarnation_id) do
+        options
+      else
+        Keyword.put_new(options, :room_format, %{
+          sample_rate: 48_000,
+          channels: 1,
+          frame_samples: 960
+        })
+      end
+
     output =
       start_supervised!(
         {AudioOutput,
@@ -459,7 +552,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutputTest do
            connection_id: connection_id,
            tenant_id: "tenant-test",
            room_id: "room-test",
-           incarnation_id: "incarnation-test",
+           incarnation_id: Keyword.get(options, :incarnation_id, "incarnation-test"),
            participant_id: "caller-test",
            owner: self(),
            pipeline: Vxpipe.Gateway.TestAudioOutputPipeline,
@@ -502,7 +595,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutputTest do
     "#{prefix}-#{System.unique_integer([:positive, :monotonic])}"
   end
 
-  defp recording_handoff(connection_id) do
+  defp recording_handoff(connection_id, rate \\ 48_000) do
     counters = EgressHandoff.new_counters()
     :ok = EgressHandoff.install_policy(counters, 0, true)
 
@@ -518,9 +611,9 @@ defmodule Vxpipe.Gateway.Media.AudioOutputTest do
         channels: 1,
         clock: fn -> 0 end,
         clock_origin_ms: 0,
-        frame_samples: 960,
+        frame_samples: div(rate, 50),
         gate: counters,
-        sample_rate: 48_000
+        sample_rate: rate
       },
       connection_id,
       4,

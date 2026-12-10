@@ -32,7 +32,7 @@ defmodule Vxpipe.Providers.Sarvam.TTS do
              model: "bulbul:v4-flash",
              voice: "shubh_enhi_ads",
              language: "en-IN",
-             sample_rate: 24_000
+             sample_rate: 16_000
            ),
          model <- Keyword.fetch!(options, :model),
          true <- Model.supported?(models(), model),
@@ -41,7 +41,7 @@ defmodule Vxpipe.Providers.Sarvam.TTS do
          code = Keyword.get(options, :language),
          true <- ModelLanguages.valid?(:tts, "sarvam", model, [code]),
          rate <- Keyword.fetch!(options, :sample_rate),
-         true <- rate == 24_000 do
+         true <- rate in [16_000, 24_000] do
       {:ok,
        Map.new(ModelLanguages.option(code) ++ [model: model, voice: voice, sample_rate: rate])}
     else
@@ -78,7 +78,7 @@ defmodule Vxpipe.Providers.Sarvam.TTS do
         language_code: language,
         speaker: config.voice,
         output_audio_codec: "linear16",
-        speech_sample_rate: config.sample_rate
+        speech_sample_rate: Integer.to_string(config.sample_rate)
       }
     }
 

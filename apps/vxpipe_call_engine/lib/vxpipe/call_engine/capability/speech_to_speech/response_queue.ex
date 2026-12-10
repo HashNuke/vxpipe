@@ -84,6 +84,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
               generation_done?: false,
               playback_done?: false,
               input_samples: 0,
+              filter: nil,
               played_ms: 0
             }
 

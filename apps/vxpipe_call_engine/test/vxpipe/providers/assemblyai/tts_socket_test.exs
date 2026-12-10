@@ -3,7 +3,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSocketTest do
   alias Vxpipe.Providers.AssemblyAI.TTSSocket, as: Socket
 
   test "only the pinned Begin admits audio, cancellation fences the old flush and reads the next id" do
-    state = Socket.initial_state(self())
+    state = Socket.initial_state(self(), 24_000)
 
     assert {:ok, state} =
              frame(state, %{
@@ -38,12 +38,16 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSocketTest do
   test "incorrect Begin, unavailable voice and incompatible pair fail with fixed errors" do
     for message <- [
           %{type: "Begin", configuration: %{model: "wrong"}},
+          %{
+            type: "Begin",
+            configuration: %{model: "assemblyai-tts-1", sample_rate: 16000, encoding: "pcm_s16le"}
+          },
           %{type: "Error", code: 3005, error_type: "at_capacity"},
           %{type: "Error", code: 1008},
           %{type: "Error", code: 3012},
           %{type: "Error", code: 3014}
         ] do
-      assert {:ok, _} = frame(Socket.initial_state(self()), message)
+      assert {:ok, _} = frame(Socket.initial_state(self(), 24_000), message)
       assert_receive {:vxpipe_tts_transport, _, {:control, {:error, :provider_failure}}}
     end
   end
@@ -54,7 +58,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSocketTest do
 
     opts = [
       owner: self(),
-      connection: %{url: TestSpeechWireServer.endpoint(server), headers: []},
+      connection: %{url: TestSpeechWireServer.endpoint(server), headers: [], sample_rate: 16_000},
       transport_options: []
     ]
 
@@ -95,7 +99,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSocketTest do
       {:send,
        [
          {:text,
-          ~s({"type":"Begin","configuration":{"model":"assemblyai-tts-1","sample_rate":24000,"encoding":"pcm_s16le"}})}
+          ~s({"type":"Begin","configuration":{"model":"assemblyai-tts-1","sample_rate":16000,"encoding":"pcm_s16le"}})}
        ]}
     )
 

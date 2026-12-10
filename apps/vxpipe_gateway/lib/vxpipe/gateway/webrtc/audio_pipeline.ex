@@ -10,12 +10,12 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipeline do
   import Membrane.ChildrenSpec
 
   alias Membrane.{Buffer, Pipeline, Time}
-  alias Vxpipe.CallEngine.Media.AudioFrame
+  alias Vxpipe.CallEngine.Media.{AudioFrame, RoomFormat}
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.Gateway.Media.{OpusInputPreparation, OpusMonoDecoder, PCMFrame, PCMSink}
   alias Vxpipe.Gateway.WebRTC.AudioPipeline.{PacketSource, RoomTimestamp}
 
-  @sample_rate 48_000
+  @rtp_clock_rate 48_000
   @channels 1
   @children MapSet.new([
               :source,
@@ -47,7 +47,10 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipeline do
 
   @impl true
   def handle_init(_context, options) do
+    format = RoomFormat.from_options(options)
+
     state = %{
+      format: format,
       pipeline_id: Keyword.fetch!(options, :pipeline_id),
       owner: Keyword.fetch!(options, :owner),
       tenant_id: Keyword.fetch!(options, :tenant_id),
@@ -75,7 +78,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipeline do
     specification =
       child(:source, PacketSource)
       |> child(:jitter_buffer, %Membrane.RTP.JitterBuffer{
-        clock_rate: @sample_rate,
+        clock_rate: @rtp_clock_rate,
         latency: jitter_latency
       })
       |> child(:room_timestamp, %RoomTimestamp{
@@ -84,11 +87,11 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipeline do
       |> child(:depayloader, Membrane.RTP.Opus.Depayloader)
       |> child(:parser, Membrane.Opus.Parser)
       |> child(:input_preparation, OpusInputPreparation)
-      |> child(:decoder, OpusMonoDecoder)
+      |> child(:decoder, %OpusMonoDecoder{sample_rate: format.sample_rate})
       |> child(:frame_parser, %Membrane.RawAudioParser{
         chunk_duration: Time.milliseconds(20)
       })
-      |> child(:sink, PCMSink)
+      |> child(:sink, %PCMSink{sample_rate: format.sample_rate})
 
     {[spec: specification], state}
   end
@@ -184,8 +187,8 @@ defmodule Vxpipe.Gateway.WebRTC.AudioPipeline do
       participant_id: state.participant_id,
       connection_id: state.connection_id,
       track_id: state.track_id,
-      timestamp: Time.as_seconds(buffer.pts * @sample_rate, :round),
-      sample_rate: @sample_rate,
+      timestamp: Time.as_seconds(buffer.pts * state.format.sample_rate, :round),
+      sample_rate: state.format.sample_rate,
       channels: @channels,
       payload: buffer.payload
     }

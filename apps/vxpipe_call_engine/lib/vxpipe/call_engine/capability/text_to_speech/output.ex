@@ -17,7 +17,12 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech.Output do
 
   def push(output, owner, %Audio{} = audio, sink, %AudioOutputFrame{} = frame)
       when is_pid(output) and is_pid(owner) and is_pid(sink) do
-    send(output, {:push, owner, audio, sink, frame})
+    send(output, {:push, owner, audio.request_ref, {:push, audio}, sink, frame})
+    :ok
+  end
+
+  def push_tail(output, owner, reference, sink, frame) do
+    send(output, {:push, owner, reference, :tail, sink, frame})
     :ok
   end
 
@@ -50,15 +55,15 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech.Output do
   end
 
   @impl true
-  def handle_info({:push, owner, audio, sink, frame}, %{output: nil} = state) do
+  def handle_info({:push, owner, reference, operation, sink, frame}, %{output: nil} = state) do
     {request_id, timer} =
       request(sink, {:vxpipe_audio_output, frame}, state.request_timeout)
 
     pending = %{
       id: request_id,
       owner: owner,
-      reference: audio.request_ref,
-      result: {:push, audio},
+      reference: reference,
+      result: operation,
       timer: timer
     }
 
@@ -215,12 +220,11 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech.Output do
 
   defp deliver_output(output, pending, result) do
     result =
-      if pending.result == :finish,
-        do: {:finish, result},
-        else: append(pending.result, result)
+      case pending.result do
+        {:push, audio} -> {:push, audio, result}
+        operation -> {operation, result}
+      end
 
     send(pending.owner, {:vxpipe_tts_output, output, pending.reference, result})
   end
-
-  defp append({:push, audio}, result), do: {:push, audio, result}
 end

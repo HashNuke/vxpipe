@@ -5,9 +5,7 @@ defmodule Vxpipe.Providers.Telnyx.AudioEgressPipeline.SocketSink do
 
   alias Membrane.{Buffer, Opus, Time}
 
-  @sample_rate 48_000
-
-  def_options(socket_owner: [spec: pid()])
+  def_options(socket_owner: [spec: pid()], sample_rate: [spec: pos_integer(), default: 48_000])
 
   def_input_pad(:input,
     accepted_format: %Opus{channels: 1, self_delimiting?: false},
@@ -23,7 +21,7 @@ defmodule Vxpipe.Providers.Telnyx.AudioEgressPipeline.SocketSink do
       })
 
     send(state.socket_owner, {:vxpipe_telnyx_socket_send, message})
-    timestamp = Time.as_seconds(buffer.pts * @sample_rate, :round)
+    timestamp = Time.as_seconds(buffer.pts * state.sample_rate, :round)
 
     {[notify_parent: {:sent, timestamp}], state}
   end

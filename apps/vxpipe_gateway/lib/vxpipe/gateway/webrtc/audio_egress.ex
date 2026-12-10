@@ -12,7 +12,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
   alias Vxpipe.Gateway.Media.EgressAcceptance
   alias Vxpipe.Gateway.WebRTC.{EncodedAudioFrame, OpusEncoder}
 
-  @frame_bytes 1_920
+  alias Vxpipe.CallEngine.Media.RoomFormat
   @frame_duration_ms 20
   @rtp_timestamp_step 960
 
@@ -44,12 +44,16 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
   def init(options) do
     {encoder_module, encoder_options} = Keyword.get(options, :encoder, {OpusEncoder, []})
 
-    case encoder_module.new(encoder_options) do
+    format = RoomFormat.from_options(options)
+
+    case encoder_module.new(Keyword.put(encoder_options, :sample_rate, format.sample_rate)) do
       {:ok, encoder} ->
         {:ok,
          %{
            connection_id: Keyword.fetch!(options, :connection_id),
            current: nil,
+           room_format: format,
+           frame_bytes: format.frame_samples * 2,
            encoder: encoder,
            encoder_module: encoder_module,
            readiness_resource:
@@ -94,9 +98,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
 
   def handle_call(:recording_binding, _from, state),
     do:
-      {:reply,
-       {:ok, state.readiness_resource, state.recording_egress,
-        %{sample_rate: 48_000, channels: 1, frame_samples: @rtp_timestamp_step}}, state}
+      {:reply, {:ok, state.readiness_resource, state.recording_egress, state.room_format}, state}
 
   def handle_call(
         {:vxpipe_audio_output, %AudioOutputFrame{} = frame},
@@ -265,7 +267,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
       frame.codec != :linear16 ->
         {:error, :unsupported_audio}
 
-      frame.sample_rate != 48_000 ->
+      frame.sample_rate != state.room_format.sample_rate ->
         {:error, :unsupported_audio}
 
       frame.channels != 1 ->
@@ -301,6 +303,8 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
       incarnation_id: frame.incarnation_id,
       room_id: frame.room_id,
       source_participant_id: frame.participant_id,
+      sample_rate: frame.sample_rate,
+      channels: frame.channels,
       tenant_id: frame.tenant_id,
       finished: false,
       last_progress_packets: 0,
@@ -330,17 +334,20 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
   end
 
   defp buffer_available_pcm(pcm, state) do
-    frame_count = div(byte_size(pcm), @frame_bytes)
+    frame_count = div(byte_size(pcm), state.frame_bytes)
     available = max(state.maximum_packets - :queue.len(state.queue), 0)
     accepted_count = min(frame_count, available)
-    accepted_bytes = accepted_count * @frame_bytes
+    accepted_bytes = accepted_count * state.frame_bytes
     <<accepted::binary-size(^accepted_bytes), pending::binary>> = pcm
 
-    case accepted |> split_full_frames([]) |> encode_frames(state) do
+    frame_bytes = state.frame_bytes
+    frames = for <<frame::binary-size(^frame_bytes) <- accepted>>, do: frame
+
+    case encode_frames(frames, state) do
       {:ok, packets} ->
         state = enqueue_packets(packets, state)
 
-        if div(byte_size(pending), @frame_bytes) == 0 do
+        if div(byte_size(pending), state.frame_bytes) == 0 do
           {:accepted, %{state | remainder: pending}}
         else
           {:backpressure, pending, state}
@@ -349,12 +356,6 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
       {:error, reason} ->
         {:error, reason, state}
     end
-  end
-
-  defp split_full_frames(<<>>, frames), do: Enum.reverse(frames)
-
-  defp split_full_frames(<<frame::binary-size(@frame_bytes), rest::binary>>, frames) do
-    split_full_frames(rest, [frame | frames])
   end
 
   defp encode_frames(frames, state) do
@@ -426,7 +427,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
     if :queue.len(state.queue) >= state.maximum_packets do
       {:error, :queue_full}
     else
-      padding_bytes = @frame_bytes - byte_size(state.remainder)
+      padding_bytes = state.frame_bytes - byte_size(state.remainder)
       pcm = state.remainder <> :binary.copy(<<0>>, padding_bytes)
 
       case state.encoder_module.encode(state.encoder, pcm) do

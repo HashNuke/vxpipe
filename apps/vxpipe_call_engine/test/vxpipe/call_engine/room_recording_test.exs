@@ -262,14 +262,38 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
     assert second_stream.participant_id == "alice"
   end
 
-  defp start_mixer(recording_token) do
+  for rate <- [16_000, 48_000] do
+    @rate rate
+    test "a running #{rate} Hz mixer records two separated 20 ms frames at their original offsets" do
+      samples = div(@rate, 50)
+      token = make_ref()
+      mixer = start_mixer(token, @rate, samples)
+      :ok = apply_policy(mixer, 0, true)
+      recording = start_recording(mixer, token, [{:individual_tracks, ["alice"]}])
+      track = {:individual_track, "alice", "connection-alice", "track-alice"}
+      assert :ok = RoomRecording.prepare_tracks(recording, [track], 0)
+      assert_receive {:test_recording_writer_opened, _, ^recording, stream}
+      assert stream.sample_rate == @rate
+
+      for {seq, offset} <- [{1, 0}, {2, samples * 2}] do
+        pcm = :binary.copy(<<seq::little-16>>, samples)
+        input = %{frame("alice", seq, offset, 0) | sample_rate: @rate, payload: pcm}
+        assert :ok = RoomMixer.push(mixer, input)
+        assert {:ok, %{delivered: 1}} = RoomMixer.flush_through(mixer, offset)
+        assert_receive {:test_recording_chunk, _, chunk}
+        assert {chunk.offset_samples, chunk.sample_count, chunk.payload} == {offset, samples, pcm}
+      end
+    end
+  end
+
+  defp start_mixer(recording_token, rate \\ 8_000, samples \\ 2) do
     options =
       Map.to_list(@identity) ++
         [
           recording_token: recording_token,
-          sample_rate: 8_000,
+          sample_rate: rate,
           channels: 1,
-          frame_samples: 2,
+          frame_samples: samples,
           maximum_buffered_timestamps: 4,
           maximum_sink_frames: 8,
           clock: fn -> Process.get(:egress_clock_ms, 0) end,

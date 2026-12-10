@@ -22,7 +22,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Validation do
       frame.codec != :linear16 ->
         {:error, :unsupported_audio}
 
-      frame.sample_rate != 48_000 ->
+      frame.sample_rate != state.room_format.sample_rate ->
         {:error, :unsupported_audio}
 
       frame.channels != 1 ->
@@ -59,6 +59,8 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Validation do
       incarnation_id: frame.incarnation_id,
       room_id: frame.room_id,
       source_participant_id: frame.participant_id,
+      sample_rate: frame.sample_rate,
+      channels: frame.channels,
       tenant_id: frame.tenant_id,
       finished?: false,
       frame_count: 0,

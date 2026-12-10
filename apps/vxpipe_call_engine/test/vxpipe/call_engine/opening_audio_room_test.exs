@@ -280,6 +280,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
   for blocker <- [:model, :media] do
     test "resumes the same wait cursor after opening playback while #{blocker} readiness is pending" do
+      configure_48k_room()
       configure_speech_runtime()
       configure_agent_runtime_provider(Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider)
       owner = self()
@@ -523,6 +524,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
   for source <- [:file_url, :text] do
     test "records the opening announcement on the room track without attributing it to the caller during #{source} opening" do
+      configure_48k_room()
       configure_speech_runtime()
 
       configure_opening_audio(
@@ -817,6 +819,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   end
 
   test "reuses bounded rendered text for the same tenant and text-to-speech identity" do
+    configure_48k_room()
     configure_speech_runtime()
     configure_opening_audio({:error, :unexpected_file_fetch})
 
@@ -871,6 +874,35 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     assert_receive {:test_tts_control, ^third_tts, _flush}
     complete_speech(third_tts, third_sink, "text-cache-third")
     assert_eventually_open(third_plan)
+
+    config = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      Vxpipe.CallEngine.Application,
+      Keyword.update!(
+        config,
+        :room_mixer,
+        &Keyword.merge(&1, sample_rate: 16_000, frame_samples: 320)
+      )
+    )
+
+    fourth_plan = compile_plan()
+    fourth_caller = Map.fetch!(fourth_plan.participants, fourth_plan.entry_caller)
+    assert {:ok, fourth_room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(fourth_plan)
+    assert_receive {:test_tts_transport_started, fourth_tts, _connection}
+
+    fourth_sink =
+      start_supervised!({TestAudioOutputSink, observer: self()}, id: :fourth_text_cache_sink)
+
+    fourth_command =
+      attach_command(fourth_plan, fourth_room, fourth_caller, "conn-text-cache-fourth")
+
+    assert {:ok, _attachment} = TestTransferConnection.attach(fourth_command, fourth_sink)
+    assert_receive {:test_tts_control, ^fourth_tts, _speak}
+    assert_receive {:test_tts_control, ^fourth_tts, _flush}
+    complete_speech(fourth_tts, fourth_sink, "text-cache-fourth")
+    assert_eventually_open(fourth_plan)
   end
 
   test "starts caller-idle timing only after opening playout completes" do
@@ -906,7 +938,84 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     assert_receive {:test_call_lifecycle_timer_scheduled, _idle_timer, 15_000}
   end
 
+  test "starting a pre-admitted plan preserves its prepared 16 kHz audio format" do
+    configure_48k_room()
+    configure_speech_runtime()
+    format = %{sample_rate: 16_000, frame_samples: 320, channels: 1}
+    assert {:ok, plan} = CallEngine.prepare_call_audio(compile_plan(), room_format: format)
+    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
+    mixer = Vxpipe.CallEngine.RoomMixer.whereis(room.incarnation_id)
+    assert {:ok, config} = Vxpipe.CallEngine.RoomMixer.ingress_configuration(mixer)
+    assert Map.take(config, Map.keys(format)) == format
+  end
+
+  test "a historical 48 kHz prepared plan retains its clock after a default change" do
+    configure_48k_room()
+    configure_speech_runtime()
+    assert {:ok, plan} = CallEngine.prepare_call_audio(compile_plan())
+    legacy_plan = %{plan | wait_sound_assets: Map.delete(plan.wait_sound_assets, :room_format)}
+    app = Vxpipe.CallEngine.Application
+    config = Application.fetch_env!(:vxpipe_call_engine, app)
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      app,
+      Keyword.update!(
+        config,
+        :room_mixer,
+        &Keyword.merge(&1, sample_rate: 16_000, frame_samples: 320)
+      )
+    )
+
+    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(legacy_plan)
+    mixer = Vxpipe.CallEngine.RoomMixer.whereis(room.incarnation_id)
+
+    assert {:ok, %{sample_rate: 48_000, frame_samples: 960}} =
+             Vxpipe.CallEngine.RoomMixer.ingress_configuration(mixer)
+  end
+
+  test "a file opening uses the running room rate after the application default changes" do
+    configure_speech_runtime()
+    pcm = :binary.copy(<<1000::little-signed-16>>, 96)
+    configure_opening_audio({:ok, %Download{body: wave(pcm), content_type: "audio/wav"}})
+    config = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      Vxpipe.CallEngine.Application,
+      Keyword.update!(
+        config,
+        :room_mixer,
+        &Keyword.merge(&1, sample_rate: 16_000, frame_samples: 320)
+      )
+    )
+
+    plan =
+      compile_plan(
+        opening_audio: %{type: "file_url", url: "https://assets.example.test/rate.wav"}
+      )
+      |> without_receiver_text_to_speech()
+
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
+    Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, config)
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+
+    assert {:ok, _} =
+             TestTransferConnection.attach(
+               attach_command(plan, room, caller, "conn-file-rate"),
+               sink
+             )
+
+    assert_receive {:test_audio_output, ^sink, frame}, 1000
+    assert {frame.sample_rate, byte_size(frame.payload)} == {16_000, 64}
+    assert_receive {:test_audio_output_finish, ^sink, _}
+    assert :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_eventually_open(plan)
+  end
+
   test "plays a file opening through a supervised room worker without text-to-speech" do
+    configure_48k_room()
     configure_speech_runtime()
 
     configure_opening_audio(
@@ -1835,6 +1944,22 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     on_exit(fn ->
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, original)
     end)
+  end
+
+  defp configure_48k_room do
+    app = Vxpipe.CallEngine.Application
+    original = Application.fetch_env!(:vxpipe_call_engine, app)
+    on_exit(fn -> Application.put_env(:vxpipe_call_engine, app, original) end)
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      app,
+      Keyword.update!(
+        original,
+        :room_mixer,
+        &Keyword.merge(&1, sample_rate: 48_000, frame_samples: 960)
+      )
+    )
   end
 
   defp configure_recording_clock(clock) do

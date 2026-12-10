@@ -71,9 +71,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput do
 
   def handle_call(:recording_binding, _from, state),
     do:
-      {:reply,
-       {:ok, state.readiness_resource, state.recording_egress,
-        %{sample_rate: 48_000, channels: 1, frame_samples: 960}}, state}
+      {:reply, {:ok, state.readiness_resource, state.recording_egress, state.room_format}, state}
 
   def handle_call(:start_pipeline, _from, %{pipeline_pid: nil} = state) do
     case PipelineLifecycle.launch(state) do

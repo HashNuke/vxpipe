@@ -21,6 +21,19 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngress.PipelineLifecycle do
         clock_origin_ms: state.configuration.clock_origin_ms
       )
 
+    options =
+      case state.configuration do
+        %{sample_rate: _, channels: _, frame_samples: _} = config ->
+          Keyword.put(
+            options,
+            :room_format,
+            Map.take(config, [:sample_rate, :channels, :frame_samples])
+          )
+
+        _legacy_config ->
+          options
+      end
+
     case state.pipeline_supervisor.start_audio_pipeline(state.connection_id, options) do
       {:ok, pipeline_pid} ->
         {:ok,

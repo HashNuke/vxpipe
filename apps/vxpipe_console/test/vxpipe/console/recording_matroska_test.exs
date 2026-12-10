@@ -53,6 +53,25 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
     assert binary_part(reconnect.audio, 48_000 * 2, 96_000 * 2) == reconnect_payload
   end
 
+  test "16 kHz artifacts use their own clock for headers, duration and late range reads" do
+    count = 16_001
+
+    artifact = %{
+      room_artifact()
+      | sample_rate: 16_000,
+        sample_count: count,
+        started_offset_samples: 0,
+        ended_offset_samples: count,
+        gaps: []
+    }
+
+    payload = :binary.copy(<<16, 0>>, count - 1) <> <<22, 0>>
+    assert {:ok, layout} = RecordingMatroska.new([source(artifact, payload)])
+    assert layout.duration_ms == 1_000.0625
+    assert :binary.match(layout.prefix, <<0xB5, 0x84, 16_000.0::float-big-32>>) != :nomatch
+    assert {:ok, <<22, 0>>} = RecordingMatroska.read_chunk(layout, layout.total_bytes - 2, 2)
+  end
+
   test "PCM blocks are seekable and the Segment identifies its muxer and writer" do
     room = source(room_artifact(), :binary.copy(<<16, 0>>, 96_000))
     assert {:ok, layout} = RecordingMatroska.new([room])

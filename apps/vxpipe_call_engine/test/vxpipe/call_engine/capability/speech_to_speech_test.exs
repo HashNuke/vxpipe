@@ -23,14 +23,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
 
     assert_receive {:vxpipe_sts_turn_started, ^capability, @agent, _turn, _}
     assert_receive {:test_audio_output, _sink, frame}
-    assert frame.sample_rate == 48_000
+    assert frame.sample_rate == 16_000
 
-    source_samples =
-      for <<sample::binary-size(2), _interpolated::binary-size(4) <- frame.payload>>,
-        into: <<>>,
-        do: sample
-
-    assert source_samples == reply_pcm_prefix("RECEIVED HI", byte_size(source_samples))
+    assert frame.payload == reply_pcm_prefix("RECEIVED HI", byte_size(frame.payload))
 
     complete_playback(20)
 
@@ -39,6 +34,17 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
 
     assert_receive {:vxpipe_sts_turn_completed, ^capability, @agent, _turn, _}
     refute_received {:vxpipe_send_text, _, _, _}
+  end
+
+  test "a 16 kHz room receives native Morse reply PCM after a caller utterance" do
+    format = %{sample_rate: 16_000, frame_samples: 320, channels: 1}
+    {_tree, capability, sink} = start_capability(policy: unrestricted(), room_format: format)
+    push_morse(capability, "HI")
+    assert_receive {:test_audio_output, ^sink, frame}, 1_000
+    assert frame.sample_rate == 16_000
+    assert frame.payload == reply_pcm_prefix("RECEIVED HI", byte_size(frame.payload))
+    complete_playback(20)
+    assert_receive {:vxpipe_sts_turn_completed, ^capability, @agent, _, _}
   end
 
   test "a pending opening masks caller PCM before the opening command starts" do
@@ -168,9 +174,53 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
     assert log =~ "stage=session_closed reason=command_timeout"
   end
 
+  test "a short 24 kHz reply drains to a 16 kHz room before sink finish" do
+    {_tree, capability, sink} =
+      start_capability(
+        policy: unrestricted(),
+        provider: {Vxpipe.CallEngine.SpeechSTSContractProvider, [sample_rate: 24_000]},
+        provider_private: [observer: self()],
+        room_format: %{sample_rate: 16_000, frame_samples: 320, channels: 1}
+      )
+
+    provider = Vxpipe.CallEngine.Speech.Session.provider(:sys.get_state(capability).session)
+    turn = make_ref()
+
+    assert :ok =
+             GenServer.call(
+               provider,
+               {:emit, :turn_ended, [turn_ref: turn, text: "CALLER", endpointing: :provider_gap]}
+             )
+
+    assert_receive {:sts_output_permitted, ^provider, _, ^turn, ref}
+
+    assert {:ok, _} =
+             GenServer.call(provider, {:output, ref, :binary.copy(<<1000::little-16>>, 24)})
+
+    assert_receive {:vxpipe_speech_credit, _, ^ref, _, :ok}
+    refute_received {:test_audio_output, ^sink, _}
+
+    assert :ok =
+             GenServer.call(
+               provider,
+               {:emit, :output_completed, [turn_ref: turn, request_ref: ref]}
+             )
+
+    assert_receive {:test_audio_output, ^sink, frame}
+    assert {frame.sample_rate, byte_size(frame.payload)} == {16_000, 32}
+    assert_receive {:test_audio_output_finish, ^sink, _}
+  end
+
   for rate <- [8_000, 16_000, 24_000, 48_000], report <- [40, 60] do
     test "#{rate} Hz source settlement excludes phone padding and validates #{report} ms playback" do
-      {_tree, capability, sink} = start_contract_capability(sample_rate: unquote(rate))
+      {_tree, capability, sink} =
+        start_capability(
+          policy: unrestricted(),
+          provider: {Vxpipe.CallEngine.SpeechSTSContractProvider, [sample_rate: unquote(rate)]},
+          provider_private: [observer: self()],
+          room_format: %{sample_rate: 48_000, frame_samples: 960, channels: 1}
+        )
+
       session = :sys.get_state(capability).session
       provider = Vxpipe.CallEngine.Speech.Session.provider(session)
       turn = make_ref()
@@ -1669,7 +1719,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
              opening_pending?: Keyword.get(options, :opening_pending?, false),
              policy: Keyword.fetch!(options, :policy),
              usage_context: Keyword.get(options, :usage_context)
-           ]},
+           ] ++ Keyword.take(options, [:room_format])},
           id: make_ref()
         )
       )

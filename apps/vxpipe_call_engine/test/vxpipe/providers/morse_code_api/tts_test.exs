@@ -104,6 +104,9 @@ defmodule Vxpipe.Providers.MorseCodeApi.TTSTest do
     uri = URI.new!(connection.url)
     assert uri.scheme == "wss"
     assert uri.host == "morsecode.vxpipe.com"
+    assert %{"output_format" => "pcm_16000"} = URI.decode_query(uri.query)
+    assert {:ok, descriptor} = TTSSession.request_configuration(config)
+    assert descriptor.format.sample_rate == 16_000
     assert uri.path == "/v1/text-to-speech/morse/multi-stream-input"
     assert connection.headers == []
     refute inspect(config) =~ "morsecode"

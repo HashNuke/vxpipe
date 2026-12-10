@@ -72,10 +72,12 @@ defmodule Vxpipe.Providers.Rime.TTSSessionTest do
     assert {:ok, config} =
              TTS.new(api_key: "synthetic-rime-key", model: "coda", speaker: "astra")
 
+    assert config.sample_rate == 16_000
+
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: TTSSession,
-               options: [model: "coda", speaker: "astra", sample_rate: 24_000],
+               options: [model: "coda", speaker: "astra"],
                private: [
                  config: config,
                  wire_module: TestTextToSpeechTransport,
@@ -83,7 +85,10 @@ defmodule Vxpipe.Providers.Rime.TTSSessionTest do
                ]
              )
 
-    assert_receive {:test_tts_transport_started, wire, _connection}, 1_000
+    assert_receive {:test_tts_transport_started, wire, connection}, 1_000
+    assert %{"samplingRate" => "16000"} = URI.decode_query(URI.parse(connection.url).query)
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     assert %Event{kind: :ready, readiness: :initialized} = next_event(session)
     {session, wire}
   end

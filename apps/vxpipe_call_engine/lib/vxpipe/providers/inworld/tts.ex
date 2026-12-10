@@ -30,7 +30,7 @@ defmodule Vxpipe.Providers.Inworld.TTS do
              model: "inworld-tts-2",
              voice: "Ashley",
              language: nil,
-             sample_rate: 24_000
+             sample_rate: 16_000
            ),
          model <- Keyword.fetch!(options, :model),
          true <- Model.supported?(models(), model),

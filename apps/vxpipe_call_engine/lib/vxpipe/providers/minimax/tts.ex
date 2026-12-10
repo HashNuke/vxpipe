@@ -89,7 +89,7 @@ defmodule Vxpipe.Providers.MiniMax.TTS do
              model: "speech-2.8-turbo",
              voice: @voice,
              language: nil,
-             sample_rate: 24_000
+             sample_rate: 16_000
            ),
          model <- Keyword.fetch!(options, :model),
          true <- Model.supported?(models(), model),
@@ -98,7 +98,7 @@ defmodule Vxpipe.Providers.MiniMax.TTS do
          code = Keyword.get(options, :language),
          true <- is_nil(code) or ModelLanguages.valid?(:tts, "minimax", model, [code]),
          rate <- Keyword.fetch!(options, :sample_rate),
-         true <- rate == 24_000 do
+         true <- rate in [16_000, 24_000] do
       {:ok,
        Map.new(ModelLanguages.option(code) ++ [model: model, voice: voice, sample_rate: rate])}
     else

@@ -5,6 +5,23 @@ defmodule Vxpipe.CallEngine.WaitSounds.PlayerTest do
   alias Vxpipe.CallEngine.TestAudioOutputSink
   alias Vxpipe.CallEngine.WaitSounds.Player
 
+  test "16 kHz recovery playback resumes on the next 20 ms frame" do
+    pcm = for i <- 1..10, into: <<>>, do: :binary.copy(<<i::little-16>>, 320)
+
+    {player, sink} =
+      start_player(%{asset(pcm) | sample_rate: 16_000}, "rate", phase: :caller_recovery)
+
+    assert_receive {:test_audio_output, ^sink, first}
+    assert {first.sample_rate, first.payload} == {16_000, :binary.copy(<<1, 0>>, 320)}
+    assert :ok = TestAudioOutputSink.playback_progress(sink, 20, 20)
+    Player.pause(player)
+    assert_receive {:vxpipe_wait_playback, ^player, "rate", {:paused, 320}}
+    flush_outputs(sink)
+    Player.resume(player)
+    assert_receive {:test_audio_output, ^sink, resumed}
+    assert resumed.payload == :binary.copy(<<2, 0>>, 320)
+  end
+
   test "caller recovery audio uses the conversation route so a held sink can reject it" do
     {_player, sink} =
       start_player(asset(:binary.copy(<<0, 1>>, 960)), "hearing", phase: :caller_recovery)
@@ -48,22 +65,34 @@ defmodule Vxpipe.CallEngine.WaitSounds.PlayerTest do
     assert resumed.payload == :binary.copy(<<3::little-signed-16>>, 960)
   end
 
-  test "a cue streams in one turn, finishes once and completes after playback and drain" do
-    pcm = :binary.copy(<<10::little-signed-16>>, 1_200)
-    {player, sink} = start_player(asset(pcm), "streamed-cue", loop: false)
-    assert_receive {:test_audio_output, ^sink, first}
-    assert_receive {:test_audio_output, ^sink, last}
-    assert {byte_size(first.payload), byte_size(last.payload)} == {1_920, 480}
-    assert first.correlation_id == last.correlation_id
-    assert_receive {:test_audio_output_finish, ^sink, turn}
-    assert turn == first.correlation_id
-    refute_received {:vxpipe_wait_playback, ^player, "streamed-cue", :completed}
+  for rate <- [16_000, 48_000] do
+    @rate rate
+    test "a #{@rate} Hz cue preserves its final five milliseconds and completes after drain" do
+      pcm = :binary.copy(<<10::little-signed-16>>, div(@rate, 40))
 
-    monitor = Process.monitor(player)
-    assert :ok = TestAudioOutputSink.playback_progress(sink, 25, 25)
-    assert :ok = TestAudioOutputSink.playback_completed(sink)
-    assert_receive {:vxpipe_wait_playback, ^player, "streamed-cue", :completed}
-    assert_receive {:DOWN, ^monitor, :process, ^player, :normal}
+      {player, sink} =
+        start_player(%{asset(pcm) | sample_rate: @rate, duration_ms: 25}, "streamed-cue",
+          loop: false
+        )
+
+      assert_receive {:test_audio_output, ^sink, first}
+      assert_receive {:test_audio_output, ^sink, last}
+
+      assert {byte_size(first.payload), byte_size(last.payload)} ==
+               {div(@rate, 25), div(@rate, 100)}
+
+      assert first.payload <> last.payload == pcm
+      assert first.correlation_id == last.correlation_id
+      assert_receive {:test_audio_output_finish, ^sink, turn}
+      assert turn == first.correlation_id
+      refute_received {:vxpipe_wait_playback, ^player, "streamed-cue", :completed}
+
+      monitor = Process.monitor(player)
+      assert :ok = TestAudioOutputSink.playback_progress(sink, 25, 25)
+      assert :ok = TestAudioOutputSink.playback_completed(sink)
+      assert_receive {:vxpipe_wait_playback, ^player, "streamed-cue", :completed}
+      assert_receive {:DOWN, ^monitor, :process, ^player, :normal}
+    end
   end
 
   test "a carrier mark before the finish reply still completes the cue after that reply" do

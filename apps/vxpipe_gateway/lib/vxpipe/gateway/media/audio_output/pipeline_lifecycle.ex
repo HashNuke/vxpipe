@@ -12,6 +12,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.PipelineLifecycle do
       Keyword.merge(state.pipeline_options,
         pipeline_id: pipeline_id,
         pipeline_module: state.pipeline,
+        room_format: state.room_format,
         owner: self(),
         connection_id: state.connection_id,
         tenant_id: state.identity.tenant_id,

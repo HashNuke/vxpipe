@@ -5,9 +5,10 @@ defmodule Vxpipe.CallEngine.WaitSounds.PreparedAssets do
 
   @derive {Inspect, only: [:profile]}
   @enforce_keys [:slots, :assets, :connection_cue, :profile]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [room_format: nil]
 
   @type t :: %__MODULE__{
+          room_format: map() | nil,
           slots: %{atom() => binary() | nil},
           assets: %{binary() => Asset.t()},
           connection_cue: binary(),

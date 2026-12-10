@@ -102,6 +102,51 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressTest do
     end
   end
 
+  test "Telnyx ingress delivers PCM at the attached room's rate" do
+    connection_id = unique_id("telnyx-room-format")
+    start_supervised!({ConnectionPeerSupervisor, connection_id: connection_id})
+    attachment = attachment(self(), snapshot(0))
+    configuration = %{attachment.configuration | sample_rate: 16_000, frame_samples: 320}
+
+    assert {:ok, ingress} =
+             ConnectionPeerSupervisor.start_room_audio_ingress(
+               connection_id,
+               %{attachment | configuration: configuration},
+               [
+                 tenant_id: "tenant-demo",
+                 room_id: "room-demo",
+                 incarnation_id: "rinc-demo",
+                 participant_id: "part-human"
+               ],
+               engine: Vxpipe.Gateway.TestRoomAudioEngine,
+               pipeline: Vxpipe.Providers.Telnyx.AudioIngressPipeline,
+               pipeline_options: [track_id: "track-a"]
+             )
+
+    assert :ok = RoomAudioIngress.await_ready(ingress)
+    encoder = Membrane.Opus.Encoder.Native.create(16_000, 1, 2048, -1000, 3001)
+
+    assert {:ok, packet} =
+             Membrane.Opus.Encoder.Native.encode_packet(
+               encoder,
+               :binary.copy(<<1000::little-16>>, 320),
+               320
+             )
+
+    input = %{
+      audio_frame(1, 1000)
+      | connection_id: connection_id,
+        sample_rate: 16_000,
+        channels: 1,
+        timestamp: 320,
+        payload: packet
+    }
+
+    assert :ok = RoomAudioIngress.push(ingress, input)
+    assert_receive {:test_room_audio, %NormalizedFrame{} = frame}, 2000
+    assert {frame.sample_rate, byte_size(frame.payload)} == {16_000, 640}
+  end
+
   test "fails readiness for an initialized pipeline without a readiness adapter" do
     ingress = start_ingress(attachment(self(), snapshot(0)), pipeline: String)
     assert_receive {:test_room_audio_pipeline_started, pipeline_id, _pipeline}

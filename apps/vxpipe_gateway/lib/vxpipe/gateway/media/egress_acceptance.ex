@@ -42,8 +42,8 @@ defmodule Vxpipe.Gateway.Media.EgressAcceptance do
       incarnation_id: current.incarnation_id,
       source_participant_id: current.source_participant_id,
       connection_id: connection_id,
-      sample_rate: 48_000,
-      channels: 1,
+      sample_rate: Map.get(current, :sample_rate, handoff.format.sample_rate),
+      channels: Map.get(current, :channels, handoff.format.channels),
       origin: origin,
       payload: payload
     }

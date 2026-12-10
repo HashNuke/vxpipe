@@ -17,8 +17,6 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
   alias Vxpipe.CallEngine.Telemetry
   alias Vxpipe.CallEngine.WaitSounds.Cursor
 
-  # 48 kHz mono linear16: 96 bytes per millisecond, 20 ms per cursor frame.
-  @bytes_per_ms 96
   @frame_ms 20
   # Frames the sink holds ahead of real time: absorbs scheduling delays without adding
   # noticeable latency to pause or stop, which interrupt the queued audio anyway.
@@ -81,12 +79,12 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
     case state.asset do
       %Asset{
         codec: :linear16,
-        sample_rate: 48_000,
+        sample_rate: rate,
         channels: 1,
         byte_order: :little,
         payload: payload
       }
-      when byte_size(payload) > 0 and rem(byte_size(payload), 2) == 0 ->
+      when rate in [16_000, 48_000] and byte_size(payload) > 0 and rem(byte_size(payload), 2) == 0 ->
         if is_pid(state.owner) and map_size(state.sinks) > 0 and
              (state.phase != :caller_recovery or map_size(state.sinks) == 1) and
              Enum.all?(state.sinks, fn {id, sink} -> is_binary(id) and is_pid(sink) end) do
@@ -210,7 +208,12 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
   end
 
   defp push_next(%{mode: :playing, pending: pending} = state) when map_size(pending) == 0 do
-    case Cursor.next(state.asset.payload, state.cursor, state.loop) do
+    case Cursor.next(
+           state.asset.payload,
+           state.cursor,
+           state.loop,
+           div(state.asset.sample_rate, 50) * 2
+         ) do
       :complete ->
         request_all(%{state | mode: :finishing}, :finish, fn _entry ->
           {:vxpipe_audio_output_finish, state.run.correlation, self()}
@@ -318,7 +321,7 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
 
     %{
       state
-      | offset: advance_offset(state, played_ms * @bytes_per_ms),
+      | offset: advance_offset(state, div(played_ms * state.asset.sample_rate, 1000) * 2),
         run: nil,
         pending: %{},
         timer: nil,
@@ -401,7 +404,7 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
       command_id: state.episode_id,
       correlation_id: state.run.correlation,
       codec: :linear16,
-      sample_rate: 48_000,
+      sample_rate: state.asset.sample_rate,
       channels: 1,
       byte_order: :little,
       payload: payload,
