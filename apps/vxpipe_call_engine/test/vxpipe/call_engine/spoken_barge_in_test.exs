@@ -29,6 +29,7 @@ defmodule Vxpipe.CallEngine.SpokenBargeInTest do
   alias Vxpipe.CallEngine.TestTextToSpeechTransport
 
   setup do
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     settings =

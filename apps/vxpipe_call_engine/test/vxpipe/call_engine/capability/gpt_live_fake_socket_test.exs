@@ -101,8 +101,13 @@ defmodule Vxpipe.CallEngine.Capability.GPTLiveFakeSocketTest do
     assert Base.decode64!(delta) == <<7, 0>>
   end
 
-  test "24 kHz provider output reaches the room as 16 kHz PCM without changing duration" do
-    {capability, wire} = start_ready_capability(output_gap_ms: 40)
+  test "24 kHz provider output reaches the room as 48 kHz PCM without changing duration" do
+    {capability, wire} =
+      start_ready_capability(
+        output_gap_ms: 40,
+        room_format: %{sample_rate: 48_000, frame_samples: 960, channels: 1}
+      )
+
     assert :ok = SpeechToSpeech.push_audio(capability, "human1", <<1, 0>>)
     pcm = :binary.copy(<<0, 16>>, 480)
 
@@ -112,9 +117,9 @@ defmodule Vxpipe.CallEngine.Capability.GPTLiveFakeSocketTest do
     })
 
     assert_receive {:test_audio_output, _sink, frame}, 1_000
-    assert frame.sample_rate == 16_000
+    assert frame.sample_rate == 48_000
     assert frame.channels == 1
-    assert frame.payload == :binary.copy(<<0, 16>>, 320)
+    assert frame.payload == :binary.copy(<<0, 16>>, 960)
     assert div(byte_size(frame.payload) * 1_000, frame.sample_rate * 2) == 20
   end
 
@@ -881,6 +886,9 @@ defmodule Vxpipe.CallEngine.Capability.GPTLiveFakeSocketTest do
   end
 
   defp start_ready_capability(options \\ []) do
+    {room_format, options} =
+      Keyword.pop(options, :room_format, Vxpipe.CallEngine.Media.RoomFormat.from_options([]))
+
     {room_history_barrier?, options} = Keyword.pop(options, :room_history_barrier?, false)
     {:ok, config} = GPTLive.new(api_key: "synthetic", backend_model: "gpt-5.6")
     sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: make_ref())
@@ -899,6 +907,7 @@ defmodule Vxpipe.CallEngine.Capability.GPTLiveFakeSocketTest do
            [
              owner: self(),
              room_history_barrier?: room_history_barrier?,
+             room_format: room_format,
              agent_id: "agent1",
              human_id: "human1",
              provider: {GPTLiveSession, [backend_model: "gpt-5.6"]},

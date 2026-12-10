@@ -1666,6 +1666,7 @@ defmodule Vxpipe.CallEngine.Capability.GoogleSTSControllerTest do
          human_id: "caller",
          provider: {STSSession, Keyword.merge([turn_control: turn_control], provider_options)},
          provider_private: private,
+         room_format: %{sample_rate: 48_000, frame_samples: 960, channels: 1},
          sink: sink,
          frame_identity: %{}}
       )
@@ -1701,8 +1702,8 @@ defmodule Vxpipe.CallEngine.Capability.GoogleSTSControllerTest do
   defp assert_audio(context, index) do
     sink = context.sink
     assert_receive {:test_audio_output, ^sink, frame}, 1_000
-    assert frame.sample_rate == 16_000
-    assert frame.payload == :binary.copy(<<index::little-signed-16>>, 320)
+    assert frame.sample_rate == 48_000
+    assert frame.payload == :binary.copy(<<index::little-signed-16>>, 960)
     assert div(byte_size(frame.payload) * 1_000, frame.sample_rate * 2) == 20
     _ = :sys.get_state(context.capability)
     _ = :sys.get_state(context.provider)

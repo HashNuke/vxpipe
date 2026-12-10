@@ -31,6 +31,7 @@ defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
   alias Vxpipe.CallEngine.TestTextToSpeechTransport
 
   setup do
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     text_to_speech = [

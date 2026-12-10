@@ -6,6 +6,8 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
   alias Vxpipe.CallEngine.TestOpeningAudioFetcher
   alias Vxpipe.CallEngine.WaitSounds.Assets
 
+  @wideband_room %{sample_rate: 48_000, frame_samples: 960, channels: 1}
+
   test "bundled defaults normalize once, share immutable audio, and include an audible finite cue" do
     settings = settings({:error, :must_not_fetch})
     assert {:ok, prepared} = Assets.prepare("tenant", %WaitSounds{}, settings)
@@ -67,7 +69,7 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
       transfer_joining: nil
     }
 
-    assert {:ok, prepared} = Assets.prepare("one", sounds, settings)
+    assert {:ok, prepared} = Assets.prepare("one", sounds, settings, room_format: @wideband_room)
     assert_receive {:test_opening_audio_fetch, ^url, _}
     refute_receive {:test_opening_audio_fetch, _, _}
     asset = Map.fetch!(prepared.assets, prepared.slots.transfer_to_agent)
@@ -76,9 +78,9 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
              <<32_767::little-signed-16, -32_768::little-signed-16, 0::little-signed-16>>
 
     assert prepared.slots.transfer_to_agent == prepared.slots.transfer_to_human
-    assert {:ok, ^prepared} = Assets.prepare("one", sounds, settings)
+    assert {:ok, ^prepared} = Assets.prepare("one", sounds, settings, room_format: @wideband_room)
     refute_receive {:test_opening_audio_fetch, _, _}
-    assert {:ok, _} = Assets.prepare("two", sounds, settings)
+    assert {:ok, _} = Assets.prepare("two", sounds, settings, room_format: @wideband_room)
     assert_receive {:test_opening_audio_fetch, ^url, _}
     refute inspect(prepared) =~ "media.example.com"
   end
@@ -105,8 +107,15 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
       transfer_joining: nil
     }
 
-    assert {:ok, first} = Assets.prepare("one", sounds, first_settings)
-    assert {:ok, second} = Assets.prepare("one", sounds, second_settings, maximum_age_ms: 0)
+    assert {:ok, first} =
+             Assets.prepare("one", sounds, first_settings, room_format: @wideband_room)
+
+    assert {:ok, second} =
+             Assets.prepare("one", sounds, second_settings,
+               room_format: @wideband_room,
+               maximum_age_ms: 0
+             )
+
     refute first.slots.call_setup == second.slots.call_setup
     assert Map.fetch!(first.assets, first.slots.call_setup).payload == <<1::little-16>>
     assert Map.fetch!(second.assets, second.slots.call_setup).payload == <<2::little-16>>
@@ -131,11 +140,11 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
     end
 
     oversized =
-      {:ok, %Download{body: wave(:binary.copy(<<0>>, 576_004), 2), content_type: "audio/wav"}}
+      {:ok, %Download{body: wave(:binary.copy(<<0>>, 1_728_004), 2), content_type: "audio/wav"}}
 
     limited = %{settings(oversized) | maximum_duration_ms: 9_000}
     assert {:error, _} = Assets.prepare("one", sounds, limited)
-    limited = %{settings(oversized) | maximum_bytes: 576_044}
+    limited = %{settings(oversized) | maximum_bytes: 1_728_044}
     assert {:error, _} = Assets.prepare("one", sounds, limited)
   end
 
@@ -156,7 +165,7 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
 
   defp wave(pcm, channels) do
     format =
-      <<1::little-16, channels::little-16, 16_000::little-32, 32_000 * channels::little-32,
+      <<1::little-16, channels::little-16, 48_000::little-32, 96_000 * channels::little-32,
         2 * channels::little-16, 16::little-16>>
 
     body = "fmt " <> <<16::little-32>> <> format <> "data" <> <<byte_size(pcm)::little-32>> <> pcm

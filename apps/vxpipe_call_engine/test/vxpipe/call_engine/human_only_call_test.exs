@@ -70,9 +70,9 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
     assert {:ok,
             %{
               clock_origin_ms: clock_origin_ms,
-              sample_rate: 48_000,
+              sample_rate: 16_000,
               channels: 1,
-              frame_samples: 960
+              frame_samples: 320
             }} = CallEngine.room_audio_configuration(caller_attachment)
 
     assert is_integer(clock_origin_ms)
@@ -111,8 +111,8 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
     receiver_output =
       subscribe(receiver_attachment, plan, room, receiver.participant_id, "receiver-output")
 
-    caller_audio = :binary.copy(<<100::little-signed-16>>, 960)
-    receiver_audio = :binary.copy(<<200::little-signed-16>>, 960)
+    caller_audio = :binary.copy(<<100::little-signed-16>>, 320)
+    receiver_audio = :binary.copy(<<200::little-signed-16>>, 320)
 
     assert :ok =
              CallEngine.push_room_audio(
@@ -205,8 +205,8 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
     receiver_attachment = attach(plan, room, receiver, "conn-recording-receiver")
     Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
 
-    caller_audio = :binary.copy(<<100::little-signed-16>>, 960)
-    receiver_audio = :binary.copy(<<200::little-signed-16>>, 960)
+    caller_audio = :binary.copy(<<100::little-signed-16>>, 320)
+    receiver_audio = :binary.copy(<<200::little-signed-16>>, 320)
 
     assert :ok =
              CallEngine.push_room_audio(
@@ -351,7 +351,7 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
       sequence_number: 1,
       timestamp: 0,
       policy_revision: Snapshot.interval(policy, :audio_input, source_participant_id),
-      sample_rate: 48_000,
+      sample_rate: 16_000,
       channels: 1,
       payload: payload
     }
