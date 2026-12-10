@@ -40,7 +40,7 @@ defmodule Vxpipe.Providers.Rime.TTS do
              model: "coda",
              language: nil,
              speaker: "astra",
-             sample_rate: 24_000
+             sample_rate: 16_000
            ),
          model <- Keyword.fetch!(options, :model),
          code = Keyword.get(options, :language),

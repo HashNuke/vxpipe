@@ -8,13 +8,11 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
   import Membrane.ChildrenSpec
 
   alias Membrane.Pipeline
+  alias Vxpipe.CallEngine.Media.RoomFormat
   alias Vxpipe.Gateway.Media.{PCMSource, PlaybackFrame}
   alias Vxpipe.Providers.Twilio.AudioEgressPipeline.SocketSink
   alias Vxpipe.Providers.Twilio.PCMU.{Downsampler, Encoder}
 
-  @sample_rate 48_000
-  @frame_samples 960
-  @frame_bytes @frame_samples * 2
   @children MapSet.new([:source, :downsampler, :encoder, :realtimer, :sink])
 
   @spec start_link(keyword()) :: Pipeline.on_start()
@@ -30,7 +28,10 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
 
   @impl true
   def handle_init(_context, options) do
+    format = RoomFormat.from_options(options)
+
     state = %{
+      format: format,
       pipeline_id: Keyword.fetch!(options, :pipeline_id),
       owner: Keyword.fetch!(options, :owner),
       last_sequence_number: nil,
@@ -38,11 +39,12 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
     }
 
     specification =
-      child(:source, PCMSource)
+      child(:source, %PCMSource{sample_rate: format.sample_rate})
       |> child(:downsampler, Downsampler)
       |> child(:encoder, Encoder)
       |> child(:realtimer, Membrane.Realtimer)
       |> child(:sink, %SocketSink{
+        room_sample_rate: format.sample_rate,
         socket_owner: Keyword.fetch!(options, :socket_owner),
         stream_id: Keyword.fetch!(options, :stream_id)
       })
@@ -79,14 +81,16 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
     {[], state}
   end
 
-  defp validate(%PlaybackFrame{sample_rate: rate}, _state) when rate != @sample_rate,
-    do: {:error, :unsupported_audio}
+  defp validate(%PlaybackFrame{sample_rate: rate}, %{format: format})
+       when rate != format.sample_rate,
+       do: {:error, :unsupported_audio}
 
-  defp validate(%PlaybackFrame{payload: payload}, _state) when byte_size(payload) != @frame_bytes,
-    do: {:error, :unsupported_audio}
+  defp validate(%PlaybackFrame{payload: payload}, %{format: format})
+       when byte_size(payload) != format.frame_samples * 2,
+       do: {:error, :unsupported_audio}
 
-  defp validate(%PlaybackFrame{sequence_number: sequence, timestamp: timestamp}, _state)
-       when timestamp != sequence * @frame_samples,
+  defp validate(%PlaybackFrame{sequence_number: sequence, timestamp: timestamp}, %{format: format})
+       when timestamp != sequence * format.frame_samples,
        do: {:error, :unaligned_frame}
 
   defp validate(%PlaybackFrame{sequence_number: sequence}, %{last_sequence_number: previous})

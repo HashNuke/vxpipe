@@ -48,12 +48,31 @@ defmodule Vxpipe.Providers.Telnyx.AudioEgressPipelineTest do
     end
   end
 
-  defp start_pipeline do
+  test "encodes a 16 kHz mix and acknowledges its room timestamp" do
+    pipeline_id = start_pipeline(%{sample_rate: 16_000, channels: 1, frame_samples: 320})
+
+    mixed = %{
+      frame(320, 1_000)
+      | sample_rate: 16_000,
+        payload: :binary.copy(<<1000::little-16>>, 320)
+    }
+
+    assert :ok = AudioEgressPipeline.push(pipeline_id, mixed)
+    assert_receive {:vxpipe_telnyx_socket_send, message}, @pipeline_timeout
+
+    assert byte_size(Native.decode_packet(Native.create(16_000, 1), media_payload(message))) ==
+             640
+
+    assert_receive {:vxpipe_room_audio_output_sent, ^pipeline_id, 320}, @pipeline_timeout
+  end
+
+  defp start_pipeline(format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960}) do
     pipeline_id = unique_id("telnyx-audio-egress")
 
     _supervisor =
       start_supervised!(
         {AudioEgressPipeline,
+         room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
          socket_owner: self(),

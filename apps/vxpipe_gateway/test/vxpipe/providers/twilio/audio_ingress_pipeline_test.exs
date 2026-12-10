@@ -94,12 +94,24 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipelineTest do
              })
   end
 
-  defp start_pipeline do
+  test "converts consecutive PCMU packets to 16 kHz with interpolation across the boundary" do
+    id = start_pipeline(%{sample_rate: 16_000, frame_samples: 320, channels: 1})
+    assert :ok = AudioIngressPipeline.push(id, frame(1, 0, 1000, :binary.copy(<<0xFF>>, 160)))
+    assert :ok = AudioIngressPipeline.push(id, frame(2, 20, 1020, :binary.copy(<<0x80>>, 160)))
+    assert_receive {:vxpipe_audio_pipeline, ^id, %PCMFrame{} = first}, @pipeline_timeout
+    assert {first.sample_rate, first.timestamp, byte_size(first.payload)} == {16_000, 0, 640}
+    assert_receive {:vxpipe_audio_pipeline, ^id, %PCMFrame{} = second}, @pipeline_timeout
+    assert {second.timestamp, byte_size(second.payload)} == {320, 640}
+    assert <<16_062::little-signed-16, 32_124::little-signed-16, _::binary>> = second.payload
+  end
+
+  defp start_pipeline(format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960}) do
     pipeline_id = unique_id("twilio-audio-ingress")
 
     _supervisor =
       start_supervised!(
         {AudioIngressPipeline,
+         room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
          tenant_id: "tenant-demo",

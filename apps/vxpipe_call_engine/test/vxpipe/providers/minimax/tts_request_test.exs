@@ -42,13 +42,20 @@ defmodule Vxpipe.Providers.MiniMax.TTSRequestTest do
 
     assert %{
              "event" => "task_start",
-             "audio_setting" => %{"channel" => 1, "format" => "pcm", "sample_rate" => 24000}
+             "audio_setting" => %{"channel" => 1, "format" => "pcm", "sample_rate" => 16000}
            } = frame(wire)
 
     push(wire, %{event: "task_started"})
     assert %{"event" => "task_continue", "text" => first} = frame(wire)
     pcm = :binary.copy(<<250, 0>>, 80_000)
-    push(wire, %{event: "task_continued", data: %{audio: Base.encode16(pcm)}, is_final: false})
+
+    push(wire, %{
+      event: "task_continued",
+      data: %{audio: Base.encode16(pcm)},
+      extra_info: %{audio_sample_rate: 16000},
+      is_final: false
+    })
+
     assert collect_pcm(byte_size(pcm), []) == pcm
     push(wire, %{event: "task_continued", is_final: true})
     assert %{"event" => "task_continue", "text" => second} = frame(wire)
@@ -77,7 +84,16 @@ defmodule Vxpipe.Providers.MiniMax.TTSRequestTest do
       extra_info: %{audio_format: "pcm", audio_sample_rate: 24000, audio_channel: 1}
     }
 
+    for {options, rate} <- [{[], 16_000}, {[sample_rate: 24_000], 24_000}] do
+      assert {:ok, config} = TTS.new([api_key: "fixture"] ++ options)
+      assert TTS.start_message(config).audio_setting.sample_rate == rate
+      assert {:ok, descriptor} = Vxpipe.Providers.MiniMax.TTSSession.configure(options)
+      assert descriptor.format.sample_rate == rate
+    end
+
     assert {:ok, {:chunk, <<2, 0>>, true}} = TTSRequest.decode(JSON.encode!(body))
+
+    assert {:error, :provider_failure} = TTSRequest.decode(JSON.encode!(body), 16_000)
 
     for info <- [%{audio_format: "mp3"}, %{audio_sample_rate: 32000}, %{audio_channel: 2}] do
       assert {:error, :provider_failure} =
@@ -111,7 +127,7 @@ defmodule Vxpipe.Providers.MiniMax.TTSRequestTest do
 
   defp collect_pcm(remaining, acc) do
     assert_receive {:pcm, chunk}, 1000
-    assert byte_size(chunk) in 2..131_072
+    assert byte_size(chunk) in 2..3200
     collect_pcm(remaining - byte_size(chunk), [chunk | acc])
   end
 

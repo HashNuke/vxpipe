@@ -14,7 +14,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   @behaviour Vxpipe.CallEngine.Readiness.Adapter
 
-  alias Vxpipe.CallEngine.Media.OutputSink
   alias Vxpipe.CallEngine.MediaPolicy.Snapshot
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.CallEngine.Speech.{Audio, Event, Session}
@@ -34,9 +33,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
       handle_output_stt_failure: 1,
       fence_output: 1,
       fence_output: 2,
-      finish_output_stt_input: 1,
+      drain_output: 1,
       settle_fenced_output: 2,
-      stop_audio_failure: 3,
       stop_unavailable: 2,
       audio_route_permitted?: 3
     ]
@@ -205,6 +203,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           policy_revision: Keyword.get(options, :policy_revision, 0),
           caller_source: Keyword.get(options, :caller_source, :sts),
           frame_identity: Keyword.get(options, :frame_identity, %{}),
+          room_format: Vxpipe.CallEngine.Media.RoomFormat.from_options(options),
           usage_context:
             Usage.normalize_context(
               Keyword.get(options, :usage_context),
@@ -667,35 +666,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     with :ok <- Session.ack(state.session, event) do
       case state.active_output do
         %{output: %{ref: ref}} when ref == event.request_ref ->
-          state = OutputTranscript.acknowledge_generation(state)
-          output = state.active_output
-
-          case finish_output_stt_input(state) do
-            :ok ->
-              case OutputSink.finish(state.sink, output.sink_turn, self()) do
-                :ok ->
-                  OutputTranscript.generated(state)
-
-                {:error, _reason} = failure ->
-                  stop_audio_failure(:finish, failure, state)
-              end
-
-            {:error, reason} ->
-              # A rejected finalization need not terminate its provider. Retire
-              # that recognition generation before admitting another reply.
-              _ = notify_output_stt_unavailable(state, reason)
-
-              case OutputSink.finish(state.sink, output.sink_turn, self()) do
-                :ok ->
-                  handle_output_stt_failure(%{
-                    state
-                    | active_output: %{output | generation_done?: true, stt_text: :failed}
-                  })
-
-                {:error, _reason} = failure ->
-                  stop_audio_failure(:finish, failure, state)
-              end
-          end
+          drain_output(state)
 
         _fenced ->
           # Fence-terminal marker for an already-fenced turn: release the

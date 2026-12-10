@@ -10,6 +10,8 @@ defmodule Vxpipe.Providers.Cartesia.TTSSessionTest do
 
   test "reuses one transport across two utterances with per-utterance completion" do
     {session, wire} = start_session()
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     assert {:ok, %{ref: first} = handle} = Session.speak(session, "Hello")
     first_context = assert_open(wire, "Hello")
     assert %Event{kind: :input_submitted, request_ref: ^first} = next_event(session)
@@ -213,7 +215,7 @@ defmodule Vxpipe.Providers.Cartesia.TTSSessionTest do
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: TTSSession,
-               options: [model: "sonic-3.6", voice: @voice, sample_rate: 24_000],
+               options: [model: "sonic-3.6", voice: @voice],
                private:
                  [
                    config: config,
@@ -237,7 +239,7 @@ defmodule Vxpipe.Providers.Cartesia.TTSSessionTest do
              "output_format" => %{
                "container" => "raw",
                "encoding" => "pcm_s16le",
-               "sample_rate" => 24_000
+               "sample_rate" => 16_000
              },
              "context_id" => context,
              "continue" => false

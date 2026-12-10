@@ -283,6 +283,48 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
       assert_receive {:DOWN, ^monitor, :process, _pipeline, _reason}, 1_000
       assert {:ok, ^resource, :ready} = RoomAudioIngress.readiness_binding(resource)
     end
+
+    test "the committed #{transport} replacement delivers 16 kHz room PCM" do
+      format = %{clock_origin_ms: 0, sample_rate: 16_000, channels: 1, frame_samples: 320}
+      context = start_context(pipeline: @pipeline, track: @input, configuration: format)
+
+      assert {:ok, prepared} =
+               RoomAudioIngress.prepare_policy(
+                 context.ingress,
+                 context.candidate,
+                 @input,
+                 context.options
+               )
+
+      collector = collect(prepared.resources, context)
+      assert_receive {:vxpipe_readiness_changed, ^collector, %{status: :ready}}, 2_000
+      assert {:ok, _snapshot} = Authority.admit(context.authority, context.destination)
+      frame = struct!(audio_frame(context, 1), Map.to_list(@input))
+      payload = transport_packet(@input)
+      assert :ok = RoomAudioIngress.push(context.ingress, %{frame | payload: payload})
+
+      assert_receive {:test_room_audio,
+                      %NormalizedFrame{sample_rate: 16_000, channels: 1, payload: pcm}},
+                     2000
+
+      assert byte_size(pcm) == 640
+    end
+  end
+
+  defp transport_packet(%{codec: :pcmu}), do: :binary.copy(<<255>>, 160)
+
+  defp transport_packet(%{codec: :opus, sample_rate: rate, channels: channels}) do
+    encoder = Membrane.Opus.Encoder.Native.create(rate, channels, 2048, -1000, 3001)
+    count = div(rate, 50)
+
+    {:ok, packet} =
+      Membrane.Opus.Encoder.Native.encode_packet(
+        encoder,
+        :binary.copy(<<500::little-16>>, count * channels),
+        count
+      )
+
+    packet
   end
 
   defp prepare(context),
@@ -363,7 +405,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
         {RoomAudioIngress,
          connection_id: connection,
          attachment: %{observer: self()},
-         configuration: %{clock_origin_ms: 0},
+         configuration: Keyword.get(options, :configuration, %{clock_origin_ms: 0}),
          tenant_id: plan.tenant_id,
          room_id: plan.room_id,
          incarnation_id: incarnation,

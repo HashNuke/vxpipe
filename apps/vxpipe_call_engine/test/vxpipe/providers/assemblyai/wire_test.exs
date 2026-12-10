@@ -27,7 +27,12 @@ defmodule Vxpipe.Providers.AssemblyAI.WireTest do
 
   test "TTS keeps model, selected voice, language and credential separate" do
     assert {:ok, config} =
-             TTS.new(api_key: "synthetic-key", voice: "library-voice", language: "pt")
+             TTS.new(
+               api_key: "synthetic-key",
+               voice: "library-voice",
+               language: "pt",
+               sample_rate: 24_000
+             )
 
     %{url: url, headers: headers} = TTS.connection_options(config)
     assert headers == [{"authorization", "synthetic-key"}]

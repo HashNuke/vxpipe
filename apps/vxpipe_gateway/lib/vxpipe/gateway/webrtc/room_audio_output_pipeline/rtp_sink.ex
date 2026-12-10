@@ -6,9 +6,8 @@ defmodule Vxpipe.Gateway.WebRTC.RoomAudioOutputPipeline.RTPSink do
   alias ExRTP.Packet
   alias Membrane.{Buffer, RTP, Time}
 
-  @sample_rate 48_000
-
   def_options(
+    sample_rate: [spec: pos_integer(), default: 48_000],
     peer_connection: [spec: pid()],
     track_id: [spec: String.t()],
     send_rtp: [spec: function()]
@@ -25,7 +24,7 @@ defmodule Vxpipe.Gateway.WebRTC.RoomAudioOutputPipeline.RTPSink do
 
     notification =
       case state.send_rtp.(state.peer_connection, state.track_id, packet) do
-        :ok -> {:sent, Time.as_seconds(buffer.pts * @sample_rate, :round)}
+        :ok -> {:sent, Time.as_seconds(buffer.pts * state.sample_rate, :round)}
         {:error, reason} -> {:send_failed, reason}
       end
 

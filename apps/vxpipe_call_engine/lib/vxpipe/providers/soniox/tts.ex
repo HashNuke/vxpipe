@@ -27,7 +27,7 @@ defmodule Vxpipe.Providers.Soniox.TTS do
          {:ok, opts} <-
            Keyword.validate(options,
              model: "tts-rt-v2",
-             sample_rate: 24_000,
+             sample_rate: 16_000,
              language: "en",
              voice: "Adrian"
            ),

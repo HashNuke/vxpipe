@@ -7,13 +7,15 @@ defmodule Vxpipe.Gateway.Media.MonoMixer do
 
   def_input_pad(:input,
     accepted_format:
-      %RawAudio{sample_format: :s16le, sample_rate: 48_000, channels: channels}
-      when channels in [1, 2],
+      %RawAudio{sample_format: :s16le, sample_rate: rate, channels: channels}
+      when rate in [16_000, 48_000] and channels in [1, 2],
     flow_control: :auto
   )
 
   def_output_pad(:output,
-    accepted_format: %RawAudio{sample_format: :s16le, sample_rate: 48_000, channels: 1},
+    accepted_format:
+      %RawAudio{sample_format: :s16le, sample_rate: rate, channels: 1}
+      when rate in [16_000, 48_000],
     flow_control: :auto
   )
 

@@ -2,7 +2,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
   @moduledoc """
   Presents all of a call's recording artifacts as one aligned Matroska file.
 
-  One `A_PCM/INT/LIT` track per artifact (48 kHz, mono, s16le), ordered room
+  One `A_PCM/INT/LIT` track per artifact (room sample rate, mono, s16le), ordered room
   first then by room-clock start. Every track starts at room-clock zero (the
   minimum `started_offset_samples`); gaps, denials and not-yet-started
   intervals read as silence. Clusters hold one second each with one
@@ -21,10 +21,8 @@ defmodule Vxpipe.Console.RecordingMatroska do
 
   import Bitwise
 
-  @sample_rate 48_000
   @channels 1
   @frame_bytes 2
-  @cluster_samples 48_000
   @maximum_chunk_bytes 1_048_576
   @timecode_scale 1_000_000
 
@@ -34,6 +32,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
     :zero,
     :timeline_samples,
     :duration_ms,
+    :sample_rate,
     :prefix,
     :prefix_size,
     :total_bytes,
@@ -118,11 +117,11 @@ defmodule Vxpipe.Console.RecordingMatroska do
     end
   end
 
-  defp frame(ordered, zero, timeline_samples) do
+  defp frame([first | _] = ordered, zero, timeline_samples) do
     ordered
     |> Enum.with_index(1)
     |> Enum.reduce_while({:ok, []}, fn {source, index}, {:ok, acc} ->
-      case frame_track(source, index, zero, timeline_samples) do
+      case frame_track(source, index, zero, timeline_samples, first.sample_rate) do
         {:ok, track} -> {:cont, {:ok, [track | acc]}}
         {:error, _reason} = error -> {:halt, error}
       end
@@ -133,9 +132,10 @@ defmodule Vxpipe.Console.RecordingMatroska do
     end
   end
 
-  defp frame_track(source, index, zero, timeline_samples) do
+  defp frame_track(source, index, zero, timeline_samples, room_rate) do
     with true <-
-           source.sample_rate == @sample_rate and source.channels == @channels and
+           source.sample_rate == room_rate and room_rate in [16_000, 48_000] and
+             source.channels == @channels and
              source.sample_format == :s16le,
          {:ok, segments} <-
            RecordingTimeline.global_segments(source, zero, timeline_samples, @frame_bytes) do
@@ -153,13 +153,14 @@ defmodule Vxpipe.Console.RecordingMatroska do
     end
   end
 
-  defp layout(tracks, zero, timeline_samples) do
-    duration_ms = timeline_samples * 1_000.0 / @cluster_samples
-    cluster_count = div(timeline_samples + @cluster_samples - 1, @cluster_samples)
+  defp layout([first | _] = tracks, zero, timeline_samples) do
+    rate = first.source.sample_rate
+    duration_ms = timeline_samples * 1_000.0 / rate
+    cluster_count = div(timeline_samples + rate - 1, rate)
     track_count = length(tracks)
 
-    full_audio_bytes = @cluster_samples * @frame_bytes
-    remainder = rem(timeline_samples, @cluster_samples)
+    full_audio_bytes = rate * @frame_bytes
+    remainder = rem(timeline_samples, rate)
 
     last_audio_bytes =
       if remainder == 0, do: full_audio_bytes, else: remainder * @frame_bytes
@@ -203,6 +204,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
        zero: zero,
        timeline_samples: timeline_samples,
        duration_ms: duration_ms,
+       sample_rate: rate,
        prefix: prefix,
        prefix_size: prefix_size,
        total_bytes: total_bytes,
@@ -300,7 +302,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
         available = audio_bytes - audio_inner
         length = min(needed, available)
         track = elem(matroska.tracks, track_index)
-        cluster_start = cluster_index * @cluster_samples
+        cluster_start = cluster_index * matroska.sample_rate
         global_first = cluster_start * @frame_bytes + audio_inner
         read_audio(track, global_first, length)
     end
@@ -434,7 +436,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
 
   defp track_entry(track) do
     audio =
-      encode_float32(0xB5, 48_000.0) <>
+      encode_float32(0xB5, track.source.sample_rate) <>
         encode_uint(0x9F, @channels) <>
         encode_uint(0x6264, 16)
 

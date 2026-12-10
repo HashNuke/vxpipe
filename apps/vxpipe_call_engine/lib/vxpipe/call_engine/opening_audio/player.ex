@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
 
   use GenServer
 
-  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, OutputSink}
+  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, OutputSink, RoomFormat}
 
   alias Vxpipe.CallEngine.OpeningAudio.{
     Asset,
@@ -13,10 +13,8 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
     Settings
   }
 
-  @frame_bytes 1_920
-
   @derive {Inspect, only: [:phase, :request]}
-  @enforce_keys [:owner, :phase, :request, :source]
+  @enforce_keys [:owner, :phase, :request, :source, :room_format]
   defstruct @enforce_keys
 
   def start_link(options), do: GenServer.start_link(__MODULE__, options)
@@ -43,6 +41,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
          owner: owner,
          phase: :preparing,
          request: request,
+         room_format: RoomFormat.from_options(options),
          source: source
        }, {:continue, :prepare}}
     else
@@ -52,7 +51,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
 
   @impl true
   def handle_continue(:prepare, state) do
-    with {:ok, %Asset{} = asset} <- prepare_asset(state.source),
+    with {:ok, %Asset{} = asset} <- prepare_asset(state.source, state.room_format),
          :ok <- push_audio(asset, state.request),
          :ok <-
            OutputSink.finish(
@@ -106,7 +105,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
   defp push_frames(<<>>, _asset, _request), do: :ok
 
   defp push_frames(payload, asset, request) do
-    frame_size = min(byte_size(payload), @frame_bytes)
+    frame_size = min(byte_size(payload), div(asset.sample_rate, 50) * 2)
     <<frame_payload::binary-size(^frame_size), remainder::binary>> = payload
 
     case OutputSink.push(request.output_sink, output_frame(frame_payload, asset, request)) do
@@ -172,9 +171,10 @@ defmodule Vxpipe.CallEngine.OpeningAudio.Player do
 
   defp source(_options, _request), do: :error
 
-  defp prepare_asset({:url, tenant_id, url, settings}) do
-    AssetLoader.load(tenant_id, url, settings)
+  defp prepare_asset({:url, tenant_id, url, settings}, format) do
+    AssetLoader.load(tenant_id, url, settings, room_format: format)
   end
 
-  defp prepare_asset({:asset, %Asset{} = asset}), do: {:ok, asset}
+  defp prepare_asset({:asset, %Asset{} = asset}, format),
+    do: {:ok, Asset.at_rate(asset, format.sample_rate)}
 end

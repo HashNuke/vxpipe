@@ -47,7 +47,7 @@ defmodule Vxpipe.Providers.Deepgram.VoiceSelectionTest do
     assert options[:model] == "flux-hannah-en"
     assert options[:encoding] == :linear16
     assert {:ok, descriptor} = Vxpipe.Providers.Deepgram.TTSSession.configure(options)
-    assert descriptor.format.sample_rate == 48_000
+    assert descriptor.format.sample_rate == 16_000
   end
 
   test "an explicit model remains valid but cannot be combined with a voice override" do

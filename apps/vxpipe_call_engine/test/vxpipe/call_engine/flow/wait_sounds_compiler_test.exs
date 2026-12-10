@@ -108,6 +108,25 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
     assert {:ok, ^prepared} = Vxpipe.CallEngine.prepare_call_audio(prepared)
   end
 
+  test "pre-admission preparation uses the requested room format for all wait assets" do
+    format = %{sample_rate: 16_000, frame_samples: 320, channels: 1}
+    assert {:ok, plan} = Vxpipe.CallEngine.prepare_call_audio(compile(%{}), room_format: format)
+    assert Enum.all?(Map.values(plan.wait_sound_assets.assets), &(&1.sample_rate == 16_000))
+  end
+
+  test "rejects a room format that cannot represent a 20 ms mono playback frame" do
+    plan = compile(%{})
+
+    for format <- [
+          %{sample_rate: 16_000, frame_samples: 960, channels: 1},
+          %{sample_rate: 48_000, frame_samples: 960, channels: 2},
+          %{sample_rate: 24_000, frame_samples: 480, channels: 1},
+          %{sample_rate: 16_000}
+        ] do
+      assert {:error, %Error{}} = Vxpipe.CallEngine.prepare_call_audio(plan, room_format: format)
+    end
+  end
+
   defp compile(fields) do
     assert {:ok, flow} =
              input()

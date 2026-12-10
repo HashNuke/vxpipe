@@ -103,7 +103,8 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
         provider,
         provider_private,
         maximum_requests,
-        usage \\ nil
+        usage \\ nil,
+        room_format \\ nil
       ) do
     with {:ok, private_init} <- PrivateInit.open(provider_private, 5_000) do
       options = [
@@ -111,6 +112,8 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
         participant_id: participant_id,
         provider: provider,
         provider_private: private_init,
+        room_format:
+          room_format || Vxpipe.CallEngine.Media.RoomFormat.for_incarnation(incarnation_id),
         maximum_requests: maximum_requests,
         name: text_to_speech_ref(incarnation_id, participant_id),
         usage: usage
@@ -149,6 +152,7 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
           provider: provider,
           provider_private: private_init,
           output_stt_private: output_init,
+          incarnation_id: incarnation_id,
           name: speech_to_speech_ref(incarnation_id, agent_id)
         ] ++
           Keyword.take(options, [
@@ -258,7 +262,13 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
         %FilePlaybackRequest{} = request,
         %Settings{} = settings
       ) do
-    options = [owner: room_authority, request: request, settings: settings]
+    options = [
+      owner: room_authority,
+      incarnation_id: incarnation_id,
+      request: request,
+      settings: settings
+    ]
+
     DynamicSupervisor.start_child(via(incarnation_id), {Player, options})
   end
 
@@ -268,7 +278,13 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
         %CachedPlaybackRequest{} = request,
         %Asset{} = asset
       ) do
-    options = [owner: room_authority, request: request, asset: asset]
+    options = [
+      owner: room_authority,
+      request: request,
+      asset: asset,
+      room_format: Vxpipe.CallEngine.Media.RoomFormat.for_incarnation(incarnation_id)
+    ]
+
     DynamicSupervisor.start_child(via(incarnation_id), {Player, options})
   end
 

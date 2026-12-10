@@ -7,7 +7,7 @@ defmodule Vxpipe.Providers.Cartesia.TTSTest do
   test "validates explicit public model, voice and raw PCM settings without private hooks" do
     assert {:ok, config} = TTS.new(api_key: "synthetic-cartesia", voice: @voice)
     assert config.model == "sonic-3.6"
-    assert config.sample_rate == 24_000
+    assert config.sample_rate == 16_000
     refute inspect(config) =~ "synthetic-cartesia"
 
     for invalid <- [

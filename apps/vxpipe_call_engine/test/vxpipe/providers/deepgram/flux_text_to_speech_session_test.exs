@@ -447,8 +447,7 @@ defmodule Vxpipe.Providers.Deepgram.FluxTextToSpeechSessionTest do
              FluxTextToSpeech.new(
                api_key: "synthetic-tts-session-secret",
                model: "flux-haley-en",
-               encoding: :linear16,
-               sample_rate: 16_000
+               encoding: :linear16
              )
 
     wire_options =
@@ -459,8 +458,7 @@ defmodule Vxpipe.Providers.Deepgram.FluxTextToSpeechSessionTest do
                provider: FluxSession,
                options: [
                  model: config.model,
-                 encoding: config.encoding,
-                 sample_rate: config.sample_rate
+                 encoding: config.encoding
                ],
                private:
                  private_options ++
@@ -472,6 +470,9 @@ defmodule Vxpipe.Providers.Deepgram.FluxTextToSpeechSessionTest do
              )
 
     assert_receive {:test_tts_transport_started, wire, connection}, 1_000
+    assert %{"sample_rate" => "16000"} = URI.decode_query(URI.parse(connection.url).query)
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     assert connection.headers == [{"Authorization", "Token synthetic-tts-session-secret"}]
     assert %Event{kind: :ready, readiness: :provider_acknowledged} = next_event(session)
     {session, wire}

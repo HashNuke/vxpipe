@@ -20,7 +20,11 @@ defmodule Vxpipe.Providers.Google.STTTest do
 
     assert STT.connection_options(config).headers == [{"x-goog-api-key", "synthetic-key"}]
     refute STT.connection_options(config).url =~ "synthetic-key"
-    assert {:ok, _message} = STT.encode_audio(<<1, 0, 2, 0>>)
+    assert {:ok, message} = STT.encode_audio(<<1, 0, 2, 0>>)
+
+    assert %{"realtimeInput" => %{"audio" => %{"mimeType" => "audio/pcm;rate=16000"}}} =
+             JSON.decode!(message)
+
     assert {:error, :invalid_audio} = STT.encode_audio(<<1>>)
 
     assert {:error, :invalid_configuration} =

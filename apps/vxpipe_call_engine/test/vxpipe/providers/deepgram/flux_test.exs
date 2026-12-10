@@ -4,6 +4,22 @@ defmodule Vxpipe.Providers.Deepgram.FluxTest do
   alias Vxpipe.Providers.Deepgram.Flux
   alias Vxpipe.CallEngine.Provider.SpeechToText.Signal
 
+  test "new Flux model presets request 16 kHz linear PCM" do
+    for model <- Flux.models() do
+      source = %{"provider" => "deepgram", "model" => model.id, "options" => model.options}
+
+      assert {:ok, selection} =
+               Vxpipe.CallEngine.Flow.CapabilitySelection.new(source, :speech_to_text, ["stt"])
+
+      assert {:ok, options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(selection)
+      assert {:ok, descriptor} = Vxpipe.Providers.Deepgram.STTSession.configure(options)
+      assert %{encoding: :linear16, sample_rate: 16_000} = descriptor.format
+      assert {:ok, config} = Flux.new(Keyword.put(options, :api_key, "fixture"))
+      query = URI.decode_query(URI.parse(Flux.connection_options(config).url).query)
+      assert %{"encoding" => "linear16", "sample_rate" => "16000"} = query
+    end
+  end
+
   describe "decode/1" do
     test "maps the Flux turn state machine without collapsing turn boundaries" do
       assert {:ok, %Signal{kind: :connected, provider_sequence: 0}} =

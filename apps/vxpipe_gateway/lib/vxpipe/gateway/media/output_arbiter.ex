@@ -4,7 +4,7 @@ defmodule Vxpipe.Gateway.Media.OutputArbiter do
 
   @behaviour Vxpipe.CallEngine.Readiness.Adapter
 
-  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, MixedFrame}
+  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, MixedFrame, RoomFormat}
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.Gateway.Media.OutputArbiter.{PreparedRoom, Readiness}
   alias Vxpipe.Gateway.Telemetry
@@ -83,6 +83,7 @@ defmodule Vxpipe.Gateway.Media.OutputArbiter do
          Map.new([:tenant_id, :room_id, :incarnation_id, :participant_id], fn key ->
            {key, Keyword.fetch!(options, key)}
          end),
+       room_format: RoomFormat.from_options(options),
        native: native,
        native_adapter: Keyword.fetch!(options, :native_adapter),
        readiness_resource:
@@ -516,8 +517,9 @@ defmodule Vxpipe.Gateway.Media.OutputArbiter do
           frame.recipient_participant_id != state.binding.identity.participant_id ->
         {:error, :wrong_recipient}
 
-      frame.sample_rate != 48_000 or frame.channels != 1 or not is_binary(frame.payload) or
-          byte_size(frame.payload) != 1_920 ->
+      frame.sample_rate != state.room_format.sample_rate or frame.channels != 1 or
+        not is_binary(frame.payload) or
+          byte_size(frame.payload) != state.room_format.frame_samples * 2 ->
         {:error, :invalid_frame}
 
       true ->
@@ -530,7 +532,8 @@ defmodule Vxpipe.Gateway.Media.OutputArbiter do
       state.draining? ->
         {:error, :draining}
 
-      frame.codec != :linear16 or frame.sample_rate != 48_000 or frame.channels != 1 or
+      frame.codec != :linear16 or frame.sample_rate != state.room_format.sample_rate or
+        frame.channels != 1 or
           frame.byte_order != :little ->
         {:error, :unsupported_audio}
 

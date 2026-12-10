@@ -3,19 +3,17 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Buffering do
 
   alias Vxpipe.Gateway.Media.{AudioOutput.State, PlaybackFrame}
 
-  @frame_bytes 1_920
-  @frame_samples 960
-
   @spec accept(binary(), State.t()) ::
           {:accepted, State.t()} | {:backpressure, binary(), State.t()}
   def accept(pcm, %State{} = state) when is_binary(pcm) do
-    frame_count = div(byte_size(pcm), @frame_bytes)
+    frame_bytes = state.room_format.frame_samples * 2
+    frame_count = div(byte_size(pcm), frame_bytes)
     accepted_count = min(frame_count, available_capacity(state))
-    accepted_bytes = accepted_count * @frame_bytes
+    accepted_bytes = accepted_count * frame_bytes
     <<accepted::binary-size(^accepted_bytes), pending::binary>> = pcm
     state = enqueue(accepted, accepted_count, state)
 
-    if div(byte_size(pending), @frame_bytes) == 0 do
+    if div(byte_size(pending), frame_bytes) == 0 do
       {:accepted, %{state | remainder: pending}}
     else
       {:backpressure, pending, state}
@@ -27,7 +25,9 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Buffering do
 
   def finish(%State{} = state) do
     if available_capacity(state) > 0 do
-      padding = :binary.copy(<<0>>, @frame_bytes - byte_size(state.remainder))
+      padding =
+        :binary.copy(<<0>>, state.room_format.frame_samples * 2 - byte_size(state.remainder))
+
       state = enqueue(state.remainder <> padding, 1, %{state | remainder: <<>>})
       {:ok, mark_finished(state)}
     else
@@ -38,14 +38,15 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Buffering do
   defp enqueue(<<>>, 0, state), do: state
 
   defp enqueue(pcm, count, state) do
+    frame_bytes = state.room_format.frame_samples * 2
+
     {queue, next_sequence_number} =
-      pcm
-      |> split([])
+      for(<<frame::binary-size(^frame_bytes) <- pcm>>, do: frame)
       |> Enum.reduce({state.queue, state.next_sequence_number}, fn payload, {queue, sequence} ->
         frame = %PlaybackFrame{
           sequence_number: sequence,
-          timestamp: sequence * @frame_samples,
-          sample_rate: 48_000,
+          timestamp: sequence * state.room_format.frame_samples,
+          sample_rate: state.room_format.sample_rate,
           payload: payload
         }
 
@@ -54,12 +55,6 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Buffering do
 
     current = %{state.current | frame_count: state.current.frame_count + count}
     %{state | current: current, next_sequence_number: next_sequence_number, queue: queue}
-  end
-
-  defp split(<<>>, frames), do: Enum.reverse(frames)
-
-  defp split(<<frame::binary-size(@frame_bytes), rest::binary>>, frames) do
-    split(rest, [frame | frames])
   end
 
   defp available_capacity(state) do

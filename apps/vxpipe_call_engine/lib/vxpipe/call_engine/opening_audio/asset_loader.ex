@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.OpeningAudio.AssetLoader do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.OpeningAudio.{AssetCache, Download, Settings, WaveDecoder}
+  alias Vxpipe.CallEngine.OpeningAudio.{Asset, AssetCache, Download, Settings, WaveDecoder}
 
   @content_types ["audio/wav", "audio/wave", "audio/x-wav"]
 
@@ -15,15 +15,18 @@ defmodule Vxpipe.CallEngine.OpeningAudio.AssetLoader do
         :error -> AssetCache.key(tenant_id, url)
       end
 
+    rate = Keyword.get(options, :room_format, %{sample_rate: 48_000}).sample_rate
+    key = if rate == 48_000, do: key, else: :crypto.hash(:sha256, [key, <<rate::32>>])
+
     case AssetCache.fetch(settings.cache, key, Keyword.get(options, :maximum_age_ms, :infinity)) do
       {:ok, asset} -> within_limits(asset, settings)
-      :miss -> fetch_and_cache(key, url, settings, options)
+      :miss -> fetch_and_cache(key, url, settings, options, rate)
     end
   catch
     :exit, _reason -> {:error, :asset_unavailable}
   end
 
-  defp fetch_and_cache(key, url, settings, options) do
+  defp fetch_and_cache(key, url, settings, options, rate) do
     {fetcher, fetcher_options} = settings.fetcher
     limits = [maximum_bytes: settings.maximum_bytes, timeout_ms: settings.timeout_ms]
 
@@ -35,6 +38,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.AssetLoader do
              maximum_duration_ms: settings.maximum_duration_ms,
              channels: Keyword.get(options, :channels, [1])
            ),
+         asset = Asset.at_rate(asset, rate),
          :ok <- AssetCache.put(settings.cache, key, asset) do
       {:ok, asset}
     else
@@ -48,7 +52,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.AssetLoader do
 
   defp within_limits(asset, settings) do
     if byte_size(asset.payload) <= settings.maximum_bytes and
-         byte_size(asset.payload) * 1_000 <= settings.maximum_duration_ms * 96_000 do
+         byte_size(asset.payload) * 1_000 <= settings.maximum_duration_ms * asset.sample_rate * 2 do
       {:ok, asset}
     else
       {:error, :asset_unavailable}

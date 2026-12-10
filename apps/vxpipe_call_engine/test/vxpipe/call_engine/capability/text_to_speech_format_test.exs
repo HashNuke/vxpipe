@@ -88,7 +88,34 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechFormatTest do
     assert frame.output_generation == request.output_generation
   end
 
-  defp start_capability(rate) do
+  test "credits a short 24 kHz chunk and drains filtered audio before finishing" do
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    {capability, wire} = start_capability(24_000, 16_000)
+    assert :ok = TextToSpeech.synthesize(capability, request(sink))
+    context = assert_open(wire)
+    pcm = :binary.copy(<<1000::little-signed-16>>, 24)
+    credit = TestTextToSpeechTransport.deliver_audio_with_result(wire, {context, pcm})
+    assert_receive {:test_tts_audio_result, ^credit, :ok}, 1_000
+    refute_received {:test_audio_output, ^sink, _}
+    TestTextToSpeechTransport.deliver_control(wire, {:final, context})
+    assert_receive {:test_audio_output, ^sink, frame}, 1_000
+    assert {frame.sample_rate, byte_size(frame.payload)} == {16_000, 32}
+    assert_receive {:test_audio_output_finish, ^sink, "turn-format"}, 1_000
+  end
+
+  test "delivers native 16 kHz PCM byte-for-byte to a 16 kHz room" do
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    {capability, wire} = start_capability(16_000, 16_000)
+    assert :ok = TextToSpeech.synthesize(capability, request(sink))
+    context = assert_open(wire)
+    pcm = for i <- 1..320, into: <<>>, do: <<i::little-signed-16>>
+    credit = TestTextToSpeechTransport.deliver_audio_with_result(wire, {context, pcm})
+    assert_receive {:test_audio_output, ^sink, frame}, 1_000
+    assert {frame.sample_rate, frame.payload} == {16_000, pcm}
+    assert_receive {:test_tts_audio_result, ^credit, :ok}, 1_000
+  end
+
+  defp start_capability(rate, room_rate \\ 48_000) do
     {:ok, config} = TTS.new(api_key: "synthetic-elevenlabs", voice: @voice, sample_rate: rate)
 
     {:ok, private} =
@@ -113,6 +140,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechFormatTest do
            provider: {TTSSession, [model: config.model, voice: @voice, sample_rate: rate]},
            provider_private: private,
            maximum_requests: 1,
+           room_format: %{sample_rate: room_rate, channels: 1, frame_samples: div(room_rate, 50)},
            usage: [call_id: "call-format", activation_id: "activation-format", provider: provider]}
         )
       after

@@ -6,6 +6,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.State do
   @enforce_keys [
     :connection_id,
     :identity,
+    :room_format,
     :maximum_frames,
     :owner,
     :readiness_resource,
@@ -46,6 +47,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.State do
   @spec new(keyword()) :: t()
   def new(options) do
     %__MODULE__{
+      room_format: Vxpipe.CallEngine.Media.RoomFormat.from_options(options),
       connection_id: Keyword.fetch!(options, :connection_id),
       clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
       schedule: Keyword.get(options, :schedule, &Process.send_after/3),

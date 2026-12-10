@@ -383,6 +383,49 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
   end
 
   @tag initial_outcome: :ready, caller_recovery: true, caller_vad: true, commercial: true
+  test "a 16 kHz room sends recovery audio over the existing Telnyx socket", context do
+    config = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      Vxpipe.CallEngine.Application,
+      Keyword.update!(
+        config,
+        :room_mixer,
+        &Keyword.merge(&1, sample_rate: 16_000, frame_samples: 320)
+      )
+    )
+
+    {room, replacement, socket} = start_stalled_recovery(context)
+    mixer = :sys.get_state(room).room_mixer
+
+    assert {:ok, %{sample_rate: 16_000, frame_samples: 320}} =
+             Vxpipe.CallEngine.RoomMixer.ingress_configuration(mixer)
+
+    Vxpipe.CallEngine.TestElevenLabsScribeTransport.deliver(replacement, {:ready, "fresh-scribe"})
+    await_recovery_phase(room, :awaiting_repeat, System.monotonic_time(:millisecond) + 9_000)
+    assert_receive {:test_phone_output, ^socket, first}, 2000
+
+    media =
+      if JSON.decode!(first)["event"] == "clear" do
+        assert_receive {:test_phone_output, ^socket, next}, 2000
+        JSON.decode!(next)
+      else
+        JSON.decode!(first)
+      end
+
+    assert %{"event" => "media", "media" => %{"payload" => payload}} = media
+
+    pcm =
+      Membrane.Opus.Decoder.Native.decode_packet(
+        Membrane.Opus.Decoder.Native.create(16_000, 1),
+        Base.decode64!(payload)
+      )
+
+    assert byte_size(pcm) == 640
+  end
+
+  @tag initial_outcome: :ready, caller_recovery: true, caller_vad: true, commercial: true
   test "a stalled open question replaces recognition on the same caller media socket", context do
     {room, replacement, socket} = start_stalled_recovery(context)
     capability = :sys.get_state(room).connections[@incoming_leg_id].speech_to_text.capability

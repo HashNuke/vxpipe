@@ -6,15 +6,17 @@ defmodule Vxpipe.Providers.Twilio.PCMU.RateConverter do
 
   @spec upsample_8_to_48(binary(), integer() | nil) ::
           {:ok, binary(), integer() | nil} | {:error, :invalid_linear_pcm}
-  def upsample_8_to_48(pcm, previous)
-      when is_binary(pcm) and rem(byte_size(pcm), 2) == 0 and
+  def upsample_8_to_48(pcm, previous), do: upsample(pcm, previous, 48_000)
+
+  def upsample(pcm, previous, rate)
+      when rate in [16_000, 48_000] and is_binary(pcm) and rem(byte_size(pcm), 2) == 0 and
              (is_nil(previous) or
                 (is_integer(previous) and previous >= -32_768 and previous <= 32_767)) do
     samples = for <<sample::little-signed-16 <- pcm>>, do: sample
-    interpolate(samples, previous)
+    interpolate(samples, previous, div(rate, 8_000))
   end
 
-  def upsample_8_to_48(_invalid, _previous), do: {:error, :invalid_linear_pcm}
+  def upsample(_invalid, _previous, _rate), do: {:error, :invalid_linear_pcm}
 
   @spec downsample_48_to_8(binary(), binary()) ::
           {:ok, binary(), binary()} | {:error, :invalid_linear_pcm}
@@ -26,18 +28,36 @@ defmodule Vxpipe.Providers.Twilio.PCMU.RateConverter do
 
   def downsample_48_to_8(_invalid, _remainder), do: {:error, :invalid_linear_pcm}
 
-  defp interpolate([], previous), do: {:ok, <<>>, previous}
+  def downsample(pcm, remainder, 48_000), do: downsample_48_to_8(pcm, remainder)
 
-  defp interpolate([first | _rest] = samples, nil), do: interpolate(samples, first)
+  def downsample(pcm, remainder, 16_000)
+      when rem(byte_size(pcm), 2) == 0 and byte_size(remainder) in [0, 2] do
+    data = remainder <> pcm
 
-  defp interpolate(samples, previous) do
+    output =
+      for <<a::little-signed-16, b::little-signed-16 <- data>>,
+        into: <<>>,
+        do: <<div(a + b, 2)::little-signed-16>>
+
+    offset = byte_size(output) * 2
+    {:ok, output, binary_part(data, offset, byte_size(data) - offset)}
+  end
+
+  def downsample(_pcm, _remainder, _rate), do: {:error, :invalid_linear_pcm}
+
+  defp interpolate([], previous, _factor), do: {:ok, <<>>, previous}
+
+  defp interpolate([first | _rest] = samples, nil, factor),
+    do: interpolate(samples, first, factor)
+
+  defp interpolate(samples, previous, factor) do
     {output, last} =
       Enum.map_reduce(samples, previous, fn current, prior ->
         delta = current - prior
 
         interpolated =
-          for phase <- 1..@factor, into: <<>> do
-            <<prior + div(delta * phase, @factor)::little-signed-16>>
+          for phase <- 1..factor, into: <<>> do
+            <<prior + div(delta * phase, factor)::little-signed-16>>
           end
 
         {interpolated, current}

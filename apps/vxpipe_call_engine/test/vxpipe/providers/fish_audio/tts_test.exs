@@ -6,6 +6,11 @@ defmodule Vxpipe.Providers.FishAudio.TTSTest do
   test "streams PCM before finish on an authenticated binary websocket" do
     server = start_supervised!({TestSpeechWireServer, owner: self()})
     assert {:ok, config} = TTS.new(api_key: "synthetic-key", language: "es-MX")
+
+    assert {:ok, descriptor, _} =
+             Vxpipe.Providers.FishAudio.TTSSession.request_configuration(config)
+
+    assert descriptor.format.sample_rate == 16_000
     refute inspect(config) =~ "synthetic-key"
     config = %{config | endpoint: TestSpeechWireServer.endpoint(server)}
     owner = self()
@@ -27,7 +32,7 @@ defmodule Vxpipe.Providers.FishAudio.TTSTest do
              "request" => %{
                "text" => "",
                "format" => "pcm",
-               "sample_rate" => 24_000,
+               "sample_rate" => 16_000,
                "language" => "es-MX",
                "reference_id" => "9a9cf47702da476aa4629e2506d4a857"
              }
@@ -41,6 +46,16 @@ defmodule Vxpipe.Providers.FishAudio.TTSTest do
     assert %{"event" => "stop"} = message(peer)
     send(peer, {:send, [Protocol.frame(%{event: "finish", reason: "stop"})]})
     assert Task.await(task) == :ok
+  end
+
+  test "a pinned 24 kHz voice keeps the same request and playback format" do
+    assert {:ok, config} = TTS.new(api_key: "fixture", sample_rate: 24_000)
+    assert [%{request: %{sample_rate: 24_000}} | _] = TTS.messages(config, "Hello")
+
+    assert {:ok, descriptor, _} =
+             Vxpipe.Providers.FishAudio.TTSSession.request_configuration(config)
+
+    assert descriptor.format.sample_rate == 24_000
   end
 
   test "offers only S2.1-Pro and rejects an explicit S1 selection" do

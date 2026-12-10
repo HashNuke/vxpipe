@@ -117,12 +117,29 @@ defmodule Vxpipe.Providers.Telnyx.AudioIngressPipelineTest do
              })
   end
 
-  defp start_pipeline do
+  test "decodes into 320-sample frames on a 16 kHz room clock" do
+    pipeline_id = start_pipeline(%{sample_rate: 16_000, channels: 1, frame_samples: 320})
+    packet = encode(:binary.copy(<<1000::little-signed-16>>, 320))
+
+    for {seq, timestamp} <- [{1, 640}, {2, 960}] do
+      assert :ok =
+               AudioIngressPipeline.push(
+                 pipeline_id,
+                 frame(seq, seq * 320, 1023 + 20 * seq, packet)
+               )
+
+      assert_receive {:vxpipe_audio_pipeline, ^pipeline_id, %PCMFrame{} = pcm}, @pipeline_timeout
+      assert {pcm.sample_rate, pcm.timestamp, byte_size(pcm.payload)} == {16_000, timestamp, 640}
+    end
+  end
+
+  defp start_pipeline(format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960}) do
     pipeline_id = unique_id("telnyx-audio-ingress")
 
     _supervisor =
       start_supervised!(
         {AudioIngressPipeline,
+         room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
          tenant_id: "tenant-demo",

@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
   @behaviour Vxpipe.CallEngine.Readiness.Adapter
 
   alias Vxpipe.CallEngine.Capability.TextToSpeech.{Output, Usage}
-  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, PCMResampler}
+  alias Vxpipe.CallEngine.Media.{AudioOutputFrame, PCMResampler, PlaybackDownsampler, RoomFormat}
   alias Vxpipe.CallEngine.Readiness.{Resource, Watch}
   alias Vxpipe.CallEngine.Speech.{Audio, Event, Session}
   alias Vxpipe.CallEngine.Telemetry
@@ -84,6 +84,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
       {:ok, session, :starting} ->
         {:ok,
          %{
+           room_format: RoomFormat.from_options(options),
            cancellation: nil,
            current: nil,
            descriptor: nil,
@@ -255,6 +256,23 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
   end
 
   def handle_info(
+        {:vxpipe_tts_output, output, reference, {:tail, result}},
+        %{output: output, current: %{handle: %{ref: reference}} = current} = state
+      ) do
+    cond do
+      current.phase == :cancelling ->
+        {:noreply, state}
+
+      result == :ok ->
+        :ok = Output.finish(output, self(), reference, current.request)
+        {:noreply, state}
+
+      true ->
+        stop_unavailable(:audio_output_failed, state)
+    end
+  end
+
+  def handle_info(
         {:vxpipe_tts_output, output, reference, {:finish, result}},
         %{
           output: output,
@@ -387,7 +405,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
         state = %{state | current: current}
 
         with :ok <- Session.ack(state.session, event),
-             :ok <- Output.finish(state.output, self(), reference, request) do
+             :ok <- finish_output(state, reference, request) do
           {:noreply, %{state | current: %{current | phase: :finishing}}}
         else
           _failure -> stop_unavailable(:audio_output_failed, state)
@@ -451,16 +469,16 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
         state = %{state | current: current}
 
         with :ok <- Session.validate_audio(state.session, audio),
-             {frame, input_samples} <- output_frame(request, audio, state),
-             :ok <-
-               Output.push(
-                 state.output,
-                 self(),
-                 audio,
-                 request.output_sink,
-                 frame
-               ) do
-          current = observe_first_audio(%{current | input_samples: input_samples}, state.provider)
+             {pcm, filter} <- convert_audio(audio.payload, state),
+             :ok <- push_converted(pcm, audio, request, state) do
+          samples = current.input_samples + div(byte_size(audio.payload), 2)
+
+          current =
+            observe_first_audio(
+              %{current | input_samples: samples, filter: filter},
+              state.provider
+            )
+
           {:noreply, %{state | current: current}}
         else
           _failure -> stop_unavailable(:audio_output_failed, state)
@@ -478,6 +496,12 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
           first_audio_observed?: false,
           handle: handle,
           input_samples: 0,
+          filter:
+            if(
+              state.descriptor.format.sample_rate == 24_000 and
+                state.room_format.sample_rate == 16_000,
+              do: PlaybackDownsampler.new()
+            ),
           phase: :submitted,
           played_ms: 0,
           request: request,
@@ -605,35 +629,75 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
     end
   end
 
-  defp output_frame(request, %Audio{payload: payload}, state) do
+  defp convert_audio(payload, %{current: %{filter: %PlaybackDownsampler{} = filter}}) do
+    {pcm, _timestamp, filter} = PlaybackDownsampler.push(filter, payload)
+    {pcm, filter}
+  end
+
+  defp convert_audio(payload, state) do
+    {pcm, _timestamp} =
+      PCMResampler.resample(
+        payload,
+        state.current.input_samples,
+        state.descriptor.format.sample_rate,
+        state.room_format.sample_rate
+      )
+
+    {pcm, nil}
+  end
+
+  defp push_converted(<<>>, audio, _request, state), do: Session.ack_audio(state.session, audio)
+
+  defp push_converted(pcm, audio, request, state) do
+    Output.push(
+      state.output,
+      self(),
+      audio,
+      request.output_sink,
+      output_frame(request, pcm, state)
+    )
+  end
+
+  defp finish_output(state, reference, request) do
+    {tail, _timestamp} =
+      if state.current.filter,
+        do: PlaybackDownsampler.finish(state.current.filter),
+        else: {<<>>, 0}
+
+    if tail == <<>> do
+      Output.finish(state.output, self(), reference, request)
+    else
+      Output.push_tail(
+        state.output,
+        self(),
+        reference,
+        request.output_sink,
+        output_frame(request, tail, state)
+      )
+    end
+  end
+
+  defp output_frame(request, normalized, state) do
     format = state.descriptor.format
 
-    # Providers retain their native format for credit and usage. Playout uses
-    # the same 48 kHz PCM boundary as STS and room audio.
-    {normalized, _timestamp} =
-      PCMResampler.resample(payload, state.current.input_samples, format.sample_rate, 48_000)
-
-    frame =
-      struct!(AudioOutputFrame, %{
-        tenant_id: request.tenant_id,
-        room_id: request.room_id,
-        incarnation_id: request.incarnation_id,
-        participant_id: request.participant_id,
-        connection_id: request.connection_id,
-        command_id: request.command_id,
-        correlation_id: request.correlation_id,
-        codec: format.encoding,
-        sample_rate: 48_000,
-        channels: format.channels,
-        byte_order: format.byte_order,
-        payload: normalized,
-        audio_scope: audio_scope(request.purpose),
-        origin: output_origin(request.purpose),
-        output_generation: request.output_generation,
-        reply_to: self()
-      })
-
-    {frame, state.current.input_samples + div(byte_size(payload), 2)}
+    struct!(AudioOutputFrame, %{
+      tenant_id: request.tenant_id,
+      room_id: request.room_id,
+      incarnation_id: request.incarnation_id,
+      participant_id: request.participant_id,
+      connection_id: request.connection_id,
+      command_id: request.command_id,
+      correlation_id: request.correlation_id,
+      codec: format.encoding,
+      sample_rate: state.room_format.sample_rate,
+      channels: format.channels,
+      byte_order: format.byte_order,
+      payload: normalized,
+      audio_scope: audio_scope(request.purpose),
+      origin: output_origin(request.purpose),
+      output_generation: request.output_generation,
+      reply_to: self()
+    })
   end
 
   defp readiness_resource(options) do

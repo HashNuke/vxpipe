@@ -462,7 +462,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
       recording_configured:
         Keyword.get(Keyword.get(runtime_options, :recording, []), :enabled, false),
       recording: recording_options(plan, runtime_options),
-      room_mixer: room_mixer_options(),
+      room_mixer: room_mixer_options(plan.wait_sound_assets),
       transcript_router: transcript_router_options(),
       opening_audio: Keyword.fetch!(runtime_options, :opening_audio),
       mcp_integrations: Keyword.get(runtime_options, :mcp_integrations),
@@ -592,10 +592,15 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
     |> Keyword.fetch!(:live_inspection)
   end
 
-  defp room_mixer_options do
+  # Plans prepared before room formats were pinned contain 48 kHz mono assets.
+  defp room_mixer_options(prepared) do
+    format =
+      Map.get(prepared, :room_format) || %{sample_rate: 48_000, channels: 1, frame_samples: 960}
+
     :vxpipe_call_engine
     |> Application.fetch_env!(Vxpipe.CallEngine.Application)
     |> Keyword.fetch!(:room_mixer)
+    |> Keyword.merge(Map.to_list(format))
   end
 
   defp transcript_router_options do

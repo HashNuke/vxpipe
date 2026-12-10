@@ -10,7 +10,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTS do
                  ~w(english spanish german italian portuguese french)
                )
              )
-  @defaults [model: @model, voice: "aai-kyla", sample_rate: 24_000, language: nil]
+  @defaults [model: @model, voice: "aai-kyla", sample_rate: 16_000, language: nil]
   @derive {Inspect, only: [:model, :sample_rate]}
   defstruct [:api_key, :endpoint] ++ @defaults
 
@@ -23,8 +23,9 @@ defmodule Vxpipe.Providers.AssemblyAI.TTS do
   def public_options(options) do
     with true <- Keyword.keyword?(options),
          {:ok, settings} <- Keyword.validate(options, @defaults),
-         %{model: @model, sample_rate: 24_000, voice: voice, language: code} = public <-
+         %{model: @model, sample_rate: rate, voice: voice, language: code} = public <-
            Map.new(settings),
+         true <- rate in [16_000, 24_000],
          true <- valid_voice?(voice),
          true <- is_nil(code) or Map.has_key?(@languages, code) do
       {:ok, public}
@@ -48,6 +49,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTS do
       ModelLanguages.put(query, :language, @languages[config.language]),
       config.api_key
     )
+    |> Map.put(:sample_rate, config.sample_rate)
   end
 
   def validate_text(text) when is_binary(text) and byte_size(text) in 1..8000 do

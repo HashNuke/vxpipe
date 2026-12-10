@@ -74,7 +74,7 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSessionTest do
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: TTSSession,
-               options: [model: "assemblyai-tts-1", voice: @voice, sample_rate: 24_000],
+               options: [model: "assemblyai-tts-1", voice: @voice],
                private:
                  [
                    config: config,
@@ -83,11 +83,14 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSessionTest do
                  ] ++ overrides
              )
 
-    assert_receive {:test_tts_transport_started, wire, _connection}, 1_000
+    assert_receive {:test_tts_transport_started, wire, connection}, 1_000
+    assert %{"sample_rate" => "16000"} = URI.decode_query(URI.parse(connection.url).query)
     assert {:error, :busy} = TTSSession.speak(Session.provider(session), make_ref(), "Too early")
     refute_received {:vxpipe_speech, %Event{kind: :ready}}
     TestTextToSpeechTransport.deliver_control(wire, :ready)
     assert %Event{kind: :ready, readiness: :provider_acknowledged} = next_event(session)
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     {session, wire}
   end
 

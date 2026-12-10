@@ -7,6 +7,31 @@ defmodule Vxpipe.Gateway.Media.OutputArbiterTest do
   alias Vxpipe.Gateway.TestOpusEncoder
   alias Vxpipe.Gateway.WebRTC.AudioEgress
 
+  test "direct WebRTC encodes 16 kHz PCM and advances the RTP clock by 960" do
+    format = %{sample_rate: 16_000, channels: 1, frame_samples: 320}
+
+    {output, native} =
+      start_output(AudioEgress,
+        room_format: format,
+        encoder: {Vxpipe.Gateway.WebRTC.OpusEncoder, []}
+      )
+
+    frame = %{
+      direct("voice")
+      | sample_rate: 16_000,
+        payload: :binary.copy(<<1000::little-16>>, 640)
+    }
+
+    assert :ok = OutputSink.push(output, frame)
+    assert_receive {:rtp, first}
+    assert_receive {:pace, ^native, tick}
+    send(native, tick)
+    assert_receive {:rtp, second}
+    assert second.timestamp - first.timestamp == 960
+    decoder = Membrane.Opus.Decoder.Native.create(16_000, 1)
+    assert byte_size(Membrane.Opus.Decoder.Native.decode_packet(decoder, first.payload)) == 640
+  end
+
   test "recovery obtains a cleared conversation generation only on an available main output" do
     {output, _native} = start_output()
     assert {:ok, 0} = OutputArbiter.clear_for_caller_recovery(output)
@@ -904,6 +929,13 @@ defmodule Vxpipe.Gateway.Media.OutputArbiterTest do
   defp start_output(native_adapter \\ AudioEgress, overrides \\ []) do
     observer = self()
 
+    overrides =
+      Keyword.put_new(overrides, :room_format, %{
+        sample_rate: 48_000,
+        channels: 1,
+        frame_samples: 960
+      })
+
     native =
       start_supervised!(
         {AudioEgress,
@@ -940,6 +972,7 @@ defmodule Vxpipe.Gateway.Media.OutputArbiterTest do
          connection_id: "connection",
          native_output: native,
          native_adapter: native_adapter,
+         room_format: Keyword.fetch!(overrides, :room_format),
          owner: self()}
       )
 

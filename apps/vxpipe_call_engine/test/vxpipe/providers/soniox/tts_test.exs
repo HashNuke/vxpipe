@@ -17,7 +17,7 @@ defmodule Vxpipe.Providers.Soniox.TTSTest do
              "model" => "tts-rt-v2",
              "language" => "fr",
              "voice" => "Adrian",
-             "sample_rate" => 24000,
+             "sample_rate" => 16000,
              "audio_format" => "pcm_s16le",
              "stream_id" => "id"
            }

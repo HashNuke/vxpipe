@@ -32,6 +32,22 @@ defmodule Vxpipe.CallEngine.OpeningAudio.AssetPipelineTest do
              )
   end
 
+  test "opening asset conversion preserves voice-band gain and rejects out-of-band audio" do
+    for {hz, minimum, maximum} <- [{1_000, 9_990, 10_010}, {12_000, 0, 5}] do
+      pcm =
+        for i <- 0..4799,
+            into: <<>>,
+            do: <<round(10_000 * :math.sin(2 * :math.pi() * hz * i / 48_000))::little-signed-16>>
+
+      assert {:ok, asset} = WaveDecoder.decode(wave(pcm), maximum_duration_ms: 100)
+      converted = Vxpipe.CallEngine.OpeningAudio.Asset.at_rate(asset, 16_000)
+      assert {converted.duration_ms, byte_size(converted.payload)} == {100, 3200}
+      interior = binary_part(converted.payload, 640, 1920)
+      peak = Enum.max(for <<sample::little-signed-16 <- interior>>, do: abs(sample))
+      assert peak in minimum..maximum
+    end
+  end
+
   test "allows only globally routable resolved addresses" do
     for address <- [
           {0, 0, 0, 0},
@@ -142,6 +158,14 @@ defmodule Vxpipe.CallEngine.OpeningAudio.AssetPipelineTest do
     assert limits == [maximum_bytes: 256, timeout_ms: 1_000]
 
     assert {:ok, ^first} = AssetLoader.load("tenant-one", url, settings)
+    refute_receive {:test_opening_audio_fetch, ^url, _limits}
+
+    format = %{sample_rate: 16_000, frame_samples: 320, channels: 1}
+    assert {:ok, converted} = AssetLoader.load("tenant-one", url, settings, room_format: format)
+    assert converted.sample_rate == 16_000
+    assert byte_size(converted.payload) == 2
+    assert_receive {:test_opening_audio_fetch, ^url, _limits}
+    assert {:ok, ^converted} = AssetLoader.load("tenant-one", url, settings, room_format: format)
     refute_receive {:test_opening_audio_fetch, ^url, _limits}
 
     assert {:ok, ^first} = AssetLoader.load("tenant-two", url, settings)

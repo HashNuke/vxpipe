@@ -14,9 +14,9 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
     assert prepared.slots.transfer_to_agent == prepared.slots.transfer_joining
     ring = Map.fetch!(prepared.assets, prepared.slots.call_setup)
     assert ring.channels == 1
-    assert ring.sample_rate == 48_000
+    assert ring.sample_rate == 16_000
     assert ring.duration_ms == 9_000
-    assert byte_size(ring.payload) == 864_000
+    assert byte_size(ring.payload) == 288_000
     cue = Map.fetch!(prepared.assets, prepared.connection_cue)
     assert cue.duration_ms == 250
 
@@ -27,6 +27,21 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
 
     assert peak in 16_000..16_500
     refute_receive {:test_opening_audio_fetch, _, _}
+  end
+
+  test "a 48 kHz room gets a distinct cached connection cue of the same duration" do
+    settings = settings({:error, :must_not_fetch})
+    {:ok, sounds} = WaitSounds.from_optional({:ok, nil})
+    {:ok, original} = Assets.prepare("tenant", sounds, settings)
+
+    {:ok, prepared} =
+      Assets.prepare("tenant", sounds, settings,
+        room_format: %{sample_rate: 48_000, channels: 1, frame_samples: 960}
+      )
+
+    refute original.connection_cue == prepared.connection_cue
+    cue = Map.fetch!(prepared.assets, prepared.connection_cue)
+    assert {cue.sample_rate, cue.duration_ms, byte_size(cue.payload)} == {48_000, 250, 24_000}
   end
 
   test "silenced waits retain the mandatory cue" do
@@ -116,11 +131,11 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
     end
 
     oversized =
-      {:ok, %Download{body: wave(:binary.copy(<<0>>, 1_728_004), 2), content_type: "audio/wav"}}
+      {:ok, %Download{body: wave(:binary.copy(<<0>>, 576_004), 2), content_type: "audio/wav"}}
 
     limited = %{settings(oversized) | maximum_duration_ms: 9_000}
     assert {:error, _} = Assets.prepare("one", sounds, limited)
-    limited = %{settings(oversized) | maximum_bytes: 1_728_044}
+    limited = %{settings(oversized) | maximum_bytes: 576_044}
     assert {:error, _} = Assets.prepare("one", sounds, limited)
   end
 
@@ -141,7 +156,7 @@ defmodule Vxpipe.CallEngine.WaitSounds.AssetsTest do
 
   defp wave(pcm, channels) do
     format =
-      <<1::little-16, channels::little-16, 48_000::little-32, 96_000 * channels::little-32,
+      <<1::little-16, channels::little-16, 16_000::little-32, 32_000 * channels::little-32,
         2 * channels::little-16, 16::little-16>>
 
     body = "fmt " <> <<16::little-32>> <> format <> "data" <> <<byte_size(pcm)::little-32>> <> pcm

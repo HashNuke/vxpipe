@@ -9,12 +9,16 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSocket do
       Socket.start_link(
         Keyword.put(options, :connect_mode, :deferred),
         __MODULE__,
-        initial_state(Keyword.fetch!(options, :owner))
+        initial_state(
+          Keyword.fetch!(options, :owner),
+          Keyword.fetch!(options, :connection).sample_rate
+        )
       )
 
-  def initial_state(owner),
+  def initial_state(owner, sample_rate),
     do: %{
       owner: owner,
+      sample_rate: sample_rate,
       ready?: false,
       shutdown_payload: nil,
       context: nil,
@@ -66,11 +70,11 @@ defmodule Vxpipe.Providers.AssemblyAI.TTSSocket do
            "type" => "Begin",
            "configuration" => %{
              "model" => "assemblyai-tts-1",
-             "sample_rate" => 24000,
+             "sample_rate" => rate,
              "encoding" => "pcm_s16le"
            }
          },
-         %{ready?: false} = state
+         %{ready?: false, sample_rate: rate} = state
        ) do
     control(%{state | ready?: true, shutdown_payload: ~s({"type":"Terminate"})}, :ready)
   end

@@ -10,6 +10,8 @@ defmodule Vxpipe.Providers.Inworld.TTSSessionTest do
 
   test "reuses one transport across two utterances with per-utterance completion" do
     {session, wire} = start_session()
+    assert {:ok, descriptor} = Session.describe(session)
+    assert descriptor.format.sample_rate == 16_000
     assert {:ok, %{ref: first} = handle} = Session.speak(session, "Hello")
     first_context = assert_open(wire, "Hello")
     assert %Event{kind: :input_submitted, request_ref: ^first} = next_event(session)
@@ -151,7 +153,7 @@ defmodule Vxpipe.Providers.Inworld.TTSSessionTest do
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: TTSSession,
-               options: [model: "inworld-tts-2", voice: @voice, sample_rate: 24_000],
+               options: [model: "inworld-tts-2", voice: @voice],
                private: [
                  config: config,
                  wire_module: TestTextToSpeechTransport,
@@ -173,7 +175,7 @@ defmodule Vxpipe.Providers.Inworld.TTSSessionTest do
              "create" => %{
                "modelId" => "inworld-tts-2",
                "voiceId" => @voice,
-               "audioConfig" => %{"audioEncoding" => "PCM", "sampleRateHertz" => 24_000}
+               "audioConfig" => %{"audioEncoding" => "PCM", "sampleRateHertz" => 16_000}
              },
              "contextId" => context
            } = JSON.decode!(payload)

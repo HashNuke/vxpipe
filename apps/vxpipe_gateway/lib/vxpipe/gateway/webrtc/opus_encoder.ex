@@ -6,42 +6,26 @@ defmodule Vxpipe.Gateway.WebRTC.OpusEncoder do
   @application_voip 2_048
   @automatic_bitrate -1_000
   @channels 1
-  @frame_bytes 1_920
-  @frame_samples 960
-  @sample_rate 48_000
   @signal_voice 3_001
-  @valid_frame_samples [120, 240, 480, 960, 1_920, 2_880]
-
-  def new(_options) do
-    {:ok,
-     Native.create(
-       @sample_rate,
-       @channels,
-       @application_voip,
-       @automatic_bitrate,
-       @signal_voice
-     )}
+  def new(options) do
+    rate = Keyword.get(options, :sample_rate, 48_000)
+    native = Native.create(rate, @channels, @application_voip, @automatic_bitrate, @signal_voice)
+    {:ok, {native, rate}}
   rescue
     _exception -> {:error, :encoder_unavailable}
   end
 
-  def encode(encoder, pcm) when is_binary(pcm) and byte_size(pcm) == @frame_bytes do
-    case Native.encode_packet(encoder, pcm, @frame_samples) do
+  def encode({_native, rate} = encoder, pcm), do: encode(encoder, pcm, div(rate, 50))
+
+  def encode({native, rate}, pcm, samples)
+      when is_integer(samples) and
+             (samples * 400) in [rate, rate * 2, rate * 4, rate * 8, rate * 16, rate * 24] and
+             is_binary(pcm) and byte_size(pcm) == samples * @channels * 2 do
+    case Native.encode_packet(native, pcm, samples) do
       {:ok, opus} when is_binary(opus) and byte_size(opus) > 0 -> {:ok, opus}
       {:error, _reason} -> {:error, :encode_failed}
     end
   end
 
-  def encode(_encoder, _pcm), do: {:error, :invalid_pcm_frame}
-
-  def encode(encoder, pcm, frame_samples)
-      when is_binary(pcm) and frame_samples in @valid_frame_samples and
-             byte_size(pcm) == frame_samples * @channels * 2 do
-    case Native.encode_packet(encoder, pcm, frame_samples) do
-      {:ok, opus} when is_binary(opus) and byte_size(opus) > 0 -> {:ok, opus}
-      {:error, _reason} -> {:error, :encode_failed}
-    end
-  end
-
-  def encode(_encoder, _pcm, _frame_samples), do: {:error, :invalid_pcm_frame}
+  def encode(_encoder, _pcm, _samples), do: {:error, :invalid_pcm_frame}
 end

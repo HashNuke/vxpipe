@@ -101,7 +101,7 @@ defmodule Vxpipe.CallEngine.Capability.GPTLiveFakeSocketTest do
     assert Base.decode64!(delta) == <<7, 0>>
   end
 
-  test "24 kHz provider output reaches the room as 48 kHz PCM without changing duration" do
+  test "24 kHz provider output reaches the room as 16 kHz PCM without changing duration" do
     {capability, wire} = start_ready_capability(output_gap_ms: 40)
     assert :ok = SpeechToSpeech.push_audio(capability, "human1", <<1, 0>>)
     pcm = :binary.copy(<<0, 16>>, 480)
@@ -112,9 +112,9 @@ defmodule Vxpipe.CallEngine.Capability.GPTLiveFakeSocketTest do
     })
 
     assert_receive {:test_audio_output, _sink, frame}, 1_000
-    assert frame.sample_rate == 48_000
+    assert frame.sample_rate == 16_000
     assert frame.channels == 1
-    assert frame.payload == :binary.copy(<<0, 16>>, 960)
+    assert frame.payload == :binary.copy(<<0, 16>>, 320)
     assert div(byte_size(frame.payload) * 1_000, frame.sample_rate * 2) == 20
   end
 

@@ -7,9 +7,9 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipeline.SocketSink do
   alias Vxpipe.Providers.Twilio.PCMU.Format
 
   @encoded_sample_rate 8_000
-  @room_sample_rate 48_000
 
   def_options(
+    room_sample_rate: [spec: pos_integer(), default: 48_000],
     socket_owner: [spec: pid()],
     stream_id: [spec: String.t()]
   )
@@ -29,7 +29,7 @@ defmodule Vxpipe.Providers.Twilio.AudioEgressPipeline.SocketSink do
       })
 
     send(state.socket_owner, {:vxpipe_twilio_socket_send, message})
-    timestamp = Time.as_seconds(buffer.pts * @room_sample_rate, :round)
+    timestamp = Time.as_seconds(buffer.pts * state.room_sample_rate, :round)
 
     {[notify_parent: {:sent, timestamp}], state}
   end

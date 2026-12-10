@@ -7,6 +7,18 @@ nonempty_env = fn name ->
   end
 end
 
+if rate = nonempty_env.("VXPIPE_ROOM_SAMPLE_RATE") do
+  sample_rate =
+    case rate do
+      "16000" -> 16_000
+      "48000" -> 48_000
+      _ -> raise "invalid VXPIPE_ROOM_SAMPLE_RATE: expected 16000 or 48000"
+    end
+
+  config :vxpipe_call_engine, Vxpipe.CallEngine.Application,
+    room_mixer: [sample_rate: sample_rate, frame_samples: div(sample_rate, 50)]
+end
+
 guardrail_timeout = fn name, default ->
   case Integer.parse(nonempty_env.(name) || Integer.to_string(default)) do
     {ms, ""} when ms in 1..4_294_967_295 -> ms
