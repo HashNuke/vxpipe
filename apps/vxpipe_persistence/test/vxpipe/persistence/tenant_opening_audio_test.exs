@@ -341,7 +341,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
           provider: "deepgram",
           model: "flux-opening-voice",
           credential_name: name,
-          options: %{encoding: "linear16", sample_rate: 48_000}
+          options: %{encoding: "linear16", sample_rate: 16_000}
         }
       },
       participants: %{
