@@ -1,32 +1,28 @@
 defmodule Vxpipe.Gateway.MCP.Handler do
   @moduledoc "MCP House catalog backed by the authorized Vxpipe operations."
 
+  use McpHouse.Server,
+    name: "vxpipe",
+    version: "0.1.0",
+    protocol_versions: ["2025-11-25", "2025-06-18", "2025-03-26"],
+    tool_visible?: &__MODULE__.visible?/2
+
   alias Vxpipe.Gateway.MCP.Tools
 
-  def init(options) do
+  @impl McpHouse.Server
+  def tools(options) do
     timeout = Keyword.fetch!(options, :handler_timeout)
     create_timeout = Keyword.fetch!(options, :call_creation_timeout)
 
-    tools =
-      Enum.map(Tools.definitions(), fn tool ->
-        %{
-          name: tool.name,
-          description: tool.description,
-          annotations: tool.annotations,
-          input_schema: tool.inputSchema |> JSON.encode!() |> JSON.decode!(),
-          handler_timeout: if(tool.name == "create_call", do: create_timeout, else: timeout),
-          handler: &__MODULE__.invoke/2
-        }
-      end)
-
-    McpHouse.Server.init(
-      name: "vxpipe",
-      version: "0.1.0",
-      protocol_versions: ["2025-11-25", "2025-06-18", "2025-03-26"],
-      handler_timeout: timeout,
-      tools: tools,
-      tool_visible?: &__MODULE__.visible?/2
-    )
+    Enum.map(Tools.definitions(), fn operation ->
+      tool(operation.name,
+        description: operation.description,
+        annotations: operation.annotations,
+        input_schema: operation.inputSchema |> JSON.encode!() |> JSON.decode!(),
+        handler_timeout: if(operation.name == "create_call", do: create_timeout, else: timeout),
+        handler: &__MODULE__.invoke/2
+      )
+    end)
   end
 
   @doc false
