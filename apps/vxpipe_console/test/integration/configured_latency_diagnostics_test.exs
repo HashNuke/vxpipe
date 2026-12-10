@@ -3484,7 +3484,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
           provider: "deepgram",
           model: "flux-test-voice",
           credential_name: "diagnostic-tts",
-          options: %{encoding: "linear16", sample_rate: 48_000}
+          options: %{encoding: "linear16", sample_rate: 16_000}
         })
         |> put_in([:participants, "assistant", :transfers], ["specialist"])
         |> put_in([:participants, "specialist"], %{
@@ -3515,7 +3515,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
             provider: "deepgram",
             model: "flux-test-voice",
             credential_name: "diagnostic-tts",
-            options: %{encoding: "linear16", sample_rate: 48_000}
+            options: %{encoding: "linear16", sample_rate: 16_000}
           }
         )
       else
