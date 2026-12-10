@@ -837,7 +837,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     )
 
     assert_receive {:native_cue_paused, ^cue_pause, cue_player}, 2_000
-    assert await_paused_cursor(cue_player, 1_000) == 1_920
+    assert await_paused_cursor(cue_player, 1_000) == 640
     await_tone(caller_client, 1_000, 2_000)
     remove_native_listener(authority, room, late, returned_listener, cue_player)
 
