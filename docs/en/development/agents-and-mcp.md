@@ -54,7 +54,8 @@ MCP House provides the session transport, per-phase deadlines and credential
 callbacks. The Gateway's `Vxpipe.Gateway.MCP.Handler` implements
 `McpHouse.Server.tools/1` from the platform operation catalog when the endpoint initializes.
 The Gateway checks the current actor, origin, and session on each request before
-dispatching through that module. Both the Gateway and outbound client use the [MCP House 0.6.0 release candidate](https://github.com/HashNuke/mcp_house/commit/b9ae525b1abfaa285241136367cd1e363349a3ac). The umbrella’s `mix.lock` pins the same commit for both.
+dispatching through that module. Both the Gateway and outbound client depend on the
+same Hex release, pinned in the umbrella’s `mix.lock`. [MCP House 0.6.0](https://hex.pm/packages/mcp_house/0.6.0)
 
 Root registries and credential coordination remain shared. They do not pool live
 call sessions. Bounded connection checks, OAuth operations and background catalog

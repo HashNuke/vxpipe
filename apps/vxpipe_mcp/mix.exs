@@ -27,9 +27,7 @@ defmodule Vxpipe.MCP.MixProject do
     [
       {:bandit, "~> 1.12", only: :test},
       {:cowlib, "~> 2.20"},
-      {:mcp_house,
-       git: "https://github.com/HashNuke/mcp_house.git",
-       ref: "b9ae525b1abfaa285241136367cd1e363349a3ac"},
+      {:mcp_house, "~> 0.6.0"},
       {:jason, "~> 1.4"},
       {:jose, "~> 1.11"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
