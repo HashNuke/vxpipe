@@ -5147,7 +5147,9 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         :ok
       else
         refute tone?(chunk.payload, 250, 16_000), "waiting entered a participant recording"
-        refute tone?(chunk.payload, 1_000, 16_000), "a connection cue entered a participant recording"
+
+        refute tone?(chunk.payload, 1_000, 16_000),
+               "a connection cue entered a participant recording"
       end
     end
   end
