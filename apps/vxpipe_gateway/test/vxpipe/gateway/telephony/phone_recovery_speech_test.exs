@@ -10,6 +10,8 @@ defmodule Vxpipe.Gateway.Telephony.PhoneRecoverySpeechTest do
   alias Vxpipe.Gateway.WebRTC.AudioEgress
   alias Vxpipe.Providers.Deepgram.{FluxTextToSpeech, TTSSession}
 
+  @room_format %{sample_rate: 48_000, frame_samples: 960, channels: 1}
+
   for fenced? <- [false, true] do
     test "recovery follows an earlier acknowledgement with fencing #{fenced?}" do
       {session, voice} = start_speech()
@@ -79,7 +81,9 @@ defmodule Vxpipe.Gateway.Telephony.PhoneRecoverySpeechTest do
 
   defp start_speech do
     tree = start_supervised!({CapabilityTree, owner: self()})
-    assert {:ok, config} = FluxTextToSpeech.new(api_key: "synthetic-phone-key")
+
+    assert {:ok, config} =
+             FluxTextToSpeech.new(api_key: "synthetic-phone-key", sample_rate: 48_000)
 
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
@@ -104,6 +108,7 @@ defmodule Vxpipe.Gateway.Telephony.PhoneRecoverySpeechTest do
     native =
       start_supervised!(
         {AudioEgress,
+         room_format: @room_format,
          tenant_id: "tenant",
          room_id: "room",
          incarnation_id: "incarnation",
@@ -122,6 +127,7 @@ defmodule Vxpipe.Gateway.Telephony.PhoneRecoverySpeechTest do
     output =
       start_supervised!(
         {OutputArbiter,
+         room_format: @room_format,
          tenant_id: "tenant",
          room_id: "room",
          incarnation_id: "incarnation",
