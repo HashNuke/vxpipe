@@ -259,6 +259,33 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
     end
   end
 
+  test "one initialized endpoint uses the current installation origin on each request", context do
+    provider = Vxpipe.Gateway.TestInstallationOrigin
+    opts = context.options |> Keyword.put(:public_url_provider, provider) |> Endpoint.init()
+
+    request = fn host, origin ->
+      conn(:post, host <> "/mcp", JSON.encode!(initialize()))
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("authorization", "Bearer #{@secret}")
+      |> put_req_header("origin", origin)
+      |> Endpoint.call(opts)
+    end
+
+    first = "https://first.example.test"
+    second = "https://second.example.test"
+
+    Process.put(provider, {:ok, first})
+    initialized = request.(first, first)
+    assert initialized.status == 200
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
+    Process.put(provider, {:ok, second})
+    assert request.(second, first).status == 403
+    initialized = request.(second, second)
+    assert initialized.status == 200
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+  end
+
   test "host, origin and transport restrictions precede authentication", context do
     for {url, headers, status} <- [
           {"https://evil.example/mcp", [], 421},

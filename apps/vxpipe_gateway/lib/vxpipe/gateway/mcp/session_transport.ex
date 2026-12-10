@@ -5,7 +5,7 @@ defmodule Vxpipe.Gateway.MCP.SessionTransport do
   wire revision for every request in the session.
   """
   import Plug.Conn
-  alias Vxpipe.Gateway.MCP.SessionStore
+  alias Vxpipe.Gateway.MCP.{Handler, SessionStore}
 
   @latest "2025-11-25"
   @oldest "2024-11-05"
@@ -498,7 +498,7 @@ defmodule Vxpipe.Gateway.MCP.SessionTransport do
         else: conn
 
     conn
-    |> McpHouse.Server.call(opts.protocol)
+    |> Handler.call(opts.protocol)
   end
 
   defp handler_revision(@oldest, "initialize"), do: "2025-03-26"

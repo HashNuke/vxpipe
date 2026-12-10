@@ -86,36 +86,38 @@ defmodule Vxpipe.MCP.HouseDeleteRaceTest do
   end
 
   test "DELETE waits for GET stream terminal" do
-    {connection, _server} = open_session()
+    observer = self()
+    receiver = :ets.new(:get_receiver, [:set, :protected])
+
+    cleanup = fn ->
+      pid = :ets.lookup_element(receiver, :pid, 2)
+      ref = Process.monitor(pid)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, reason} -> send(observer, {:receiver_at_cleanup, reason})
+      after
+        500 -> send(observer, :receiver_still_running)
+      end
+
+      {:ok, %{auth_method: "none", headers: []}}
+    end
+
+    {connection, _server} = open_session(cleanup: cleanup)
     client = Connection.client(connection)
     integration = Connection.owner(connection)
-
     worker = get_receiver_pid(connection)
-    assert is_pid(worker)
-    %{operation: %{server: _op_server}} = :sys.get_state(worker)
+    ref = Process.monitor(worker)
+    :ets.insert(receiver, {:pid, worker})
 
     assert {:ok, permission} =
              SessionLifecycle.begin_close(integration, client, self(), now() + 3_000)
 
-    closer =
-      start_supervised!(
-        {Task, fn -> HouseRuntime.close(client, permission, 2_000) end},
-        id: make_ref()
-      )
-
-    _ = closer
-
-    first =
-      receive do
-        {:session_http_closed, :get, _} -> :get_closed_first
-        :session_http_delete -> :delete_first
-      after
-        2_500 -> :timeout
-      end
-
-    assert first == :get_closed_first,
-           "expected GET stream close before DELETE, got #{inspect(first)}"
-
+    assert :ok = HouseRuntime.close(client, permission, 2_000)
+    assert_receive {:DOWN, ^ref, :process, ^worker, :normal}, 2_000
+    # The cleanup credential is claimed immediately before the DELETE write.
+    # The two peer sockets can report their observations in either order.
+    assert_received {:receiver_at_cleanup, :noproc}
+    assert_receive {:session_http_closed, :get, {:error, :closed}}, 2_000
     assert_receive :session_http_delete, 2_000
     assert :ok = Connections.close(connection)
   end
@@ -153,7 +155,9 @@ defmodule Vxpipe.MCP.HouseDeleteRaceTest do
         generation: 1,
         auth_method: "none",
         endpoint: "https://mcp.example.test/mcp",
-        resolver: {RuntimeAuthFixture, {observer, %{request: current, cleanup: current}}}
+        resolver:
+          {RuntimeAuthFixture,
+           {observer, %{request: current, cleanup: Keyword.get(opts, :cleanup, current)}}}
       })
 
     {:ok, connection} =
