@@ -430,7 +430,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
           await_sideband(client, "bot-stopped-speaking", 2_000)
           assert wait_players(room.incarnation_id) == %{}
           recorded = collect_native_recording([])
-          assert Enum.any?(recorded, &tone?(&1.payload, 700))
+          assert Enum.any?(recorded, &tone?(&1.payload, 700, 16_000))
           refute_private_recording(recorded)
 
           {client, listener, MapSet.put(attempts, attempt),
@@ -542,7 +542,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
           await_sideband(client, "bot-stopped-speaking", 2_000)
           assert wait_players(room.incarnation_id) == %{}
           recorded = collect_native_recording([])
-          assert Enum.any?(recorded, &tone?(&1.payload, 700))
+          assert Enum.any?(recorded, &tone?(&1.payload, 700, 16_000))
           refute_private_recording(recorded)
           {client, MapSet.put(attempts, attempt)}
         end
@@ -5093,7 +5093,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         assert chunk.source_participant_ids == ["room"]
 
         for frequency <- private_tones do
-          refute tone?(chunk.payload, frequency),
+          refute tone?(chunk.payload, frequency, 16_000),
                  "private microphone audio entered the room track"
         end
 
@@ -5146,8 +5146,8 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         # private briefings never reach any track.
         :ok
       else
-        refute tone?(chunk.payload, 250), "waiting entered a participant recording"
-        refute tone?(chunk.payload, 1_000), "a connection cue entered a participant recording"
+        refute tone?(chunk.payload, 250, 16_000), "waiting entered a participant recording"
+        refute tone?(chunk.payload, 1_000, 16_000), "a connection cue entered a participant recording"
       end
     end
   end
@@ -5432,14 +5432,14 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     end
   end
 
-  defp tone?(pcm, frequency) do
+  defp tone?(pcm, frequency, sample_rate \\ 48_000) do
     samples = for <<sample::little-signed-16 <- pcm>>, do: sample
 
     {sine, cosine, energy} =
       samples
       |> Enum.with_index()
       |> Enum.reduce({0.0, 0.0, 0}, fn {sample, index}, {sine, cosine, energy} ->
-        angle = 2 * :math.pi() * frequency * index / 48_000
+        angle = 2 * :math.pi() * frequency * index / sample_rate
 
         {sine + sample * :math.sin(angle), cosine + sample * :math.cos(angle),
          energy + sample * sample}
