@@ -1,3 +1,4 @@
+import { KeypadSection } from "./keypad-section";
 import { ParticipantSource } from "./participant-source";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Bot, Trash2 } from "lucide-react";
@@ -22,7 +23,7 @@ import { SectionPermissionMatrix } from "./section-permission-matrix";
 
 const standardTabs = [
   { id: "prompt", label: "Prompt" }, { id: "voice", label: "Models" },
-  { id: "variables", label: "Variables" }, { id: "transfers", label: "Transfers" },
+  { id: "variables", label: "Data" }, { id: "transfers", label: "Transfers" },
   { id: "tools", label: "Tools" }, { id: "presence", label: "Media" },
   { id: "guardrails", label: "Guardrails" },
 ] as const;
@@ -48,7 +49,10 @@ export function AgentInspector({ catalog, lookups, participantKey, onRemoved, ta
         <UnplacedIssues />{id === "guardrails" ? <GuardrailsPanel {...props} participantKey={participantKey} />
           : id === "prompt" ? <AgentPromptPanel {...props} participantKey={participantKey} catalog={lookups.toolCatalog} />
           : id === "voice" ? <AgentModelsPanel {...props} participantKey={participantKey} catalog={catalog} />
-          : id === "variables" ? <SectionPermissionMatrix key={participantKey} {...props} agentKey={participantKey} />
+          : id === "variables" ? <div key={participantKey} className="space-y-6">
+            <SectionPermissionMatrix {...props} agentKey={participantKey} />
+            <KeypadSection {...props} participantKey={participantKey} />
+          </div>
           : id === "transfers" ? <AgentTransfersPanel {...props} participantKey={participantKey} />
           : id === "tools" ? <AgentToolsPanel {...props} participantKey={participantKey} integrations={lookups.mcpIntegrations} catalog={lookups.toolCatalog} />
           : <MediaPolicyFields {...props} participantKey={participantKey} />}
