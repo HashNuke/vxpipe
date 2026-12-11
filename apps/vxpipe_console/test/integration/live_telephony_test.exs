@@ -1364,7 +1364,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert page.calls == []
   end
 
-  test "published speech starts through encrypted resolution while dialing remains held",
+  test "published speech starts through encrypted resolution after the dialed callee connects",
        context do
     fixture = ConfiguredTelephonyFixture.new(context.options, synthetic_settings())
     pair = ConfiguredTelephonyFixture.publish(fixture, "twilio", "telnyx")
@@ -1393,6 +1393,18 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         wire_options: [observer: self(), ready_on_start: true]
       )
 
+    configured =
+      update_in(
+        configured,
+        [:speech_to_text, :providers, Vxpipe.Providers.Deepgram.STTSession],
+        fn settings ->
+          Keyword.merge(settings,
+            wire_module: CallEngine.TestSpeechToTextTransport,
+            wire_options: [observer: self(), ready_on_start: true]
+          )
+        end
+      )
+
     Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, configured)
 
     assert {:ok, room} =
@@ -1403,17 +1415,26 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
                   %{observer: self(), owner: self(), block?: true}}
              )
 
-    assert_receive {:test_tts_transport_started, wire, connection}, 5_000
+    assert_receive {:test_outbound_leg_connect, worker, _request, _timeout}, 1_000
+    refute_received {:test_tts_transport_started, _, _}
+    refute_received {:test_tts_control, _, _}
+    refute_received {:vxpipe_outgoing_submission, _token, _result}
+    send(worker, :release_test_dial)
+    sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
+    track = %{track_id: "callee", codec: :linear16, sample_rate: 16_000, channels: 1}
+
+    assert {:ok, _} =
+             CallEngine.TestCallStartup.attach_caller(call.plan, room, sink, input_track: track)
+
+    assert_receive {:test_tts_transport_started, _wire, connection}, 5_000
     assert connection.url =~ "api.deepgram.com/v2/speak"
     query = connection.url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
     assert query["sample_rate"] == "48000"
-    assert_receive {:test_outbound_leg_connect, _worker, _request, _timeout}, 1_000
+    CallEngine.TestCallStartup.await_ready(room.room_id)
 
     assert {:ok, monitor} =
              CallEngine.monitor_room(fixture.tenant.key, call.room_id, room.incarnation_id)
 
-    refute_received {:test_tts_control, ^wire, _command}
-    refute_received {:vxpipe_outgoing_submission, _token, _result}
     cleanup(fixture.tenant.key)
     assert_receive {:DOWN, ^monitor, :process, _room, _reason}, 5_000
   end

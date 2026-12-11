@@ -37,8 +37,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     assert {:ok, attachment} = TestTransferConnection.attach(command, sink, input_track: track)
     assert Map.has_key?(attachment, :speech_to_speech_input)
     assert attachment.media_ingress == nil
-    room_id = plan.room_id
-    assert_receive {:test_call_ready, ^room_id}, 2_000
+    TestCallStartup.await_ready(plan.room_id, sink)
 
     assert {:ok, %{ingress: ingress, format: format}} =
              Vxpipe.CallEngine.speech_to_speech_input_configuration(attachment)
@@ -256,7 +255,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     [{authority, _}] =
       Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
-    state = :sys.get_state(authority)
+    state = with_destination_runtime(:sys.get_state(authority), plan)
     snapshot = Vxpipe.CallEngine.MediaPolicy.Authority.snapshot(state.media_policy_authority)
 
     rejecting =
@@ -312,7 +311,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     [{authority, _}] =
       Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
-    state = :sys.get_state(authority)
+    state = with_destination_runtime(:sys.get_state(authority), plan)
     command = attach_command(plan, room, caller)
 
     connection = %{
@@ -356,60 +355,50 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
              )
   end
 
-  test "installing entry preparation binds an already attached caller" do
+  test "Entry hands the already attached caller to the prepared STS receiver" do
     plan = compile_plan()
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     assert {:ok, room} = TestCallStartup.start_call(plan)
-
-    [{authority, _}] =
-      Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-
-    state = :sys.get_state(authority)
     command = attach_command(plan, room, caller)
+    track = %{track_id: "microphone", codec: :linear16, sample_rate: 16_000, channels: 1}
 
-    connection = %{
-      pid: self(),
-      output_sink: sink,
-      participant_id: caller.participant_id,
-      role: :human,
-      admission: :main,
-      attach_command: command
-    }
+    connection =
+      start_supervised!(
+        {TestTransferConnection,
+         command: command, output: sink, input_track: track, observer: self()}
+      )
 
-    prepared = %{
-      participant: nil,
-      voice: nil,
-      configuration: %{
-        speech_to_text_runtimes: %{},
-        text_to_speech: nil,
-        speech_to_speech: state.speech_to_speech_runtime,
-        agent_activation: nil,
-        receiver: %{kind: :agent}
-      }
-    }
+    :ok = GenServer.call(connection, :defer_readiness)
+    assert {:ok, attachment} = GenServer.call(connection, :attach)
+    assert_receive {:test_transfer_readiness_waiting, ^connection}, 2_000
+    refute_received {:test_call_ready, _}
+    :ok = GenServer.call(connection, :complete_readiness)
+    TestCallStartup.await_ready(plan.room_id)
 
-    early = %{
-      state
-      | speech_to_speech_runtime: nil,
-        connections: %{command.connection_id => connection}
-    }
-
-    assert {:ok, installed} = Vxpipe.CallEngine.RoomAuthority.Startup.install(prepared, early)
-
-    assert %{pid: capability, connection_id: connection_id} =
-             installed.speech_to_speech_capability
-
-    assert connection_id == command.connection_id
-    assert_receive {:vxpipe_sts_ready, ^capability}
-
-    assert {:ok, installed} =
-             Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.handle_ready(installed, capability)
-
+    installed = :sys.get_state(attachment.room_authority)
     assert installed.speech_to_speech_ready?
 
-    assert Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.stop(installed).speech_to_speech_capability ==
-             nil
+    assert %{pid: capability, connection_id: id, connection: ^connection} =
+             installed.speech_to_speech_capability
+
+    assert id == command.connection_id
+    monitor = Process.monitor(capability)
+    assert :ok = Vxpipe.CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+    assert_receive {:DOWN, ^monitor, :process, ^capability, _}
+  end
+
+  defp with_destination_runtime(state, plan) do
+    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+
+    assert {:ok, destination} =
+             Vxpipe.CallEngine.PlanStartup.agent_destination(
+               plan,
+               receiver,
+               state.participant_transfer_runtime.startup_options
+             )
+
+    %{state | speech_to_speech_runtime: destination.speech_to_speech}
   end
 
   defp collect_output(sink, frames) do

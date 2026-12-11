@@ -89,14 +89,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     test "#{provider} compiled room finishes speech only after credited playout", %{
       selection: selection
     } do
-      {plan, room} = start_room(selection)
-      assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
+      {plan, room, sink, wire} = start_voice_room(selection)
 
-      if selection.provider == "assemblyai",
-        do: TestTextToSpeechTransport.deliver_control(wire, :ready)
-
-      sink = start_supervised!({TestAudioOutputSink, observer: self()})
-      attach(plan, room, sink)
       first = command(plan, room, "first", "hello")
       assert :ok = TestTransferConnection.send_text(first)
 
@@ -123,15 +117,9 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     test "#{provider} compiled room interruption retires synthesis before replacement", %{
       selection: selection
     } do
-      {plan, room} = start_room(selection)
-      assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
-
-      if selection.provider == "assemblyai",
-        do: TestTextToSpeechTransport.deliver_control(wire, :ready)
+      {plan, room, sink, wire} = start_voice_room(selection)
 
       monitor = Process.monitor(wire)
-      sink = start_supervised!({TestAudioOutputSink, observer: self()})
-      attach(plan, room, sink)
       assert :ok = TestTransferConnection.send_text(command(plan, room, "first", "hello"))
 
       assert_receive {:vxpipe_event, %TextOutput{correlation_id: "first", text: "Echo: hello"}},
@@ -337,6 +325,19 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
     assert_receive {:vxpipe_event, %TextOutput{text: "Echo: Public telescope."}}, 2_000
   end
 
+  defp start_voice_room(selection) do
+    {plan, room} = start_room(selection)
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    attach(plan, room, sink, false)
+    assert_receive {:test_tts_transport_started, wire, _connection}, 2_000
+
+    if selection.provider == "assemblyai",
+      do: TestTextToSpeechTransport.deliver_control(wire, :ready)
+
+    TestCallStartup.await_ready(plan.room_id, sink)
+    {plan, room, sink, wire}
+  end
+
   defp start_room(selection) do
     source = TestTurnCall.flow()
 
@@ -435,7 +436,7 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
                }
              )
 
-    if await?, do: TestCallStartup.await_ready(plan.room_id)
+    if await?, do: TestCallStartup.await_ready(plan.room_id, sink)
     attachment
   end
 

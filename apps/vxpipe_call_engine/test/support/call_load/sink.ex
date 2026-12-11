@@ -42,24 +42,17 @@ defmodule Vxpipe.CallEngine.CallLoad.Sink do
     active = state.active || new_turn(frame, state.config, now)
 
     with true <-
-           frame.codec == :linear16 and frame.sample_rate == state.config.sample_rate and
-             frame.channels == 1,
+           frame.codec == :linear16 and frame.channels == 1 and
+             frame.sample_rate in [16_000, 48_000] and frame.sample_rate == active.rate and
+             frame.audio_scope == active.scope,
          true <- active.turn == frame.correlation_id,
          {:ok, ledger} <-
            Playback.accept(active.ledger, byte_size(frame.payload), frame.sample_rate, now),
-         {:ok, decoder, events} <- Decoder.push(active.decoder, frame.payload) do
+         {:ok, decoder, events} <- decode(active.decoder, frame.payload) do
       if state.active == nil do
-        notify(state, {:first_audio, frame.correlation_id, now})
+        if active.decoder, do: notify(state, {:first_audio, frame.correlation_id, now})
         send(frame.reply_to, {:vxpipe_audio_playback, self(), frame.correlation_id, :started})
       end
-
-      decoded = Enum.count(events, &match?({:final, _}, &1))
-
-      incorrect =
-        Enum.count(events, fn
-          {:final, text} -> text != "RECEIVED HI"
-          _ -> false
-        end)
 
       active = %{
         active
@@ -69,10 +62,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Sink do
       }
 
       state = %{state | active: active}
-      state = update_in(state.stats.received_chunks, &(&1 + 1))
-      state = update_in(state.stats.decoded_replies, &(&1 + decoded))
-      state = update_in(state.stats.incorrect_replies, &(&1 + incorrect))
-      {:reply, :ok, state}
+      {:reply, :ok, record_reply(state, decoder, events)}
     else
       _ ->
         {:reply, {:error, :output_bound_or_format},
@@ -97,8 +87,8 @@ defmodule Vxpipe.CallEngine.CallLoad.Sink do
       ) do
     played = Playback.played_ms(state.active.ledger, state.clock.())
     dropped = Enum.count(state.active.chunks, &(&1 > played))
-    notify(state, {:sink_interrupted, turn, state.clock.()})
-    state = update_in(state.stats.interrupted_chunks, &(&1 + dropped))
+    if state.active.decoder, do: notify(state, {:sink_interrupted, turn, state.clock.()})
+    state = record_chunks(state, :interrupted_chunks, dropped)
     {:reply, {:ok, played}, %{state | active: nil}}
   end
 
@@ -111,7 +101,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Sink do
   def handle_call(:vxpipe_audio_output_clear, _from, state) do
     played = Playback.played_ms(state.active.ledger, state.clock.())
     dropped = Enum.count(state.active.chunks, &(&1 > played))
-    state = update_in(state.stats.cleared_chunks, &(&1 + dropped))
+    state = record_chunks(state, :cleared_chunks, dropped)
     {:reply, {:ok, played}, %{state | active: nil}}
   end
 
@@ -124,25 +114,57 @@ defmodule Vxpipe.CallEngine.CallLoad.Sink do
   def handle_info({:finish, token}, %{active: %{token: token} = active} = state) do
     played = Playback.played_ms(active.ledger, state.clock.())
     send(active.callback, {:vxpipe_audio_playback, self(), active.turn, {:completed, played}})
-    notify(state, {:playback_ack, active.turn, state.clock.()})
-    state = update_in(state.stats.completed_playbacks, &(&1 + 1))
+    if active.decoder, do: notify(state, {:playback_ack, active.turn, state.clock.()})
+    state = record_chunks(state, :completed_playbacks, 1)
     {:noreply, %{state | active: nil}}
   end
 
   def handle_info({:finish, _old}, state), do: {:noreply, state}
 
   defp new_turn(frame, config, now) do
-    {:ok, decoder} = Decoder.new(config)
+    {rate, decoder} =
+      if frame.audio_scope == :private do
+        {frame.sample_rate, nil}
+      else
+        {:ok, decoder} = Decoder.new(config)
+        {config.sample_rate, decoder}
+      end
 
     %{
       turn: frame.correlation_id,
       callback: frame.reply_to,
       ledger: Playback.new(now),
+      scope: frame.audio_scope,
+      rate: rate,
       decoder: decoder,
       chunks: [],
       token: make_ref()
     }
   end
+
+  # Entry's wait sound and cue use the same paced playout ledger as speech.
+  # Only conversational Morse contributes to the measured workload.
+  defp decode(nil, _payload), do: {:ok, nil, []}
+  defp decode(decoder, payload), do: Decoder.push(decoder, payload)
+
+  defp record_reply(state, nil, _events), do: state
+
+  defp record_reply(state, _decoder, events) do
+    decoded = Enum.count(events, &match?({:final, _}, &1))
+
+    incorrect =
+      Enum.count(events, fn
+        {:final, text} -> text != "RECEIVED HI"
+        _ -> false
+      end)
+
+    state = update_in(state.stats.received_chunks, &(&1 + 1))
+    state = update_in(state.stats.decoded_replies, &(&1 + decoded))
+    update_in(state.stats.incorrect_replies, &(&1 + incorrect))
+  end
+
+  defp record_chunks(%{active: %{decoder: nil}} = state, _stat, _count), do: state
+  defp record_chunks(state, stat, count), do: update_in(state.stats[stat], &(&1 + count))
 
   defp notify(state, event), do: send(state.observer, {:call_load, event})
 end

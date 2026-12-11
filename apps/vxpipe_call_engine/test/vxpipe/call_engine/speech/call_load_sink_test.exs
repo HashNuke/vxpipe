@@ -4,17 +4,34 @@ defmodule Vxpipe.CallEngine.Speech.CallLoadSinkTest do
   alias Vxpipe.CallEngine.CallLoad.Sink
   alias Vxpipe.CallEngine.Media.{AudioOutputFrame, OutputSink}
 
-  test "interruption and clear fence exact old finish tokens without scheduler timing assumptions" do
-    clock = start_supervised!({Agent, fn -> 1_000 end})
-    observer = self()
+  test "private Entry playout acknowledges the cue without measuring a conversational reply" do
+    {clock, sink} = timed_sink()
 
-    sink =
-      start_supervised!(
-        {Sink,
-         observer: observer,
-         clock: fn -> Agent.get(clock, & &1) end,
-         schedule_finish: fn message, delay -> send(observer, {:scheduled, message, delay}) end}
+    frame =
+      struct(AudioOutputFrame,
+        correlation_id: "cue",
+        audio_scope: :private,
+        reply_to: self(),
+        payload: :binary.copy(<<0, 0>>, 320),
+        codec: :linear16,
+        sample_rate: 16_000,
+        channels: 1
       )
+
+    initial = Sink.stats(sink)
+    assert :ok = OutputSink.push(sink, frame)
+    assert :ok = OutputSink.finish(sink, "cue", self())
+    assert_received {:vxpipe_audio_playback, ^sink, "cue", :started}
+    assert_received {:scheduled, finish, 20}
+    Agent.update(clock, &(&1 + 20))
+    send(sink, finish)
+    assert_receive {:vxpipe_audio_playback, ^sink, "cue", {:completed, 20}}
+    assert Sink.stats(sink) == initial
+    refute_received {:call_load, _}
+  end
+
+  test "interruption and clear fence exact old finish tokens without scheduler timing assumptions" do
+    {clock, sink} = timed_sink()
 
     frame =
       struct!(
@@ -61,5 +78,20 @@ defmodule Vxpipe.CallEngine.Speech.CallLoadSinkTest do
     send(sink, {:finish, current_token})
     _ = :sys.get_state(sink)
     assert_received {:vxpipe_audio_playback, ^sink, "current", {:completed, 200}}
+  end
+
+  defp timed_sink do
+    clock = start_supervised!({Agent, fn -> 1_000 end})
+    observer = self()
+
+    sink =
+      start_supervised!(
+        {Sink,
+         observer: observer,
+         clock: fn -> Agent.get(clock, & &1) end,
+         schedule_finish: fn message, delay -> send(observer, {:scheduled, message, delay}) end}
+      )
+
+    {clock, sink}
   end
 end

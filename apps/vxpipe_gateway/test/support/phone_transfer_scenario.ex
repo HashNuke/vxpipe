@@ -7,7 +7,8 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
     FlowCompiler
   }
 
-  alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
+  import ExUnit.Assertions
+  alias Vxpipe.CallEngine.Command.SendText
   alias Vxpipe.CallEngine.Telephony.Event
 
   alias Vxpipe.Gateway.Telephony.{
@@ -115,23 +116,21 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
      ]}
   end
 
-  def attach(plan, room, participant, connection_id, output_sink) do
-    {:ok, command} =
-      AttachConnection.new(
-        tenant_id: plan.tenant_id,
-        actor_id: plan.actor_id,
-        room_id: plan.room_id,
-        incarnation_id: room.incarnation_id,
-        participant_id: participant.participant_id,
-        connection_id: connection_id,
-        deadline: future_deadline()
-      )
+  def attach_caller(plan, room, output_sink) do
+    assert {:ok, attachment} =
+             Vxpipe.CallEngine.TestCallStartup.attach_caller(plan, room, output_sink,
+               connection_id: "caller-connection"
+             )
 
-    with {:ok, attachment} <-
-           Vxpipe.CallEngine.TestTransferConnection.attach(command, output_sink) do
-      Vxpipe.CallEngine.TestCallStartup.await_ready(room.room_id)
-      {:ok, attachment}
-    end
+    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+    Vxpipe.CallEngine.TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
+
+    Vxpipe.CallEngine.TestCallStartup.await_ready(room.room_id, output_sink)
+    {:ok, attachment}
   end
 
   def send_command(plan, room, caller, content) do

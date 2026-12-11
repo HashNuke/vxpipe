@@ -388,7 +388,7 @@ defmodule Vxpipe.CallEngine.SpokenBargeInTest do
         else: []
 
     assert {:ok, attachment} = TestTransferConnection.attach(attach, sink, connection_options)
-    TestCallStartup.await_ready(room_id)
+    TestCallStartup.await_ready(room_id, sink)
     {room, participant, attachment}
   end
 

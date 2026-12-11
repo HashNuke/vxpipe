@@ -45,8 +45,10 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
       else: CallEngine.send_text(command)
   end
 
+  def hold(%{output: nil}, _scope), do: :ok
   def hold(binding, scope), do: OutputSink.hold(binding.output, scope.generation)
   def recover(binding, scope), do: hold(binding, scope)
+  def release(%{output: nil}, _scope, _demand), do: :ok
   def release(binding, scope, _demand), do: OutputSink.release(binding.output, scope.generation)
   def adopt(binding, _scope), do: GenServer.call(binding.instance, :adopt)
 

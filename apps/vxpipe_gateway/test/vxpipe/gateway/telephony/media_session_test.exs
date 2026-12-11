@@ -188,10 +188,15 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
     assert preparation.input_track == media_track
     assert preparation.identity == identity
 
+    # Observe the synthetic turn after the Entry cue has finished on the socket.
+    send(socket, {:test_observe_output, self()})
+    assert_receive {:observing_output, ^socket}
+    generation = :sys.get_state(snapshot.audio_output).generation
+
     assert :ok =
              AudioOutput.push(
                snapshot.audio_output,
-               output_frame(binding, assistant.participant_id, self())
+               output_frame(binding, assistant.participant_id, self(), generation)
              )
 
     assert :ok = AudioOutput.finish(snapshot.audio_output, "turn-phone", self())
@@ -806,8 +811,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
     }
   end
 
-  defp output_frame(binding, speaking_participant_id, reply_to) do
+  defp output_frame(binding, speaking_participant_id, reply_to, generation) do
     %AudioOutputFrame{
+      output_generation: generation,
       tenant_id: binding.tenant_id,
       room_id: binding.room_id,
       incarnation_id: binding.incarnation_id,
@@ -885,6 +891,10 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
 
   defp socket_loop(observer, state) do
     receive do
+      {:test_observe_output, pid} ->
+        send(pid, {:observing_output, self()})
+        socket_loop(observer, Map.put(state, :observe_output?, true))
+
       {:vxpipe_playback_command, "stream-1", action, receiver, request} ->
         alias Vxpipe.Gateway.Telephony.PlaybackMarks
 
@@ -904,7 +914,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
         socket_loop(observer, state)
 
       {:vxpipe_telnyx_socket_send, message} ->
-        send(observer, {:test_telnyx_socket_send, message})
+        if state[:observe_output?], do: send(observer, {:test_telnyx_socket_send, message})
         socket_loop(observer, state)
 
       {:vxpipe_phone_readiness, receiver, reference} ->

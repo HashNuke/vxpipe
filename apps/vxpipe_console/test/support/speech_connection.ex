@@ -13,8 +13,10 @@ defmodule Vxpipe.Console.Test.SpeechConnection do
   def readiness(connection), do: GenServer.call(connection, :readiness, 1_000)
   def send_text(connection, command), do: GenServer.call(connection, {:send_text, command}, 5_000)
 
+  def hold(%{output: nil}, _scope), do: :ok
   def hold(binding, scope), do: OutputSink.hold(binding.output, scope.generation)
   def recover(binding, scope), do: hold(binding, scope)
+  def release(%{output: nil}, _scope, _demand), do: :ok
   def release(binding, scope, _demand), do: OutputSink.release(binding.output, scope.generation)
 
   @impl true

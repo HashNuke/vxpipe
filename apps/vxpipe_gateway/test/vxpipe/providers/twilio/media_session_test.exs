@@ -128,10 +128,15 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
     assert preparation.input_track == media_track
     assert preparation.identity == identity
 
+    # Observe the synthetic turn after the Entry cue has finished on the socket.
+    send(socket, {:test_observe_output, self()})
+    assert_receive {:observing_output, ^socket}
+    generation = :sys.get_state(snapshot.audio_output).generation
+
     assert :ok =
              AudioOutput.push(
                snapshot.audio_output,
-               output_frame(binding, assistant.participant_id)
+               output_frame(binding, assistant.participant_id, generation)
              )
 
     assert :ok = AudioOutput.finish(snapshot.audio_output, "turn-phone", self())
@@ -149,7 +154,7 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
     assert_receive {:vxpipe_audio_playback, _output, "turn-phone", {:completed, 20}}, 2_000
 
     interruption_frame = %{
-      output_frame(binding, assistant.participant_id)
+      output_frame(binding, assistant.participant_id, generation)
       | correlation_id: "turn-interrupted",
         payload: :binary.copy(<<1_000::little-signed-16>>, 3 * 320)
     }
@@ -333,8 +338,9 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
     }
   end
 
-  defp output_frame(binding, speaking_participant_id) do
+  defp output_frame(binding, speaking_participant_id, generation) do
     %AudioOutputFrame{
+      output_generation: generation,
       tenant_id: binding.tenant_id,
       room_id: binding.room_id,
       incarnation_id: binding.incarnation_id,
@@ -402,6 +408,10 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
 
   defp socket_loop(observer, state) do
     receive do
+      {:test_observe_output, pid} ->
+        send(pid, {:observing_output, self()})
+        socket_loop(observer, Map.put(state, :observe_output?, true))
+
       {:vxpipe_playback_command, @stream_sid, action, receiver, request} ->
         alias Vxpipe.Gateway.Telephony.PlaybackMarks
 
@@ -412,17 +422,20 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
           decoded = JSON.decode!(message)
 
           case decoded["event"] do
-            "clear" -> send(observer, {:test_twilio_socket_clear, message})
-            "mark" -> PlaybackMarks.acknowledge(marks, decoded["mark"]["name"])
+            "clear" ->
+              if state[:observe_output?], do: send(observer, {:test_twilio_socket_clear, message})
+
+            "mark" ->
+              PlaybackMarks.acknowledge(marks, decoded["mark"]["name"])
           end
         end)
 
         socket_loop(observer, state)
 
       {:vxpipe_twilio_socket_send, message} ->
-        send(observer, {:test_twilio_socket_send, message})
+        if state[:observe_output?], do: send(observer, {:test_twilio_socket_send, message})
 
-        if JSON.decode!(message)["event"] == "clear" do
+        if state[:observe_output?] && JSON.decode!(message)["event"] == "clear" do
           send(observer, {:test_twilio_socket_clear, message})
         end
 

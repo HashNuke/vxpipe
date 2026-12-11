@@ -391,8 +391,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                Keyword.take(speech_options, [:input_track])
              )
 
-    if not Keyword.has_key?(speech_options, :speech_to_text),
-      do: TestCallStartup.await_ready(plan.room_id)
+    unless Keyword.has_key?(speech_options, :speech_to_text) do
+      TestCallStartup.await_ready(plan.room_id, output)
+      TestCallStartup.await_entry_transfer(room)
+    end
 
     {room, identity}
   end

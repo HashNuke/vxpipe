@@ -88,6 +88,9 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
       assert_receive {:DOWN, ^monitor, :process, ^stranger, _}
 
       assert :ok = CallEngine.admit_call(plan.tenant_id, plan.room_id, room.incarnation_id, token)
+      :ok = CallEngine.TestCallStartup.await_prepared(plan)
+      refute_received {:test_agent_runtime_model_preparing, _}
+      assert {:ok, _} = CallEngine.TestCallStartup.attach_caller(plan, room, nil)
       assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
       assert :ok = CallEngine.admit_call(plan.tenant_id, plan.room_id, room.incarnation_id, token)
 
@@ -101,7 +104,7 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
       refute_received {:test_agent_runtime_model_preparing, _}
       refute_received {:vxpipe_outgoing_submission, _, _}
       send(preparation, :release_test_agent_runtime_model)
-      :ok = CallEngine.TestCallStartup.await_prepared(plan)
+      :ok = CallEngine.TestCallStartup.await_ready(plan.room_id)
       refute_received {:vxpipe_outgoing_submission, _, _}
       stop(plan, room)
     end

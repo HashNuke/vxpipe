@@ -13,6 +13,28 @@ defmodule Vxpipe.CallEngine.TestCallStartup do
     end
   end
 
+  def attach_caller(plan, room, output, options \\ []) do
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+    connection_id =
+      Keyword.get_lazy(options, :connection_id, fn ->
+        "caller-#{System.unique_integer([:positive])}"
+      end)
+
+    assert {:ok, command} =
+             CallEngine.Command.AttachConnection.new(
+               tenant_id: plan.tenant_id,
+               actor_id: plan.actor_id,
+               room_id: plan.room_id,
+               incarnation_id: room.incarnation_id,
+               participant_id: caller.participant_id,
+               connection_id: connection_id,
+               deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+             )
+
+    CallEngine.TestTransferConnection.attach(command, output, options)
+  end
+
   # Legacy fixture builders keep their fake transports in test application state.
   # Capture them here and pass them explicitly; production startup never reads it.
   def speech_runtime do
@@ -53,6 +75,23 @@ defmodule Vxpipe.CallEngine.TestCallStartup do
 
     assert_receive {:fixture_sts_runtime, runtime}
     runtime
+  end
+
+  def await_entry_transfer(room) do
+    incarnation = room.incarnation_id
+
+    for kind <- [:participant_transfer_started, :participant_transfer_completed] do
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: ^kind,
+                        incarnation_id: ^incarnation,
+                        payload: %{
+                          "source_flow_key" => "__entry__",
+                          "trigger" => %{"type" => "entry"}
+                        }
+                      }},
+                     2_000
+    end
   end
 
   def discard_setup_audio(sink) do
@@ -96,6 +135,11 @@ defmodule Vxpipe.CallEngine.TestCallStartup do
   def await_ready(%{room_monitor: monitor}) do
     assert_receive {:vxpipe_call_ready, ^monitor}, 2_000
     :ok
+  end
+
+  def await_ready(room_id, sink) do
+    await_ready(room_id)
+    discard_setup_audio(sink)
   end
 
   def await_open(plan) do
