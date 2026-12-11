@@ -155,17 +155,46 @@ function MessageRow({
   );
 }
 
-function ActivityRow({
-  event,
-  theme,
-}: {
+const ignoredReasons = {
+  no_matching_action: "No matching action",
+  no_active_participant: "No one was handling the call yet",
+  transfer_in_progress: "A transfer was already in progress",
+};
+
+function ActivityRow({ event, snapshot, theme, onShowTool, focusRef }: {
   event: ActivityEvent;
+  snapshot: ConsoleSnapshot;
   theme: "light" | "dark";
+  onShowTool?: (id: string) => void;
+  focusRef?: (node: HTMLElement | null) => void;
 }) {
+  const { keypad, trigger } = event;
+  function presser(id: string) {
+    return id === "caller" ? "Caller" : snapshot.participants.find(p => p.id === id)?.name ?? id;
+  }
+  if (keypad) {
+    const { outcome } = keypad;
+    return (
+      <article className="vx-keypad" ref={focusRef} tabIndex={-1}>
+        <header><strong>Keypad press {keypad.key} by {presser(keypad.pressedBy)}</strong>
+          <TimelineTimestamp occurredAt={event.occurredAt} theme={theme} />
+        </header>
+        {outcome.status === "ignored" ? <p>{ignoredReasons[outcome.reason]}</p> :
+          <ToolRow tool={{ id: event.id, occurredAt: event.occurredAt, name: outcome.action,
+            status: outcome.status === "failed" ? "failed" : "completed" }} theme={theme} keypadOutcome={outcome} />}
+      </article>
+    );
+  }
+  const tool = trigger?.type === "model" && snapshot.toolCalls.find(t => t.toolCallId === trigger.toolCallId);
   return (
     <div className="vx-timeline-activity">
       <Icon name="event" />
-      <span>{event.text}</span>
+      <span>{event.text}
+        {trigger && <span className="vx-transfer-trigger">{trigger.type === "dtmf"
+          ? `Keypad: Key ${trigger.key} pressed by ${presser(trigger.pressedBy)}`
+          : tool && onShowTool ? <button className="vx-history-link" onClick={() => onShowTool(tool.id)}>Agent tool call</button>
+          : "Agent tool call"}</span>}
+      </span>
       <TimelineTimestamp occurredAt={event.occurredAt} theme={theme} />
     </div>
   );
@@ -176,10 +205,14 @@ function ToolRow({
   theme,
   children,
   allowDetails = true,
+  keypadOutcome,
+  focusRef,
 }: {
   tool: ToolCall;
   children?: ReactNode;
   allowDetails?: boolean;
+  keypadOutcome?: Exclude<NonNullable<ActivityEvent["keypad"]>["outcome"], { status: "ignored" }>;
+  focusRef?: (node: HTMLElement | null) => void;
   theme: "light" | "dark";
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -214,17 +247,19 @@ function ToolRow({
       <span
         className={`vx-tool-status vx-tool-${tool.status}`}
         role="img"
+        aria-hidden={keypadOutcome ? true : undefined}
         aria-label={statusLabel}
         title={statusLabel}
       >
         <StatusIcon aria-hidden="true" />
       </span>
-      <TimelineTimestamp occurredAt={tool.occurredAt} theme={theme} />
+      {keypadOutcome ? <span>{tool.status === "failed" ? "Failed" : "Completed"}</span> :
+        <TimelineTimestamp occurredAt={tool.occurredAt} theme={theme} />}
     </>
   );
 
   return (
-    <div className="vx-timeline-tool">
+    <div className="vx-timeline-tool" ref={focusRef} tabIndex={-1}>
       {hasDetails ? (
         <button
           className="vx-tool-summary"
@@ -237,6 +272,7 @@ function ToolRow({
       ) : (
         <div className="vx-tool-summary">{summary}</div>
       )}
+      {keypadOutcome?.status === "failed" && <p className="vx-keypad-failure">{keypadOutcome.reason}</p>}
       {hasDetails && expanded && (
         <div className="vx-tool-details">
           <div className="vx-tool-detail-tabs" role="tablist" aria-label={`${tool.name} details`}>
@@ -396,6 +432,8 @@ function timeline(
 
 export function Conversation({
   focusMessageId,
+  focusItem,
+  onShowTool,
   focusEvaluationId,
   historyFilters,
   showAllHistory,
@@ -405,6 +443,8 @@ export function Conversation({
   onSelectParticipant,
 }: {
   focusMessageId?: string;
+  focusItem?: {kind: "tools" | "events"; id: string};
+  onShowTool?: (id: string) => void;
   focusEvaluationId?: string;
   historyFilters?: HistoryFilters;
   showAllHistory?: () => void;
@@ -427,9 +467,16 @@ export function Conversation({
     });
   }
 
+  const focusNode = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    focusNode.current?.focus();
+    focusNode.current?.scrollIntoView({ block: "nearest" });
+  }, [focusItem]);
+
   // A live viewer follows new items until they explicitly browse an older page.
   const [requestedPage, setPage] = useState<number | null>(() => {
-    const target = items.findIndex(item => (item.kind === "messages" && item.id === focusMessageId) ||
+    const target = items.findIndex(item => (item.kind === focusItem?.kind && item.id === focusItem.id) ||
+      (item.kind === "messages" && item.id === focusMessageId) ||
       (focusEvaluationId !== undefined && checksOn(item)?.some(c => c.id === focusEvaluationId)));
     return target >= 0 ? Math.floor(target / 100) : snapshot.state === "connected" ? null : 0;
   });
@@ -500,12 +547,15 @@ export function Conversation({
               <ActivityRow
                 key={`event-${item.id}`}
                 event={item.value}
+                snapshot={snapshot}
+                onShowTool={onShowTool}
+                focusRef={focusItem?.kind === "events" && focusItem.id === item.id ? node => { focusNode.current = node; } : undefined}
                 theme={theme}
               />
             );
           if (item.kind === "tools")
             return (
-              <ToolRow key={`tool-${item.id}`} tool={item.value} theme={theme} allowDetails={!historyFilters || historyFilters.tools === "With details"}>{cards(checks)}</ToolRow>
+              <ToolRow focusRef={focusItem?.kind === "tools" && focusItem.id === item.id ? node => { focusNode.current = node; } : undefined} key={`tool-${item.id}`} tool={item.value} theme={theme} allowDetails={!historyFilters || historyFilters.tools === "With details"}>{cards(checks)}</ToolRow>
             );
           return (
             <LogRow key={`log-${item.id}`} event={item.value} theme={theme} />

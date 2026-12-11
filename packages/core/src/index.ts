@@ -12,6 +12,7 @@ export type {
   ProtocolEvent,
   ToolCall,
   VariableSection,
+  VariableSetter,
   VariableSnapshot,
 } from "./types.js";
 

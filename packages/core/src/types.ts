@@ -61,7 +61,16 @@ export interface ProtocolEvent {
   details: Readonly<Record<string, unknown>>;
 }
 
+type KeypadOutcome =
+  | { status: "ignored"; reason: "no_matching_action" | "no_active_participant" | "transfer_in_progress" }
+  | { status: "applied"; action: string }
+  | { status: "failed"; action: string; reason: string };
+
 export interface ActivityEvent {
+  keypad?: { key: string; pressedBy: string; eventId: string; outcome: KeypadOutcome };
+  trigger?:
+    | { type: "model"; toolCallId: string }
+    | { type: "dtmf"; key: string; pressedBy: string; eventId: string };
   /** Canonical archive kind; absent in legacy snapshots. Never infer from display text. */
   eventKind?: string;
   id: string;
@@ -118,7 +127,15 @@ export type JsonValue =
   | readonly JsonValue[]
   | { readonly [key: string]: JsonValue };
 
+export interface VariableSetter {
+  source: "dtmf" | "model";
+  eventId: string;
+  conversationItemId: string;
+}
+
 export interface VariableSection {
+  /** All declared leaf paths when writer history is available, including unfilled properties. */
+  properties?: readonly { path: readonly string[]; lastSetter: VariableSetter | null }[];
   revision: number;
   value: JsonValue;
 }
