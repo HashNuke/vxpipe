@@ -46,7 +46,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Opening do
   # is absent. This permits playback settlement, never an invented public text.
   def audio_only?(%{
         provider: Vxpipe.Providers.Google.STSSession,
-        output_stt: nil,
         fixed_opening?: true,
         opening_turn: turn,
         active_output: %{

@@ -113,13 +113,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
     end
   end
 
-  # Output-STT recognition problems are observability only at the room
-  # boundary: the turn outcome (completed/interrupted with or without text)
-  # already settles through the dedicated turn messages above.
-  def handle({:vxpipe_sts_output_stt_unavailable, _capability, _reason}, state) do
-    {:noreply, state}
-  end
-
   def handle({:vxpipe_sts_unavailable, capability, reason}, state) do
     if SpeechToSpeech.current?(state, capability) and not state.speech_to_speech_ready? do
       StartupReadiness.reply({:error, :speech_to_speech_unavailable}, state)

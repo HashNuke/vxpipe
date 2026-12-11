@@ -5,7 +5,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
     Input,
     Opening,
     Output,
-    OutputRecognition,
     ResponseOrigins
   }
 
@@ -56,9 +55,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
       not is_nil(state.active_output) ->
         queue_turn(state, entry, position)
 
-      output_stt_waiting?(state) ->
-        queue_turn(state, entry, position)
-
       true ->
         case Session.admit_output(state.session, turn_ref) do
           {:ok, handle} ->
@@ -74,11 +70,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
               fragments: [],
               fragment_bytes: 0,
               text_final?: false,
-              stt_text: nil,
-              stt_segments: OutputRecognition.new(),
-              stt_bytes: 0,
-              stt_descriptor: if(state.output_stt, do: state.output_stt.descriptor),
-              stt_outcome: :in_progress,
               text_deadline: nil,
               text_expires_at: nil,
               generation_done?: false,
@@ -219,9 +210,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
           result -> result
         end
 
-      output_stt_waiting?(state) ->
-        {:noreply, state}
-
       response_entry?(entry) and MapSet.size(state.input_turns) > 0 ->
         {:noreply, state}
 
@@ -254,7 +242,4 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
       {:noreply, state}
     end
   end
-
-  defp output_stt_waiting?(%{output_stt: nil}), do: false
-  defp output_stt_waiting?(%{output_stt: %{ready?: ready?}}), do: not ready?
 end

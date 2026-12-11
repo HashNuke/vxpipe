@@ -1,16 +1,16 @@
 defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
   @moduledoc """
-  Playback settlement and agent-output recognition for STS.
+  Playback settlement for native STS transcripts.
 
   The capability sends ordered sink requests without blocking on frame delivery.
-  The channel retains its single audio credit until delivery settles.
+  The channel retains its single audio credit until delivery settles. Agent
+  text always comes from the provider's native transcript events; there is no
+  agent-output recognizer.
   """
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{
     Failure,
     Opening,
-    OutputRecognition,
-    OutputRecognizer,
     OutputTranscript,
     ResponseQueue,
     Usage
@@ -18,10 +18,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
 
   alias Vxpipe.CallEngine.Media.{AudioOutputFrame, OutputSink, PCMResampler, PlaybackDownsampler}
   alias Vxpipe.CallEngine.MediaPolicy.Effective
-  alias Vxpipe.CallEngine.Speech.{Audio, Event, OutputTurn, Session}
+  alias Vxpipe.CallEngine.Speech.{Audio, OutputTurn, Session}
   alias Vxpipe.CallEngine.Telemetry
-
-  @max_output_stt_buffer 16
 
   defdelegate admit_response(turn_ref, context, sequence, state), to: ResponseQueue
   defdelegate admit_reply(turn_ref, sequence, state), to: ResponseQueue
@@ -36,7 +34,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
              {frame, state} = output_frame(output, audio, state) do
           if frame.payload == <<>> do
             case Session.ack_audio(state.session, audio) do
-              :ok -> {:noreply, feed_output_stt(audio, state)}
+              :ok -> {:noreply, state}
               failure -> stop_audio_failure(:credit, failure, state)
             end
           else
@@ -91,31 +89,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     state = OutputTranscript.acknowledge_generation(state)
     output = state.active_output
 
-    case finish_output_stt_input(state) do
+    case OutputSink.finish(state.sink, output.sink_turn, self()) do
       :ok ->
-        case OutputSink.finish(state.sink, output.sink_turn, self()) do
-          :ok ->
-            OutputTranscript.generated(state)
+        OutputTranscript.generated(state)
 
-          {:error, _reason} = failure ->
-            stop_audio_failure(:finish, failure, state)
-        end
-
-      {:error, reason} ->
-        # A rejected finalization need not terminate its provider. Retire
-        # that recognition generation before admitting another reply.
-        _ = notify_output_stt_unavailable(state, reason)
-
-        case OutputSink.finish(state.sink, output.sink_turn, self()) do
-          :ok ->
-            handle_output_stt_failure(%{
-              state
-              | active_output: %{output | generation_done?: true, stt_text: :failed}
-            })
-
-          {:error, _reason} = failure ->
-            stop_audio_failure(:finish, failure, state)
-        end
+      {:error, _reason} = failure ->
+        stop_audio_failure(:finish, failure, state)
     end
   end
 
@@ -143,7 +122,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
       # Interruption may release a blocked push with an error. A fenced
       # output still retires its exact credit without publishing audio or text.
       case Session.ack_audio(state.session, audio) do
-        :ok when active? -> {:noreply, feed_output_stt(audio, state)}
         :ok -> {:noreply, state}
         failure -> stop_audio_failure(:credit, failure, state)
       end
@@ -184,16 +162,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
              provider_playback_ms(state, output, played_ms)
            ) do
         :ok ->
-          state = cancel_text_deadline(state)
-
           state = publish_agent_transcript(output, played_ms, state)
-          _ = emit_turn_usage(state, output.provider_turn, :succeeded, played_ms, output)
+          _ = emit_turn_usage(state, output.provider_turn, :succeeded, played_ms)
 
           state =
             state
             |> Opening.completed(output.provider_turn)
             |> Map.merge(%{active_output: nil, egress_ms: played_ms})
-            |> OutputRecognizer.drop_stt_buffer()
 
           send(
             state.owner,
@@ -207,81 +182,15 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
           stop_unavailable(:provider_failed, state)
       end
     else
-      {:noreply, arm_text_deadline(state)}
+      {:noreply, state}
     end
   end
 
-  defp arm_text_deadline(%{output_stt: nil} = state), do: state
-
-  defp arm_text_deadline(%{active_output: output} = state) do
-    cond do
-      not output.generation_done? or not output.playback_done? ->
-        state
-
-      output.stt_text != nil ->
-        state
-
-      output.text_deadline != nil ->
-        state
-
-      true ->
-        expires = System.monotonic_time(:millisecond) + state.output_stt_timeout_ms
-
-        timer =
-          Process.send_after(
-            self(),
-            {:vxpipe_output_stt_timeout, output.provider_turn},
-            state.output_stt_timeout_ms
-          )
-
-        %{state | active_output: %{output | text_deadline: timer, text_expires_at: expires}}
-    end
-  end
-
-  defp cancel_text_deadline(%{active_output: nil} = state), do: state
-
-  defp cancel_text_deadline(%{active_output: %{text_deadline: nil}} = state), do: state
-
-  defp cancel_text_deadline(%{active_output: %{text_deadline: timer}} = state) do
-    _ = Process.cancel_timer(timer)
-    %{state | active_output: %{state.active_output | text_deadline: nil}}
-  end
-
-  defdelegate notify_output_stt_unavailable(state, reason), to: OutputRecognizer
-
-  defp finish_recovered_turn(%{active_output: nil} = state), do: state
-  defp finish_recovered_turn(%{output_stt: nil} = state), do: state
-
-  defp finish_recovered_turn(%{active_output: output} = state) do
-    if output.generation_done? and output.stt_text == nil do
-      case finish_output_stt_input(state) do
-        :ok ->
-          state
-
-        {:error, reason} ->
-          _ = notify_output_stt_unavailable(state, reason)
-          state |> fail_output_stt_turn() |> restart_output_stt()
-      end
-    else
-      state
-    end
-  end
-
-  defp output_text_ready?(output, %{output_stt: nil} = state),
+  defp output_text_ready?(output, state),
     do: Opening.audio_only?(state) or OutputTranscript.ready?(output)
 
-  defp output_text_ready?(%{stt_text: :failed}, _state), do: true
-  defp output_text_ready?(%{stt_text: text}, _state), do: not is_nil(text)
-
-  defp resolve_agent_text(output, %{output_stt: nil}),
-    do: OutputTranscript.text(output, output.played_ms)
-
-  defp resolve_agent_text(%{stt_text: :failed}, _state), do: nil
-  defp resolve_agent_text(%{stt_text: ""}, _state), do: nil
-  defp resolve_agent_text(%{stt_text: text}, _state), do: text
-
   defp publish_agent_transcript(output, played_ms, state) do
-    text = resolve_agent_text(%{output | played_ms: played_ms}, state)
+    text = OutputTranscript.text(output, played_ms)
 
     cond do
       is_nil(text) ->
@@ -315,236 +224,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
       {:noreply, state} -> state
     end
   end
-
-  defdelegate start_output_stt(state), to: OutputRecognizer, as: :start
-
-  defdelegate close_output_stt(state), to: OutputRecognizer
-  defdelegate restart_output_stt(state), to: OutputRecognizer
-
-  defp feed_output_stt(_audio, %{output_stt: nil} = state), do: state
-  defp feed_output_stt(_audio, %{active_output: %{stt_text: :failed}} = state), do: state
-
-  defp feed_output_stt(%Audio{payload: payload}, state) do
-    state
-    |> flush_output_buffer()
-    |> buffer_output_audio(payload)
-  end
-
-  @doc """
-  Routes one STS output PCM payload to the agent-output STT leg.
-
-  Audio arriving before recognition readiness is preserved in a bounded
-  buffer instead of being dropped; audio beyond the bound is counted in
-  `dropped_chunks`.
-  """
-  @spec buffer_output_audio(map(), binary()) :: map()
-  def buffer_output_audio(%{output_stt: nil} = state, _payload), do: state
-
-  def buffer_output_audio(%{output_stt: %{ready?: false} = stt} = state, payload)
-      when is_binary(payload) do
-    if length(stt.pending_audio) >= @max_output_stt_buffer do
-      state
-      |> Map.put(:output_stt, %{stt | dropped_chunks: stt.dropped_chunks + 1})
-      |> fail_recognition_usage()
-    else
-      %{state | output_stt: %{stt | pending_audio: stt.pending_audio ++ [payload]}}
-    end
-  end
-
-  def buffer_output_audio(%{output_stt: %{ready?: true}} = state, payload)
-      when is_binary(payload) do
-    push_stt_payload(state, payload)
-  end
-
-  @doc """
-  Delivers buffered recognition audio to a ready output-STT session.
-  """
-  @spec flush_output_buffer(map()) :: map()
-  def flush_output_buffer(%{output_stt: %{ready?: true, pending_audio: [_ | _]}} = state) do
-    pending = state.output_stt.pending_audio
-    state = %{state | output_stt: %{state.output_stt | pending_audio: []}}
-
-    Enum.reduce(pending, state, fn payload, state ->
-      push_stt_payload(state, payload)
-    end)
-  end
-
-  def flush_output_buffer(state), do: state
-
-  defp count_stt_fed(%{active_output: nil} = state, _size) do
-    case state.output_stt do
-      %{fed_chunks: fed} = stt -> %{state | output_stt: %{stt | fed_chunks: fed + 1}}
-      _stt -> state
-    end
-  end
-
-  defp count_stt_fed(%{active_output: output} = state, size) do
-    state = %{state | active_output: %{output | stt_bytes: (output.stt_bytes || 0) + size}}
-
-    case state.output_stt do
-      %{fed_chunks: fed} = stt -> %{state | output_stt: %{stt | fed_chunks: fed + 1}}
-      _stt -> state
-    end
-  end
-
-  defp push_stt_payload(%{output_stt: nil} = state, _payload), do: state
-
-  defp push_stt_payload(%{output_stt: %{session: nil}} = state, payload),
-    do: state |> buffer_output_audio(payload) |> OutputRecognizer.schedule_output_stt_retry()
-
-  defp push_stt_payload(%{output_stt: %{session: session} = stt} = state, payload) do
-    case Session.push_audio(session, payload) do
-      :ok ->
-        count_stt_fed(state, byte_size(payload))
-
-      {:error, :busy} ->
-        state
-        |> Map.put(:output_stt, %{stt | dropped_chunks: stt.dropped_chunks + 1})
-        |> fail_recognition_usage()
-
-      {:error, reason} ->
-        # Recognition cannot resume halfway through an utterance. Keep the
-        # allocation identity until retirement, and reserve the replacement
-        # for the next turn rather than feeding it a truncated PCM suffix.
-        _ = notify_output_stt_unavailable(state, reason)
-        state = fail_output_stt_turn(state)
-        restart_output_stt(state)
-    end
-  end
-
-  defdelegate finish_output_stt_input(state), to: OutputRecognizer, as: :finish_input
-
-  def handle_output_stt_event(%Event{kind: :ready} = event, state) do
-    with :ok <- Session.ack(state.output_stt.session, event),
-         {:ok, descriptor} <- Session.describe(state.output_stt.session) do
-      state = %{
-        state
-        | output_stt: %{
-            state.output_stt
-            | ready?: true,
-              descriptor: descriptor,
-              restart_attempts: 0
-          }
-      }
-
-      state = flush_output_buffer(state)
-      state = finish_recovered_turn(state)
-      admit_next_pending(state)
-    else
-      _failure -> handle_output_stt_failure(state)
-    end
-  end
-
-  def handle_output_stt_event(%Event{kind: :speech_started} = event, state) do
-    case Session.ack(state.output_stt.session, event) do
-      :ok -> {:noreply, state}
-      {:error, _reason} -> handle_output_stt_failure(state)
-    end
-  end
-
-  def handle_output_stt_event(%Event{kind: :transcript} = event, state) do
-    case Session.ack(state.output_stt.session, event) do
-      :ok -> {:noreply, %{state | output_stt: %{state.output_stt | pending_text: event.text}}}
-      {:error, _reason} -> handle_output_stt_failure(state)
-    end
-  end
-
-  def handle_output_stt_event(%Event{kind: :turn_ended} = event, state) do
-    case Session.ack(state.output_stt.session, event) do
-      :ok ->
-        state = %{state | output_stt: %{state.output_stt | pending_text: event.text}}
-
-        case state.active_output do
-          nil ->
-            {:noreply, state}
-
-          %{stt_text: nil} = output ->
-            case OutputRecognition.add(output.stt_segments, event.turn_ref, event.text) do
-              {:ok, segments} ->
-                {:noreply, %{state | active_output: %{output | stt_segments: segments}}}
-
-              {:error, reason} ->
-                _ = notify_output_stt_unavailable(state, reason)
-                handle_output_stt_failure(state)
-            end
-
-          _settled ->
-            {:noreply, state}
-        end
-
-      {:error, _reason} ->
-        handle_output_stt_failure(state)
-    end
-  end
-
-  def handle_output_stt_event(%Event{kind: :input_finished} = event, state) do
-    with :ok <- Session.ack(state.output_stt.session, event),
-         %{generation_done?: true, stt_text: nil} = output <- state.active_output,
-         :ok <- recognition_deadline(output) do
-      outcome = if output.stt_outcome == :failed, do: :failed, else: :succeeded
-
-      output = %{
-        output
-        | stt_text: OutputRecognition.text(output.stt_segments),
-          stt_segments: OutputRecognition.new(),
-          stt_outcome: outcome
-      }
-
-      state = %{state | active_output: output}
-      state |> restart_output_stt() |> maybe_finish_turn()
-    else
-      {:error, :timeout} ->
-        _ = notify_output_stt_unavailable(state, :timeout)
-        handle_output_stt_failure(state)
-
-      _invalid ->
-        handle_output_stt_failure(state)
-    end
-  end
-
-  def handle_output_stt_event(_event, state), do: {:noreply, state}
-
-  defp recognition_deadline(%{text_expires_at: nil}), do: :ok
-
-  defp recognition_deadline(%{text_expires_at: deadline}) do
-    if System.monotonic_time(:millisecond) < deadline,
-      do: :ok,
-      else: {:error, :timeout}
-  end
-
-  def handle_output_stt_failure(state) do
-    # Invalidate the old generation before settlement can admit queued work.
-    # Its delayed events/close cannot become evidence for the replacement turn.
-    state |> fail_output_stt_turn() |> restart_output_stt() |> maybe_finish_turn()
-  end
-
-  defp fail_output_stt_turn(
-         %{
-           active_output: %{generation_done?: true, stt_outcome: :succeeded, stt_text: text}
-         } = state
-       )
-       when is_binary(text) do
-    # A later idle-session failure does not invalidate the acknowledged final
-    # for already completed generation. Its evidence belongs to this reply.
-    state |> cancel_text_deadline() |> OutputRecognizer.drop_stt_buffer()
-  end
-
-  defp fail_output_stt_turn(state) do
-    state = state |> cancel_text_deadline() |> OutputRecognizer.drop_stt_buffer()
-
-    case state.active_output do
-      %{} = output ->
-        %{state | active_output: %{output | stt_text: :failed, stt_outcome: :failed}}
-
-      _other ->
-        state
-    end
-  end
-
-  defp fail_recognition_usage(%{active_output: nil} = state), do: state
-
-  defp fail_recognition_usage(state),
-    do: %{state | active_output: %{state.active_output | stt_outcome: :failed}}
 
   def settle_fenced_output(state, event) do
     handle = %OutputTurn{session: state.session, turn_ref: event.turn_ref, ref: event.request_ref}
@@ -597,12 +276,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         _ = clear_sink(state)
         if source == :request_interrupt, do: interrupt_provider(state, provider_turn)
         _ = settle_fenced_generation(state, output, played_ms)
-        _ = emit_turn_usage(state, provider_turn, :cancelled, played_ms, output)
+        _ = emit_turn_usage(state, provider_turn, :cancelled, played_ms)
         state = cancel_text_deadline(state)
-        state = OutputRecognizer.drop_stt_buffer(state)
-        state = restart_output_stt(state)
 
-        prefix = interrupted_prefix(output, played_ms, state)
+        prefix = interrupted_prefix(output, played_ms)
 
         send(
           state.owner,
@@ -623,10 +300,17 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     end
   end
 
-  defp interrupted_prefix(_output, played_ms, _state) when played_ms <= 0, do: :no_prefix
+  defp cancel_text_deadline(%{active_output: %{text_deadline: nil}} = state), do: state
 
-  defp interrupted_prefix(output, played_ms, %{output_stt: nil} = state) do
-    text = resolve_agent_text(%{output | played_ms: played_ms}, state)
+  defp cancel_text_deadline(%{active_output: %{text_deadline: timer}} = state) do
+    _ = Process.cancel_timer(timer)
+    %{state | active_output: %{state.active_output | text_deadline: nil}}
+  end
+
+  defp interrupted_prefix(_output, played_ms) when played_ms <= 0, do: :no_prefix
+
+  defp interrupted_prefix(output, played_ms) do
+    text = OutputTranscript.text(output, played_ms)
 
     cond do
       is_nil(text) ->
@@ -640,14 +324,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     end
   end
 
-  defp interrupted_prefix(output, played_ms, state) do
-    case resolve_agent_text(%{output | played_ms: played_ms}, state) do
-      nil -> :no_prefix
-      text -> {:unverified_prefix, text}
-    end
-  end
-
-  defp emit_turn_usage(state, provider_turn, outcome, egress_ms, output) do
+  defp emit_turn_usage(state, provider_turn, outcome, egress_ms) do
     case state.usage_context do
       nil ->
         :ok
@@ -656,14 +333,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         descriptor = state.descriptor || %{}
 
         observations =
-          Usage.turn_observations(
-            context,
-            descriptor,
-            provider_turn,
-            outcome,
-            egress_ms,
-            recognition_usage(output, outcome)
-          )
+          Usage.turn_observations(context, descriptor, provider_turn, outcome, egress_ms)
 
         unless observations == [] do
           send(state.owner, {:vxpipe_usage_observations, self(), observations})
@@ -671,16 +341,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
 
         :ok
     end
-  end
-
-  defp recognition_usage(%{stt_descriptor: nil}, _outcome), do: nil
-
-  defp recognition_usage(output, outcome) do
-    %{
-      descriptor: output.stt_descriptor,
-      accepted_bytes: output.stt_bytes,
-      outcome: if(output.stt_outcome == :in_progress, do: outcome, else: output.stt_outcome)
-    }
   end
 
   defp clear_sink(state) do
@@ -781,8 +441,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     Telemetry.provider_failure(:sts, state.provider, reason)
 
     case state.active_output do
-      %{provider_turn: turn, played_ms: played} = output ->
-        _ = emit_turn_usage(state, turn, :failed, played, output)
+      %{provider_turn: turn, played_ms: played} ->
+        _ = emit_turn_usage(state, turn, :failed, played)
 
       _no_active ->
         :ok
