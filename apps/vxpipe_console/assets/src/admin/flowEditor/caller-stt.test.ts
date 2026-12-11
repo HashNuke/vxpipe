@@ -76,7 +76,10 @@ test("hybrid turn control without call STT is a draft issue", () => {
 test("a staff STT override survives reload and works with no call STT", () => {
   const source = base();
   source.defaults!.model_type = "speech_to_speech";
-  source.defaults!.capabilities = { speech_to_speech: { provider: "morse", model: "morse" } };
+  source.defaults!.capabilities = {
+    speech_to_speech: { provider: "morse", model: "morse" },
+    text_to_speech: { provider: "morse", model: "morse" },
+  };
   source.participants.specialist = {
     type: "human",
     connection: { service: "web", mode: "receive", admission: "transfer" },
