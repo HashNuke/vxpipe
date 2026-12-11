@@ -354,8 +354,11 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
           }
         }
       },
-      opening_audio: %{type: "text", text: "A separate tenant opening."},
       participants: %{
+        "__entry__" => %{
+          type: "entry",
+          opening: %{type: "text", text: "A separate tenant opening."}
+        },
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

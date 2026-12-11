@@ -45,8 +45,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     with :ok <- matching_flow(flow, invocation),
          :ok <- validate_model_uses(flow, options),
          {:ok, host_tools} <- registry(registries, :host_tools),
-         {:ok, opening_audio} <-
-           resolve_opening_audio(flow.opening_audio, flow.default_capabilities),
          {:ok, call_variables} <-
            resolve_call_variables(flow.call_variables, invocation.initial_variables),
          {:ok, base_participants} <-
@@ -87,7 +85,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         entry_receiver: flow.entry_receiver,
         direction: flow.direction,
         ring_timeout_ms: flow.ring_timeout_ms,
-        opening_audio: opening_audio,
         dtmf_source: flow.dtmf_source,
         wait_sounds: flow.wait_sounds,
         media_policy: media_policy,
@@ -135,23 +132,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
 
       _unused_or_missing ->
         {:ok, nil}
-    end
-  end
-
-  defp resolve_opening_audio(nil, _defaults), do: {:ok, nil}
-
-  defp resolve_opening_audio(%Flow.OpeningAudio{} = source, defaults) do
-    {voice, path} = Flow.OpeningAudio.voice_requirement(source, defaults)
-
-    with :ok <- Flow.OpeningAudio.validate_defaults(source, defaults),
-         {:ok, selection} <- resolve_capability(voice, :text_to_speech, path, :human) do
-      {:ok,
-       %ResolvedCallPlan.OpeningAudio{
-         type: source.type,
-         text: source.text,
-         url: source.url,
-         text_to_speech: selection
-       }}
     end
   end
 
@@ -235,7 +215,9 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          identity,
          participant_ids
        ) do
-    with {:ok, capabilities} <- resolve_capabilities(participant, flow),
+    runtimes = Flow.CapabilityRequirements.runtimes(participant, flow)
+
+    with {:ok, capabilities} <- resolve_capabilities(runtimes, participant),
          {:ok, tools} <- resolve_tools(participant, host_tools, mcp_integrations, tenant_id),
          {:ok, while_present} <-
            resolve_media_policy(
@@ -243,6 +225,9 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
              participant_ids,
              ["participants", participant.flow_key, "while_present"]
            ) do
+      opening = build_opening(participant)
+      opening_voice_path = opening_voice_path(runtimes)
+
       {:ok,
        %ResolvedCallPlan.Participant{
          flow_key: participant.flow_key,
@@ -261,6 +246,8 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          first_message: participant.first_message,
          first_message_text: participant.first_message_text,
          capabilities: capabilities,
+         opening: opening,
+         opening_voice_path: opening_voice_path,
          while_present: while_present,
          tools: tools,
          briefing_template: participant.briefing_template,
@@ -273,6 +260,25 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          variable_permissions: participant.variable_permissions,
          guardrails: participant.guardrails
        }}
+    end
+  end
+
+  defp build_opening(%{kind: :entry, opening: nil}), do: nil
+
+  defp build_opening(%{kind: :entry, opening: %{type: :text, text: text}}) do
+    %ResolvedCallPlan.OpeningAudio{type: :text, text: text, url: nil}
+  end
+
+  defp build_opening(%{kind: :entry, opening: %{type: :file_url, url: url}}) do
+    %ResolvedCallPlan.OpeningAudio{type: :file_url, text: nil, url: url}
+  end
+
+  defp build_opening(_participant), do: nil
+
+  defp opening_voice_path(runtimes) when is_list(runtimes) do
+    case Enum.find(runtimes, &(&1.kind == :text_to_speech and &1.purpose == :opening)) do
+      %{path: path} -> path
+      nil -> nil
     end
   end
 
@@ -402,7 +408,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end)
   end
 
-  defp resolve_capabilities(%{kind: :human, capabilities: caps} = participant, _flow)
+  defp resolve_capabilities(_runtimes, %{kind: :human, capabilities: caps} = participant)
        when not is_nil(caps.speech_to_speech) do
     invalid(
       ["participants", participant.flow_key, "capabilities"],
@@ -410,9 +416,8 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     )
   end
 
-  defp resolve_capabilities(participant, flow) do
-    Flow.CapabilityRequirements.runtimes(participant, flow)
-    |> Enum.reduce_while({:ok, %ResolvedCallPlan.Capabilities{}}, fn use, {:ok, acc} ->
+  defp resolve_capabilities(runtimes, participant) when is_list(runtimes) do
+    Enum.reduce_while(runtimes, {:ok, %ResolvedCallPlan.Capabilities{}}, fn use, {:ok, acc} ->
       case resolve_capability(use.selection, use.kind, use.path, participant.kind) do
         {:ok, selection} -> {:cont, {:ok, put_capability(acc, use.kind, selection)}}
         {:error, _error} = error -> {:halt, error}

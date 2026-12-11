@@ -398,7 +398,6 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       name: "Synthetic hosted guardrails",
       incoming_call: %{caller: "caller", handled_by: "support"},
       wait_sounds: nil,
-      opening_audio: nil,
       media_policy: %{save_transcripts: true},
       defaults: %{
         model_type: "llm",

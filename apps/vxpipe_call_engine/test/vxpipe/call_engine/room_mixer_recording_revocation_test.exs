@@ -193,7 +193,6 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "caller",
-      opening_audio: nil,
       media_policy: %ResolvedCallPlan.MediaPolicy{
         audio_routes: :inherit,
         transcript_routes: :inherit,

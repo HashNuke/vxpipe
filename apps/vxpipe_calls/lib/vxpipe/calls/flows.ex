@@ -8,7 +8,6 @@ defmodule Vxpipe.Calls.Flows do
   """
 
   alias Vxpipe.CallEngine.{Flow, CallInvocation, Error}
-  alias Vxpipe.CallEngine.Flow.OpeningAudio
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
@@ -407,24 +406,11 @@ defmodule Vxpipe.Calls.Flows do
   end
 
   defp validate_draft(flow, tenant_key, options) do
-    {flow_for_validation, opening_errors} =
-      case OpeningAudio.validate_defaults(flow.opening_audio, flow.default_capabilities) do
-        :ok ->
-          {flow, []}
-
-        {:error, %Error{} = error} ->
-          # Check every other runtime setting while preserving the author's opening in the draft.
-          {%{flow | opening_audio: nil},
-           [Error.to_public(%{error | code: :opening_model_conflict})]}
-      end
-
-    errors =
-      Enum.map(Flow.model_issues(flow), &Error.to_public/1) ++
-        opening_errors
+    errors = Enum.map(Flow.model_issues(flow), &Error.to_public/1)
 
     with :ok <-
            validate_support(
-             flow_for_validation,
+             flow,
              tenant_key,
              Keyword.put(options, :draft_validation, true)
            ),

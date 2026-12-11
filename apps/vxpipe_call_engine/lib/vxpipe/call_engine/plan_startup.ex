@@ -4,7 +4,6 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
   alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Flow.ConnectionIntent
-  alias Vxpipe.CallEngine.Flow.OpeningAudio, as: OpeningSource
   alias Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.CallEngine.PlanStartup.AgentActivation, as: AgentActivationOptions
@@ -31,6 +30,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   @model_providers ~w(google zenmux openai deepseek openrouter fireworks mistral fixture)
 
+  @opening_path ["participants", "__entry__", "opening"]
   @participant_command_timeout_ms 5_000
   @error_code :unsupported_call_plan
   @error_message "The resolved call plan is not supported by this runtime."
@@ -153,8 +153,13 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     end
   end
 
-  defp opening_admission(%{opening_audio: nil}), do: :open
-  defp opening_admission(_plan), do: :closed
+  defp opening_admission(%{participants: %{"__entry__" => %{opening: %OpeningAudio{}}}}),
+    do: :closed
+
+  defp opening_admission(_plan), do: :open
+
+  defp entry_voice_path(%{opening_voice_path: path}) when is_list(path), do: path
+  defp entry_voice_path(_entry), do: @opening_path
 
   @spec new(ResolvedCallPlan.t(), keyword()) :: {:ok, t()} | {:error, Error.t()}
   def new(%ResolvedCallPlan{} = plan, options) when is_list(options) do
@@ -304,25 +309,33 @@ defmodule Vxpipe.CallEngine.PlanStartup do
          :ok <- EntryConnection.caller(plan, caller),
          :ok <- supported_receiver(receiver),
          :ok <- supported_tools(plan),
-         :ok <- supported_opening(plan) do
+         :ok <- supported_opening(Map.get(plan.participants, "__entry__")) do
       :ok
     end
   end
 
-  defp supported_opening(%{opening_audio: nil}), do: :ok
-  defp supported_opening(%{opening_audio: %OpeningAudio{type: :file_url}}), do: :ok
+  defp supported_opening(nil), do: :ok
+  defp supported_opening(%{opening: nil}), do: :ok
 
-  defp supported_opening(%{
-         opening_audio: %OpeningAudio{type: :text, text_to_speech: %CapabilitySelection{}}
-       }),
-       do: :ok
+  defp supported_opening(%{opening: %OpeningAudio{type: :file_url, url: url}})
+       when is_binary(url) and url != "", do: :ok
 
-  defp supported_opening(plan), do: missing_opening_voice(plan)
+  defp supported_opening(%{opening: %OpeningAudio{type: :text, text: text}} = entry)
+       when is_binary(text) and text != "" do
+    case entry.capabilities.text_to_speech do
+      %CapabilitySelection{} ->
+        :ok
 
-  defp missing_opening_voice(plan) do
-    path = OpeningSource.voice_path(plan.schema_version)
-    unsupported(path, "must select a text-to-speech voice for the opening audio")
+      _missing ->
+        unsupported(
+          entry_voice_path(entry),
+          "must select a text-to-speech voice for the opening audio"
+        )
+    end
   end
+
+  defp supported_opening(_entry),
+    do: unsupported(@opening_path, "must be a supported opening audio source")
 
   defp supported_receiver(%ResolvedCallPlan.Participant{kind: :agent} = receiver) do
     supported_first_message(receiver)
@@ -578,38 +591,35 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   end
 
   def opening_runtime(%ResolvedCallPlan{} = plan, options) do
-    opening_text_to_speech_runtime(plan, Map.get(plan.participants, "__entry__"), options)
-  end
+    entry = Map.get(plan.participants, "__entry__")
 
-  defp opening_text_to_speech_runtime(%ResolvedCallPlan{opening_audio: nil}, _entry, _options),
-    do: {:ok, nil}
-
-  defp opening_text_to_speech_runtime(
-         %ResolvedCallPlan{
-           opening_audio: %OpeningAudio{
-             type: :text,
-             text_to_speech: %CapabilitySelection{} = selection
-           }
-         } = plan,
-         entry,
-         options
-       ) do
-    path = OpeningSource.voice_path(plan.schema_version)
-    text_to_speech_runtime(plan, selection, entry, options, path)
-  end
-
-  defp opening_text_to_speech_runtime(
-         %ResolvedCallPlan{opening_audio: %OpeningAudio{type: :file_url}},
-         _entry,
-         options
-       ) do
-    case Keyword.get(options, :opening_audio) do
-      %OpeningAudioSettings{} -> {:ok, nil}
-      _invalid -> unsupported(["opening_audio"], "file opening audio is not configured")
+    with :ok <- supported_opening(entry) do
+      opening_text_to_speech_runtime(plan, entry, options)
     end
   end
 
-  defp opening_text_to_speech_runtime(plan, _entry, _options), do: missing_opening_voice(plan)
+  defp opening_text_to_speech_runtime(
+         plan,
+         %{opening: %OpeningAudio{type: :text}} = entry,
+         options
+       ) do
+    text_to_speech_runtime(
+      plan,
+      entry.capabilities.text_to_speech,
+      entry,
+      options,
+      entry_voice_path(entry)
+    )
+  end
+
+  defp opening_text_to_speech_runtime(_plan, %{opening: %OpeningAudio{type: :file_url}}, options) do
+    case Keyword.get(options, :opening_audio) do
+      %OpeningAudioSettings{} -> {:ok, nil}
+      _missing -> unsupported(@opening_path, "file opening audio is not configured")
+    end
+  end
+
+  defp opening_text_to_speech_runtime(_plan, _silent, _options), do: {:ok, nil}
 
   @doc false
   def participant_text_to_speech(%ResolvedCallPlan{} = plan, receiver, options) do
@@ -766,10 +776,12 @@ defmodule Vxpipe.CallEngine.PlanStartup do
         end
       end)
 
+    # Room participants exclude Entry, so its opening voice is validated here
+    # at the recorded authored path.
     opening =
-      case plan.opening_audio do
-        %{type: :text, text_to_speech: selection} ->
-          [{selection, :text_to_speech, OpeningSource.voice_path(plan.schema_version)}]
+      case Map.get(plan.participants, "__entry__") do
+        %{capabilities: %{text_to_speech: selection}} = entry when not is_nil(selection) ->
+          [{selection, :text_to_speech, entry_voice_path(entry)}]
 
         _none ->
           []

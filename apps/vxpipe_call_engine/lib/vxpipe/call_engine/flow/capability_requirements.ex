@@ -2,28 +2,15 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   @moduledoc "Resolves model consumers to selections and their editable source paths."
 
   alias Vxpipe.CallEngine.{CapabilityCatalog, Flow}
-  alias Vxpipe.CallEngine.Flow.{Capabilities, Guardrails, OpeningAudio}
+  alias Vxpipe.CallEngine.Flow.{Capabilities, Guardrails}
 
   def consumers(%Flow{} = flow) do
-    uses =
-      flow.participants
-      |> Enum.sort_by(&elem(&1, 0))
-      |> Enum.flat_map(fn {_key, participant} ->
-        owned = runtimes(participant, flow)
-        owned ++ shared_uses(participant, owned, flow) ++ guardrail_use(participant, flow)
-      end)
-
-    opening =
-      if match?(%OpeningAudio{type: :text}, flow.opening_audio) do
-        {voice, path} =
-          OpeningAudio.voice_requirement(flow.opening_audio, flow.default_capabilities)
-
-        [use_for("__entry__", :opening, :text_to_speech, :required, voice, path)]
-      else
-        []
-      end
-
-    uses ++ opening
+    flow.participants
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.flat_map(fn {_key, participant} ->
+      owned = runtimes(participant, flow)
+      owned ++ shared_uses(participant, owned, flow) ++ guardrail_use(participant, flow)
+    end)
   end
 
   def model_type(agent, flow), do: agent.model_type || flow.default_model_type
@@ -190,6 +177,10 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     end
   end
 
+  def runtimes(%{kind: :entry, opening: %{type: :text}} = entry, flow) do
+    [resolve(entry, flow, :text_to_speech, :opening, :required)]
+  end
+
   def runtimes(%{kind: :entry}, _flow), do: []
 
   defp needs_caller_stt?(%{kind: :agent} = agent, flow) do
@@ -283,25 +274,31 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
   def missing_models(flow) do
     for %{status: :required, selection: nil, purpose: purpose} = use <- consumers(flow),
-        purpose in [:agent_reply, :guardrails, :caller_recognition, :staff_briefing] do
-      reason =
+        purpose in [:agent_reply, :guardrails, :caller_recognition, :staff_briefing, :opening] do
+      {path, reason} =
         case purpose do
           :staff_briefing ->
-            "#{use.owner} needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models."
+            {use.path,
+             "#{use.owner} needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models."}
 
           :caller_recognition ->
-            "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text."
+            {use.path,
+             "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text."}
 
           :guardrails ->
-            "#{use.owner} requires #{use.kind} for guardrails."
+            {use.path, "#{use.owner} requires #{use.kind} for guardrails."}
 
           :agent_reply ->
-            "#{use.owner} requires #{use.kind} for agent replies."
+            {use.path, "#{use.owner} requires #{use.kind} for agent replies."}
+
+          :opening ->
+            {["participants", "__entry__", "opening"],
+             "Choose an Entry voice or set Call settings → Models → Text-to-Speech for the spoken opening."}
         end
 
       Vxpipe.CallEngine.Error.new(:missing_model_selection, "A required model is missing.",
         details: %{
-          "path" => use.path,
+          "path" => path,
           "consumer" => use.owner,
           "purpose" => Atom.to_string(purpose),
           "reason" => reason

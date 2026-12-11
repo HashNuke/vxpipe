@@ -238,7 +238,8 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
        } do
     source =
       voice_source(%{})
-      |> Map.drop([:entry_caller, :entry_receiver, :opening_audio])
+      |> Map.drop([:entry_caller, :entry_receiver])
+      |> Map.update!(:participants, &Map.delete(&1, "__entry__"))
       |> Map.merge(%{
         schema_version: "20261128.01",
         incoming_call: %{caller: "caller", handled_by: "assistant"}
@@ -364,10 +365,10 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
           text_to_speech: @tts
         }
       },
-      opening_audio: %{type: "text", text: "Welcome."},
       participants:
         Map.merge(
           %{
+            "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome."}},
             "caller" => %{
               type: "human",
               connection: %{service: "web", mode: "receive", admission: "start_call"}

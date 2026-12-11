@@ -4291,6 +4291,22 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         :error -> defaults
       end
 
+    extra_participants = Keyword.get(options, :extra_participants, %{})
+
+    extra_participants =
+      case Keyword.fetch(options, :opening_audio) do
+        {:ok, opening} ->
+          Map.update(
+            extra_participants,
+            "__entry__",
+            %{type: "entry", opening: opening},
+            &Map.put(&1, :opening, opening)
+          )
+
+        :error ->
+          extra_participants
+      end
+
     assert {:ok, flow} =
              Flow.new(
                %{
@@ -4299,7 +4315,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  defaults: defaults,
                  wait_sounds: Keyword.get(options, :wait_sounds, %{}),
-                 opening_audio: Keyword.get(options, :opening_audio),
                  transfer_policy: %{
                    attempt_timeout_ms: Keyword.get(options, :transfer_timeout_ms, 30_000)
                  },
@@ -4390,7 +4405,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                            Keyword.get(options, :restriction_policy, %{record_audio: false})
                        }
                      },
-                     Keyword.get(options, :extra_participants, %{})
+                     extra_participants
                    ),
                  limits: %{max_duration_ms: 60_000}
                },

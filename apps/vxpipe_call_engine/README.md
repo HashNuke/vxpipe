@@ -247,10 +247,11 @@ a `ResolvedCallPlan`. Variable schemas use the
 released closed subset and do not enforce `required` completeness. Plan startup now
 rejects valid-but-deferred features before it creates a room or provider process.
 
-In schema `20261125.01`, text opening audio resolves the call-wide TTS default into the prepared plan. Older revisions retain their explicit opening voice. A file opening uses
-the application-configured bounded HTTPS/WAV asset pipeline and a temporary room-supervised player,
-so it does not require TTS. Both forms keep caller text and audio closed until the attached output
-sink confirms actual playout completion; required playback failure ends the room.
+The current flow schema puts the opening at `participants.__entry__.opening`.
+For text, the compiler resolves Entry’s complete TTS override or the call default
+into Entry’s participant capabilities. A file opening uses the bounded HTTPS/WAV
+asset pipeline and requires no TTS. Caller text and audio stay gated until the
+attached output sink confirms playout. A required playback failure ends the room.
 
 Each flow-driven room with declared Call Variables starts one authoritative
 `CallVariables` process beside `RoomAuthority`. Generated `read_variables`,

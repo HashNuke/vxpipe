@@ -28,6 +28,8 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
   def pin(plan, nil), do: plan
 
   def pin(%ResolvedCallPlan{} = plan, preferences) do
+    # Entry's opening voice resolves through the participant loop exactly once,
+    # like every other participant voice. There is no separate opening step.
     participants =
       Map.new(plan.participants, fn {key, participant} ->
         capabilities =
@@ -38,13 +40,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
         {key, %{participant | capabilities: capabilities}}
       end)
 
-    opening =
-      case plan.opening_audio do
-        nil -> nil
-        audio -> %{audio | text_to_speech: pin_selection(audio.text_to_speech, :tts, preferences)}
-      end
-
-    %{plan | participants: participants, opening_audio: opening}
+    %{plan | participants: participants}
   end
 
   defp pin_selection(nil, _, _), do: nil

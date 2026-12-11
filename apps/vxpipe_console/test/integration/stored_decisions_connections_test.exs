@@ -254,7 +254,6 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
       name: "Configured guardrail",
       incoming_call: %{caller: "caller", handled_by: "agent"},
       media_policy: %{save_transcripts: true},
-      opening_audio: nil,
       wait_sounds: nil,
       defaults: %{
         model_type: "llm",

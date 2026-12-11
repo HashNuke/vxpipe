@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
   alias Vxpipe.CallEngine.Flow.Guardrails
   alias Vxpipe.CallEngine.Flow.TransferHistory
   alias Vxpipe.CallEngine.Flow.VariablePermissions
-  alias Vxpipe.CallEngine.ResolvedCallPlan.{Capabilities, MediaPolicy, ToolBinding}
+  alias Vxpipe.CallEngine.ResolvedCallPlan.{Capabilities, MediaPolicy, OpeningAudio, ToolBinding}
 
   @enforce_keys [
     :flow_key,
@@ -33,6 +33,8 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
                 on_no_key: nil,
                 name: nil,
                 model_type: nil,
+                opening: nil,
+                opening_voice_path: nil,
                 telephony_service: nil,
                 guardrails: %Guardrails{}
               ]
@@ -54,6 +56,8 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
           first_message: nil | atom(),
           first_message_text: nil | String.t(),
           capabilities: Capabilities.t(),
+          opening: nil | OpeningAudio.t(),
+          opening_voice_path: nil | [String.t()],
           while_present: MediaPolicy.t(),
           tools: %{optional(String.t()) => ToolBinding.t()},
           briefing_template: nil | Solid.Template.t(),

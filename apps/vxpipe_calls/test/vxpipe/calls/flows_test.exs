@@ -193,8 +193,7 @@ defmodule Vxpipe.Calls.FlowsTest do
              text_to_speech: %{provider: "morse", model: "morse"},
              speech_to_text: %{provider: "morse", model: "morse"}
            }},
-          {"speech_to_speech",
-           %{speech_to_speech: %{provider: "morse", model: "morse"}},
+          {"speech_to_speech", %{speech_to_speech: %{provider: "morse", model: "morse"}},
            %{
              speech_to_speech: %{provider: "morse", model: "morse"},
              speech_to_text: %{provider: "morse", model: "morse"}
@@ -206,23 +205,36 @@ defmodule Vxpipe.Calls.FlowsTest do
         |> Map.merge(%{
           schema_version: "20261128.01",
           incoming_call: %{caller: "caller", handled_by: "assistant"},
-          opening_audio: %{type: "text", text: "Keep this announcement."},
           wait_sounds: nil
         })
         |> put_in([:defaults, :model_type], model_type)
         |> put_in([:defaults, :capabilities], capabilities)
+        |> put_in([:participants, "__entry__"], %{
+          type: "entry",
+          opening: %{type: "text", text: "Keep this announcement."}
+        })
 
       assert {:ok, draft} = Flows.save(tenant.key, source, options)
       assert {:ok, stored} = Flows.fetch(tenant.key, draft.flow_id, 1, options)
 
-      assert stored.source["opening_audio"] == %{
+      assert get_in(stored.source, ["participants", "__entry__", "opening"]) == %{
                "type" => "text",
                "text" => "Keep this announcement."
              }
 
       assert Enum.any?(stored.validation_errors, fn
-               %{"details" => %{"path" => ["opening_audio", "type"]}} -> true
-               _ -> false
+               %{
+                 "code" => "missing_model_selection",
+                 "details" => %{
+                   "path" => ["participants", "__entry__", "opening"],
+                   "reason" =>
+                     "Choose an Entry voice or set Call settings → Models → Text-to-Speech for the spoken opening."
+                 }
+               } ->
+                 true
+
+               _ ->
+                 false
              end)
 
       assert {:error, {:flow_not_publishable, _}} =
@@ -242,7 +254,7 @@ defmodule Vxpipe.Calls.FlowsTest do
 
       clean_source =
         source
-        |> Map.delete(:opening_audio)
+        |> put_in([:participants, "__entry__"], %{type: "entry"})
         |> put_in([:defaults, :capabilities], complete)
 
       assert {:ok, clean} = Flows.save(tenant.key, clean_source, update_options)

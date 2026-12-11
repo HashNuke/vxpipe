@@ -37,7 +37,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   def init(identity), do: {:ok, identity}
 
   def start(plan, state) do
-    if plan.opening_audio || plan.participants["__entry__"].keypad_actions != [] ||
+    entry = Map.fetch!(plan.participants, "__entry__")
+
+    if entry.opening || entry.keypad_actions != [] ||
          Map.fetch!(plan.participants, plan.entry_receiver).kind == :agent do
       start_run(plan, state)
     else

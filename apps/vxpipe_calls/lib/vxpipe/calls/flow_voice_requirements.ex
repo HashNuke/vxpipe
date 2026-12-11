@@ -11,9 +11,7 @@ defmodule Vxpipe.Calls.FlowVoiceRequirements do
       end
 
     fields = [
-      {selection(field(source, "defaults")), ["defaults", "capabilities", "text_to_speech"]},
-      {field(field(source, "opening_audio"), "text_to_speech"),
-       ["opening_audio", "text_to_speech"]}
+      {selection(field(source, "defaults")), ["defaults", "capabilities", "text_to_speech"]}
       | participants
     ]
 

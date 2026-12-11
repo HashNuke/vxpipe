@@ -101,4 +101,41 @@ defmodule Vxpipe.Calls.FlowErrorsTest do
     assert error.validation_errors == [first, second]
     refute inspect(error) =~ "private"
   end
+
+  test "entry opening without a voice projects its editable path and aligned reason" do
+    reason =
+      "Choose an Entry voice or set Call settings → Models → Text-to-Speech for the spoken opening."
+
+    opening =
+      Error.new(:missing_model_selection, "private-message",
+        details: %{
+          "path" => ["participants", "__entry__", "opening"],
+          "reason" => reason,
+          "consumer" => "__entry__",
+          "purpose" => "opening",
+          "secret" => "private-secret"
+        }
+      )
+
+    stored = [Error.to_public(opening)]
+
+    assert [projected] = FlowErrors.validation_errors(stored)
+    assert projected.code == "missing_model_selection"
+    assert projected.path == ["participants", "__entry__", "opening"]
+    assert projected.reason == reason
+    refute inspect(projected) =~ "private"
+
+    assert [from_struct] = FlowErrors.validation_errors([opening])
+    assert from_struct.code == "missing_model_selection"
+    assert from_struct.path == ["participants", "__entry__", "opening"]
+    assert from_struct.reason == reason
+    refute inspect(from_struct) =~ "private"
+
+    assert {409, error} = FlowErrors.response({:flow_not_publishable, stored})
+    assert error.code == "flow_not_publishable"
+    assert error.path == ["participants", "__entry__", "opening"]
+    assert error.reason == reason
+    assert error.validation_errors == [projected]
+    refute inspect(error) =~ "private"
+  end
 end

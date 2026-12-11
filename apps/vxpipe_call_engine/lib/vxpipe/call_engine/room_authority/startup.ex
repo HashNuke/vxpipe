@@ -147,7 +147,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
          do: {:ok, %{state | text_capability_required?: false}}
   end
 
-  defp prepare_opening(%{opening_audio: %{type: :text}} = plan, options, state, deadline) do
+  defp prepare_opening(
+         %{participants: %{"__entry__" => %{opening: %{type: :text}}}} = plan,
+         options,
+         state,
+         deadline
+       ) do
     incarnation = state.snapshot.incarnation_id
     owner = Keyword.fetch!(options, :owner)
     {entry, activation_id, _pid} = state.entry_run.binding

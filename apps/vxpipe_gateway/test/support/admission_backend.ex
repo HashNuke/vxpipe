@@ -276,7 +276,6 @@ defmodule Vxpipe.Gateway.TestAdmissionBackend do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy.inherit(),
       participants: %{
         "caller" => %{

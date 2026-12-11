@@ -9,7 +9,6 @@ defmodule Vxpipe.CallEngine.Flow do
     CapabilityRequirements,
     Direction,
     MediaPolicy,
-    OpeningAudio,
     Participant,
     ParticipantKeySequence,
     TransferPolicy,
@@ -32,7 +31,6 @@ defmodule Vxpipe.CallEngine.Flow do
     :outgoing_call,
     :defaults,
     :conversation_languages,
-    :opening_audio,
     :wait_sounds,
     :media_policy,
     :call_variables,
@@ -53,7 +51,6 @@ defmodule Vxpipe.CallEngine.Flow do
     :entry_receiver,
     :default_model_type,
     :default_capabilities,
-    :opening_audio,
     :media_policy,
     :call_variables,
     :participants,
@@ -83,7 +80,6 @@ defmodule Vxpipe.CallEngine.Flow do
           default_model_type: :llm | :speech_to_speech,
           default_capabilities: Capabilities.t(),
           conversation_languages: nil | [String.t()],
-          opening_audio: nil | OpeningAudio.t(),
           dtmf_source: :media_stream,
           wait_sounds: WaitSounds.t(),
           media_policy: MediaPolicy.t(),
@@ -111,9 +107,6 @@ defmodule Vxpipe.CallEngine.Flow do
   @spec decisions_supported?(term()) :: boolean()
   def decisions_supported?(version), do: version == @schema_version
 
-  @spec inherits_entry_settings?(term()) :: boolean()
-  def inherits_entry_settings?(version), do: version == @schema_version
-
   @spec new(map(), keyword()) :: {:ok, t()} | {:error, Vxpipe.CallEngine.Error.t()}
   def new(value, options) when is_list(options) do
     code = :invalid_flow
@@ -132,8 +125,6 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, name} <- optional_name(input, code, message),
          {:ok, direction} <- Direction.new(input),
          {:ok, model_type, defaults} <- defaults(Map.get(input, :defaults, %{}), code, message),
-         {:ok, opening_audio} <-
-           OpeningAudio.new(Map.get(input, :opening_audio), true),
          {:ok, dtmf_source} <- dtmf_source(input, code, message),
          {:ok, wait_sounds} <- WaitSounds.from_optional(Map.fetch(input, :wait_sounds)),
          {:ok, media_policy} <-
@@ -187,7 +178,6 @@ defmodule Vxpipe.CallEngine.Flow do
          default_model_type: model_type,
          default_capabilities: defaults,
          conversation_languages: conversation_languages,
-         opening_audio: opening_audio,
          dtmf_source: dtmf_source,
          wait_sounds: wait_sounds,
          media_policy: media_policy,

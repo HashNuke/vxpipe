@@ -2788,7 +2788,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                      sounds -> Map.put(sounds, :call_setup, nil)
                    end,
                  incoming_call: %{caller: "caller", handled_by: "reception"},
-                 opening_audio: Keyword.get(options, :opening_audio),
                  defaults: %{
                    model_type: "llm",
                    capabilities: %{
@@ -2891,7 +2890,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       keypad_actions: %{caller: %{"1" => %{type: "transfer", participant: "human-support"}}}
     }
 
-    opening_audio = if opening?, do: %{type: "text", text: "Press 1 for support."}
+    entry_menu =
+      if opening?,
+        do: Map.put(entry_menu, :opening, %{type: "text", text: "Press 1 for support."}),
+        else: entry_menu
 
     defaults =
       if defaults_tts? do
@@ -2916,7 +2918,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     input = %{
       schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
-      opening_audio: opening_audio,
       wait_sounds: nil,
       defaults: defaults,
       call_variables: %{sections: %{}},

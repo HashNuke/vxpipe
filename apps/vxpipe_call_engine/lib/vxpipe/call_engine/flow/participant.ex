@@ -14,7 +14,15 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   alias Vxpipe.CallEngine.FlowValidation
   alias Vxpipe.CallEngine.Flow.PromptMentions
 
-  @entry_fields [:type, :wait_for_key_ms, :on_no_key, :keypad_actions, :while_present]
+  @entry_fields [
+    :type,
+    :wait_for_key_ms,
+    :on_no_key,
+    :keypad_actions,
+    :while_present,
+    :opening,
+    :capabilities
+  ]
   @all_fields [
     :wait_for_key_ms,
     :on_no_key,
@@ -29,6 +37,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :first_message,
     :model_type,
     :capabilities,
+    :opening,
     :while_present,
     :tools,
     :transfers,
@@ -89,7 +98,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
                 name: nil,
                 prompt_mentions: [],
                 model_type: nil,
-                guardrails: %Guardrails{}
+                guardrails: %Guardrails{},
+                opening: nil
               ]
 
   @type t :: %__MODULE__{
@@ -107,6 +117,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
           first_message: nil | :wait_for_input | :generated | :fixed,
           first_message_text: nil | String.t(),
           capabilities: Capabilities.t(),
+          opening: nil | Vxpipe.CallEngine.Flow.OpeningAudio.t(),
           while_present: MediaPolicy.t(),
           tools: %{optional(String.t()) => ToolSelection.t()},
           briefing_template: nil | Solid.Template.t(),
@@ -124,7 +135,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
 
     fields =
       if Keyword.get(options, :caller?),
-        do: @all_fields -- [:capabilities, :model_type, :while_present],
+        do: @all_fields -- [:capabilities, :model_type, :while_present, :opening],
         else: @all_fields
 
     with {:ok, flow_key} <-
@@ -153,6 +164,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          {:ok, description} <- optional_description(input, code, message, path),
          {:ok, capabilities} <-
            Capabilities.new(Map.get(input, :capabilities, %{}), path ++ ["capabilities"]),
+         :ok <- validate_entry_capabilities(kind, capabilities, code, message, path),
          {:ok, model_type} <- model_type(input, code, message, path),
          {:ok, while_present} <-
            MediaPolicy.from_participant(
@@ -247,6 +259,30 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     end
   end
 
+  defp validate_entry_capabilities(:entry, capabilities, code, message, path) do
+    if is_nil(capabilities.speech_to_text) and is_nil(capabilities.model_inference) and
+         is_nil(capabilities.speech_to_speech) and is_nil(capabilities.decisions) do
+      :ok
+    else
+      offending =
+        cond do
+          not is_nil(capabilities.speech_to_text) -> "speech_to_text"
+          not is_nil(capabilities.model_inference) -> "model_inference"
+          not is_nil(capabilities.speech_to_speech) -> "speech_to_speech"
+          true -> "decisions"
+        end
+
+      FlowValidation.invalid(
+        code,
+        message,
+        path ++ ["capabilities", offending],
+        "is not supported for the entry participant"
+      )
+    end
+  end
+
+  defp validate_entry_capabilities(_kind, _capabilities, _code, _message, _path), do: :ok
+
   defp participant_name(%{name: name}, path) do
     if FlowValidation.valid_participant_name?(name) do
       {:ok, name}
@@ -273,7 +309,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   end
 
   defp kind_attributes(:entry, input, _code, _message, path, options, actions) do
-    with {:ok, settings} <- Vxpipe.CallEngine.Flow.EntrySettings.parse(input, actions, path) do
+    with {:ok, settings} <- Vxpipe.CallEngine.Flow.EntrySettings.parse(input, actions, path),
+         {:ok, opening} <- Vxpipe.CallEngine.Flow.OpeningAudio.new(Map.get(input, :opening)) do
       targets =
         List.wrap(Keyword.get(options, :entry_receiver)) ++ Enum.map(actions, & &1.participant)
 
@@ -284,6 +321,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          prompt: nil,
          first_message: nil,
          first_message_text: nil,
+         opening: opening,
          tools: %{},
          transfers: Enum.uniq(targets),
          transfer_history: nil,

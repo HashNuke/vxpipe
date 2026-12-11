@@ -1,16 +1,13 @@
 defmodule Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.Flow.CapabilitySelection
-
   @derive {Inspect, only: [:type]}
-  @enforce_keys [:type, :text, :url, :text_to_speech]
+  @enforce_keys [:type, :text, :url]
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
           type: :text | :file_url,
           text: String.t() | nil,
-          url: String.t() | nil,
-          text_to_speech: CapabilitySelection.t() | nil
+          url: String.t() | nil
         }
 end

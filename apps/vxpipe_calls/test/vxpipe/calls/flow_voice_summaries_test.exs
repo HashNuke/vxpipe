@@ -54,25 +54,23 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   def resolve(_context, _tenant, _provider, _name), do: {:error, :not_found}
   def with_active(_context, _tenant_key, _requirements, operation), do: operation.()
 
-  test "voice fields cover participant, defaults and opening audio voices" do
+  test "voice fields cover participant, defaults and entry opening voices" do
     source = %{
       "defaults" => %{
+        "model_type" => "llm",
         "capabilities" => %{
           "text_to_speech" => %{
             "provider" => "morse_code_api",
             "model" => "morse_v1",
             "credential_name" => "default",
             "options" => %{"voice" => "morse"}
+          },
+          "speech_to_speech" => %{
+            "provider" => "google",
+            "model" => "gemini-2.5-flash",
+            "credential_name" => "speech",
+            "options" => %{"voice" => "Kore"}
           }
-        }
-      },
-      "opening_audio" => %{
-        "type" => "text",
-        "text" => "Welcome.",
-        "text_to_speech" => %{
-          "provider" => "morse_code_api",
-          "model" => "morse_v1",
-          "options" => %{"voice" => "morse"}
         }
       },
       "participants" => %{
@@ -80,6 +78,12 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
         "assistant" => %{
           "type" => "agent",
           "capabilities" => %{
+            "text_to_speech" => %{
+              "provider" => "morse_code_api",
+              "model" => "morse_v1",
+              "credential_name" => "default",
+              "options" => %{"voice" => "morse"}
+            },
             "speech_to_speech" => %{
               "provider" => "google",
               "model" => "gemini-2.5-flash",
@@ -87,6 +91,10 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
               "options" => %{"voice" => "Kore"}
             }
           }
+        },
+        "__entry__" => %{
+          "type" => "entry",
+          "opening" => %{"type" => "text", "text" => "Welcome."}
         }
       }
     }
@@ -110,15 +118,6 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
                voice_id: "morse"
              },
              %{
-               field_key: FlowVoiceSummaries.field_key("assistant", "speech_to_speech"),
-               participant: "assistant",
-               capability: "speech_to_speech",
-               provider: "google",
-               credential_name: "speech",
-               model: "gemini-2.5-flash",
-               voice_id: "Kore"
-             },
-             %{
                field_key: FlowVoiceSummaries.defaults_field_key("text_to_speech"),
                participant: "defaults",
                capability: "text_to_speech",
@@ -128,8 +127,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
                voice_id: "morse"
              },
              %{
-               field_key: FlowVoiceSummaries.opening_audio_key(),
-               participant: nil,
+               field_key: FlowVoiceSummaries.defaults_field_key("speech_to_speech"),
+               participant: "defaults",
+               capability: "speech_to_speech",
+               provider: "google",
+               credential_name: "speech",
+               model: "gemini-2.5-flash",
+               voice_id: "Kore"
+             },
+             %{
+               field_key: FlowVoiceSummaries.field_key("__entry__", "text_to_speech"),
+               participant: "__entry__",
                capability: "text_to_speech",
                provider: "morse_code_api",
                credential_name: "default",
@@ -137,6 +145,87 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
                voice_id: "morse"
              }
            ]
+  end
+
+  test "entry opening inherits the call voice but an override wins" do
+    call_voice = %{
+      "provider" => "morse_code_api",
+      "model" => "morse_v1",
+      "credential_name" => "default",
+      "options" => %{"voice" => "morse"}
+    }
+
+    override_voice = %{
+      "provider" => "morse_code_api",
+      "model" => "morse_v1",
+      "credential_name" => "default",
+      "options" => %{"voice" => "custom"}
+    }
+
+    inherited_source = %{
+      "defaults" => %{
+        "model_type" => "llm",
+        "capabilities" => %{"text_to_speech" => call_voice}
+      },
+      "participants" => %{
+        "__entry__" => %{
+          "type" => "entry",
+          "opening" => %{"type" => "text", "text" => "Welcome."}
+        }
+      }
+    }
+
+    assert [%{participant: "__entry__", voice_id: "morse"}] =
+             Enum.filter(
+               FlowVoiceSummaries.voice_fields(inherited_source),
+               &(&1.participant == "__entry__")
+             )
+
+    overridden_source =
+      put_in(inherited_source, ["participants", "__entry__", "capabilities"], %{
+        "text_to_speech" => override_voice
+      })
+
+    assert [%{participant: "__entry__", voice_id: "custom"}] =
+             Enum.filter(
+               FlowVoiceSummaries.voice_fields(overridden_source),
+               &(&1.participant == "__entry__")
+             )
+  end
+
+  test "a file opening with an unused entry override yields no entry summary" do
+    source = %{
+      "defaults" => %{
+        "model_type" => "llm",
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "morse_code_api",
+            "model" => "morse_v1",
+            "credential_name" => "default",
+            "options" => %{"voice" => "morse"}
+          }
+        }
+      },
+      "participants" => %{
+        "__entry__" => %{
+          "type" => "entry",
+          "opening" => %{"type" => "file_url", "url" => "https://example.com/opening.mp3"},
+          "capabilities" => %{
+            "text_to_speech" => %{
+              "provider" => "morse_code_api",
+              "model" => "morse_v1",
+              "credential_name" => "default",
+              "options" => %{"voice" => "unused"}
+            }
+          }
+        }
+      }
+    }
+
+    fields = FlowVoiceSummaries.voice_fields(source)
+
+    refute Enum.any?(fields, &(&1.participant == "__entry__"))
+    assert Enum.any?(fields, &(&1.participant == "defaults"))
   end
 
   test "stored summaries are returned without resolving", %{tenant: tenant, options: options} do
@@ -171,14 +260,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     defaults = FlowVoiceSummaries.defaults_field_key("text_to_speech")
     assert %{"id" => "morse", "name" => "Stored"} = summaries[defaults]
 
-    opening = FlowVoiceSummaries.opening_audio_key()
-    assert %{"id" => "morse", "name" => "Stored"} = summaries[opening]
+    entry = FlowVoiceSummaries.field_key("__entry__", "text_to_speech")
+    assert %{"id" => "morse", "name" => "Stored"} = summaries[entry]
   end
 
   test "a miss resolves through the voice path and upserts", %{tenant: tenant, options: options} do
     {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     key = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
-    opening = FlowVoiceSummaries.opening_audio_key()
+    entry = FlowVoiceSummaries.field_key("__entry__", "text_to_speech")
 
     options =
       Keyword.put(options, :voice_resolver, fn _authority, _tenant, scope, voice_id, _options ->
@@ -203,7 +292,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
            } =
              summaries[key]
 
-    assert %{"id" => "morse", "name" => "Voice morse"} = summaries[opening]
+    assert %{"id" => "morse", "name" => "Voice morse"} = summaries[entry]
 
     defaults = FlowVoiceSummaries.defaults_field_key("text_to_speech")
     assert %{"id" => "morse", "name" => "Voice morse"} = summaries[defaults]
@@ -211,7 +300,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
 
     stored = fetch_all(options, tenant.key, draft.flow_id)
     assert %{^key => %{voice_id: "morse"}} = stored
-    assert %{^opening => %{voice_id: "morse"}} = stored
+    assert %{^entry => %{voice_id: "morse"}} = stored
     assert %{^defaults => %{voice_id: "morse"}} = stored
   end
 
@@ -376,9 +465,9 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   } do
     {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
     tts = FlowVoiceSummaries.field_key("assistant", "text_to_speech")
-    sts = FlowVoiceSummaries.field_key("assistant", "speech_to_speech")
+    entry = FlowVoiceSummaries.field_key("__entry__", "text_to_speech")
     :ok = upsert(options, tenant.key, draft.flow_id, tts, "morse", %{"id" => "morse"})
-    :ok = upsert(options, tenant.key, draft.flow_id, sts, "morse", %{"id" => "morse"})
+    :ok = upsert(options, tenant.key, draft.flow_id, entry, "morse", %{"id" => "morse"})
 
     flunking =
       Keyword.put(options, :voice_resolver, fn _authority, _tenant, _scope, _id, _options ->
@@ -386,7 +475,12 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
       end)
 
     source =
-      voice_source(%{}) |> put_in([:defaults, :capabilities], %{}) |> Map.put(:opening_audio, nil)
+      voice_source(%{})
+      |> put_in([:defaults, :capabilities], %{})
+      |> put_in([:participants, "__entry__", :opening], %{
+        type: "file_url",
+        url: "https://example.com/silence.mp3"
+      })
 
     source =
       put_in(source, [:participants, "assistant", :capabilities], %{
@@ -656,10 +750,10 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
           text_to_speech: @tts
         }
       },
-      opening_audio: %{type: "text", text: "Welcome."},
       participants:
         Map.merge(
           %{
+            "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome."}},
             "caller" => %{
               type: "human",
               connection: %{service: "web", mode: "receive", admission: "start_call"}
