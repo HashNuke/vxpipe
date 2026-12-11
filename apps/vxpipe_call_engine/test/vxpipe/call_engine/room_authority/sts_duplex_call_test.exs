@@ -372,7 +372,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     assert {:ok, _attachment} =
              TestTransferConnection.attach(command, sink, input_track: @track)
 
-    TestCallStartup.await_ready(plan.room_id)
+    TestCallStartup.await_ready(plan.room_id, sink)
     attachment = TestTransferConnection.attachment(command)
 
     assert {:ok, %{ingress: ingress}} =

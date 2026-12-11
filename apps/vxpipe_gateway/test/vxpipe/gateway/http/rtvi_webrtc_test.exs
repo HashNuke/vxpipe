@@ -276,7 +276,6 @@ defmodule Vxpipe.Gateway.HTTP.RTVIWebRTCTest do
 
       room_id = "room-full-duplex-#{System.unique_integer([:positive, :monotonic])}"
       session_id = create_audio_session(room_id, @vad)
-      assert_receive {:test_tts_transport_started, tts_transport, _connection}, 5_000
 
       client = start_supervised!({PeerConnection, []})
       :ok = PeerConnection.controlling_process(client, self())
@@ -340,6 +339,7 @@ defmodule Vxpipe.Gateway.HTTP.RTVIWebRTCTest do
         )
 
       assert %{"type" => "bot-ready"} = await_type(client, client_channel, "bot-ready", 5_000)
+      assert_receive {:test_tts_transport_started, tts_transport, _connection}, 5_000
 
       :ok =
         PeerConnection.send_data(

@@ -88,17 +88,10 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan, outbound_leg_connector: connector)
 
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
-
     caller_sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
     assert {:ok, _attachment} =
-             PhoneTransferScenario.attach(plan, room, caller, "caller-connection", caller_sink)
+             PhoneTransferScenario.attach_caller(plan, room, caller_sink)
 
     begin_transfer(plan, room, caller)
     assert_dial(provider, leg_id)
@@ -222,24 +215,11 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan, outbound_leg_connector: connector)
 
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
-
     caller_sink =
       start_supervised!({TestAudioOutputSink, observer: self()}, id: :outbound_phone_caller_sink)
 
     assert {:ok, %ConnectionAttachment{admission: :main}} =
-             PhoneTransferScenario.attach(
-               plan,
-               room,
-               caller,
-               "caller-connection",
-               caller_sink
-             )
+             PhoneTransferScenario.attach_caller(plan, room, caller_sink)
 
     begin_transfer(plan, room, caller)
 
@@ -402,24 +382,11 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan, outbound_leg_connector: connector)
 
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
-
     caller_sink =
       start_supervised!({TestAudioOutputSink, observer: self()}, id: :machine_caller_sink)
 
     assert {:ok, %ConnectionAttachment{admission: :main}} =
-             PhoneTransferScenario.attach(
-               plan,
-               room,
-               caller,
-               "caller-connection",
-               caller_sink
-             )
+             PhoneTransferScenario.attach_caller(plan, room, caller_sink)
 
     begin_transfer(plan, room, caller)
 

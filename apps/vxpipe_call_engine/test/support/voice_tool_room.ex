@@ -73,7 +73,6 @@ defmodule Vxpipe.CallEngine.TestVoiceToolRoom do
         host_tools: Keyword.get(options, :host_tools, %{})
       )
 
-    assert_receive {:test_tts_transport_started, voice, _}
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
     {:ok, attach} =
@@ -88,7 +87,8 @@ defmodule Vxpipe.CallEngine.TestVoiceToolRoom do
       )
 
     {:ok, _} = TestTransferConnection.attach(attach, sink)
-    CallEngine.TestCallStartup.await_ready(room_id)
+    CallEngine.TestCallStartup.await_ready(room_id, sink)
+    assert_receive {:test_tts_transport_started, voice, _}
     {plan, room, caller, voice, sink}
   end
 

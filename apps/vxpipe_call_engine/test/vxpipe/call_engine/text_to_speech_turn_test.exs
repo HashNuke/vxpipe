@@ -82,9 +82,9 @@ defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
     )
 
     {_plan, room, participant} = TestTurnCall.start(room_id, text_to_speech: true)
-    assert_receive {:test_tts_transport_started, transport, _connection}
     {participant, connection_id} = attach(room, participant, "conn-stream", sink)
-    TestCallStartup.await_ready(room_id)
+    TestCallStartup.await_ready(room_id, sink)
+    assert_receive {:test_tts_transport_started, transport, _connection}
     command = send_command(room, participant, connection_id, "turn-stream", "two sentences")
 
     assert :ok = TestTransferConnection.send_text(command)
@@ -141,9 +141,9 @@ defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
     {_plan, room, participant} =
       TestTurnCall.start(room_id, text_to_speech: true, agent_protocol: protocol)
 
-    assert_receive {:test_tts_transport_started, transport, _}
     {participant, connection_id} = attach(room, participant, "structured-tts", sink)
-    TestCallStartup.await_ready(room_id)
+    TestCallStartup.await_ready(room_id, sink)
+    assert_receive {:test_tts_transport_started, transport, _}
     command = send_command(room, participant, connection_id, "turn-stream", "hello")
     assert :ok = TestTransferConnection.send_text(command)
     assert_receive {:test_agent_runtime_stream, provider, request}
@@ -231,9 +231,9 @@ defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
     room_id = unique_id("room")
 
     {_plan, room, participant} = TestTurnCall.start(room_id, text_to_speech: true)
-    assert_receive {:test_tts_transport_started, transport, _connection}
     {participant, "conn-tts"} = attach(room, participant, "conn-tts", sink)
-    TestCallStartup.await_ready(room_id)
+    TestCallStartup.await_ready(room_id, sink)
+    assert_receive {:test_tts_transport_started, transport, _connection}
 
     assert {:ok, command} =
              SendText.new(
@@ -309,9 +309,9 @@ defmodule Vxpipe.CallEngine.TextToSpeechTurnTest do
     {plan, room, first_participant} =
       TestTurnCall.start(room_id, text_to_speech: true, second_human: true)
 
-    assert_receive {:test_tts_transport_started, transport, _connection}
     {first_participant, "conn-first"} = attach(room, first_participant, "conn-first", first_sink)
-    TestCallStartup.await_ready(room_id)
+    TestCallStartup.await_ready(room_id, first_sink)
+    assert_receive {:test_tts_transport_started, transport, _connection}
     second = Map.fetch!(plan.participants, "second")
 
     assert {:ok, join} =

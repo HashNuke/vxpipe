@@ -220,10 +220,11 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
     assert {:ok, room} = TestCallStartup.start_call(plan, archive: archive_options())
 
+    attach_caller(plan, room, caller)
+
     source_activation = activation_supervisor(plan, reception)
     source_monitor = Process.monitor(source_activation)
 
-    attach_caller(plan, room, caller)
     first = transfer_command(plan, room, caller, "Please transfer me to billing.")
     assert :ok = CallEngine.send_text(first)
 
@@ -295,10 +296,11 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
     assert {:ok, room} = TestCallStartup.start_call(plan, archive: archive_options())
 
+    attach_caller(plan, room, caller)
+
     source_activation = activation_supervisor(plan, reception)
     source_monitor = Process.monitor(source_activation)
 
-    attach_caller(plan, room, caller)
     first = transfer_command(plan, room, caller, "Please transfer me to billing.")
     assert :ok = CallEngine.send_text(first)
 
@@ -417,10 +419,11 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
     assert {:ok, room} = TestCallStartup.start_call(plan, archive: archive_options())
 
+    attach_caller(plan, room, caller)
+
     source_activation = activation_supervisor(plan, reception)
     source_monitor = Process.monitor(source_activation)
 
-    attach_caller(plan, room, caller)
     assert :ok = CallEngine.send_text(transfer_command(plan, room, caller, "Transfer me."))
 
     assert_receive {:test_agent_runtime_stream, provider, _request}, 2_000
@@ -516,6 +519,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
     assert {:ok, attachment} = CallEngine.attach_connection(command)
     TestCallStartup.await_ready(attachment)
+    TestCallStartup.await_entry_transfer(room)
   end
 
   defp transfer_command(plan, room, caller, content) do

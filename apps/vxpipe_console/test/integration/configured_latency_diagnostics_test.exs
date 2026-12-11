@@ -283,6 +283,14 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
     }
   end
 
+  test "Entry hands off to the agent with an input-only Scribe connection", c do
+    {_call, connection, attachment, wire, identity} = call(c.options)
+    assert is_pid(attachment.media_ingress)
+    assert {:ok, %{output: nil}} = GenServer.call(connection, :vxpipe_connection_readiness)
+    assert :open = CallEngine.RoomAuthority.input_admission(identity.tenant_id, identity.room_id)
+    assert is_pid(wire)
+  end
+
   @tag :connection_ownership
   test "ordinary single-room fixture keeps its established supervised identity", c do
     {_call, connection, _attachment, _wire, _identity} = call(c.options)
@@ -2079,7 +2087,9 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
       assert_receive {:diagnostic_peer, peer_connection, peer_attachment, peer_wire,
                       peer_identity}
 
-      assert Enum.all?(Map.values(call.plan.participants), &(&1.kind == :human))
+      assert Map.new(call.plan.participants, fn {key, participant} -> {key, participant.kind} end) ==
+               %{"caller" => :human, "assistant" => :human, "__entry__" => :entry}
+
       assert :sys.get_state(attachment.room_authority).text_capability == nil
       epoch = make_ref()
 
@@ -3721,6 +3731,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
 
     unless sts_mode do
       assert_receive {:configured_speech_ready, ^connection}, 5_000
+      if sink, do: CallEngine.TestCallStartup.discard_setup_audio(sink)
     end
 
     if two_inputs? do

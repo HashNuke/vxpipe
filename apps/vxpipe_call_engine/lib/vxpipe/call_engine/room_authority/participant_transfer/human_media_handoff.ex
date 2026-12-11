@@ -591,6 +591,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     episode = System.unique_integer([:positive, :monotonic])
 
     connections
+    |> output_connections()
     |> Enum.group_by(fn {_id, connection} -> connection.identity.participant_id end)
     |> Enum.reduce_while({:ok, %{}}, fn {participant, outputs}, {:ok, players} ->
       destination = Map.fetch!(binding.plan.participants, request.destination_flow_key)
@@ -639,7 +640,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
 
   defp reconcile_waits(previous, connections, binding, scope, request, owner \\ self()) do
     outputs =
-      Enum.group_by(connections, fn {_id, connection} -> connection.identity.participant_id end)
+      connections
+      |> output_connections()
+      |> Enum.group_by(fn {_id, connection} -> connection.identity.participant_id end)
 
     # A participant may leave and rejoin between captures. Its former player
     # belongs to the departed outputs, even when the participant ID is unchanged.
@@ -767,8 +770,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
   defp cue_check_timeout(_collector, scope),
     do: min(remaining(scope), @readiness_check_interval_ms)
 
+  defp output_connections(connections),
+    do: Enum.reject(connections, fn {_id, binding} -> is_nil(binding.output) end)
+
   defp clear(connections) do
-    each(connections, fn {_id, binding} ->
+    each(output_connections(connections), fn {_id, binding} ->
       case OutputSink.clear(binding.output) do
         {:ok, _discarded} -> :ok
         error -> error

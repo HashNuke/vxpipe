@@ -10,11 +10,8 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
     FlowCompiler,
     TestCallStartup,
     TestTenantCredentialSource,
-    TestTransferConnection,
     TestTurnCall
   }
-
-  alias Vxpipe.CallEngine.Command.AttachConnection
 
   for {provider, model} <- [
         {"deepseek", "deepseek-flash"},
@@ -63,6 +60,7 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
 
       tenant = plan.tenant_id
       provider = selection.provider
+      assert {:ok, _} = TestCallStartup.attach_caller(plan, room, nil)
       assert_receive {:tenant_credential_resolved, ^tenant, ^provider, "room-model"}, 2_000
 
       [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {tenant, plan.room_id})
@@ -75,20 +73,6 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
         end
       end)
 
-      caller = Map.fetch!(plan.participants, plan.entry_caller)
-
-      assert {:ok, command} =
-               AttachConnection.new(
-                 tenant_id: tenant,
-                 actor_id: plan.actor_id,
-                 room_id: plan.room_id,
-                 incarnation_id: room.incarnation_id,
-                 participant_id: caller.participant_id,
-                 connection_id: "direct-model-caller",
-                 deadline: DateTime.add(DateTime.utc_now(), 5, :second)
-               )
-
-      assert {:ok, _attachment} = TestTransferConnection.attach(command, nil)
       assert :ok = TestCallStartup.await_ready(plan.room_id)
       assert :open = CallEngine.RoomAuthority.input_admission(tenant, plan.room_id)
       receiver = Map.fetch!(plan.participants, plan.entry_receiver)

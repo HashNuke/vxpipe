@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     TestRemoteMCPProtocolClient
   }
 
-  alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
+  alias Vxpipe.CallEngine.Command.SendText
   alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ToolCallCompleted, ToolCallStarted}
   alias Vxpipe.CallEngine.Archive.Fact
   alias Vxpipe.CallEngine.CallVariables.UpdateSnapshot
@@ -60,6 +60,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
              )
 
     on_exit(fn -> CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id) end)
+    attach_caller(plan, room)
     participant = Map.fetch!(plan.participants, "reception")
 
     for key <- [
@@ -156,10 +157,10 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
              )
 
     on_exit(fn -> CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id) end)
+    caller = connect_caller(plan, room)
     assert_receive {:remote_mcp_wire_initialization_held, initializer, reference}, 1_000
     send(initializer, {:release_remote_mcp_initialization, reference})
-    Vxpipe.CallEngine.TestCallStartup.await_prepared(plan)
-    caller = attach_caller(plan, room)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
     assert_receive {:remote_mcp_wire_initialized, initial_session}
 
     {:ok, key} =
@@ -453,6 +454,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
               CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
             end)
 
+            connect_caller(plan, room)
             {plan, room}
           end
 
@@ -486,8 +488,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
 
         active =
           for {plan, room} <- pending do
-            Vxpipe.CallEngine.TestCallStartup.await_prepared(plan)
-            attach_caller(plan, room)
+            Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
             {_activation, connection} = active_mcp(plan, key, "reception")
             client = Vxpipe.MCP.Connection.client(connection)
 
@@ -749,17 +750,17 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
           ]
         )
 
-      plan = compile_plan(integrations)
-      readiness_timeout = if unquote(cancellation) == :readiness_deadline, do: 500, else: 30_000
+      timeout = if unquote(cancellation) == :readiness_deadline, do: 1_000, else: 30_000
+      plan = compile_plan(integrations, transfer_timeout_ms: timeout)
 
       assert {:ok, room} =
                Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
-                 call_lifecycle: [readiness_timeout_ms: readiness_timeout],
                  mcp_catalog_store: RemoteMCPFixture.source!(integrations),
                  remote_mcp_connection_provider: TestRemoteMCPConnectionProvider,
                  remote_mcp_protocol_client: TestRemoteMCPProtocolClient
                )
 
+      connect_caller(plan, room)
       assert_receive {:test_remote_mcp_initializing, initializer}, 1_000
       initializer_monitor = Process.monitor(initializer)
 
@@ -783,7 +784,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
           [{authority, _}] =
             Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
-          preparer = :sys.get_state(authority).startup.task.pid
+          preparer = :sys.get_state(authority).pending_participant_transfer.task.pid
           Process.exit(preparer, :kill)
 
         :binding_owner_kill ->
@@ -801,8 +802,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
           [{authority, _}] =
             Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
-          lifecycle = :sys.get_state(authority).call_lifecycle
-          deadline = Vxpipe.CallEngine.CallLifecycle.readiness_deadline(lifecycle)
+          deadline = :sys.get_state(authority).pending_participant_transfer.deadline_ms
           assert_receive {:test_remote_mcp_open_options, _key, options}
           assert Keyword.fetch!(options, :deadline) == deadline
       end
@@ -821,11 +821,10 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
         credential_generation: unique_id("credential")
       )
 
-    plan = compile_plan(integrations)
+    plan = compile_plan(integrations, transfer_timeout_ms: 1_000)
 
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan,
-               call_lifecycle: [readiness_timeout_ms: 500],
                mcp_catalog_store: RemoteMCPFixture.source!(integrations),
                remote_mcp_connection_provider: TestRemoteMCPConnectionProvider,
                remote_mcp_protocol_client: TestRemoteMCPProtocolClient
@@ -835,15 +834,13 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     on_exit(fn -> CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id) end)
     assert_receive {:test_remote_mcp_opened, key, _config}
 
-    [{authority, _}] =
-      Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-
-    deadline =
-      Vxpipe.CallEngine.CallLifecycle.readiness_deadline(:sys.get_state(authority).call_lifecycle)
-
+    assert_receive {:test_remote_mcp_open_options, ^key, options}
+    deadline = Keyword.fetch!(options, :deadline)
     timer = make_ref()
-    Process.send_after(self(), timer, max(deadline - System.monotonic_time(:millisecond), 0) + 10)
-    assert_receive ^timer, 1_000
+    wait = max(deadline - System.monotonic_time(:millisecond), 0) + 1
+    Process.send_after(self(), timer, wait)
+    assert_receive ^timer, wait + 100
+    assert System.monotonic_time(:millisecond) > deadline
 
     activation = Map.fetch!(plan.participants, "reception").activation_id
 
@@ -894,10 +891,10 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
                remote_mcp_protocol_client: TestRemoteMCPProtocolClient
              )
 
+    {caller, connection_id} = connect_caller(plan, room)
     assert_receive {:test_remote_mcp_initializing, source_initializer}, 1_000
     send(source_initializer, :test_remote_mcp_initialized)
-    Vxpipe.CallEngine.TestCallStartup.await_prepared(plan)
-    {caller, connection_id} = attach_caller(plan, room)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
 
     on_exit(fn -> CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id) end)
     activation = Map.fetch!(plan.participants, "reception").activation_id
@@ -953,10 +950,10 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
                remote_mcp_protocol_client: TestRemoteMCPProtocolClient
              )
 
+    {caller, connection_id} = attach_caller(plan, room)
     assert_receive {:test_remote_mcp_opened, _key, opened_config}
     assert opened_config[:private] == "private-live-call-sentinel"
 
-    {caller, connection_id} = attach_caller(plan, room)
     initial = send_text(plan, room, caller, connection_id, "Find the customer.")
 
     assert_receive {:test_agent_runtime_stream, provider, initial_request}
@@ -1048,9 +1045,10 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
                remote_mcp_protocol_client: TestRemoteMCPProtocolClient
              )
 
-    assert_receive {:test_tts_transport_started, tts_transport, _connection}
     sink = start_supervised!({Vxpipe.CallEngine.TestAudioOutputSink, observer: self()})
     {caller, connection_id} = attach_caller(plan, room, sink)
+    assert_receive {:test_tts_transport_started, tts_transport, _connection}
+    Vxpipe.CallEngine.TestCallStartup.discard_setup_audio(sink)
 
     initial =
       send_text(plan, room, caller, connection_id, "Find the customer.", audio_response: true)
@@ -1273,6 +1271,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
 
     %{
       schema_version: "20260915.01",
+      transfer_policy: %{attempt_timeout_ms: Keyword.get(options, :transfer_timeout_ms, 30_000)},
       wait_sounds: %{call_setup: nil},
       entry_caller: "caller",
       entry_receiver: "reception",
@@ -1359,26 +1358,21 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
   end
 
   defp attach_caller(plan, room, output_sink \\ nil) do
-    caller = Map.fetch!(plan.participants, plan.entry_caller)
-    connection_id = unique_id("connection")
+    caller = connect_caller(plan, room, output_sink)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
+    caller
+  end
 
-    assert {:ok, command} =
-             AttachConnection.new(
-               tenant_id: plan.tenant_id,
-               actor_id: plan.actor_id,
-               room_id: plan.room_id,
-               incarnation_id: room.incarnation_id,
-               participant_id: caller.participant_id,
-               connection_id: connection_id,
-               deadline: future_deadline()
+  defp connect_caller(plan, room, output_sink \\ nil) do
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    id = unique_id("connection")
+
+    assert {:ok, _} =
+             Vxpipe.CallEngine.TestCallStartup.attach_caller(plan, room, output_sink,
+               connection_id: id
              )
 
-    assert {:ok, attachment} =
-             Vxpipe.CallEngine.TestTransferConnection.attach(command, output_sink)
-
-    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
-    {:ok, attachment}
-    {caller, connection_id}
+    {caller, id}
   end
 
   defp send_text(plan, room, caller, connection_id, content, options \\ []) do

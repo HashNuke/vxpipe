@@ -335,6 +335,7 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
              )
 
     TestCallStartup.await_ready(plan.room_id)
+    TestCallStartup.await_entry_transfer(room)
     {room, identity, plan}
   end
 

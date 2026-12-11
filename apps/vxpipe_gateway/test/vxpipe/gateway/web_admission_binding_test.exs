@@ -51,8 +51,10 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
     assert %DateTime{} = started.started_at
     assert started.incarnation_id == room.incarnation_id
     assert participant.incarnation_id == room.incarnation_id
+    assert {:ok, _} = CallEngine.TestCallStartup.attach_caller(claim.call.plan, room, nil)
     assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
     send(preparation, :release_test_agent_runtime_model)
+    assert :ok = CallEngine.TestCallStartup.await_ready(room.room_id)
     stop(claim, room.incarnation_id)
   end
 
@@ -139,8 +141,10 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
     assert started.gateway_cleanup_required
     assert_receive {:managed_tracker, tracker}
     tracker_monitor = Process.monitor(tracker)
+    assert {:ok, _} = CallEngine.TestCallStartup.attach_caller(claim.call.plan, room, nil)
     assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
     send(preparation, :release_test_agent_runtime_model)
+    assert :ok = CallEngine.TestCallStartup.await_ready(room.room_id)
     stop(claim, room.incarnation_id)
     assert_receive {:cleanup_stored, %{incarnation_id: incarnation}}, 1_000
     assert incarnation == room.incarnation_id
