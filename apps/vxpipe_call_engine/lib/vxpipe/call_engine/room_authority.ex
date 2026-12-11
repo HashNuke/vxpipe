@@ -44,7 +44,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     Keypad,
     MediaBindings,
     IdleWait,
-    OpeningAudio,
     OutgoingAdmission,
     OutgoingCall,
     ParticipantLifecycle,
@@ -61,7 +60,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   alias Vxpipe.CallEngine.RoomAuthority.STSSourceCutover
 
   import Vxpipe.CallEngine.RoomAuthority.Playback,
-    only: [handle_text_to_speech_playback: 4, handle_asset_opening_audio_playback: 4]
+    only: [handle_text_to_speech_playback: 4]
 
   def start_link(options) do
     {tenant_id, room_id} = room_identity(options)
@@ -123,7 +122,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
           ArchiveRecorder.new(room_source, incarnation_id, options),
           Snapshot.new(room_source, incarnation_id, options),
           initial_speech_to_text_runtime(room_source),
-          OpeningAudio.new(room_source, Keyword.get(options, :opening_audio)),
           FirstMessage.new(room_source),
           call_lifecycle,
           media_policy_authority,
@@ -190,7 +188,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       if OutgoingAdmission.pending?(state) or
            (state.startup != nil and not state.startup_ready?),
          do: :opening_audio,
-         else: OpeningAudio.admission(state.opening_audio)
+         else: Entry.admission(state)
 
     {:reply, admission, state}
   end
@@ -408,13 +406,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
         StartupReadiness.preparation_result(ref, result, state)
         |> Diagnostics.notify()
 
-  def handle_info(
-        {ref, {:opening_prepared, result}},
-        %{startup: %{opening_task: %Task{ref: ref}}} = state
-      ),
-      do:
-        StartupReadiness.opening_preparation_result(ref, result, state)
-        |> Diagnostics.notify()
+  def handle_info({:entry_opening_prepared, activation, token, result}, state),
+    do: Entry.opening_prepared(state, activation, token, result) |> Diagnostics.notify()
 
   def handle_info({reference, {:startup_output, id, result}}, state),
     do:
@@ -446,15 +439,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
         StartupReadiness.reply(StartupReadiness.playback(player, episode, status, state), state)
         |> Diagnostics.notify()
 
-  def handle_info({:vxpipe_opening_audio_ready, gate}, state) do
-    opening = OpeningAudio.ready(state.opening_audio, gate)
-
-    StartupReadiness.reply(
-      StartupReadiness.opening_changed(%{state | opening_audio: opening}),
-      state
-    )
-    |> Diagnostics.notify()
-  end
+  def handle_info({:vxpipe_opening_audio_ready, gate}, state),
+    do: Entry.first_frame(state, gate) |> Diagnostics.notify()
 
   def handle_info({:vxpipe_transfer_progress, reference, progress}, state),
     do: ParticipantTransfer.progress(reference, progress, state) |> Diagnostics.notify()
@@ -511,6 +497,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   def handle_info({:vxpipe_capability_text_complete, capability, command}, state) do
     state = AgentOutput.text_complete(capability, command, state)
     {:noreply, CallerIdle.reconcile(state)}
+  end
+
+  def handle_info(
+        {:vxpipe_usage_observations, voice, observations},
+        %{entry_run: %{binding: {_, activation, run}, playback: %{capability: %{pid: voice}}}} =
+          state
+      ) do
+    {:noreply, UsageObservations.record_entry(state, run, activation, voice, observations)}
   end
 
   def handle_info({:vxpipe_usage_observations, capability, observations}, state) do
@@ -635,7 +629,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       when (is_struct(request, FilePlaybackRequest) or
               is_struct(request, CachedPlaybackRequest)) and
              status in [:started, :completed] do
-    handle_asset_opening_audio_playback(worker, request, status, state)
+    Entry.asset_playout(state, worker, request, status)
   end
 
   def handle_info(
@@ -646,12 +640,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
               is_struct(request, CachedPlaybackRequest)) and
              is_integer(played_ms) and played_ms > 0 and is_integer(total_ms) and
              total_ms > played_ms do
-    handle_asset_opening_audio_playback(
-      worker,
-      request,
-      {:progress, played_ms, total_ms},
-      state
-    )
+    Entry.asset_playout(state, worker, request, {:progress, played_ms, total_ms})
   end
 
   def handle_info(
@@ -660,13 +649,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       )
       when is_struct(request, FilePlaybackRequest) or
              is_struct(request, CachedPlaybackRequest) do
-    if OpeningAudio.asset_failure?(state.opening_audio, worker, request) do
-      OpeningAudio.failed(state.opening_audio)
-      StartupReadiness.failed(state, :opening_audio_unavailable)
-      {:stop, :opening_audio_unavailable, state}
-    else
-      {:noreply, state}
-    end
+    Entry.asset_failed(state, worker, request)
   end
 
   def handle_info({:vxpipe_tts_unavailable, capability, _reason}, state),

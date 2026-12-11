@@ -13,6 +13,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageSource do
 
   @type source :: %{participant_id: String.t(), activation_id: String.t() | nil}
 
+  @spec resolve_entry(State.t(), pid(), String.t(), pid()) ::
+          {:ok, source()} | {:error, :unauthorized}
+  def resolve_entry(
+        %State{
+          entry_run: %{
+            binding: {%{participant_id: id}, activation, run},
+            playback: %{capability: %{pid: voice}}
+          }
+        },
+        run,
+        activation,
+        voice
+      )
+      when is_pid(run) and is_binary(activation) and is_pid(voice),
+      do: {:ok, %{participant_id: id, activation_id: activation}}
+
+  def resolve_entry(_state, _run_pid, _activation_id, _capability_pid),
+    do: {:error, :unauthorized}
+
   @spec resolve(State.t(), pid()) :: {:ok, source()} | {:error, :unauthorized}
   def resolve(%State{} = state, capability) when is_pid(capability) do
     with :error <- active_text_source(state, capability),

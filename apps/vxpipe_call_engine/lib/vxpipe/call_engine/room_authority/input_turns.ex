@@ -19,6 +19,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
   alias Vxpipe.CallEngine.RoomAuthority.STSSourceCutover
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ActivityControl
 
+  alias Vxpipe.CallEngine.RoomAuthority.Entry.Input, as: EntryInput
+
   alias Vxpipe.CallEngine.RoomAuthority.{
     AgentOutput,
     CallerAnswer,
@@ -92,16 +94,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
       end
 
     case ConnectionLifecycle.authorized_speech_to_text(capability, identity, state) do
-      {:ok, _connection_id, _connection}
-      when state.entry_run != nil and signal.kind not in [:connected, :failed] ->
-        state
-
       {:ok, connection_id, connection} ->
-        if STSSourceCutover.private_input_held?(state, connection_id) and
-             signal.kind != :connected do
-          state
-        else
-          if current_native_signal?(signal, connection, state) do
+        cond do
+          EntryInput.suppress_speech?(state, signal) ->
+            state
+
+          STSSourceCutover.private_input_held?(state, connection_id) and signal.kind != :connected ->
+            state
+
+          current_native_signal?(signal, connection, state) ->
             state = CallerSpeechRecovery.signal(state, connection_id, signal)
 
             apply_speech_to_text_signal(
@@ -111,9 +112,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
               state,
               observation
             )
-          else
+
+          true ->
             state
-          end
         end
 
       :error ->

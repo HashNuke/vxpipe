@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
     CallerIdle,
     IdleWait,
     ConnectionLifecycle,
-    OpeningAudio,
+    Entry,
     OutgoingAdmission,
     OutgoingCall,
     ParticipantLifecycle,
@@ -100,10 +100,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
         {:noreply, state}
 
       :unhandled ->
-        if OpeningAudio.worker_monitor?(state.opening_audio, monitor) do
-          OpeningAudio.failed(state.opening_audio)
-          StartupReadiness.failed(state, :opening_audio_unavailable)
-          {:stop, :opening_audio_unavailable, state}
+        if Entry.worker_down?(state, monitor) do
+          Entry.opening_failed(state)
         else
           state =
             cond do

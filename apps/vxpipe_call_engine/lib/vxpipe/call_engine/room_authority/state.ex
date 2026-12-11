@@ -3,14 +3,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
 
   alias Vxpipe.CallEngine.Archive.Recorder
   alias Vxpipe.CallEngine.Room.Snapshot
-  alias Vxpipe.CallEngine.RoomAuthority.{FirstMessage, OpeningAudio}
+  alias Vxpipe.CallEngine.RoomAuthority.FirstMessage
 
   @enforce_keys [
     :archive_recorder,
     :call_lifecycle,
     :first_message,
     :media_policy_authority,
-    :opening_audio,
     :room_mixer,
     :transcript_router,
     :snapshot,
@@ -87,7 +86,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           action_announcement: nil | Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement.t(),
           background_tool_calls: map(),
           next_sequence: pos_integer(),
-          opening_audio: OpeningAudio.t(),
           room_mixer: nil | pid(),
           transcript_router: nil | pid(),
           pending_participant_transfer:
@@ -131,7 +129,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           Recorder.t(),
           Snapshot.t(),
           map(),
-          OpeningAudio.t(),
           FirstMessage.t(),
           nil | pid(),
           nil | pid(),
@@ -142,7 +139,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
         %Recorder{} = archive_recorder,
         %Snapshot{} = snapshot,
         speech_to_text_runtime,
-        %OpeningAudio{} = opening_audio \\ OpeningAudio.open(),
         %FirstMessage{} = first_message \\ FirstMessage.completed(),
         call_lifecycle \\ nil,
         media_policy_authority \\ nil,
@@ -154,7 +150,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
       call_lifecycle: call_lifecycle,
       first_message: first_message,
       media_policy_authority: media_policy_authority,
-      opening_audio: opening_audio,
       room_mixer: room_mixer,
       transcript_router: transcript_router,
       snapshot: snapshot,
@@ -177,8 +172,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
   def active_participant(
         %__MODULE__{
           participant_transfer_runtime: %{plan: plan},
-          startup_ready?: true,
-          opening_audio: %{phase: :open}
+          startup_ready?: true
         } = state
       ) do
     with {id, activation, capability} when is_pid(capability) <- active_binding(state) do
