@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.Flow.KeypadAction do
   alias Vxpipe.CallEngine.Flow.VariableSchema
   alias Vxpipe.CallEngine.FlowValidation
 
-  @keys ~w(0 1 2 3 4 5 6 7 8 9 * #)
+  @keys ~w(1 2 3 4 5 6 7 8 9 0 * #)a
   @enforce_keys [:type, :key, :pressed_by]
   defstruct @enforce_keys ++ [:participant, :section, :path]
 
@@ -18,15 +18,35 @@ defmodule Vxpipe.CallEngine.Flow.KeypadAction do
           path: nil | [String.t()]
         }
 
-  def parse(rows, kind, owner, path) when is_list(rows) do
-    rows
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, []}, fn {row, index}, {:ok, acc} ->
-      location = path ++ [Integer.to_string(index)]
+  def parse(value, kind, owner, path) do
+    with {:ok, groups} <- fields(value, [:caller, :self], path),
+         :ok <-
+           check(
+             kind == :human or not Map.has_key?(groups, :self),
+             path ++ ["self"],
+             "only human participants can press their own keys"
+           ),
+         {:ok, caller} <- fields(Map.get(groups, :caller, %{}), @keys, path ++ ["caller"]),
+         {:ok, staff} <- fields(Map.get(groups, :self, %{}), @keys, path ++ ["self"]) do
+      entries =
+        for digit <- @keys,
+            {presser, group} <- [caller: caller, self: staff],
+            {:ok, value} <- [Map.fetch(group, digit)],
+            do: {presser, Atom.to_string(digit), value}
 
-      with {:ok, action} <- row(row, kind, owner, location),
-           :ok <- unique(action, acc, location) do
-        {:cont, {:ok, [action | acc]}}
+      parse_entries(entries, kind, owner, path)
+    end
+  end
+
+  defp parse_entries(entries, kind, owner, path) do
+    Enum.reduce_while(entries, {:ok, []}, fn {presser, key, value}, {:ok, actions} ->
+      location = path ++ [Atom.to_string(presser), key]
+
+      with {:ok, item} <- fields(value, [:type, :section, :path, :participant], location),
+           {:ok, target} <- target(item, kind, location) do
+        pressed_by = if presser == :caller, do: :caller, else: owner
+        action = struct!(__MODULE__, Map.merge(target, %{key: key, pressed_by: pressed_by}))
+        {:cont, {:ok, [action | actions]}}
       else
         error -> {:halt, error}
       end
@@ -37,39 +57,15 @@ defmodule Vxpipe.CallEngine.Flow.KeypadAction do
     end
   end
 
-  def parse(_, _, _, path), do: invalid(path, "must be an array")
-
-  defp unique(action, previous, path) do
-    if Enum.any?(previous, &(&1.key == action.key and &1.pressed_by == action.pressed_by)),
-      do: invalid(path ++ ["key"], "must be unique for this presser"),
-      else: :ok
-  end
-
-  defp row(value, kind, owner, path) do
-    with {:ok, item} <-
-           fields(value, [:key, :pressed_by, :type, :section, :path, :participant], path),
-         :ok <- check(item[:key] in @keys, path ++ ["key"], "must be a keypad digit, * or #"),
-         :ok <-
-           check(
-             item[:pressed_by] == "caller" or (kind == :human and item[:pressed_by] == owner),
-             path ++ ["pressed_by"],
-             "must reference the caller or the human participant owning this action"
-           ),
-         {:ok, target} <- target(item, kind, path) do
-      presser = if item.pressed_by == "caller", do: :caller, else: owner
-      {:ok, struct!(__MODULE__, Map.merge(target, %{key: item.key, pressed_by: presser}))}
-    end
-  end
-
   defp target(%{type: "transfer"} = item, _kind, path) do
-    with {:ok, _} <- fields(item, [:key, :pressed_by, :type, :participant], path),
+    with {:ok, _} <- fields(item, [:type, :participant], path),
          {:ok, key} <- identifier(item[:participant], path ++ ["participant"]) do
       {:ok, %{type: :transfer, participant: key}}
     end
   end
 
   defp target(%{type: "variable"} = item, :agent, path) do
-    with {:ok, _} <- fields(item, [:key, :pressed_by, :type, :section, :path], path),
+    with {:ok, _} <- fields(item, [:type, :section, :path], path),
          {:ok, section} <- identifier(item[:section], path ++ ["section"]),
          :ok <-
            check(
@@ -87,13 +83,13 @@ defmodule Vxpipe.CallEngine.Flow.KeypadAction do
   def validate(participants, sections) do
     Enum.reduce_while(participants, :ok, fn {key, owner}, :ok ->
       owner.keypad_actions
-      |> Enum.with_index()
-      |> Enum.reduce_while(:ok, fn {action, index}, :ok ->
+      |> Enum.reduce_while(:ok, fn action, :ok ->
         validate_target(action, owner, participants, sections, [
           "participants",
           key,
           "keypad_actions",
-          Integer.to_string(index)
+          if(action.pressed_by == :caller, do: "caller", else: "self"),
+          action.key
         ])
         |> continue()
       end)

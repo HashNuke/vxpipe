@@ -1,3 +1,5 @@
+import { keypadRows } from "./keypad-actions";
+import { record } from "./validationFields";
 import { editSource, requireIdentifier } from "./editSource";
 import { canonicalParticipantName, generatedParticipantNumber, nextParticipantKey, occupiedParticipantSequence, uniqueParticipantName } from "./participant-names";
 import type { FlowSource, MediaPolicy, Participant, SourceDocument } from "./types";
@@ -125,12 +127,8 @@ function rewriteReferences(source: FlowSource, previous: string, next: string | 
   for (const [key, participant] of Object.entries(source.participants)) {
     // Keep removed keys on the action so the inspector can identify and repair the missing reference.
     if (next !== null) {
-      for (const action of participant.keypad_actions ?? []) {
-        if (previous !== "caller" && action.pressed_by === previous) {
-          if (next === "caller") throw new Error("The caller role is reserved. Choose another key for this keypad participant.");
-          action.pressed_by = next;
-        }
-        if (action.type === "transfer" && action.participant === previous) action.participant = next;
+      for (const { value } of keypadRows(participant.keypad_actions)) {
+        if (record(value) && value.type === "transfer" && value.participant === previous) value.participant = next;
       }
     }
     routes(participant.while_present, previous, next);

@@ -1,31 +1,47 @@
 import { record, type ObjectValue } from "./validationFields";
-import { transferAllowlist } from "./participant-fields";
+import { keypadPressers, transferAllowlist } from "./participant-fields";
 import { effectiveParticipantName } from "./participant-names";
-import type { FlowSource, SourceDocument, VariableSchema } from "./types";
+import type { SourceDocument, VariableSchema } from "./types";
 
 export const keypadKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#"] as const;
 export type KeypadKey = typeof keypadKeys[number];
 export type KeypadTarget = { type: "variable"; section: string; path: string[] } | { type: "transfer"; participant: string };
-/** The reserved caller role or a participant key from this flow. */
-export type Presser = string;
+export type Presser = "caller" | "self";
 export type KeypadAction = KeypadTarget & { key: KeypadKey; pressed_by: Presser };
-export type KeypadActions = KeypadAction[];
+export type KeypadActions = Partial<Record<Presser, Partial<Record<KeypadKey, KeypadTarget>>>>;
 
-export function keyAvailable(actions: KeypadActions, presser: Presser, key: KeypadKey, editing?: KeypadAction) {
-  return !actions.some(action => action !== editing && action.pressed_by === presser && action.key === key);
+type Position = { key: string; pressed_by: string };
+
+export function keypadRows(groups: unknown) {
+  if (!record(groups)) return [];
+  const rows = Object.entries(groups).flatMap(([pressed_by, group]) =>
+    record(group) ? Object.entries(group).map(([key, value]) => ({ pressed_by, key, value })) : []);
+  const rank = (key: string) => {
+    const index = keypadKeys.indexOf(key as KeypadKey);
+    return index < 0 ? keypadKeys.length : index;
+  };
+  return rows.sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key)
+    || a.pressed_by.localeCompare(b.pressed_by));
 }
 
-export function presserLabel(source: FlowSource, owner: string, presser: Presser) {
-  if (presser === "caller") return "Caller";
-  return presser === owner ? "Agent" : effectiveParticipantName(source, presser);
+function samePosition(a: Position, b: Position) {
+  return a.key === b.key && a.pressed_by === b.pressed_by;
 }
 
-export function missingPresser(source: FlowSource, presser: Presser) {
-  return presser !== "caller" && !Object.hasOwn(source.participants, presser);
+export function keyAvailable(rows: Position[], presser: Presser, key: KeypadKey, editing?: Position) {
+  return !rows.some(row => row.pressed_by === presser && row.key === key && !(editing && samePosition(row, editing)));
 }
 
-export function selectablePressers(document: SourceDocument, owner: string) {
-  return document.source.participants[owner]?.type === "human" && owner !== "caller" ? ["caller", owner] : ["caller"];
+export function presserLabel(presser: Presser) {
+  return presser === "caller" ? "Caller" : "Agent";
+}
+
+export function selectablePressers(document: SourceDocument, owner: string): Presser[] {
+  const participant = document.source.participants[owner];
+  return keypadPressers(participant?.type).filter(presser => {
+    const group = participant?.keypad_actions?.[presser];
+    return group === undefined || record(group);
+  });
 }
 
 export type TargetOption = { action: KeypadTarget; label: string; kind: "variable" | "human" | "agent" };

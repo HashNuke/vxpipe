@@ -41,7 +41,7 @@ export type MediaPolicy = {
 };
 export type VariablePermission = ["read"] | ["read", "write"] | ["write", "read"];
 export type ParticipantBase = {
-  /** Actions available while this participant holds the conversation. */
+  /** Actions keyed by relative presser, then by DTMF digit. */
   keypad_actions?: KeypadActions;
   name?: string;
   description?: string | null;

@@ -137,9 +137,9 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
           })
           |> put_in([:participants, "agent", :guardrails], %{before_outgoing_transfer: [rule]})
           |> put_in([:participants, "agent", :transfers], ["billing", "support"])
-          |> put_in([:participants, "agent", :keypad_actions], [
-            %{key: "6", pressed_by: "caller", type: "transfer", participant: "billing"}
-          ])
+          |> put_in([:participants, "agent", :keypad_actions], %{
+            "caller" => %{"6" => %{type: "transfer", participant: "billing"}}
+          })
           |> put_in(
             [:participants, "billing"],
             %{agent | guardrails: %{}, description: "Billing"}

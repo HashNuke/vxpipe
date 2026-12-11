@@ -4,11 +4,11 @@ import { Button } from "../components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../components/ui/command";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
-import { keyAvailable, keypadKeys, keypadOptions, missingPresser, presserLabel, selectablePressers, targetId, type KeypadAction, type KeypadActions, type KeypadKey, type Presser } from "./keypad-actions";
+import { keyAvailable, keypadKeys, keypadOptions, presserLabel, selectablePressers, targetId, type KeypadAction, type KeypadKey, type Presser } from "./keypad-actions";
 import type { SourceDocument, SourceIssue } from "./types";
 
 type Props = {
-  issues?: SourceIssue[]; document: SourceDocument; participantKey: string; actions: KeypadActions; editing?: KeypadAction;
+  issues?: SourceIssue[]; document: SourceDocument; participantKey: string; actions: { key: string; pressed_by: string }[]; editing?: KeypadAction;
   onClose: () => void; onSave: (action: KeypadAction) => void; returnFocus?: () => void;
 };
 
@@ -19,7 +19,7 @@ const targetIcons = { variable: <Braces />, agent: <Bot />, human: <UserRound />
 export function KeypadActionModal({ document, participantKey, actions, editing: initial, issues = [], onClose, onSave, returnFocus }: Props) {
   const human = document.source.participants[participantKey]?.type === "human";
   const pressers = selectablePressers(document, participantKey);
-  const [presser, setPresser] = useState<Presser>(initial?.pressed_by ?? "caller");
+  const [presser, setPresser] = useState<Presser>(initial?.pressed_by ?? pressers[0] ?? "caller");
   const [key, setKey] = useState<KeypadKey | undefined>(initial?.key);
   const [type, setType] = useState<KeypadAction["type"]>(initial?.type ?? (human ? "transfer" : "variable"));
   const [query, setQuery] = useState("");
@@ -34,12 +34,10 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
 
   const issueId = useId();
   function fieldIssue(field: string, unchanged: boolean, names: string[]) {
-    const reasons = unchanged ? issues.filter(issue => names.includes(issue.path[4] ?? "")).map(issue => issue.reason) : [];
+    const reasons = unchanged ? issues.filter(issue => names.includes(issue.path[5] ?? "")).map(issue => issue.reason) : [];
     const id = reasons.length ? issueId + field : undefined;
     return { id, message: id && <p id={id} className="mt-2 text-xs text-destructive">{reasons.join(" ")}</p> };
   }
-  const keyIssue = fieldIssue("key", key === initial?.key && presser === initial?.pressed_by, ["key"]);
-  const presserIssue = fieldIssue("presser", presser === initial?.pressed_by, ["pressed_by"]);
   const actionIssue = fieldIssue("action", type === initial?.type, ["type"]);
   const targetIssue = fieldIssue("target", !!initial && type === initial.type && id === targetId(initial), ["participant", "section", "path"]);
 
@@ -48,26 +46,21 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
       onCloseAutoFocus={event => { if (returnFocus) { event.preventDefault(); returnFocus(); } }}>
       <DialogHeader className="border-b p-4 pr-12 text-left"><DialogTitle>{initial ? "Edit keypad action" : "Add keypad action"}</DialogTitle></DialogHeader>
       <div className="min-h-0 space-y-5 overflow-y-auto p-4">
-        {(pressers.length > 1 || !pressers.includes(presser)) && <fieldset aria-describedby={presserIssue.id}><legend className="mb-2 text-sm font-medium">Pressed by</legend>
-          {!pressers.includes(presser) && <p className="mb-2 text-sm text-muted-foreground">
-            {presserLabel(document.source, participantKey, presser)}{missingPresser(document.source, presser) && " · Missing participant."}
-          </p>}
+        {(pressers.length > 1 || !pressers.includes(presser)) && <fieldset><legend className="mb-2 text-sm font-medium">Pressed by</legend>
           <div className="grid grid-cols-2 gap-2">{pressers.map(value =>
             <label key={value} className={choiceStyle}>
               <input type="radio" className="sr-only" name="keypad-presser" checked={presser === value} onChange={() => {
                 setPresser(value);
                 if (key && !keyAvailable(actions, value, key, initial)) setKey(undefined);
-              }} />{presserLabel(document.source, participantKey, value)}
+              }} />{presserLabel(value)}
             </label>)}</div>
-          {presserIssue.message}
         </fieldset>}
-        <fieldset aria-describedby={keyIssue.id}><legend className="mb-2 text-sm font-medium">Key</legend>
+        <fieldset><legend className="mb-2 text-sm font-medium">Key</legend>
           <div className="grid grid-cols-6 gap-1.5">{keypadKeys.map(digit =>
             <label key={digit} className={choiceStyle + " font-mono"}>
               <input className="sr-only" type="radio" name="keypad-key" value={digit} checked={key === digit}
                 disabled={!keyAvailable(actions, presser, digit, initial)} onChange={() => setKey(digit)} />{digit}
             </label>)}</div>
-          {keyIssue.message}
         </fieldset>
         {(!human || type !== "transfer") && <fieldset aria-describedby={actionIssue.id}><legend className="mb-2 text-sm font-medium">Action</legend>
           <div className="grid grid-cols-2 gap-2">{(["variable", "transfer"] as const).map(mode => {

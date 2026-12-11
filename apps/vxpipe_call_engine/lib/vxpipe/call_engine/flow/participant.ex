@@ -150,7 +150,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          :ok <- reject_kind_fields(input, kind, code, message, path),
          {:ok, actions} <-
            Vxpipe.CallEngine.Flow.KeypadAction.parse(
-             Map.get(input, :keypad_actions, []),
+             Map.get(input, :keypad_actions, %{}),
              kind,
              flow_key,
              path ++ ["keypad_actions"]

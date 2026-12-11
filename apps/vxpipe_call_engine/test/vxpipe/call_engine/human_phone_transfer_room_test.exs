@@ -477,14 +477,9 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                        }
                      },
                      tools: %{},
-                     keypad_actions: [
-                       %{
-                         key: "6",
-                         pressed_by: "caller",
-                         type: "transfer",
-                         participant: "human-support"
-                       }
-                     ],
+                     keypad_actions: %{
+                       "caller" => %{"6" => %{type: "transfer", participant: "human-support"}}
+                     },
                      transfers: ["human-support"]
                    },
                    "human-support" => %{
@@ -498,20 +493,10 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                          variable: "support_number"
                        }
                      },
-                     keypad_actions: [
-                       %{
-                         key: "7",
-                         pressed_by: "caller",
-                         type: "transfer",
-                         participant: "reception"
-                       },
-                       %{
-                         key: "9",
-                         pressed_by: "human-support",
-                         type: "transfer",
-                         participant: "reception"
-                       }
-                     ],
+                     keypad_actions: %{
+                       "caller" => %{"7" => %{type: "transfer", participant: "reception"}},
+                       "self" => %{"9" => %{type: "transfer", participant: "reception"}}
+                     },
                      transfer_notice: Keyword.get(options, :notice, "This call is recorded.")
                    }
                  },

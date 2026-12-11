@@ -5,19 +5,23 @@ import { editorStoryFixture } from "./editorFixtures";
 import { keypadKeys, type KeypadActions } from "./keypad-actions";
 import type { AgentParticipant, SourceDocument } from "./types";
 
-const populated: KeypadActions = [
-  { key: "6", pressed_by: "caller", type: "transfer", participant: "billing" },
-  { key: "1", pressed_by: "caller", type: "variable", section: "service_request", path: ["callback_requested"] },
-  { key: "*", pressed_by: "caller", type: "variable", section: "service_request", path: ["address", "verified"] },
-  { key: "#", pressed_by: "caller", type: "transfer", participant: "specialist" },
-];
-const invalid: KeypadActions = [
-  { key: "1", pressed_by: "caller", type: "variable", section: "account", path: ["verified"] },
-  { key: "2", pressed_by: "caller", type: "variable", section: "service_request", path: ["deleted"] },
-  { key: "3", pressed_by: "caller", type: "variable", section: "service_request", path: ["reference"] },
-  { key: "6", pressed_by: "caller", type: "transfer", participant: "dispatch" },
-  { key: "7", pressed_by: "caller", type: "transfer", participant: "removed" },
-];
+const populated: KeypadActions = {
+  caller: {
+    "6": { type: "transfer", participant: "billing" },
+    "1": { type: "variable", section: "service_request", path: ["callback_requested"] },
+    "*": { type: "variable", section: "service_request", path: ["address", "verified"] },
+    "#": { type: "transfer", participant: "specialist" },
+  },
+};
+const invalid: KeypadActions = {
+  caller: {
+    "1": { type: "variable", section: "account", path: ["verified"] },
+    "2": { type: "variable", section: "service_request", path: ["deleted"] },
+    "3": { type: "variable", section: "service_request", path: ["reference"] },
+    "6": { type: "transfer", participant: "dispatch" },
+    "7": { type: "transfer", participant: "removed" },
+  },
+};
 
 type State = "empty" | "populated" | "invalid" | "readOnly" | "add" | "transfer" | "edit" | "noVariables" | "noTransfers" | "oneKey" | "human" | "humanEmpty" | "humanAdd" | "humanNoTargets";
 function fixture(state: State) {
@@ -28,7 +32,7 @@ function fixture(state: State) {
   };
   if (!human && state !== "empty") {
     agent.keypad_actions = state === "invalid" ? invalid : state === "oneKey"
-      ? keypadKeys.filter(key => key !== "8").map(key => ({ key, pressed_by: "caller", type: "transfer", participant: "billing" }))
+      ? { caller: Object.fromEntries(keypadKeys.filter(key => key !== "8").map(key => [key, { type: "transfer", participant: "billing" }])) }
       : populated;
   }
   const document: SourceDocument = {
@@ -47,11 +51,15 @@ function fixture(state: State) {
     },
   };
   if (state === "human" || state === "humanAdd") {
-    document.source.participants.specialist!.keypad_actions = [
-      { key: "9", pressed_by: "specialist", type: "transfer", participant: "intake" },
-      { key: "9", pressed_by: "caller", type: "transfer", participant: "billing" },
-      { key: "1", pressed_by: "caller", type: "transfer", participant: "dispatch" },
-    ];
+    document.source.participants.specialist!.keypad_actions = {
+      self: {
+        "9": { type: "transfer", participant: "intake" },
+      },
+      caller: {
+        "9": { type: "transfer", participant: "billing" },
+        "1": { type: "transfer", participant: "dispatch" },
+      },
+    };
   }
   if (state === "humanNoTargets") {
     for (const [key, participant] of Object.entries(document.source.participants)) {
