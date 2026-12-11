@@ -35,7 +35,11 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
           Participant.t(),
           boolean(),
           nil | TextToSpeechRuntime.t(),
-          %{attempt_id: String.t(), deadline_ms: integer()}
+          %{
+            required(:attempt_id) => String.t(),
+            required(:deadline_ms) => integer(),
+            optional(:retiring_destination) => pid() | nil
+          }
         ) ::
           {:ok, Task.t()} | {:error, :unavailable}
   def prepare(
@@ -45,7 +49,7 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
         %Participant{} = destination,
         first_activation?,
         source_text_to_speech,
-        %{attempt_id: attempt_id, deadline_ms: deadline_ms}
+        %{attempt_id: attempt_id, deadline_ms: deadline_ms} = attempt
       )
       when is_boolean(first_activation?) and is_integer(deadline_ms) do
     scope = %{
@@ -59,14 +63,22 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
     task =
       Task.Supervisor.async_nolink(via(incarnation_id), fn ->
         Phase.run(scope, fn ->
-          ParticipantTransfer.DestinationPreparer.prepare(
-            request,
-            runtime,
-            destination,
-            first_activation?,
-            source_text_to_speech,
-            deadline_ms
-          )
+          with :ok <-
+                 Vxpipe.CallEngine.Guardrails.TransferAdmission.check_keypad(
+                   request,
+                   runtime.plan,
+                   deadline_ms
+                 ),
+               :ok <- await_retirement(Map.get(attempt, :retiring_destination), deadline_ms) do
+            ParticipantTransfer.DestinationPreparer.prepare(
+              request,
+              runtime,
+              destination,
+              first_activation?,
+              source_text_to_speech,
+              deadline_ms
+            )
+          end
         end)
       end)
 
@@ -75,6 +87,21 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
     {:ok, task}
   catch
     :exit, _reason -> {:error, :unavailable}
+  end
+
+  # A keypad return can arrive before the previous transfer tool has retired its agent.
+  defp await_retirement(nil, _deadline), do: :ok
+
+  defp await_retirement(pid, deadline) do
+    monitor = Process.monitor(pid)
+
+    receive do
+      {:DOWN, ^monitor, :process, ^pid, _} -> :ok
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        Process.demonitor(monitor, [:flush])
+        {:error, :deadline_elapsed}
+    end
   end
 
   @spec terminate(String.t(), pid()) :: :ok | {:error, :unavailable}

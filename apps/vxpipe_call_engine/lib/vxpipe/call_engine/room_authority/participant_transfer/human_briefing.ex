@@ -1,19 +1,27 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanBriefing do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.Archive.Recorder
+  alias Vxpipe.CallEngine.{BriefingTaskSupervisor, CallVariables}
+  alias Vxpipe.CallEngine.Flow.BriefingTemplate
   alias Vxpipe.CallEngine.Capability.TextToSpeech
   alias Vxpipe.CallEngine.{Id, Telemetry, TextToSpeechRequest}
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{HumanPreparation, Pending}
   alias Vxpipe.CallEngine.RoomAuthority.{Startup, State}
 
+  @render_timeout_ms 250
+  @heap_words 500_000
+
   @spec start(Pending.t(), HumanPreparation.t(), map(), State.t()) ::
-          {:ok, TextToSpeechRequest.t()} | {:error, :unavailable}
+          {:ok, TextToSpeechRequest.t(), State.t()} | {:error, :unavailable, State.t()}
   def start(
         %Pending{} = pending,
         %HumanPreparation{} = preparation,
         connection,
-        %State{}
+        %State{} = state
       ) do
+    {text, state} = text(pending.request, preparation.destination.participant, state)
+
     request = %TextToSpeechRequest{
       tenant_id: pending.request.tenant_id,
       room_id: pending.request.room_id,
@@ -27,12 +35,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanBriefing do
       output_sink: connection.output_sink,
       purpose: :transfer_briefing,
       source_policy: %{},
-      text: text(pending, preparation)
+      text: text
     }
 
     case TextToSpeech.synthesize(preparation.text_to_speech.pid, request) do
-      :ok -> {:ok, request}
-      {:error, _reason} -> {:error, :unavailable}
+      :ok -> {:ok, request, state}
+      {:error, _reason} -> {:error, :unavailable, state}
     end
   end
 
@@ -75,11 +83,49 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanBriefing do
     %{pending | briefing_started_at: nil, acceptance_started_at: nil}
   end
 
-  defp text(pending, preparation) do
-    notice = preparation.destination.participant.transfer_notice
+  defp text(request, participant, state) do
+    case render(participant, request.incarnation_id) do
+      {:ok, notice} ->
+        {Enum.join(Enum.reject([request.reason, notice], &(&1 in [nil, ""])), " "), state}
 
-    [pending.request.reason, notice]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join(" ")
+      {:error, reason} ->
+        recorder =
+          Recorder.internal_fact(state.archive_recorder, :private_briefing_failed,
+            id: Id.generate(:event),
+            occurred_at: DateTime.utc_now(:millisecond),
+            participant_id: participant.participant_id,
+            command_id: request.command_id,
+            correlation_id: request.correlation_id,
+            payload: %{reason: reason}
+          )
+
+        {request.reason || "", %{state | archive_recorder: recorder}}
+    end
   end
+
+  defp render(%{briefing_template: template}, incarnation) when not is_nil(template) do
+    task =
+      Task.Supervisor.async_nolink(BriefingTaskSupervisor, fn ->
+        Process.flag(:max_heap_size, %{size: @heap_words, kill: true, error_logger: false})
+        values = CallVariables.briefing_values(CallVariables.whereis(incarnation))
+        BriefingTemplate.render(template, values)
+      end)
+
+    case Task.yield(task, @render_timeout_ms) do
+      {:ok, result} ->
+        result
+
+      {:exit, _reason} ->
+        {:error, :render_failed}
+
+      nil ->
+        Task.shutdown(task, :brutal_kill)
+        {:error, :timeout}
+    end
+  catch
+    :exit, _ -> {:error, :render_failed}
+  end
+
+  # Plans published before template compilation contain only the literal notice.
+  defp render(participant, _incarnation), do: {:ok, participant.transfer_notice}
 end

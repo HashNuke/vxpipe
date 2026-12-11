@@ -1,6 +1,8 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.KeypadPress
+
   alias Vxpipe.CallEngine.RoomAuthority.{CallerAnswer, State}
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
@@ -17,13 +19,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
     if state.snapshot.tenant_id == request.tenant_id and
          state.snapshot.room_id == request.room_id and
          state.snapshot.incarnation_id == request.incarnation_id and
-         source_voice_authorized?(state, request) and
-         source != nil and source.kind == :agent and
+         source != nil and source_authorized?(source, request, state) and
          source.participant_id == request.source_participant_id and
-         request.destination_flow_key in source.transfers and
          transferable_destination?(destination) and
          destination.participant_id == request.destination_participant_id and
-         not MapSet.member?(state.participant_ids, request.destination_participant_id) and
+         available_destination?(request, state) and
          connection != nil and connection.participant_id == request.caller_participant_id do
       terminal_authorize(state, request)
     else
@@ -44,6 +44,38 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
       {:error, :caller_answer_pending} -> {:error, :rejected}
     end
   end
+
+  defp source_authorized?(
+         source,
+         %Request{trigger: %KeypadPress{key: key, pressed_by: presser}} = request,
+         state
+       ) do
+    allowlist = Vxpipe.CallEngine.Flow.Participant.transfer_allowlist(source)
+    active = Vxpipe.CallEngine.RoomAuthority.active_participant(state)
+
+    active == {source, request.source_activation_id, request.source_capability} and
+      keypad_destination_allowed?(allowlist, request, state) and
+      Enum.any?(
+        source.keypad_actions,
+        &(&1.type == :transfer and &1.key == key and
+            &1.pressed_by == presser and &1.participant == request.destination_flow_key)
+      )
+  end
+
+  defp source_authorized?(source, %Request{trigger: :model} = request, state) do
+    source.kind == :agent and request.destination_flow_key in source.transfers and
+      source_voice_authorized?(state, request)
+  end
+
+  defp keypad_destination_allowed?(nil, request, state) do
+    match?(
+      %{kind: :agent},
+      Map.get(state.participant_transfer_runtime.plan.participants, request.destination_flow_key)
+    )
+  end
+
+  defp keypad_destination_allowed?(allowlist, request, _state),
+    do: request.destination_flow_key in allowlist
 
   defp source_voice_authorized?(state, request) do
     text_voice_authorized?(state, request) or sts_voice_authorized?(state, request)
@@ -74,6 +106,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
   end
 
   defp sts_voice_authorized?(_state, _request), do: false
+
+  defp available_destination?(request, state) do
+    id = request.destination_participant_id
+
+    not MapSet.member?(state.participant_ids, id) or
+      (state.pending_participant_transfer == nil and match?(%KeypadPress{}, request.trigger) and
+         MapSet.member?(state.committed_departures, id))
+  end
 
   defp transferable_destination?(%{kind: :agent}), do: true
 

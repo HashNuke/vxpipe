@@ -562,6 +562,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
         assert payload == %{
                  "destination_flow_key" => destination.flow_key,
                  "destination_participant_id" => destination.participant_id,
+                 "trigger" => %{"type" => "model", "tool_call_id" => tool_call_id},
                  "source_flow_key" => source.flow_key
                }
     after

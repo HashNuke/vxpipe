@@ -2,7 +2,7 @@ defmodule Vxpipe.Calls.CallDetailsSource do
   @moduledoc "A permitted persisted-fact projection used to construct call details."
 
   @fields [:call, :participants, :transcript, :tools, :transfers, :usage, :variables, :artifacts]
-  @optional_fields [:decisions]
+  @optional_fields [:decisions, :keypad_presses]
   @list_fields [:participants, :transcript, :tools, :transfers, :artifacts]
   @map_fields [:call, :usage, :variables]
   @identity_fields [
@@ -38,6 +38,8 @@ defmodule Vxpipe.Calls.CallDetailsSource do
          true <- Enum.all?(@map_fields, &(attributes |> Keyword.fetch!(&1) |> is_map())),
          attributes = Keyword.put_new(attributes, :decisions, []),
          true <- is_list(Keyword.fetch!(attributes, :decisions)),
+         attributes = Keyword.put_new(attributes, :keypad_presses, []),
+         true <- is_list(Keyword.fetch!(attributes, :keypad_presses)),
          {:ok, attributes} <- canonicalize(attributes),
          :ok <- validate_call(Keyword.fetch!(attributes, :call)) do
       {:ok, struct!(__MODULE__, attributes)}
@@ -55,6 +57,7 @@ defmodule Vxpipe.Calls.CallDetailsSource do
       "participants" => source.participants,
       "transcript" => source.transcript,
       "tools" => source.tools,
+      "keypad_presses" => source.keypad_presses || [],
       "transfers" => source.transfers,
       "decisions" => source.decisions || [],
       "usage" => source.usage,

@@ -1,6 +1,8 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.KeypadPress
+
   alias Vxpipe.CallEngine.Event.ToolCallCompleted
   alias Vxpipe.CallEngine.Id
   alias Vxpipe.CallEngine.RoomAuthority.{EventPublisher, FirstMessage, State}
@@ -9,17 +11,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
 
   @spec finish(Pending.t(), map(), State.t()) :: State.t()
   def finish(%Pending{} = pending, result, %State{} = state) do
-    case Phase.finish(pending) do
+    {outbound_leg, released} = release_staff(state, pending.request)
+
+    case Phase.finish(pending, outbound_leg) do
       :ok ->
         Progress.publish(pending, :completed, [], state)
-        state = History.completed(state, pending.request)
+        state = History.completed(released, pending.request)
         state = publish(pending.request, result, state)
-        GenServer.reply(pending.from, {:ok, result})
+        Pending.reply(pending, {:ok, result})
         start_first_message(state, pending.request.caller_participant_id)
 
       {:error, _reason} ->
         Progress.publish(pending, :failed, [], state, :destination_commit_unavailable)
-        GenServer.reply(pending.from, {:error, :unavailable})
+        Pending.reply(pending, {:error, :unavailable})
+        History.failed(state, pending.request, :destination_commit_unavailable, :failed)
         exit(:shutdown)
     end
   end
@@ -33,6 +38,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
   end
 
   @spec publish(Request.t(), map(), State.t()) :: State.t()
+  def publish(%Request{trigger: %KeypadPress{}} = request, _result, state) do
+    Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.retire_source(
+      state,
+      request.source_capability,
+      request.source_participant_id
+    )
+  end
+
   def publish(%Request{} = request, result, %State{} = state) when is_map(result) do
     connection = Map.fetch!(state.connections, request.connection_id)
 
@@ -58,6 +71,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
     |> Map.update!(:background_tool_calls, &Map.delete(&1, request.tool_call_id))
     |> Map.update!(:next_sequence, &(&1 + 1))
   end
+
+  defp release_staff(
+         %State{accepted_staff: %{participant_id: id, outbound_leg: leg}} = state,
+         %Request{source_participant_id: id}
+       ),
+       do: {leg, %{state | accepted_staff: nil}}
+
+  defp release_staff(state, _request), do: {nil, state}
 
   defp start_first_message(state, caller_participant_id) do
     case FirstMessage.start(state) do

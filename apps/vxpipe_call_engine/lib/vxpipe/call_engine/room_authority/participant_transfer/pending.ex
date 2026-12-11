@@ -21,7 +21,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending do
   @type t :: %__MODULE__{
           attempt_id: String.t(),
           deadline_ms: integer(),
-          from: GenServer.from(),
+          from: GenServer.from() | nil,
           request: Request.t(),
           task: Task.t(),
           timer: reference(),
@@ -37,4 +37,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending do
             | Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Preparation.t()
             | Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanPreparation.t()
         }
+
+  def reply(%__MODULE__{from: nil}, _result), do: :ok
+  def reply(%__MODULE__{from: from}, result), do: GenServer.reply(from, result)
 end

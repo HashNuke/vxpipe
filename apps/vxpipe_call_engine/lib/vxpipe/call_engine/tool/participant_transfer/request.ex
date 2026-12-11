@@ -23,7 +23,8 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
     :destination_participant_id,
     :reason
   ]
-  defstruct @enforce_keys ++ [announcement: nil, request_origin: nil, transfer_admission: nil]
+  defstruct @enforce_keys ++
+              [trigger: :model, announcement: nil, request_origin: nil, transfer_admission: nil]
 
   @type t :: %__MODULE__{
           tenant_id: String.t(),
@@ -31,13 +32,14 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           incarnation_id: String.t(),
           source_flow_key: String.t(),
           source_participant_id: String.t(),
-          source_activation_id: String.t(),
-          source_capability: pid(),
+          source_activation_id: String.t() | nil,
+          source_capability: pid() | nil,
+          trigger: :model | Vxpipe.CallEngine.KeypadPress.t(),
           caller_participant_id: String.t(),
           connection_id: String.t(),
           command_id: String.t(),
           correlation_id: String.t(),
-          tool_call_id: String.t(),
+          tool_call_id: String.t() | nil,
           destination_flow_key: String.t(),
           destination_participant_id: String.t(),
           announcement: nil | String.t(),

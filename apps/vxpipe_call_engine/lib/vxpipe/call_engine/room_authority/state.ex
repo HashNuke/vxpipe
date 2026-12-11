@@ -27,6 +27,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 connection_monitors: %{},
                 connections: %{},
                 participant_transfer_runtime: nil,
+                accepted_staff: nil,
                 activated_agent_participant_ids: MapSet.new(),
                 pending_participant_transfer: nil,
                 transfer_verdicts: %{},
@@ -67,6 +68,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           archive_recorder: Recorder.t(),
           participant_transfer_runtime:
             nil | Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime.t(),
+          accepted_staff:
+            nil
+            | %{
+                connection_id: String.t(),
+                participant_id: String.t(),
+                outbound_leg: nil | Vxpipe.CallEngine.Telephony.OutboundLegHandle.t()
+              },
           activated_agent_participant_ids: MapSet.t(String.t()),
           call_lifecycle: nil | pid(),
           connection_monitors: %{optional(reference()) => String.t()},
@@ -160,4 +168,43 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
 
   def conversation_held?(state, participant_id),
     do: MapSet.member?(state.held_participant_ids, participant_id)
+
+  @doc false
+  def active_participant(
+        %__MODULE__{
+          participant_transfer_runtime: %{plan: plan},
+          startup_ready?: true,
+          opening_audio: %{phase: :open}
+        } = state
+      ) do
+    with {id, activation, capability} when is_pid(capability) <- active_binding(state) do
+      Enum.find_value(plan.participants, fn {_key, participant} ->
+        if participant.participant_id == id, do: {participant, activation, capability}
+      end)
+    else
+      _ -> nil
+    end
+  end
+
+  def active_participant(%__MODULE__{}), do: nil
+
+  defp active_binding(%{accepted_staff: %{connection_id: id, participant_id: staff}} = state) do
+    case Map.get(state.connections, id) do
+      %{admission: :main, participant_id: ^staff, pid: pid} -> {staff, nil, pid}
+      _ -> nil
+    end
+  end
+
+  defp active_binding(%{
+         text_capability: %{participant_id: id, activation_id: activation, pid: pid}
+       }),
+       do: {id, activation, GenServer.whereis(pid)}
+
+  defp active_binding(%{
+         speech_to_speech_runtime: %{participant_id: id, activation_id: activation},
+         speech_to_speech_capability: %{participant_id: id, pid: pid}
+       }),
+       do: {id, activation, pid}
+
+  defp active_binding(_state), do: nil
 end

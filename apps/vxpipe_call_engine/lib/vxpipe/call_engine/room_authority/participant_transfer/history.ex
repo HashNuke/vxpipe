@@ -2,11 +2,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Archive.Recorder
-  alias Vxpipe.CallEngine.Id
+  alias Vxpipe.CallEngine.{Id, KeypadPress}
   alias Vxpipe.CallEngine.RoomAuthority.State
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @failure_causes [
+    :call_ended,
     :deadline_elapsed,
     :destination_commit_unavailable,
     :destination_connection_unavailable,
@@ -18,11 +19,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
     :preparation_process_down,
     :preparation_supervisor_unavailable,
     :source_authority_changed,
-    :transfer_guardrail_blocked
+    :transfer_guardrail_blocked,
+    :transfer_guardrail_unavailable
   ]
 
   @type failure_cause ::
-          :deadline_elapsed
+          :call_ended
+          | :deadline_elapsed
           | :destination_commit_unavailable
           | :destination_connection_unavailable
           | :destination_media_unavailable
@@ -34,6 +37,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
           | :preparation_supervisor_unavailable
           | :source_authority_changed
           | :transfer_guardrail_blocked
+          | :transfer_guardrail_unavailable
 
   @type restoration_outcome :: :not_required | :completed | :failed | :timed_out
 
@@ -84,16 +88,33 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
         payload: payload
       )
 
-    %{state | archive_recorder: archive_recorder}
+    state = %{state | archive_recorder: archive_recorder}
+
+    case {request.trigger, kind} do
+      {%KeypadPress{} = press, :participant_transfer_completed} ->
+        KeypadPress.record(press, :applied, state)
+
+      {%KeypadPress{} = press, :participant_transfer_failed} ->
+        KeypadPress.record(press, {:failed, payload["cause"]}, state)
+
+      _ ->
+        state
+    end
   end
 
   defp identity_payload(request) do
     %{
+      "trigger" => trigger(request),
       "destination_flow_key" => request.destination_flow_key,
       "destination_participant_id" => request.destination_participant_id,
       "source_flow_key" => request.source_flow_key
     }
   end
+
+  defp trigger(%Request{trigger: :model, tool_call_id: id}),
+    do: %{"type" => "model", "tool_call_id" => id}
+
+  defp trigger(%Request{trigger: %KeypadPress{} = press}), do: KeypadPress.trigger(press)
 
   defp normalize_cause(cause) when cause in @failure_causes, do: cause
   defp normalize_cause(_cause), do: :preparation_process_down

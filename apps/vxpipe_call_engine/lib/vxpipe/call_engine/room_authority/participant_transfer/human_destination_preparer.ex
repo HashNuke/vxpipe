@@ -126,7 +126,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
   defp await_text_to_speech_resource(text_to_speech, resource, request, deadline_ms) do
     options = [
       owner: self(),
-      attempt_id: request.tool_call_id <> ":private-text-to-speech",
+      attempt_id: (request.tool_call_id || request.command_id) <> ":private-text-to-speech",
       deadline_ms: deadline_ms,
       resources: [resource]
     ]

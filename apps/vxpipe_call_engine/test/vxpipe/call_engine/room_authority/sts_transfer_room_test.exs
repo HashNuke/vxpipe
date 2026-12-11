@@ -39,6 +39,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     :ok
   end
 
+  test "a caller press transfers an active Morse agent and retires its session" do
+    context = room("test:scripted")
+    monitor = Process.monitor(context.capability)
+
+    assert {:ok, :started} =
+             CallEngine.keypad_input(
+               @tenant,
+               context.plan.room_id,
+               context.opened.incarnation_id,
+               context.caller.participant_id,
+               "6",
+               %{source: :media_stream, event_id: "sts:1"}
+             )
+
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 5_000
+
+    assert :sys.get_state(context.authority).text_capability.participant_id ==
+             context.destination.participant_id
+  end
+
   test "a transferred speech-to-speech agent hears and answers the original caller" do
     context = room(%{speech_to_speech: %{provider: "morse", model: "morse-duplex"}})
     destination = context.destination.participant_id
@@ -408,6 +428,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
           type: "agent",
           prompt: "Answer the caller.",
           tools: %{},
+          keypad_actions: [
+            %{key: "6", pressed_by: "caller", type: "transfer", participant: "billing"}
+          ],
           transfers: ["billing"],
           first_message: %{mode: "wait_for_input"},
           capabilities: %{speech_to_speech: speech}

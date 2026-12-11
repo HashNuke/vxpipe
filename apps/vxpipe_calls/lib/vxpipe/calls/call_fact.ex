@@ -26,6 +26,8 @@ defmodule Vxpipe.Calls.CallFact do
     :tool_call_completed,
     :tool_call_failed,
     :tool_call_cancelled,
+    :private_briefing_failed,
+    :keypad_pressed,
     :participant_transfer_started,
     :participant_transfer_completed,
     :participant_transfer_failed,

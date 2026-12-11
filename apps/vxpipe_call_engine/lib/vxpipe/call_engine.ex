@@ -143,7 +143,8 @@ defmodule Vxpipe.CallEngine do
 
   @doc "Submits a keypad press from a trusted phone leg to its room incarnation."
   @spec keypad_input(String.t(), String.t(), String.t(), String.t(), String.t(), map()) ::
-          {:ok, :not_implemented} | {:error, :invalid_keypad_input | :room_unavailable}
+          {:ok, :applied | :started | {:ignored | :failed, atom()}}
+          | {:error, :invalid_keypad_input | :room_unavailable}
   def keypad_input(tenant, room, incarnation, participant, key, event) do
     with {:ok, command} <- KeypadInput.new(tenant, room, incarnation, participant, key, event) do
       RoomSupervisor.keypad_input(command)

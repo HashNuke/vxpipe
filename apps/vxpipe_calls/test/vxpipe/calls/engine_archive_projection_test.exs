@@ -22,6 +22,28 @@ defmodule Vxpipe.Calls.EngineArchiveProjectionTest do
     end
   end
 
+  test "projects a keypad press independently of a tool invocation" do
+    transfer = transfer_fact(:participant_transfer_started)
+
+    press = %{
+      transfer
+      | kind: :keypad_pressed,
+        tool_call_id: nil,
+        payload: %{
+          "key" => "1",
+          "pressed_by" => "caller",
+          "event_id" => "press:1",
+          "outcome" => "ignored",
+          "reason" => "no_matching_action"
+        }
+    }
+
+    assert {:ok, projected} = EngineArchiveProjection.project(press)
+    assert projected.kind == :keypad_pressed
+    assert projected.tool_call_id == nil
+    assert projected.payload == press.payload
+  end
+
   defp transfer_fact(kind) do
     Fact.new!(
       id: "event-#{kind}",

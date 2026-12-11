@@ -21,7 +21,7 @@ defmodule Vxpipe.CallEngine.KeypadInputTest do
     event = %{source: :media_stream, event_id: "stream:2"}
 
     for key <- ~w(0 1 2 3 4 5 6 7 8 9 * #) do
-      assert {:ok, :not_implemented} =
+      assert {:ok, {:ignored, :no_active_participant}} =
                CallEngine.keypad_input(tenant, room, incarnation, "caller", key, event)
     end
 
