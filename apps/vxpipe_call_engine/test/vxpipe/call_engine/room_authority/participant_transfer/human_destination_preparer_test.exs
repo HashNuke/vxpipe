@@ -85,6 +85,40 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
              nil
   end
 
+  test "a destination voice that disconnects before readiness never starts the dial" do
+    plan = compile_plan()
+    staff = Map.fetch!(plan.participants, "human-support")
+    incarnation = unique_id("rinc-voice-failure")
+    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    request = %{request(plan, staff) | incarnation_id: incarnation}
+
+    options =
+      startup_options()
+      |> put_in(
+        [:text_to_speech, :providers, TTSFluxSession, :wire_options, :ready_on_start],
+        false
+      )
+      |> Keyword.put(
+        :outbound_leg_connector,
+        {Vxpipe.CallEngine.TestOutboundLegConnector, self()}
+      )
+
+    runtime = %Runtime{plan: plan, startup_options: options}
+    deadline = System.monotonic_time(:millisecond) + 2_000
+
+    task =
+      Task.async(fn -> HumanDestinationPreparer.prepare(request, runtime, staff, deadline) end)
+
+    assert_receive {:test_tts_transport_started, transport, _}, 1_000
+    Vxpipe.CallEngine.TestTextToSpeechTransport.disconnect(transport, :test_disconnect)
+    assert {:error, :destination_text_to_speech_unavailable} = Task.await(task)
+    refute_received {:test_outbound_leg_connect, _, _, _}
+
+    assert is_nil(
+             RoomCapabilitySupervisor.whereis_text_to_speech(incarnation, staff.participant_id)
+           )
+  end
+
   test "a dial failure stops an already prepared destination voice" do
     plan = compile_plan()
     destination = Map.fetch!(plan.participants, "human-support")

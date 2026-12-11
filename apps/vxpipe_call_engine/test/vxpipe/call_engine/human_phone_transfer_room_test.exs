@@ -148,6 +148,29 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
         begin_transfer(plan, room, caller, "phone-transfer")
       end
 
+      assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
+
+      authority = room_authority(plan)
+
+      assert {:ok, {:ignored, :transfer_in_progress}} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 "9",
+                 %{source: :media_stream, event_id: "busy"}
+               )
+
+      refute_transfer_preparation(authority, System.monotonic_time(:millisecond) + 250)
+
+      refute_received {:test_outbound_leg_connect, _, _, _}
+
+      TestTextToSpeechTransport.deliver_control(
+        briefing_tts,
+        ~s({"type":"Connected","request_id":"briefing-ready"})
+      )
+
       assert_receive {:test_outbound_leg_connect, connector_task,
                       %OutboundLegRequest{
                         tenant_id: tenant_id,
@@ -170,27 +193,6 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       assert participant_id == support.participant_id
       assert timeout > 0
       assert timeout <= 30_000
-
-      assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
-
-      authority = room_authority(plan)
-
-      assert {:ok, {:ignored, :transfer_in_progress}} =
-               CallEngine.keypad_input(
-                 plan.tenant_id,
-                 plan.room_id,
-                 room.incarnation_id,
-                 caller.participant_id,
-                 "9",
-                 %{source: :media_stream, event_id: "busy"}
-               )
-
-      refute_transfer_preparation(authority, System.monotonic_time(:millisecond) + 250)
-
-      TestTextToSpeechTransport.deliver_control(
-        briefing_tts,
-        ~s({"type":"Connected","request_id":"briefing-ready"})
-      )
 
       await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2_000)
 
@@ -355,11 +357,11 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
 
     begin_transfer(plan, room, caller, "deadline-phone-transfer")
 
+    assert_receive {:test_tts_transport_started, _briefing_tts, _connection}, 2_000
     assert_receive {:test_outbound_leg_connect, _connector_task, request, timeout}, 2_000
     assert request.to == "+15550001001"
     assert timeout > 0
     assert timeout <= 1_000
-    assert_receive {:test_tts_transport_started, _briefing_tts, _connection}, 2_000
 
     assert_receive {:vxpipe_event,
                     %ToolCallFailed{
@@ -370,6 +372,97 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
 
     assert_receive {:test_outbound_leg_disconnect, _cleanup_task, participant_id}, 2_000
     assert participant_id == request.participant_id
+  end
+
+  for outcome <- [:deadline, :cancellation] do
+    test "a blocked dial releases its allocated voice on #{outcome} and the caller can retry" do
+      plan = compile_plan(transfer_timeout_ms: 2_000)
+      caller = Map.fetch!(plan.participants, "caller")
+      staff = Map.fetch!(plan.participants, "human-support")
+      connector = {TestOutboundLegConnector, %{observer: self(), owner: self(), block?: true}}
+
+      assert {:ok, room} =
+               CallEngine.TestCallStartup.start_call(plan, outbound_leg_connector: connector)
+
+      caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :caller)
+      staff_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :staff)
+
+      assert {:ok, %ConnectionAttachment{admission: :main}} =
+               attach(plan, room, caller, "caller-connection", caller_sink)
+
+      CallEngine.TestCallStartup.await_ready(plan.room_id)
+      assert_receive {:test_tts_transport_started, _source, _}, 2_000
+      begin_transfer(plan, room, caller, "blocked-staff-dial")
+
+      assert_receive {:test_outbound_leg_connect, _dial, _request, _timeout}, 2_000
+      assert_receive {:test_tts_transport_started, transport, _}, 2_000
+      transport_monitor = Process.monitor(transport)
+
+      voice =
+        CallEngine.RoomCapabilitySupervisor.whereis_text_to_speech(
+          room.incarnation_id,
+          staff.participant_id
+        )
+
+      assert is_pid(voice)
+      voice_monitor = Process.monitor(voice)
+      authority = room_authority(plan)
+      pending = :sys.get_state(authority).pending_participant_transfer
+      assert is_nil(pending.preparation)
+      end_blocked_attempt(unquote(outcome), room, pending)
+      assert_receive {:vxpipe_event, %ToolCallFailed{tool_call_id: "blocked-staff-dial"}}, 4_000
+      assert_receive {:DOWN, ^voice_monitor, :process, ^voice, _}, 1_000
+      assert_receive {:DOWN, ^transport_monitor, :process, ^transport, _}, 1_000
+
+      assert {:ok, :started} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 "6",
+                 %{source: :media_stream, event_id: "retry-dial"}
+               )
+
+      assert_receive {:test_tts_transport_started, retry_tts, _}, 2_000
+      assert_receive {:test_outbound_leg_connect, retry_dial, _, _}, 2_000
+      send(retry_dial, :release_test_dial)
+      await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2_000)
+
+      assert {:ok,
+              %ConnectionAttachment{
+                admission: :transfer_preparation,
+                transfer_attempt_id: attempt
+              }} =
+               attach(plan, room, staff, "phone-leg", staff_sink)
+
+      assert :ok =
+               TestTransferConnection.control(
+                 transfer_control(plan, room, staff, attempt, :media_ready)
+               )
+
+      finish_private_briefing(
+        retry_tts,
+        staff_sink,
+        "The caller pressed 6. This call is recorded."
+      )
+
+      assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt}, 2_000
+
+      assert :ok =
+               TestTransferConnection.control(
+                 transfer_control(plan, room, staff, attempt, :accept)
+               )
+
+      assert_receive {:vxpipe_transfer_active, ^attempt}, 2_000
+    end
+  end
+
+  defp end_blocked_attempt(:deadline, _room, _pending), do: :ok
+
+  defp end_blocked_attempt(:cancellation, room, pending) do
+    assert :ok =
+             CallEngine.RoomTransferSupervisor.terminate(room.incarnation_id, pending.task.pid)
   end
 
   test "losing the exact outbound owner fails the pending transfer and retains the source" do
@@ -411,8 +504,8 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
 
     begin_transfer(plan, room, caller, "owner-loss-phone-transfer")
 
-    assert_receive {:test_outbound_leg_connect, _connector_task, request, _timeout}, 2_000
     assert_receive {:test_tts_transport_started, _briefing_tts, _connection}, 2_000
+    assert_receive {:test_outbound_leg_connect, _connector_task, request, _timeout}, 2_000
 
     monitor = Process.monitor(owner)
     send(owner, :stop)
@@ -449,7 +542,14 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  defaults: %{
                    model_type: "llm",
-                   capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+                   capabilities: %{
+                     speech_to_text: %{provider: "morse", model: "morse"},
+                     text_to_speech: %{
+                       provider: "deepgram",
+                       model: "flux-test-voice",
+                       options: %{encoding: "linear16", sample_rate: 48_000}
+                     }
+                   }
                  },
                  call_variables: %{
                    sections: %{
