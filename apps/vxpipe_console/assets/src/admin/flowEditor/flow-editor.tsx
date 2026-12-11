@@ -3,6 +3,7 @@ import { OpenedParticipantKeys, VoiceSummariesProvider, type VoiceSummaryTranspo
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelCatalog } from "../modelCatalog";
 import { ActionFailureContext } from "./action-failure-context";
+import { isSaveBlockingIssue } from "./draft-issues";
 import { editSource } from "./editSource";
 import { FlowNameDialog } from "./editor-header";
 import type { EditorSnapshot, SavedRevision } from "./editor-state";
@@ -61,9 +62,7 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
   const guarded = dirty || !!state.pending;
   const backendList = state.feedback.backendIssues ?? (state.feedback.backend ? [state.feedback.backend] : []);
   const issues = mergeBackendIssues(editor.issues, backendList);
-  // Save availability does not second-guess the shared save gate: form Save and
-  // JSON Apply block on save-blocking issues via editorReducer/applyJson, while
-  // every issue (including drafts) blocks Publish via issueCount below.
+  const invalidModel = editor.issues.some(issue => issue.path.includes("capabilities") && isSaveBlockingIssue(issue));
   const counts = issueCounts(state.document.source, issues);
   const document = reloading ? { ...state.document, readOnly: true } : state.document;
 
@@ -157,7 +156,7 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
       onBreadcrumbNavigate={href => depart({ kind: "leave", href })}
       backHref={backHref} onBack={() => depart({ kind: "leave", href: backHref })} revision={state.saved?.revision} publishedRevision={state.saved?.publishedRevision ?? undefined} publication={state.saved?.publication}
       dirty={dirty} issueCount={issues.length} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
-      saveDisabled={state.feedback.saveDisabled || hasJsonDrafts} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
+      saveDisabled={state.feedback.saveDisabled || hasJsonDrafts || invalidModel} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
       authoringDisabled={state.feedback.authoringDisabled || state.feedback.sessionExpired}
       onEditFlowName={() => setNameDraft(state.document.source.name ?? "")} onSaveDraft={editor.save} onPublish={editor.publish} onShowIssues={() => setIssuesOpen(true)} onShowSource={() => setSourceOpen(true)} />
     <FlowNameDialog open={nameDraft !== null} value={nameDraft ?? ""} issues={nameDraft === (state.document.source.name ?? "") ? issues : []} onValueChange={setNameDraft} onCancel={() => setNameDraft(null)} onSubmit={(event) => {
