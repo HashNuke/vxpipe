@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy, as: ResolvedMediaPolicy
 
-  @schema_version "20260915.01"
+  @schema_version Flow.schema_version()
 
   test "preserves omitted fields and explicit empty route maps" do
     input =
@@ -185,11 +185,13 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
   defp flow_input do
     %{
       schema_version: @schema_version,
-      entry_caller: "caller",
-      entry_receiver: "reception",
+      incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
-          model_inference: %{provider: "fixture", model: "test:scripted"}
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test:scripted"},
+          text_to_speech: %{provider: "morse", model: "morse"}
         }
       },
       participants: %{

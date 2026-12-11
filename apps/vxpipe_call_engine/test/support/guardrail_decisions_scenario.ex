@@ -366,6 +366,7 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       case kind do
         :native ->
           %{base | capabilities: %{speech_to_speech: %{provider: "morse", model: "morse"}}}
+          |> Map.put(:model_type, "speech_to_speech")
           |> Map.put(:guardrails, %{before_outgoing_transfer: route})
 
         :conversation ->
@@ -400,7 +401,11 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       opening_audio: nil,
       media_policy: %{save_transcripts: true},
       defaults: %{
-        capabilities: %{decisions: selection}
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          decisions: selection
+        }
       },
       participants: %{
         "caller" => %{

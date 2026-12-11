@@ -47,24 +47,29 @@ defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
              })
   end
 
-  test "rejects STS combined with text model path and output STT without STS" do
-    assert {:error, _} =
+  test "inactive response selections stay out of the selected runtime" do
+    speech = %{provider: "morse", model: "morse"}
+    llm = %{provider: "fixture", model: "echo"}
+
+    assert {:ok, native} =
              compile_with_agent_caps(%{
-               model_inference: %{provider: "fixture", model: "echo", options: %{}},
-               speech_to_speech: %{provider: "morse", model: "morse", options: %{}}
+               model_inference: llm,
+               text_to_speech: speech,
+               speech_to_speech: speech
              })
 
-    assert {:error, _} =
+    native_caps = native.participants["assistant"].capabilities
+    assert native_caps.speech_to_speech.provider == "morse"
+    assert is_nil(native_caps.model_inference) and is_nil(native_caps.text_to_speech)
+
+    assert {:ok, text} =
              compile_with_agent_caps(%{
-               speech_to_speech: %{provider: "morse", model: "morse", options: %{}},
-               text_to_speech: %{provider: "morse", model: "morse", options: %{}}
+               model_inference: llm,
+               text_to_speech: speech,
+               output_speech_to_text: speech
              })
 
-    assert {:error, _} =
-             compile_with_agent_caps(%{
-               model_inference: %{provider: "fixture", model: "echo", options: %{}},
-               output_speech_to_text: %{provider: "morse", model: "morse", options: %{}}
-             })
+    assert is_nil(text.participants["assistant"].capabilities.output_speech_to_text)
   end
 
   test "turn-control selection is independent of transcript sources" do
@@ -110,7 +115,8 @@ defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
   test "existing text-model selection still compiles unchanged" do
     assert {:ok, plan} =
              compile_with_agent_caps(%{
-               model_inference: %{provider: "fixture", model: "echo", options: %{}}
+               model_inference: %{provider: "fixture", model: "echo", options: %{}},
+               text_to_speech: %{provider: "morse", model: "morse"}
              })
 
     caps = plan.participants["assistant"].capabilities
@@ -120,17 +126,18 @@ defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
   end
 
   defp compile_with_agent_caps(agent_caps, caller_caps \\ %{}) do
+    model_type =
+      if Map.has_key?(agent_caps, :speech_to_speech), do: "speech_to_speech", else: "llm"
+
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       name: "STS selection",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: model_type, capabilities: caller_caps},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: caller_caps
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "assistant" => %{
           type: "agent",

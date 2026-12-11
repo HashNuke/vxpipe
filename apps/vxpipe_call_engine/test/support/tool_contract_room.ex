@@ -303,19 +303,23 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
   end
 
   defp compile!(store, path, mode) do
-    capabilities =
+    model_type = if path == :llm, do: "llm", else: "speech_to_speech"
+
+    agent_capabilities =
       if path == :llm,
-        do: %{model_inference: %{provider: "fixture", model: "test:scripted"}},
+        do: %{
+          model_inference: %{provider: "fixture", model: "test:scripted"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        },
         else: %{
           speech_to_speech: %{provider: "morse", model: path, options: %{unit_duration_ms: 20}}
         }
 
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: model_type, capabilities: %{}},
       tool_visibility: "full",
       call_variables: %{
         sections: %{
@@ -331,14 +335,13 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "assistant" => %{
           type: "agent",
           prompt: "Help the caller find their appointment.",
           first_message: %{mode: "wait_for_input"},
-          capabilities: capabilities,
+          capabilities: agent_capabilities,
           transfers: [],
           variable_permissions: %{"intake" => ["read", "write"]},
           tools: %{

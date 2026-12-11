@@ -5,16 +5,14 @@ defmodule Vxpipe.CallEngine.Flow.STSExampleTest do
 
   test "morse STS flow example compiles to an agent STS selection without a text model" do
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       name: "Morse STS example",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: "speech_to_speech", capabilities: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "assistant" => %{
           type: "agent",

@@ -839,11 +839,11 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
          }
        ) do
     source = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: stt_selection,
           model_inference: %{

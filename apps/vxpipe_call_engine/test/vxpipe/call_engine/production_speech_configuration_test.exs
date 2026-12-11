@@ -31,7 +31,7 @@ defmodule Vxpipe.CallEngine.ProductionSpeechConfigurationTest do
         provider: "fixture",
         model: "test"
       })
-      |> put_in([:participants, "caller", :capabilities, :speech_to_text], morse)
+      |> put_in([:defaults, :capabilities, :speech_to_text], morse)
       |> put_in([:participants, "receptionist", :capabilities, :text_to_speech], morse)
       |> put_in([:participants, "receptionist", :first_message], %{mode: "wait_for_input"})
 
@@ -77,10 +77,16 @@ defmodule Vxpipe.CallEngine.ProductionSpeechConfigurationTest do
 
   defp source do
     %{
-      schema_version: "20261004.01",
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receptionist"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
+          speech_to_text: %{
+            provider: "elevenlabs",
+            model: "scribe_v2_realtime",
+            credential_name: "elevenlabs"
+          },
           model_inference: %{
             provider: "google",
             model: "gemini-2.5-flash",
@@ -96,13 +102,6 @@ defmodule Vxpipe.CallEngine.ProductionSpeechConfigurationTest do
             mode: "receive",
             admission: "start_call",
             number: "+15550001000"
-          },
-          capabilities: %{
-            speech_to_text: %{
-              provider: "elevenlabs",
-              model: "scribe_v2_realtime",
-              credential_name: "elevenlabs"
-            }
           }
         },
         "receptionist" => %{

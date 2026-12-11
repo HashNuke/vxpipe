@@ -871,9 +871,9 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
-                 entry_caller: "one",
-                 entry_receiver: "departing",
+                 schema_version: Flow.schema_version(),
+                 incoming_call: %{caller: "one", handled_by: "departing"},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  media_policy: %{record_audio: true},
                  participants: participants
                },

@@ -72,10 +72,9 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
     room_id = unique_id("room-policy-failure")
 
     input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => human_participant(),
@@ -124,8 +123,7 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
   defp human_participant do
     %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
   end
 

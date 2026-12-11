@@ -35,17 +35,34 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
           %{speech_to_speech: duplex}
       end
 
+    {model_type, defaults_capabilities} =
+      case mode do
+        :llm_tts ->
+          {"llm",
+           %{
+             speech_to_text: %{
+               provider: "elevenlabs",
+               model: "scribe_v2_realtime",
+               vad: true
+             }
+           }}
+
+        :sts_provider ->
+          {"speech_to_speech", %{}}
+
+        :sts_duplex ->
+          {"speech_to_speech", %{}}
+      end
+
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "agent",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "agent"},
+      defaults: %{model_type: model_type, capabilities: defaults_capabilities},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: caller_capabilities(mode)
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "agent" => %{
           type: "agent",
@@ -70,12 +87,6 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
     {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
-
-  defp caller_capabilities(:llm_tts) do
-    %{speech_to_text: %{provider: "elevenlabs", model: "scribe_v2_realtime", vad: true}}
-  end
-
-  defp caller_capabilities(_mode), do: %{}
 
   defp input_pcm(:llm_tts) do
     @spoken_answer <> :binary.copy(<<0>>, 48_000)

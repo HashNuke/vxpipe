@@ -84,7 +84,10 @@ defmodule Vxpipe.CallEngine.OutgoingCallReviewTest do
     input = %{
       schema_version: Flow.schema_version(),
       outgoing_call: %{callee: "customer", handled_by: "assistant", ring_timeout_ms: 5_000},
-      defaults: %{capabilities: %{}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+      },
       wait_sounds: nil,
       call_variables: %{sections: %{}},
       participants: %{

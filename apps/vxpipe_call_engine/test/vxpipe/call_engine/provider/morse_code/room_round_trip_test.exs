@@ -26,7 +26,6 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.RoomRoundTripTest do
 
   alias Vxpipe.CallEngine.Media.{AudioFrame, AudioOutputFrame}
   alias Vxpipe.Providers.MorseCode.TTSSession, as: MorseCodeTTS
-  alias Vxpipe.CallEngine.Provider.MorseCode.Config
   alias Vxpipe.CallEngine.Provider.MorseCode.{Config, Decoder, Encoder}
   alias Vxpipe.Providers.MorseCode.STTSession, as: MorseCodeSTTSession
   alias Vxpipe.CallEngine.TestAudioOutputSink
@@ -271,11 +270,11 @@ defmodule Vxpipe.CallEngine.Provider.MorseCode.RoomRoundTripTest do
 
   defp flow_input do
     %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{
             provider: "morse",

@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.TestArchiveWriter
 
-  @schema_version "20260915.01"
+  @schema_version Flow.schema_version()
 
   test "readiness exposes initialized bindings without values or invalidation by ordinary updates" do
     %{server: server, identity: identity} = start_variables()
@@ -695,9 +695,14 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
   defp flow_input do
     %{
       schema_version: @schema_version,
-      entry_caller: "caller",
-      entry_receiver: "reception",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "default"}}},
+      incoming_call: %{caller: "caller", handled_by: "reception"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "default"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       call_variables: %{
         sections: %{
           "customer" => %{

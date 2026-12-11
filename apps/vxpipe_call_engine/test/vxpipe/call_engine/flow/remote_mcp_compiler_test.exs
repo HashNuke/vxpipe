@@ -128,10 +128,10 @@ defmodule Vxpipe.CallEngine.Flow.RemoteMCPCompilerTest do
 
   defp flow_input do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "reception",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "test:scripted"},

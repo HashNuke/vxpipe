@@ -240,6 +240,7 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
 
     input =
       source
+      |> put_in([:defaults, :model_type], "speech_to_speech")
       |> put_in([:defaults, :capabilities], %{speech_to_speech: voice})
       |> put_in([:participants, "billing", :model_type], "llm")
       |> put_in([:participants, "billing", :capabilities], source.defaults.capabilities)
@@ -562,7 +563,9 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
     input =
       transfer_flow()
       |> put_in([:defaults, :capabilities], %{
-        model_inference: %{provider: "fixture", model: "default"}
+        speech_to_text: %{provider: "morse", model: "morse"},
+        model_inference: %{provider: "fixture", model: "default"},
+        text_to_speech: %{provider: "morse", model: "morse"}
       })
       |> Map.put(:transfer_policy, %{attempt_timeout_ms: 120_000})
 
@@ -630,11 +633,12 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
 
   defp transfer_flow do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "reception",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "default"},
           text_to_speech: %{provider: "morse", model: "morse"}
         }

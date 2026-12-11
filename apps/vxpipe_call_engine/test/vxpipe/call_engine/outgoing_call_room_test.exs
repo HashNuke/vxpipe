@@ -617,18 +617,31 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
   end
 
   defp plan(options \\ []) do
+    handler_capabilities =
+      Keyword.get(options, :capabilities, %{
+        model_inference: %{
+          provider: "fixture",
+          model: Keyword.get(options, :model, "test:scripted")
+        }
+      })
+
+    handler_model_type =
+      if Map.has_key?(handler_capabilities, :speech_to_speech),
+        do: "speech_to_speech",
+        else: "llm"
+
+    handler_defaults =
+      if handler_model_type == "llm",
+        do: %{text_to_speech: %{provider: "morse", model: "morse"}},
+        else: %{}
+
     handler = %{
       type: "agent",
       prompt: "Introduce yourself.",
       tools: %{},
       transfers: [],
-      capabilities:
-        Keyword.get(options, :capabilities, %{
-          model_inference: %{
-            provider: "fixture",
-            model: Keyword.get(options, :model, "test:scripted")
-          }
-        })
+      model_type: handler_model_type,
+      capabilities: handler_capabilities
     }
 
     handler =
@@ -643,7 +656,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
         handled_by: "assistant",
         ring_timeout_ms: Keyword.get(options, :ring_timeout_ms, 5_000)
       },
-      defaults: %{capabilities: %{}},
+      defaults: %{model_type: handler_model_type, capabilities: handler_defaults},
       wait_sounds: nil,
       call_variables: %{sections: %{}},
       participants:

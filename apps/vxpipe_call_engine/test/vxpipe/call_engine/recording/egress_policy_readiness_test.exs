@@ -239,10 +239,10 @@ defmodule Vxpipe.CallEngine.Recording.EgressPolicyReadinessTest do
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
+                 schema_version: Flow.schema_version(),
+                 incoming_call: %{caller: "caller", handled_by: "receiver"},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  media_policy: %{record_audio: true},
-                 entry_caller: "caller",
-                 entry_receiver: "receiver",
                  participants: participants
                },
                resource_id: "recording-tap-policy",

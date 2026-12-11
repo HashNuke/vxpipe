@@ -604,16 +604,17 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       if conversation_mode, do: Map.put(tool, :conversation_mode, conversation_mode), else: tool
 
     input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+      },
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receiver" => %{
           type: "agent",
@@ -697,6 +698,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
                participant_id: caller.participant_id,
                connection_id: connection_id,
                correlation_id: unique_id("turn"),
+               audio_response: false,
                content: content,
                deadline: future_deadline()
              )

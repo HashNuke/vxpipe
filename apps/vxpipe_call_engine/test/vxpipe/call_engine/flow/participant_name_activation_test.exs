@@ -99,6 +99,7 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantNameActivationTest do
       schema_version: @schema_version,
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "default"},
           text_to_speech: %{provider: "morse", model: "morse"}
@@ -119,6 +120,7 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantNameActivationTest do
       schema_version: @schema_version,
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "speech_to_speech",
         capabilities: %{speech_to_speech: %{provider: "morse", model: "morse"}}
       },
       participants: %{

@@ -1557,8 +1557,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     participants = %{
       "caller" => %{
         type: "human",
-        connection: %{service: "web", mode: "receive", admission: "start_call"},
-        capabilities: if(human_stt?, do: %{speech_to_text: speech}, else: %{})
+        connection: %{service: "web", mode: "receive", admission: "start_call"}
       },
       "assistant" => %{
         type: "agent",
@@ -1586,11 +1585,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
     source = %{
       media_policy: %{record_audio: recording_toggle? == true},
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: nil,
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "speech_to_speech",
+        capabilities: if(human_stt?, do: %{speech_to_text: speech}, else: %{})
+      },
       participants: participants
     }
 

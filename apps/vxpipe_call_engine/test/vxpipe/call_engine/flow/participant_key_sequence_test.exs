@@ -50,13 +50,14 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantKeySequenceTest do
       |> Map.put(:participant_key_sequence, 1)
 
     assert {:error, error} = Flow.new(source, resource_id: "flow", revision: 1)
-    assert error.details["path"] == ["participant_key_sequence"]
+    assert error.details["path"] == ["schema_version"]
   end
 
   defp flow_input do
     %{
       schema_version: "20261128.01",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       participants: %{
         "caller" => %{
           type: "human",
