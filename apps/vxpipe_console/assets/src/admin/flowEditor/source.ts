@@ -24,7 +24,11 @@ export function parsePortableJson(json: string, scope: "participant" | "flow"): 
   }
   const participants = scope === "participant" ? [tokens] : record(tokens.participants) ? Object.values(tokens.participants) : [];
   for (const participant of participants) {
-    if (!record(participant) || !Array.isArray(participant.prompt_mentions)) continue;
+    if (!record(participant)) continue;
+    if (participant.type === "entry" && participant.wait_for_key_ms === float) {
+      throw new Error("wait_for_key_ms must be a JSON integer.");
+    }
+    if (!Array.isArray(participant.prompt_mentions)) continue;
     for (const [index, mention] of participant.prompt_mentions.entries()) {
       if (!record(mention)) continue;
       for (const offset of ["start", "end"]) {

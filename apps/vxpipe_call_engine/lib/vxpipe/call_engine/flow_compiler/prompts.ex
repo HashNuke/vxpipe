@@ -20,6 +20,9 @@ defmodule Vxpipe.CallEngine.FlowCompiler.Prompts do
     end)
   end
 
+  defp resolve_prompt_after_tools(%ResolvedCallPlan.Participant{kind: :entry}, _flow, _sources),
+    do: {:ok, nil}
+
   defp resolve_prompt_after_tools(
          %ResolvedCallPlan.Participant{kind: :human} = resolved,
          %Flow{} = flow,

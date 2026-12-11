@@ -104,6 +104,9 @@ defmodule Vxpipe.CallEngine.Flow.KeypadAction do
       {nil, _allowlist} ->
         invalid(location, "references a missing participant")
 
+      {%{kind: :entry}, _} ->
+        invalid(location, "cannot reference Entry")
+
       {target, nil} ->
         check(
           key != owner.flow_key and target.kind == :agent,

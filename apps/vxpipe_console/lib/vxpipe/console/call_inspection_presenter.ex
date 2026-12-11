@@ -112,7 +112,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   defp incarnation(%PreparedCall{}), do: nil
 
   defp participants(%PreparedCall{plan: %ResolvedCallPlan{} = plan} = call, history) do
-    plan.participants
+    ResolvedCallPlan.room_participants(plan)
     |> Enum.sort_by(fn {flow_key, _participant} ->
       participant_order(flow_key, plan)
     end)

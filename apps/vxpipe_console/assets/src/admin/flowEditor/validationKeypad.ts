@@ -21,7 +21,7 @@ export function validateKeypad(fields: Fields, source: ObjectValue, participants
     const row = fields.object(value, rowPath);
     const targets = row.type === "transfer" ? ["participant"] : ["section", "path"];
     fields.object(row, rowPath, ["type", ...targets]);
-    fields.enumeration(row.type, [...rowPath, "type"], item.type === "human" ? ["transfer"] : ["transfer", "variable"]);
+    fields.enumeration(row.type, [...rowPath, "type"], item.type === "agent" ? ["transfer", "variable"] : ["transfer"]);
     if (row.type === "transfer") {
       const target = row.participant;
       const location = [...rowPath, "participant"];

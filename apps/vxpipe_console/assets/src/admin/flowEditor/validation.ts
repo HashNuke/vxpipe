@@ -23,7 +23,9 @@ export function validateSource(value: unknown): SourceIssue[] {
     fields.issue(["conversation_languages"], "must list distinct supported language tags");
   }
   fields.text(source.name, ["name"], 256, true);
-  const participants = fields.object(source.participants, ["participants"]);
+  const allParticipants = fields.object(source.participants, ["participants"]);
+  const { __entry__: entry, ...participants } = allParticipants;
+  if (Object.hasOwn(allParticipants, "__entry__")) validateParticipant(fields, source, "__entry__", entry, participants);
   if (source.participant_key_sequence !== undefined) {
     const path = ["participant_key_sequence"];
     if (typeof source.schema_version === "string" && editableSchemaVersions.includes(source.schema_version)) {
@@ -32,7 +34,7 @@ export function validateSource(value: unknown): SourceIssue[] {
       fields.issue(path, "is not supported in this schema version");
     }
   }
-  if (!Object.keys(participants).length) fields.issue(["participants"], "must be a non-empty object");
+  if (!Object.keys(allParticipants).length) fields.issue(["participants"], "must be a non-empty object");
   for (const [key, participant] of Object.entries(participants)) validateParticipant(fields, source, key, participant, participants);
   validateParticipantNames(fields, participants);
   direction(fields, source, participants);

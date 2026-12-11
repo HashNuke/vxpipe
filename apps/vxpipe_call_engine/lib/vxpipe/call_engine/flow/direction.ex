@@ -92,7 +92,11 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
 
   defp identifier(input, field, path) do
     with {:ok, value} <- Validation.fetch(input, field, @code, @message, path) do
-      Validation.identifier(value, @code, @message, path ++ [Atom.to_string(field)])
+      location = path ++ [Atom.to_string(field)]
+
+      if value == "__entry__",
+        do: invalid(location, "cannot reference Entry"),
+        else: Validation.identifier(value, @code, @message, location)
     end
   end
 

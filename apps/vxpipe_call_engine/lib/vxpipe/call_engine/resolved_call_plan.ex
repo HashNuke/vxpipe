@@ -60,6 +60,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     Vxpipe.CallEngine.ResolvedCallPlan.VariableSection,
     Vxpipe.CallEngine.Flow.Participant,
     Vxpipe.CallEngine.Flow.KeypadAction,
+    Vxpipe.CallEngine.Flow.EntrySettings,
     Vxpipe.CallEngine.Flow.BriefingTemplate,
     Solid.Template,
     Solid.Parser.Loc,
@@ -111,6 +112,9 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   @doc false
   def ensure_data_loaded!,
     do: Enum.each(@data_modules ++ @briefing_tag_modules, &Code.ensure_loaded!/1)
+
+  @doc "Participants exposed to the room and call inspection before Entry runtime activation."
+  def room_participants(plan), do: Map.delete(plan.participants, "__entry__")
 
   @doc "The selected keypad source. Plans predating source selection use the media stream."
   def dtmf_source(%{dtmf_source: source}), do: source

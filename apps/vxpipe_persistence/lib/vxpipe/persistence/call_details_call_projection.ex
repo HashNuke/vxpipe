@@ -2,6 +2,7 @@ defmodule Vxpipe.Persistence.CallDetailsCallProjection do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Flow.ConnectionIntent
+  alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.ResolvedCallPlan.Participant
   alias Vxpipe.Calls.PreparedCall
 
@@ -44,7 +45,7 @@ defmodule Vxpipe.Persistence.CallDetailsCallProjection do
 
   @spec participants(CallDetailsSourceRead.t()) :: [map()]
   def participants(%CallDetailsSourceRead{} = read) do
-    read.call.plan.participants
+    ResolvedCallPlan.room_participants(read.call.plan)
     |> Map.values()
     |> Enum.sort_by(& &1.flow_key)
     |> Enum.map(&participant(&1, read))

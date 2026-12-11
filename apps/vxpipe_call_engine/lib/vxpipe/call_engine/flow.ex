@@ -142,7 +142,8 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, call_variables} <- CallVariables.new(Map.get(input, :call_variables, %{})),
          {:ok, participants_input} <-
            FlowValidation.fetch(input, :participants, code, message, []),
-         {:ok, participants} <- participants(participants_input, direction, schema_input),
+         {:ok, parsed} <- participants(participants_input, direction, schema_input),
+         {entry, participants} = Map.split(parsed, ["__entry__"]),
          {:ok, sequence} <-
            ParticipantKeySequence.from_optional(
              Map.fetch(input, :participant_key_sequence),
@@ -153,7 +154,7 @@ defmodule Vxpipe.CallEngine.Flow do
          :ok <- Direction.validate(direction, participants),
          :ok <- validate_decisions_guardrails(defaults, participants, code, message),
          :ok <-
-           Vxpipe.CallEngine.Flow.KeypadAction.validate(participants, call_variables.sections),
+           Vxpipe.CallEngine.Flow.KeypadAction.validate(parsed, call_variables.sections),
          {:ok, participants} <-
            Vxpipe.CallEngine.Flow.BriefingTemplate.compile_participants(
              participants,
@@ -191,7 +192,7 @@ defmodule Vxpipe.CallEngine.Flow do
          wait_sounds: wait_sounds,
          media_policy: media_policy,
          call_variables: call_variables,
-         participants: participants,
+         participants: Map.merge(entry, participants),
          participant_key_sequence: sequence,
          transfer_policy: transfer_policy,
          tool_visibility: tool_visibility,
@@ -271,7 +272,12 @@ defmodule Vxpipe.CallEngine.Flow do
                key,
                participant_input,
                Direction.participant_options(direction, key, inherit_entry_settings?) ++
-                 [guardrails?: guardrails?, names?: inherit_entry_settings?]
+                 [
+                   entry_receiver: direction.handled_by,
+                   entry?: schema_version == @schema_version,
+                   guardrails?: guardrails?,
+                   names?: inherit_entry_settings?
+                 ]
              ) do
           {:ok, participant} -> {:cont, {:ok, Map.put(participants, key, participant)}}
           {:error, _error} = error -> {:halt, error}

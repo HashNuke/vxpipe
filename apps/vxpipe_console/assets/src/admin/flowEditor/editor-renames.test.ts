@@ -60,12 +60,9 @@ test("renaming then deleting and reusing the name tracks nothing", () => {
   expect(started.pending).not.toHaveProperty("participantRenames");
 });
 
-test("a __proto__ rename is tracked as an ordinary key", () => {
+test("a rename to a reserved key cannot be saved", () => {
   const state = rename(saved(), "intake", "__proto__");
-  const started = editorReducer(state, { type: "start", action: "save" });
-  expect(Object.prototype.hasOwnProperty.call(started.pending!.participantRenames!, "__proto__")).toBe(false);
-  expect(Object.prototype.hasOwnProperty.call(started.pending!.participantRenames!, "intake")).toBe(true);
-  expect(started.pending!.participantRenames!.intake).toBe("__proto__");
+  expect(editorReducer(state, { type: "start", action: "save" }).pending).toBeUndefined();
 });
 
 test("a swap within one save stays correct", () => {

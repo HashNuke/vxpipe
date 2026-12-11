@@ -5,6 +5,67 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
   alias Vxpipe.CallEngine.Flow.OpeningAudio
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
 
+  test "current plans include a default Entry for the handler" do
+    input = Map.delete(current_input(), :opening_audio)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+
+    assert %{kind: :entry, keypad_actions: [], wait_for_key_ms: 7000, on_no_key: :hangup} =
+             entry = plan.participants["__entry__"]
+
+    assert is_binary(entry.participant_id)
+    assert Flow.Participant.transfer_allowlist(entry) == [plan.entry_receiver]
+    assert entry.while_present.record_audio == :inherit
+  end
+
+  test "incoming and outgoing Entry menus compile caller transfers in keypad order" do
+    input = Map.delete(current_input(), :opening_audio)
+
+    outgoing =
+      input
+      |> Map.delete(:incoming_call)
+      |> Map.put(:outgoing_call, %{callee: "caller", handled_by: "reception"})
+      |> put_in([:participants, "caller", :connection], %{service: "phone", mode: "dial"})
+
+    for source <- [input, outgoing] do
+      entry = %{
+        type: "entry",
+        wait_for_key_ms: 1000,
+        on_no_key: "handoff",
+        while_present: %{record_audio: false},
+        keypad_actions: %{
+          caller: %{
+            "#" => %{type: "transfer", participant: "reception"},
+            "2" => %{type: "transfer", participant: "caller"}
+          }
+        }
+      }
+
+      source = put_in(source, [:participants, "__entry__"], entry)
+      assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
+
+      assert Flow.Participant.transfer_allowlist(flow.participants["__entry__"]) == [
+               "reception",
+               "caller"
+             ]
+
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+      resolved = Map.fetch!(plan.participants, "__entry__")
+      assert Flow.Participant.transfer_allowlist(resolved) == ["reception", "caller"]
+
+      assert Enum.map(resolved.keypad_actions, &{&1.key, &1.pressed_by}) == [
+               {"2", :caller},
+               {"#", :caller}
+             ]
+
+      assert resolved.wait_for_key_ms == 1000
+      assert resolved.on_no_key == :handoff
+      assert resolved.while_present.record_audio == false
+      assert resolved.tools == %{}
+      assert resolved.activation_id == nil
+    end
+  end
+
   test "current text openings pin the call's default TTS and credential even for human handlers" do
     voice = %{
       provider: "deepgram",

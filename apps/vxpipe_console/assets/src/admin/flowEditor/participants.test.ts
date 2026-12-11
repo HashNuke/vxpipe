@@ -25,6 +25,17 @@ test("renaming rewrites every participant reference and preserves literal text",
   expect(renameParticipant(original, "caller", "customer").source.incoming_call?.caller).toBe("customer");
 });
 
+test("renaming a transfer target rewrites the caller keypad on Entry", () => {
+  const source = document().source;
+  const original = parseSource(JSON.stringify({ ...source, schema_version: "20261128.01", participants: {
+    ...source.participants,
+    __entry__: { type: "entry", keypad_actions: { caller: { "1": { type: "transfer", participant: "assistant" } } } },
+  } }));
+  expect(renameParticipant(original, "assistant", "reception").source.participants.__entry__).toMatchObject({
+    keypad_actions: { caller: { "1": { type: "transfer", participant: "reception" } } },
+  });
+});
+
 test("participant names are validated and cannot overwrite another participant", () => {
   for (const key of ["", "bad name", "human"]) expect(() => renameParticipant(document(), "assistant", key)).toThrow();
   expect(() => renameParticipant(document(), "missing", "new")).toThrow();
