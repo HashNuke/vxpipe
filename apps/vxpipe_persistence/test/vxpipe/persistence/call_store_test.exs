@@ -4,7 +4,6 @@ defmodule Vxpipe.Persistence.CallStoreTest do
   import Ecto.Query
 
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
-  alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
   alias Vxpipe.Calls
   alias Vxpipe.Calls.{Administration, VariableSnapshot}
@@ -73,11 +72,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
 
     input =
       if context[:opening_audio] do
-        Map.put(flow_input(), :opening_audio, %{
-          type: "text",
-          text: "A private opening.",
-          text_to_speech: %{provider: "morse", model: "morse"}
-        })
+        Map.put(flow_input(), :opening_audio, %{type: "text", text: "A private opening."})
       else
         flow_input()
       end
@@ -1178,8 +1173,17 @@ defmodule Vxpipe.Persistence.CallStoreTest do
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(attach_command)
-    Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, attachment} =
+             Vxpipe.CallEngine.TestTransferConnection.attach(attach_command, nil,
+               input_track: %{
+                 track_id: "track-morse",
+                 codec: :linear16,
+                 sample_rate: 16_000,
+                 channels: 1
+               }
+             )
+
+    Vxpipe.CallEngine.TestCallStartup.await_ready(claim.call.plan.room_id)
 
     assert {:ok, send_command} =
              SendText.new(
@@ -1194,14 +1198,14 @@ defmodule Vxpipe.Persistence.CallStoreTest do
                deadline: future_deadline()
              )
 
-    assert :ok = CallEngine.send_text(send_command)
+    assert :ok = Vxpipe.CallEngine.TestTransferConnection.send_text(send_command)
     assert_receive {:test_agent_runtime_stream, provider, _request}
     assert {:ok, tool_call} = ToolCall.new(id: "hangup-durable", name: "hangup", arguments: %{})
     assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [tool_call])
     send(provider, {:test_agent_runtime_response, {:ok, response}})
 
-    assert_receive {:DOWN, monitor, :process, _room, _reason}
-    assert monitor == attachment.room_monitor
+    room_monitor = attachment.room_monitor
+    assert_receive {:DOWN, ^room_monitor, :process, _room, _reason}, 2_000
     assert_receive {:DOWN, ^archive_monitor, :process, _subscriber, :normal}, 2_000
 
     assert {:ok, ended} = Calls.fetch_call(context.tenant.key, call.id, context.options)
@@ -1343,12 +1347,16 @@ defmodule Vxpipe.Persistence.CallStoreTest do
 
   defp flow_input do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Persistence admission",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
-        capabilities: %{model_inference: %{provider: "fixture", model: "test:scripted"}}
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test:scripted"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{
         sections: %{

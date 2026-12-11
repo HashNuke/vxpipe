@@ -521,11 +521,17 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
 
   defp flow_input do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Inbound phone",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

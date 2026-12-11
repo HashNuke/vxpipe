@@ -89,12 +89,18 @@ defmodule Vxpipe.Persistence.TestTelephonyAdmissionFixture do
 
   def source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Incoming credentials",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "local"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "local"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

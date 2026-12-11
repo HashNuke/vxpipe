@@ -251,7 +251,9 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
     Repo.update_all(
       from(r in Vxpipe.Persistence.Schema.TelephonyRoute,
         where: r.flow_revision_id == ^revision.id
-      ), set: [published_at: now])
+      ),
+      set: [published_at: now]
+    )
 
     assert {:ok, %{applications: [%{published_routes: routes}]} = safe} =
              directory(data, data.first)
@@ -377,12 +379,18 @@ defmodule Vxpipe.Persistence.OperatorTelephonyApplicationsTest do
 
   defp source(number) do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Phone application",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "local"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "local"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",
