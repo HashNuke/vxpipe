@@ -333,6 +333,71 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     assert {:ok, _} = FlowAuthoring.publish(actor, tenant.key, saved.flow_id, 2, options)
   end
 
+  test "a missing transfer briefing voice survives draft fetch and blocks publish until corrected" do
+    repo = start_supervised!(TestMemoryRepository)
+
+    options = [
+      credential_repository: TestMemoryRepository.credential_repository(repo),
+      flow_repository: TestMemoryRepository.flow_repository(repo),
+      registries: %{host_tools: %{}}
+    ]
+
+    assert {:ok, tenant, _} = Administration.bootstrap_tenant("Staff briefing", [:admin], options)
+    actor = InstallationOperator.authority()
+
+    direct = %{
+      type: "human",
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
+    }
+
+    source = %{
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      incoming_call: %{caller: "customer", handled_by: "reception"},
+      defaults: %{model_type: "llm", capabilities: %{}},
+      participants: %{
+        "customer" => direct,
+        "reception" => direct,
+        "staff" => put_in(direct.connection.admission, "transfer")
+      }
+    }
+
+    assert {:ok, saved} = FlowAuthoring.save(actor, tenant.key, source, options)
+    assert {:ok, stored} = Flows.fetch(tenant.key, saved.flow_id, saved.revision, options)
+
+    assert [
+             %{
+               "code" => "missing_model_selection",
+               "details" => %{
+                 "consumer" => "staff",
+                 "purpose" => "staff_briefing",
+                 "path" => ["defaults", "capabilities", "text_to_speech"],
+                 "reason" =>
+                   "staff needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models."
+               }
+             }
+           ] = issues = stored.validation_errors
+
+    assert saved.validation_errors == issues
+
+    assert {:error, {:flow_not_publishable, ^issues}} =
+             FlowAuthoring.publish(actor, tenant.key, saved.flow_id, saved.revision, options)
+
+    corrected =
+      put_in(source, [:participants, "staff", :capabilities], %{
+        text_to_speech: %{provider: "morse", model: "morse"}
+      })
+
+    assert {:ok, %{revision: 2, validation_errors: []}} =
+             FlowAuthoring.save(
+               actor,
+               tenant.key,
+               corrected,
+               Keyword.put(options, :flow_id, saved.flow_id)
+             )
+
+    assert {:ok, _} = FlowAuthoring.publish(actor, tenant.key, saved.flow_id, 2, options)
+  end
+
   test "staff STT override survives reload and works with no call STT" do
     repo = start_supervised!(TestMemoryRepository)
 
@@ -353,6 +418,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
       defaults: %{
         model_type: "speech_to_speech",
         capabilities: %{
+          text_to_speech: %{provider: "morse", model: "morse"},
           speech_to_speech: %{
             provider: "morse",
             model: "morse",
