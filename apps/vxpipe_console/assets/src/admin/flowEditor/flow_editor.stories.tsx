@@ -27,7 +27,7 @@ function FlowEditorStory({ initialDocument, theme, scenario, outcome, pageStatus
   const snapshot = pageSnapshot(scenario);
   if (initialDocument) snapshot.document = initialDocument;
   if (transferExample) {
-    snapshot.document = setAgentModelMode(snapshot.document, "intake", guardrailMode, modelCatalogFixture);
+    snapshot.document = setAgentModelMode(snapshot.document, "intake", guardrailMode);
     const { participants } = snapshot.document.source;
     participants.scheduling = { type: "agent", prompt: "Help the caller arrange a follow-up appointment. Confirm their preferred date and time, then repeat the booking details." };
     participants.billing = { type: "agent", prompt: "Help the caller with billing questions. Ask which appointment they are calling about before discussing their account." };

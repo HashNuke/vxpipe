@@ -90,22 +90,24 @@ test("agent models follow call settings without changing an existing source on l
   expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Inherit from call settings");
   expect(modelSections()).toEqual(["Language model", "Text to speech"]);
   expect(screen.getByRole("combobox", { name: "Model type" })).toBeEnabled();
-  for (const control of screen.getAllByRole("combobox", { name: "Provider" })) expect(control).toBeDisabled();
+  for (const control of screen.getAllByRole("combobox", { name: "Provider" })) expect(control).toBeEnabled();
   expect(saved()).toEqual(editorFixture.source);
 });
 
-test("switching one agent to STS leaves shared defaults and other participants untouched", async () => {
+test("switching one agent to STS preserves every stored selection and leaves others untouched", async () => {
   const initial = structuredClone(editorFixture);
   const llm = { provider: "google", model: "saved-llm", provider_options: { keep: true } };
   const tts = { provider: "deepgram", model: "flux", options: { voice: "custom" } };
   const stt = { provider: "deepgram", model: "flux-general-multi" };
-  initial.source.defaults = { capabilities: { model_inference: llm, text_to_speech: tts, speech_to_text: stt } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: llm, text_to_speech: tts, speech_to_text: stt } };
   initial.source.participants.reviewer = { type: "agent", prompt: "Review." };
   initial.source.participants.intake!.capabilities = { speech_to_text: stt };
   render(<Harness initial={initial} initialTab="voice" />);
   await choose("Model type", "Speech-to-Speech");
   expect(modelSections()).toEqual(["Speech to speech"]);
-  expect(Object.keys(saved().participants.intake.capabilities)).toEqual(["speech_to_speech"]);
+  expect(saved().participants.intake.model_type).toBe("speech_to_speech");
+  expect(saved().participants.intake.capabilities).toEqual({ speech_to_text: stt });
+  expect(saved().participants.intake.capabilities).not.toHaveProperty("speech_to_speech");
   expect(saved().participants.reviewer).toEqual(initial.source.participants.reviewer);
   expect(saved().defaults).toEqual(initial.source.defaults);
   expect(saved().participants.caller).toEqual(initial.source.participants.caller);
@@ -114,24 +116,32 @@ test("switching one agent to STS leaves shared defaults and other participants u
   expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Speech-to-Speech");
   await choose("Model type", "LLM + Text-to-Speech");
   expect(saved().participants.intake.model_type).toBe("llm");
+  expect(saved().participants.intake.capabilities).toEqual({ speech_to_text: stt });
+  expect(saved().participants.intake.capabilities).not.toHaveProperty("speech_to_speech");
+  expect(saved().participants.intake.capabilities).not.toHaveProperty("model_inference");
   expect(saved().participants.reviewer).toEqual(initial.source.participants.reviewer);
 });
 
-test("inherited STS loads unchanged and switching to LLM preserves another agent's STS selection", async () => {
+test("inherited STS loads unchanged and switching to LLM keeps the inactive override for round-trip", async () => {
   const initial = structuredClone(editorFixture);
   const sts = { provider: "morse", model: "morse", options: { output_transcript: false } };
   const output = { provider: "morse", model: "morse" };
-  initial.source.defaults = { capabilities: { speech_to_speech: sts, output_speech_to_text: output } };
+  initial.source.defaults = { model_type: "speech_to_speech", capabilities: { speech_to_speech: sts, output_speech_to_text: output } };
   initial.source.participants.reviewer = { type: "agent", prompt: "Review." };
   render(<Harness initial={initial} initialTab="voice" />);
   expect(modelSections()).toEqual(["Speech to speech"]);
   expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Inherit from call settings");
   expect(saved()).toEqual(initial.source);
   await choose("Model type", "LLM + Text-to-Speech");
-  expect(Object.keys(saved().participants.intake.capabilities).sort()).toEqual(["model_inference", "text_to_speech"]);
+  expect(saved().participants.intake.model_type).toBe("llm");
+  expect(saved().participants.intake).not.toHaveProperty("capabilities");
   expect(saved().defaults).toEqual(initial.source.defaults);
   await choose("Model type", "Inherit from call settings");
-  expect(saved()).toEqual(initial.source);
+  const back = saved();
+  expect(back.participants.intake).not.toHaveProperty("model_type");
+  expect(back.participants.intake).not.toHaveProperty("capabilities");
+  expect(back.participants.intake).toEqual(initial.source.participants.intake);
+  expect(back.defaults).toEqual(initial.source.defaults);
 });
 
 test("historical agent models remain visible with every model control disabled", () => {
@@ -139,7 +149,8 @@ test("historical agent models remain visible with every model control disabled",
   initial.readOnly = true;
   initial.source.participants.intake!.capabilities = { speech_to_speech: { provider: "google", model: "saved-model" } };
   render(<Harness initial={initial} initialTab="voice" />);
-  expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Speech-to-Speech");
+  expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Inherit from call settings");
+  expect(screen.getByRole("region", { name: "Speech to speech" })).toBeInTheDocument();
   for (const control of screen.getAllByRole("combobox")) expect(control).toBeDisabled();
   expect(saved()).toEqual(initial.source);
 });

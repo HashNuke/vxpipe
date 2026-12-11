@@ -17,7 +17,14 @@ vi.mock("./flow-canvas", () => ({ FlowCanvas: (props: FlowCanvasProps) => <div>
 </div> }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const snapshot: EditorSnapshot = { document: structuredClone(editorFixture), saved: { flowId: "appointments", revision: 3, publishedRevision: null } };
-snapshot.document.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" } } };
+snapshot.document.source.defaults = {
+  model_type: "llm",
+  capabilities: {
+    model_inference: { provider: "google", model: "gemini-2.5-flash" },
+    text_to_speech: { provider: "morse", model: "morse" },
+    speech_to_text: { provider: "morse", model: "morse" },
+  },
+};
 const properties = () => ({ snapshot, catalog: modelCatalogFixture, lookups: { telephonyServices: [], credentialNames: {}, mcpIntegrations: [], toolCatalog: { ...toolCatalogFixture, tools: [...toolCatalogFixture.tools, { type: "host" as const, tool: "availability", description: "Test availability action." }, { type: "host" as const, tool: "lookup", description: "Test lookup action." }] } },
   backHref: "/flows", servicesHref: "/services", onNavigate: vi.fn(), onReload: vi.fn(async () => snapshot),
   execute: vi.fn<ExecuteEditorRequest>(async () => ({ status: 201, revision: 4 })) });
@@ -413,11 +420,11 @@ test("an invalid reply configuration error opens the participant Models tab, not
 test("a written opening survives a switch to speech-to-speech and can be saved as a draft", async () => {
   const props = properties();
   const document = structuredClone(snapshot.document);
-  document.source.defaults!.capabilities!.text_to_speech = { provider: "deepgram", model: "flux" };
+  document.source.defaults!.capabilities!.text_to_speech = { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
   document.source.opening_audio = { type: "text", text: "Welcome back." };
   render(<FlowEditor {...props} snapshot={{ ...snapshot, document }} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Model type" }), { key: "ArrowDown" });
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "AI agent type" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Speech-to-Speech" }));
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Connection" }), { button: 0 });
   expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome back.");
