@@ -419,7 +419,7 @@ defmodule Vxpipe.Calls.Flows do
       end
 
     errors =
-      Enum.map(Flow.CapabilityRequirements.missing_models(flow), &Error.to_public/1) ++
+      Enum.map(Flow.model_issues(flow), &Error.to_public/1) ++
         opening_errors
 
     with :ok <-

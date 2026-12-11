@@ -198,6 +198,8 @@ defmodule Vxpipe.Calls.FlowErrors do
 
   # Unknown source keys can themselves contain a URL or secret payload. Only
   # identifier-shaped path segments are useful for locating an editor field.
+  defp path_segment(digit) when digit in ["*", "#"], do: digit
+
   defp path_segment(segment) when is_binary(segment) do
     if Regex.match?(~r/\A[A-Za-z0-9_-]{1,128}\z/, segment), do: segment, else: "<invalid-key>"
   end
