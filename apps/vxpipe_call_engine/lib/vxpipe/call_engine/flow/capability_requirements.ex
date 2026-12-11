@@ -31,26 +31,117 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   def response_kinds(:llm), do: [:model_inference, :text_to_speech]
   def response_kinds(:speech_to_speech), do: [:speech_to_speech]
 
-  @doc "Voice capabilities for an effective response path, shared with voice summaries."
-  @spec voice_kinds(:llm | :speech_to_speech | term()) :: [:text_to_speech | :speech_to_speech]
-  def voice_kinds(:llm), do: response_kinds(:llm) -- [:model_inference]
-  def voice_kinds(:speech_to_speech), do: response_kinds(:speech_to_speech)
-  def voice_kinds(_other), do: [:text_to_speech, :speech_to_speech]
+  @doc """
+  Response uses for one agent, shared by compiled and raw consumers.
+
+  Takes the participant id, the effective response type and the agent and
+  default capabilities, which may each be a `%Capabilities{}` struct, a raw
+  capabilities map with string or atom keys, or `nil`. Returns the same
+  `{selection, path}` bindings as `response_binding/4` as `:agent_reply` use
+  records.
+  """
+  @spec response_uses(String.t(), :llm | :speech_to_speech, term(), term()) :: [
+          %{
+            owner: String.t(),
+            purpose: :agent_reply,
+            kind: atom(),
+            status: :required,
+            selection: term(),
+            path: [String.t()]
+          }
+        ]
+  def response_uses(participant_id, effective_type, agent_caps, default_caps) do
+    uses_for_kinds(participant_id, response_kinds(effective_type), agent_caps, default_caps)
+  end
 
   @doc """
-  Effective voice kinds for an agent and call default model type.
+  Selects one response binding and its authored path.
 
-  Accepts the atom types used by compiled flows and the string types used by
-  stored flow sources. A missing effective type preserves both voice kinds so
-  legacy sources without `defaults.model_type` keep their previous summaries.
+  Shared by compiled `Flow`/`Participant` values and raw stored source maps so
+  the compiler and voice summaries cannot diverge. `agent_caps` and
+  `default_caps` may each be a `%Capabilities{}` struct, a raw capabilities
+  map with string or atom keys, or `nil`. `kind` is a known capability atom.
+  A `nil` override falls back to the default, mirroring the previous
+  `override || default` rule without re-implementing it per consumer.
   """
-  @spec effective_voice_kinds(term(), term()) :: [:text_to_speech | :speech_to_speech]
-  def effective_voice_kinds(agent_type, default_type) do
-    case normalize_model_type(agent_type) || normalize_model_type(default_type) do
-      nil -> voice_kinds(nil)
-      effective -> voice_kinds(effective)
+  @spec response_binding(term(), term(), atom(), String.t()) :: {term(), [String.t()]}
+  def response_binding(agent_caps, default_caps, kind, participant_id)
+      when kind in [
+             :model_inference,
+             :text_to_speech,
+             :speech_to_speech,
+             :speech_to_text,
+             :output_speech_to_text,
+             :decisions
+           ] do
+    key = Atom.to_string(kind)
+    override = fetch_cap(agent_caps, kind)
+
+    if not is_nil(override) do
+      {override, ["participants", participant_id, "capabilities", key]}
+    else
+      {fetch_cap(default_caps, kind), ["defaults", "capabilities", key]}
     end
   end
+
+  @doc """
+  Response voice uses for one agent, shared by compiled and raw consumers.
+
+  Calls `response_uses/4` for the effective type and keeps only the two voice
+  kinds. A missing effective type preserves both voice kinds so incomplete
+  historical sources keep their previous summaries without full parsing or
+  catalog access.
+  """
+  @spec voice_uses(term(), term(), term(), term(), String.t()) :: [
+          %{
+            owner: String.t(),
+            purpose: :agent_reply,
+            kind: atom(),
+            status: :required,
+            selection: term(),
+            path: [String.t()]
+          }
+        ]
+  def voice_uses(agent_type, default_type, agent_caps, default_caps, participant_id) do
+    case normalize_model_type(agent_type) || normalize_model_type(default_type) do
+      nil ->
+        uses_for_kinds(
+          participant_id,
+          [:text_to_speech, :speech_to_speech],
+          agent_caps,
+          default_caps
+        )
+
+      effective ->
+        response_uses(participant_id, effective, agent_caps, default_caps)
+        |> Enum.filter(&(&1.kind != :model_inference))
+    end
+  end
+
+  defp uses_for_kinds(participant_id, kinds, agent_caps, default_caps) do
+    for kind <- kinds do
+      {selection, path} = response_binding(agent_caps, default_caps, kind, participant_id)
+
+      use_for(participant_id, :agent_reply, kind, :required, selection, path)
+    end
+  end
+
+  defp fetch_cap(%Capabilities{} = caps, kind), do: Capabilities.ref(caps, kind)
+
+  defp fetch_cap(caps, kind) when is_map(caps) do
+    case Map.fetch(caps, Atom.to_string(kind)) do
+      {:ok, value} when not is_nil(value) ->
+        value
+
+      _otherwise ->
+        case Map.fetch(caps, kind) do
+          {:ok, value} -> value
+          :error -> nil
+        end
+    end
+  end
+
+  defp fetch_cap(_caps, _kind), do: nil
 
   defp normalize_model_type(:llm), do: :llm
   defp normalize_model_type(:speech_to_speech), do: :speech_to_speech
@@ -63,10 +154,12 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   def planned_model_type(_native), do: :speech_to_speech
 
   def responses(agent, flow) do
-    agent
-    |> model_type(flow)
-    |> response_kinds()
-    |> Enum.map(&resolve(agent, flow, &1, :agent_reply, :required))
+    response_uses(
+      agent.flow_key,
+      model_type(agent, flow),
+      agent.capabilities,
+      flow.default_capabilities
+    )
   end
 
   def runtimes(%{kind: :agent} = agent, flow) do
@@ -139,12 +232,18 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
           {:first_message, first_message? and kind != :output_speech_to_text},
           {:caller_idle, kind in [:model_inference, :text_to_speech]},
           {:action_announcement, kind == :text_to_speech},
-          {:transfer_recovery, kind == :text_to_speech and agent.transfers != []},
+          {:transfer_recovery, kind == :text_to_speech and transfers_to_staff?(agent, flow)},
           {:native_caller_evidence,
            kind == :speech_to_speech and is_nil(flow.default_capabilities.speech_to_text) and
              not needs_caller_stt?(agent, flow)}
         ],
         do: purpose
+  end
+
+  defp transfers_to_staff?(agent, flow) do
+    Enum.any?(agent.transfers, fn key ->
+      match?(%{kind: :human, connection: %{admission: :transfer}}, flow.participants[key])
+    end)
   end
 
   defp guardrail_use(participant, flow) do
@@ -171,14 +270,12 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
   defp resolve(participant, flow, kind, purpose, status) do
     {selection, path} =
-      case Capabilities.ref(participant.capabilities, kind) do
-        nil ->
-          {Capabilities.ref(flow.default_capabilities, kind),
-           ["defaults", "capabilities", Atom.to_string(kind)]}
-
-        ref ->
-          {ref, ["participants", participant.flow_key, "capabilities", Atom.to_string(kind)]}
-      end
+      response_binding(
+        participant.capabilities,
+        flow.default_capabilities,
+        kind,
+        participant.flow_key
+      )
 
     use_for(participant.flow_key, purpose, kind, status, selection, path)
   end

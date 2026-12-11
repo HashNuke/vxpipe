@@ -454,7 +454,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     source = voice_source(%{"bravo" => agent()})
     source = put_in(source, [:participants, "alpha"], source.participants["assistant"])
     source = update_in(source, [:participants], &Map.delete(&1, "assistant"))
-    source = Map.put(source, :entry_receiver, "alpha")
+    source = put_in(source, [:incoming_call, :handled_by], "alpha")
     {:ok, draft} = Flows.save(tenant.key, source, options)
 
     tts = fn name -> FlowVoiceSummaries.field_key(name, "text_to_speech") end
@@ -526,17 +526,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
 
   defp voice_source(extra_participants) do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Voice summaries",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "test"},
           text_to_speech: @tts
         }
       },
-      opening_audio: %{type: "text", text: "Welcome.", text_to_speech: @tts},
+      opening_audio: %{type: "text", text: "Welcome."},
       participants:
         Map.merge(
           %{

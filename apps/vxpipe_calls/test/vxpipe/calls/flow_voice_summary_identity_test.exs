@@ -350,17 +350,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
 
   defp voice_source(extra_participants) do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Voice review",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "test"},
           text_to_speech: @tts
         }
       },
-      opening_audio: %{type: "text", text: "Welcome.", text_to_speech: @tts},
+      opening_audio: %{type: "text", text: "Welcome."},
       participants:
         Map.merge(
           %{
