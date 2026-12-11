@@ -92,6 +92,19 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
         {%{}, %{}}
       end
 
+    voice = %{
+      provider: "deepgram",
+      model: "flux-test-voice",
+      options: %{encoding: "linear16", sample_rate: 48_000}
+    }
+
+    staff_capabilities =
+      if Keyword.get(options, :support_speech_to_text?, false) do
+        %{text_to_speech: voice, speech_to_text: speech_selection(provider)}
+      else
+        %{text_to_speech: voice}
+      end
+
     {:ok, flow} =
       Flow.new(
         %{
@@ -119,11 +132,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
                   provider: "fixture",
                   model: Keyword.get(options, :model, "test:scripted")
                 },
-                text_to_speech: %{
-                  provider: "deepgram",
-                  model: "flux-test-voice",
-                  options: %{encoding: "linear16", sample_rate: 48_000}
-                }
+                text_to_speech: voice
               },
               tools: tools,
               transfers: ["human-support"]
@@ -131,11 +140,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
             "human-support" => %{
               type: "human",
               description: "A human support specialist",
-              capabilities:
-                if(Keyword.get(options, :support_speech_to_text?, false),
-                  do: %{speech_to_text: speech_selection(provider)},
-                  else: %{}
-                ),
+              capabilities: staff_capabilities,
               connection: %{
                 service: "primary-phone",
                 mode: "dial",

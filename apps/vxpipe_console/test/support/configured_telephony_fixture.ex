@@ -446,6 +446,12 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
           model: LiveModels.speech("deepgram", :stt),
           credential_name: "live-telephony",
           options: %{encoding: "linear16", sample_rate: 16_000}
+        },
+        text_to_speech: %{
+          provider: "deepgram",
+          model: LiveModels.speech("deepgram", :tts),
+          credential_name: "live-telephony",
+          options: %{encoding: "linear16", sample_rate: 48_000}
         }
       }
     }

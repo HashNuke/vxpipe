@@ -433,7 +433,10 @@ defmodule Vxpipe.CallEngine.RoomMixerPolicyPreparationTest do
                %{
                  schema_version: Flow.schema_version(),
                  incoming_call: %{caller: "caller", handled_by: "receiver"},
-                 defaults: %{model_type: "llm", capabilities: %{}},
+                 defaults: %{
+                   model_type: "llm",
+                   capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+                 },
                  call_variables: %{sections: %{}},
                  participants: participants,
                  limits: %{max_duration_ms: 60_000}
