@@ -5090,7 +5090,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     receive do
       {:test_recording_chunk, stream, chunk} ->
         assert stream == "room-track"
-        assert chunk.source_participant_ids == ["room"]
+        assert chunk.source_participant_ids == ["__room__"]
 
         for frequency <- private_tones do
           refute tone?(chunk.payload, frequency, 16_000),
@@ -5139,7 +5139,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
   defp refute_private_recording(chunks) do
     for chunk <- chunks do
-      if chunk.source_participant_ids == ["room"] do
+      if chunk.source_participant_ids == ["__room__"] do
         # Room assets (wait sounds, transfer and readiness cues) are recorded
         # on the room track for permitted listeners. Participant tracks must
         # never carry them: the announcement stays off the caller's track and

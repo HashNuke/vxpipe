@@ -23,7 +23,9 @@ const textEncoder = new TextEncoder();
 
 export function validateParticipant(fields: Fields, source: ObjectValue, key: string, value: unknown, participants: ObjectValue): void {
   const path = ["participants", key];
-  fields.identifier(key, path);
+  if (fields.identifier(key, path) && key.startsWith("__") && key.endsWith("__")) {
+    fields.issue(path, "keys starting and ending with __ are reserved");
+  }
   const item = fields.object(value, path);
   fields.enumeration(item.type, [...path, "type"], ["agent", "human"]);
   const allowed = [...common, ...participantTypeFields(item.type)];

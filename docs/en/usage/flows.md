@@ -108,6 +108,8 @@ agent defaults to **Agent speaks first**. Saved flows using the earlier
 
 ### Participant names and prompt mentions
 
+In flow JSON, participant keys that start and end with `__` are reserved for internal use. You can use `room` as a participant key.
+
 Give each participant a unique name in the flow editor. Select that name on the canvas, in **Handled by**, or in the transfer tool’s allowed destinations. New participants receive a short reference such as `p5`. Renaming a participant updates its label throughout the editor and preserves its connections. Existing participants use their original reference as their name until you give them one.
 
 Agent prompts accept Markdown. Type `@` in prose to open the mention list. It includes the agent’s allowed transfer destinations and its enabled tools. Keep typing in the prompt to filter, then select a result to bind it. Escape leaves what you typed as ordinary text. Email addresses and unselected or pasted tool and participant names stay literal.
@@ -323,7 +325,7 @@ conversation behavior](agents-and-tools.md#conversation-behavior).
 A recorded call downloads from its call-details page as one Matroska file
 (`recording.mka`). Tracks are named by participant key — the first connection
 is `caller`, later reconnections append a count (`caller-1`, `caller-2`) —
-plus a `room` track carrying audio the room itself played, such as the opening
+plus a `__room__` track carrying audio the room itself played, such as the opening
 and wait sounds. Every track starts at the same room-clock zero, with silence
 covering gaps and the time before a track starts.
 

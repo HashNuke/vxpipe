@@ -625,7 +625,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
       assert_receive {:test_recording_chunk, "room-track", announcement}
       assert announcement.offset_samples == 0
-      assert announcement.source_participant_ids == ["room"]
+      assert announcement.source_participant_ids == ["__room__"]
 
       :atomics.put(clock, 1, 40)
       assert :ok = TestAudioOutputSink.playback_completed(sink)
@@ -670,7 +670,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert {:ok, %{delivered: 2}} = Vxpipe.CallEngine.RoomMixer.flush_through(mixer, 1920)
       assert_receive {:test_recording_chunk, "room-track", room}
       assert room.offset_samples == 1920
-      assert room.source_participant_ids == ["room"]
+      assert room.source_participant_ids == ["__room__"]
       assert_receive {:test_recording_chunk, individual_id, individual}
       assert individual_id != "room-track"
       assert individual.offset_samples == 1920

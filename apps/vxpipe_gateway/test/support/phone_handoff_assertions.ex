@@ -690,7 +690,7 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
       {:test_recording_chunk, _stream, chunk} ->
         # The initial signed-call check sends one permitted silence frame before
         # transfer. Its asynchronous write may arrive after holding begins.
-        if chunk.source_participant_ids == ["room"] do
+        if chunk.source_participant_ids == ["__room__"] do
           # Room assets (wait sounds, transfer cues) are recorded on the room
           # track for permitted listeners; only participant tracks stay silent.
           :ok

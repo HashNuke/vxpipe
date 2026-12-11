@@ -23,7 +23,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingPermittedListenerTest do
 
     assert {:ok, %{delivered: 1}} = RoomMixer.flush_through(mixer, 0)
     assert_receive {:test_recording_chunk, "room-track", chunk}
-    assert chunk.source_participant_ids == ["room"]
+    assert chunk.source_participant_ids == ["__room__"]
 
     # Other-sourced room frame through the same live credential is rejected.
     Process.put(:egress_clock_ms, 20)

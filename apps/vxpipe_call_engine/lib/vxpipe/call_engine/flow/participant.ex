@@ -110,18 +110,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
           guardrails: Guardrails.t()
         }
 
-  def new(flow_key, value, options \\ [])
-
-  def new("room", _value, _options) do
-    FlowValidation.invalid(
-      :invalid_flow,
-      "The flow is invalid.",
-      ["participants", "room"],
-      "is reserved for room audio"
-    )
-  end
-
-  def new(flow_key, value, options) do
+  def new(flow_key, value, options \\ []) do
     code = :invalid_flow
     message = "The flow is invalid."
     path = ["participants", flow_key]
@@ -136,6 +125,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
 
     with {:ok, flow_key} <-
            FlowValidation.identifier(flow_key, code, message, path),
+         :ok <- validate_author_key(flow_key, code, message, path),
          {:ok, input} <-
            FlowValidation.normalize_map(value, fields, code, message, path),
          {:ok, type_input} <- FlowValidation.fetch(input, :type, code, message, path),
@@ -197,6 +187,14 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   end
 
   def transfer_destination?(_participant), do: false
+
+  defp validate_author_key(key, code, message, path) do
+    if String.starts_with?(key, "__") and String.ends_with?(key, "__") do
+      FlowValidation.invalid(code, message, path, "keys starting and ending with __ are reserved")
+    else
+      :ok
+    end
+  end
 
   defp model_type(%{model_type: value}, capabilities, code, message, path) do
     with {:ok, mode} <-

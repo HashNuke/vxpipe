@@ -216,7 +216,7 @@ defmodule Vxpipe.CallEngine.RoomMixer.Fanout do
       subscription_id: delivery.id,
       recipient_participant_id: delivery.entry.recipient_id,
       mode: :room_track,
-      source_participant_ids: ["room"],
+      source_participant_ids: ["__room__"],
       timestamp: delivery.timestamp,
       output_generation: Map.get(delivery.entry, :output_generation, 0),
       policy_revision: SubscriptionCatalog.interval(delivery.entry, delivery.policy),

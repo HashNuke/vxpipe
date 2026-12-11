@@ -114,7 +114,10 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     key = context.tenant.key
     zone = "America/Argentina/Buenos_Aires"
     assert {:ok, _tenant} = CredentialStore.update_tenant(Repo, key, "Reception", zone)
-    assert {:ok, call, _token} = Calls.prepare_call(context.principal, context.route.key, %{}, context.options)
+
+    assert {:ok, call, _token} =
+             Calls.prepare_call(context.principal, context.route.key, %{}, context.options)
+
     assert call.plan.tenant_timezone == zone
 
     assert {:ok, _tenant} = CredentialStore.update_tenant(Repo, key, "Reception", "UTC")
@@ -808,9 +811,9 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     {call, incarnation_id} = running_call(context)
 
     for {id, kind, participant, key, reconnect, name} <- [
-          {"r", :room_track, nil, nil, 0, "room"},
-          {"c", :participant_track, "p", "caller", 0, "caller"},
-          {"d", :participant_track, "p", "caller", 1, "caller-1"},
+          {"r", :room_track, nil, nil, 0, "__room__"},
+          {"c", :participant_track, "p", "room", 0, "room"},
+          {"d", :participant_track, "p", "room", 1, "room-1"},
           {"l", :participant_track, "legacy", nil, 0, "legacy"}
         ] do
       assert {:ok, spec} =

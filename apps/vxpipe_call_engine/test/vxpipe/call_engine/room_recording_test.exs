@@ -173,7 +173,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
     assert room.offset_samples == 0
     assert room.sample_count == 2
     assert room.policy_revision == 0
-    assert room.source_participant_ids == ["room"]
+    assert room.source_participant_ids == ["__room__"]
 
     assert_receive {:test_recording_chunk, individual_stream_id, individual}
     assert individual_stream_id == individual_stream.stream_id
@@ -202,7 +202,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
     assert resumed.sequence == 1
     assert resumed.offset_samples == 40
     assert resumed.policy_revision == 2
-    assert resumed.source_participant_ids == ["room"]
+    assert resumed.source_participant_ids == ["__room__"]
 
     assert %{accepted_chunks: 3, rejected_chunks: 0, streams: 2} =
              RoomRecording.stats(recording)

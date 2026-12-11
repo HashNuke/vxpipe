@@ -7,6 +7,7 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
   alias Vxpipe.CallEngine.Readiness.Collector
   alias Vxpipe.CallEngine.Recording.EgressHandoff
   alias Vxpipe.CallEngine.{RoomMixer, RoomRecording}
+  alias Vxpipe.Calls.CallArtifact
 
   @identity %{
     tenant_id: "tenant-recording-pipeline",
@@ -213,7 +214,7 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
              mixer: mixer,
              recording_token: token,
              targets: [:room_track, {:individual_tracks, ["caller", "receptionist"]}],
-             participant_keys: %{"caller" => "caller", "receptionist" => "receptionist"},
+             participant_keys: %{"caller" => "caller", "receptionist" => "room"},
              writer:
                {RecordingWriter,
                 [
@@ -243,10 +244,10 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
     assert map_size(specs_by_writer) == 4
     assert Enum.all?(specs_by_writer, fn {_pid, spec} -> spec.kind != :full_mix end)
 
-    assert ["caller", "caller-1", "receptionist", "room"] ==
+    assert ["__room__", "caller", "caller-1", "room"] ==
              specs_by_writer
              |> Map.values()
-             |> Enum.map(&artifact_name/1)
+             |> Enum.map(&CallArtifact.track_name/1)
              |> Enum.sort()
 
     {:ok, room_handoff} = RoomMixer.open_recording_egress(mixer, "connection-caller", "caller")
@@ -291,12 +292,12 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
 
     first_writes = collect_writes(3, %{})
 
-    assert decode_samples(Map.fetch!(first_writes, "room").payload) == opening_samples
-    assert Map.fetch!(first_writes, "room").offset_samples == 0
+    assert decode_samples(Map.fetch!(first_writes, "__room__").payload) == opening_samples
+    assert Map.fetch!(first_writes, "__room__").offset_samples == 0
     assert decode_samples(Map.fetch!(first_writes, "caller").payload) == caller_samples
     assert Map.fetch!(first_writes, "caller").offset_samples == 0
-    assert decode_samples(Map.fetch!(first_writes, "receptionist").payload) == agent_samples
-    assert Map.fetch!(first_writes, "receptionist").offset_samples == 0
+    assert decode_samples(Map.fetch!(first_writes, "room").payload) == agent_samples
+    assert Map.fetch!(first_writes, "room").offset_samples == 0
 
     assert :ok =
              EgressHandoff.offer(
@@ -323,8 +324,8 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
     wait_writes = collect_writes(2, %{})
     assert decode_samples(Map.fetch!(wait_writes, "caller-1").payload) == caller_reconnect_samples
     assert Map.fetch!(wait_writes, "caller-1").offset_samples == 2
-    assert decode_samples(Map.fetch!(wait_writes, "room").payload) == wait_samples
-    assert Map.fetch!(wait_writes, "room").offset_samples == 2
+    assert decode_samples(Map.fetch!(wait_writes, "__room__").payload) == wait_samples
+    assert Map.fetch!(wait_writes, "__room__").offset_samples == 2
 
     assert %{accepted_chunks: 5, rejected_chunks: 0, streams: 4} =
              RoomRecording.stats(recording)
@@ -336,25 +337,25 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
     manifests = collect_manifests(4, [])
     assert length(manifests) == 4
 
-    assert ["caller", "caller-1", "receptionist", "room"] ==
-             manifests |> Enum.map(&artifact_name/1) |> Enum.sort()
+    assert ["__room__", "caller", "caller-1", "room"] ==
+             manifests |> Enum.map(&CallArtifact.track_name/1) |> Enum.sort()
 
     assert Enum.all?(manifests, &(&1.kind != :full_mix))
 
-    by_name = Map.new(manifests, &{artifact_name(&1), &1})
+    by_name = Map.new(manifests, &{CallArtifact.track_name(&1), &1})
 
     assert %{reconnection: 0, participant_key: "caller"} = by_name["caller"]
     assert %{reconnection: 1, participant_key: "caller"} = by_name["caller-1"]
-    assert %{reconnection: 0, participant_key: "receptionist"} = by_name["receptionist"]
-    assert %{kind: :room_track} = by_name["room"]
+    assert %{reconnection: 0, participant_key: "room"} = by_name["room"]
+    assert %{kind: :room_track} = by_name["__room__"]
 
     assert by_name["caller"].started_offset_samples == 0
     assert by_name["caller-1"].started_offset_samples == 2
-    assert by_name["receptionist"].started_offset_samples == 0
     assert by_name["room"].started_offset_samples == 0
-    assert by_name["room"].ended_offset_samples == 4
-    assert by_name["room"].sample_count == 4
-    assert by_name["room"].accepted_chunks == 2
+    assert by_name["__room__"].started_offset_samples == 0
+    assert by_name["__room__"].ended_offset_samples == 4
+    assert by_name["__room__"].sample_count == 4
+    assert by_name["__room__"].accepted_chunks == 2
   end
 
   defp start_mixer(recording_token) do
@@ -531,12 +532,8 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
   defp collect_writes(remaining, acc) do
     assert_receive {:test_artifact_write, task, reference, spec, chunk}, 1_000
     send(task, {:test_object_store_continue, reference})
-    collect_writes(remaining - 1, Map.put(acc, artifact_name(spec), chunk))
+    collect_writes(remaining - 1, Map.put(acc, CallArtifact.track_name(spec), chunk))
   end
-
-  defp artifact_name(%{kind: :room_track}), do: "room"
-  defp artifact_name(%{participant_key: key, reconnection: 0}), do: key
-  defp artifact_name(%{participant_key: key, reconnection: count}), do: "#{key}-#{count}"
 
   defp collect_manifests(0, acc), do: acc
 
