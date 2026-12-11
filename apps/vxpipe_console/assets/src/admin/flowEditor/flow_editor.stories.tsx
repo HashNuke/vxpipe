@@ -91,6 +91,17 @@ export const Default: Story = { play: async ({ canvasElement }) => {
   await expect(body.getByRole("heading", { name: "New Patient Appointment Intake" })).toBeInTheDocument();
   await expect(body.getByRole("button", { name: "More actions" })).toBeEnabled();
 } };
+const missingEntryVoice = pageSnapshot("default").document;
+const { participants, defaults } = missingEntryVoice.source;
+const ownVoice = defaults!.capabilities!.text_to_speech!;
+for (const key of ["intake", "specialist"]) {
+  const participant = participants[key]!;
+  participant.capabilities = { ...participant.capabilities, text_to_speech: ownVoice };
+}
+delete defaults!.capabilities!.text_to_speech;
+participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome." } };
+
+export const MissingEntryOpeningVoice: Story = { args: { initialDocument: missingEntryVoice } };
 export const EntryOpensCallSettings: Story = { play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
   const models = body.queryByRole("tab", { name: "Models" });

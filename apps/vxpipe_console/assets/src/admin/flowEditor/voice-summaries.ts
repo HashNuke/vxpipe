@@ -23,10 +23,6 @@ export function defaultsVoiceFieldKey(capability: VoiceCapability): string {
   return JSON.stringify([capability]);
 }
 
-export function openingAudioFieldKey(): string {
-  return JSON.stringify(["opening_audio"]);
-}
-
 function originalParticipantKey(current: string, openedKeys?: ReadonlyMap<string, string>): string | undefined {
   if (!openedKeys) return current;
   for (const [original, key] of openedKeys) {
@@ -35,28 +31,31 @@ function originalParticipantKey(current: string, openedKeys?: ReadonlyMap<string
 }
 
 /** Derives the summaries field key from a voice field path. Participant paths look
- * like `["participants", id, "capabilities", kind, ...]`; defaults paths like
- * `["defaults", "capabilities", kind, ...]`. Returns undefined for other paths. */
+ * like `["participants", id, "capabilities", kind, ...]` or
+ * `["participants", "__entry__", "opening", ...]`; defaults paths look
+ * like `["defaults", "capabilities", kind, ...]`. Returns undefined for other paths. */
 export function fieldKeyForVoicePath(path: string[], capability: VoiceCapability, openedKeys?: ReadonlyMap<string, string>): string | undefined {
   if (path[0] === "participants" && typeof path[1] === "string" && path[1]) {
     const original = originalParticipantKey(path[1], openedKeys);
-    return original === undefined ? undefined : participantVoiceFieldKey(original, capability);
+    if (original === undefined) return undefined;
+    return participantVoiceFieldKey(original, capability);
   }
   if (path[0] === "defaults") return defaultsVoiceFieldKey(capability);
-  if (path[0] === "opening_audio") return openingAudioFieldKey();
   return undefined;
 }
 
 export function openedVoiceSelection(source: FlowSource, path: string[], capability: VoiceCapability, openedKeys?: ReadonlyMap<string, string>) {
   const fallback = source.defaults?.capabilities?.[capability];
   if (path[0] === "defaults") return fallback;
-  if (path[0] === "opening_audio" && source.opening_audio?.type === "text") {
-    return source.opening_audio.text_to_speech ?? fallback;
-  }
   if (path[0] === "participants" && path[1]) {
     const original = originalParticipantKey(path[1], openedKeys);
     const participant = original === undefined || !Object.hasOwn(source.participants, original)
       ? undefined : source.participants[original];
+    if (participant?.type === "entry") {
+      if (capability !== "text_to_speech") return undefined;
+      if (participant.opening?.type !== "text") return undefined;
+      return participant.capabilities?.[capability] ?? fallback;
+    }
     if (participant?.type === "human") {
       // Briefing voice only: transfer-admitted humans inherit or override the
       // call TTS. Other humans get no briefing voice and human STS stays rejected.
@@ -106,7 +105,6 @@ export function parseInlineVoiceSummaries(value: unknown): VoiceSummaries | unde
   for (const [participant, capabilities] of Object.entries(value.participants)) {
     if (!addCapabilities(capabilities, (capability) => participantVoiceFieldKey(participant, capability))) return undefined;
   }
-  if (Object.hasOwn(value, "opening_audio") && !addSummary(openingAudioFieldKey(), value.opening_audio)) return undefined;
   return summaries;
 }
 

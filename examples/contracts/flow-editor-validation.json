@@ -131,6 +131,15 @@
     }
   },
   "cases": [
+    {
+      "name": "silent Entry rejects an audio file URL",
+      "base": "incoming",
+      "changes": [{
+        "path": ["participants", "__entry__"],
+        "value": {"type": "entry", "opening": {"type": "none", "url": "https://assets.example.org/menu.wav"}}
+      }],
+      "expected_path": ["participants", "__entry__", "opening", "url"]
+    },
     {"name": "reserved participant key __room__", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__room__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": ["participants", "__room__"]},
     {"name": "Entry requires its own type", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": ["participants", "__entry__", "type"]},
     {"name": "Entry default", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry"}}], "expected_path": null},
@@ -139,7 +148,7 @@
     {"name": "Entry rejects wait_for_key_ms without actions", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "wait_for_key_ms": 7000}}], "expected_path": ["participants", "__entry__", "wait_for_key_ms"]},
     {"name": "Entry rejects on_no_key without actions", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "on_no_key": "hangup"}}], "expected_path": ["participants", "__entry__", "on_no_key"]},
     {"name": "Entry rejects name without actions", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "name": "Entry"}}], "expected_path": ["participants", "__entry__", "name"]},
-    {"name": "Entry rejects capabilities without actions", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "capabilities": {}}}], "expected_path": ["participants", "__entry__", "capabilities"]},
+    {"name": "Entry permits empty capabilities without actions", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "capabilities": {}}}], "expected_path": null},
     {"name": "Entry rejects transfers without actions", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "transfers": []}}], "expected_path": ["participants", "__entry__", "transfers"]},
     {"name": "Entry rejects 999", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "keypad_actions": {"caller": {"1": {"type": "transfer", "participant": "support"}}}, "wait_for_key_ms": 999}}], "expected_path": ["participants", "__entry__", "wait_for_key_ms"]},
     {"name": "Entry rejects 30001", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "entry", "keypad_actions": {"caller": {"1": {"type": "transfer", "participant": "support"}}}, "wait_for_key_ms": 30001}}], "expected_path": ["participants", "__entry__", "wait_for_key_ms"]},
@@ -1269,43 +1278,20 @@
     {
       "name": "opening requires HTTPS",
       "base": "incoming",
-      "changes": [
-        {
-          "path": [
-            "opening_audio"
-          ],
-          "value": {
-            "type": "file_url",
-            "url": "http://example.test/audio.wav"
-          }
-        }
-      ],
-      "expected_path": [
-        "opening_audio",
-        "url"
-      ]
+      "changes": [{
+        "path": ["participants", "__entry__"],
+        "value": {"type": "entry", "opening": {"type": "file_url", "url": "http://example.test/audio.wav"}}
+      }],
+      "expected_path": ["participants", "__entry__", "opening", "url"]
     },
     {
       "name": "opening fixed text required",
       "base": "incoming",
-      "changes": [
-        {
-          "path": [
-            "opening_audio"
-          ],
-          "value": {
-            "type": "text",
-            "text_to_speech": {
-              "provider": "morse",
-              "model": "morse-v1"
-            }
-          }
-        }
-      ],
-      "expected_path": [
-        "opening_audio",
-        "text"
-      ]
+      "changes": [{
+        "path": ["participants", "__entry__"],
+        "value": {"type": "entry", "opening": {"type": "text"}}
+      }],
+      "expected_path": ["participants", "__entry__", "opening", "text"]
     },
     {
       "name": "media permission type",

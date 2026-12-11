@@ -39,7 +39,7 @@ export function FlowLevelInspector({ catalog, lookups, tab, onTabChange, ...prop
         </TabsList>
       </div>
       {flowTabs.map((item) => <TabsContent key={item.id} value={item.id} className="m-0 min-h-0 flex-1 overflow-auto p-4">
-        <UnplacedIssues />{item.id === "connection" ? <CallConnectionPanel {...props} lookups={lookups} onOpenModels={() => selectTab("defaults")} />
+        <UnplacedIssues />{item.id === "connection" ? <CallConnectionPanel {...props} lookups={lookups} catalog={catalog} />
           : item.id === "defaults" ? <><ConversationLanguages {...props} /><DefaultsPanel {...props} catalog={catalog} /></>
           : item.id === "variables" ? <VariablesPanel {...props} />
           : item.id === "media" ? <div className="space-y-6"><MediaPolicyFields {...props} participantKey={null} />

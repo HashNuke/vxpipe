@@ -28,13 +28,12 @@ export function validatePolicies(fields: Fields, source: ObjectValue, participan
     const sounds = fields.object(source.wait_sounds, ["wait_sounds"], ["call_setup", "transfer_to_agent", "transfer_to_human", "transfer_joining"]);
     for (const [slot, value] of Object.entries(sounds)) if (value !== null) audioUrl(fields, value, ["wait_sounds", slot], false);
   }
-  opening(fields, source);
   visibility(fields, source, participants);
   guardrailDecisions(fields, source, participants);
 }
 
-function capabilities(fields: Fields, value: unknown, path: string[]): void {
-  const selections = fields.object(value, path, catalogCapabilities);
+export function capabilities(fields: Fields, value: unknown, path: string[], allowed: readonly string[] = catalogCapabilities): void {
+  const selections = fields.object(value, path, allowed);
   for (const [kind, selection] of Object.entries(selections)) capability(fields, selection, [...path, kind]);
 }
 
@@ -84,35 +83,13 @@ function media(fields: Fields, value: unknown, path: string[], participants: Obj
   }
 }
 
-function audioUrl(fields: Fields, value: unknown, path: string[], httpsOnly: boolean): void {
+export function audioUrl(fields: Fields, value: unknown, path: string[], httpsOnly: boolean): void {
   const reason = httpsOnly ? "must be an HTTPS URL without credentials or a fragment" : "must be an absolute HTTP(S) audio-file URL without user information or fragment, or null";
   try {
     if (typeof value !== "string" || new TextEncoder().encode(value).length > 2048 || !/^https?:\/\//.test(value) || value.includes("#")) throw new Error();
     const url = new URL(value);
     if (!url.hostname || url.username || url.password || (httpsOnly && url.protocol !== "https:") || (url.port && Number(url.port) < 1)) throw new Error();
   } catch { fields.issue(path, reason); }
-}
-
-function opening(fields: Fields, source: ObjectValue): void {
-  const value = source.opening_audio;
-  if (value === undefined || value === null) return;
-  const path = ["opening_audio"];
-  const item = fields.object(value, path, ["type", "url", "text", "text_to_speech"]);
-  fields.enumeration(item.type, [...path, "type"], ["text", "file_url"]);
-  if (item.type === "text") {
-    if (Object.hasOwn(item, "url")) fields.issue([...path, "url"], "is not supported for this opening audio type");
-    fields.text(item.text, [...path, "text"], 4096);
-    if (source.schema_version === "20261128.01") {
-      if (Object.hasOwn(item, "text_to_speech")) fields.issue([...path, "text_to_speech"], "set the opening voice in Call settings → Models");
-      const defaults = record(source.defaults) && record(source.defaults.capabilities) ? source.defaults.capabilities : {};
-      if (defaults.speech_to_speech || !defaults.text_to_speech) fields.issues.push({
-        code: "opening_model_conflict", path: [...path, "type"], reason: "Spoken text requires a call-wide text-to-speech model before publication.",
-      });
-    } else capability(fields, item.text_to_speech, [...path, "text_to_speech"]);
-  } else if (item.type === "file_url") {
-    for (const name of ["text", "text_to_speech"]) if (Object.hasOwn(item, name)) fields.issue([...path, name], "is not supported for this opening audio type");
-    audioUrl(fields, item.url, [...path, "url"], true);
-  }
 }
 
 export type EffectiveModelType = "llm" | "speech_to_speech";
@@ -170,6 +147,7 @@ function missingModels(fields: Fields, source: ObjectValue, participants: Object
   }
   missingBriefingVoice(fields, source, participants);
   missingCallerStt(fields, source, participants);
+  missingEntryOpeningVoice(fields, source);
 }
 
 function missingBriefingVoice(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
@@ -197,6 +175,24 @@ function missingCallerStt(fields: Fields, source: ObjectValue, participants: Obj
     code: "missing_model_selection",
     path: ["defaults", "capabilities", "speech_to_text"],
     reason: "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text.",
+  });
+}
+
+function missingEntryOpeningVoice(fields: Fields, source: ObjectValue): void {
+  const participants = record(source.participants) ? (source.participants as ObjectValue) : {};
+  const entry = participants.__entry__;
+  if (!record(entry) || !record(entry.opening)) return;
+  const opening = entry.opening as ObjectValue;
+  if (opening.type !== "text") return;
+  const entryVoice = record(entry.capabilities) ? (entry.capabilities as ObjectValue).text_to_speech : undefined;
+  if (entryVoice !== undefined) return;
+  const defaults = record(source.defaults) ? (source.defaults as ObjectValue) : {};
+  const capabilities = record(defaults.capabilities) ? (defaults.capabilities as ObjectValue) : {};
+  if (capabilities.text_to_speech !== undefined) return;
+  fields.issues.push({
+    code: "missing_model_selection",
+    path: ["participants", "__entry__", "opening"],
+    reason: "Choose an Entry voice or set Call settings → Models → Text-to-Speech for the spoken opening.",
   });
 }
 

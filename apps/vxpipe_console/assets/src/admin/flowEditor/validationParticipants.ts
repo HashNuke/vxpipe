@@ -1,7 +1,7 @@
 import { briefingIssue } from "./briefing-variables";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { editableSchemaVersions } from "./editSource";
-import { effectiveModelType } from "./validationPolicies";
+import { audioUrl, capabilities, effectiveModelType } from "./validationPolicies";
 import { isTransferDestination } from "./participants";
 import {
   createPromptByteIndex,
@@ -25,10 +25,13 @@ const textEncoder = new TextEncoder();
 export function validateParticipant(fields: Fields, source: ObjectValue, key: string, value: unknown, participants: ObjectValue): void {
   const path = ["participants", key];
   if (key === "__entry__" && source.schema_version === "20261128.01") {
-    const item = fields.object(value, path, ["type", "keypad_actions", "while_present", "wait_for_key_ms", "on_no_key"]);
+    const item = fields.object(value, path, ["type", "keypad_actions", "while_present", "wait_for_key_ms", "on_no_key", "opening", "capabilities"]);
     fields.enumeration(item.type, [...path, "type"], ["entry"]);
     validateKeypad(fields, source, participants, key, item);
     validateEntrySettings(fields, item, path);
+    validateEntryOpening(fields, item, path);
+    if (item.capabilities !== undefined) capabilities(fields, item.capabilities, [...path, "capabilities"], ["text_to_speech"]);
+
     return;
   }
   if (fields.identifier(key, path) && key.startsWith("__") && key.endsWith("__")) {
@@ -83,6 +86,21 @@ function validateEntrySettings(fields: Fields, item: ObjectValue, path: string[]
       fields.issue([...location, "record_audio"], "must be inherit or a boolean");
     }
   }
+}
+
+function validateEntryOpening(fields: Fields, item: ObjectValue, path: string[]): void {
+  if (item.opening === undefined || item.opening === null) return;
+  const location = [...path, "opening"];
+  const opening = fields.object(item.opening, location, ["type", "text", "url"]);
+  fields.enumeration(opening.type, [...location, "type"], ["text", "file_url", "none"]);
+  if (opening.type !== "text" && Object.hasOwn(opening, "text")) {
+    fields.issue([...location, "text"], "is not supported for this opening type");
+  }
+  if (opening.type !== "file_url" && Object.hasOwn(opening, "url")) {
+    fields.issue([...location, "url"], "is not supported for this opening type");
+  }
+  if (opening.type === "text") fields.text(opening.text, [...location, "text"], 4096);
+  if (opening.type === "file_url") audioUrl(fields, opening.url, [...location, "url"], true);
 }
 
 function firstMessage(fields: Fields, item: ObjectValue, path: string[]): void {

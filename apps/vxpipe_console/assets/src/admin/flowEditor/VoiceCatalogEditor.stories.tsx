@@ -28,7 +28,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
     if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Help callers book an appointment. Confirm the date, time, and type of appointment, then read the details back to the caller.";
   }
   source.defaults!.capabilities!.text_to_speech = selection;
-  source.opening_audio = { type: "text", text: "Welcome to our office" };
+  source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to our office" } };
   let saved = { source, flow_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
   const storageKey = "storybook-mistral-reception-draft";
   const previous = mistral && sessionStorage.getItem(storageKey);
@@ -63,7 +63,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
       return reply({summaries: {
         [JSON.stringify(["text_to_speech"])]: voice,
         [JSON.stringify(["assistant", "text_to_speech"])]: voice,
-        [JSON.stringify(["opening_audio"])]: voice,
+        [JSON.stringify(["__entry__", "text_to_speech"])]: voice,
       }});
     }
     if (slowCatalog && url.pathname.includes("/providers")) {
@@ -105,8 +105,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
     const voice = selectedVoice();
     return reply({ flow: { ...saved, voice_summaries: {
       defaults: { text_to_speech: voice },
-      participants: { assistant: { text_to_speech: participantCached ? voice : null } },
-      opening_audio: voice,
+      participants: { assistant: { text_to_speech: participantCached ? voice : null }, __entry__: { text_to_speech: voice } },
     } } });
   };
   return fetch;

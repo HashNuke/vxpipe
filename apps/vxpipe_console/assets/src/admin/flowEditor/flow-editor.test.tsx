@@ -417,23 +417,22 @@ test("an invalid reply configuration error opens the participant Models tab, not
   expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("Changed before rejection");
 });
 
-test("a written opening survives a switch to speech-to-speech and can be saved as a draft", async () => {
+test("a written Entry opening survives a switch to speech-to-speech and stays publishable with its voice", async () => {
   const props = properties();
   const document = structuredClone(snapshot.document);
   document.source.defaults!.capabilities!.text_to_speech = { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
-  document.source.opening_audio = { type: "text", text: "Welcome back." };
+  document.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome back." } };
   render(<FlowEditor {...props} snapshot={{ ...snapshot, document }} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   fireEvent.keyDown(screen.getByRole("combobox", { name: "AI agent type" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Speech-to-Speech" }));
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Connection" }), { button: 0 });
   expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome back.");
-  expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Call settings → Models" }));
-  expect(screen.getByRole("tab", { name: "Models" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("button", { name: "Call settings → Models" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Publish" })).not.toBeDisabled();
   saveDraft();
   await waitFor(() => expect(props.execute).toHaveBeenCalledTimes(1));
-  expect(props.execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { opening_audio: document.source.opening_audio } });
+  expect(props.execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { participants: { __entry__: { opening: { text: "Welcome back." } } } } });
 });
 
 test("editing, saving, publishing and reopening an ordered conversation language list", async () => {

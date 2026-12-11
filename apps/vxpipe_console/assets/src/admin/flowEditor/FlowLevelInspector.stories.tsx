@@ -26,12 +26,12 @@ incoming.source.defaults = { model_type: "llm", capabilities: {
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } },
   speech_to_text: { provider: "morse", model: "morse" },
 } };
-incoming.source.opening_audio = { type: "text", text: "Welcome to reception. This call may be recorded to help us improve our service." };
+incoming.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to reception. This call may be recorded to help us improve our service." } };
 const outgoing = structuredClone(incoming);
 delete outgoing.source.incoming_call;
 outgoing.source.outgoing_call = { callee: "caller", handled_by: "intake", ring_timeout_ms: 30000 };
 outgoing.source.participants.caller = { type: "human", connection: { service: "telnyx", mode: "dial" } };
-outgoing.source.opening_audio = { type: "file_url", url: "https://example.test/welcome.wav" };
+outgoing.source.participants.__entry__ = { type: "entry", opening: { type: "file_url", url: "https://example.test/welcome.wav" } };
 
 type Props = { theme: "dark" | "light"; initial?: SourceDocument; initialTab?: CallSettingsTab; noPhoneServices?: boolean; phoneNumbers?: PhoneNumberLoader };
 function CallSettingsStory({ theme, initial = editorFixture, initialTab = "connection", noPhoneServices = false, phoneNumbers = storyPhoneNumbers }: Props) {
@@ -69,7 +69,7 @@ export const IncomingConnection: Story = { args: { initial: incoming }, play: as
   await expect(canvas.getByRole("heading", { name: "Call settings" })).toBeVisible();
   await expect(canvas.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
   await expect(canvas.findByRole("radio", { name: "Web" })).resolves.toBeChecked();
-  await expect(canvas.findByRole("switch", { name: "Opening audio" })).resolves.toBeChecked();
+  await expect(canvas.findByRole("combobox", { name: "Opening" })).resolves.toHaveTextContent("Text");
 } };
 export const OutgoingConnection: Story = { args: { initial: outgoing }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
@@ -106,29 +106,28 @@ export const AllPhoneNumbersInUse: Story = { args: { initial: editorFixture, pho
 const fileOpening = { type: "file_url" as const, url: "https://example.test/welcome.wav" };
 const speechDefaults = { model_type: "speech_to_speech" as const, capabilities: {
   speech_to_speech: { provider: "google", model: "gemini-live" },
+  text_to_speech: { provider: "morse", model: "morse" },
   speech_to_text: { provider: "morse", model: "morse" },
 } };
-const speechOpening: SourceDocument = { ...editorFixture, source: { ...editorFixture.source, defaults: speechDefaults, opening_audio: fileOpening } };
+const speechOpening: SourceDocument = { ...editorFixture, source: { ...editorFixture.source, defaults: speechDefaults, participants: { ...editorFixture.source.participants, __entry__: { type: "entry", opening: fileOpening } } } };
 export const SpeechToSpeechFileOpening: Story = {
   args: { initialTab: "connection", initial: speechOpening },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("Audio file URL")).toHaveValue(fileOpening.url);
-    await userEvent.click(canvas.getByRole("combobox", { name: "Opening audio type" }));
-    await expect(within(canvasElement.ownerDocument.body).getByRole("option", { name: "Spoken text" })).toHaveAttribute("aria-disabled", "true");
-    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("combobox", { name: "Opening" })).toHaveTextContent("Audio file URL");
   },
 };
-export const SpokenOpeningModelConflict: Story = {
-  args: { initialTab: "connection", initial: { ...speechOpening, source: { ...speechOpening.source, opening_audio: { type: "text", text: "Welcome to reception." } } } },
+export const SpokenEntryOpeningWithStsDefaults: Story = {
+  args: { initialTab: "connection", initial: { ...speechOpening, source: { ...speechOpening.source, participants: { ...speechOpening.source.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome to reception." } } } } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("Opening message")).toHaveValue("Welcome to reception.");
-    await expect(canvas.getByRole("button", { name: "Call settings → Models" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Call settings → Models" })).not.toBeInTheDocument();
   },
 };
-export const OpeningWithoutDefaultVoice: Story = {
-  args: { initialTab: "connection", initial: { ...editorFixture, source: { ...editorFixture.source, opening_audio: fileOpening } } },
+export const EntryOpeningWithoutVoice: Story = {
+  args: { initialTab: "connection", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm" as const, capabilities: { model_inference: { provider: "fixture", model: "test" } } }, participants: { ...editorFixture.source.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome." } } } } } },
 };
 
 export const BooleanVariableEnum: Story = {

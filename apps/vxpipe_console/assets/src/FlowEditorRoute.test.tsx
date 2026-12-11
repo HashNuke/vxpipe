@@ -231,7 +231,7 @@ test.each([
     delete initial.defaults!.capabilities!.text_to_speech;
     initial.defaults!.capabilities!.speech_to_speech = selection;
   } else initial.defaults!.capabilities!.text_to_speech = selection;
-  if (!sts) initial.opening_audio = { type: "text", text: "Welcome" };
+  if (!sts) initial.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
   let persisted = { ...stored, source: initial };
   const fetch = transport(); const good = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
@@ -253,7 +253,7 @@ test.each([
       return reply({summaries: {
         [JSON.stringify([capability])]: summary(current),
         [JSON.stringify(["p2", capability])]: summary(participant),
-        ...(sts ? {} : {[JSON.stringify(["opening_audio"])]: summary(current)}),
+        ...(sts ? {} : {[JSON.stringify(["__entry__", capability])]: summary(current)}),
       }});
     }
     if (url.pathname.includes("/voices")) {
@@ -283,7 +283,7 @@ test.each([
       fireEvent.click(screen.getByRole("button", { name: "Select entry" }));
       expect(screen.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
       expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome");
-      expect(screen.queryByRole("button", { name: /^Voice:/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Opening" })).toHaveTextContent("Text");
     }
     if (site === "participant") fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0, ctrlKey: false });
@@ -304,7 +304,7 @@ test.each([
   const catalogsBeforePublish = fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path))).length;
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
-  if (!sts) expect(persisted.source.opening_audio).toEqual({ type: "text", text: "Welcome" });
+  if (!sts) expect(persisted.source.participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome" });
   const selected = site === "participant" ? persisted.source.participants.p2!.capabilities![capability] : persisted.source.defaults!.capabilities![capability];
   expect(selected).toEqual({ ...selection, options: { ...selection.options, voice: chosenId } });
   expect(fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path)))).toHaveLength(catalogsBeforePublish);

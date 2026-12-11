@@ -1,7 +1,7 @@
 import type { SourceIssue } from "./types";
 
 /** One draft-issue classification for form Save, JSON Apply and header availability. */
-export const DRAFT_ISSUE_CODES = ["missing_model_selection", "opening_model_conflict"] as const;
+export const DRAFT_ISSUE_CODES = ["missing_model_selection"] as const;
 export type DraftIssueCode = (typeof DRAFT_ISSUE_CODES)[number];
 
 const draftCodes = new Set<string>(DRAFT_ISSUE_CODES);

@@ -8,7 +8,6 @@ function missingTtsProviders(source: FlowSource, catalog: ModelCatalog): string[
   const selections = [
     source.defaults?.capabilities?.text_to_speech,
     ...Object.values(source.participants).map(participant => participant.capabilities?.text_to_speech),
-    source.opening_audio?.type === "text" ? source.opening_audio.text_to_speech : undefined,
   ];
   const providers = selections.flatMap(selection => selection?.provider ? [selection.provider] : []);
   return [...new Set(providers)].filter(provider => !Object.hasOwn(catalog.text_to_speech ?? {}, provider));

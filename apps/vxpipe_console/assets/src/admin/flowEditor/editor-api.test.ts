@@ -49,14 +49,14 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
 
 test("a rejected publish decodes every draft issue while a save decodes its flow list", async () => {
   const missing = { code: "missing_model_selection", path: ["defaults", "capabilities", "text_to_speech"], reason: "agent requires text_to_speech." };
-  const opening = { code: "opening_model_conflict", path: ["opening_audio", "type"], reason: "Text opening requires a default voice." };
-  const api = createEditorApi("tenant", "csrf", vi.fn(() => reply({ error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validation_errors: [missing, opening, { code: 1 }] } }, 409)));
+  const entry = { code: "missing_model_selection", path: ["participants", "__entry__", "opening"], reason: "__entry__ needs an opening voice." };
+  const api = createEditorApi("tenant", "csrf", vi.fn(() => reply({ error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validation_errors: [missing, entry, { code: 1 }] } }, 409)));
   const signal = new AbortController().signal;
   expect(await api.execute({ id: 1, action: "publish", source: editorFixture.source, flowId: "hello", revision: 2 }, signal)).toEqual({
-    status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, opening] },
+    status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, entry] },
   });
-  const saved = createEditorApi("tenant", "csrf", vi.fn(() => reply({ flow: { ...stored, revision: 3, validation_errors: [missing, opening] } }, 201)));
-  expect(await saved.execute({ id: 1, action: "save", source: editorFixture.source }, signal)).toEqual({ status: 201, flowId: "hello", revision: 3, validationErrors: [missing, opening] });
+  const saved = createEditorApi("tenant", "csrf", vi.fn(() => reply({ flow: { ...stored, revision: 3, validation_errors: [missing, entry] } }, 201)));
+  expect(await saved.execute({ id: 1, action: "save", source: editorFixture.source }, signal)).toEqual({ status: 201, flowId: "hello", revision: 3, validationErrors: [missing, entry] });
 });
 
 test("loads safe named lookups without live discovery", async () => {

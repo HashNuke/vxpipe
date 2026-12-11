@@ -70,7 +70,6 @@ export function createModelCatalogClient(tenant: string, fetch: EditorFetch) {
 
   async function loadSelections(source?: FlowSource, signal?: AbortSignal) {
     const groups = [source?.defaults?.capabilities, ...Object.values(source?.participants ?? {}).map(item => item.capabilities)];
-    if (source?.opening_audio?.type === "text") groups.push({text_to_speech: source.opening_audio.text_to_speech});
     await Promise.allSettled(catalogCapabilities.map(async capability => {
       const available = await providers(capability, signal);
       const selected = new Set(groups.map(group => group?.[capability]?.provider));

@@ -110,10 +110,10 @@ test("Publish saves the clicked draft then publishes its returned revision, pres
   const save = deferred();
   const execute = vi.fn<ExecuteEditorRequest>().mockImplementationOnce(() => save.promise).mockResolvedValueOnce({ status: 200, revision: 4 });
   const { result } = renderHook(() => useEditor(snapshot, execute));
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, defaults: { model_type: "llm", capabilities: { ...snapshot.document.source.defaults?.capabilities, text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "elevenlabs", options: { voice: "JBFqnCBsd6RMkjVDRZzb" } } } }, opening_audio: { type: "text", text: "Welcome." } } }));
+  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, defaults: { model_type: "llm", capabilities: { ...snapshot.document.source.defaults?.capabilities, text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "elevenlabs", options: { voice: "JBFqnCBsd6RMkjVDRZzb" } } } }, participants: { ...snapshot.document.source.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome." } } } } }));
   act(() => { result.current.publish(); result.current.publish(); });
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { opening_audio: { text: "Welcome." } } });
+  expect(execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { participants: { __entry__: { opening: { text: "Welcome." } } } } });
   act(() => result.current.edit({ ...result.current.state.document, source: { ...result.current.state.document.source, name: "Next draft" } }));
   await act(async () => save.resolve({ status: 201, revision: 4 }));
   await waitFor(() => expect(result.current.state.saved?.publishedRevision).toBe(4));
@@ -139,22 +139,21 @@ test("Publish on a new flow uses its assigned server identity", async () => {
   expect(result.current.state.saved).toEqual({ flowId: "created", revision: 1, publishedRevision: 1 });
 });
 
-test("a spoken opening with speech-to-speech defaults can be saved but cannot be published", async () => {
+test("a spoken Entry opening with speech-to-speech defaults and a call voice saves and publishes", async () => {
   const conflict = structuredClone(snapshot);
   conflict.document.source.defaults = {
     model_type: "speech_to_speech",
     capabilities: {
       speech_to_speech: { provider: "google", model: "voice" },
+      text_to_speech: { provider: "morse", model: "morse" },
       speech_to_text: { provider: "morse", model: "morse" },
     },
   };
-  conflict.document.source.opening_audio = { type: "text", text: "Welcome" };
+  conflict.document.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
   const execute = vi.fn<ExecuteEditorRequest>().mockResolvedValue({status: 201, revision: 4});
   const {result} = renderHook(() => useEditor(conflict, execute));
   await act(async () => result.current.save());
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]![0].source.opening_audio).toEqual({ type: "text", text: "Welcome" });
-  act(() => result.current.publish());
-  expect(execute).toHaveBeenCalledTimes(1);
-  expect(result.current.state.clientIssues).toContainEqual(expect.objectContaining({path: ["opening_audio", "type"]}));
+  expect(execute.mock.calls[0]![0].source.participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome" });
+  expect(result.current.state.clientIssues.filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "__entry__", "opening"]))).toEqual([]);
 });

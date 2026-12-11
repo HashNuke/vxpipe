@@ -46,11 +46,11 @@ test("private-material errors never display the backend reason or source value",
 
 test("a rejected publish exposes every recognized draft issue with its field path", () => {
   const missing: SourceIssue = { code: "missing_model_selection", path: ["defaults", "capabilities", "text_to_speech"], reason: "agent requires text_to_speech for agent replies." };
-  const opening: SourceIssue = { code: "opening_model_conflict", path: ["opening_audio", "type"], reason: "Text opening requires a default voice." };
-  const result = { status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, opening] } };
-  expect(backendIssues(source, result)).toEqual([missing, opening]);
-  expect(mergeBackendIssues([prompt], [missing, opening])).toEqual([prompt, missing, opening]);
-  expect(mergeBackendIssues([missing], [missing, opening])).toEqual([missing, opening]);
+  const entry: SourceIssue = { code: "missing_model_selection", path: ["participants", "__entry__", "opening"], reason: "__entry__ needs an opening voice." };
+  const result = { status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, entry] } };
+  expect(backendIssues(source, result)).toEqual([missing, entry]);
+  expect(mergeBackendIssues([prompt], [missing, entry])).toEqual([prompt, missing, entry]);
+  expect(mergeBackendIssues([missing], [missing, entry])).toEqual([missing, entry]);
 });
 
 test("merging keeps every backend consumer on a shared path without duplicating a client finding", () => {
@@ -104,14 +104,13 @@ test("draft retention follows client applicability while single-field failures k
   expect(retainBackendIssue(service, source, next)).toEqual(service);
 });
 
-test("a singleton opening conflict deduplicates on code and path and keeps the server reason", () => {
+test("an Entry opening draft deduplicates on code, path and reason", () => {
   const doc = structuredClone(source);
-  doc.opening_audio = { type: "text", text: "Welcome." };
-  doc.defaults!.capabilities!.speech_to_speech = { provider: "morse", model: "morse" };
-  const client = validateSource(doc).filter((issue) => issue.code === "opening_model_conflict");
+  (doc.participants as Record<string, unknown>).__entry__ = { type: "entry", opening: { type: "text", text: "Welcome." } };
+  if (doc.defaults?.capabilities) delete doc.defaults.capabilities.text_to_speech;
+  const client = validateSource(doc).filter((issue) => JSON.stringify(issue.path) === JSON.stringify(["participants", "__entry__", "opening"]));
   expect(client).toHaveLength(1);
-  const persisted: SourceIssue = { code: "opening_model_conflict", path: ["opening_audio", "type"], reason: "Text opening audio is unavailable with speech-to-speech call defaults. Choose None or an HTTPS audio file." };
-  expect(client[0]!.reason).not.toBe(persisted.reason);
+  const persisted: SourceIssue = { code: "missing_model_selection", path: ["participants", "__entry__", "opening"], reason: client[0]!.reason };
   expect(mergeBackendIssues(client, [persisted])).toEqual([persisted]);
   expect(mergeIssues(client, persisted)).toEqual([persisted]);
   expect(retainBackendIssue(persisted, doc, doc, client)).toEqual(persisted);
