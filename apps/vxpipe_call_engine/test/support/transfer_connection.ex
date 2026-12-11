@@ -81,7 +81,8 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
 
   defp prepare_speech(%{attachment: %{media_ingress: ingress}}, track, true)
        when is_pid(ingress) do
-    with :ok <- Ingress.prepare_track(ingress, track),
+    with {:ok, format} <- Ingress.media_format(ingress),
+         :ok <- Ingress.prepare_track(ingress, Map.put(format, :track_id, track.track_id)),
          do: Ingress.readiness_resources(ingress)
   end
 
@@ -124,7 +125,9 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
     provider = Keyword.fetch!(options, :speech_to_text)
     ingress = binding.attachment.media_ingress
 
-    with :ok <- Ingress.prepare_track(ingress, track, provider),
+    with {:ok, format} <- Ingress.media_format(ingress),
+         :ok <-
+           Ingress.prepare_track(ingress, Map.put(format, :track_id, track.track_id), provider),
          do: Ingress.readiness_resources(ingress, provider)
   end
 

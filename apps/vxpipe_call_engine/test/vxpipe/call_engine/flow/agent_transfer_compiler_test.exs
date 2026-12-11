@@ -241,7 +241,10 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
     input =
       source
       |> put_in([:defaults, :model_type], "speech_to_speech")
-      |> put_in([:defaults, :capabilities], %{speech_to_speech: voice})
+      |> put_in([:defaults, :capabilities], %{
+        speech_to_speech: voice,
+        speech_to_text: source.defaults.capabilities.speech_to_text
+      })
       |> put_in([:participants, "billing", :model_type], "llm")
       |> put_in([:participants, "billing", :capabilities], source.defaults.capabilities)
 

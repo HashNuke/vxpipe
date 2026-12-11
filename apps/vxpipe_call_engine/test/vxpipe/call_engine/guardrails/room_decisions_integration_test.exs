@@ -21,6 +21,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       defaults: %{
         model_type: "llm",
         capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
           text_to_speech: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "default"},
           decisions: %{provider: "openai", model: "gpt-6-luna", credential_name: "policy"}
@@ -132,7 +133,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
           [rule] = agent.guardrails.before_turn
 
           source
-          |> update_in([:defaults, :capabilities], &Map.take(&1, [:decisions]))
+          |> update_in([:defaults, :capabilities], &Map.take(&1, [:decisions, :speech_to_text]))
           |> put_in([:participants, "agent", :capabilities], %{
             speech_to_speech: %{provider: "morse", model: "morse"}
           })

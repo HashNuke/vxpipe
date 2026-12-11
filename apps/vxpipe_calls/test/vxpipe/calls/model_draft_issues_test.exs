@@ -245,4 +245,149 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
 
     assert {:ok, _} = FlowAuthoring.publish(actor, tenant.key, saved.flow_id, 2, options)
   end
+
+  test "missing caller STT saves as a draft issue and publishes after correction" do
+    repo = start_supervised!(TestMemoryRepository)
+
+    options = [
+      credential_repository: TestMemoryRepository.credential_repository(repo),
+      flow_repository: TestMemoryRepository.flow_repository(repo),
+      registries: %{host_tools: %{}}
+    ]
+
+    assert {:ok, tenant, _} =
+             Administration.bootstrap_tenant("Caller STT drafts", [:admin], options)
+
+    actor = InstallationOperator.authority()
+
+    source = %{
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "agent"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "agent" => %{type: "agent", prompt: "Help."}
+      }
+    }
+
+    assert {:ok, saved} = FlowAuthoring.save(actor, tenant.key, source, options)
+
+    assert [
+             %{
+               "code" => "missing_model_selection",
+               "details" => %{
+                 "path" => ["defaults", "capabilities", "speech_to_text"],
+                 "consumer" => "caller",
+                 "purpose" => "caller_recognition"
+               }
+             }
+           ] = saved.validation_errors
+
+    assert {:ok, stored} = Flows.fetch(tenant.key, saved.flow_id, 1, options)
+
+    assert [
+             %{
+               "code" => "missing_model_selection",
+               "details" => %{
+                 "path" => ["defaults", "capabilities", "speech_to_text"],
+                 "consumer" => "caller",
+                 "purpose" => "caller_recognition"
+               }
+             }
+           ] = stored.validation_errors
+
+    assert [
+             %{
+               reason:
+                 "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text."
+             }
+           ] =
+             Vxpipe.Calls.FlowErrors.validation_errors(stored.validation_errors)
+
+    assert {:error, {:flow_not_publishable, _}} =
+             FlowAuthoring.publish(actor, tenant.key, saved.flow_id, 1, options)
+
+    fixed =
+      put_in(source, [:defaults, :capabilities, :speech_to_text], %{
+        provider: "morse",
+        model: "morse"
+      })
+
+    assert {:ok, %{revision: 2, validation_errors: []}} =
+             FlowAuthoring.save(
+               actor,
+               tenant.key,
+               fixed,
+               Keyword.put(options, :flow_id, saved.flow_id)
+             )
+
+    assert {:ok, _} = FlowAuthoring.publish(actor, tenant.key, saved.flow_id, 2, options)
+  end
+
+  test "staff STT override survives reload and works with no call STT" do
+    repo = start_supervised!(TestMemoryRepository)
+
+    options = [
+      credential_repository: TestMemoryRepository.credential_repository(repo),
+      flow_repository: TestMemoryRepository.flow_repository(repo),
+      registries: %{host_tools: %{}}
+    ]
+
+    assert {:ok, tenant, _} =
+             Administration.bootstrap_tenant("Staff STT override", [:admin], options)
+
+    actor = InstallationOperator.authority()
+
+    source = %{
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "agent"},
+      defaults: %{
+        model_type: "speech_to_speech",
+        capabilities: %{
+          speech_to_speech: %{
+            provider: "morse",
+            model: "morse",
+            options: %{turn_control: "provider"}
+          }
+        }
+      },
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "agent" => %{type: "agent", prompt: "Help."},
+        "staff" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "transfer"},
+          capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+        }
+      }
+    }
+
+    assert {:ok, saved} = FlowAuthoring.save(actor, tenant.key, source, options)
+    assert saved.validation_errors == []
+
+    assert {:ok, stored} = Flows.fetch(tenant.key, saved.flow_id, 1, options)
+    assert stored.validation_errors == []
+
+    assert get_in(stored.source, [
+             "participants",
+             "staff",
+             "capabilities",
+             "speech_to_text",
+             "provider"
+           ]) == "morse"
+
+    assert {:ok, _} = FlowAuthoring.publish(actor, tenant.key, saved.flow_id, 1, options)
+  end
 end

@@ -237,4 +237,111 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
       }
     }
   end
+
+  test "caller STT is required for LLM agents at the call default path" do
+    source =
+      update_in(flow_source(), [:defaults, :capabilities], &Map.delete(&1, :speech_to_text))
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+    uses = CapabilityRequirements.consumers(flow)
+
+    assert Enum.any?(
+             uses,
+             &match?(
+               %{
+                 owner: "caller",
+                 purpose: :caller_recognition,
+                 kind: :speech_to_text,
+                 status: :required,
+                 selection: nil,
+                 path: ["defaults", "capabilities", "speech_to_text"]
+               },
+               &1
+             )
+           )
+
+    assert [%{details: %{"path" => ["defaults", "capabilities", "speech_to_text"]}} = error] =
+             CapabilityRequirements.missing_models(flow)
+
+    assert error.details["consumer"] == "caller"
+    assert error.details["purpose"] == "caller_recognition"
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "tenant",
+               actor_id: "actor"
+             )
+
+    assert {:error, %{details: %{"path" => ["defaults", "capabilities", "speech_to_text"]}}} =
+             FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+  end
+
+  test "caller STT requirement follows effective STS turn control" do
+    base =
+      flow_source()
+      |> put_in([:defaults, :model_type], "speech_to_speech")
+      |> update_in([:defaults, :capabilities], &Map.delete(&1, :speech_to_text))
+
+    for {turn_control, required?} <- [{"provider", false}, {"external", true}, {"hybrid", true}] do
+      source =
+        put_in(base, [:defaults, :capabilities, :speech_to_speech], %{
+          provider: "morse",
+          model: "morse",
+          options: %{turn_control: turn_control}
+        })
+
+      assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+
+      missing = CapabilityRequirements.missing_models(flow)
+
+      if required? do
+        assert [%{details: %{"path" => ["defaults", "capabilities", "speech_to_text"]}}] =
+                 missing,
+               "expected caller STT requirement for #{turn_control}"
+
+        assert hd(missing).details["purpose"] == "caller_recognition"
+      else
+        assert missing == [], "expected no caller STT requirement for #{turn_control}"
+      end
+    end
+  end
+
+  test "optional configured caller STT is compiled and staff override works without call STT" do
+    provider_source =
+      flow_source()
+      |> put_in([:defaults, :model_type], "speech_to_speech")
+      |> put_in([:defaults, :capabilities, :speech_to_speech], %{
+        provider: "morse",
+        model: "morse",
+        options: %{turn_control: "provider"}
+      })
+
+    assert {:ok, flow} = Flow.new(provider_source, resource_id: "flow", revision: 1)
+    assert CapabilityRequirements.missing_models(flow) == []
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "tenant",
+               actor_id: "actor"
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert plan.participants["caller"].capabilities.speech_to_text.provider == "morse"
+
+    staff_source =
+      provider_source
+      |> update_in([:defaults, :capabilities], &Map.delete(&1, :speech_to_text))
+      |> put_in([:participants, "staff"], %{
+        type: "human",
+        connection: %{service: "web", mode: "receive", admission: "transfer"},
+        capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+      })
+
+    assert {:ok, staff_flow} = Flow.new(staff_source, resource_id: "flow", revision: 1)
+    assert CapabilityRequirements.missing_models(staff_flow) == []
+
+    assert {:ok, staff_plan} = FlowCompiler.compile(staff_flow, invocation, %{host_tools: %{}})
+    assert is_nil(staff_plan.participants["caller"].capabilities.speech_to_text)
+    assert staff_plan.participants["staff"].capabilities.speech_to_text.provider == "morse"
+  end
 end

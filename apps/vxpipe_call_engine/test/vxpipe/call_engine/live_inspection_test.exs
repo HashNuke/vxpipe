@@ -202,6 +202,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
       defaults: %{
         model_type: "llm",
         capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "test:scripted"},
           text_to_speech: %{provider: "morse", model: "morse"}
         }

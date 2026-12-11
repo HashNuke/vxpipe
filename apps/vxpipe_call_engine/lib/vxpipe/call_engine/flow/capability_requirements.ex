@@ -300,15 +300,25 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
   def missing_models(flow) do
     for %{status: :required, selection: nil, purpose: purpose} = use <- consumers(flow),
-        purpose in [:agent_reply, :guardrails] do
-      label = if purpose == :guardrails, do: "guardrails", else: "agent replies"
+        purpose in [:agent_reply, :guardrails, :caller_recognition] do
+      reason =
+        case purpose do
+          :caller_recognition ->
+            "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text."
+
+          :guardrails ->
+            "#{use.owner} requires #{use.kind} for guardrails."
+
+          :agent_reply ->
+            "#{use.owner} requires #{use.kind} for agent replies."
+        end
 
       Vxpipe.CallEngine.Error.new(:missing_model_selection, "A required model is missing.",
         details: %{
           "path" => use.path,
           "consumer" => use.owner,
           "purpose" => Atom.to_string(purpose),
-          "reason" => "#{use.owner} requires #{use.kind} for #{label}."
+          "reason" => reason
         }
       )
     end
