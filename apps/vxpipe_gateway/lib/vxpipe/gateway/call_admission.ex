@@ -3,6 +3,7 @@ defmodule Vxpipe.Gateway.CallAdmission do
 
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Command.JoinParticipant
+  alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.Telephony.Event
   alias Vxpipe.CallEngine.Room.Snapshot, as: RoomSnapshot
   alias Vxpipe.Calls
@@ -22,6 +23,7 @@ defmodule Vxpipe.Gateway.CallAdmission do
     IncomingLegActivation,
     IncomingLegActivationResult,
     IngressIdentity,
+    KeypadInput,
     MediaBinding,
     MediaSupervisor,
     OutgoingLegConnector,
@@ -258,6 +260,17 @@ defmodule Vxpipe.Gateway.CallAdmission do
       :ok -> :ok
       {:error, :room_unavailable} -> :ok
     end
+  end
+
+  def handle_live_event(
+        _options,
+        %TelephonyAdmissionClaim{} = claim,
+        %IncomingLegActivationResult{binding: %MediaBinding{} = binding},
+        source,
+        %Event{kind: :dtmf} = event
+      )
+      when is_pid(source) do
+    KeypadInput.forward(binding, event, ResolvedCallPlan.dtmf_source(claim.call.plan))
   end
 
   def handle_live_event(_options, %TelephonyAdmissionClaim{}, _activation, source, %Event{})

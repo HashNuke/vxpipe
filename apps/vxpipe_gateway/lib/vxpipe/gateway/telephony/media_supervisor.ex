@@ -63,7 +63,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaSupervisor do
     start_connection(supervisor, request.actor_id, binding, socket_owner, stream_id)
   end
 
-  @spec handle_event(String.t(), pid(), Event.t()) :: :ok | {:error, term()}
+  @spec handle_event(String.t(), pid(), Event.t()) ::
+          :ok | {:ok, :staff_keypad} | {:error, term()}
   def handle_event(connection_id, source, %Event{} = event)
       when is_binary(connection_id) and is_pid(source) do
     with {:ok, session} <- lookup(:telephony_media_session, connection_id) do
