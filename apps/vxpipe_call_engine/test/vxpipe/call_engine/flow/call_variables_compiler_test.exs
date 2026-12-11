@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.ResolvedCallPlan
 
-  @schema_version "20260915.01"
+  @schema_version Flow.schema_version()
 
   test "compiles partial initial values and agent permissions into typed plan state" do
     assert {:ok, flow} =
@@ -247,9 +247,15 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
   defp flow_input do
     %{
       schema_version: @schema_version,
-      entry_caller: "caller",
-      entry_receiver: "reception",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "default"}}},
+      incoming_call: %{caller: "caller", handled_by: "reception"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "default"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       call_variables: %{
         sections: %{
           "customer" => %{

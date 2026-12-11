@@ -150,9 +150,9 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
 
   defp input do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "support",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "support"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       participants:
         Map.new(["caller", "support"], fn key ->
           {key,

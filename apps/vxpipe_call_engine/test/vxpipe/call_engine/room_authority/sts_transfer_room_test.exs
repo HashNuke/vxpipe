@@ -406,23 +406,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
 
   defp room(%{} = capabilities), do: morse_room(capabilities)
 
-  defp room(model), do: morse_room(%{model_inference: %{provider: "fixture", model: model}})
+  defp room(model) do
+    morse_room(%{
+      model_inference: %{provider: "fixture", model: model},
+      text_to_speech: %{provider: "morse", model: "morse"}
+    })
+  end
 
   defp morse_room(destination_capabilities, options \\ []) do
     configure_provider()
     speech = %{provider: "morse", model: "morse-duplex", options: %{}}
 
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: "speech_to_speech", capabilities: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "assistant" => %{
           type: "agent",
@@ -440,6 +443,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
           transfers: [],
           first_message: Keyword.get(options, :first_message, %{mode: "wait_for_input"}),
           while_present: Keyword.get(options, :destination_policy, %{}),
+          model_type:
+            if(Map.has_key?(destination_capabilities, :speech_to_speech),
+              do: "speech_to_speech",
+              else: "llm"
+            ),
           capabilities: destination_capabilities
         }
       }
@@ -572,16 +580,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     speech = %{provider: "openai", model: "gpt-live-1", options: %{}}
 
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: "speech_to_speech", capabilities: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "assistant" => %{
           type: "agent",
@@ -597,8 +603,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
           tools: %{},
           transfers: [],
           first_message: %{mode: "wait_for_input"},
+          model_type: "llm",
           capabilities: %{
-            model_inference: %{provider: "fixture", model: destination_model}
+            model_inference: %{provider: "fixture", model: destination_model},
+            text_to_speech: %{provider: "morse", model: "morse"}
           }
         }
       }

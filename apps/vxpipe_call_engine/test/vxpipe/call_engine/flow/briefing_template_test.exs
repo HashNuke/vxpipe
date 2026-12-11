@@ -5,8 +5,9 @@ defmodule Vxpipe.CallEngine.Flow.BriefingTemplateTest do
 
   defp flow(notice) do
     source = %{
-      schema_version: "20261004.01",
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "staff", handled_by: "agent"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       participants: %{
         "staff" => %{
           type: "human",

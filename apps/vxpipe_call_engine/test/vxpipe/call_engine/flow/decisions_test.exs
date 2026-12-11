@@ -28,7 +28,10 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
+    assert {:ok, guarded} =
+             Flow.new(guarded_decisions_input(), resource_id: "support", revision: 3)
+
+    assert {:ok, plan} = FlowCompiler.compile(guarded, invocation, registries())
     assert plan.schema_version == @new_schema
     assert plan.decisions.provider == "openai"
     assert plan.decisions.model == "gpt-6-luna"
@@ -63,7 +66,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
     assert {:error, %Error{code: :invalid_flow, details: details}} =
              Flow.new(input, resource_id: "support", revision: 3)
 
-    assert details["path"] == ["defaults", "capabilities", "decisions"]
+    assert details["path"] == ["schema_version"]
   end
 
   test "rejects per-participant decisions setting" do
@@ -96,15 +99,26 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
         ]
       })
 
-    assert {:error, %Error{code: :invalid_flow, details: details}} =
-             Flow.new(input, resource_id: "support", revision: 3)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 3)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(invocation_input(),
+               tenant_id: "tenant-demo",
+               actor_id: "actor-demo"
+             )
+
+    assert {:error, %Error{code: :missing_model_selection, details: details}} =
+             FlowCompiler.compile(flow, invocation, registries())
 
     assert details["path"] == ["defaults", "capabilities", "decisions"]
+    assert details["consumer"] == "reception"
+    assert details["purpose"] == "guardrails"
   end
 
   test "rejects before_turn guardrails on speech-to-speech agents" do
     input =
       decisions_input()
+      |> put_in([:participants, "reception", :model_type], "speech_to_speech")
       |> put_in([:participants, "reception", :capabilities], %{
         speech_to_speech: %{provider: "morse", model: "morse-duplex"}
       })
@@ -118,7 +132,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
     assert details["path"] == ["participants", "reception", "guardrails", "before_turn"]
   end
 
-  test "rejects after_turn guardrails without effective LLM and TTS" do
+  test "after_turn guardrails without an effective LLM path fail compilation" do
     input =
       decisions_input()
       |> put_in([:defaults, :capabilities], %{
@@ -137,10 +151,20 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
         ]
       })
 
-    assert {:error, %Error{code: :invalid_flow, details: details}} =
-             Flow.new(input, resource_id: "support", revision: 3)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 3)
 
-    assert details["path"] == ["participants", "reception", "guardrails", "after_turn"]
+    assert {:ok, invocation} =
+             CallInvocation.new(invocation_input(),
+               tenant_id: "tenant-demo",
+               actor_id: "actor-demo"
+             )
+
+    assert {:error, %Error{code: :missing_model_selection, details: details}} =
+             FlowCompiler.compile(flow, invocation, registries())
+
+    assert details["path"] == ["defaults", "capabilities", "model_inference"]
+    assert details["consumer"] == "reception"
+    assert details["purpose"] == "agent_reply"
   end
 
   test "credential requirements include decisions only when guardrails are enabled" do
@@ -222,6 +246,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
       name: "Customer support",
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "default"},

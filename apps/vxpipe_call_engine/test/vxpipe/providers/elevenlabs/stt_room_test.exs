@@ -70,6 +70,8 @@ defmodule Vxpipe.Providers.ElevenLabs.STTRoomTest do
     caller = attach(plan, room, plan.entry_caller)
     assert_receive {:scribe_started, wire}, 1_000
     _receiver = attach(plan, room, plan.entry_receiver)
+    assert_receive {:scribe_started, receiver_wire}, 1_000
+    assert :ok = Wire.deliver(receiver_wire, {:ready, "synthetic-receiver"})
     assert {:ok, resources} = Ingress.readiness_resources(caller.media_ingress)
     speech = Enum.find(resources, &(&1.kind == :speech_to_text))
 
@@ -138,25 +140,23 @@ defmodule Vxpipe.Providers.ElevenLabs.STTRoomTest do
   defp plan do
     human = %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
-
-    caller =
-      Map.put(human, :capabilities, %{
-        speech_to_text: %{provider: "elevenlabs", model: "scribe_v2_realtime"}
-      })
 
     assert {:ok, spec} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
-                 entry_caller: "caller",
-                 entry_receiver: "receiver",
-                 defaults: %{capabilities: %{}},
+                 schema_version: Flow.schema_version(),
+                 incoming_call: %{caller: "caller", handled_by: "receiver"},
+                 defaults: %{
+                   model_type: "llm",
+                   capabilities: %{
+                     speech_to_text: %{provider: "elevenlabs", model: "scribe_v2_realtime"}
+                   }
+                 },
                  media_policy: %{save_transcripts: true},
                  call_variables: %{sections: %{}},
-                 participants: %{"caller" => caller, "receiver" => human},
+                 participants: %{"caller" => human, "receiver" => human},
                  limits: %{max_duration_ms: 60_000}
                },
                resource_id: "scribe-room-spec",

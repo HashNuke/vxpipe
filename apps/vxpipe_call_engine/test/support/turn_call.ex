@@ -6,11 +6,18 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
   alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, TestCallStartup}
 
   def flow(options \\ []) do
-    input =
+    morse_tts = %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}
+
+    defaults_capabilities =
       case Keyword.get(options, :speech_to_text, false) do
-        false -> %{}
-        true -> %{speech_to_text: speech("flux-general-en", "opus")}
-        selection when is_map(selection) -> %{speech_to_text: selection}
+        false ->
+          %{text_to_speech: morse_tts}
+
+        true ->
+          %{speech_to_text: speech("flux-general-en", "opus"), text_to_speech: morse_tts}
+
+        selection when is_map(selection) ->
+          %{speech_to_text: selection, text_to_speech: morse_tts}
       end
 
     model = %{model_inference: %{provider: "fixture", model: "test:turns"}}
@@ -22,8 +29,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
 
     caller = %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: input
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
     participants = %{
@@ -61,10 +67,9 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
         else: participants
 
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: defaults_capabilities},
       wait_sounds: nil,
       call_variables: %{sections: Keyword.get(options, :call_variables, %{})},
       participants: participants,

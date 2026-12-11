@@ -122,8 +122,10 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
       name: "Transfer guardrails",
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "default"},
+          text_to_speech: %{provider: "morse", model: "morse"},
           decisions: %{provider: "openai", model: "gpt-6-luna", credential_name: "policy"}
         }
       },

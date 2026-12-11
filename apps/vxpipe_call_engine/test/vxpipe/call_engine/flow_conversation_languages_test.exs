@@ -6,11 +6,16 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
   defp base_source(overrides \\ %{}) do
     Map.merge(
       %{
-        schema_version: "20260915.01",
+        schema_version: Flow.schema_version(),
         name: "Example",
-        entry_caller: "caller",
-        entry_receiver: "assistant",
-        defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+        incoming_call: %{caller: "caller", handled_by: "assistant"},
+        defaults: %{
+          model_type: "llm",
+          capabilities: %{
+            model_inference: %{provider: "fixture", model: "test"},
+            text_to_speech: %{provider: "morse", model: "morse"}
+          }
+        },
         participants: %{
           "caller" => %{
             type: "human",
@@ -99,7 +104,23 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
 
   test "AssemblyAI pins hints independently for output recognition and opening synthesis" do
     source = base_source(%{conversation_languages: ~w(cmn-TW yue-Hant-HK ja-JP pt-BR en-US)})
-    source = %{source | defaults: %{capabilities: %{}}}
+
+    source = %{
+      source
+      | defaults: %{
+          model_type: "llm",
+          capabilities: %{
+            text_to_speech: %{
+              provider: "assemblyai",
+              model: "assemblyai-tts-1",
+              options: %{voice: "aai-nelson"}
+            }
+          }
+        }
+    }
+
+    source =
+      put_in(source, [:participants, "assistant", :model_type], "speech_to_speech")
 
     source =
       put_in(source, [:participants, "assistant", :capabilities], %{
@@ -114,16 +135,7 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
         }
       })
 
-    source =
-      Map.put(source, :opening_audio, %{
-        type: "text",
-        text: "Olá",
-        text_to_speech: %{
-          provider: "assemblyai",
-          model: "assemblyai-tts-1",
-          options: %{voice: "aai-nelson"}
-        }
-      })
+    source = Map.put(source, :opening_audio, %{type: "text", text: "Olá"})
 
     assert {:ok, spec} = new_spec(source)
     plan = compile!(spec)

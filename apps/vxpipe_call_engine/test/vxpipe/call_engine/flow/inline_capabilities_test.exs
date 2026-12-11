@@ -48,10 +48,23 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
         speech_to_text: %{provider: "morse", model: "morse"}
       })
 
-    assert {:ok, spec} = Flow.new(source, resource_id: "inline", revision: 1)
-    refute spec.participants["caller"].capabilities.speech_to_text.vad
-    assert spec.participants["caller"].capabilities.speech_to_text.provider == "morse"
-    assert spec.default_capabilities.speech_to_text.vad
+    assert {:error, error} = Flow.new(source, resource_id: "inline", revision: 1)
+    assert error.details["path"] == ["participants", "caller", "capabilities"]
+
+    staff_source =
+      put_in(source(), [:defaults, :capabilities, :speech_to_text, :vad], true)
+      |> put_in([:participants, "support"], %{
+        type: "human",
+        connection: %{service: "web", mode: "receive", admission: "transfer"}
+      })
+      |> put_in([:participants, "support", :capabilities], %{
+        speech_to_text: %{provider: "morse", model: "morse"}
+      })
+
+    assert {:ok, staff_spec} = Flow.new(staff_source, resource_id: "inline", revision: 1)
+    refute staff_spec.participants["support"].capabilities.speech_to_text.vad
+    assert staff_spec.participants["support"].capabilities.speech_to_text.provider == "morse"
+    assert staff_spec.default_capabilities.speech_to_text.vad
   end
 
   test "rejects profile strings, internal adapters and credential or transport option injection" do
@@ -106,11 +119,11 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       name: "Inline tenant voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{
             provider: "deepgram",
@@ -121,13 +134,13 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
             provider: "google",
             model: "gemini-2.5-flash",
             options: %{temperature: 0.2}
-          }
+          },
+          text_to_speech: %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}
         }
       },
       opening_audio: %{
         type: "text",
-        text: "E",
-        text_to_speech: %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}
+        text: "E"
       },
       participants: %{
         "caller" => %{

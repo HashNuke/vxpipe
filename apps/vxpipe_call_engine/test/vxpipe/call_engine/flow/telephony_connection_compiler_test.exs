@@ -189,9 +189,9 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
 
   defp base_flow do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "reception",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "reception"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{
         sections: %{
           "routing" => %{

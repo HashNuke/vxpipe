@@ -100,19 +100,16 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
 
     legacy = Map.put(input, :schema_version, "20261004.01")
 
-    assert {:error, %Error{details: %{"path" => ["opening_audio", "text_to_speech"]}}} =
+    assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
              Flow.new(legacy, resource_id: "support", revision: 7)
 
     explicit_voice = %{provider: "morse", model: "morse"}
 
-    assert {:ok, spec} =
+    assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
              Flow.new(put_in(legacy, [:opening_audio, :text_to_speech], explicit_voice),
                resource_id: "support",
                revision: 7
              )
-
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation(), registries())
-    assert plan.opening_audio.text_to_speech.provider == "morse"
   end
 
   test "publishing a human-only Entry menu pins its private briefing credential without an opening" do
@@ -167,11 +164,27 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
   end
 
   test "current text opening drafts accept missing TTS and STS defaults but cannot execute" do
-    for capabilities <- [
-          %{model_inference: %{provider: "fixture", model: "test"}},
-          %{speech_to_speech: %{provider: "morse", model: "morse"}}
+    for {capabilities, reception} <- [
+          {%{model_inference: %{provider: "fixture", model: "test"}},
+           %{
+             model_type: "llm",
+             capabilities: %{
+               model_inference: %{provider: "fixture", model: "test"},
+               text_to_speech: %{provider: "morse", model: "morse"}
+             }
+           }},
+          {%{speech_to_speech: %{provider: "morse", model: "morse"}},
+           %{
+             model_type: "speech_to_speech",
+             capabilities: %{speech_to_speech: %{provider: "morse", model: "morse"}}
+           }}
         ] do
-      input = put_in(current_input(), [:defaults, :capabilities], capabilities)
+      input =
+        current_input()
+        |> put_in([:defaults, :capabilities], capabilities)
+        |> put_in([:participants, "reception", :capabilities], reception.capabilities)
+        |> put_in([:participants, "reception", :model_type], reception.model_type)
+
       assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 7)
 
       assert {:error, %Error{details: %{"path" => ["opening_audio", "type"]}}} =
@@ -229,7 +242,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         assert {:error, %Error{details: %{"path" => ^path}}} =
                  Flow.new(source, resource_id: "support", revision: 7)
 
-        assert {:ok, _spec} =
+        assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
                  Flow.new(Map.put(source, :schema_version, "20261004.01"),
                    resource_id: "support",
                    revision: 7
@@ -248,29 +261,30 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     })
   end
 
-  test "retained 20261125.01 still parses and compiles without guardrails" do
+  test "retained 20261125.01 is rejected at the version field" do
     input =
       current_input()
       |> Map.put(:schema_version, "20261125.01")
       |> Map.delete(:opening_audio)
 
-    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
-    assert flow.schema_version == "20261125.01"
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
-    assert plan.schema_version == "20261125.01"
+    assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
+             Flow.new(input, resource_id: "support", revision: 7)
   end
 
-  test "resolves the opening's explicit TTS selection with a human initial receiver" do
+  test "resolves the opening's default TTS selection with a human initial receiver" do
     input =
       flow_input()
       |> put_in([:participants, "reception"], %{
         type: "human",
         connection: %{service: "web", mode: "receive", admission: "start_call"}
       })
+      |> put_in([:defaults, :capabilities, :text_to_speech], %{
+        provider: "morse",
+        model: "morse"
+      })
       |> Map.put(:opening_audio, %{
         type: "text",
-        text: "This call may be recorded.",
-        text_to_speech: %{provider: "morse", model: "morse"}
+        text: "This call may be recorded."
       })
 
     assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
@@ -280,14 +294,15 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     assert Map.fetch!(plan.participants, "reception").capabilities.text_to_speech == nil
   end
 
-  test "text opening requires its own selection even when the agent has a default voice" do
+  test "text opening uses the default voice without an inline selection" do
     input =
       flow_input()
       |> put_in([:defaults, :capabilities, :text_to_speech], %{provider: "morse", model: "morse"})
       |> Map.put(:opening_audio, %{type: "text", text: "Notice"})
 
-    assert {:error, %Error{details: %{"path" => ["opening_audio", "text_to_speech"]}}} =
-             Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+    assert plan.opening_audio.text_to_speech.provider == "morse"
   end
 
   test "rejects legacy, wrong-kind, and malformed opening selections without inheriting defaults" do
@@ -317,21 +332,13 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     for {input, expected} <- [
           {%{
              type: "text",
-             text: "This call may be recorded.",
-             text_to_speech: %{provider: "morse", model: "morse"}
+             text: "This call may be recorded."
            },
            %OpeningAudio{
              type: :text,
              text: "This call may be recorded.",
              url: nil,
-             text_to_speech: %Vxpipe.CallEngine.Flow.CapabilitySelection{
-               kind: :text_to_speech,
-               provider: "morse",
-               model: "morse",
-               credential_name: nil,
-               options: %{},
-               provider_options: %{}
-             }
+             text_to_speech: nil
            }},
           {%{type: "file_url", url: "https://assets.example.test/opening.wav"},
            %OpeningAudio{
@@ -382,10 +389,16 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
 
   defp flow_input do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "reception",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "reception"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{

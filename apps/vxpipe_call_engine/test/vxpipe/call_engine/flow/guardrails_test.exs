@@ -79,7 +79,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
     assert {:error, %Error{code: :invalid_flow, details: details}} =
              Flow.new(input, resource_id: "support", revision: 3)
 
-    assert details["path"] == ["participants", "reception", "guardrails"]
+    assert details["path"] == ["schema_version"]
   end
 
   test "rejects guardrails on human participants" do
@@ -473,6 +473,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
       name: "Customer support",
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "default"},

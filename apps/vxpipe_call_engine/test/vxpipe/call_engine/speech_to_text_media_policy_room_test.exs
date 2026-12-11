@@ -1251,21 +1251,17 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
     media_policy =
       Keyword.get(options, :media_policy, %{transcript_routes: %{}, save_transcripts: false})
 
-    participants = %{
-      "caller" =>
-        human_participant(%{
-          speech_to_text: %{
-            provider: "deepgram",
-            model: "flux-general-multi",
-            options: %{encoding: "opus", sample_rate: 48_000}
-          }
-        }),
-      "receiver" => human_participant(%{})
+    caller_stt = %{
+      provider: "deepgram",
+      model: "flux-general-multi",
+      options: %{encoding: "opus", sample_rate: 48_000}
     }
+
+    participants = %{"caller" => human_participant(), "receiver" => human_participant()}
 
     participants =
       if Keyword.get(options, :observer?, false),
-        do: Map.put(participants, "observer", human_participant(%{})),
+        do: Map.put(participants, "observer", human_participant()),
         else: participants
 
     participants =
@@ -1274,7 +1270,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
           participants,
           "restrictor",
           Map.put(
-            human_participant(%{}),
+            human_participant(),
             :while_present,
             Keyword.get(options, :restriction, %{
               transcript_routes: %{},
@@ -1287,10 +1283,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
       end
 
     input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: %{speech_to_text: caller_stt}},
       media_policy: media_policy,
       call_variables: %{sections: %{}},
       participants: participants,
@@ -1318,14 +1313,25 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
     }
 
     assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
-    plan
+
+    # These policy transitions exercise one live recognizer. Other speakers are
+    # optional in a prepared plan and the private-allocation cases add their own.
+    participants =
+      Map.new(plan.participants, fn
+        {key, %{kind: :human} = human} when key != plan.entry_caller ->
+          {key, %{human | capabilities: %{human.capabilities | speech_to_text: nil}}}
+
+        binding ->
+          binding
+      end)
+
+    %{plan | participants: participants}
   end
 
-  defp human_participant(capabilities) do
+  defp human_participant() do
     %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: capabilities
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
   end
 

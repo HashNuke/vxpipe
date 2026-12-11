@@ -2756,16 +2756,15 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
+                 schema_version: Flow.schema_version(),
                  wait_sounds:
                    case Keyword.get(options, :wait_sounds, %{}) do
                      nil -> nil
                      sounds -> Map.put(sounds, :call_setup, nil)
                    end,
-                 entry_caller: "caller",
-                 entry_receiver: "reception",
+                 incoming_call: %{caller: "caller", handled_by: "reception"},
                  opening_audio: Keyword.get(options, :opening_audio),
-                 defaults: %{capabilities: %{}},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
                  participants: %{
                    "caller" => %{
@@ -2848,6 +2847,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     defaults =
       if defaults_tts? do
         %{
+          model_type: "llm",
           capabilities: %{
             text_to_speech: %{
               provider: "deepgram",
@@ -2857,7 +2857,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
           }
         }
       else
-        %{capabilities: %{}}
+        %{model_type: "llm", capabilities: %{}}
       end
 
     input = %{
@@ -2875,7 +2875,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         "reception" => %{
           type: "agent",
           prompt: "Route callers safely.",
-          capabilities: %{model_inference: %{provider: "fixture", model: "test:scripted"}},
+          capabilities: %{
+            model_inference: %{provider: "fixture", model: "test:scripted"},
+            text_to_speech: %{provider: "morse", model: "morse"}
+          },
           tools: %{},
           transfers: ["human-support"]
         },

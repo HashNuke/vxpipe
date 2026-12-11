@@ -727,6 +727,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       schema_version: "20261128.01",
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "default"},
           text_to_speech: %{provider: "morse", model: "morse"}

@@ -1270,18 +1270,19 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
       |> maybe_enable_speech(options)
 
     %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       transfer_policy: %{attempt_timeout_ms: Keyword.get(options, :transfer_timeout_ms, 30_000)},
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "reception",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "reception"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+      },
       call_variables: call_variables,
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "reception" => %{
           type: "agent",

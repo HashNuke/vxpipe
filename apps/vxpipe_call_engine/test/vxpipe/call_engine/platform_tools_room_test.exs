@@ -97,16 +97,17 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
 
   defp compile_plan do
     input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+      },
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{}
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receiver" => %{
           type: "agent",

@@ -633,11 +633,10 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
 
   defp compile_plan do
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: nil,
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{model_type: "speech_to_speech", capabilities: %{}},
       participants: %{
         "caller" => %{
           type: "human",

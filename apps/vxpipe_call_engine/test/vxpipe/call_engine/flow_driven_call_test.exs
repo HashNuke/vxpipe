@@ -1523,7 +1523,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
         flow_transform: fn source ->
           update_in(
             source,
-            [:participants, "caller", :capabilities, :speech_to_text],
+            [:defaults, :capabilities, :speech_to_text],
             fn recognition ->
               Map.merge(recognition, %{model: "flux", languages: ["es", "en"]})
             end
@@ -1560,12 +1560,14 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
         compile_plan(unique_id("room-late-human"),
           speech?: true,
           flow_transform: fn input ->
-            listener = %{
-              Map.fetch!(input.participants, "caller")
-              | capabilities: %{
+            caller = Map.fetch!(input.participants, "caller")
+
+            listener =
+              Map.merge(Map.delete(caller, :capabilities), %{
+                capabilities: %{
                   speech_to_text: speech_selection(:speech_to_text, unquote(provider))
                 }
-            }
+              })
 
             put_in(input, [:participants, "listener"], listener)
           end
@@ -2224,10 +2226,13 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     speech_provider = Keyword.get(options, :speech_provider, :deepgram)
 
-    caller_capabilities =
+    defaults_capabilities =
       if speech?,
         do: %{speech_to_text: speech_selection(:speech_to_text, speech_provider)},
         else: %{}
+
+    defaults_capabilities =
+      Map.put(defaults_capabilities, :text_to_speech, %{provider: "morse", model: "morse"})
 
     receiver_capabilities =
       if speech?,
@@ -2235,17 +2240,15 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
         else: %{}
 
     %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: defaults_capabilities},
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: caller_capabilities
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receiver" => %{
           type: "agent",

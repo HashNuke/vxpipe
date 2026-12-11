@@ -542,15 +542,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
             %{type: "file_url", url: "https://assets.example.test/notice.wav"}
 
           :text ->
-            %{
-              type: "text",
-              text: "Notice.",
-              text_to_speech: %{
-                provider: "deepgram",
-                model: "flux-opening-voice",
-                options: %{encoding: "linear16", sample_rate: 48_000}
-              }
-            }
+            %{type: "text", text: "Notice."}
         end
 
       options =
@@ -569,7 +561,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
                  recording: [
                    enabled: true,
-                   targets: [:room_track, :individual_tracks],
+                   targets: [:room_track, {:individual_participants, [plan.entry_caller]}],
                    writer: {Vxpipe.CallEngine.TestRecordingWriter, [observer: self()]},
                    maximum_pull_frames: 8
                  ]
@@ -1277,13 +1269,21 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     plan =
       compile_plan(
-        opening_audio: %{type: "file_url", url: "https://assets.example.test/rate.wav"}
+        opening_audio: %{type: "file_url", url: "https://assets.example.test/rate.wav"},
+        receiver: :human
       )
-      |> without_receiver_text_to_speech()
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
     Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, config)
+    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+
+    assert {:ok, _} =
+             TestTransferConnection.attach(
+               attach_command(plan, room, receiver, "file-receiver"),
+               nil
+             )
+
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
     assert {:ok, _} =
@@ -1308,8 +1308,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     )
 
     url = "https://assets.example.test/opening.wav"
-    plan = compile_plan(opening_audio: %{type: "file_url", url: url})
-    plan = without_receiver_text_to_speech(plan)
+    plan = compile_plan(opening_audio: %{type: "file_url", url: url}, receiver: :human)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
@@ -1320,6 +1319,14 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     assert {:ok, attachment} = TestTransferConnection.attach(command, sink)
     assert_receive {:test_stt_transport_started, stt_transport, _connection}
+    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+
+    assert {:ok, _} =
+             TestTransferConnection.attach(
+               attach_command(plan, room, receiver, "file-receiver"),
+               nil
+             )
+
     assert_receive {:test_opening_audio_fetch, ^url, _limits}
 
     assert_receive {:test_audio_output, ^sink, frame}
@@ -1487,9 +1494,9 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
         opening_audio: %{
           type: "file_url",
           url: "https://assets.example.test/missing.wav"
-        }
+        },
+        receiver: :human
       )
-      |> without_receiver_text_to_speech()
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
@@ -1510,27 +1517,18 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     configure_speech_runtime()
     plan = compile_plan(agent_text_to_speech: true)
 
-    for {version, path} <- [
-          {"20260915.01", ["opening_audio", "text_to_speech"]},
-          {"20261004.01", ["opening_audio", "text_to_speech"]},
-          {"20261125.01", ["defaults", "capabilities", "text_to_speech"]}
+    no_tts_plan = %{plan | opening_audio: %{plan.opening_audio | text_to_speech: nil}}
+    path = ["defaults", "capabilities", "text_to_speech"]
+
+    for result <- [
+          Vxpipe.CallEngine.TestCallStartup.start_call_raw(no_tts_plan),
+          Vxpipe.CallEngine.PlanStartup.opening_runtime(no_tts_plan, [])
         ] do
-      no_tts_plan = %{
-        plan
-        | schema_version: version,
-          opening_audio: %{plan.opening_audio | text_to_speech: nil}
-      }
-
-      for result <- [
-            Vxpipe.CallEngine.TestCallStartup.start_call_raw(no_tts_plan),
-            Vxpipe.CallEngine.PlanStartup.opening_runtime(no_tts_plan, [])
-          ] do
-        assert {:error, %Error{code: :unsupported_call_plan, details: %{"path" => ^path}}} =
-                 result
-      end
-
-      assert Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id}) == []
+      assert {:error, %Error{code: :unsupported_call_plan, details: %{"path" => ^path}}} =
+               result
     end
+
+    assert Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id}) == []
   end
 
   for opening_mode <- ["fixed", "generated"],
@@ -1996,6 +1994,17 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
   defp compile_plan(options \\ []) do
     opening_credential_name = Keyword.get(options, :opening_credential_name, "default")
 
+    opening_voice =
+      Map.put(
+        %{
+          provider: "deepgram",
+          model: "flux-opening-voice",
+          options: %{encoding: "linear16", sample_rate: 48_000}
+        },
+        :credential_name,
+        opening_credential_name
+      )
+
     receiver =
       if Keyword.get(options, :receiver) == :human do
         %{
@@ -2003,25 +2012,24 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
           connection: %{service: "web", mode: "receive", admission: "start_call"}
         }
       else
-        capabilities =
-          if Keyword.get(options, :agent_text_to_speech, false),
-            do: %{
-              model_inference: %{
-                provider: "fixture",
-                model: Keyword.get(options, :model, "test:scripted")
-              },
-              text_to_speech: %{
-                provider: "deepgram",
-                model: "flux-plan-voice",
-                options: %{encoding: "linear16", sample_rate: 48_000}
-              }
-            },
-            else: %{
-              model_inference: %{
-                provider: "fixture",
-                model: Keyword.get(options, :model, "test:scripted")
-              }
+        voice =
+          if Keyword.get(options, :agent_text_to_speech, false) do
+            %{
+              provider: "deepgram",
+              model: "flux-plan-voice",
+              options: %{encoding: "linear16", sample_rate: 48_000}
             }
+          else
+            %{provider: "morse", model: "morse"}
+          end
+
+        capabilities = %{
+          model_inference: %{
+            provider: "fixture",
+            model: Keyword.get(options, :model, "test:scripted")
+          },
+          text_to_speech: voice
+        }
 
         %{
           type: "agent",
@@ -2034,39 +2042,28 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       end
 
     flow_input = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: Keyword.get(options, :wait_sounds),
       media_policy: %{record_audio: Keyword.get(options, :record_audio, false)},
-      entry_caller: "caller",
-      entry_receiver: "receiver",
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
       opening_audio:
-        Keyword.get(options, :opening_audio, %{
-          type: "text",
-          text: "This call may be recorded.",
-          text_to_speech:
-            Map.put(
-              %{
-                provider: "deepgram",
-                model: "flux-opening-voice",
-                options: %{encoding: "linear16", sample_rate: 48_000}
-              },
-              :credential_name,
-              opening_credential_name
-            )
-        }),
-      defaults: %{capabilities: %{}},
+        Keyword.get(options, :opening_audio, %{type: "text", text: "This call may be recorded."}),
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "deepgram",
+            model: "flux-general-multi",
+            options: %{encoding: "opus", sample_rate: 48_000}
+          },
+          text_to_speech: opening_voice
+        }
+      },
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{
-            speech_to_text: %{
-              provider: "deepgram",
-              model: "flux-general-multi",
-              options: %{encoding: "opus", sample_rate: 48_000}
-            }
-          }
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receiver" => receiver
       },
@@ -2076,18 +2073,10 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     flow_input =
       case Keyword.fetch(options, :entry) do
         {:ok, entry} ->
-          {capabilities, caller} = Map.pop!(flow_input.participants["caller"], :capabilities)
-
-          flow_input
-          |> Map.drop([:entry_caller, :entry_receiver])
-          |> Map.merge(%{
-            schema_version: Flow.schema_version(),
-            incoming_call: %{caller: "caller", handled_by: "receiver"},
-            defaults: %{capabilities: capabilities}
-          })
-          |> update_in(
+          update_in(
+            flow_input,
             [:participants],
-            &Map.merge(&1, %{"__entry__" => entry, "caller" => caller, "alternate" => receiver})
+            &Map.merge(&1, %{"__entry__" => entry, "alternate" => receiver})
           )
 
         :error ->
@@ -2243,14 +2232,6 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     on_exit(fn ->
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, original)
     end)
-  end
-
-  defp without_receiver_text_to_speech(plan) do
-    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
-    capabilities = %{receiver.capabilities | text_to_speech: nil}
-    receiver = %{receiver | capabilities: capabilities}
-    participants = Map.put(plan.participants, plan.entry_receiver, receiver)
-    %{plan | participants: participants}
   end
 
   defp wave(pcm) do

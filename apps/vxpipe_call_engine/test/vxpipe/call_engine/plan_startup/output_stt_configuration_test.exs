@@ -282,16 +282,14 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTConfigurationTest do
 
   defp plan(rate, recognizer, human_capabilities \\ %{}) do
     source = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: %{call_setup: nil},
-      defaults: %{capabilities: %{}},
+      defaults: %{model_type: "llm", capabilities: human_capabilities},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: human_capabilities
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "assistant" => %{
           type: "agent",
@@ -299,6 +297,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.OutputSTTConfigurationTest do
           tools: %{},
           transfers: [],
           first_message: %{mode: "wait_for_input"},
+          model_type: "speech_to_speech",
           capabilities: %{
             speech_to_speech: %{
               provider: "morse",

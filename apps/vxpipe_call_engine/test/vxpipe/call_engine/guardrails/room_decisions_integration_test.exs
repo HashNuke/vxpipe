@@ -19,6 +19,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       opening_audio: nil,
       media_policy: %{save_transcripts: save_transcripts},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           text_to_speech: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "default"},
@@ -135,6 +136,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
           |> put_in([:participants, "agent", :capabilities], %{
             speech_to_speech: %{provider: "morse", model: "morse"}
           })
+          |> put_in([:participants, "agent", :model_type], "speech_to_speech")
           |> put_in([:participants, "agent", :guardrails], %{before_outgoing_transfer: [rule]})
           |> put_in([:participants, "agent", :transfers], ["billing", "support"])
           |> put_in([:participants, "agent", :keypad_actions], %{
@@ -143,7 +145,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
           |> put_in(
             [:participants, "billing"],
             %{agent | guardrails: %{}, description: "Billing"}
-            |> Map.put(:capabilities, %{model_inference: %{provider: "fixture", model: "default"}})
+            |> Map.put(:capabilities, %{
+              model_inference: %{provider: "fixture", model: "default"},
+              text_to_speech: %{provider: "morse", model: "morse"}
+            })
           )
           |> then(fn source ->
             put_in(source, [:participants, "support"], %{

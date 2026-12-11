@@ -117,7 +117,10 @@ defmodule Vxpipe.CallEngine.EntryStartCallFallbackTest do
       incoming_call: %{caller: "caller", handled_by: "fallback"},
       opening_audio: nil,
       wait_sounds: nil,
-      defaults: %{capabilities: %{}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+      },
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{

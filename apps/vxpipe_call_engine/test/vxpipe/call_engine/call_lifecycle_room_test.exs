@@ -510,7 +510,7 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
   end
 
   defp compile_plan(max_duration_ms, options \\ []) do
-    caller_capabilities =
+    defaults_capabilities =
       if Keyword.get(options, :speech_to_text?, false) do
         %{
           speech_to_text: %{
@@ -523,6 +523,9 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
         %{}
       end
 
+    defaults_capabilities =
+      Map.put(defaults_capabilities, :text_to_speech, %{provider: "morse", model: "morse"})
+
     tools =
       if Keyword.get(options, :tool?, false) do
         %{"wait_for_test" => %{type: "host", tool: "wait_for_test"}}
@@ -531,17 +534,15 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
       end
 
     input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: defaults_capabilities},
       wait_sounds: Keyword.get(options, :wait_sounds, %{}),
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: caller_capabilities
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receiver" => %{
           type: "agent",

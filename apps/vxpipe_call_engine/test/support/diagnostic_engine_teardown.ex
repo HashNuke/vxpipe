@@ -202,10 +202,9 @@ defmodule Vxpipe.CallEngine.DiagnosticEngineTeardown do
     {:ok, spec} =
       Flow.new(
         %{
-          schema_version: "20260915.01",
-          entry_caller: "caller",
-          entry_receiver: "receiver",
-          defaults: %{capabilities: %{}},
+          schema_version: Flow.schema_version(),
+          incoming_call: %{caller: "caller", handled_by: "receiver"},
+          defaults: %{model_type: "llm", capabilities: %{}},
           participants:
             Map.new(["caller", "receiver"], fn name ->
               {name,

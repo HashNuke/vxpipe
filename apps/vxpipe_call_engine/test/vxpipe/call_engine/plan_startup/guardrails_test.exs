@@ -361,6 +361,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.GuardrailsTest do
       name: "Guarded startup",
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{provider: "morse", model: "morse"},
           text_to_speech: %{provider: "morse", model: "morse"},
@@ -393,6 +394,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.GuardrailsTest do
         |> put_in([:participants, "agent", :capabilities], %{
           speech_to_speech: %{provider: "morse", model: "morse-duplex"}
         })
+        |> put_in([:participants, "agent", :model_type], "speech_to_speech")
         |> put_in([:participants, "agent", :guardrails], %{before_outgoing_transfer: questions})
       else
         source

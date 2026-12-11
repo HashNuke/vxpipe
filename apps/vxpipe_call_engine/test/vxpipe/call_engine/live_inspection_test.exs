@@ -197,11 +197,14 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
     resource_id = "inspection-flow-#{suffix}"
 
     flow_input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
-        capabilities: %{model_inference: %{provider: "fixture", model: "test:scripted"}}
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test:scripted"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{
         sections: %{

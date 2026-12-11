@@ -45,11 +45,14 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
 
   defp compile_plan do
     flow_input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
-        capabilities: %{model_inference: %{provider: "fixture", model: "google:test-model"}}
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "google:test-model"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{sections: %{}},
       participants: %{

@@ -196,10 +196,15 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
         }
 
     input = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test:blocked"}}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test:blocked"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       wait_sounds: nil,
       call_variables: %{sections: %{}},
       participants: %{
