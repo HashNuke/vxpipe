@@ -75,6 +75,8 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
              OutboundLegRequestResolver.resolve(plan, support, "rinc-probe")
   end
 
+  @phone_instruction "Please press 1 to connect the call"
+
   for {label, notice, expected} <- [
         {"rendered", "Contact {{ routing.support_number }}.",
          "The caller pressed 6. Contact +15550001001."},
@@ -219,7 +221,8 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                  transfer_control(plan, room, support, attempt_id, :accept)
                )
 
-      finish_private_briefing(briefing_tts, support_sink, @expected)
+      assert support.transfer_notice == @notice
+      finish_private_briefing(briefing_tts, support_sink, @expected <> " " <> @phone_instruction)
 
       if @label in ["oversized", "timeout"] do
         assert_receive {:test_archive_fact, %{kind: :private_briefing_failed, payload: payload}},
@@ -374,9 +377,12 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     assert participant_id == request.participant_id
   end
 
-  for outcome <- [:deadline, :cancellation] do
+  for {outcome, notice} <- [
+        {:deadline, nil},
+        {:cancellation, "{% if false %}Optional.{% endif %}"}
+      ] do
     test "a blocked dial releases its allocated voice on #{outcome} and the caller can retry" do
-      plan = compile_plan(transfer_timeout_ms: 2_000)
+      plan = compile_plan(transfer_timeout_ms: 2_000, notice: unquote(notice))
       caller = Map.fetch!(plan.participants, "caller")
       staff = Map.fetch!(plan.participants, "human-support")
       connector = {TestOutboundLegConnector, %{observer: self(), owner: self(), block?: true}}
@@ -444,7 +450,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       finish_private_briefing(
         retry_tts,
         staff_sink,
-        "The caller pressed 6. This call is recorded."
+        "The caller pressed 6. " <> @phone_instruction
       )
 
       assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt}, 2_000

@@ -11,6 +11,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanBriefing do
 
   @render_timeout_ms 250
   @heap_words 500_000
+  @press_1_instruction "Please press 1 to connect the call"
 
   @spec start(Pending.t(), HumanPreparation.t(), map(), State.t()) ::
           {:ok, TextToSpeechRequest.t(), State.t()} | {:error, :unavailable, State.t()}
@@ -84,26 +85,37 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanBriefing do
   end
 
   defp text(request, participant, state) do
-    case render(participant, request.incarnation_id) do
-      {:ok, notice} ->
-        {Enum.join(Enum.reject([request.reason, notice], &(&1 in [nil, ""])), " "), state}
+    {notice, state} =
+      case render(participant, request.incarnation_id) do
+        {:ok, notice} ->
+          {notice, state}
 
-      {:error, reason} ->
-        recorder =
-          Recorder.internal_fact(state.archive_recorder, :private_briefing_failed,
-            id: Id.generate(:event),
-            occurred_at: DateTime.utc_now(:millisecond),
-            participant_id: participant.participant_id,
-            command_id: request.command_id,
-            correlation_id: request.correlation_id,
-            payload: %{reason: reason}
-          )
+        {:error, reason} ->
+          recorder =
+            Recorder.internal_fact(state.archive_recorder, :private_briefing_failed,
+              id: Id.generate(:event),
+              occurred_at: DateTime.utc_now(:millisecond),
+              participant_id: participant.participant_id,
+              command_id: request.command_id,
+              correlation_id: request.correlation_id,
+              payload: %{reason: reason}
+            )
 
-        {request.reason || "", %{state | archive_recorder: recorder}}
-    end
+          {nil, %{state | archive_recorder: recorder}}
+      end
+
+    parts = [request.reason, notice, instruction(participant.connection)]
+    {parts |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(" "), state}
   end
 
-  defp render(%{briefing_template: template}, incarnation) when not is_nil(template) do
+  defp instruction(%{service: service, mode: :dial}) when is_binary(service),
+    do: @press_1_instruction
+
+  defp instruction(_connection), do: nil
+
+  defp render(%{briefing_template: nil}, _incarnation), do: {:ok, ""}
+
+  defp render(%{briefing_template: template}, incarnation) do
     task =
       Task.Supervisor.async_nolink(BriefingTaskSupervisor, fn ->
         Process.flag(:max_heap_size, %{size: @heap_words, kill: true, error_logger: false})
@@ -125,7 +137,4 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanBriefing do
   catch
     :exit, _ -> {:error, :render_failed}
   end
-
-  # Plans published before template compilation contain only the literal notice.
-  defp render(participant, _incarnation), do: {:ok, participant.transfer_notice}
 end

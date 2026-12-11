@@ -322,9 +322,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
            pending,
          state
        ) do
-    pending = HumanBriefing.complete(pending, state)
-    notify_acceptance_ready(pending, state)
-    {:ok, %{state | pending_participant_transfer: pending}}
+    if pending.preparation.destination.participant.connection.service == :web do
+      pending = HumanBriefing.complete(pending, state)
+      notify_acceptance_ready(pending, state)
+      {:ok, %{state | pending_participant_transfer: pending}}
+    else
+      {:ok, fail(pending, :destination_text_to_speech_unavailable, state)}
+    end
   end
 
   defp progress(%Pending{media_ready?: true, briefing: :waiting} = pending, state) do

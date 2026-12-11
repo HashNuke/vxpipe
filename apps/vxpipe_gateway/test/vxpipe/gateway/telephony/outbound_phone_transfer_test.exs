@@ -281,7 +281,8 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert_receive {:test_tts_control, ^briefing_tts, speak}, 2_000
 
     assert JSON.decode!(speak) == %{
-             "text" => "Taylor is calling about order 17. This call is recorded.",
+             "text" =>
+               "Taylor is calling about order 17. This call is recorded. Please press 1 to connect the call",
              "type" => "Speak"
            }
 
@@ -315,6 +316,8 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
 
     message = receive_media(provider)
     assert %{"event" => "media"} = JSON.decode!(message)
+    staff_id = support.participant_id
+    refute_received {:test_audio_output, ^caller_sink, %{participant_id: ^staff_id}}
 
     assert_eventually(fn ->
       match?({:ok, %{transfer_acceptance_ready?: true}}, MediaSupervisor.snapshot(leg_id))
