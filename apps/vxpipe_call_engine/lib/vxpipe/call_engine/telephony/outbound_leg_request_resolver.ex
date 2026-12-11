@@ -35,6 +35,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequestResolver do
         service_reference: participant.telephony_service,
         to: number,
         purpose: purpose,
+        dtmf_source: ResolvedCallPlan.dtmf_source(plan),
         room_owner: if(purpose == :initial, do: self()),
         attempt_id: if(purpose == :initial, do: make_ref())
       }

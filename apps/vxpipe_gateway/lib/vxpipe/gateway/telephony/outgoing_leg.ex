@@ -15,6 +15,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
     OutgoingLegDialer,
     OutgoingLegIdentity,
     IngressIdentity,
+    KeypadInput,
     OutgoingLegLifecycle,
     InitialLegLifecycle
   }
@@ -327,14 +328,19 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
   end
 
   def handle_call(
-        {:event, %Event{kind: :dtmf, digit: "1"} = event},
+        {:event, %Event{kind: :dtmf, stream_id: stream} = event},
         {source, _tag},
         %{binding: %MediaBinding{} = binding, status: :accepted, request: %{purpose: :transfer}} =
           state
-      ) do
+      )
+      when is_binary(stream) do
     result =
       if MediaBinding.matches_event?(binding, event) do
-        MediaSupervisor.report_transfer_control(binding.client_state_leg_id, source, :accept)
+        case MediaSupervisor.handle_event(binding.client_state_leg_id, source, event) do
+          {:ok, :staff_keypad} -> KeypadInput.forward(binding, event, state.request.dtmf_source)
+          {:error, :media_session_not_found} -> :ok
+          result -> result
+        end
       else
         {:error, :telephony_leg_mismatch}
       end

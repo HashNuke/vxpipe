@@ -24,7 +24,13 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
     :to
   ]
   defstruct @enforce_keys ++
-              [service_reference: nil, purpose: :transfer, room_owner: nil, attempt_id: nil]
+              [
+                dtmf_source: :media_stream,
+                service_reference: nil,
+                purpose: :transfer,
+                room_owner: nil,
+                attempt_id: nil
+              ]
 
   @type t :: %__MODULE__{
           tenant_id: String.t(),
@@ -35,6 +41,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
           participant_id: String.t(),
           service_id: String.t(),
           service_reference: Vxpipe.CallEngine.Telephony.ServiceReference.t() | nil,
+          dtmf_source: :media_stream,
           purpose: :initial | :transfer,
           room_owner: pid() | nil,
           attempt_id: reference() | nil,
