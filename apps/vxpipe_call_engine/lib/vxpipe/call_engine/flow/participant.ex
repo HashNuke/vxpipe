@@ -14,7 +14,10 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   alias Vxpipe.CallEngine.FlowValidation
   alias Vxpipe.CallEngine.Flow.PromptMentions
 
+  @entry_fields [:type, :wait_for_key_ms, :on_no_key, :keypad_actions, :while_present]
   @all_fields [
+    :wait_for_key_ms,
+    :on_no_key,
     :name,
     :type,
     :keypad_actions,
@@ -81,6 +84,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
               [
                 briefing_template: nil,
                 keypad_actions: [],
+                wait_for_key_ms: nil,
+                on_no_key: nil,
                 name: nil,
                 prompt_mentions: [],
                 model_type: nil,
@@ -89,7 +94,9 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
 
   @type t :: %__MODULE__{
           flow_key: String.t(),
-          kind: :human | :agent,
+          kind: :human | :agent | :entry,
+          wait_for_key_ms: nil | 1000..30000,
+          on_no_key: nil | :handoff | :hangup,
           name: nil | String.t(),
           prompt_mentions: [map()],
           model_type: nil | :llm | :speech_to_speech,
@@ -125,14 +132,14 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
 
     with {:ok, flow_key} <-
            FlowValidation.identifier(flow_key, code, message, path),
-         :ok <- validate_author_key(flow_key, code, message, path),
+         :ok <- validate_author_key(flow_key, options, code, message, path),
          {:ok, input} <-
            FlowValidation.normalize_map(value, fields, code, message, path),
          {:ok, type_input} <- FlowValidation.fetch(input, :type, code, message, path),
          {:ok, kind} <-
            FlowValidation.enum(
              type_input,
-             [human: "human", agent: "agent"],
+             participant_types(flow_key),
              code,
              message,
              path ++ ["type"]
@@ -151,11 +158,12 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
            Capabilities.new(Map.get(input, :capabilities, %{}), path ++ ["capabilities"]),
          {:ok, model_type} <- model_type(input, capabilities, code, message, path),
          {:ok, while_present} <-
-           MediaPolicy.from_optional(
+           MediaPolicy.from_participant(
+             kind,
              Map.fetch(input, :while_present),
              path ++ ["while_present"]
            ),
-         {:ok, attributes} <- kind_attributes(kind, input, code, message, path, options) do
+         {:ok, attributes} <- kind_attributes(kind, input, code, message, path, options, actions) do
       {:ok,
        struct!(
          __MODULE__,
@@ -188,7 +196,16 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
 
   def transfer_destination?(_participant), do: false
 
-  defp validate_author_key(key, code, message, path) do
+  defp participant_types("__entry__"), do: [entry: "entry"]
+  defp participant_types(_key), do: [human: "human", agent: "agent"]
+
+  defp validate_author_key("__entry__", options, code, message, path) do
+    if Keyword.get(options, :entry?, true),
+      do: :ok,
+      else: FlowValidation.invalid(code, message, path, "is reserved")
+  end
+
+  defp validate_author_key(key, _options, code, message, path) do
     if String.starts_with?(key, "__") and String.ends_with?(key, "__") do
       FlowValidation.invalid(code, message, path, "keys starting and ending with __ are reserved")
     else
@@ -226,13 +243,15 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   def excluded_model_kinds(:speech_to_speech), do: [:model_inference, :text_to_speech]
   def excluded_model_kinds(nil), do: []
 
-  @doc "Returns the participant's transfer allowlist, or nil when its schema has no transfers field."
+  @doc "Returns the authored agent or derived Entry transfer allowlist. Humans have no allowlist."
   @spec transfer_allowlist(t() | Vxpipe.CallEngine.ResolvedCallPlan.Participant.t()) ::
           [String.t()] | nil
-  def transfer_allowlist(%{kind: _, transfers: _} = participant) do
-    if :transfers in kind_fields(participant.kind), do: participant.transfers
-  end
+  def transfer_allowlist(%{kind: kind, transfers: targets}) when kind in [:agent, :entry],
+    do: targets
 
+  def transfer_allowlist(%{kind: :human}), do: nil
+
+  defp kind_fields(:entry), do: @entry_fields
   defp kind_fields(:human), do: @human_fields
   defp kind_fields(:agent), do: @agent_fields
 
@@ -278,7 +297,27 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     )
   end
 
-  defp kind_attributes(:human, input, code, message, path, options) do
+  defp kind_attributes(:entry, input, _code, _message, path, options, actions) do
+    with {:ok, settings} <- Vxpipe.CallEngine.Flow.EntrySettings.parse(input, actions, path) do
+      targets =
+        List.wrap(Keyword.get(options, :entry_receiver)) ++ Enum.map(actions, & &1.participant)
+
+      {:ok,
+       Map.merge(settings, %{
+         connection: nil,
+         transfer_notice: nil,
+         prompt: nil,
+         first_message: nil,
+         first_message_text: nil,
+         tools: %{},
+         transfers: Enum.uniq(targets),
+         transfer_history: nil,
+         variable_permissions: %VariablePermissions{}
+       })}
+    end
+  end
+
+  defp kind_attributes(:human, input, code, message, path, options, _actions) do
     with {:ok, connection_input} <-
            FlowValidation.fetch(input, :connection, code, message, path),
          {:ok, connection} <-
@@ -308,7 +347,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     end
   end
 
-  defp kind_attributes(:agent, input, code, message, path, options) do
+  defp kind_attributes(:agent, input, code, message, path, options, _actions) do
     with {:ok, prompt_input} <- FlowValidation.fetch(input, :prompt, code, message, path),
          {:ok, prompt} <-
            FlowValidation.string(prompt_input, code, message, path ++ ["prompt"], maximum: 32_768),

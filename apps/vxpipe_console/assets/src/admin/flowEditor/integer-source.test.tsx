@@ -76,6 +76,13 @@ test.each(["9007199254740991.1", "3.0", "3e0"])("raw allocation counter %s requi
   expect(() => parseSource(raw)).toThrow(/participant_key_sequence/);
 });
 
+test("Entry wait requires a JSON integer token before rounding", () => {
+  const raw = JSON.stringify({ ...editorFixture.source, participants: {
+    ...editorFixture.source.participants, __entry__: { type: "entry", wait_for_key_ms: 7000 },
+  } }).replace('"wait_for_key_ms":7000', '"wait_for_key_ms":7000.0');
+  expect(() => parseSource(raw)).toThrow(/wait_for_key_ms/);
+});
+
 test.each(["flow", "participant"])("raw %s JSON rejects fractional mention byte offsets before rounding", async (scope) => {
   const { applyJson } = await import("./json-edits");
   const participant = { ...editorFixture.source.participants.intake,

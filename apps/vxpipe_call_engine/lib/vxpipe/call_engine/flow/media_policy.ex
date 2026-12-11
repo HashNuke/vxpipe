@@ -27,6 +27,18 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicy do
     end
   end
 
+  def from_participant(:entry, {:ok, value}, path) do
+    with {:ok, input} <-
+           FlowValidation.normalize_map(value, [:record_audio], @code, @message, path) do
+      case input do
+        %{record_audio: "inherit"} -> {:ok, inherit()}
+        _ -> new(input, path)
+      end
+    end
+  end
+
+  def from_participant(_kind, input, path), do: from_optional(input, path)
+
   @spec from_optional(:error | {:ok, term()}, [String.t()]) ::
           {:ok, t()} | {:error, Vxpipe.CallEngine.Error.t()}
   def from_optional(:error, _path), do: {:ok, inherit()}

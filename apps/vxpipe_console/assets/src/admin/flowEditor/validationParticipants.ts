@@ -23,6 +23,13 @@ const textEncoder = new TextEncoder();
 
 export function validateParticipant(fields: Fields, source: ObjectValue, key: string, value: unknown, participants: ObjectValue): void {
   const path = ["participants", key];
+  if (key === "__entry__" && source.schema_version === "20261128.01") {
+    const item = fields.object(value, path, ["type", "keypad_actions", "while_present", "wait_for_key_ms", "on_no_key"]);
+    fields.enumeration(item.type, [...path, "type"], ["entry"]);
+    validateKeypad(fields, source, participants, key, item);
+    validateEntrySettings(fields, item, path);
+    return;
+  }
   if (fields.identifier(key, path) && key.startsWith("__") && key.endsWith("__")) {
     fields.issue(path, "keys starting and ending with __ are reserved");
   }
@@ -55,6 +62,25 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
     promptMentions(fields, source, key, item, path, participants);
     history(fields, item, path);
     guardrails(fields, source, item, path);
+  }
+}
+
+function validateEntrySettings(fields: Fields, item: ObjectValue, path: string[]) {
+  const groups = record(item.keypad_actions) ? item.keypad_actions : {};
+  const hasActions = record(groups.caller) && Object.keys(groups.caller).length > 0;
+  for (const field of ["wait_for_key_ms", "on_no_key"]) {
+    if (!Object.hasOwn(item, field)) continue;
+    const location = [...path, field];
+    if (!hasActions) fields.issue(location, "requires keypad actions");
+    else if (field === "wait_for_key_ms") fields.integer(item[field], location, 1000, 30000);
+    else fields.enumeration(item[field], location, ["hangup", "handoff"]);
+  }
+  if (item.while_present !== undefined) {
+    const location = [...path, "while_present"];
+    const policy = fields.object(item.while_present, location, ["record_audio"]);
+    if (Object.hasOwn(policy, "record_audio") && policy.record_audio !== "inherit" && typeof policy.record_audio !== "boolean") {
+      fields.issue([...location, "record_audio"], "must be inherit or a boolean");
+    }
   }
 }
 

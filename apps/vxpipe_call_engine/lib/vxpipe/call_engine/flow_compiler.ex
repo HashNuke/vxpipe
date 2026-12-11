@@ -103,6 +103,19 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end
   end
 
+  defp plan_participants(flow) do
+    if flow.schema_version == Flow.schema_version() do
+      Map.put_new_lazy(flow.participants, "__entry__", fn ->
+        {:ok, entry} =
+          Flow.Participant.new("__entry__", %{type: "entry"}, entry_receiver: flow.entry_receiver)
+
+        entry
+      end)
+    else
+      flow.participants
+    end
+  end
+
   defp resolve_conversation_languages(flow) do
     case Map.get(flow, :conversation_languages) do
       nil ->
@@ -193,8 +206,10 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          mcp_integrations,
          tenant_id
        ) do
+    participants = plan_participants(flow)
+
     identities =
-      Map.new(flow.participants, fn {key, participant} ->
+      Map.new(participants, fn {key, participant} ->
         activation_id = if participant.kind == :agent, do: Id.generate(:activation), else: nil
 
         {key, %{participant_id: Id.generate(:participant), activation_id: activation_id}}
@@ -203,7 +218,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     participant_ids =
       Map.new(identities, fn {key, identity} -> {key, identity.participant_id} end)
 
-    Enum.reduce_while(flow.participants, {:ok, %{}}, fn {key, participant}, {:ok, acc} ->
+    Enum.reduce_while(participants, {:ok, %{}}, fn {key, participant}, {:ok, acc} ->
       case resolve_participant(
              participant,
              flow,
@@ -256,6 +271,8 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          tools: tools,
          briefing_template: participant.briefing_template,
          keypad_actions: participant.keypad_actions,
+         wait_for_key_ms: participant.wait_for_key_ms,
+         on_no_key: participant.on_no_key,
          transfers: participant.transfers,
          transfer_history:
            if(participant.kind == :agent, do: %Flow.TransferHistory{mode: :fresh, turns: nil}),
@@ -332,6 +349,9 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end)
   end
 
+  defp transfer_binding(%ResolvedCallPlan.Participant{kind: :entry}, _participants, _revision),
+    do: {:ok, nil}
+
   defp transfer_binding(%ResolvedCallPlan.Participant{transfers: []}, _participants, _revision),
     do: {:ok, nil}
 
@@ -387,6 +407,9 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         {:halt, invalid(["variables", "<invalid-key>"], "section names must be strings")}
     end)
   end
+
+  defp resolve_capabilities(%{kind: :entry}, _defaults),
+    do: {:ok, %ResolvedCallPlan.Capabilities{}}
 
   defp resolve_capabilities(%{kind: :human} = participant, defaults) do
     if not is_nil(participant.capabilities.speech_to_speech) or

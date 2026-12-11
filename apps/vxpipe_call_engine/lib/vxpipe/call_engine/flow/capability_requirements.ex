@@ -29,6 +29,8 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     |> Enum.uniq_by(fn {selection, _path} -> {selection.provider, selection.credential_name} end)
   end
 
+  def effective(%{kind: :entry}, _defaults), do: []
+
   def effective(participant, defaults) do
     kinds =
       if participant.kind == :human,

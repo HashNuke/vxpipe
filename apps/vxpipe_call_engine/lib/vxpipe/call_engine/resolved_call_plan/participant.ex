@@ -29,6 +29,8 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
               [
                 briefing_template: nil,
                 keypad_actions: [],
+                wait_for_key_ms: nil,
+                on_no_key: nil,
                 name: nil,
                 telephony_service: nil,
                 guardrails: %Guardrails{}
@@ -38,7 +40,9 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
           flow_key: String.t(),
           participant_id: String.t(),
           activation_id: nil | String.t(),
-          kind: :human | :agent,
+          kind: :human | :agent | :entry,
+          wait_for_key_ms: nil | 1000..30000,
+          on_no_key: nil | :handoff | :hangup,
           name: nil | String.t(),
           description: nil | String.t(),
           connection: nil | ConnectionIntent.t(),

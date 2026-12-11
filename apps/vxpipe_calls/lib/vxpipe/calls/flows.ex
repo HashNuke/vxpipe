@@ -534,7 +534,9 @@ defmodule Vxpipe.Calls.Flows do
 
   defp compiled_metadata(flow) do
     participants =
-      Map.new(flow.participants, fn {ref, participant} ->
+      flow.participants
+      |> Map.delete("__entry__")
+      |> Map.new(fn {ref, participant} ->
         connection =
           if participant.connection do
             connection_metadata(participant.connection)
