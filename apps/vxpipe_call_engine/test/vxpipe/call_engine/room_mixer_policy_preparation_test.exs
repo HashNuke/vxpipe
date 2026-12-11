@@ -425,15 +425,15 @@ defmodule Vxpipe.CallEngine.RoomMixerPolicyPreparationTest do
     }
 
     participants = Map.new(["caller", "receiver", "joining", "observer"], &{&1, human})
+    participants = put_in(participants, ["caller", :connection, :admission], "start_call")
     participants = put_in(participants["joining"][:while_present], joining_policy)
 
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
-                 entry_caller: "caller",
-                 entry_receiver: "receiver",
-                 defaults: %{capabilities: %{}},
+                 schema_version: Flow.schema_version(),
+                 incoming_call: %{caller: "caller", handled_by: "receiver"},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  call_variables: %{sections: %{}},
                  participants: participants,
                  limits: %{max_duration_ms: 60_000}
