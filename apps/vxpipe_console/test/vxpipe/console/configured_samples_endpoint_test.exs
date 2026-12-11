@@ -29,16 +29,29 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
       )
 
     source = %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Development sample",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test"},
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
-        "assistant" => %{type: "agent", prompt: "Help.", transfers: ["support"]},
+        "assistant" => %{
+          type: "agent",
+          prompt: "Help.",
+          first_message: %{mode: "wait_for_input"},
+          tools: %{},
+          transfers: ["support"]
+        },
         "support" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "transfer"}

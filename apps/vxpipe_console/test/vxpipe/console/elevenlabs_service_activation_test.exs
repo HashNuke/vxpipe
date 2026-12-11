@@ -174,7 +174,9 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
                )
 
       source =
-        put_in(source(), [:defaults, :capabilities], %{
+        source()
+        |> put_in([:defaults, :model_type], "speech_to_speech")
+        |> put_in([:defaults, :capabilities], %{
           speech_to_speech: %{
             provider: "elevenlabs",
             model: model,
@@ -297,12 +299,12 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "ElevenLabs voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{

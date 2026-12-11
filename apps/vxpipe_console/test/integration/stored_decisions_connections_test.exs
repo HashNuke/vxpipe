@@ -218,15 +218,16 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
     ]
 
     assert {:ok, attach} = AttachConnection.new(identity)
-    assert {:ok, attachment} = CallEngine.attach_connection(attach)
-    CallEngine.TestCallStartup.await_ready(attachment)
+    track = %{track_id: "caller-morse", codec: :linear16, sample_rate: 16_000, channels: 1}
+    assert {:ok, _} = CallEngine.TestTransferConnection.attach(attach, nil, input_track: track)
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
 
     assert {:ok, input} =
              SendText.new(
                identity ++ [correlation_id: "input", content: "My invoice", audio_response: false]
              )
 
-    assert :ok = CallEngine.send_text(input)
+    assert :ok = CallEngine.TestTransferConnection.send_text(input)
 
     wire_model = if provider == "google", do: "models/" <> model, else: model
     assert_receive {:submitted, ^host, ^path, true, ^wire_model, "My invoice"}, 2_000
@@ -256,8 +257,10 @@ defmodule Vxpipe.Console.Integration.StoredDecisionsConnectionsTest do
       opening_audio: nil,
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "test"},
+          speech_to_text: %{provider: "morse", model: "morse"},
           text_to_speech: %{provider: "morse", model: "morse"},
           decisions: %{provider: provider, model: model, credential_name: "policy"}
         }

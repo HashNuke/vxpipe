@@ -833,11 +833,16 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
   defp editor_source do
     %{
-      "schema_version" => "20261004.01",
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
       "name" => "Editor spec",
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"}
+        }
       },
       "participants" => %{
         "caller" => %{
@@ -847,6 +852,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         "assistant" => %{
           "type" => "agent",
           "prompt" => "Help the caller.",
+          "first_message" => %{"mode" => "wait_for_input"},
           "tools" => %{},
           "transfers" => []
         }

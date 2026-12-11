@@ -83,10 +83,10 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
     input =
       Map.merge(
         %{
-          schema_version: "20260915.01",
-          entry_caller: "caller",
-          entry_receiver: "receiver",
+          schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+          incoming_call: %{caller: "caller", handled_by: "receiver"},
           wait_sounds: nil,
+          defaults: %{model_type: "llm", capabilities: %{}},
           participants: %{"caller" => human, "receiver" => human}
         },
         policy

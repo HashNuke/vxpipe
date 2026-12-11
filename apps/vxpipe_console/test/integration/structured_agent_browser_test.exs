@@ -443,11 +443,13 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
 
   defp source(provider) do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Structured browser acceptance",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+      },
       wait_sounds: nil,
       tool_visibility: "full",
       participants: %{

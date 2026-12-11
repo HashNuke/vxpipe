@@ -119,17 +119,20 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
 
   defp source(provider, model) do
     %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Synthetic universal reply editor",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{
             provider: provider,
             model: model,
             credential_name: "browser",
             options: %{max_tokens: 4096}
-          }
+          },
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
         }
       },
       participants: %{

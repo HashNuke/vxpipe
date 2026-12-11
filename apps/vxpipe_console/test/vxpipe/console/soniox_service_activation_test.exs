@@ -174,13 +174,13 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Soniox voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       conversation_languages: ~w(yue-Hant-HK cmn-TW cmn-CN fr-CA),
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{provider: "soniox", model: "stt-rt-v6", credential_name: "voice"},

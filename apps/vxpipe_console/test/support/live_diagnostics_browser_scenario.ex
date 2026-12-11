@@ -694,9 +694,10 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
 
   defp source(vad) do
     %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{
             provider: "elevenlabs",

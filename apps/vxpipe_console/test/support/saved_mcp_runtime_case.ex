@@ -120,11 +120,32 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
       |> Keyword.fetch!(:agent_runtime)
       |> Keyword.put(:fixture, {Vxpipe.CallEngine.TestAgentRuntimeModelProvider, [owner: self()]})
 
-    Application.put_env(
-      :vxpipe_call_engine,
-      Vxpipe.CallEngine.Application,
-      Keyword.put(original, :agent_runtime, runtime)
-    )
+    # The default source carries credential-free morse speech for the LLM
+    # path. Morse runs fully offline; enable it so text-only web rooms admit
+    # without provider credentials.
+    engine =
+      original
+      |> Keyword.put(:agent_runtime, runtime)
+      |> Keyword.put(:speech_to_text,
+        providers: %{
+          Vxpipe.Providers.MorseCode.STTSession => [
+            enabled: true,
+            media_ingress: [
+              maximum_frames: 50,
+              maximum_bytes: 262_144,
+              maximum_age_ms: 2_000,
+              maximum_consecutive_overflows: 5
+            ]
+          ]
+        }
+      )
+      |> Keyword.put(:text_to_speech,
+        providers: %{
+          Vxpipe.Providers.MorseCode.TTSSession => [enabled: true, maximum_requests: 2]
+        }
+      )
+
+    Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, engine)
 
     Application.put_env(:vxpipe_console, :user_identity_backend, FakeUserIdentity)
 
@@ -457,11 +478,16 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
 
   def source(id),
     do: %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

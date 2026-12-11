@@ -545,7 +545,12 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
       "name" => "Mixed names",
       "incoming_call" => %{"caller" => "caller", "handled_by" => "reception"},
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"}
+        }
       },
       "call_variables" => %{
         "sections" => %{

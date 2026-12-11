@@ -240,7 +240,9 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
       assert mcp ==
                read
-               |> Map.take(~w(flow_id revision latest_revision published_revision publication))
+               |> Map.take(
+                 ~w(flow_id revision latest_revision published_revision publication validation_errors)
+               )
                |> Map.put("flow_definition", read["source"])
 
       assert mcp["flow_definition"] == source
@@ -613,9 +615,14 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
   defp spec_source,
     do: %{
-      "schema_version" => "20261004.01",
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"}
+        }
       },
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "participants" => %{
@@ -623,7 +630,13 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
           "type" => "human",
           "connection" => %{"service" => "web", "mode" => "receive", "admission" => "start_call"}
         },
-        "assistant" => %{"type" => "agent", "prompt" => "Help."}
+        "assistant" => %{
+          "type" => "agent",
+          "prompt" => "Help.",
+          "first_message" => %{"mode" => "wait_for_input"},
+          "tools" => %{},
+          "transfers" => []
+        }
       }
     }
 end

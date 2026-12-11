@@ -55,24 +55,35 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
     {plan, room} = published_room(context.options, "fixture-room-key")
     caller = attach(plan, room, plan.entry_caller)
     receiver = attach(plan, room, plan.entry_receiver)
-    assert_receive {:speech_wire_connected, peer}, 5000
-    send(peer, {:send, [{:text, ~s({"type":"Begin","id":"test-room"})}]})
+    # Both humans inherit the call STT, so two recognizer sessions connect.
+    # Begin both; the transcript simulation below runs on each peer and the
+    # assertion filters to the caller participant.
+    assert_receive {:speech_wire_connected, peer_a}, 5000
+    assert_receive {:speech_wire_connected, peer_b}, 5000
+
+    for peer <- [peer_a, peer_b] do
+      send(peer, {:send, [{:text, ~s({"type":"Begin","id":"test-room"})}]})
+    end
+
     await_ready(caller, receiver)
     events = stream(caller, :binary.copy(<<0>>, 3200), [], 0)
-    assert_receive {:speech_wire_frame, ^peer, :binary, _}
+    assert_receive {:speech_wire_frame, _peer, :binary, _}, 5000
 
-    send(
-      peer,
-      {:send,
-       [
-         {:text, ~s({"type":"SpeechStarted"})},
-         {:text, ~s({"type":"Turn","turn_order":0,"transcript":"No","end_of_turn":false})},
-         {:text, ~s({"type":"Turn","turn_order":0,"transcript":"Yes.","end_of_turn":true})}
-       ]}
-    )
+    for peer <- [peer_a, peer_b] do
+      send(
+        peer,
+        {:send,
+         [
+           {:text, ~s({"type":"SpeechStarted"})},
+           {:text, ~s({"type":"Turn","turn_order":0,"transcript":"No","end_of_turn":false})},
+           {:text, ~s({"type":"Turn","turn_order":0,"transcript":"Yes.","end_of_turn":true})}
+         ]}
+      )
+    end
 
-    events = collect(events, :final, System.monotonic_time(:millisecond) + 5000)
-    assert [%{text: "Yes."}] = finals(events)
+    caller_id = Map.fetch!(plan.participants, plan.entry_caller).participant_id
+    events = await_caller_final(events, caller_id, System.monotonic_time(:millisecond) + 5000)
+    assert [%{text: "Yes."}] = finals(events) |> Enum.filter(&(&1.participant_id == caller_id))
     retire_room(caller, receiver)
   end
 
@@ -186,29 +197,27 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
   defp source do
     human = %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
-    caller =
-      Map.put(human, :capabilities, %{
-        speech_to_text: %{
-          provider: "assemblyai",
-          model: "assemblyai-stt-3-7-realtime-agent",
-          credential_name: "configured-assemblyai"
-        }
-      })
-
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Configured AssemblyAI room",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "assemblyai",
+            model: "assemblyai-stt-3-7-realtime-agent",
+            credential_name: "configured-assemblyai"
+          }
+        }
+      },
       wait_sounds: nil,
       media_policy: %{save_transcripts: true},
       call_variables: %{sections: %{}},
-      participants: %{"caller" => caller, "receiver" => human},
+      participants: %{"caller" => human, "receiver" => human},
       limits: %{max_duration_ms: 60_000}
     }
   end
@@ -315,6 +324,19 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
   end
 
   defp finals(events), do: Enum.filter(events, & &1.final)
+
+  # Both humans inherit the call STT, so the Turn simulation completes on
+  # each session. Keep collecting until the caller session settles.
+  defp await_caller_final(events, caller_id, deadline) do
+    if Enum.any?(finals(events), &(&1.participant_id == caller_id)) do
+      events
+    else
+      assert System.monotonic_time(:millisecond) < deadline,
+             "caller recognition did not settle"
+
+      await_caller_final(collect(events, :final, deadline), caller_id, deadline)
+    end
+  end
 
   defp retire_room(caller, receiver) do
     assert {:ok, monitor} =

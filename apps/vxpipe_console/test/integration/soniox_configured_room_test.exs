@@ -53,10 +53,14 @@ defmodule Vxpipe.Console.Integration.SonioxConfiguredRoomTest do
     )
 
     {plan, room} = published_room(context.options, "fixture-room-key", "jp")
+    # Attach serially: both humans inherit the call STT, so each opens a
+    # recognizer wire peer. Binding the caller peer before the receiver
+    # attaches keeps the transcript simulation on the caller session.
     caller = attach(plan, room, plan.entry_caller)
+    assert_receive {:speech_wire_frame, caller_peer, :text, _}, 5000
     receiver = attach(plan, room, plan.entry_receiver)
     await_ready(caller, receiver)
-    assert_receive {:speech_wire_frame, peer, :text, _}
+    peer = caller_peer
     events = stream(caller, <<0::5120>>, [], 0)
     assert_receive {:speech_wire_frame, ^peer, :binary, _}
 
@@ -186,29 +190,27 @@ defmodule Vxpipe.Console.Integration.SonioxConfiguredRoomTest do
   defp source do
     human = %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
-    caller =
-      Map.put(human, :capabilities, %{
-        speech_to_text: %{
-          provider: "soniox",
-          model: "stt-rt-v6",
-          credential_name: "configured-soniox"
-        }
-      })
-
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Configured Soniox room",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "soniox",
+            model: "stt-rt-v6",
+            credential_name: "configured-soniox"
+          }
+        }
+      },
       wait_sounds: nil,
       media_policy: %{save_transcripts: true},
       call_variables: %{sections: %{}},
-      participants: %{"caller" => caller, "receiver" => human},
+      participants: %{"caller" => human, "receiver" => human},
       limits: %{max_duration_ms: 60_000}
     }
   end

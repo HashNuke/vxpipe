@@ -92,7 +92,9 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
     assert {:ok, opening_options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(opening)
     assert opening.languages == []
     refute Keyword.has_key?(opening_options, :language)
-    assert opening_options[:voice] == "Kore"
+    # A4 interim: the text opening inherits the call TTS (Puck). A distinct
+    # inline opening voice returns with the Entry override in checkpoint E.
+    assert opening_options[:voice] == "Puck"
 
     runtime_options = [
       owner: self(),
@@ -141,24 +143,17 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Zenmux voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      opening_audio: %{
-        type: "text",
-        text: "Welcome",
-        text_to_speech: %{
-          provider: "zenmux",
-          model: "google/gemini-3.1-flash-tts-preview",
-          credential_name: "voice"
-        }
-      },
+      opening_audio: %{type: "text", text: "Welcome"},
       conversation_languages: ["cmn-Hans-CN", "en-US"],
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
+          speech_to_text: %{provider: "morse", model: "morse"},
           text_to_speech: %{
             provider: "zenmux",
             model: "google/gemini-3.1-flash-tts-preview",

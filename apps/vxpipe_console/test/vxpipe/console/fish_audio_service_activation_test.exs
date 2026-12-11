@@ -164,18 +164,14 @@ defmodule Vxpipe.Console.FishAudioServiceActivationTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "FishAudio voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       conversation_languages: ["yue-Hant-HK", "cmn-TW", "es-MX"],
-      opening_audio: %{
-        type: "text",
-        text: "Welcome",
-        text_to_speech: %{provider: "fish_audio", model: "s2.1-pro", credential_name: "voice"}
-      },
+      opening_audio: %{type: "text", text: "Welcome"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{

@@ -78,7 +78,9 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
     assert opening.provider == "minimax" and opening.credential_name == "voice"
     assert {:ok, opening_options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(opening)
     assert opening_options[:language] == "cmn"
-    assert opening_options[:voice] == "English_expressive_narrator"
+    # A4 interim: the text opening inherits the call TTS. A distinct inline
+    # opening voice returns with the Entry override in checkpoint E.
+    assert opening_options[:voice] == "English (Library)_A"
 
     runtime_options = [
       owner: self(),
@@ -127,24 +129,17 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "MiniMax voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      opening_audio: %{
-        type: "text",
-        text: "Welcome",
-        text_to_speech: %{
-          provider: "minimax",
-          model: "speech-2.8-turbo",
-          credential_name: "voice"
-        }
-      },
+      opening_audio: %{type: "text", text: "Welcome"},
       conversation_languages: ["cmn-Hans-CN", "en-US"],
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
+          speech_to_text: %{provider: "morse", model: "morse"},
           text_to_speech: %{
             provider: "minimax",
             model: "speech-2.8-turbo",

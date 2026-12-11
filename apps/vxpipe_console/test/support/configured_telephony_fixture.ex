@@ -160,7 +160,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
 
     incoming =
       source(fixture, :incoming, "telnyx-b", "telnyx-b")
-      |> put_in([:participants, "human", :capabilities, :speech_to_text], %{
+      |> put_in([:defaults, :capabilities, :speech_to_text], %{
         provider: "elevenlabs",
         model: "scribe_v2_realtime",
         vad: vad?,
@@ -191,15 +191,21 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
 
   # The test sends both probes through the carrier. Each machine endpoint
   # transcribes the other side without starting competing speech playback.
+  # Probes keep a complete LLM path so the draft publishes; they stay silent
+  # by waiting for input and never generating a spoken reply.
   defp probe_endpoint(fixture, direction, number) do
     spec = source(fixture, direction, "telnyx", number)
-    spec = update_in(spec, [:participants, "assistant"], &Map.delete(&1, :first_message))
 
     spec =
-      update_in(
+      put_in(spec, [:participants, "assistant", :first_message], %{
+        mode: "wait_for_input"
+      })
+
+    spec =
+      put_in(
         spec,
-        [:participants, "assistant", :capabilities],
-        &Map.delete(&1, :text_to_speech)
+        [:participants, "assistant", :prompt],
+        "Do not speak. Do not reply. Stay silent and transcribe only."
       )
 
     publish_source(fixture, %{spec | limits: %{max_duration_ms: 90_000}})
@@ -228,7 +234,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
     }
 
     receiving
-    |> put_in([:participants, "human", :capabilities, :speech_to_text], %{
+    |> put_in([:defaults, :capabilities, :speech_to_text], %{
       provider: "elevenlabs",
       credential_name: "handset-recovery",
       model: "scribe_v2_realtime",
@@ -279,6 +285,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
       source(fixture, :outgoing, dialing, receiving)
       |> put_in([:participants, "assistant"], %{
         type: "agent",
+        model_type: "speech_to_speech",
         prompt: scenario.model_prompt,
         first_message: scenario.model_first_message,
         tools: %{},
@@ -299,6 +306,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
   defp put_receiver(source, %{receiver_prompt: prompt, receiver_first_message: opening}) do
     put_in(source, [:participants, "assistant"], %{
       type: "agent",
+      model_type: "speech_to_speech",
       prompt: prompt,
       first_message: opening,
       tools: %{},
@@ -432,7 +440,14 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
         number: Map.fetch!(fixture.settings.numbers, "telnyx")
       },
       transfer_notice: "Private destination check. The transfer code is Delta.",
-      capabilities: caller_human.capabilities
+      capabilities: %{
+        speech_to_text: %{
+          provider: "deepgram",
+          model: LiveModels.speech("deepgram", :stt),
+          credential_name: "live-telephony",
+          options: %{encoding: "linear16", sample_rate: 16_000}
+        }
+      }
     }
 
     reception =
@@ -569,9 +584,19 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
         else: "Bravo."
 
     source = %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Live #{service} #{direction}",
-      defaults: %{capabilities: %{}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "deepgram",
+            model: LiveModels.speech("deepgram", :stt),
+            credential_name: "live-telephony",
+            options: %{encoding: "linear16", sample_rate: 16_000}
+          }
+        }
+      },
       media_policy: %{
         save_transcripts: true,
         record_audio: Keyword.has_key?(fixture.options, :recording)
@@ -580,15 +605,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
       participants: %{
         "human" => %{
           type: "human",
-          connection: human_connection,
-          capabilities: %{
-            speech_to_text: %{
-              provider: "deepgram",
-              model: LiveModels.speech("deepgram", :stt),
-              credential_name: "live-telephony",
-              options: %{encoding: "linear16", sample_rate: 16_000}
-            }
-          }
+          connection: human_connection
         },
         "assistant" => %{
           type: "agent",

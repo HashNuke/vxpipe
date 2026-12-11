@@ -177,12 +177,12 @@ defmodule Vxpipe.Console.SarvamServiceActivationTest do
   defp source do
     %{
       conversation_languages: ["hi"],
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Sarvam voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{

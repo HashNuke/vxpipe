@@ -3428,9 +3428,10 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
              )
 
     source = %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{
@@ -3438,7 +3439,8 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
             model: "scribe_v2_realtime",
             credential_name: credential_name,
             vad: vad
-          }
+          },
+          text_to_speech: %{provider: "morse", model: "morse"}
         }
       },
       media_policy: %{record_audio: true, save_transcripts: true},
@@ -3536,6 +3538,7 @@ defmodule Vxpipe.Console.Integration.ConfiguredLatencyDiagnosticsTest do
       if sts_mode do
         source =
           source
+          |> put_in([:defaults, :model_type], "speech_to_speech")
           |> Map.put(:wait_sounds, %{call_setup: nil})
           |> update_in([:defaults, :capabilities], &Map.delete(&1, :model_inference))
           |> put_in([:participants, "assistant", :capabilities], %{

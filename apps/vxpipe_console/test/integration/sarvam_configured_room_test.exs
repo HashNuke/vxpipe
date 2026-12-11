@@ -119,30 +119,28 @@ defmodule Vxpipe.Console.Integration.SarvamConfiguredRoomTest do
   defp source do
     human = %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
-    caller =
-      Map.put(human, :capabilities, %{
-        speech_to_text: %{
-          provider: "sarvam",
-          model: LiveModels.speech("sarvam", :stt),
-          credential_name: "configured-sarvam",
-          languages: ["en-IN"]
-        }
-      })
-
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Configured Sarvam room",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "sarvam",
+            model: LiveModels.speech("sarvam", :stt),
+            credential_name: "configured-sarvam",
+            languages: ["en-IN"]
+          }
+        }
+      },
       wait_sounds: nil,
       media_policy: %{save_transcripts: true},
       call_variables: %{sections: %{}},
-      participants: %{"caller" => caller, "receiver" => human},
+      participants: %{"caller" => human, "receiver" => human},
       limits: %{max_duration_ms: 60_000}
     }
   end
