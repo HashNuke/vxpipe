@@ -6,8 +6,6 @@ defmodule Vxpipe.CallEngine.ModelCatalogTest do
   @providers %{
     "speech_to_text" =>
       ~w(assemblyai cartesia deepgram elevenlabs fish_audio google inworld mistral morse morse_code_api sarvam soniox),
-    "output_speech_to_text" =>
-      ~w(assemblyai cartesia deepgram elevenlabs fish_audio google inworld mistral morse morse_code_api sarvam soniox),
     "text_to_speech" =>
       ~w(assemblyai cartesia deepgram elevenlabs fish_audio google inworld minimax mistral morse morse_code_api rime sarvam soniox zenmux),
     "speech_to_speech" => ~w(elevenlabs google morse openai),

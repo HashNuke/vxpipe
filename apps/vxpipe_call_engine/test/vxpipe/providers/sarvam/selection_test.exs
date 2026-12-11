@@ -14,7 +14,6 @@ defmodule Vxpipe.Providers.Sarvam.SelectionTest do
   test "saved selections resolve to installed adapters with public speech settings" do
     for {kind, model, languages, adapter} <- [
           {:speech_to_text, "saaras:v4", ["hi-IN"], Vxpipe.Providers.Sarvam.STTSession},
-          {:output_speech_to_text, "saaras:v4", ["or-IN"], Vxpipe.Providers.Sarvam.STTSession},
           {:text_to_speech, "bulbul:v4-flash", ["en-IN"], Vxpipe.Providers.Sarvam.TTSSession}
         ] do
       assert {:ok, [%{id: ^model}]} = ModelCatalog.models("sarvam", Atom.to_string(kind))

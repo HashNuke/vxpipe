@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createModelCatalogClient, normalizeModelCapability } from "./model-catalog-client";
+import { createModelCatalogClient } from "./model-catalog-client";
 
 const reply = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status }));
 const descriptors = (id: string) => [{ id, name: id, default: true, voices: null }];
@@ -13,7 +13,7 @@ test("closing one inspector preserves an in-flight model request shared with ano
   const client = createModelCatalogClient("tenant", fetch);
   const first = new AbortController();
   const request = client.models("deepgram", "speech_to_text", first.signal);
-  const shared = client.models("deepgram", "output_speech_to_text");
+  const shared = client.models("deepgram", "speech_to_text");
   first.abort();
   finish();
   await expect(Promise.all([request, shared])).resolves.toEqual([descriptors("flux"), descriptors("flux")]);
@@ -28,7 +28,7 @@ test("an empty model response can be retried", async () => {
   expect(await client.models("google", "model_inference")).toEqual(descriptors("available"));
 });
 
-test("output speech shares the speech provider and model requests", async () => {
+test("speech recognition shares one provider and model request", async () => {
   const fetch = vi.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/providers")) return reply({ providers: [{ id: "deepgram", credential_available: true }] });
@@ -37,12 +37,12 @@ test("output speech shares the speech provider and model requests", async () => 
   const client = createModelCatalogClient("tenant", fetch);
   const signal = new AbortController().signal;
   await expect(client.providers("speech_to_text", signal)).resolves.toEqual([{ id: "deepgram" }]);
-  await expect(client.providers("output_speech_to_text", signal)).resolves.toEqual([{ id: "deepgram" }]);
+  await expect(client.providers("speech_to_text", signal)).resolves.toEqual([{ id: "deepgram" }]);
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/providers?")).map(([url]) => String(url))).toEqual([
     "/api/tenants/tenant/providers?capability=speech_to_text",
   ]);
   await client.models("deepgram", "speech_to_text", signal);
-  await client.models("deepgram", "output_speech_to_text", signal);
+  await client.models("deepgram", "speech_to_text", signal);
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/models?"))).toHaveLength(1);
 });
 
@@ -67,6 +67,22 @@ test("provider and model lists are memoized for the editor session", async () =>
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/models?"))).toHaveLength(1);
 });
 
+test("distinct capabilities issue distinct provider requests", async () => {
+  const fetch = vi.fn((input: RequestInfo | URL) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/providers")) return reply({ providers: [{ id: "deepgram", credential_available: true }] });
+    return reply({ models: descriptors("flux") });
+  });
+  const client = createModelCatalogClient("tenant", fetch);
+  const signal = new AbortController().signal;
+  await client.providers("text_to_speech", signal);
+  await client.providers("speech_to_text", signal);
+  expect(fetch.mock.calls.filter(([url]) => String(url).includes("/providers?")).map(([url]) => String(url))).toEqual([
+    "/api/tenants/tenant/providers?capability=text_to_speech",
+    "/api/tenants/tenant/providers?capability=speech_to_text",
+  ]);
+});
+
 test("models fetch lazily on provider switch, not before", async () => {
   const seen: string[] = [];
   const fetch = vi.fn((input: RequestInfo | URL) => {
@@ -78,8 +94,6 @@ test("models fetch lazily on provider switch, not before", async () => {
   });
   const client = createModelCatalogClient("tenant", fetch);
   const signal = new AbortController().signal;
-  expect(normalizeModelCapability("output_speech_to_text")).toBe("speech_to_text");
-  expect(normalizeModelCapability("model_inference")).toBe("model_inference");
   await client.providers("text_to_speech", signal);
   expect(seen.some((url) => url.includes("/models?"))).toBe(false);
   await expect(client.models("b", "text_to_speech", signal)).resolves.toEqual(descriptors("b-model"));

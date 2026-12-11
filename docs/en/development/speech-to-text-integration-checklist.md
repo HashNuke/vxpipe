@@ -50,15 +50,6 @@ Apply the [shared setup checks](ai-model-integration-checklist.md) and the
   the same stream.
   [Turn state machine](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/speech/local_turn_end.ex),
   [runtime defaults](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/speech/conversational_stt.ex)
-- **Prove finite input if recognizing agent output.** Match the STS output
-  format exactly. Declare `finite_input?: true` and implement bounded
-  `finish_input/1` after the last admitted chunk. A return of `:ok`
-  acknowledges acceptance. Flush all segments, emit their final
-  `:turn_ended` events, then emit one fieldless `:input_finished`. Test
-  repeated finish requests and the absence of later audio or recognition
-  events. Leave the flag false until the adapter can prove completion.
-  [Admission](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/plan_startup/output_stt_format.ex),
-  [finite-input contract](../../../apps/vxpipe_call_engine/lib/vxpipe/call_engine/speech/stt_provider.ex)
 - **Verify a saved call.** Run the common speech contract checks and an
   encoded protocol fixture. Exercise two turns, silence and resumed speech
   in a saved room with the selected service. Confirm the configured language

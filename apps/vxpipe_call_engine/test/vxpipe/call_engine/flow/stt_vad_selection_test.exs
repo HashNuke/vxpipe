@@ -45,7 +45,7 @@ defmodule Vxpipe.CallEngine.Flow.STTVADSelectionTest do
       assert error.details["path"] == @path ++ ["vad"]
     end
 
-    for kind <- [:output_speech_to_text, :text_to_speech, :speech_to_speech, :model_inference],
+    for kind <- [:text_to_speech, :speech_to_speech, :model_inference],
         value <- [false, true] do
       assert {:error, error} =
                CapabilitySelection.new(Map.put(input, :vad, value), kind, [Atom.to_string(kind)])

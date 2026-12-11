@@ -37,7 +37,7 @@ test("choosing an unloaded model type fetches its recommended provider on demand
 });
 test("default capability edits preserve participant overrides and untouched source", async () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { capabilities: { output_speech_to_text: { provider: "deepgram", model: "flux-general-en" } } };
+  initial.source.defaults = { capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
   initial.source.participants.intake!.capabilities = { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "custom" } } };
   function Harness() {
     const [document, onChange] = useState(initial);
@@ -49,7 +49,7 @@ test("default capability edits preserve participant overrides and untouched sour
   fireEvent.click(await screen.findByRole("option", { name: "Deepgram" }));
   const saved = JSON.parse(screen.getByTestId("source").textContent!);
   expect(saved.defaults.capabilities.text_to_speech).toEqual({ provider: "deepgram", model: "flux" });
-  expect(saved.defaults.capabilities.output_speech_to_text).toEqual(initial.source.defaults.capabilities?.output_speech_to_text);
+  expect(saved.defaults.capabilities.speech_to_text).toEqual(initial.source.defaults.capabilities?.speech_to_text);
   expect(saved.participants).toEqual(initial.source.participants);
   expect(saved.incoming_call).toEqual(initial.source.incoming_call);
 });
@@ -57,7 +57,7 @@ test("default capability edits preserve participant overrides and untouched sour
 
 test("call model defaults show all six controls in order with an editable STT", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { model_type: "llm", capabilities: { output_speech_to_text: { provider: "deepgram", model: "flux-general-en" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
   function Harness() {
     const [document, onChange] = useState(initial);
     return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;

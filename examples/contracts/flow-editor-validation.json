@@ -2075,7 +2075,7 @@
       ]
     },
     {
-      "name": "VAD rejected on output_speech_to_text",
+      "name": "output recognizer rejected at its authored path",
       "base": "incoming",
       "changes": [
         {
@@ -2086,16 +2086,14 @@
           ],
           "value": {
             "provider": "morse",
-            "model": "morse",
-            "vad": false
+            "model": "morse"
           }
         }
       ],
       "expected_path": [
         "defaults",
         "capabilities",
-        "output_speech_to_text",
-        "vad"
+        "output_speech_to_text"
       ]
     },
     {

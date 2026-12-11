@@ -137,9 +137,8 @@ The TTS capability converts audio to 48 kHz mono PCM at the playout boundary,
 matching STS and gateway output. Track cumulative input samples across chunks;
 normalization must preserve duration and must not inflate provider usage.
 
-For conversational STT, declare the actual endpoint authority. For finite agent
-output recognition, implement explicit `finish_input`/`input_finished` proof.
-For STS, declare who controls responses, transcript settlement, interruption,
+For conversational STT, declare the actual endpoint authority. STS providers
+supply native final transcripts of agent speech. Declare who controls responses, transcript settlement, interruption,
 duplex, restoration and tool-result continuation. Unsupported operations reject
 explicitly; a provider name alone does not guarantee those capabilities.
 

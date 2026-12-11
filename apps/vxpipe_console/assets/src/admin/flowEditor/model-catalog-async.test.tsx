@@ -90,14 +90,14 @@ test("switching providers fetches that provider models lazily and memoizes the s
   expect(String(calls[0]![0])).toContain("/providers/google/models");
 });
 
-test("speech and output speech share one provider request", async () => {
+test("two speech recognition fields share one provider request", async () => {
   const fetch = transport();
   const client = createModelCatalogClient("tenant", fetch);
   const onChange = vi.fn();
   render(<VoiceCatalogContext value={voiceClient}>
     <>
       <CapabilityFields kind="speech_to_text" path={["a"]} value={undefined} catalog={{}} modelClient={client} onChange={onChange} />
-      <CapabilityFields kind="output_speech_to_text" path={["b"]} value={undefined} catalog={{}} modelClient={client} onChange={onChange} />
+      <CapabilityFields kind="speech_to_text" path={["b"]} value={undefined} catalog={{}} modelClient={client} onChange={onChange} />
     </>
   </VoiceCatalogContext>);
   await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).includes("/providers?"))).toHaveLength(1));

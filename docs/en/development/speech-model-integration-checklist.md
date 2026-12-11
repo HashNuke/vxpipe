@@ -85,19 +85,16 @@ adapter.
   [origin and admission fixtures](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/speech/sts_input_context_test.exs)
 - **Transcript and playback evidence.** Declare the source for caller and
   agent text (`input_transcript?`, `output_transcript?` for native text)
-  independently of response control. Keep provider IDs private and retain
+  independently of response control. Every supported STS provider returns
+  native transcripts of the agent's speech. Keep provider IDs private and retain
   the original public turn association for delayed finals. Test missing,
   late, revised and out-of-order text, including text that spans continuous
-  audio. Configure `output_speech_to_text` exactly when native output text
-  is absent. For agent-output STT, check permission and usage and wait for
-  ordered final segments and require `input_finished` to confirm
-  `finish_input`. Release the output slot after generation, transcript
+  audio. Release the output slot after generation, transcript
   settlement and local playout. Check remote audibility separately. Publish
   spoken history using the settled response and playback evidence. On
   interruption publish only text supported by the played duration, such as
   an aligned prefix.
-  [Transcript settlement](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/capability/sts_transcript_settlement_test.exs),
-  [finite recognition](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/capability/speech_to_speech_output_stt_test.exs)
+  [Transcript settlement](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/capability/sts_transcript_settlement_test.exs)
 - **Interruption and duplex.** Test room-owned barge-in and provider-owned
   overlap as applicable. Include short backchannels and sustained overlap.
   Verify provider acknowledgement or local fencing, the played-duration
@@ -132,9 +129,9 @@ adapter.
   continuity. When continuity is supported, prove remembered context on an
   actual replacement connection and fence its predecessor. Test ambiguous
   recovery without replaying uncertain input or duplicating history on
-  resume. Attribute voice, recognition and delegated model usage separately
+  resume. Attribute STS, caller transcription and delegated model usage separately
   and keep resumption data private.
-  [Recognition usage](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/capability/speech_to_speech_output_stt_test.exs),
+  [Transcript settlement](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/capability/sts_transcript_settlement_test.exs),
   [delegated usage](../../../apps/vxpipe_call_engine/lib/vxpipe/providers/openai/gpt_live_usage.ex)
 - **Saved-room acceptance.** Run the STS conformance fixtures and a local
   wire fixture for network adapters. Exercise a saved room and run

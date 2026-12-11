@@ -172,12 +172,9 @@ a turn ID. There is one credited output slot. Provider generation completion
 does not release it: selected transcript evidence and sink settlement must also
 finish. Played duration cannot exceed credited PCM duration.
 
-Provider-transcript profiles declare whether an explicit transcript final or the
-generation boundary settles text. Do not promote a partial merely because audio
-drained. Agent-output STT requires a finite-input contract: finalization acceptance
-is not terminal proof; the recognizer must emit ordered final segments and
-`input_finished` before retirement. A conversational silence endpoint cannot
-stand in for finite-stream completion.
+Each STS provider supplies the agent transcript and declares whether an explicit
+transcript final or the generation boundary settles it. Partial text stays pending
+until the declared boundary, including after audio has drained.
 
 Room publication matches the current capability/source and output association.
 Scalar sequence watermarks reject retired owner messages without an unbounded
