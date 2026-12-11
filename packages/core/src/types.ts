@@ -62,12 +62,12 @@ export interface ProtocolEvent {
 }
 
 type KeypadOutcome =
-  | { status: "ignored"; reason: "no_matching_action" | "no_active_participant" | "transfer_in_progress" }
+  | { status: "ignored"; reason: "no_matching_action" | "no_active_participant" | "opening_playing" | "transfer_in_progress" }
   | { status: "applied"; action: string }
   | { status: "failed"; action: string; reason: string };
 
 export interface ActivityEvent {
-  keypad?: { key: string; pressedBy: string; eventId: string; outcome: KeypadOutcome };
+  keypad?: { ownerName?: string; key: string; pressedBy: string; eventId: string; outcome: KeypadOutcome };
   trigger?:
     | { type: "model"; toolCallId: string; conversationItemId?: string | null }
     | { type: "dtmf"; key: string; pressedBy: string; eventId: string };

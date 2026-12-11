@@ -269,6 +269,12 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     participant_names =
       Map.new(participants, fn entity -> {entity["id"], entity["value"]["name"]} end)
 
+    participant_names =
+      case Map.fetch(plan.participants, "__entry__") do
+        {:ok, entry} -> Map.put(participant_names, entry.participant_id, "Entry")
+        :error -> participant_names
+      end
+
     ordinary =
       history.timeline
       |> Enum.reject(

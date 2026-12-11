@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
   ]
   defstruct @enforce_keys ++
               [
+                entry_run: nil,
                 startup: nil,
                 outgoing_call: nil,
                 outgoing_admission: nil,
@@ -102,6 +103,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           readiness_options: keyword(),
           snapshot: Snapshot.t(),
           speech_to_text_runtime: map(),
+          entry_run: nil | Vxpipe.CallEngine.RoomAuthority.Entry.t(),
           startup: nil | map(),
           startup_ready?: boolean(),
           text_capability_required?: boolean(),
@@ -170,6 +172,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
     do: MapSet.member?(state.held_participant_ids, participant_id)
 
   @doc false
+  def active_participant(%__MODULE__{entry_run: %{binding: binding}}), do: binding
+
   def active_participant(
         %__MODULE__{
           participant_transfer_runtime: %{plan: plan},

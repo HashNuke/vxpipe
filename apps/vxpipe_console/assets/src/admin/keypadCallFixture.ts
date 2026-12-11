@@ -9,9 +9,9 @@ export function keypadCallFixture(base: CallDetailsSnapshot): CallDetailsSnapsho
       value: { ...event, occurredAt: at(seconds) } });
   }
   function press(seconds: number, key: string, pressedBy: string, eventId: string,
-    outcome: NonNullable<ActivityEvent["keypad"]>["outcome"]) {
+    outcome: NonNullable<ActivityEvent["keypad"]>["outcome"], ownerName?: string) {
     activity(seconds, { kind: "call", eventKind: "keypad_pressed", id: eventId,
-      text: `Keypad press ${key}`, keypad: { key, pressedBy, eventId, outcome } });
+      text: `Keypad press ${key}`, keypad: { key, pressedBy, eventId, outcome, ownerName } });
   }
   function transfer(seconds: number, phase: "started" | "completed" | "failed", destination: string,
     trigger: NonNullable<ActivityEvent["trigger"]>) {
@@ -23,7 +23,7 @@ export function keypadCallFixture(base: CallDetailsSnapshot): CallDetailsSnapsho
     timeline.push({ kind: "message", id, revision: 1,
       value: { id, occurredAt: at(seconds), participantId, text, state: "final" } });
   }
-  press(1, "3", "caller", "dtmf-001", { status: "ignored", reason: "no_active_participant" });
+  press(1, "3", "caller", "dtmf-001", { status: "ignored", reason: "opening_playing" }, "Entry");
   say(5, "reception", "For a callback, press 1. How else can I help?");
   press(9, "1", "caller", "dtmf-002", { status: "applied", action: "Set service_request.callback_requested = true" });
   say(15, "caller", "Could you put me through to the front desk?");

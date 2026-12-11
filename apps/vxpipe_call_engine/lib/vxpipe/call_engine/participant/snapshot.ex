@@ -22,7 +22,7 @@ defmodule Vxpipe.CallEngine.Participant.Snapshot do
           room_id: String.t(),
           incarnation_id: String.t(),
           participant_id: String.t(),
-          role: :agent | :human | :monitor,
+          role: :agent | :human | :monitor | :entry,
           state: :joined,
           created_by_actor_id: String.t(),
           created_by_command_id: String.t()

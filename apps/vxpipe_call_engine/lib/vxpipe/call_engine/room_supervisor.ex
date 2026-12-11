@@ -48,7 +48,6 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   end
 
   def start_call(%ResolvedCallPlan{} = plan, options) when is_list(options) do
-    plan = %{plan | participants: ResolvedCallPlan.room_participants(plan)}
     settings = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
     options =

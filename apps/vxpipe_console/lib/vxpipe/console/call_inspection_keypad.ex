@@ -9,10 +9,21 @@ defmodule Vxpipe.Console.CallInspectionKeypad do
     :participant_transfer_failed
   ]
 
-  def fields(%{kind: :keypad_pressed, payload: payload}, context) do
+  def fields(%{kind: :keypad_pressed, payload: payload} = entry, context) do
     with %{"key" => key} = identity <- identity(payload, context),
          %{} = outcome <- outcome(payload, context) do
-      %{"text" => "Keypad press #{key}", "keypad" => Map.put(identity, "outcome", outcome)}
+      keypad = Map.put(identity, "outcome", outcome)
+
+      keypad =
+        case context.plan.participants do
+          %{"__entry__" => %{participant_id: id}} when id == entry.participant_id ->
+            Map.put(keypad, "owner_name", "Entry")
+
+          _ ->
+            keypad
+        end
+
+      %{"text" => "Keypad press #{key}", "keypad" => keypad}
     else
       _ -> %{}
     end
@@ -64,7 +75,7 @@ defmodule Vxpipe.Console.CallInspectionKeypad do
   defp identity(_, _), do: nil
 
   defp outcome(%{"outcome" => "ignored", "reason" => reason}, _context)
-       when reason in ~w(no_matching_action no_active_participant transfer_in_progress),
+       when reason in ~w(no_matching_action no_active_participant transfer_in_progress opening_playing),
        do: %{"status" => "ignored", "reason" => reason}
 
   defp outcome(%{"outcome" => "applied", "action" => action}, context),

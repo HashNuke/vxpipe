@@ -26,6 +26,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.PlaybackGate do
      %{
        owner: owner,
        sink: sink,
+       target_participant_id: Keyword.fetch!(options, :target_participant_id),
        connection_id: Keyword.fetch!(options, :connection_id),
        monitors: [Process.monitor(owner), Process.monitor(sink)],
        pending: nil,
@@ -48,7 +49,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.PlaybackGate do
   end
 
   def handle_call(:release, {owner, _tag}, %{owner: owner, pending: {from, frame}} = state) do
-    result = OutputSink.push(state.sink, %{frame | audio_scope: :private, reply_to: self()})
+    result = push_private(state, frame)
     GenServer.reply(from, result)
     {:reply, result, %{state | pending: nil, released?: true}}
   end
@@ -60,8 +61,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.PlaybackGate do
       )
       when frame.connection_id == state.connection_id and frame.correlation_id == state.turn and
              frame.reply_to == state.callback do
-    {:reply, OutputSink.push(state.sink, %{frame | audio_scope: :private, reply_to: self()}),
-     state}
+    {:reply, push_private(state, frame), state}
   end
 
   def handle_call({:vxpipe_audio_output_finish, turn, callback}, _from, state)
@@ -88,4 +88,15 @@ defmodule Vxpipe.CallEngine.OpeningAudio.PlaybackGate do
   end
 
   def handle_info(_message, state), do: {:noreply, state}
+
+  # Room-origin egress is recorded against the listener's media-policy binding.
+  # The synthesis and playback requests retain the Entry participant identity.
+  defp push_private(state, frame) do
+    OutputSink.push(state.sink, %{
+      frame
+      | participant_id: state.target_participant_id,
+        audio_scope: :private,
+        reply_to: self()
+    })
+  end
 end

@@ -147,7 +147,8 @@ participant's keypad actions apply, not the previous one's. A press is ignored,
 and recorded in Call Details with the reason, when:
 
 - the current participant has no action for that key and presser,
-- nobody is handling the call yet, for example during the opening, or
+- Entry is playing the opening for the caller,
+- nobody is handling the call yet, or
 - a transfer is already in progress, including repeated presses while it is
   being prepared.
 

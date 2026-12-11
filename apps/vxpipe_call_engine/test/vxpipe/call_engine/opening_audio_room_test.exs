@@ -350,6 +350,18 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert resumed.command_id == first.command_id
       assert RoomAuthority.input_admission(plan.tenant_id, plan.room_id) == :opening_audio
 
+      assert {%{kind: :entry}, _, _} = RoomAuthority.active_participant(:sys.get_state(authority))
+
+      assert {:ok, {:ignored, :no_matching_action}} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 "1",
+                 %{source: :media_stream, event_id: "after-opening"}
+               )
+
       if unquote(blocker) == :media do
         assert_receive {:test_transfer_readiness_waiting, ^connection}, 1_000
         assert :ok = GenServer.call(connection, :complete_readiness)
@@ -590,6 +602,12 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
         )
       end
 
+      listener_id = caller.participant_id
+
+      assert_receive {:test_audio_output, ^sink,
+                      %{participant_id: ^listener_id, audio_scope: :private, origin: :room} =
+                        opening_frame}
+
       assert_receive {:test_audio_output_finish, ^sink, _request}
       mixer = Vxpipe.CallEngine.RoomMixer.whereis(room.incarnation_id)
 
@@ -606,11 +624,11 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                    tenant_id: plan.tenant_id,
                    room_id: plan.room_id,
                    incarnation_id: room.incarnation_id,
-                   source_participant_id: caller.participant_id,
+                   source_participant_id: opening_frame.participant_id,
                    connection_id: command.connection_id,
                    sample_rate: 48_000,
                    channels: 1,
-                   origin: :room,
+                   origin: opening_frame.origin,
                    payload: :binary.copy(<<500::little-signed-16>>, 960)
                  }
                )
@@ -621,9 +639,8 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       # gate holds live audio: the announcement lands on the room track from
       # the start, never attributed to the caller.
       assert {:ok, %{delivered: 1}} = Vxpipe.CallEngine.RoomMixer.flush_through(mixer, 0)
-      assert %{accepted_chunks: 1} = Vxpipe.CallEngine.RoomRecording.stats(recording)
-
       assert_receive {:test_recording_chunk, "room-track", announcement}
+      assert %{accepted_chunks: 1} = Vxpipe.CallEngine.RoomRecording.stats(recording)
       assert announcement.offset_samples == 0
       assert announcement.source_participant_ids == ["__room__"]
 
@@ -712,7 +729,37 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                send_command(plan, room, caller, "conn-opening", "Too early")
              )
 
-    assert {:ok, {:ignored, :no_active_participant}} =
+    [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+    state = :sys.get_state(authority)
+    entry = Map.fetch!(plan.participants, "__entry__")
+    id = entry.participant_id
+    assert {^entry, activation, pid} = RoomAuthority.active_participant(state)
+
+    identity =
+      Map.take(command, [:tenant_id, :room_id, :incarnation_id, :connection_id, :participant_id])
+
+    recognizer = Map.fetch!(state.connections, command.connection_id).speech_to_text.capability
+
+    onset = %CallEngine.Provider.SpeechToText.Signal{
+      kind: :turn_started,
+      provider_sequence: 1,
+      text: "Hello"
+    }
+
+    send(authority, {:vxpipe_stt_signal, recognizer, identity, onset})
+    _ = :sys.get_state(authority)
+    refute_receive {:vxpipe_event, %CallEngine.Event.ParticipantTurnStarted{}}, 0
+
+    assert is_binary(activation)
+    assert state.opening_audio.capability.participant_id == id
+    assert state.opening_audio.capability.activation_id == activation
+    entry_down = Process.monitor(pid)
+    voice_down = Process.monitor(state.opening_audio.capability.pid)
+
+    assert_receive {:test_archive_fact,
+                    %{kind: :participant_joined, participant_id: ^id, activation_id: ^activation}}
+
+    assert {:ok, {:ignored, :opening_playing}} =
              CallEngine.keypad_input(
                plan.tenant_id,
                plan.room_id,
@@ -725,13 +772,14 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     assert_receive {:test_archive_fact,
                     %{
                       kind: :keypad_pressed,
-                      activation_id: nil,
+                      participant_id: ^id,
+                      activation_id: ^activation,
                       payload: %{
                         "key" => "1",
                         "pressed_by" => "caller",
                         "event_id" => "opening:1",
                         "outcome" => "ignored",
-                        "reason" => "no_active_participant"
+                        "reason" => "opening_playing"
                       }
                     }},
                    1_000
@@ -762,6 +810,14 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     assert :ok = TestAudioOutputSink.playback_completed(sink)
     assert_eventually_open(plan)
+
+    assert_receive {:DOWN, ^entry_down, :process, ^pid, :shutdown}
+    assert_receive {:DOWN, ^voice_down, :process, _, _}
+
+    assert_receive {:test_archive_fact,
+                    %{kind: :participant_left, participant_id: ^id, activation_id: ^activation}}
+
+    assert {%{kind: :agent}, _, _} = RoomAuthority.active_participant(:sys.get_state(authority))
 
     assert_receive {:opening_audio_telemetry, @opening_audio_stop_event,
                     %{count: 1, duration: duration}, %{outcome: :completed, source: :text}}

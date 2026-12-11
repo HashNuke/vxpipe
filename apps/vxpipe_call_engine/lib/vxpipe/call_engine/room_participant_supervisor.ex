@@ -24,15 +24,21 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
   def init(:ok), do: DynamicSupervisor.init(strategy: :one_for_one)
 
   def start_participant(incarnation_id, %JoinParticipant{} = command, options \\ []) do
-    snapshot = Snapshot.from_join(command, incarnation_id)
+    start_snapshot(Snapshot.from_join(command, incarnation_id), options)
+  end
 
+  def start_entry(%Snapshot{role: :entry} = snapshot, activation_id) do
+    start_snapshot(snapshot, entry_run: {snapshot.participant_id, activation_id})
+  end
+
+  defp start_snapshot(snapshot, options) do
     participant_options =
       options
-      |> Keyword.take([:agent_activation])
+      |> Keyword.take([:agent_activation, :entry_run])
       |> Keyword.put(:snapshot, snapshot)
 
     case DynamicSupervisor.start_child(
-           via(incarnation_id),
+           via(snapshot.incarnation_id),
            {ParticipantSupervisor, participant_options}
          ) do
       {:ok, participant_supervisor} ->

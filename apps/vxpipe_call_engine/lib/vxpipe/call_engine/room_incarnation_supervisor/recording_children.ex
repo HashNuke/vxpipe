@@ -42,7 +42,9 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
     [
       name: RoomRecording.ref(incarnation_id),
       participant_keys:
-        Map.new(plan.participants, fn {key, participant} -> {participant.participant_id, key} end),
+        Map.new(ResolvedCallPlan.room_participants(plan), fn {key, participant} ->
+          {participant.participant_id, key}
+        end),
       tenant_id: plan.tenant_id,
       call_id: plan.call_id,
       room_id: plan.room_id,
@@ -60,7 +62,7 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
 
   defp resolve_target(:individual_tracks, plan) do
     participant_ids =
-      plan.participants
+      ResolvedCallPlan.room_participants(plan)
       |> Map.values()
       |> Enum.map(& &1.participant_id)
       |> Enum.sort()
@@ -69,7 +71,7 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
   end
 
   defp resolve_target({:individual_participants, references}, plan) when is_list(references) do
-    case participant_ids(references, plan.participants) do
+    case participant_ids(references, ResolvedCallPlan.room_participants(plan)) do
       {:ok, participant_ids} -> {:individual_tracks, participant_ids}
       :error -> :invalid_recording_target
     end

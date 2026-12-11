@@ -11,9 +11,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
     press = KeypadPress.new(command, pressed_by(command, state), active)
 
     cond do
-      transferring?(state) -> reply({:ignored, :transfer_in_progress}, press, state)
-      is_nil(active) -> reply({:ignored, :no_active_participant}, press, state)
-      true -> match_action(press, active, state)
+      state.entry_run != nil and state.opening_audio.phase in [:preparing, :ready, :playing] ->
+        reply({:ignored, :opening_playing}, press, state)
+
+      state.entry_run != nil ->
+        reply({:ignored, :no_matching_action}, press, state)
+
+      transferring?(state) ->
+        reply({:ignored, :transfer_in_progress}, press, state)
+
+      is_nil(active) ->
+        reply({:ignored, :no_active_participant}, press, state)
+
+      true ->
+        match_action(press, active, state)
     end
   end
 

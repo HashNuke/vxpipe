@@ -31,13 +31,15 @@ defmodule Vxpipe.CallEngine.Readiness.Inventory do
   @spec build(ResolvedCallPlan.t(), Snapshot.t(), map(), keyword()) ::
           {:ok, t()} | {:error, atom()}
   def build(%ResolvedCallPlan{} = plan, %Snapshot{} = policy, connections, options \\ []) do
+    media_participants = ResolvedCallPlan.room_participants(plan)
+
     participants =
-      Map.new(plan.participants, fn {_key, participant} ->
+      Map.new(media_participants, fn {_key, participant} ->
         {participant.participant_id, participant}
       end)
 
     with :ok <- validate_membership(participants, policy),
-         {:ok, targets} <- recording_targets(plan, options) do
+         {:ok, targets} <- recording_targets(media_participants, options) do
       present = Map.take(participants, MapSet.to_list(policy.present_participant_ids))
       connections = select_connections(connections, present, Keyword.get(options, :attempt_id))
       recorded = recording_participants(present, connections, targets, policy)
@@ -199,20 +201,20 @@ defmodule Vxpipe.CallEngine.Readiness.Inventory do
   @doc false
   def room_target?(targets), do: :room_track in targets
 
-  defp recording_targets(plan, options) do
+  defp recording_targets(participants, options) do
     settings = Keyword.get(options, :recording, [])
 
     if Keyword.get(settings, :enabled, false) do
-      resolve_targets(Keyword.get(settings, :targets), plan)
+      resolve_targets(Keyword.get(settings, :targets), participants)
     else
       {:ok, []}
     end
   end
 
-  defp resolve_targets(targets, plan) when is_list(targets) and targets != [] do
+  defp resolve_targets(targets, participants) when is_list(targets) and targets != [] do
     result =
       Enum.reduce_while(targets, {:ok, []}, fn target, {:ok, targets} ->
-        case resolve_target(target, plan) do
+        case resolve_target(target, participants) do
           {:ok, target} -> {:cont, {:ok, targets ++ [target]}}
           :error -> {:halt, {:error, :invalid_recording_targets}}
         end
@@ -227,35 +229,40 @@ defmodule Vxpipe.CallEngine.Readiness.Inventory do
     end
   end
 
-  defp resolve_targets(_targets, _plan), do: {:error, :invalid_recording_targets}
+  defp resolve_targets(_targets, _participants), do: {:error, :invalid_recording_targets}
 
-  defp resolve_target(:room_track, _plan), do: {:ok, :room_track}
+  defp resolve_target(:room_track, _participants), do: {:ok, :room_track}
 
-  defp resolve_target(:individual_tracks, plan) do
+  defp resolve_target(:individual_tracks, participants) do
     {:ok,
      {:individual_tracks,
-      plan.participants |> Map.values() |> Enum.map(& &1.participant_id) |> Enum.sort()}}
+      participants
+      |> Map.values()
+      |> Enum.map(& &1.participant_id)
+      |> Enum.sort()}}
   end
 
-  defp resolve_target({:individual_participants, keys}, plan) when is_list(keys) do
-    if unique_nonempty?(keys) and Enum.all?(keys, &Map.has_key?(plan.participants, &1)) do
-      {:ok,
-       {:individual_tracks, Enum.map(keys, &Map.fetch!(plan.participants, &1).participant_id)}}
+  defp resolve_target({:individual_participants, keys}, participants) when is_list(keys) do
+    if unique_nonempty?(keys) and
+         Enum.all?(keys, &Map.has_key?(participants, &1)) do
+      {:ok, {:individual_tracks, Enum.map(keys, &Map.fetch!(participants, &1).participant_id)}}
     else
       :error
     end
   end
 
-  defp resolve_target({:individual_tracks, ids} = target, plan) when is_list(ids) do
+  defp resolve_target({:individual_tracks, ids} = target, participants) when is_list(ids) do
     pinned =
-      MapSet.new(plan.participants, fn {_key, participant} -> participant.participant_id end)
+      MapSet.new(participants, fn {_key, participant} ->
+        participant.participant_id
+      end)
 
     if unique_nonempty?(ids) and Enum.all?(ids, &MapSet.member?(pinned, &1)),
       do: {:ok, target},
       else: :error
   end
 
-  defp resolve_target(_target, _plan), do: :error
+  defp resolve_target(_target, _participants), do: :error
 
   defp unique_nonempty?(values), do: values != [] and length(values) == length(Enum.uniq(values))
 

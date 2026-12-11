@@ -27,6 +27,55 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
 
   @tenant_key "tenantkey1234567"
 
+  test "shows the opening press under Entry without adding it to the participant list" do
+    prepared = prepared_call()
+
+    entry = %{
+      Map.fetch!(prepared.plan.participants, "assistant")
+      | kind: :entry,
+        participant_id: "entry-runtime",
+        flow_key: "__entry__"
+    }
+
+    prepared = %{
+      prepared
+      | plan: %{
+          prepared.plan
+          | participants: Map.put(prepared.plan.participants, "__entry__", entry)
+        }
+    }
+
+    press =
+      fact(:keypad_pressed, 1, ~U[2026-09-16 09:00:00Z],
+        participant_id: entry.participant_id,
+        payload: %{
+          "key" => "1",
+          "event_id" => "opening",
+          "pressed_by" => "caller",
+          "outcome" => "ignored",
+          "reason" => "opening_playing"
+        }
+      )
+
+    history = CallHistory.new([press], %VariableSnapshotHistory{snapshots: [], latest: nil})
+
+    response =
+      CallInspectionPresenter.present(%{result() | history: history, prepared_call: prepared})
+
+    refute Enum.any?(response["participants"], &(&1["id"] == entry.participant_id))
+
+    assert [
+             %{
+               "value" => %{
+                 "keypad" => %{
+                   "owner_name" => "Entry",
+                   "outcome" => %{"reason" => "opening_playing"}
+                 }
+               }
+             }
+           ] = response["timeline"]
+  end
+
   test "presents keypad actions and transfer triggers with the runtime participant identity" do
     trigger = %{"type" => "dtmf", "pressed_by" => "support", "event_id" => "press", "key" => "9"}
 

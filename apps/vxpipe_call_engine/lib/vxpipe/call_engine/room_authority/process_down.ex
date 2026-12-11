@@ -15,6 +15,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
     StartupReadiness
   }
 
+  def handle(monitor, _reason, %{entry_run: %{monitor: monitor}} = state) do
+    StartupReadiness.failed(state, :entry_start_failed)
+    {:stop, :entry_start_failed, state}
+  end
+
   def handle(
         monitor,
         _reason,

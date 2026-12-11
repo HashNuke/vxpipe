@@ -4,6 +4,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
   alias Vxpipe.CallEngine.{
     AgentActivationSupervisor,
     CallVariables,
+    ResolvedCallPlan,
     RoomCapabilitySupervisor,
     RoomRecording
   }
@@ -101,7 +102,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
   defp inspection(_port), do: nil
 
   defp participant_bindings(plan, state) do
-    Map.new(plan.participants, fn {_key, participant} ->
+    Map.new(ResolvedCallPlan.room_participants(plan), fn {_key, participant} ->
       activation = activation_id(participant, state)
 
       model =

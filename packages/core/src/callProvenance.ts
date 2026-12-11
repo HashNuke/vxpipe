@@ -32,9 +32,9 @@ export function parseTransferTrigger(value: unknown): NonNullable<ActivityEvent[
 
 export function parseKeypadPress(value: unknown): NonNullable<ActivityEvent["keypad"]> {
   const item = record(value);
-  const identity = keypadIdentity(item);
+  const identity = { ...keypadIdentity(item), ...(item.owner_name !== undefined && { ownerName: text(item.owner_name) }) };
   const { status, reason, action } = record(item.outcome);
-  if (status === "ignored" && (reason === "no_matching_action" || reason === "no_active_participant" || reason === "transfer_in_progress"))
+  if (status === "ignored" && (reason === "opening_playing" || reason === "no_matching_action" || reason === "no_active_participant" || reason === "transfer_in_progress"))
     return { ...identity, outcome: { status, reason } };
   if (status === "applied") return { ...identity, outcome: { status, action: text(action) } };
   if (status === "failed") return { ...identity, outcome: { status, action: text(action), reason: text(reason) } };

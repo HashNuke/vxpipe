@@ -16,7 +16,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
     TextToSpeechRuntime
   }
 
-  alias Vxpipe.CallEngine.RoomAuthority.{ParticipantLifecycle, StartupProbe, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{Entry, ParticipantLifecycle, StartupProbe, State}
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime,
     as: ParticipantTransferRuntime
@@ -113,7 +113,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
     with {:ok, entries} <- PlanStartup.entries(plan),
          {:ok, _caller_snapshot, state} <-
            ParticipantLifecycle.start(entries.caller_command, state),
-         {:ok, state} <- start_human_receiver(entries, state) do
+         {:ok, state} <- start_human_receiver(entries, state),
+         {:ok, state} <- Entry.start(plan, state) do
       runtime = %ParticipantTransferRuntime{plan: plan, startup_options: startup_options}
       incarnation = state.snapshot.incarnation_id
 
@@ -128,7 +129,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
          | participant_transfer_runtime: runtime,
            startup: %{
              task: task,
-             opening_task: prepare_opening(plan, startup_options, incarnation, deadline),
+             opening_task: prepare_opening(plan, startup_options, state, deadline),
              status: :preparing,
              waits: %{},
              readiness: nil,
@@ -175,15 +176,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
     :exit, _reason -> {:error, :entry_start_failed}
   end
 
-  defp prepare_opening(%{opening_audio: %{type: :text}} = plan, options, incarnation, deadline) do
+  defp prepare_opening(%{opening_audio: %{type: :text}} = plan, options, state, deadline) do
+    incarnation = state.snapshot.incarnation_id
     owner = Keyword.fetch!(options, :owner)
-    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    {entry, activation_id, _pid} = state.entry_run.binding
 
     Task.Supervisor.async(Vxpipe.CallEngine.ReadinessTaskSupervisor, fn ->
       result =
         with {:ok, runtime} <- PlanStartup.opening_runtime(plan, options),
              {:ok, voice} <-
-               prepare_text_to_speech(runtime, caller.participant_id, incarnation, owner),
+               prepare_text_to_speech(
+                 %{runtime | activation_id: activation_id},
+                 entry.participant_id,
+                 incarnation,
+                 owner
+               ),
              :ok <- StartupProbe.opening_voice(voice.pid, incarnation, deadline) do
           {:ok, voice}
         end
