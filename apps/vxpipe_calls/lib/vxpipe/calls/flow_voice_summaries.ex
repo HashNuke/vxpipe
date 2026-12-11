@@ -45,15 +45,24 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
           }
         ]
   def voice_fields(source) when is_map(source) do
-    defaults = source |> value("defaults") |> value("capabilities")
+    defaults_parent = value(source, "defaults")
+    defaults = value(defaults_parent, "capabilities")
+    default_model_type = value(defaults_parent, "model_type")
     participants = value(source, "participants") || %{}
 
     agents =
       for {id, agent} <- Enum.sort(participants),
           value(agent, "type") == "agent",
-          kind <- agent_voice_kinds(value(agent, "model_type")),
-          selection = value(value(agent, "capabilities"), kind) || value(defaults, kind),
-          field = voice_field(selection, kind, field_key(id, kind), id),
+          use <-
+            Vxpipe.CallEngine.Flow.CapabilityRequirements.voice_uses(
+              value(agent, "model_type"),
+              default_model_type,
+              value(agent, "capabilities"),
+              defaults,
+              id
+            ),
+          kind = Atom.to_string(use.kind),
+          field = voice_field(use.selection, kind, field_key(id, kind), id),
           do: field
 
     default_fields =
@@ -73,10 +82,6 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   end
 
   def voice_fields(_), do: []
-
-  defp agent_voice_kinds("llm"), do: ["text_to_speech"]
-  defp agent_voice_kinds("speech_to_speech"), do: ["speech_to_speech"]
-  defp agent_voice_kinds(_), do: @capabilities
 
   @doc "Projects cached voice summaries for an already authorized revision."
   def cached(%FlowRevision{} = stored, repository) do

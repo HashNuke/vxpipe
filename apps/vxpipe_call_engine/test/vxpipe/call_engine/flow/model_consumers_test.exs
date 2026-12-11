@@ -163,6 +163,31 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
            ]
   end
 
+  test "human handoff recovery shares the source voice only on a transfer to staff" do
+    source =
+      flow_source()
+      |> put_in([:participants, "staff"], %{
+        type: "human",
+        description: "Support specialist",
+        connection: %{service: "web", mode: "receive", admission: "transfer"}
+      })
+      |> put_in([:participants, "other"], %{type: "agent", prompt: "Help."})
+
+    for {target, expected} <- [
+          {"other", []},
+          {"staff", [["defaults", "capabilities", "text_to_speech"]]}
+        ] do
+      input = put_in(source, [:participants, "agent", :transfers], [target])
+      assert {:ok, flow} = Flow.new(input, resource_id: "flow", revision: 1)
+
+      assert for(
+               %{owner: "agent", purpose: :transfer_recovery, status: :shared} = use <-
+                 CapabilityRequirements.consumers(flow),
+               do: use.path
+             ) == expected
+    end
+  end
+
   test "a supplied plan may only start the effective response family" do
     assert {:ok, flow} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
 
