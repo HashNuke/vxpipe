@@ -167,9 +167,6 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog.SpeechOptions do
     end
   end
 
-  def speech_options(%CapabilitySelection{kind: :output_speech_to_text} = selection),
-    do: speech_options(selection |> Map.delete(:vad) |> Map.put(:kind, :speech_to_text))
-
   def speech_options(
         %CapabilitySelection{
           provider: "deepgram",
@@ -546,10 +543,7 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog.SpeechOptions do
         model: "morse-duplex",
         options: input
       }) do
-    with {:ok, options} <- normalize(input, @morse_keys ++ [:output_transcript]),
-         :ok <- validate_output_transcript(options) do
-      {:ok, options}
-    end
+    normalize(input, @morse_keys)
   end
 
   def speech_options(%CapabilitySelection{
@@ -558,9 +552,8 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog.SpeechOptions do
         model: "morse",
         options: input
       }) do
-    with {:ok, options} <- normalize(input, @morse_keys ++ [:turn_control, :output_transcript]),
-         :ok <- validate_turn_control(options),
-         :ok <- validate_output_transcript(options) do
+    with {:ok, options} <- normalize(input, @morse_keys ++ [:turn_control]),
+         :ok <- validate_turn_control(options) do
       {:ok, options}
     end
   end
@@ -568,20 +561,11 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog.SpeechOptions do
   def speech_options(%CapabilitySelection{provider: "morse", model: "morse", options: input}),
     do: normalize(input, @morse_keys)
 
-  def speech_options(%CapabilitySelection{kind: kind, provider: "morse"})
-      when kind in [:speech_to_speech, :output_speech_to_text] do
+  def speech_options(%CapabilitySelection{kind: :speech_to_speech, provider: "morse"}) do
     {:error, :unsupported_capability}
   end
 
   def speech_options(_selection), do: {:error, :unsupported_capability}
-
-  defp validate_output_transcript(options) do
-    case Keyword.fetch(options, :output_transcript) do
-      {:ok, value} when is_boolean(value) -> :ok
-      {:ok, _value} -> {:error, :unsupported_capability}
-      :error -> :ok
-    end
-  end
 
   defp validate_turn_control(options) do
     case Keyword.fetch(options, :turn_control) do

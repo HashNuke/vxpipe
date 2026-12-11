@@ -12,16 +12,14 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Profile do
   @spec configure(keyword()) :: {:ok, Descriptor.t()} | {:error, :invalid_configuration}
   def configure(options) do
     allowed =
-      [:model | Config.option_keys()] ++ [:output_transcript, :yield?, :clock, :scripted_closes?]
+      [:model | Config.option_keys()] ++ [:yield?, :clock, :scripted_closes?]
 
     with true <- is_list(options) and Keyword.keyword?(options),
          true <- length(Keyword.keys(options)) == length(Enum.uniq(Keyword.keys(options))),
          true <- Enum.all?(Keyword.keys(options), &(&1 in allowed)),
          {model, options} = Keyword.pop(options, :model, "morse-duplex"),
          true <- Vxpipe.CallEngine.Speech.Model.supported?(models(), model),
-         {output_transcript, rest} = Keyword.pop(options, :output_transcript, true),
-         true <- is_boolean(output_transcript),
-         {yield?, rest} = Keyword.pop(rest, :yield?, true),
+         {yield?, rest} = Keyword.pop(options, :yield?, true),
          true <- is_boolean(yield?),
          {clock, rest} = Keyword.pop(rest, :clock, :realtime),
          true <- clock in [:realtime, :manual],
@@ -56,7 +54,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Profile do
         turn_control: "provider",
         turn_control_supported: ["provider"],
         input_transcript?: true,
-        output_transcript?: output_transcript,
+        output_transcript?: true,
         output_settlement: :transcript_end,
         history_reconciliation?: false,
         output_shape: :continuous,

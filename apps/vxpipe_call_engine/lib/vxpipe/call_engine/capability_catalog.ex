@@ -32,9 +32,6 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   alias Vxpipe.Providers.Soniox.STTSession, as: SonioxSTTSession
   alias Vxpipe.Providers.Soniox.TTSSession, as: SonioxTTSSession
 
-  def validate(%CapabilitySelection{kind: :output_speech_to_text} = selection),
-    do: validate(%{selection | kind: :speech_to_text})
-
   def validate(%CapabilitySelection{
         kind: :decisions,
         provider: "fixture",
@@ -178,17 +175,11 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   def adapter(%CapabilitySelection{kind: :speech_to_text, provider: "morse"}),
     do: Registry.resolve_capability("morse", :stt)
 
-  def adapter(%CapabilitySelection{kind: :speech_to_speech, provider: "deepgram"}),
-    do: Registry.resolve_capability("deepgram", :sts)
-
   def adapter(%CapabilitySelection{kind: :speech_to_speech, provider: "google"}),
     do: Registry.resolve_capability("google", :sts)
 
   def adapter(%CapabilitySelection{kind: :speech_to_speech, provider: "elevenlabs"}),
     do: Registry.resolve_capability("elevenlabs", :sts)
-
-  def adapter(%CapabilitySelection{kind: :speech_to_speech, provider: "rime"}),
-    do: Registry.resolve_capability("rime", :sts)
 
   def adapter(%CapabilitySelection{kind: :speech_to_speech, provider: "openai"}),
     do: Registry.resolve_capability("openai", :sts)
@@ -202,9 +193,6 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
 
   def adapter(%CapabilitySelection{kind: :speech_to_speech, provider: "morse"}),
     do: Registry.resolve_capability("morse", :sts)
-
-  def adapter(%CapabilitySelection{kind: :output_speech_to_text} = selection),
-    do: adapter(%{selection | kind: :speech_to_text})
 
   def adapter(%CapabilitySelection{kind: :text_to_speech, provider: "morse"}),
     do: Registry.resolve_capability("morse", :tts)
@@ -234,10 +222,11 @@ defmodule Vxpipe.CallEngine.CapabilityCatalog do
   defp validate_speech(%{provider: "inworld", kind: :speech_to_text}, options),
     do: validate_provider(InworldSTTSession, options)
 
-  defp validate_speech(%{provider: "morse", credential_name: nil, kind: kind}, options)
-       when kind in [:speech_to_text, :output_speech_to_text] do
-    validate_provider(Vxpipe.Providers.MorseCode.STTSession, options)
-  end
+  defp validate_speech(
+         %{provider: "morse", credential_name: nil, kind: :speech_to_text},
+         options
+       ),
+       do: validate_provider(Vxpipe.Providers.MorseCode.STTSession, options)
 
   defp validate_speech(
          %{
