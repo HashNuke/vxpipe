@@ -25,7 +25,14 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
     :transfer_history,
     :variable_permissions
   ]
-  defstruct @enforce_keys ++ [name: nil, telephony_service: nil, guardrails: %Guardrails{}]
+  defstruct @enforce_keys ++
+              [
+                briefing_template: nil,
+                keypad_actions: [],
+                name: nil,
+                telephony_service: nil,
+                guardrails: %Guardrails{}
+              ]
 
   @type t :: %__MODULE__{
           flow_key: String.t(),
@@ -43,6 +50,8 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
           capabilities: Capabilities.t(),
           while_present: MediaPolicy.t(),
           tools: %{optional(String.t()) => ToolBinding.t()},
+          briefing_template: nil | Solid.Template.t(),
+          keypad_actions: [Vxpipe.CallEngine.Flow.KeypadAction.t()],
           transfers: [String.t()],
           transfer_history: nil | TransferHistory.t(),
           variable_permissions: VariablePermissions.t(),

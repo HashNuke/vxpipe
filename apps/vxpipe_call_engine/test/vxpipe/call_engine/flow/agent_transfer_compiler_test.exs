@@ -14,6 +14,69 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
   alias Vxpipe.CallEngine.Tool.InvocationBinding
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding
 
+  test "carries validated keypad actions and the selected DTMF source into the plan" do
+    for extra <- [%{}, %{dtmf: %{source: "media_stream"}}] do
+      input =
+        transfer_flow()
+        |> Map.merge(extra)
+        |> put_in([:participants, "reception", :keypad_actions], [
+          %{key: "9", type: "transfer", pressed_by: "caller", participant: "billing"}
+        ])
+
+      assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+      assert plan.dtmf_source == :media_stream
+
+      assert [
+               %{
+                 __struct__: _,
+                 type: :transfer,
+                 key: "9",
+                 pressed_by: :caller,
+                 participant: "billing"
+               }
+             ] = plan.participants["reception"].keypad_actions
+
+      assert plan.participants["billing"].keypad_actions == []
+    end
+  end
+
+  @tag :tmp_dir
+  test "a fresh VM safely decodes keypad actions and compiled private briefings", %{tmp_dir: dir} do
+    input =
+      transfer_flow()
+      |> put_in(
+        [:participants, "caller", :transfer_notice],
+        "{% for n in (1..2) %}{% assign label = ticket.flag | default: 'hold' %}{% capture line %}{{ n }} {{ label }}{% endcapture %}{{ line }}{% endfor %}"
+      )
+      |> put_in([:participants, "caller", :keypad_actions], [
+        %{key: "9", type: "transfer", pressed_by: "caller", participant: "billing"}
+      ])
+      |> Map.put(:call_variables, %{
+        sections: %{
+          "ticket" => %{
+            schema: %{"type" => "object", "properties" => %{"flag" => %{"type" => "boolean"}}}
+          }
+        }
+      })
+
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+    path = Path.join(dir, "plan.etf")
+    File.write!(path, :erlang.term_to_binary(plan))
+    paths = Enum.flat_map(:code.get_path(), &["-pa", List.to_string(&1)])
+
+    script = """
+    Vxpipe.CallEngine.ResolvedCallPlan.ensure_data_loaded!()
+    File.read!(hd(System.argv())) |> :erlang.binary_to_term([:safe])
+    """
+
+    assert {_, 0} =
+             System.cmd("elixir", ["--erl", "+S 2:2"] ++ paths ++ ["-e", script, "--", path],
+               stderr_to_stdout: true
+             )
+  end
+
   test "derives one default-blocking transfer tool from an agent allowlist" do
     assert {:ok, flow} =
              transfer_flow()

@@ -26,6 +26,7 @@ defmodule Vxpipe.CallEngine.Flow do
   @supported_schema_versions @explicit_entry_versions ++
                                @retained_schema_versions ++ [@schema_version]
   @fields [
+    :dtmf,
     :schema_version,
     :name,
     :entry_caller,
@@ -64,6 +65,7 @@ defmodule Vxpipe.CallEngine.Flow do
   ]
   defstruct @enforce_keys ++
               [
+                dtmf_source: :media_stream,
                 wait_sounds: %WaitSounds{},
                 direction: :incoming,
                 ring_timeout_ms: nil,
@@ -83,6 +85,7 @@ defmodule Vxpipe.CallEngine.Flow do
           default_capabilities: Capabilities.t(),
           conversation_languages: nil | [String.t()],
           opening_audio: nil | OpeningAudio.t(),
+          dtmf_source: :media_stream,
           wait_sounds: WaitSounds.t(),
           media_policy: MediaPolicy.t(),
           call_variables: CallVariables.t(),
@@ -132,6 +135,7 @@ defmodule Vxpipe.CallEngine.Flow do
              Map.get(input, :opening_audio),
              inherits_entry_settings?(schema_input)
            ),
+         {:ok, dtmf_source} <- dtmf_source(input, code, message),
          {:ok, wait_sounds} <- WaitSounds.from_optional(Map.fetch(input, :wait_sounds)),
          {:ok, media_policy} <-
            MediaPolicy.from_call(Map.fetch(input, :media_policy)),
@@ -148,6 +152,13 @@ defmodule Vxpipe.CallEngine.Flow do
          :ok <- unique_participant_names(participants),
          :ok <- Direction.validate(direction, participants),
          :ok <- validate_decisions_guardrails(defaults, participants, code, message),
+         :ok <-
+           Vxpipe.CallEngine.Flow.KeypadAction.validate(participants, call_variables.sections),
+         {:ok, participants} <-
+           Vxpipe.CallEngine.Flow.BriefingTemplate.compile_participants(
+             participants,
+             call_variables.sections
+           ),
          :ok <- validate_transfers(participants, code, message),
          :ok <- PromptMentions.validate_flow(participants, call_variables, schema_input, defaults),
          :ok <- validate_media_policies(media_policy, participants),
@@ -176,6 +187,7 @@ defmodule Vxpipe.CallEngine.Flow do
          default_capabilities: defaults,
          conversation_languages: conversation_languages,
          opening_audio: opening_audio,
+         dtmf_source: dtmf_source,
          wait_sounds: wait_sounds,
          media_policy: media_policy,
          call_variables: call_variables,
@@ -214,6 +226,18 @@ defmodule Vxpipe.CallEngine.Flow do
       "must be a supported schema version"
     )
   end
+
+  defp dtmf_source(%{dtmf: value}, code, message) do
+    with {:ok, input} <- FlowValidation.normalize_map(value, [:source], code, message, ["dtmf"]),
+         {:ok, source} <- FlowValidation.fetch(input, :source, code, message, ["dtmf"]) do
+      FlowValidation.enum(source, [media_stream: "media_stream"], code, message, [
+        "dtmf",
+        "source"
+      ])
+    end
+  end
+
+  defp dtmf_source(_input, _code, _message), do: {:ok, :media_stream}
 
   defp optional_name(input, code, message) do
     FlowValidation.optional_string(

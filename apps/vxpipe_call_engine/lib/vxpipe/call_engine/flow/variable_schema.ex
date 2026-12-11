@@ -45,6 +45,15 @@ defmodule Vxpipe.CallEngine.Flow.VariableSchema do
     |> relax_items()
   end
 
+  @doc "Looks up a declared property through object schemas, including nullable objects."
+  def property(schema, []), do: schema
+
+  def property(%{"type" => type, "properties" => properties}, [key | rest])
+      when type in ["object", ["object", "null"], ["null", "object"]] and is_binary(key),
+      do: property(Map.get(properties, key), rest)
+
+  def property(_schema, _path), do: nil
+
   defp validate_json(value, path) when is_map(value) do
     Enum.reduce_while(value, :ok, fn
       {key, nested}, :ok when is_binary(key) ->
