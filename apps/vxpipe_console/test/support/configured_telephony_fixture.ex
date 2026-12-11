@@ -226,6 +226,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
     support = %{
       type: "human",
       description: "Controlled handset transfer destination",
+      capabilities: %{text_to_speech: telephony_voice()},
       connection: %{
         mode: "dial",
         service: "live-telnyx",
@@ -447,12 +448,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
           credential_name: "live-telephony",
           options: %{encoding: "linear16", sample_rate: 16_000}
         },
-        text_to_speech: %{
-          provider: "deepgram",
-          model: LiveModels.speech("deepgram", :tts),
-          credential_name: "live-telephony",
-          options: %{encoding: "linear16", sample_rate: 48_000}
-        }
+        text_to_speech: telephony_voice()
       }
     }
 
@@ -562,6 +558,15 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
   defp endpoint_service("telnyx-b"), do: "telnyx"
   defp endpoint_service(endpoint), do: endpoint
 
+  defp telephony_voice do
+    %{
+      provider: "deepgram",
+      model: LiveModels.speech("deepgram", :tts),
+      credential_name: "live-telephony",
+      options: %{encoding: "linear16", sample_rate: 48_000}
+    }
+  end
+
   defp source(fixture, direction, service, destination, options \\ []) do
     timeout = Keyword.get(options, :ring_timeout_ms, 15_000)
 
@@ -627,12 +632,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
               credential_name: "live-telephony",
               options: %{max_tokens: 64}
             },
-            text_to_speech: %{
-              provider: "deepgram",
-              model: LiveModels.speech("deepgram", :tts),
-              credential_name: "live-telephony",
-              options: %{encoding: "linear16", sample_rate: 48_000}
-            }
+            text_to_speech: telephony_voice()
           }
         }
       }
