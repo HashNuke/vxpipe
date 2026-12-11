@@ -581,7 +581,6 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
   defp assert_no_local_vad(context) do
     state = :sys.get_state(context.authority)
     assert Enum.all?(state.speech_to_text_runtime, fn {_key, runtime} -> is_nil(runtime) end)
-    assert state.speech_to_speech_runtime.output_speech_to_text == nil
     assert :sys.get_state(context.capability).provider == RealtimeSession
     modules = supervised_modules(context.room_tree)
     refute ActivitySupervisor in modules

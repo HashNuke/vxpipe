@@ -254,7 +254,6 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
     assert startup.agent_activation == nil
     assert startup.text_to_speech == nil
     assert Enum.all?(startup.speech_to_text_runtimes, fn {_key, runtime} -> is_nil(runtime) end)
-    assert startup.speech_to_speech.output_speech_to_text == nil
     assert startup.speech_to_speech.usage_provider.name == "elevenlabs"
     assert startup.speech_to_speech.usage_provider.model == model
     refute inspect(startup) =~ "synthetic-"

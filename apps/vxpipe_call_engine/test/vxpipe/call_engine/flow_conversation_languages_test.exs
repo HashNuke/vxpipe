@@ -102,50 +102,27 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
     assert is_nil(opts[:language_code])
   end
 
-  test "AssemblyAI pins hints independently for output recognition and opening synthesis" do
-    source = base_source(%{conversation_languages: ~w(cmn-TW yue-Hant-HK ja-JP pt-BR en-US)})
-
-    source = %{
-      source
-      | defaults: %{
-          model_type: "llm",
-          capabilities: %{
-            text_to_speech: %{
-              provider: "assemblyai",
-              model: "assemblyai-tts-1",
-              options: %{voice: "aai-nelson"}
-            }
-          }
-        }
-    }
-
+  test "AssemblyAI pins hints independently for caller recognition and opening synthesis" do
     source =
-      put_in(source, [:participants, "assistant", :model_type], "speech_to_speech")
-
-    source =
-      put_in(source, [:participants, "assistant", :capabilities], %{
-        speech_to_speech: %{
-          provider: "morse",
-          model: "morse",
-          options: %{output_transcript: false}
-        },
-        output_speech_to_text: %{
-          provider: "assemblyai",
-          model: "assemblyai-stt-3-7-realtime-agent"
-        }
+      base_source(%{conversation_languages: ~w(cmn-TW yue-Hant-HK ja-JP pt-BR en-US)})
+      |> put_in([:defaults, :capabilities, :speech_to_text], %{
+        provider: "assemblyai",
+        model: "assemblyai-stt-3-7-realtime-agent"
       })
-
-    source = Map.put(source, :opening_audio, %{type: "text", text: "Olá"})
+      |> put_in([:defaults, :capabilities, :text_to_speech], %{
+        provider: "assemblyai",
+        model: "assemblyai-tts-1",
+        options: %{voice: "aai-nelson"}
+      })
+      |> Map.put(:opening_audio, %{type: "text", text: "Olá"})
 
     assert {:ok, spec} = new_spec(source)
     plan = compile!(spec)
-
-    output = plan.participants["assistant"].capabilities.output_speech_to_text
-    assert {:ok, options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(output)
-    assert output.languages == ~w(zh yue ja pt en)
-    assert options[:language_codes] == output.languages
+    input = plan.participants["caller"].capabilities.speech_to_text
+    assert {:ok, options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(input)
+    assert input.languages == ~w(zh yue ja pt en)
+    assert options[:language_codes] == input.languages
     assert options[:mode] == :automatic
-
     assert plan.opening_audio.text_to_speech.languages == ["pt"]
   end
 
@@ -197,17 +174,17 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
              )
   end
 
-  test "Ink Preview validates explicit languages for caller and output recognition" do
+  test "Ink Preview validates explicit caller recognition languages" do
     alias Vxpipe.CallEngine.Flow.CapabilitySelection
 
-    for kind <- [:speech_to_text, :output_speech_to_text] do
-      selection = %{provider: "cartesia", model: "ink-preview", languages: ~w(en es)}
-      assert {:ok, _selection} = CapabilitySelection.new(selection, kind, ["capability"])
+    selection = %{provider: "cartesia", model: "ink-preview", languages: ~w(en es)}
+    assert {:ok, _selection} = CapabilitySelection.new(selection, :speech_to_text, ["capability"])
 
-      for invalid <- [~w(en es fr de hi tl uk), ~w(en en), ~w(en bogus)] do
-        assert {:error, _} =
-                 CapabilitySelection.new(%{selection | languages: invalid}, kind, ["capability"])
-      end
+    for invalid <- [~w(en es fr de hi tl uk), ~w(en en), ~w(en bogus)] do
+      assert {:error, _} =
+               CapabilitySelection.new(%{selection | languages: invalid}, :speech_to_text, [
+                 "capability"
+               ])
     end
   end
 

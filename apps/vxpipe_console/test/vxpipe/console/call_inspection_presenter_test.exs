@@ -755,8 +755,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     assistant = plan.participants["assistant"]
 
     sts_caps = %Capabilities{
-      speech_to_speech: selection(:speech_to_speech, "morse", "morse"),
-      output_speech_to_text: selection(:output_speech_to_text, "morse", "morse")
+      speech_to_speech: selection(:speech_to_speech, "morse", "morse")
     }
 
     participants = Map.put(plan.participants, "assistant", %{assistant | capabilities: sts_caps})
@@ -771,8 +770,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
            ]
 
     assert presented_assistant["value"]["capabilities"] == [
-             %{"name" => "STS", "provider" => "morse", "model" => "morse"},
-             %{"name" => "Agent STT", "provider" => "morse", "model" => "morse"}
+             %{"name" => "STS", "provider" => "morse", "model" => "morse"}
            ]
   end
 

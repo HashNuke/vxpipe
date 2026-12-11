@@ -113,7 +113,8 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
       text_to_speech: nil
     }
 
-    for old <- [old_resolved, old_spec] do
+    for caps <- [old_resolved, old_spec],
+        old <- [caps, Map.put(caps, :output_speech_to_text, %{provider: "morse"})] do
       assert {:ok, plan} =
                legacy_plan(old)
                |> :erlang.term_to_binary([:deterministic])
@@ -121,7 +122,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
 
       caller = Map.fetch!(plan.participants, "caller")
       assert caller.capabilities.speech_to_speech == nil
-      assert caller.capabilities.output_speech_to_text == nil
+      refute Map.has_key?(caller.capabilities, :output_speech_to_text)
     end
   end
 

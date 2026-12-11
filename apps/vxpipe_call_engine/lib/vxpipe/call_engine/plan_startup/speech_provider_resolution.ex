@@ -195,9 +195,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechProviderResolution do
   def unsupported_speech_configuration_reason(:speech_to_speech),
     do: :unsupported_speech_to_speech_configuration
 
-  def unsupported_speech_configuration_reason(:output_speech_to_text),
-    do: :unsupported_speech_to_text_configuration
-
   def unsupported_speech_configuration_reason(:text_to_speech),
     do: :unsupported_text_to_speech_configuration
 end

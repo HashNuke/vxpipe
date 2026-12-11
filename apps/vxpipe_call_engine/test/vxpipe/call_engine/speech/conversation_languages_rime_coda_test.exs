@@ -80,8 +80,7 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguagesRimeCodaTest do
       speech_to_text: nil,
       model_inference: nil,
       text_to_speech: rime_selection(options),
-      speech_to_speech: nil,
-      output_speech_to_text: nil
+      speech_to_speech: nil
     }
 
     participant = %ResolvedCallPlan.Participant{
