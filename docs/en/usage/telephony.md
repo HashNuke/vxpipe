@@ -95,8 +95,9 @@ after a lost response; a new key can create another real call.
 ## Transfers
 
 An agent may transfer only to destinations explicitly allowed by its flow.
-The platform transfer tool requests the operation; spoken text such as “I am
-transferring you” does not perform it.
+The platform transfer tool or a [keypad action](#keypad-presses-during-a-call)
+requests the operation; spoken text such as “I am transferring you” does not
+perform it.
 
 An agent destination gets a fresh activation. A human destination can join through
 the browser or a configured phone service. Private briefing and acceptance occur
@@ -109,6 +110,58 @@ rejection, timeout or failed destination can recover the original agent where
 the transfer contract permits. Successful handoff retires the source activation,
 including its live MCP resources. The receiving agent starts a fresh conversation
 and can read the Call Variables sections it has permission to access.
+
+### Private briefings
+
+A human participant's **Private briefing**, in its **Connection** tab, is spoken
+privately to the staff member before they join the caller. It is a standard
+[Liquid](https://shopify.github.io/liquid/) template rendered with the call's
+current variable values. Choose `{}` in the field to insert a variable such as
+`{{ service_request.name }}`. Any declared call variable can be used, from any
+section:
+
+```liquid
+Caller {{ service_request.name | default: "unknown" }} needs a callback about {{ service_request.reason }}.
+```
+
+An unset variable renders as empty text. Use the standard `default` filter for a
+fallback; as in Liquid, it also replaces `false`. All standard tags and filters
+are available except `render`. Saving checks that the template parses and that
+every referenced variable is declared.
+
+The spoken text starts with the transfer reason, followed by the rendered
+briefing. A keypad transfer's reason names the key, such as “The caller pressed
+6.” Rendered output is limited to 4096 bytes. If rendering fails or takes too
+long, the staff member hears the transfer reason alone and the failure is
+recorded with the call.
+
+### Keypad presses during a call
+
+[Keypad actions](flows.md#keypad-actions) respond to DTMF presses on Telnyx and
+Twilio calls. Vxpipe reads presses from the media stream; Telnyx's
+`call.dtmf.received` webhook copy is ignored, so each press counts once.
+
+A caller's press is matched against the participant currently handling the
+caller: an AI agent or a staff member who has accepted. After a transfer, the new
+participant's keypad actions apply, not the previous one's. A press is ignored,
+and recorded in Call Details with the reason, when:
+
+- the current participant has no action for that key and presser,
+- nobody is handling the call yet, for example during the opening, or
+- a transfer is already in progress, including repeated presses while it is
+  being prepared.
+
+A variable action sets the boolean to `true` with the current participant's write
+permission; setting a variable that is already `true` changes nothing. A transfer
+action uses the same transfer flow as the agent's transfer tool: wait sounds,
+the transfer attempt timeout and failure handling. The destination is checked
+again when the key is pressed.
+
+A staff member called on a phone presses `1` to accept the transfer; other keys
+are ignored until then. After accepting, their presses, `1` included, run their
+own **Agent** keypad actions. A staff keypad transfer moves the caller to the
+chosen agent, which starts a fresh conversation, and the staff member leaves.
+Staff who join from the browser have no keypad.
 
 ## Acceptance checklist
 

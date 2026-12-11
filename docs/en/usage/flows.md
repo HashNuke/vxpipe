@@ -196,9 +196,14 @@ explicit read/write permissions for sections. A section cannot itself have an
 `enum`; individual fields, nested fields and array items can.
 
 In **Call settings → Variables**, choose **Add section**, then **Add variable**
-inside that section. To grant access, select an agent participant and open **Variables**.
-Choose **No access**, **Read**, or **Read and write** for each section. The
-permission applies to every variable in that section.
+inside that section. To grant access, select an agent participant and open its
+**Data** tab. Under **Section permissions**, choose **No access**, **Read**, or
+**Read and write** for each section. The permission applies to every variable in
+that section.
+
+The **Enum?** option is unavailable for `boolean` and `object` variables. A
+boolean already has two values, and an object defines its values through its
+fields. Switching a variable to one of these types clears its enum values.
 
 Variable values accept `null` by default. Set `nullable: false` to require a
 non-null value at a particular schema node:
@@ -219,6 +224,74 @@ Here `party_size` permits the listed integers or `null`; it does not accept `"2"
 Requiredness and nullability are separate. Missing sections/fields are not filled
 automatically, and updates do not coerce values. Existing schema constraints
 survive unrelated editor changes.
+
+## Keypad actions
+
+Keypad actions let a phone caller, or a staff member on a phone, press a key to
+transfer the call or set a boolean variable. They apply to Telnyx and Twilio
+phone calls only; browser callers have no keypad. See
+[Keypad presses during a call](telephony.md#keypad-presses-during-a-call) for
+runtime behavior.
+
+Select a participant and open its **Data** tab. For an agent, the **Keypad**
+section appears below **Section permissions**. Choose **Add**, then pick:
+
+- **Key:** `0`–`9`, `*` or `#`. Keys already used for the same presser are
+  disabled.
+- **Action:** **Variable** sets a boolean variable to `true`. **Transfer** moves
+  the caller to another participant.
+- **Variable** or **Destination:** the target of the action. Both lists are
+  searchable.
+
+The variable list offers only boolean variables, including nested boolean fields
+of object variables, in sections this agent can **Read and write**. A variable
+typed `boolean` or `["boolean", "null"]` counts as boolean. Fields inside arrays
+are not offered. The destination list offers only participants in the agent's
+**Transfers** list. When a list is empty, the modal explains what to change.
+
+An AI agent's keypad actions are always pressed by the caller, while that agent
+is handling the call. A human staff participant also has a **Data** tab with a
+Keypad section. Its modal adds **Pressed by**:
+
+| Pressed by | Who presses the key |
+| --- | --- |
+| **Caller** | The caller, while this staff member is handling the call. |
+| **Agent** | The staff member, on their own phone, after accepting the transfer. |
+
+Staff keypad actions can only transfer, and only to an agent. Staff members have
+no Transfers list; the keypad action itself allows that transfer. For example,
+Agent key `9` → **Reception** lets the staff member send the caller back to the
+Reception agent. Each key can be used once per presser, so a staff participant
+can have both Caller `9` and Agent `9`.
+
+Rows are sorted by presser and key, and show **Key 6** with a **Caller** or
+**Agent** badge, an icon for the action and its target. Renaming a participant
+updates its keypad references. If a target becomes invalid, for example the
+destination was removed from Transfers, write access was revoked, or the variable
+was deleted or is no longer boolean, the row stays and shows the issue. Edit or
+delete it before saving. Read-only documents show the rows without Add, Edit or
+Delete.
+
+In JSON, `keypad_actions` is an array on the participant. This agent transfers
+to `billing` on key 6 and sets `service_request.callback_requested` on key 1:
+
+```json
+{
+  "keypad_actions": [
+    {"key": "6", "pressed_by": "caller", "type": "transfer", "participant": "billing"},
+    {"key": "1", "pressed_by": "caller", "type": "variable", "section": "service_request", "path": ["callback_requested"]}
+  ]
+}
+```
+
+`pressed_by` is `"caller"` or, on a human participant, that participant's own
+key. `participant` names a participant key, and `path` lists the property names
+inside `section`. Unknown fields, keys and action types are rejected. An absent
+or empty array means no keypad actions.
+
+The flow also accepts an optional top-level `"dtmf": {"source": "media_stream"}`.
+It defaults to `media_stream`, which is currently the only value, and the editor
+does not show it.
 
 ## Openings, waits and media policy
 
