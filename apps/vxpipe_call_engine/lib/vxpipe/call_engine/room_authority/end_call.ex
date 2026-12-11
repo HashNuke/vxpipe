@@ -14,6 +14,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools, as: STSTools
   alias Vxpipe.CallEngine.Tool.Context
 
+  def no_key_pressed(state),
+    do: {:stop, {:shutdown, :no_key_pressed}, ParticipantTransfer.room_failed(:call_ended, state)}
+
   def sts_tool_hangup(capability, scope, state) do
     if STSTools.platform_effect_current?(state, capability, scope),
       do: tool_hangup(capability, scope.context, state),

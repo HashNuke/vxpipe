@@ -38,7 +38,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending do
             | Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanPreparation.t()
         }
 
-  def failure_reason(%__MODULE__{request: %{request_origin: :entry}}, state, _reason) do
+  def failure_reason(%__MODULE__{request: %{source_flow_key: "__entry__"}}, state, _reason) do
     Vxpipe.CallEngine.RoomAuthority.StartupReadiness.failed(state, :entry_start_failed)
 
     Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle.notify(

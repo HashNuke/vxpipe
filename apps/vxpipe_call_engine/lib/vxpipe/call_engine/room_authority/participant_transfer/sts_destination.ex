@@ -46,7 +46,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
          true <- connection.participant_id == request.caller_participant_id,
          # Entry's destination has no policy presence until commit.
          true <-
-           request.request_origin == :entry or
+           request.source_flow_key == "__entry__" or
              activity_binding(connection, destination.speech_to_speech) == :ok,
          {:ok, policy} <- SpeechToSpeech.allocation_policy(state),
          {:ok, pid, runtime, _deadline, tools} <-
@@ -74,7 +74,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
            deadline_ms: pending.deadline_ms,
            participant_id: participant.participant_id,
            # The initial native allocation can be retired and replaced on a source cutover.
-           retain_group?: request.request_origin == :entry
+           retain_group?: request.source_flow_key == "__entry__"
          },
          mcp_owner: tools,
          tools_ready?: is_nil(tools)

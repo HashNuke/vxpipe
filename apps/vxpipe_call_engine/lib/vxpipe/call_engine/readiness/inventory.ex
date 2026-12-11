@@ -38,9 +38,11 @@ defmodule Vxpipe.CallEngine.Readiness.Inventory do
         {participant.participant_id, participant}
       end)
 
-    with :ok <- validate_membership(participants, policy),
+    with :ok <- validate_membership(plan.participants, policy),
          {:ok, targets} <- recording_targets(media_participants, options) do
       present = Map.take(participants, MapSet.to_list(policy.present_participant_ids))
+      # Entry contributes policy during startup. Only media participants supply or receive audio.
+      media_policy = %{policy | present_participant_ids: MapSet.new(Map.keys(present))}
       connections = select_connections(connections, present, Keyword.get(options, :attempt_id))
       recorded = recording_participants(present, connections, targets, policy)
 
@@ -48,9 +50,13 @@ defmodule Vxpipe.CallEngine.Readiness.Inventory do
        %__MODULE__{
          policy: policy,
          participant_ids: policy.present_participant_ids,
-         connections: connection_demands(connections, present, policy, recorded, plan),
-         missing_participants: missing_participants(present, connections),
-         participant_capabilities: participant_capabilities(present, policy, recorded),
+         connections: connection_demands(connections, present, media_policy, recorded, plan),
+         missing_participants:
+           MapSet.delete(
+             missing_participants(present, connections),
+             options[:optional_participant_id]
+           ),
+         participant_capabilities: participant_capabilities(present, media_policy, recorded),
          recording_participant_ids: recorded,
          recording_targets: targets,
          room: room_requirements(options)
@@ -63,7 +69,10 @@ defmodule Vxpipe.CallEngine.Readiness.Inventory do
       not Snapshot.valid?(policy) ->
         {:error, :invalid_policy}
 
-      not MapSet.subset?(policy.present_participant_ids, MapSet.new(Map.keys(participants))) ->
+      not MapSet.subset?(
+        policy.present_participant_ids,
+        MapSet.new(participants, fn {_key, participant} -> participant.participant_id end)
+      ) ->
         {:error, :unknown_participant}
 
       true ->

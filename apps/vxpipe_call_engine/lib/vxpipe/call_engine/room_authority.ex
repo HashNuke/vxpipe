@@ -38,6 +38,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     ConnectionLifecycle,
     DiagnosticInputs,
     EndCall,
+    Entry,
     FirstMessage,
     InputTurns,
     Keypad,
@@ -593,6 +594,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     {:stop, {:shutdown, :maximum_duration_reached},
      ParticipantTransfer.room_failed(:call_ended, state)}
   end
+
+  def handle_info({:entry_key_wait_elapsed, activation}, state),
+    do: Entry.elapsed(activation, state)
 
   def handle_info({:vxpipe_call_lifecycle, _lifecycle, _event}, state), do: {:noreply, state}
 

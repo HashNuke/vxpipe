@@ -298,6 +298,47 @@ The flow also accepts an optional top-level `"dtmf": {"source": "media_stream"}`
 It defaults to `media_stream`, which is currently the only value, and the editor
 does not show it.
 
+### Entry keypad menu
+
+In the flow JSON, add an Entry participant to offer a menu before the caller reaches
+`handled_by`. For example, this menu sends callers who press 1 to Billing and sends
+callers who wait to the default handler.
+
+```json
+{
+  "participants": {
+    "__entry__": {
+      "type": "entry",
+      "keypad_actions": {
+        "caller": { "1": { "type": "transfer", "participant": "billing" } }
+      },
+      "wait_for_key_ms": 7000,
+      "on_no_key": "handoff",
+      "while_present": { "record_audio": false }
+    }
+  }
+}
+```
+
+Add the named destination alongside Entry in `participants`. Each key transfers the
+caller to an agent or a human configured with `admission: "transfer"`. The wait
+starts when opening playback finishes. Without an opening, it starts once the
+caller connects and startup resources are ready. An unmapped key leaves the
+original deadline in place.
+
+For a staff transfer, Entry uses the default text-to-speech voice for the private
+briefing. Configure a voice when the destination has a transfer notice. Without
+a voice or a notice, the staff member can accept once their media is ready.
+
+The default wait is 7 seconds. Set `wait_for_key_ms` to 1000–30000 milliseconds
+to change it. The default `on_no_key` is `"hangup"`, which ends the call with
+**Call ended: no key pressed**. Use `"handoff"` to continue to `handled_by`.
+With no Entry keypad actions, omit both settings for immediate handoff.
+
+In this example, `while_present.record_audio: false` silences every recording
+track, including the caller's, from pick-up until Entry hands off or the call
+ends. Omit the field or use `"inherit"` to follow the call-wide recording setting.
+
 ## Openings, waits and media policy
 
 Optional call-level `opening_audio` plays an announcement before conversation.
@@ -310,10 +351,10 @@ The caller cannot interrupt the protected opening before actual playback complet
 opening output is private to the caller. When the call is recorded, the opening
 is captured on the room track, never on the caller's track.
 
-For incoming and outgoing calls handled by an agent, Entry hands the caller to the agent
+With no Entry keypad actions, Entry hands the caller to the configured agent
 after the opening finishes, or as soon as the caller connects if there is no opening.
 The caller hears the configured agent transfer wait sound while the agent starts.
-Human start-call receivers receive the caller directly after the opening.
+On handoff to a human start-call receiver, Entry releases the caller directly.
 
 In **Call settings → Media**, wait sounds cover setup, agent transfers, human transfers and joining. The editor
 offers built-ins, an audio URL and silence. Previewing a sound does not modify the

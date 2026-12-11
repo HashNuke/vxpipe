@@ -51,7 +51,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
          state
        ) do
     source.kind == :entry and request.request_origin == :entry and
-      request.trigger.reason == :opening_completed and
+      request.trigger.reason in [:opening_completed, :key_wait_elapsed] and
       activation == request.source_activation_id and
       Vxpipe.CallEngine.RoomAuthority.active_participant(state) ==
         {source, activation, request.source_capability} and

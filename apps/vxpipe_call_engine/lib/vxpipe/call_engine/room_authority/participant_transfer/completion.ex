@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{EntryHandoff, KeypadPress}
+  alias Vxpipe.CallEngine.KeypadPress
 
   alias Vxpipe.CallEngine.Event.ToolCallCompleted
   alias Vxpipe.CallEngine.Id
@@ -31,7 +31,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
         Pending.reply(pending, {:ok, result})
 
         state = start_first_message(state, pending.request.caller_participant_id)
-        if pending.request.request_origin == :entry, do: CallerIdle.reconcile(state), else: state
+
+        if pending.request.source_flow_key == "__entry__",
+          do: CallerIdle.reconcile(state),
+          else: state
 
       {:error, _reason} ->
         Progress.publish(pending, :failed, [], state, :destination_commit_unavailable)
@@ -50,7 +53,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
   end
 
   @spec publish(Request.t(), map(), State.t()) :: State.t()
-  def publish(%Request{trigger: %EntryHandoff{}} = request, _result, state) do
+  def publish(
+        %Request{source_activation_id: activation} = request,
+        _result,
+        %{entry_run: %{binding: {_, activation, _}}} = state
+      ) do
     state
     |> Entry.release()
     |> ParticipantTransfer.retire_source(

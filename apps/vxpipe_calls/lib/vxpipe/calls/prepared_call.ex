@@ -98,6 +98,11 @@ defmodule Vxpipe.Calls.PreparedCall do
           ended_at: nil | DateTime.t(),
           incarnation_id: nil | String.t(),
           terminal_reason:
-            nil | :room_start_failed | :session_start_failed | :startup_unknown | :api_hangup
+            nil
+            | :room_start_failed
+            | :session_start_failed
+            | :startup_unknown
+            | :api_hangup
+            | :no_key_pressed
         }
 end

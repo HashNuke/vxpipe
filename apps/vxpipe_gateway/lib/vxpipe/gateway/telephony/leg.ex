@@ -365,7 +365,8 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
        when reason not in [
               {:shutdown, :api_hangup},
               {:shutdown, :remote_hangup},
-              {:shutdown, :agent_hangup}
+              {:shutdown, :agent_hangup},
+              {:shutdown, :no_key_pressed}
             ] do
     {:noreply, %{state | room_monitor: nil, room_closed?: true}}
   end

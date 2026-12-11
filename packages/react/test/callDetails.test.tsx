@@ -80,6 +80,29 @@ test("a transfer jumps to its scoped tool card when invocation IDs repeat", () =
   expect(document.activeElement).toHaveTextContent("second");
 });
 
+test("labels entry transfer triggers by reason", () => {
+  for (const [reason, label] of [
+    ["opening_completed", "Entry: opening finished"],
+    ["key_wait_elapsed", "Entry: no key pressed"],
+  ] as const) {
+    const response = mockEndpointResponse();
+    const occurredAt = response.call.createdAt;
+    response.timeline = [{ kind: "activity" as const, id: `transfer-${reason}`, revision: 1,
+      value: { id: `transfer-${reason}`, occurredAt, kind: "transfer" as const,
+        text: "Transfer to Reception", trigger: { type: "entry" as const, reason } } }];
+    const { unmount } = render(<CallConsole inspectConversation initialHistoryFilters={{ events: "Call events" }} controller={{ details: createCallDetailsStore(response) }} />);
+    expect(screen.getByText(label)).toBeVisible();
+    unmount();
+  }
+});
+
+test("labels an ended call with no key pressed", () => {
+  const response = mockEndpointResponse();
+  response.call.terminalReason = "no_key_pressed";
+  render(<CallConsole controller={{ details: createCallDetailsStore(response) }} />);
+  expect(screen.getByText("Call ended: no key pressed")).toBeVisible();
+});
+
 test("labels a listening cue without changing participant media state", () => {
   const response = mockEndpointResponse();
   const entity = response.timeline[0]!;

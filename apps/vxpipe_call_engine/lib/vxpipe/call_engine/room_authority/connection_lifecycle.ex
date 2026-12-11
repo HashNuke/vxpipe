@@ -235,6 +235,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
     end
   end
 
+  def remove_participant(participant_id, state) do
+    Enum.reduce(state.connections, state, fn
+      {id, %{participant_id: ^participant_id}}, state ->
+        remove_by_id(id, state, reason: :participant_unavailable)
+
+      _other, state ->
+        state
+    end)
+  end
+
   @spec remove(reference(), term(), State.t()) :: State.t()
   def remove(monitor, reason, %State{} = state) do
     {connection_id, connection_monitors} = Map.pop(state.connection_monitors, monitor)

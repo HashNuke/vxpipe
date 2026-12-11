@@ -317,6 +317,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     end)
   end
 
+  defp progress(
+         %Pending{media_ready?: true, briefing: :waiting, preparation: %{text_to_speech: nil}} =
+           pending,
+         state
+       ) do
+    pending = HumanBriefing.complete(pending, state)
+    notify_acceptance_ready(pending, state)
+    {:ok, %{state | pending_participant_transfer: pending}}
+  end
+
   defp progress(%Pending{media_ready?: true, briefing: :waiting} = pending, state) do
     connection = transfer_connection(pending.attempt_id, state)
 
@@ -615,7 +625,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     state = ConnectionLifecycle.discard_transfer(pending.attempt_id, :transfer_failed, state)
 
     cond do
-      pending.request.request_origin == :entry ->
+      pending.request.source_flow_key == "__entry__" ->
         state = History.failed(state, pending.request, cause, :not_required)
         Progress.publish(pending, :failed, [], state, cause)
         Vxpipe.CallEngine.RoomAuthority.StartupReadiness.failed(state, :entry_start_failed)

@@ -157,8 +157,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     ready(state)
   end
 
-  def ready(%{startup: %{status: status}} = state) when status in [:preparing, :handing_off],
-    do: {:ok, state}
+  def ready(%{startup: %{status: status}} = state)
+      when status in [:preparing, :waiting_for_key, :handing_off],
+      do: {:ok, state}
 
   def ready(%{startup: startup, startup_ready?: false} = state) when startup != nil do
     blockers =
@@ -286,6 +287,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
   end
 
   def opening_changed(%{startup: nil} = state), do: FirstMessage.start(state)
+
+  def opening_changed(
+        %{
+          opening_audio: %{phase: :open, source: %{}},
+          startup: %{status: status},
+          entry_run: %{binding: {entry, _, _}}
+        } = state
+      )
+      when status in [:preparing, :prepared] and entry.keypad_actions != [] do
+    # The transfer prepares its own media graph. A setup probe still in flight
+    # carries the old deadline and must not end the call during the menu.
+    state |> discard_probes() |> Entry.startup_prepared()
+  end
+
   def opening_changed(state), do: reconcile(state)
 
   def connection_removed(_id, _connection, %{startup: nil} = state), do: state
@@ -331,6 +346,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   def player_down?(_monitor, _state), do: false
 
+  def discard_setup(state) do
+    cancel_probe(state.startup.task, state)
+    discard_probes(%{state | startup: %{state.startup | task: nil}})
+  end
+
+  defp discard_probes(state) do
+    cancel_probe(state.startup.readiness, state)
+    cancel_probe(state.startup.release_task, state)
+    Enum.each(state.startup.waits, fn {_id, wait} -> discard_wait(wait, state) end)
+    %{state | startup: %{state.startup | waits: %{}, readiness: nil, release_task: nil}}
+  end
+
   defp discard_wait(nil, _state), do: :ok
 
   defp discard_wait(wait, state) do
@@ -372,7 +399,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     })
   end
 
-  defp start_room_probe(%{startup: %{readiness: nil, resources_ready?: false}} = state)
+  defp start_room_probe(%{startup: %{task: nil, readiness: nil, resources_ready?: false}} = state)
        when map_size(state.connections) > 0 do
     if not OutgoingCall.media_ready?(state) or pending_speech?(state) or
          pending_speech_to_speech?(state) do
@@ -408,7 +435,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     state.speech_to_speech_capability == nil or not state.speech_to_speech_ready?
   end
 
-  defp reconcile(%{startup: %{status: :handing_off}} = state), do: {:ok, state}
+  defp reconcile(%{startup: %{status: status}} = state)
+       when status in [:waiting_for_key, :handing_off], do: {:ok, state}
 
   defp reconcile(%{startup_ready?: true} = state), do: FirstMessage.start(state)
 
@@ -579,16 +607,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   defp complete(%{startup: %{resources_ready?: true}, opening_audio: %{phase: :open}} = state) do
     if Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status == :stopped end) do
-      with :ok <- RoomMixer.complete_opening(state.room_mixer) do
-        plan = state.participant_transfer_runtime.plan
-
-        case Map.fetch!(plan.participants, plan.entry_receiver) do
-          %{kind: :agent} = receiver -> Entry.handoff(state, receiver)
-          %{kind: :human} -> state |> Entry.finish() |> release() |> FirstMessage.start()
-        end
-      else
-        _failed -> {:error, startup_unavailable()}
-      end
+      Entry.startup_prepared(state)
     else
       {:ok, state}
     end
@@ -598,9 +617,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   def release(state) do
     case CallLifecycle.ready(state.call_lifecycle) do
-      :ok -> open_connections(state)
+      :ok ->
+        :ok = RoomMixer.complete_opening(state.room_mixer)
+        open_connections(state)
+
       # A lifecycle deadline already queued its terminal notification.
-      {:error, :unavailable} -> state
+      {:error, :unavailable} ->
+        state
     end
   end
 

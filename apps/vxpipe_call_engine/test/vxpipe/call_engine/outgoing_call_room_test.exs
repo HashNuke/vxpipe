@@ -646,13 +646,15 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
       defaults: %{capabilities: %{}},
       wait_sounds: nil,
       call_variables: %{sections: %{}},
-      participants: %{
-        "customer" => %{
-          type: "human",
-          connection: %{service: "phone", mode: "dial", number: "+15550001001"}
-        },
-        "assistant" => handler
-      },
+      participants:
+        %{
+          "customer" => %{
+            type: "human",
+            connection: %{service: "phone", mode: "dial", number: "+15550001001"}
+          },
+          "assistant" => handler
+        }
+        |> maybe_put_entry(Keyword.get(options, :entry_menu)),
       limits: %{max_duration_ms: 60_000}
     }
 
@@ -710,6 +712,73 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
       2_000 -> flunk("native opening did not reach the callee sink")
     end
   end
+
+  test "outgoing callee presses 1 to transfer from the Entry menu" do
+    plan = plan(model: "test:blocked", entry_menu: entry_menu())
+    assert {:ok, room} = start_call(plan)
+    refute_receive {:test_agent_runtime_model_preparing, _}, 50
+    assert_receive {:test_outbound_leg_connect, _, request, timeout}, 1_000
+    assert request.purpose == :initial
+    assert timeout > 0 and timeout <= 5_000
+
+    sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
+
+    assert {:ok, %ConnectionAttachment{admission: :main, transfer_attempt_id: nil}} =
+             attach(plan, room, sink)
+
+    await_menu(plan, 2_000)
+    refute_receive {:test_agent_runtime_model_preparing, _}, 50
+    assert :sys.get_state(authority(plan)).pending_participant_transfer == nil
+
+    callee = Map.fetch!(plan.participants, plan.entry_caller)
+
+    assert {:ok, :started} =
+             CallEngine.keypad_input(
+               plan.tenant_id,
+               plan.room_id,
+               room.incarnation_id,
+               callee.participant_id,
+               "1",
+               %{source: :media_stream, event_id: "callee:1"}
+             )
+
+    assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
+    pending = :sys.get_state(authority(plan)).pending_participant_transfer
+    assert pending.request.source_flow_key == "__entry__"
+    assert pending.request.destination_flow_key == "assistant"
+    assert pending.request.tool_call_id == nil
+    assert pending.request.request_origin == :caller
+    assert %Vxpipe.CallEngine.KeypadPress{key: "1", pressed_by: :caller} = pending.request.trigger
+
+    send(preparation, :release_test_agent_runtime_model)
+    assert_receive {:test_agent_runtime_stream, _, greeting}, 2_000
+    assert List.last(greeting.messages).origin == :engine
+    refute_receive {:test_outbound_leg_connect, _, _, _}, 50
+  end
+
+  defp entry_menu do
+    %{
+      type: "entry",
+      wait_for_key_ms: 1_000,
+      on_no_key: "hangup",
+      keypad_actions: %{caller: %{"1" => %{type: "transfer", participant: "assistant"}}}
+    }
+  end
+
+  defp await_menu(plan, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    await_menu_status(plan, deadline)
+  end
+
+  defp await_menu_status(plan, deadline) do
+    unless :sys.get_state(authority(plan)).startup.status == :waiting_for_key do
+      assert System.monotonic_time(:millisecond) < deadline, "Entry never began waiting"
+      await_menu_status(plan, deadline)
+    end
+  end
+
+  defp maybe_put_entry(participants, nil), do: participants
+  defp maybe_put_entry(participants, entry), do: Map.put(participants, "__entry__", entry)
 
   defp authority(plan) do
     [{owner, _}] = Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})

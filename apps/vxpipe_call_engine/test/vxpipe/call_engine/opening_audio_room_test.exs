@@ -517,8 +517,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     refute_receive {:test_agent_runtime_stream, _provider, _request}
   end
 
-  for source <- [:file_url, :text] do
-    test "records the opening announcement on the room track without attributing it to the caller during #{source} opening" do
+  for {source, record_entry?, receiver} <- [
+        {:file_url, true, :agent},
+        {:text, true, :agent},
+        {:file_url, false, :agent},
+        {:file_url, false, :human}
+      ] do
+    @record_receiver receiver
+    @record_entry? record_entry?
+    test "records the opening announcement on the room track without attributing it to the caller during #{source} opening (record Entry #{@record_entry?}, #{@record_receiver})" do
       Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
       configure_speech_runtime()
 
@@ -546,7 +553,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
             }
         end
 
-      plan = compile_plan(opening_audio: opening, record_audio: true)
+      options =
+        if @record_entry?,
+          do: [],
+          else: [entry: %{type: "entry", while_present: %{record_audio: false}}]
+
+      plan =
+        compile_plan(
+          [opening_audio: opening, record_audio: true, receiver: @record_receiver] ++ options
+        )
 
       caller = Map.fetch!(plan.participants, plan.entry_caller)
 
@@ -564,6 +579,17 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                       %{stream_id: "room-track"}}
 
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
+
+      if @record_receiver == :human do
+        receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+
+        assert {:ok, _} =
+                 TestTransferConnection.attach(
+                   attach_command(plan, room, receiver, "conn-direct"),
+                   nil
+                 )
+      end
+
       command = attach_command(plan, room, caller, "conn-opening-recording")
       assert {:ok, attachment} = TestTransferConnection.attach(command, sink)
 
@@ -600,7 +626,9 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert {:ok, handoff} =
                Vxpipe.CallEngine.RoomMixer.open_recording_egress(mixer, command.connection_id)
 
-      assert :ok =
+      offer_result = if @record_entry?, do: :ok, else: :ignored
+
+      assert ^offer_result =
                Vxpipe.CallEngine.Recording.EgressHandoff.offer(
                  handoff,
                  %Vxpipe.CallEngine.Media.EgressAcceptedFrame{
@@ -621,11 +649,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       # Room-origin audio is admitted to the recording even while the opening
       # gate holds live audio: the announcement lands on the room track from
       # the start, never attributed to the caller.
-      assert {:ok, %{delivered: 1}} = Vxpipe.CallEngine.RoomMixer.flush_through(mixer, 0)
-      assert_receive {:test_recording_chunk, "room-track", announcement}
-      assert %{accepted_chunks: 1} = Vxpipe.CallEngine.RoomRecording.stats(recording)
-      assert announcement.offset_samples == 0
-      assert announcement.source_participant_ids == ["__room__"]
+      expected = if @record_entry?, do: 1, else: 0
+      assert {:ok, _} = Vxpipe.CallEngine.RoomMixer.flush_through(mixer, 0)
+      assert %{accepted_chunks: ^expected} = Vxpipe.CallEngine.RoomRecording.stats(recording)
+
+      if @record_entry? do
+        assert_receive {:test_recording_chunk, "room-track", announcement}
+        assert announcement.offset_samples == 0
+        assert announcement.source_participant_ids == ["__room__"]
+      end
 
       :atomics.put(clock, 1, 40)
       assert :ok = TestAudioOutputSink.playback_completed(sink)
@@ -636,7 +668,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                CallEngine.push_room_audio(attachment, recording_frame(plan, room, caller, 960))
 
       assert {:ok, %{delivered: 0}} = Vxpipe.CallEngine.RoomMixer.flush_through(mixer, 960)
-      assert %{accepted_chunks: 1} = Vxpipe.CallEngine.RoomRecording.stats(recording)
+      assert %{accepted_chunks: ^expected} = Vxpipe.CallEngine.RoomRecording.stats(recording)
 
       assert :ok =
                CallEngine.push_room_audio(attachment, recording_frame(plan, room, caller, 1920))
@@ -674,9 +706,175 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert_receive {:test_recording_chunk, individual_id, individual}
       assert individual_id != "room-track"
       assert individual.offset_samples == 1920
-      assert %{accepted_chunks: 3} = Vxpipe.CallEngine.RoomRecording.stats(recording)
+      total = expected + 2
+      assert %{accepted_chunks: ^total} = Vxpipe.CallEngine.RoomRecording.stats(recording)
     end
   end
+
+  for outcome <- [:hangup, :handoff] do
+    @outcome outcome
+    test "without an opening Entry waits at connect and applies #{@outcome} after an unmapped key" do
+      configure_speech_runtime()
+      plan = compile_plan(opening_audio: nil, entry: menu(@outcome))
+      caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+      assert {:ok, room} =
+               CallEngine.TestCallStartup.start_call(plan,
+                 archive: [
+                   enabled: true,
+                   writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                   maximum_pending_facts: 64,
+                   retry_delay_ms: 5,
+                   drain_timeout_ms: 1_000
+                 ]
+               )
+
+      [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+      monitor = Process.monitor(authority)
+      sink = start_supervised!({TestAudioOutputSink, observer: self()})
+
+      assert {:ok, _} =
+               TestTransferConnection.attach(attach_command(plan, room, caller, "menu"), sink)
+
+      assert {:ok, {:ignored, :no_matching_action}} = press(plan, room, caller, "9")
+
+      case @outcome do
+        :hangup ->
+          assert_receive {:DOWN, ^monitor, :process, ^authority, {:shutdown, :no_key_pressed}},
+                         2_500
+
+        :handoff ->
+          assert_receive {:test_archive_fact,
+                          %{
+                            kind: :participant_transfer_completed,
+                            payload: %{"trigger" => %{"reason" => "key_wait_elapsed"}}
+                          }},
+                         2_500
+
+          assert_eventually_open(plan)
+      end
+    end
+  end
+
+  test "a completed file opening starts the menu deadline while caller speech preparation is pending" do
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
+    configure_speech_runtime()
+
+    configure_opening_audio(
+      {:ok, %Download{body: wave(<<1, 0, 2, 0>>), content_type: "audio/wav"}}
+    )
+
+    plan =
+      compile_plan(
+        opening_audio: %{type: "file_url", url: "https://assets.example.test/menu.wav"},
+        entry: menu(:hangup)
+      )
+
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    credentials = %{{plan.tenant_id, "deepgram", "default"} => %{"api_key" => "test"}}
+
+    assert {:ok, room} =
+             CallEngine.TestCallStartup.start_call_raw(plan,
+               credential_source:
+                 {CallEngine.TestTenantCredentialSource, {:await, self(), credentials}}
+             )
+
+    assert_receive {:tenant_credential_resolver_waiting, _}, 1_000
+    [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+    monitor = Process.monitor(authority)
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    command = attach_command(plan, room, caller, "menu")
+
+    connection =
+      start_supervised!(
+        {TestTransferConnection, command: command, output: sink, observer: self()}
+      )
+
+    attach = Task.async(fn -> GenServer.call(connection, :attach) end)
+    assert_receive {:tenant_credential_resolver_waiting, attachment_preparer}, 1_000
+    send(attachment_preparer, :resolve)
+    assert {:ok, _} = Task.await(attach)
+    assert_receive {:test_audio_output_finish, ^sink, _}, 1_000
+    assert :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_receive {:DOWN, ^monitor, :process, ^authority, {:shutdown, :no_key_pressed}}, 2_000
+  end
+
+  test "Entry accepts a mapped key only after actual opening playback" do
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
+    configure_speech_runtime()
+
+    configure_opening_audio(
+      {:ok, %Download{body: wave(<<1, 0, 2, 0>>), content_type: "audio/wav"}}
+    )
+
+    plan =
+      compile_plan(
+        opening_audio: %{type: "file_url", url: "https://assets.example.test/menu.wav"},
+        entry: menu(:hangup)
+      )
+
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+    assert {:ok, room} =
+             CallEngine.TestCallStartup.start_call(plan,
+               call_lifecycle: [
+                 readiness_timeout_ms: 500,
+                 idle_timeout_ms: 5_000,
+                 timer: {TestCallLifecycleTimer, [observer: self()]}
+               ]
+             )
+
+    assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 500}
+    [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+    {_, activation, _} = RoomAuthority.active_participant(:sys.get_state(authority))
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    command = attach_command(plan, room, caller, "menu")
+    assert {:ok, _} = TestTransferConnection.attach(command, sink)
+    assert_receive {:test_audio_output_finish, ^sink, _request}, 1_000
+    assert {:ok, {:ignored, :opening_playing}} = press(plan, room, caller, "1")
+    connection = TestTransferConnection.run(command, fn -> self() end)
+    await_initial_resource_observation(authority, System.monotonic_time(:millisecond) + 1_000)
+    assert :ok = GenServer.call(connection, :defer_readiness)
+    assert :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}
+
+    assert %{status: :waiting_for_key, readiness: nil, release_task: nil} =
+             :sys.get_state(authority).startup
+
+    :ok = TestCallLifecycleTimer.fire(readiness_timer)
+    mixer = CallEngine.RoomMixer.whereis(room.incarnation_id)
+    assert :ok = CallEngine.RoomMixer.push(mixer, recording_frame(plan, room, caller, 96_000))
+    assert %{buffered_timestamps: 0} = CallEngine.RoomMixer.stats(mixer)
+    assert {:ok, {:ignored, :no_matching_action}} = press(plan, room, caller, "9")
+    assert {:ok, :started} = press(plan, room, caller, "1")
+    assert {:ok, {:ignored, :transfer_in_progress}} = press(plan, room, caller, "1")
+    send(authority, {:entry_key_wait_elapsed, activation})
+    assert_receive {:test_transfer_readiness_waiting, ^connection}, 1_000
+    assert :ok = GenServer.call(connection, :complete_readiness)
+    assert_eventually_open(plan)
+
+    assert {%{flow_key: "alternate"}, _, _} =
+             RoomAuthority.active_participant(:sys.get_state(authority))
+  end
+
+  defp press(plan, room, caller, key),
+    do:
+      CallEngine.keypad_input(
+        plan.tenant_id,
+        plan.room_id,
+        room.incarnation_id,
+        caller.participant_id,
+        key,
+        %{source: :media_stream, event_id: unique_id("key")}
+      )
+
+  defp menu(outcome),
+    do: %{
+      type: "entry",
+      wait_for_key_ms: 1000,
+      on_no_key: Atom.to_string(outcome),
+      keypad_actions: %{caller: %{"1" => %{type: "transfer", participant: "alternate"}}}
+    }
 
   test "admits no caller input until configured text finishes actual playout" do
     attach_opening_audio_telemetry()
@@ -1874,6 +2072,27 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       },
       limits: %{max_duration_ms: 60_000}
     }
+
+    flow_input =
+      case Keyword.fetch(options, :entry) do
+        {:ok, entry} ->
+          {capabilities, caller} = Map.pop!(flow_input.participants["caller"], :capabilities)
+
+          flow_input
+          |> Map.drop([:entry_caller, :entry_receiver])
+          |> Map.merge(%{
+            schema_version: Flow.schema_version(),
+            incoming_call: %{caller: "caller", handled_by: "receiver"},
+            defaults: %{capabilities: capabilities}
+          })
+          |> update_in(
+            [:participants],
+            &Map.merge(&1, %{"__entry__" => entry, "caller" => caller, "alternate" => receiver})
+          )
+
+        :error ->
+          flow_input
+      end
 
     assert {:ok, flow} =
              Flow.new(flow_input, resource_id: "flow-opening", revision: 1)

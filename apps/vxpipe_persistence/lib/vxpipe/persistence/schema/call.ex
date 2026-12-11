@@ -67,7 +67,13 @@ defmodule Vxpipe.Persistence.Schema.Call do
     field(:gateway_cleanup_completed_at, :utc_datetime_usec)
 
     field(:terminal_reason, Ecto.Enum,
-      values: [:room_start_failed, :session_start_failed, :startup_unknown, :api_hangup]
+      values: [
+        :room_start_failed,
+        :session_start_failed,
+        :startup_unknown,
+        :api_hangup,
+        :no_key_pressed
+      ]
     )
 
     belongs_to(:tenant, Tenant)
@@ -191,10 +197,12 @@ defmodule Vxpipe.Persistence.Schema.Call do
     |> check_constraint(:terminal_reason, name: :calls_terminal_reason)
   end
 
-  def end_changeset(call, ended_at) do
+  def end_changeset(call, ended_at, reason \\ nil)
+      when reason in [nil, :api_hangup, :no_key_pressed] do
     call
-    |> change(state: :ended, terminal_reason: nil, ended_at: ended_at)
+    |> change(state: :ended, terminal_reason: reason, ended_at: ended_at)
     |> check_constraint(:state, name: :calls_state)
+    |> check_constraint(:terminal_reason, name: :calls_terminal_reason)
   end
 
   def hangup_changeset(call, requested_at, prepared_unclaimed?) do

@@ -61,8 +61,9 @@ defmodule Vxpipe.Console.CallInspectionKeypad do
     end
   end
 
-  defp trigger(%{"type" => "entry", "reason" => "opening_completed"}, _, _),
-    do: %{"type" => "entry", "reason" => "opening_completed"}
+  defp trigger(%{"type" => "entry", "reason" => reason}, _, _)
+       when reason in ["opening_completed", "key_wait_elapsed"],
+       do: %{"type" => "entry", "reason" => reason}
 
   defp trigger(_, _, _), do: nil
 

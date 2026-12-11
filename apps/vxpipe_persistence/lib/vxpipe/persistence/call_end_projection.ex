@@ -52,12 +52,12 @@ defmodule Vxpipe.Persistence.CallEndProjection do
           state: :admitting,
           started_at: nil
         } = call,
-        %CallFact{kind: :archive_stream_closed, occurred_at: occurred}
+        %CallFact{kind: :archive_stream_closed, occurred_at: occurred} = fact
       ) do
     if DateTime.compare(occurred, call.created_at) != :lt and
          consistent_close?(repo, call, occurred) do
       call
-      |> Call.end_changeset(microsecond_precision(occurred))
+      |> Call.end_changeset(microsecond_precision(occurred), end_reason(fact))
       |> repo.update()
       |> normalize_update()
     else
@@ -86,7 +86,7 @@ defmodule Vxpipe.Persistence.CallEndProjection do
   def apply(
         repo,
         %Call{state: :running, started_at: %DateTime{}} = call,
-        %CallFact{kind: :archive_stream_closed, occurred_at: %DateTime{} = ended_at}
+        %CallFact{kind: :archive_stream_closed, occurred_at: %DateTime{} = ended_at} = fact
       ) do
     if DateTime.compare(ended_at, call.started_at) in [:eq, :gt] and
          consistent_close?(repo, call, ended_at) do
@@ -94,7 +94,7 @@ defmodule Vxpipe.Persistence.CallEndProjection do
         {:ok, call}
       else
         call
-        |> Call.end_changeset(microsecond_precision(ended_at))
+        |> Call.end_changeset(microsecond_precision(ended_at), end_reason(fact))
         |> repo.update()
         |> normalize_update()
       end
@@ -134,6 +134,11 @@ defmodule Vxpipe.Persistence.CallEndProjection do
       )
     )
   end
+
+  defp end_reason(%CallFact{payload: %{"source_reason" => ["shutdown", "no_key_pressed"]}}),
+    do: :no_key_pressed
+
+  defp end_reason(_fact), do: nil
 
   defp microsecond_precision(%DateTime{microsecond: {value, _precision}} = datetime) do
     %{datetime | microsecond: {value, 6}}

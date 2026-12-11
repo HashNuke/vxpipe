@@ -33,6 +33,8 @@ defmodule Vxpipe.CallEngine.CallLifecycle do
     end
   end
 
+  def allow_key_wait(lifecycle, wait_ms), do: safe_call(lifecycle, {:allow_key_wait, wait_ms})
+
   def readiness_deadline(lifecycle), do: safe_call(lifecycle, :readiness_deadline)
 
   def startup_progress(nil, _source, _blockers), do: :ok
@@ -156,6 +158,17 @@ defmodule Vxpipe.CallEngine.CallLifecycle do
   def handle_call({:bind, _authority}, _from, state) do
     {:reply, {:error, :already_bound}, state}
   end
+
+  # Preserve the remaining startup budget across the configured menu wait.
+  def handle_call({:allow_key_wait, wait_ms}, _from, %{readiness: :pending} = state) do
+    deadline = state.readiness_deadline_ms + wait_ms
+    remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+    state = state |> cancel(:readiness) |> schedule(:readiness, remaining)
+    {:reply, {:ok, deadline}, %{state | readiness_deadline_ms: deadline}}
+  end
+
+  def handle_call({:allow_key_wait, _wait}, _from, state),
+    do: {:reply, {:error, :unavailable}, state}
 
   def handle_call(:readiness_deadline, _from, state),
     do: {:reply, state.readiness_deadline_ms, state}

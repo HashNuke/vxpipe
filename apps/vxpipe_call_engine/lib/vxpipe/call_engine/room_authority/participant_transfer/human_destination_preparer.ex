@@ -32,10 +32,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
         deadline_ms
       )
       when is_integer(deadline_ms) do
-    with %Vxpipe.CallEngine.TextToSpeechRuntime{} <- source_text_to_speech,
+    with true <- request.source_flow_key == "__entry__" or not is_nil(source_text_to_speech),
          {:ok, %HumanDestination{} = destination} <-
            PlanStartup.human_destination(runtime.plan, participant, runtime.startup_options),
          {:ok, source_text_to_speech} <- Runtime.source_text_to_speech(runtime, request),
+         true <- source_text_to_speech != nil or participant.transfer_notice == nil,
          {:ok, outbound_leg} <-
            prepare_connection(runtime, participant, request.incarnation_id, deadline_ms) do
       prepare_text_to_speech(
@@ -48,7 +49,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
         deadline_ms
       )
     else
-      nil ->
+      false ->
         {:error, :destination_text_to_speech_unavailable}
 
       {:error, :source_text_to_speech_unavailable} ->
@@ -60,6 +61,23 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
       {:error, _reason} ->
         {:error, :destination_connection_unavailable}
     end
+  end
+
+  defp prepare_text_to_speech(
+         %{source_flow_key: "__entry__"},
+         _runtime,
+         _participant,
+         destination,
+         nil,
+         outbound_leg,
+         _deadline_ms
+       ) do
+    {:ok,
+     %HumanPreparation{
+       destination: destination,
+       outbound_leg: outbound_leg,
+       text_to_speech: nil
+     }}
   end
 
   defp prepare_text_to_speech(

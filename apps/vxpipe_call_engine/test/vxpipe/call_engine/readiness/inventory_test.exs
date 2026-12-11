@@ -39,6 +39,18 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
     %{plan: plan, ids: ids, policy: policy, connections: connections}
   end
 
+  test "Entry contributes policy without requiring a caller media route to Entry", context do
+    policy = %{
+      context.policy
+      | present_participant_ids: MapSet.new([context.ids["one"], context.ids["__entry__"]]),
+        effective: %{context.policy.effective | record_audio: false}
+    }
+
+    assert {:ok, inventory} = build(%{context | policy: policy})
+    refute Keyword.fetch!(inventory.connections["one"].demand, :room_output?)
+    refute Keyword.fetch!(inventory.connections["one"].demand, :audio_input?)
+  end
+
   test "includes all resulting listeners and every authorized sink, excluding the departing source",
        context do
     assert {:ok, inventory} = build(context, attempt_id: "attempt")

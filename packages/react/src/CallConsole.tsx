@@ -248,7 +248,9 @@ export function CallConsole({
   const status = connected
     ? "Connected"
     : details.call.state === "ended"
-      ? "Call ended"
+      ? details.call.terminalReason === "no_key_pressed"
+        ? "Call ended: no key pressed"
+        : "Call ended"
       : details.call.state === "failed"
         ? "Connection failed"
         : details.call.state === "running"
