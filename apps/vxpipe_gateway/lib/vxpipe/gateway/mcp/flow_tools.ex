@@ -131,7 +131,8 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
           :latest_revision,
           :published_revision,
           :participant_key_floor,
-          :publication
+          :publication,
+          :validation_errors
         ])
 
       {:ok, Map.put(result, :flow_definition, flow.source)}

@@ -87,7 +87,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
   end
 
   test "get_flow includes the legacy allocation floor outside the portable source", ctx do
-    source = Map.put(source(), "schema_version", "20261125.01")
+    source = source()
     original = put_in(source, ["participants", "p7"], source["participants"]["assistant"])
     assert {:ok, first} = Calls.Flows.save(ctx.tenant.key, original, ctx.calls_options)
 
@@ -155,6 +155,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
              "revision" => 1,
              "latest_revision" => 2,
              "published_revision" => nil,
+             "validation_errors" => [],
              "flow_definition" => source()
            }
 
@@ -343,6 +344,118 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     refute_received {:bindings, _}
   end
 
+  test "HTTP and MCP save and return both model issues and reject a malformed inactive voice",
+       ctx do
+    source =
+      source()
+      |> update_in(["defaults", "capabilities"], &Map.delete(&1, "text_to_speech"))
+      |> put_in(["participants", "assistant", "guardrails"], %{
+        "before_turn" => [%{"question" => "Is this relevant?", "required_answer" => "yes"}]
+      })
+
+    base = "/api/tenants/#{ctx.tenant.key}/flows"
+
+    browser_actor = %{
+      ctx.actor
+      | credential_kind: :browser_session,
+        session_public_id: "33333333-3333-4333-8333-333333333333",
+        oauth_grant_public_id: nil,
+        delegation: nil
+    }
+
+    opts = [
+      enabled: true,
+      browser_auth: {__MODULE__, {:browser, browser_actor}},
+      calls_options: ctx.calls_options
+    ]
+
+    opts =
+      Vxpipe.Gateway.HTTP.Endpoint.init(
+        flow_reads: opts,
+        flow_authoring:
+          Keyword.put(opts, :backend, {Vxpipe.Gateway.FlowAuthoring, ctx.calls_options})
+      )
+
+    http = fn method, path, body ->
+      conn(method, path, JSON.encode!(body))
+      |> put_req_header("content-type", "application/json")
+      |> Vxpipe.Gateway.HTTP.Endpoint.call(opts)
+    end
+
+    saved = http.(:post, base, %{"source" => source})
+    assert saved.status == 201
+
+    %{"flow_id" => id, "revision" => 1, "validation_errors" => errors} =
+      JSON.decode!(saved.resp_body)["flow"]
+
+    assert Enum.sort(Enum.map(errors, &{&1["code"], &1["path"]})) == [
+             {"missing_model_selection", ["defaults", "capabilities", "decisions"]},
+             {"missing_model_selection", ["defaults", "capabilities", "text_to_speech"]}
+           ]
+
+    assert Enum.all?(errors, &(Enum.sort(Map.keys(&1)) == ["code", "path", "reason"]))
+    fetched = http.(:get, base <> "/" <> id, %{})
+    assert fetched.status == 200
+    assert JSON.decode!(fetched.resp_body)["flow"]["validation_errors"] == errors
+    pub = http.(:post, base <> "/" <> id <> "/revisions/1/publish", %{})
+    assert pub.status == 409
+
+    assert %{"code" => "flow_not_publishable", "validation_errors" => ^errors} =
+             JSON.decode!(pub.resp_body)["error"]
+
+    session = initialize(ctx.endpoint)
+
+    api = fn i, tool, params ->
+      invoke(ctx.endpoint, session, i, tool, Map.put(params, :tenant_key, ctx.tenant.key))
+      |> result()
+    end
+
+    assert %{"structuredContent" => %{"validation_errors" => ^errors}} =
+             api.(2, "get_flow", %{flow_id: id, revision: 1})
+
+    assert %{"structuredContent" => %{"validation_errors" => ^errors, "flow_id" => other}} =
+             api.(3, "create_flow", %{flow_definition: source})
+
+    assert %{
+             "isError" => true,
+             "structuredContent" => %{
+               "error" => %{"code" => "flow_not_publishable", "validation_errors" => ^errors}
+             }
+           } = api.(4, "publish_flow_revision", %{flow_id: other, revision: 1})
+
+    invalid =
+      source
+      |> put_in(["defaults", "model_type"], "speech_to_speech")
+      |> put_in(["defaults", "capabilities", "speech_to_speech"], %{
+        "provider" => "morse",
+        "model" => "morse"
+      })
+      |> put_in(["defaults", "capabilities", "text_to_speech"], %{
+        "provider" => "google",
+        "model" => "gemini-3.1-flash-tts-preview"
+      })
+      |> update_in(["participants", "assistant"], &Map.delete(&1, "guardrails"))
+
+    saved = http.(:post, base, %{"source" => invalid})
+    assert saved.status == 422
+
+    assert %{
+             "code" => "invalid_flow",
+             "path" => ["defaults", "capabilities", "text_to_speech", "options", "voice"]
+           } = JSON.decode!(saved.resp_body)["error"]
+
+    assert %{
+             "isError" => true,
+             "structuredContent" => %{
+               "error" => %{
+                 "code" => "invalid_flow",
+                 "path" => ["defaults", "capabilities", "text_to_speech", "options", "voice"]
+               }
+             }
+           } = api.(5, "create_flow", %{flow_definition: invalid})
+  end
+
+  def authenticate(conn, {:browser, actor}), do: {:ok, conn, actor}
   def authenticate(conn, {:browser, actor}), do: {:ok, conn, actor}
   def authenticate(actor, _secret), do: {:ok, actor}
 
@@ -391,9 +504,14 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
   defp source,
     do: %{
-      "schema_version" => "20261004.01",
+      "schema_version" => "20261128.01",
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"},
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"}
+        }
       },
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "participants" => %{
