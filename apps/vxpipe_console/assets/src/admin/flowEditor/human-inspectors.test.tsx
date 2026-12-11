@@ -314,3 +314,40 @@ test("a malformed saved keypad row remains visible and can be removed without dr
   fireEvent.click(screen.getByRole("button", { name: "Delete keypad action 1" }));
   expect(saved().participants.specialist.keypad_actions).toEqual({ caller: { "9": valid } });
 });
+
+test("transfer-admitted briefing shows an info tooltip for mouse and keyboard", async () => {
+  render(<Harness />);
+  const info = screen.getByRole("button", { name: "About private briefing" });
+  expect(info).toBeVisible();
+  fireEvent.click(info);
+  expect(await screen.findByText("Spoken privately to this person before they join the caller.")).toBeVisible();
+  fireEvent.blur(info);
+  fireEvent.focus(info);
+  expect(await screen.findByText("Spoken privately to this person before they join the caller.")).toBeVisible();
+});
+
+test("private briefing is hidden for non-transfer humans", () => {
+  const initial = structuredClone(editorFixture);
+  const human = initial.source.participants.specialist!;
+  if (human.type === "human") human.connection = { service: "web", mode: "receive", admission: "start_call" };
+  render(<Harness initial={initial} />);
+  expect(screen.queryByRole("textbox", { name: "Private briefing" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "About private briefing" })).not.toBeInTheDocument();
+});
+
+test("phone briefing shows the automatic press-1 note, web does not", () => {
+  const phoneInitial = structuredClone(editorFixture);
+  const human = phoneInitial.source.participants.specialist!;
+  if (human.type === "human") {
+    human.connection = { service: "telnyx", mode: "dial", admission: "transfer", number: "+15550001000" };
+    delete human.transfer_notice;
+  }
+  const view = render(<Harness initial={phoneInitial} />);
+  expect(screen.getByRole("textbox", { name: "Private briefing" })).toBeInTheDocument();
+  expect(screen.getByText("Automatically added at the end: “Please press 1 to connect the call”.")).toBeVisible();
+  fireEvent.change(screen.getByRole("textbox", { name: "Private briefing" }), { target: { value: "Custom help." } });
+  expect(screen.getByText("Automatically added at the end: “Please press 1 to connect the call”.")).toBeVisible();
+  view.unmount();
+  render(<Harness />);
+  expect(screen.queryByText(/Automatically added at the end/)).not.toBeInTheDocument();
+});

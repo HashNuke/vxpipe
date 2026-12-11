@@ -27,7 +27,8 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
   const target = participant(document.source, participantKey);
   if (target.type !== "human") return null;
   const entry = document.source.incoming_call?.caller ?? document.source.outgoing_call?.callee ?? document.source.entry_caller;
-  const voiceKinds: CatalogCapability[] = isTransferDestination(document.source, participantKey)
+  const transferDestination = isTransferDestination(document.source, participantKey);
+  const voiceKinds: CatalogCapability[] = transferDestination
     ? ["text_to_speech", "speech_to_text"]
     : ["speech_to_text"];
   return <aside className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
@@ -36,7 +37,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
       <ConnectionFields {...props} participantKey={participantKey} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />
-      <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />
+      {transferDestination && <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />}
       <section className="space-y-3 rounded-md border border-border bg-muted/30 p-3" aria-label="Transfer timing">
         <DurationField label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={document.readOnly} value={document.source.transfer_policy?.attempt_timeout_ms} hint="Applies to all transfers in this call. 1–120 seconds; leave blank for the runtime default."
           onChange={(value) => onChange(editSource(document, (source) => { source.transfer_policy ??= {}; if (value === undefined) delete source.transfer_policy.attempt_timeout_ms; else source.transfer_policy.attempt_timeout_ms = value; }))} />
@@ -54,6 +55,8 @@ function PrivateBriefingField({ document, participantKey, issues, onChange, valu
   const fieldId = useId();
   const briefingPath = ["participants", participantKey, "transfer_notice"];
   const { ref, errors } = useIssueField(briefingPath, issues);
+  const target = participant(document.source, participantKey);
+  const isPhone = target.type === "human" && target.connection.mode === "dial" && target.connection.service !== "web";
   return <div ref={ref} data-field-path={JSON.stringify(briefingPath)} tabIndex={-1} className="space-y-2">
     <PromptEditor key={participantKey} id={fieldId} liquidBriefing value={value} readOnly={document.readOnly}
       invalid={errors.length > 0} describedBy={helpId} mentions={[]} transferOptions={[]} variableOptions={briefingVariables(document.source.call_variables)}
@@ -64,7 +67,8 @@ function PrivateBriefingField({ document, participantKey, issues, onChange, valu
         else delete human.transfer_notice;
       }))} />
     <div id={helpId} className="space-y-1 text-xs">
-      <p className="text-muted-foreground">Spoken privately before this person joins the caller. Unset variables render empty. Use <code>{'{{ section.name | default: "unknown" }}'}</code> for a fallback.</p>
+      <p className="text-muted-foreground">Unset variables render empty. Use <code>{'{{ section.name | default: "unknown" }}'}</code> for a fallback.</p>
+      {isPhone && <p className="text-muted-foreground">Automatically added at the end: “Please press 1 to connect the call”.</p>}
       {errors.map(issue => <p key={issue.reason} className="text-destructive">{issue.reason}</p>)}
     </div>
   </div>;

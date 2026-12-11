@@ -2,7 +2,7 @@ import type { PromptMention, ToolMentionTarget } from "./types";
 import { sameToolTarget, type PromptToolOption } from "./prompt-tools";
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
-import { AtSign, Bot, Braces, User, Wrench } from "lucide-react";
+import { AtSign, Bot, Braces, Info, User, Wrench } from "lucide-react";
 import {
   findLiteralRanges,
   findParticipantTrigger,
@@ -11,6 +11,8 @@ import {
   type Trigger,
 } from "./prompt-mentions";
 import { parseMarkdown } from "./prompt-markdown";
+import { Button } from "../components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import {
   applyProjectedEdit,
   applyTextareaEdit,
@@ -140,6 +142,7 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
   const [activeIndex, setActiveIndex] = useState(0);
   const [announcement, setAnnouncement] = useState("");
   const [pickerPortalTarget, setPickerPortalTarget] = useState<HTMLElement | null>(null);
+  const [briefingHintOpen, setBriefingHintOpen] = useState(false);
 
   const label = liquidBriefing ? "Private briefing" : "Prompt";
   const inputId = id ?? "prompt-editor";
@@ -851,7 +854,21 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
   return (
     <div ref={editorRef} className="space-y-2">
       <div className="relative flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="wrap-anywhere text-sm leading-snug font-medium">{label}</label>
+        <div className="flex items-center gap-1">
+          <label htmlFor={inputId} className="wrap-anywhere text-sm leading-snug font-medium">{label}</label>
+          {liquidBriefing && <TooltipProvider><Tooltip open={briefingHintOpen} onOpenChange={setBriefingHintOpen}>
+            <TooltipTrigger asChild>
+              <Button type="button" variant="ghost" size="icon-sm" className="size-6 text-muted-foreground"
+                aria-label="About private briefing"
+                onClick={event => { event.preventDefault(); setBriefingHintOpen(true); }}>
+                <Info className="size-3.5" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" align="start" sideOffset={4} collisionPadding={12} className="max-w-64 leading-relaxed">
+              Spoken privately to this person before they join the caller.
+            </TooltipContent>
+          </Tooltip></TooltipProvider>}
+        </div>
         <div className="absolute right-0 flex items-center gap-1" role="group" aria-label="Insert mention">
           {!liquidBriefing && <><button type="button" className="inline-flex size-6 items-center justify-center rounded hover:bg-control-hover" aria-label="Insert transfer mention"
             aria-haspopup="listbox" aria-expanded={pickerOpen && (unified?.kind === "participant" || unified?.kind === "mention")} disabled={readOnly}
