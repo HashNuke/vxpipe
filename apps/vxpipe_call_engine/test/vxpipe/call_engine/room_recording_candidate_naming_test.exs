@@ -257,7 +257,10 @@ defmodule Vxpipe.CallEngine.RoomRecordingCandidateNamingTest do
                  schema_version: Flow.schema_version(),
                  media_policy: %{record_audio: true},
                  incoming_call: %{caller: "caller", handled_by: "joining"},
-                 defaults: %{model_type: "llm", capabilities: %{}},
+                 defaults: %{
+                   model_type: "llm",
+                   capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+                 },
                  participants: participants,
                  limits: %{max_duration_ms: 60_000}
                },
