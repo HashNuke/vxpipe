@@ -27,7 +27,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
   if (target.type !== "human") return null;
   const entry = document.source.incoming_call?.caller ?? document.source.outgoing_call?.callee ?? document.source.entry_caller;
   return <aside className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
-    <ParticipantSource {...props} participantKey={participantKey} heading={<><UserRound className="h-3.5 w-3.5" /><span>Human destination</span></>}
+    <ParticipantSource {...props} catalog={catalog} participantKey={participantKey} heading={<><UserRound className="h-3.5 w-3.5" /><span>Human destination</span></>}
       actions={participantKey !== entry && <Button variant="outline" size="icon-sm" aria-label="Delete participant" disabled={document.readOnly} onClick={() => setDeleting(true)}><Trash2 className="h-4 w-4" /></Button>}>
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />

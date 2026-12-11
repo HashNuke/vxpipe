@@ -1,21 +1,23 @@
 import { useState, type ReactNode } from "react";
 import { Code } from "lucide-react";
 import { Button } from "../components/ui/button";
-import { applyJson } from "./json-edits";
 import { JsonEditor } from "./json-editor";
 import { useJsonDrafts } from "./json-drafts";
 import { effectiveParticipantName } from "./participant-names";
 import { stringifySourceJson } from "./source-json";
+import { useApplyJson } from "./json-catalog";
+import type { ModelCatalog } from "../modelCatalog";
 import type { InspectorProps } from "./inspectorTypes";
 
-export function ParticipantSource({ document, onChange, participantKey, heading, actions, children, focusRequest }: InspectorProps & {
-  participantKey: string; heading: ReactNode; actions?: ReactNode; children: ReactNode;
+export function ParticipantSource({ document, onChange, participantKey, catalog, heading, actions, children, focusRequest }: InspectorProps & {
+  participantKey: string; catalog?: ModelCatalog; heading: ReactNode; actions?: ReactNode; children: ReactNode;
 }) {
   const { drafts, setDraft } = useJsonDrafts();
   const scope = `participant:${participantKey}`;
   const draft = drafts[scope];
   const [view, setView] = useState<{ key: string; json: boolean; request?: number }>();
   const json = focusRequest && view?.request !== focusRequest.id ? false : view?.key === participantKey ? view.json : !!draft;
+  const apply = useApplyJson(document, catalog ?? {}, onChange, json, participantKey);
   const value = Object.hasOwn(document.source.participants, participantKey) ? stringifySourceJson(document.source.participants[participantKey], 2)! : "";
   return <>
     <div className="flex shrink-0 items-center justify-between gap-3 p-4 pb-2">
@@ -28,7 +30,7 @@ export function ParticipantSource({ document, onChange, participantKey, heading,
     {json ? <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
       <div><h3 className="break-all text-sm font-semibold">{effectiveParticipantName(document.source, participantKey)}</h3><p className="mt-1 text-xs text-muted-foreground">{document.readOnly ? "Participant JSON is read-only." : "Edit this participant, including model and provider options."}</p></div>
       <JsonEditor key={participantKey} label="Participant JSON" value={value} draft={draft} readOnly={document.readOnly}
-        onDraftChange={(draft) => setDraft(scope, draft)} onApply={(text) => onChange(applyJson(document, text, participantKey))} />
+        onDraftChange={(draft) => setDraft(scope, draft)} onApply={apply} />
     </div> : children}
   </>;
 }
