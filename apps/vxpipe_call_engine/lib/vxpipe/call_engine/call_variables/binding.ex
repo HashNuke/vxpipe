@@ -200,6 +200,9 @@ defmodule Vxpipe.CallEngine.CallVariables.Binding do
 
   defp command(_binding, _name, _arguments, _context), do: {:error, :tool_failed}
 
+  defp update_command(_binding, %{tool_call_id: id}, _options) when not is_binary(id) or id == "",
+    do: {:error, :tool_failed}
+
   defp update_command(binding, context, options) do
     UpdateCallVariables.new(
       identity_options(binding) ++
@@ -208,7 +211,7 @@ defmodule Vxpipe.CallEngine.CallVariables.Binding do
           activation_id: binding.activation_id,
           source_participant_id: context.source_participant_id,
           correlation_id: context.correlation_id,
-          tool_call_id: context.tool_call_id || context.agent_request_id || context.command_id,
+          tool_call_id: context.tool_call_id,
           deadline: deadline()
         ] ++ options
     )
