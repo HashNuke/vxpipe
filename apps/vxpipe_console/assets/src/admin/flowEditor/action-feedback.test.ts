@@ -40,3 +40,46 @@ test("missing flows, forbidden authoring and expired sessions retain explicit au
   const expired = applyActionResult(forbidden, source, "save", { status: 401 });
   expect(expired.sessionExpired).toBe(true); expect(expired.saveDisabled).toBe(true);
 });
+
+test("a stale draft clears once client validation no longer reports its consumer", () => {
+  const ttsPath = ["defaults", "capabilities", "text_to_speech"];
+  const draft = { code: "missing_model_selection", path: ttsPath, reason: "intake requires text_to_speech for agent replies." };
+  const failed = applyActionResult(emptyActionFeedback(), source, "save", { status: 201, revision: 2,
+    validationErrors: [draft] }, source, []);
+  expect(failed.backendIssues).toBeUndefined();
+  const listed = applyActionResult(emptyActionFeedback(), source, "save", { status: 201, revision: 2,
+    validationErrors: [draft] }, source, [draft]);
+  expect(listed.backendIssues).toHaveLength(1);
+  const cleared = feedbackAfterEdit(listed, source, source, []);
+  expect(cleared.backendIssues).toBeUndefined();
+  const kept = feedbackAfterEdit(listed, source, source, [draft]);
+  expect(kept.backendIssues).toHaveLength(1);
+  const otherConsumer = feedbackAfterEdit(listed, source, source,
+    [{ code: "missing_model_selection", path: ttsPath, reason: "bbb requires text_to_speech for agent replies." }]);
+  expect(otherConsumer.backendIssues).toBeUndefined();
+});
+
+test("a rejected publish keeps the aggregate in the toast but not in field fallback", () => {
+  const ttsPath = ["defaults", "capabilities", "text_to_speech"];
+  const draft = { code: "missing_model_selection", path: ttsPath, reason: "intake requires text_to_speech for agent replies." };
+  const doc = structuredClone(source);
+  doc.defaults!.capabilities = {};
+  const rejected = applyActionResult(emptyActionFeedback(), doc, "publish",
+    { status: 409, error: { ...draft, code: "flow_not_publishable", validationErrors: [draft] } }, doc, [draft]);
+  expect(rejected.toast?.tone).toBe("error");
+  expect(rejected.backend).toBeUndefined();
+  expect(rejected.backendIssues).toEqual([draft]);
+  const next = structuredClone(doc);
+  next.defaults!.model_type = "speech_to_speech";
+  const afterEdit = feedbackAfterEdit(rejected, doc, next, []);
+  expect(afterEdit.backendIssues).toBeUndefined();
+  expect(afterEdit.backend).toBeUndefined();
+  expect(afterEdit.toast).toEqual(rejected.toast);
+});
+
+test("independent backend errors survive edits that leave their field value unchanged", () => {
+  const failed = applyActionResult(emptyActionFeedback(), source, "save",
+    { status: 422, error: { code: "provider_credential_unavailable", path: ["defaults", "capabilities", "model_inference"], reason: "No usable google credential" } });
+  const next = structuredClone(source); next.name = "Renamed";
+  expect(feedbackAfterEdit(failed, source, next).backend).toEqual(failed.backend);
+});

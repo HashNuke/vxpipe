@@ -15,6 +15,18 @@ export class EditorReadError extends Error {
 }
 const revision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 const names = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+function decodeValidationErrors(value: unknown): AuthoringError[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const decoded = value.flatMap((item: unknown) => {
+    if (!record(item) || typeof item.code !== "string") return [];
+    return [{
+      code: item.code,
+      ...(names(item.path) ? { path: item.path } : {}),
+      ...(typeof item.reason === "string" ? { reason: item.reason } : {}),
+    }];
+  });
+  return decoded.length ? decoded : undefined;
+}
 const availableTool = (value: unknown): value is AvailableTool => record(value) &&
   ["host", "platform", "mcp"].includes(value.type as string) && typeof value.tool === "string" &&
   (value.registered_name === undefined || typeof value.registered_name === "string") &&
@@ -46,8 +58,10 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       document.notice = `Viewing revision ${saved.revision}. This saved revision is read-only.`;
     }
     const publication = parseFlowPublication(saved.publication);
+    const validationErrors = decodeValidationErrors(saved.validation_errors);
     return { document, voiceSummaries: parseInlineVoiceSummaries(saved.voice_summaries),
-      saved: { flowId: id, revision: saved.revision, publishedRevision: saved.published_revision, ...(publication ? { publication } : {}) } };
+      saved: { flowId: id, revision: saved.revision, publishedRevision: saved.published_revision, ...(publication ? { publication } : {}) },
+      ...(validationErrors?.length ? { validationErrors } : {}) };
   }
   const execute: ExecuteEditorRequest = async (request, signal) => {
     const writes = `/api/tenants/${encodeURIComponent(tenant)}/flows`;
@@ -75,10 +89,12 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     const body: unknown = await response.text().then(parseSourceJson).catch(() => undefined);
     if (!response.ok) {
       const value = record(body) ? body.error : undefined;
+      const validationErrors = record(value) ? decodeValidationErrors(value.validation_errors) : undefined;
       const error: AuthoringError | undefined = record(value) && typeof value.code === "string" ? {
         code: value.code,
         ...(names(value.path) ? { path: value.path } : {}),
         ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
+        ...(validationErrors?.length ? { validationErrors } : {}),
       } : undefined;
       return { status: response.status, ...(error ? { error } : {}) };
     }
@@ -89,6 +105,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       ? saved.validation_warnings.filter((warning: unknown) =>
           record(warning) && typeof warning.code === "string")
       : undefined;
+    const validationErrors = decodeValidationErrors(saved.validation_errors);
     let savedSource;
     let questionIdsUnavailable = false;
     if (request.action === "save" && hasUnsavedQuestions(request.source)) {
@@ -102,7 +119,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
         questionIdsUnavailable = true;
       }
     }
-    return { status: response.status, flowId: saved.flow_id, revision: saved.revision, ...(savedSource ? { savedSource } : {}), ...(questionIdsUnavailable ? { questionIdsUnavailable } : {}), ...(publication ? { publication } : {}), ...(validationWarnings ? { validationWarnings } : {}) };
+    return { status: response.status, flowId: saved.flow_id, revision: saved.revision, ...(savedSource ? { savedSource } : {}), ...(questionIdsUnavailable ? { questionIdsUnavailable } : {}), ...(publication ? { publication } : {}), ...(validationWarnings ? { validationWarnings } : {}), ...(validationErrors?.length ? { validationErrors } : {}) };
   };
   async function lookups(signal: AbortSignal): Promise<EditorLookups> {
     const value = await get(`${browserBase}/flow-editor-lookups`, signal);

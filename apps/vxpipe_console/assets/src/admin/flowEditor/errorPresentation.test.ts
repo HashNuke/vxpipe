@@ -71,7 +71,7 @@ for (const [status, code, message, action] of failures) test(`action outcome: ${
 
 test("provider failures identify the selection without leaking option values", () => {
   const selected = structuredClone(source);
-  selected.defaults = { capabilities: { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah", api_key: "never-show-this" } } } };
+  selected.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah", api_key: "never-show-this" } }, speech_to_text: { provider: "morse", model: "morse" } } };
   const result = actionOutcome(selected, "save", { status: 422, error: { code: "provider_credential_unavailable", path: ["defaults", "capabilities", "text_to_speech"] } });
   expect(result.message).toBe("No usable deepgram credential for this tenant");
   expect(result.location?.tab).toBe("defaults");
