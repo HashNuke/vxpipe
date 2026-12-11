@@ -13,6 +13,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     AgentOutput,
+    ConnectionLifecycle,
     ParticipantPreparation,
     State,
     TextCapability
@@ -161,6 +162,27 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
       incarnation_id,
       preparation.participant_supervisor
     )
+  end
+
+  def retire(participant_id, state) do
+    state =
+      case Enum.find(state.participant_monitors, fn {_ref, id} -> id == participant_id end) do
+        {monitor, ^participant_id} ->
+          Process.demonitor(monitor, [:flush])
+          supervisor = Map.fetch!(state.participant_supervisors, participant_id)
+          state = remove(monitor, :participant_unavailable, state)
+
+          :ok =
+            RoomParticipantSupervisor.stop_participant(state.snapshot.incarnation_id, supervisor)
+
+          state
+
+        nil ->
+          state
+      end
+
+    state = ConnectionLifecycle.remove_participant(participant_id, state)
+    %{state | held_participant_ids: MapSet.delete(state.held_participant_ids, participant_id)}
   end
 
   @spec remove(reference(), term(), State.t()) :: State.t()

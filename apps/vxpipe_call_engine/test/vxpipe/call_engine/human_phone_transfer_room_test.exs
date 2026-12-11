@@ -115,13 +115,6 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                  outbound_leg_connector: {TestOutboundLegConnector, self()}
                )
 
-      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
-
       caller_sink =
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :phone_caller_sink)
 
@@ -130,6 +123,16 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
 
       assert {:ok, %ConnectionAttachment{admission: :main}} =
                attach(plan, room, caller, "caller-connection", caller_sink)
+
+      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
+
+      CallEngine.TestCallStartup.await_ready(plan.room_id)
+      CallEngine.TestCallStartup.discard_setup_audio(caller_sink)
 
       if @label == "rendered" do
         assert {:ok, :started} =
@@ -334,6 +337,12 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                outbound_leg_connector: {TestOutboundLegConnector, self()}
              )
 
+    caller_sink =
+      start_supervised!({TestAudioOutputSink, observer: self()}, id: :deadline_caller_sink)
+
+    assert {:ok, %ConnectionAttachment{admission: :main}} =
+             attach(plan, room, caller, "caller-connection", caller_sink)
+
     assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -341,11 +350,8 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_sink =
-      start_supervised!({TestAudioOutputSink, observer: self()}, id: :deadline_caller_sink)
-
-    assert {:ok, %ConnectionAttachment{admission: :main}} =
-             attach(plan, room, caller, "caller-connection", caller_sink)
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
+    CallEngine.TestCallStartup.discard_setup_audio(caller_sink)
 
     begin_transfer(plan, room, caller, "deadline-phone-transfer")
 
@@ -387,6 +393,12 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan, outbound_leg_connector: connector)
 
+    caller_sink =
+      start_supervised!({TestAudioOutputSink, observer: self()}, id: :owner_loss_caller_sink)
+
+    assert {:ok, %ConnectionAttachment{admission: :main}} =
+             attach(plan, room, caller, "caller-connection", caller_sink)
+
     assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -394,11 +406,8 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_sink =
-      start_supervised!({TestAudioOutputSink, observer: self()}, id: :owner_loss_caller_sink)
-
-    assert {:ok, %ConnectionAttachment{admission: :main}} =
-             attach(plan, room, caller, "caller-connection", caller_sink)
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
+    CallEngine.TestCallStartup.discard_setup_audio(caller_sink)
 
     begin_transfer(plan, room, caller, "owner-loss-phone-transfer")
 
@@ -564,12 +573,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                deadline: future_deadline()
              )
 
-    with {:ok, attachment} <- TestTransferConnection.attach(command, output_sink) do
-      if participant.flow_key == plan.entry_caller,
-        do: Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
-
-      {:ok, attachment}
-    end
+    TestTransferConnection.attach(command, output_sink)
   end
 
   defp send_command(plan, room, caller, content) do

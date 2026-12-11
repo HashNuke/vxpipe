@@ -135,6 +135,22 @@ test("maps an ended database response without inventing live state", () => {
   });
 });
 
+test("decodes a no-key-pressed terminal reason", () => {
+  const response = responseFixture("ended");
+  response.call.ended_at = "2026-09-16T09:01:31.000Z";
+  response.call.terminal_reason = "no_key_pressed";
+  response.call.duration_ms = 90_000;
+
+  const snapshot = parseCallInspectionResponse(response);
+
+  expect(snapshot.call).toMatchObject({
+    state: "ended",
+    endedAt: "2026-09-16T09:01:31.000Z",
+    terminalReason: "no_key_pressed",
+    durationMs: 90_000,
+  });
+});
+
 test("fetches the authenticated inspection resource without caching it", async () => {
   const response = responseFixture("running");
   response.call.id = "call/with spaces";

@@ -62,10 +62,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
          end),
        room: room_bindings(state),
        participants: participant_bindings(plan, state),
-       options: state.readiness_options,
+       options: readiness_options(state),
        attempt: attempt(state.pending_participant_transfer)
      }}
   end
+
+  defp readiness_options(
+         %{entry_run: %{binding: {entry, _, _}}, pending_participant_transfer: nil} = state
+       )
+       when entry.keypad_actions != [] do
+    plan = state.participant_transfer_runtime.plan
+    fallback = Map.fetch!(plan.participants, plan.entry_receiver)
+
+    if fallback.kind == :human do
+      Keyword.put(state.readiness_options, :optional_participant_id, fallback.participant_id)
+    else
+      state.readiness_options
+    end
+  end
+
+  defp readiness_options(state), do: state.readiness_options
 
   defp connection_binding(id, connection, state) do
     connection

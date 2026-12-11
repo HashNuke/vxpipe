@@ -356,6 +356,11 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
 
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    assert {:ok, _attachment} = attach_ready(plan, room, caller, "caller-connection", sink)
+
+    discard_setup(sink)
+
     assert_receive {:test_tts_transport_started, transport, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -363,8 +368,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    sink = start_supervised!({TestAudioOutputSink, observer: self()})
-    assert {:ok, _attachment} = attach_ready(plan, room, caller, "caller-connection", sink)
     assert :ok = GenServer.call(sink, {:defer_drain, true})
     monitor = Process.monitor(room_authority(plan))
     command = send_command(plan, room, caller, "Proceed.")
@@ -390,6 +393,27 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     {plan, room, caller, transport, sink, monitor}
   end
 
+  defp discard_setup(sink) do
+    receive do
+      {:test_audio_output_drain, ^sink} ->
+        discard_setup(sink)
+
+      {:test_audio_output, ^sink, _} ->
+        discard_setup(sink)
+
+      {:test_audio_output_finish, ^sink, _} ->
+        discard_setup(sink)
+
+      {:test_audio_output_interrupt, ^sink, _, _} ->
+        discard_setup(sink)
+
+      {:test_archive_fact, %{payload: %{"trigger" => %{"type" => "entry"}}}} ->
+        discard_setup(sink)
+    after
+      0 -> :ok
+    end
+  end
+
   for available? <- [true, false] do
     @briefing_credential_available available?
     test "private briefing rechecks its source credential when available=#{@briefing_credential_available}" do
@@ -407,6 +431,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                    {Vxpipe.CallEngine.TestTenantCredentialSource, {:store, self(), store}}
                )
 
+      caller = Map.fetch!(plan.participants, "caller")
+      sink = start_supervised!({TestAudioOutputSink, observer: self()})
+      assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", sink)
+
       assert_receive {:test_tts_transport_started, source_tts, source_connection}, 2_000
       assert source_connection.headers == [{"Authorization", "Token source-private-marker"}]
       assert_received {:tenant_credential_resolved, _, "deepgram", "source-voice"}
@@ -415,10 +443,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         source_tts,
         ~s({"type":"Connected","request_id":"source-ready"})
       )
-
-      caller = Map.fetch!(plan.participants, "caller")
-      sink = start_supervised!({TestAudioOutputSink, observer: self()})
-      assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", sink)
 
       if @briefing_credential_available do
         Agent.update(store, &Map.put(&1, binding, %{"api_key" => "current-private-marker"}))
@@ -452,12 +476,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       support = Map.fetch!(plan.participants, "human-support")
       reception = Map.fetch!(plan.participants, "reception")
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-      assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
 
       caller_sink =
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :private_caller)
@@ -466,6 +484,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :private_support)
 
       assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+      assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
+
       source = AgentActivationSupervisor.whereis_child(reception.activation_id, :session)
       begin_transfer(plan, room, caller, "private-speech-cancelled")
       assert_receive {:test_tts_transport_started, briefing_tts, _}, 2_000
@@ -576,6 +601,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
+
+    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :no_stt_caller)
+    support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :no_stt_support)
+    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -583,9 +612,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :no_stt_caller)
-    support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :no_stt_support)
-    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
     begin_transfer(plan, room, caller, "no-private-stt")
     assert_receive {:test_tts_transport_started, briefing_tts, _}, 2_000
 
@@ -634,6 +660,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
+
+    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :auth_caller)
+    support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :auth_support)
+    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -641,9 +671,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :auth_caller)
-    support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :auth_support)
-    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
     begin_transfer(plan, room, caller, "private-speech-authorization")
     assert_receive {:test_tts_transport_started, _briefing_tts, _}, 2_000
 
@@ -694,12 +721,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       caller = Map.fetch!(plan.participants, "caller")
       support = Map.fetch!(plan.participants, "human-support")
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-      assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
 
       caller_sink =
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :refresh_caller)
@@ -710,6 +731,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :refresh_support)
 
       assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+      assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
+
       begin_transfer(plan, room, caller, "refresh-race")
       assert_receive {:test_tts_transport_started, briefing, _}, 2_000
 
@@ -798,6 +826,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     support = Map.fetch!(plan.participants, "human-support")
     reception = Map.fetch!(plan.participants, "reception")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
+
+    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :phase_caller)
+    support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :phase_support)
+    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -805,9 +837,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :phase_caller)
-    support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :phase_support)
-    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
     source = AgentActivationSupervisor.whereis_child(reception.activation_id, :session)
 
     begin_transfer(plan, room, caller, "phase-owner-lost")
@@ -913,6 +942,16 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
       authority = room_authority(plan)
       room_monitor = Process.monitor(authority)
+
+      caller_sink =
+        start_supervised!({TestAudioOutputSink, observer: self()},
+          id: :cue_caller
+        )
+
+      support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :cue_support)
+      assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+      discard_setup(caller_sink)
+      assert :ok = GenServer.call(caller_sink, {:defer_drain, true})
       assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
       source_monitor = Process.monitor(source_tts)
 
@@ -920,14 +959,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         source_tts,
         ~s({"type":"Connected","request_id":"source-ready"})
       )
-
-      caller_sink =
-        start_supervised!({TestAudioOutputSink, observer: self(), defer_drain: true},
-          id: :cue_caller
-        )
-
-      support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :cue_support)
-      assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
 
       observer =
         if outcome in [
@@ -1202,12 +1233,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
       authority = room_authority(plan)
       monitor = Process.monitor(authority)
-      assert_receive {:test_tts_transport_started, source, _}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
 
       caller_sink =
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :released_caller)
@@ -1216,6 +1241,12 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :released_support)
 
       assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+      assert_receive {:test_tts_transport_started, source, _}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
 
       observer =
         if invalidation in [:policy, :completion_policy], do: connect_policy_observer(plan, room)
@@ -1391,6 +1422,11 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     authority = room_authority(plan)
     observe_transfer_workers(authority)
     authority_monitor = Process.monitor(authority)
+
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", sink)
+    discard_setup(sink)
+    assert :ok = GenServer.call(sink, {:defer_drain, true})
     assert_receive {:test_tts_transport_started, source, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -1398,8 +1434,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       ~s({"type":"Connected","request_id":"retained-source"})
     )
 
-    sink = start_supervised!({TestAudioOutputSink, observer: self(), defer_drain: true})
-    assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", sink)
     begin_transfer(plan, room, caller, "cancel-queued-recovery")
     assert_receive {:test_tts_transport_started, _briefing, _}, 2_000
     pending = :sys.get_state(authority).pending_participant_transfer
@@ -1462,6 +1496,18 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       support = Map.fetch!(plan.participants, "human-support")
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
       authority = room_authority(plan)
+
+      caller_sink =
+        start_supervised!({TestAudioOutputSink, observer: self()},
+          id: :preparing_caller
+        )
+
+      support_sink =
+        start_supervised!({TestAudioOutputSink, observer: self()}, id: :preparing_support)
+
+      assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+      discard_setup(caller_sink)
+      assert :ok = GenServer.call(caller_sink, {:defer_drain, true})
       assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
       source_monitor = Process.monitor(source_tts)
 
@@ -1470,15 +1516,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         ~s({"type":"Connected","request_id":"source-ready"})
       )
 
-      caller_sink =
-        start_supervised!({TestAudioOutputSink, observer: self(), defer_drain: true},
-          id: :preparing_caller
-        )
-
-      support_sink =
-        start_supervised!({TestAudioOutputSink, observer: self()}, id: :preparing_support)
-
-      assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
       observer = connect_policy_observer(plan, room)
 
       caller_connection =
@@ -1566,17 +1603,9 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
       authority = room_authority(plan)
       policy = PolicyAuthority.whereis(room.incarnation_id)
-      source_capability = :sys.get_state(authority).text_to_speech_capability.pid
-      assert_receive {:test_tts_transport_started, source, _}, 2_000
-      source_monitor = Process.monitor(source)
-
-      TestTextToSpeechTransport.deliver_control(
-        source,
-        ~s({"type":"Connected","request_id":"review-source"})
-      )
 
       caller_sink =
-        start_supervised!({TestAudioOutputSink, observer: self(), defer_drain: true},
+        start_supervised!({TestAudioOutputSink, observer: self()},
           id: :review_caller
         )
 
@@ -1584,6 +1613,17 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :review_support)
 
       assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+      discard_setup(caller_sink)
+      assert :ok = GenServer.call(caller_sink, {:defer_drain, true})
+      assert_receive {:test_tts_transport_started, source, _}, 2_000
+      source_capability = :sys.get_state(authority).text_to_speech_capability.pid
+      source_monitor = Process.monitor(source)
+
+      TestTextToSpeechTransport.deliver_control(
+        source,
+        ~s({"type":"Connected","request_id":"review-source"})
+      )
+
       begin_transfer(plan, room, caller, "private-review-transfer")
       assert_receive {:test_tts_transport_started, briefing, _}, 2_000
 
@@ -1705,12 +1745,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
 
     caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :stt_caller_sink)
 
@@ -1718,6 +1752,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       start_supervised!({TestAudioOutputSink, observer: self()}, id: :stt_support_sink)
 
     assert {:ok, _} = attach_ready(plan, room, caller, "caller-connection", caller_sink)
+    assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
+
     begin_transfer(plan, room, caller, "transcribed-transfer")
     assert_receive {:test_tts_transport_started, briefing_tts, _}, 2_000
 
@@ -1811,13 +1852,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       variables = CallVariables.whereis(room.incarnation_id)
       lifecycle = call_lifecycle(room.incarnation_id)
 
-      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
-
       caller_sink =
         start_supervised!({TestAudioOutputSink, observer: self()}, id: :caller_output_sink)
 
@@ -1831,6 +1865,15 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                 room_audio_output_mode: :mix_minus
               }} =
                attach_ready(plan, room, caller, "caller-connection", caller_sink)
+
+      discard_setup(caller_sink)
+
+      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
 
       source_supervisor = participant_supervisor(plan, reception.participant_id)
       source_monitor = Process.monitor(source_supervisor)
@@ -2067,12 +2110,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     support = Map.fetch!(plan.participants, "human-support")
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
 
     caller_sink =
       start_supervised!({TestAudioOutputSink, observer: self()}, id: :control_caller_sink)
@@ -2082,6 +2119,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
     assert {:ok, %ConnectionAttachment{admission: :main}} =
              attach_ready(plan, room, caller, "caller-connection", caller_sink)
+
+    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
 
     begin_transfer(plan, room, caller, "controlled-human-transfer")
     assert_receive {:test_tts_transport_started, _briefing_tts, _connection}, 2_000
@@ -2134,12 +2178,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     support = Map.fetch!(plan.participants, "human-support")
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
 
     caller_sink =
       start_supervised!({TestAudioOutputSink, observer: self()}, id: :drop_caller_sink)
@@ -2149,6 +2187,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
     assert {:ok, %ConnectionAttachment{admission: :main}} =
              attach_ready(plan, room, caller, "caller-connection", caller_sink)
+
+    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
 
     begin_transfer(plan, room, caller, "dropped-human-transfer")
     assert_receive {:test_tts_transport_started, _briefing_tts, _connection}, 2_000
@@ -2193,12 +2238,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     support = Map.fetch!(plan.participants, "human-support")
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
 
     caller_sink =
       start_supervised!({TestAudioOutputSink, observer: self()}, id: :timeout_caller_sink)
@@ -2208,6 +2247,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
     assert {:ok, %ConnectionAttachment{admission: :main}} =
              attach_ready(plan, room, caller, "caller-connection", caller_sink)
+
+    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
 
     begin_transfer(plan, room, caller, "timed-out-human-transfer")
     assert_receive {:test_tts_transport_started, _briefing_tts, _connection}, 2_000
@@ -2277,18 +2323,19 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
 
     caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :commit_caller)
     support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :commit_support)
 
     assert {:ok, caller_attachment} =
              attach_ready(plan, room, caller, "caller-connection", caller_sink)
+
+    assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
 
     enforcer =
       start_supervised!({Vxpipe.CallEngine.TestMediaPolicyEnforcer, owner: self(), mode: :ok})
@@ -2371,13 +2418,6 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       assert {:ok, room} =
                Vxpipe.CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
 
-      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
-
       assert [{room_authority, _value}] =
                Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
@@ -2391,6 +2431,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
       assert {:ok, %ConnectionAttachment{admission: :main} = caller_attachment} =
                attach_ready(plan, room, caller, "caller-connection", caller_sink)
+
+      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
 
       begin_transfer(plan, room, caller, "policy-failed-human-transfer")
       assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
@@ -2458,6 +2505,131 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       refute_receive {:vxpipe_event,
                       %ToolCallCompleted{tool_call_id: "policy-failed-human-transfer"}},
                      50
+    end
+  end
+
+  for {opening?, voice?} <- [{true, true}, {false, true}, {false, false}] do
+    @opening opening?
+    @voice voice?
+    test "Entry keypad transfers to staff with opening #{@opening} and briefing voice #{@voice}" do
+      notice = if @voice, do: "This call is recorded."
+      {plan, room} = start_entry_menu(@opening, @voice, notice)
+      support = Map.fetch!(plan.participants, "human-support")
+      support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :support)
+
+      await_transfer_preparation(
+        room_authority(plan),
+        System.monotonic_time(:millisecond) + 2_000
+      )
+
+      assert {:ok, %ConnectionAttachment{transfer_attempt_id: attempt}} =
+               attach_ready(plan, room, support, "support-connection", support_sink)
+
+      control = fn action ->
+        TestTransferConnection.control(transfer_control(plan, room, support, attempt, action))
+      end
+
+      assert {:error, _} = control.(:accept)
+      assert :ok = control.(:media_ready)
+
+      if @voice do
+        assert_receive {:test_tts_transport_started, voice, _}, 1_000
+
+        finish_private_briefing(
+          voice,
+          support_sink,
+          "The caller pressed 1. This call is recorded."
+        )
+      end
+
+      assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt}, 1_000
+      assert :ok = control.(:accept)
+      assert_receive {:vxpipe_transfer_active, ^attempt}, 2_000
+
+      assert_receive {:test_archive_fact,
+                      %Fact{
+                        kind: :participant_transfer_completed,
+                        payload: %{
+                          "trigger" => %{"type" => "dtmf", "key" => "1", "pressed_by" => "caller"}
+                        }
+                      }},
+                     2_000
+
+      assert Vxpipe.CallEngine.RoomAuthority.input_admission(plan.tenant_id, room.room_id) ==
+               :open
+    end
+  end
+
+  test "Entry fails the handoff if an authored private notice has no voice" do
+    {_, %{room_id: room_id}} = start_entry_menu(false, false, "This call is recorded.")
+    assert_receive {:test_archive_fact, %Fact{kind: :participant_transfer_failed}}, 2_000
+    refute_received {:test_call_ready, ^room_id}
+  end
+
+  defp start_entry_menu(opening?, voice?, notice) do
+    plan = compile_entry_menu_plan(opening?, voice?, notice)
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+    assert {:ok, room} =
+             Vxpipe.CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+
+    sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :caller)
+
+    assert {:ok, _} =
+             TestTransferConnection.attach(
+               attachment_command(plan, room, caller, "caller-connection"),
+               sink
+             )
+
+    if opening?, do: play_entry_opening(sink)
+    await_entry_menu(plan, 1_000)
+
+    assert {:ok, :started} =
+             CallEngine.keypad_input(
+               plan.tenant_id,
+               plan.room_id,
+               room.incarnation_id,
+               caller.participant_id,
+               "1",
+               %{source: :media_stream, event_id: "caller:1"}
+             )
+
+    {plan, room}
+  end
+
+  defp play_entry_opening(caller_sink) do
+    assert_receive {:test_tts_transport_started, opening_tts, _connection}, 2_000
+    assert_receive {:test_tts_control, ^opening_tts, speak}, 2_000
+    assert JSON.decode!(speak)["text"] == "Press 1 for support."
+    assert_receive {:test_tts_control, ^opening_tts, _flush}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      opening_tts,
+      ~s({"type":"SpeechStarted","request_id":"req","speech_id":"entry-menu"})
+    )
+
+    TestTextToSpeechTransport.deliver_audio(opening_tts, <<1, 0, 2, 0>>)
+    assert_receive {:test_audio_output, ^caller_sink, _frame}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      opening_tts,
+      ~s({"type":"SpeechMetadata","request_id":"req","speech_id":"entry-menu"})
+    )
+
+    assert_receive {:test_audio_output_finish, ^caller_sink, _turn}, 2_000
+    assert :ok = TestAudioOutputSink.playback_started(caller_sink)
+    assert :ok = TestAudioOutputSink.playback_completed(caller_sink)
+  end
+
+  defp await_entry_menu(plan, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    await_entry_menu_status(plan, deadline)
+  end
+
+  defp await_entry_menu_status(plan, deadline) do
+    unless :sys.get_state(room_authority(plan)).startup.status == :waiting_for_key do
+      assert System.monotonic_time(:millisecond) < deadline, "Entry never began waiting"
+      await_entry_menu_status(plan, deadline)
     end
   end
 
@@ -2592,6 +2764,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                    end,
                  entry_caller: "caller",
                  entry_receiver: "reception",
+                 opening_audio: Keyword.get(options, :opening_audio),
                  defaults: %{capabilities: %{}},
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
                  participants: %{
@@ -2654,6 +2827,80 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                host_tools: %{}
              })
 
+    plan
+  end
+
+  defp compile_entry_menu_plan(opening?, defaults_tts?, notice) do
+    support = %{
+      type: "human",
+      connection: %{service: "web", mode: "receive", admission: "transfer"},
+      transfer_notice: notice
+    }
+
+    entry_menu = %{
+      type: "entry",
+      wait_for_key_ms: 1_000,
+      keypad_actions: %{caller: %{"1" => %{type: "transfer", participant: "human-support"}}}
+    }
+
+    opening_audio = if opening?, do: %{type: "text", text: "Press 1 for support."}
+
+    defaults =
+      if defaults_tts? do
+        %{
+          capabilities: %{
+            text_to_speech: %{
+              provider: "deepgram",
+              model: "flux-test-voice",
+              options: %{encoding: "linear16", sample_rate: 48_000}
+            }
+          }
+        }
+      else
+        %{capabilities: %{}}
+      end
+
+    input = %{
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "reception"},
+      opening_audio: opening_audio,
+      wait_sounds: nil,
+      defaults: defaults,
+      call_variables: %{sections: %{}},
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "reception" => %{
+          type: "agent",
+          prompt: "Route callers safely.",
+          capabilities: %{model_inference: %{provider: "fixture", model: "test:scripted"}},
+          tools: %{},
+          transfers: ["human-support"]
+        },
+        "human-support" => support,
+        "__entry__" => entry_menu
+      },
+      limits: %{max_duration_ms: 60_000}
+    }
+
+    assert {:ok, flow} = Flow.new(input, resource_id: "human-entry-menu-flow", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(
+               %{
+                 flow: %{id: "human-entry-menu-flow", revision: 1},
+                 initial_variables: %{},
+                 transport: %{type: "web"}
+               },
+               tenant_id: "tenant-human-transfer",
+               actor_id: "actor-human-transfer",
+               call_id: unique_id("call"),
+               room_id: unique_id("room")
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

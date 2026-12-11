@@ -173,12 +173,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   defp prepare_opening(_plan, _options, _incarnation, _deadline), do: nil
 
   def install(runtimes, state) do
+    # Playout can finish while the caller's speech credentials are resolving.
+    status = if state.startup.status == :preparing, do: :prepared, else: state.startup.status
+
     {:ok,
      %{
        state
        | speech_to_text_runtime: runtimes,
          text_capability_required?: false,
-         startup: %{state.startup | task: nil, status: :prepared}
+         startup: %{state.startup | task: nil, status: status}
      }}
   end
 

@@ -17,9 +17,26 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
     decisions = decisions_requirement(flow)
 
-    Enum.reject(participants ++ [opening, decisions], fn {selection, _path} ->
+    Enum.reject(participants ++ [opening, entry_briefing(flow), decisions], fn {selection, _path} ->
       is_nil(selection)
     end)
+  end
+
+  def entry_briefing(flow) do
+    entry = Map.get(flow.participants, "__entry__")
+
+    voice =
+      if entry &&
+           Enum.any?(entry.keypad_actions, fn action ->
+             match?(
+               %{kind: :human, connection: %{admission: :transfer}},
+               Map.get(flow.participants, action.participant)
+             )
+           end) do
+        flow.default_capabilities.text_to_speech
+      end
+
+    {voice, ["defaults", "capabilities", "text_to_speech"]}
   end
 
   def credentials(%Flow{} = flow) do

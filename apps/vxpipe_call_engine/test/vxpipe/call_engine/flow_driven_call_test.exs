@@ -570,6 +570,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
              )
 
     assert {:ok, _participant} = CallEngine.join_participant(join)
+    revision = Authority.snapshot(Authority.whereis(room.incarnation_id)).revision
 
     command =
       send_command(
@@ -595,7 +596,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     assert %Fact{
              kind: :accepted_input,
              source_policy: %{
-               "media_policy_revision" => 3,
+               "media_policy_revision" => ^revision,
                "save_transcripts" => false
              },
              payload: %{"modality" => "text"}
@@ -604,7 +605,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     assert %Fact{
              kind: :agent_output_generated,
              source_policy: %{
-               "media_policy_revision" => 3,
+               "media_policy_revision" => ^revision,
                "save_transcripts" => false
              },
              payload: %{"aggregated_by" => "sentence", "will_be_spoken" => false}
@@ -646,12 +647,14 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                deadline: future_deadline()
              )
 
+    revision = Authority.snapshot(Authority.whereis(room.incarnation_id)).revision
+
     assert :ok =
              Vxpipe.CallEngine.TestTransferConnection.run(detach, fn ->
                RoomAuthority.detach_connection(room_authority, detach, self())
              end)
 
-    assert %Snapshot{revision: 2, present_participant_ids: present_after_disconnect} =
+    assert %Snapshot{revision: ^revision, present_participant_ids: present_after_disconnect} =
              Authority.snapshot(Authority.whereis(room.incarnation_id))
 
     assert present_after_disconnect ==
@@ -685,7 +688,9 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert participant_id == caller.participant_id
 
-    assert %Snapshot{revision: 3, present_participant_ids: present_after_leave} =
+    next_revision = revision + 1
+
+    assert %Snapshot{revision: ^next_revision, present_participant_ids: present_after_leave} =
              Authority.snapshot(Authority.whereis(room.incarnation_id))
 
     assert present_after_leave == MapSet.new([receiver.participant_id])
@@ -1012,13 +1017,13 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert room.room_id == room_id
 
-    assert %Snapshot{revision: 2, present_participant_ids: present_participant_ids} =
+    assert %Snapshot{revision: revision, present_participant_ids: present_participant_ids} =
              Authority.snapshot(Authority.whereis(room.incarnation_id))
 
     assert present_participant_ids ==
              MapSet.new([caller.participant_id, receiver.participant_id])
 
-    assert %{policy_revision: 2} = RoomMixer.stats(RoomMixer.whereis(room.incarnation_id))
+    assert %{policy_revision: ^revision} = RoomMixer.stats(RoomMixer.whereis(room.incarnation_id))
 
     assert participant_registered?(room_id, caller.participant_id)
     assert participant_registered?(room_id, receiver.participant_id)
@@ -1149,7 +1154,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     _ = :sys.get_state(room_authority)
     transcript_router = TranscriptRouter.whereis(room.incarnation_id)
 
-    assert %{policy_revision: 1} = TranscriptRouter.stats(transcript_router)
+    revision = Authority.snapshot(Authority.whereis(room.incarnation_id)).revision
+    assert %{policy_revision: ^revision} = TranscriptRouter.stats(transcript_router)
     Process.exit(transcript_router, :kill)
 
     assert_receive {:DOWN, ^room_monitor, :process, ^room_authority, :shutdown}, 2_000
@@ -1160,6 +1166,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     plan = compile_plan(room_id)
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
+
+    initial = Authority.snapshot(Authority.whereis(room.incarnation_id))
 
     assert {:ok, join} =
              JoinParticipant.new(
@@ -1174,8 +1182,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     assert {:error, %Error{code: :room_start_failed}} = CallEngine.join_participant(join)
     refute participant_registered?(room_id, "unplanned-participant")
 
-    assert %Snapshot{revision: 1} =
-             Authority.snapshot(Authority.whereis(room.incarnation_id))
+    assert initial == Authority.snapshot(Authority.whereis(room.incarnation_id))
   end
 
   test "starts a room-owned Call Variables process independently of RoomAuthority" do

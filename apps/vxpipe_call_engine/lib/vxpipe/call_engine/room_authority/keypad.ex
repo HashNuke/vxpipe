@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
 
   alias Vxpipe.CallEngine.{CallVariables, Id, KeypadPress, RoomAuthority}
   alias Vxpipe.CallEngine.Command.UpdateCallVariables
-  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, ParticipantTransfer}
+  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, Entry, ParticipantTransfer}
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   def handle(command, state) do
@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
       transferring?(state) ->
         reply({:ignored, :transfer_in_progress}, press, state)
 
-      state.entry_run != nil ->
+      state.entry_run != nil and not is_reference(state.entry_run.timer) ->
         reply({:ignored, :no_matching_action}, press, state)
 
       is_nil(active) ->
@@ -136,10 +136,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
       }
 
       case ParticipantTransfer.begin(request, nil, state) do
-        {:noreply, state} -> {:reply, {:ok, :started}, CallerIdle.reconcile(state)}
+        {:noreply, state} ->
+          {:reply, {:ok, :started}, state |> Entry.transfer_started() |> CallerIdle.reconcile()}
+
         # History.failed already recorded this press when preparation could not start.
-        {:reply, {:error, :unavailable}, state} -> {:reply, {:ok, {:failed, :unavailable}}, state}
-        {:reply, {:error, reason}, state} -> reply({:failed, reason}, press, state)
+        {:reply, {:error, :unavailable}, state} ->
+          {:reply, {:ok, {:failed, :unavailable}}, state}
+
+        {:reply, {:error, reason}, state} ->
+          reply({:failed, reason}, press, state)
       end
     else
       _ -> reply({:failed, :rejected}, press, state)

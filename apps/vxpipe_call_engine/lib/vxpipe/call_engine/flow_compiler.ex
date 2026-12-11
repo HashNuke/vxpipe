@@ -218,7 +218,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
       case resolve_participant(
              participant,
              flow,
-             flow.default_capabilities,
              host_tools,
              mcp_integrations,
              tenant_id,
@@ -233,15 +232,14 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
 
   defp resolve_participant(
          %Flow.Participant{} = participant,
-         _flow,
-         defaults,
+         flow,
          host_tools,
          mcp_integrations,
          tenant_id,
          identity,
          participant_ids
        ) do
-    with {:ok, capabilities} <- resolve_capabilities(participant, defaults),
+    with {:ok, capabilities} <- resolve_capabilities(participant, flow),
          {:ok, tools} <- resolve_tools(participant, host_tools, mcp_integrations, tenant_id),
          {:ok, while_present} <-
            resolve_media_policy(
@@ -404,10 +402,14 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end)
   end
 
-  defp resolve_capabilities(%{kind: :entry}, _defaults),
-    do: {:ok, %ResolvedCallPlan.Capabilities{}}
+  defp resolve_capabilities(%{kind: :entry}, flow) do
+    {voice, path} = Flow.CapabilityRequirements.entry_briefing(flow)
 
-  defp resolve_capabilities(%{kind: :human} = participant, defaults) do
+    with {:ok, selection} <- resolve_capability(voice, :text_to_speech, path, :entry),
+         do: {:ok, %ResolvedCallPlan.Capabilities{text_to_speech: selection}}
+  end
+
+  defp resolve_capabilities(%{kind: :human} = participant, %{default_capabilities: defaults}) do
     if not is_nil(participant.capabilities.speech_to_speech) or
          not is_nil(participant.capabilities.output_speech_to_text) do
       invalid(
@@ -428,7 +430,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end
   end
 
-  defp resolve_capabilities(participant, defaults) do
+  defp resolve_capabilities(participant, %{default_capabilities: defaults}) do
     kinds = [:speech_to_speech, :model_inference, :text_to_speech, :output_speech_to_text]
 
     Enum.reduce_while(kinds, {:ok, %ResolvedCallPlan.Capabilities{}}, fn kind, {:ok, acc} ->

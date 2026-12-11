@@ -142,6 +142,36 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert [%{"payload" => %{"trigger" => ^trigger}}] = assessment.source.transfers
   end
 
+  test "projects a no-key shutdown close with its terminal reason", context do
+    closure =
+      fact(context, 1, :archive_stream_closed,
+        occurred_at: @ended_at,
+        payload: %{
+          "accepted" => 1,
+          "discarded" => 0,
+          "incomplete" => false,
+          "overflow" => 0,
+          "retries" => 0,
+          "source_reason" => ["shutdown", "no_key_pressed"],
+          "unavailable" => 0
+        }
+      )
+
+    assert {:ok, ^closure} = Calls.archive_call_fact(closure, context.options)
+
+    stored = Repo.get_by!(Call, public_id: @call_id)
+    assert stored.state == :ended
+    assert stored.terminal_reason == :no_key_pressed
+    assert DateTime.compare(stored.ended_at, @ended_at) == :eq
+
+    assert {:ok, %CallDetailsAssessment{} = assessment} =
+             CallDetailsSource.read([repo: Repo, recording: :configured], @tenant_key, @call_id)
+
+    assert assessment.ended_at == @ended_at
+    assert assessment.source.call["lifecycle"]["state"] == "ended"
+    assert assessment.source.call["lifecycle"]["terminal_reason"] == "no_key_pressed"
+  end
+
   test "reads one complete permitted publication source from a coherent persisted snapshot",
        context do
     archive_variables(context)

@@ -18,8 +18,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime do
          {:ok, source} <- Map.fetch(runtime.plan.participants, request.source_flow_key),
          true <- source.participant_id == request.source_participant_id,
          source = %{source | activation_id: request.source_activation_id},
-         {:ok, %TextToSpeechRuntime{} = speech} <-
-           PlanStartup.participant_text_to_speech(runtime.plan, source, runtime.startup_options) do
+         {:ok, speech} <-
+           PlanStartup.participant_text_to_speech(runtime.plan, source, runtime.startup_options),
+         true <-
+           match?(%TextToSpeechRuntime{}, speech) or (source.kind == :entry and is_nil(speech)) do
       {:ok, speech}
     else
       _unavailable -> {:error, :source_text_to_speech_unavailable}

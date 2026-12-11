@@ -115,6 +115,41 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     assert plan.opening_audio.text_to_speech.provider == "morse"
   end
 
+  test "publishing a human-only Entry menu pins its private briefing credential without an opening" do
+    human = %{
+      type: "human",
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
+    }
+
+    voice = %{
+      provider: "deepgram",
+      model: "flux-haley-en",
+      credential_name: "briefing",
+      options: %{encoding: "linear16", sample_rate: 24_000}
+    }
+
+    source =
+      current_input()
+      |> Map.delete(:opening_audio)
+      |> put_in([:defaults, :capabilities], %{text_to_speech: voice})
+      |> put_in([:participants, "reception"], human)
+      |> put_in([:participants, "support"], put_in(human, [:connection, :admission], "transfer"))
+      |> put_in([:participants, "__entry__"], %{
+        type: "entry",
+        keypad_actions: %{
+          caller: %{"1" => %{type: "transfer", participant: "support"}}
+        }
+      })
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
+
+    assert [{selection, ["defaults", "capabilities", "text_to_speech"]}] =
+             CapabilityRequirements.credentials(flow)
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+    assert plan.participants["__entry__"].capabilities.text_to_speech == selection
+  end
+
   test "an STS call default prevents text openings even with a default TTS and only human participants" do
     speech = %{provider: "morse", model: "morse"}
 

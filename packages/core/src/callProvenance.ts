@@ -23,7 +23,8 @@ function keypadIdentity(item: Record<string, unknown>) {
 
 export function parseTransferTrigger(value: unknown): NonNullable<ActivityEvent["trigger"]> {
   const item = record(value);
-  if (item.type === "entry" && item.reason === "opening_completed") return { type: item.type, reason: item.reason };
+  if (item.type === "entry" && (item.reason === "opening_completed" || item.reason === "key_wait_elapsed"))
+    return { type: item.type, reason: item.reason };
   const type = source(item.type);
   if (type === "dtmf") return { type, ...keypadIdentity(item) };
   return { type, toolCallId: text(item.tool_call_id), ...(item.conversation_item_id !== undefined && {

@@ -113,15 +113,14 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
       assert {:ok, room} = start_call(plan)
       assert_receive {:test_call_lifecycle_timer_scheduled, {lifecycle, _, :max_duration}, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
+      caller = Map.fetch!(plan.participants, plan.entry_caller)
+      command = connection_command(plan, room, caller, "diagnostic-startup")
+      assert {:ok, _} = CallEngine.TestTransferConnection.attach(command, nil)
       assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
 
       assert_receive {:startup_diagnostic, ^lifecycle, @startup_progress, _,
                       %{blockers: [:model_inference]}},
                      1_000
-
-      caller = Map.fetch!(plan.participants, plan.entry_caller)
-      command = connection_command(plan, room, caller, "diagnostic-startup")
-      assert {:ok, _} = CallEngine.TestTransferConnection.attach(command, nil)
 
       case unquote(outcome) do
         :timeout ->
@@ -210,13 +209,13 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
     test "cancels silent startup preparation when its caller leaves by #{departure}" do
       plan = compile_plan(60_000, model: "test:blocked", wait_sounds: nil)
       assert {:ok, room} = start_call(plan)
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
-      preparation_monitor = Process.monitor(preparer)
       authority = room_authority(plan)
       room_monitor = Process.monitor(authority)
       caller = Map.fetch!(plan.participants, plan.entry_caller)
       command = connection_command(plan, room, caller, "silent-startup")
       assert {:ok, _} = CallEngine.TestTransferConnection.attach(command, nil)
+      assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
+      preparation_monitor = Process.monitor(preparer)
 
       case unquote(departure) do
         :detach ->
@@ -241,16 +240,9 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
 
   test "fails startup promptly if its wait player is killed without a playback result" do
     attach_startup_telemetry()
-    plan = compile_plan(60_000, model: "test:blocked")
+    plan = compile_plan(60_000, human_receiver?: true)
     assert {:ok, room} = start_call(plan)
     assert_receive {:test_call_lifecycle_timer_scheduled, {lifecycle, _, :max_duration}, 60_000}
-    assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
-
-    assert_receive {:startup_diagnostic, ^lifecycle, @startup_progress, _,
-                    %{blockers: [:model_inference]}},
-                   1_000
-
-    preparation_monitor = Process.monitor(preparer)
     authority = room_authority(plan)
     room_monitor = Process.monitor(authority)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
@@ -262,27 +254,23 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
     Process.exit(player, :kill)
 
     assert_receive {:DOWN, ^room_monitor, :process, ^authority, :startup_unavailable}, 1_000
-    assert_receive {:DOWN, ^preparation_monitor, :process, ^preparer, _}, 1_000
     refute_receive {:test_call_ready, _}
 
-    assert_receive {:startup_diagnostic, ^lifecycle, @startup_stop, _,
-                    %{outcome: :failed, blockers: blockers}},
+    assert_receive {:startup_diagnostic, ^lifecycle, @startup_stop, _, %{outcome: :failed}},
                    1_000
-
-    assert :model_inference in blockers
   end
 
   test "detaching a waiting caller clears queued audio and cancels preparation" do
     plan = compile_plan(60_000, model: "test:blocked")
     assert {:ok, room} = start_call(plan)
-    assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
-    preparation_monitor = Process.monitor(preparer)
     authority = room_authority(plan)
     room_monitor = Process.monitor(authority)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
     command = connection_command(plan, room, caller, "detached-wait-startup")
     assert {:ok, _} = CallEngine.TestTransferConnection.attach(command, sink)
+    assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
+    preparation_monitor = Process.monitor(preparer)
     assert_receive {:test_audio_output, ^sink, wait_frame}, 1_000
     player_monitor = Process.monitor(wait_frame.reply_to)
 
@@ -302,10 +290,8 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
   end
 
   test "keeps silent startup alive when another connection still belongs to the caller" do
-    plan = compile_plan(60_000, model: "test:blocked", wait_sounds: nil)
+    plan = compile_plan(60_000, human_receiver?: true, wait_sounds: nil)
     assert {:ok, room} = start_call(plan)
-    assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
-    preparation_monitor = Process.monitor(preparer)
     authority = room_authority(plan)
     room_monitor = Process.monitor(authority)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
@@ -319,11 +305,10 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
                CallEngine.RoomAuthority.detach_connection(authority, first, self())
              end)
 
-    refute_receive {:DOWN, ^preparation_monitor, :process, ^preparer, _}, 100
     refute_receive {:DOWN, ^room_monitor, :process, ^authority, _}, 100
-    send(preparer, :release_test_agent_runtime_model)
+    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+    assert {:ok, _} = attach(plan, room, receiver)
     assert_receive {:test_call_ready, _}, 1_000
-    assert_receive {:DOWN, ^preparation_monitor, :process, ^preparer, :normal}, 1_000
   end
 
   test "ends a ready call at its pinned maximum duration" do
@@ -501,7 +486,9 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
     assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
-    assert {:ok, _attachment} = attach(plan, room, caller, "connection-lifecycle")
+    sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
+    command = connection_command(plan, room, caller, "connection-lifecycle")
+    assert {:ok, _attachment} = CallEngine.TestTransferConnection.attach(command, sink)
     assert_receive {:test_stt_transport_started, transport, _connection}
     assert_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}, 1_000
     assert_receive {:test_call_lifecycle_timer_scheduled, idle_timer, 15_000}
@@ -572,6 +559,16 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
       },
       limits: %{max_duration_ms: max_duration_ms}
     }
+
+    input =
+      if Keyword.get(options, :human_receiver?) do
+        put_in(input, [:participants, "receiver"], %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        })
+      else
+        input
+      end
 
     assert {:ok, flow} =
              Flow.new(input, resource_id: "lifecycle-flow", revision: 1)

@@ -1497,7 +1497,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     end
   end
 
-  for loss <- [:room_shutdown, :platform_hangup] do
+  for loss <- [:room_shutdown, :platform_hangup, :no_key_pressed] do
     @tag initial_outcome: :ready, caller_recovery: true
     test "carrier playback observes #{loss} after taking ownership", context do
       {speech, _} = start_recovery_call(context)
@@ -1515,6 +1515,9 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       case unquote(loss) do
         :room_shutdown ->
           stop_room(context.plan.tenant_id, context.plan.room_id)
+
+        :no_key_pressed ->
+          GenServer.stop(room, {:shutdown, :no_key_pressed})
 
         :platform_hangup ->
           call = TelephonyHarnessBackend.claim(context.backend).call
