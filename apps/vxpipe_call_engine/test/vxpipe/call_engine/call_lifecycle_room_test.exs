@@ -279,8 +279,8 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
                CallEngine.RoomAuthority.detach_connection(authority, command, self())
              end)
 
-    assert :sys.get_state(sink).callback == nil
     assert_receive {:DOWN, ^player_monitor, :process, _, _}, 1_000
+    assert :sys.get_state(sink).callback == nil
 
     assert_receive {:DOWN, ^room_monitor, :process, ^authority,
                     {:shutdown, {:startup_failure, :caller_disconnected}}},
