@@ -194,7 +194,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
              "call_id" => @call_id,
              "flow_id" => context.call.flow_id,
              "flow_revision" => 1,
-             "flow_schema_version" => "20260915.01",
+             "flow_schema_version" => "20261128.01",
              "plan_digest" => "sha256:" <> Base.encode16(context.call.plan_digest, case: :lower),
              "tenant_key" => @tenant_key
            }
@@ -1048,12 +1048,18 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
 
   defp flow do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Support call",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       media_policy: %{record_audio: true},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       call_variables: %{
         sections: %{
           "order" => %{

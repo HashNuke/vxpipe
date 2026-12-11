@@ -959,12 +959,12 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Tenant voice",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{
             provider: "deepgram",

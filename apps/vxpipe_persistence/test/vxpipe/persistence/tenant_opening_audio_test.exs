@@ -57,7 +57,7 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
 
     assert {:error, error} = Calls.save_flow(ctx.tenant.key, source(), ctx.options)
     assert error.code == :provider_credential_unavailable
-    assert error.details == %{"path" => ["opening_audio", "text_to_speech"]}
+    assert error.details["path"] == ["defaults", "capabilities", "text_to_speech"]
     assert row_counts() == before
 
     provision(ctx, "opening")
@@ -334,32 +334,31 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
 
   defp source(name \\ "opening") do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "receiver",
+      schema_version: "20261128.01",
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
       wait_sounds: nil,
-      defaults: %{capabilities: %{}},
-      opening_audio: %{
-        type: "text",
-        text: "A separate tenant opening.",
-        text_to_speech: %{
-          provider: "deepgram",
-          model: "flux-opening-voice",
-          credential_name: name,
-          options: %{encoding: "linear16", sample_rate: 16_000}
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "deepgram",
+            model: "flux-general-en",
+            credential_name: "default",
+            options: %{encoding: "opus", sample_rate: 48_000}
+          },
+          text_to_speech: %{
+            provider: "deepgram",
+            model: "flux-opening-voice",
+            credential_name: name,
+            options: %{encoding: "linear16", sample_rate: 16_000}
+          }
         }
       },
+      opening_audio: %{type: "text", text: "A separate tenant opening."},
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{
-            speech_to_text: %{
-              provider: "deepgram",
-              model: "flux-general-en",
-              options: %{encoding: "opus", sample_rate: 48_000}
-            }
-          }
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receiver" => %{
           type: "human",

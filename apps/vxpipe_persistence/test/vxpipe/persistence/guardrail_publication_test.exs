@@ -40,10 +40,17 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
     }
 
     source = %{
-      schema_version: "20261125.01",
+      schema_version: "20261128.01",
       name: "Support",
       incoming_call: %{caller: "caller", handled_by: "support"},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",
@@ -184,8 +191,18 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
     ]
 
     assert {:ok, attach} = AttachConnection.new(identity)
-    assert {:ok, attachment} = CallEngine.attach_connection(attach)
-    CallEngine.TestCallStartup.await_ready(attachment)
+
+    assert {:ok, attachment} =
+             CallEngine.TestTransferConnection.attach(attach, nil,
+               input_track: %{
+                 track_id: "track-morse",
+                 codec: :linear16,
+                 sample_rate: 16_000,
+                 channels: 1
+               }
+             )
+
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
 
     assert {:ok, input} =
              SendText.new(
@@ -197,7 +214,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
                  ]
              )
 
-    assert :ok = CallEngine.send_text(input)
+    assert :ok = CallEngine.TestTransferConnection.send_text(input)
     assert_receive {:test_agent_runtime_stream, model, _}, 2_000
     send_response(model, "Private rejected draft.")
     assert_receive {:test_agent_runtime_stream, repair, repair_request}, 2_000

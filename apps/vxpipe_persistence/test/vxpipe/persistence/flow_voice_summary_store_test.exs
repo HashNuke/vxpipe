@@ -206,7 +206,6 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
 
     renamed =
       voice_source(%{"aide" => agent()})
-      |> Map.put(:entry_receiver, "assistant")
 
     edit_options =
       options
@@ -354,17 +353,18 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
 
   defp voice_source(extra_participants) do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Voice summaries",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "test"},
           text_to_speech: @tts
         }
       },
-      opening_audio: %{type: "text", text: "Welcome.", text_to_speech: @tts},
+      opening_audio: %{type: "text", text: "Welcome."},
       participants:
         Map.merge(
           %{

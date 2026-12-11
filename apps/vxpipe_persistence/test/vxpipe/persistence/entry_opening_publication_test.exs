@@ -55,8 +55,13 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
 
     upgraded =
       legacy
-      |> Map.put(:schema_version, "20261125.01")
-      |> update_in([:opening_audio], &Map.delete(&1, :text_to_speech))
+      |> Map.put(:schema_version, "20261128.01")
+      |> put_in([:defaults, :capabilities, :text_to_speech], %{
+        provider: "deepgram",
+        model: "flux-haley-en",
+        credential_name: "opening-voice",
+        options: %{encoding: "linear16", sample_rate: 48_000}
+      })
 
     update_options = Keyword.put(options, :flow_id, id)
 
@@ -75,33 +80,28 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
 
     assert {:ok, _} = FlowAuthoring.publish(operator, tenant.key, id, 2, options)
     assert {:ok, restored} = FlowAuthoring.publish(author, tenant.key, id, 1, options)
-    assert restored.source["opening_audio"]["text_to_speech"]["provider"] == "morse"
+    assert restored.source["defaults"]["capabilities"]["text_to_speech"]["provider"] == "morse"
   end
 
   defp legacy_source do
-    voice = %{
-      provider: "deepgram",
-      model: "flux-haley-en",
-      credential_name: "opening-voice",
-      options: %{encoding: "linear16", sample_rate: 48_000}
-    }
-
     human = %{
       type: "human",
       connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
     %{
-      schema_version: "20261004.01",
+      schema_version: "20261128.01",
       incoming_call: %{caller: "caller", handled_by: "receiver"},
-      defaults: %{capabilities: %{text_to_speech: voice}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{"caller" => human, "receiver" => human},
       wait_sounds: nil,
-      opening_audio: %{
-        type: "text",
-        text: "Welcome",
-        text_to_speech: %{provider: "morse", model: "morse"}
-      }
+      opening_audio: %{type: "text", text: "Welcome"}
     }
   end
 end

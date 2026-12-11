@@ -245,12 +245,16 @@ defmodule Vxpipe.Persistence.Integration.ProviderCredentialTransactionTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      schema_version: "20261128.01",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
-        capabilities: %{model_inference: %{provider: "google", model: "gemini-3.5-flash-lite"}}
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "google", model: "gemini-3.5-flash-lite"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       participants: %{
         "caller" => %{
