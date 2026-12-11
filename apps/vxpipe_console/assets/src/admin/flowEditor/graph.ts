@@ -14,7 +14,7 @@ export function projectGraph({ source }: SourceDocument): ParticipantGraph {
   const entry = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller ?? "";
   const handler = source.incoming_call?.handled_by ?? source.outgoing_call?.handled_by ?? source.entry_receiver ?? "";
   const ordered: string[] = [];
-  const seen = new Set<string>([entry]);
+  const seen = new Set<string>([entry, "__entry__"]);
   const queue = [handler];
   for (let index = 0; index < queue.length; index++) {
     const key = queue[index]!;
@@ -32,11 +32,12 @@ export function projectGraph({ source }: SourceDocument): ParticipantGraph {
     ...agents.map((key, index): ParticipantNode => ({ id: key, kind: "agent", participantKey: key, locked: false, position: { x: 320, y: index * 180 } })),
     ...humans.map((key, index): ParticipantNode => ({ id: key, kind: "human", participantKey: key, locked: false, position: { x: 640, y: index * 180 } })),
   ];
-  const edges: TransferEdge[] = handler ? [{ id: "$entry-edge", source: "$entry", target: handler, locked: true }] : [];
+  const edges: TransferEdge[] = handler && handler !== "__entry__" ? [{ id: "$entry-edge", source: "$entry", target: handler, locked: true }] : [];
   for (const key of agents) {
     const participant = source.participants[key];
     if (participant?.type !== "agent" || !Array.isArray(participant.transfers)) continue;
     for (const target of participant.transfers) {
+      if (target === "__entry__") continue;
       edges.push({ id: `transfer:${key}:${target}`, source: key, target: target === entry ? "$entry" : target, locked: false });
     }
   }

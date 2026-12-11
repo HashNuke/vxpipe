@@ -49,6 +49,9 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
   if (root === "name") return location("$header", "name", "Flow name");
   if (!root) return location("$settings", "advanced", "Call settings");
   if (root === "participants" && key) {
+    if (key === "__entry__") return field === "while_present"
+      ? location("$settings", "media", "Call settings › Record during Entry")
+      : location("$settings", "connection", "Call settings › Entry");
     if (!Object.hasOwn(source.participants, key)) return null;
     const participant = source.participants[key]!;
     const display = effectiveParticipantName(source, key);

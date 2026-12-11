@@ -2,6 +2,7 @@ import { record, type ObjectValue } from "./validationFields";
 import { Pencil, PhoneForwarded, Plus, Trash2, Braces } from "lucide-react";
 import { useRef, useState } from "react";
 import { Badge } from "../components/ui/badge";
+import { ensureEntry, pruneEntry } from "./entry-settings";
 import { IssueAnchor } from "./issue-anchor";
 import { editSource } from "./editSource";
 import { KeypadActionModal } from "./keypad-action-modal";
@@ -16,6 +17,7 @@ type Props = {
 
 export function KeypadSection({ document, participantKey, onChange, issues = [] }: Props) {
   const owner = document.source.participants[participantKey];
+  const entry = participantKey === "__entry__";
   const human = owner?.type === "human";
   const stored = owner?.keypad_actions;
   const rows = keypadRows(stored);
@@ -29,7 +31,7 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
 
   function change(original?: Row, updated?: KeypadAction) {
     onChange(editSource(document, source => {
-      const participant = source.participants[participantKey]!;
+      const participant = entry ? ensureEntry(source) : source.participants[participantKey]!;
       const groups = participant.keypad_actions ?? {};
       if (original) {
         const sourceGroups: ObjectValue = groups;
@@ -44,7 +46,14 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
         (groups[pressed_by] ??= {})[key] = target;
       }
       if (Object.keys(groups).length) participant.keypad_actions = groups;
-      else delete participant.keypad_actions;
+      else {
+        delete participant.keypad_actions;
+        if (entry && source.participants.__entry__) {
+          delete source.participants.__entry__.wait_for_key_ms;
+          delete source.participants.__entry__.on_no_key;
+          pruneEntry(source);
+        }
+      }
     }));
   }
   function open(button: HTMLButtonElement, editing: Row | "add") {
@@ -58,12 +67,12 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
         <Plus />Add
       </Button>}
     </div>
-    {stored !== undefined && !record(stored) && <IssueAnchor path={path} issues={issues}>Edit the keypad actions in Participant JSON.</IssueAnchor>}
+    {stored !== undefined && !record(stored) && <IssueAnchor path={path} issues={issues}>Edit the keypad actions in {entry ? "flow JSON" : "Participant JSON"}.</IssueAnchor>}
     {record(stored) && Object.entries(stored).map(([presser, group]) =>
       (!record(group) || !pressers.some(name => name === presser)) &&
-      <IssueAnchor key={presser} path={[...path, presser]} issues={issues}>Edit this presser in Participant JSON.</IssueAnchor>)}
+      <IssueAnchor key={presser} path={[...path, presser]} issues={issues}>Edit this presser in {entry ? "flow JSON" : "Participant JSON"}.</IssueAnchor>)}
     {!rows.length && (stored === undefined || record(stored)) && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-      {human ? "Assign a key to let the caller or staff member transfer the call to an agent."
+      {entry ? "Add a key to transfer the caller after the opening." : human ? "Assign a key to let the caller or staff member transfer the call to an agent."
         : "Assign a key to let the caller transfer the call or set a boolean variable."}
     </p>}
     {rows.map(row => {

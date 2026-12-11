@@ -1,12 +1,21 @@
+import { participant as requireParticipant } from "./edits";
+import { isTransferDestination } from "./transfer-destination";
 import { keypadRows } from "./keypad-actions";
 import { record } from "./validationFields";
 import { editSource, requireIdentifier } from "./editSource";
 import { canonicalParticipantName, generatedParticipantNumber, nextParticipantKey, occupiedParticipantSequence, uniqueParticipantName } from "./participant-names";
 import type { FlowSource, MediaPolicy, Participant, SourceDocument } from "./types";
 
+export { isTransferDestination };
+
+function requireAuthorKey(key: string) {
+  requireIdentifier(key);
+  if (key === "__entry__") throw new Error("This key is reserved for Entry.");
+}
+
 export function addParticipant(document: SourceDocument, key: string, type: Participant["type"], name?: string): SourceDocument {
   return editSource(document, (source) => {
-    requireIdentifier(key);
+    requireAuthorKey(key);
     if (Object.hasOwn(source.participants, key)) throw new Error("That participant key already exists.");
     const participant: Participant = type === "agent"
       ? { type, prompt: "", tools: { hangup: { type: "platform", tool: "hangup" } }, transfers: [] }
@@ -42,7 +51,7 @@ export function setParticipantName(document: SourceDocument, key: string, name: 
 export function renameParticipant(document: SourceDocument, previous: string, next: string): SourceDocument {
   return editSource(document, (source) => {
     requireParticipant(source, previous);
-    requireIdentifier(next);
+    requireAuthorKey(next);
     if (previous === next) return;
     if (Object.hasOwn(source.participants, next)) throw new Error("That participant key already exists.");
     source.participants = renameKey(source.participants, previous, next);
@@ -72,21 +81,6 @@ export function setTransfer(document: SourceDocument, from: string, to: string, 
     participant.transfers = enabled ? [...new Set([...transfers, to])] : transfers.filter((target) => target !== to);
     cleanTransferVisibility(source, from);
   });
-}
-
-export function isTransferDestination(source: FlowSource, key: string): boolean {
-  if (!Object.hasOwn(source.participants, key) || entryParticipant(source) === key) return false;
-  const target = source.participants[key]!;
-  if (target.type === "agent") return true;
-  const connection = target.connection;
-  return connection.service === "web"
-    ? connection.mode === "receive" && connection.admission === "transfer"
-    : connection.mode === "dial" && (connection.admission === undefined || connection.admission === "transfer");
-}
-
-function requireParticipant(source: FlowSource, key: string): Participant {
-  if (!Object.hasOwn(source.participants, key)) throw new Error("That participant no longer exists.");
-  return source.participants[key]!;
 }
 
 function entryParticipant(source: FlowSource): string | undefined {

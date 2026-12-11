@@ -1,4 +1,7 @@
-import { ChoiceField } from "./editor-fields";
+import { Checkbox } from "../components/ui/checkbox";
+import { editSource } from "./editSource";
+import { ensureEntry, pruneEntry } from "./entry-settings";
+import { Field, ChoiceField } from "./editor-fields";
 import { setMediaPolicy } from "./edits";
 import type { InspectorProps } from "./inspectorTypes";
 import type { MediaPolicy } from "./types";
@@ -28,6 +31,15 @@ export function MediaPolicyFields({ document, onChange, issues, participantKey }
       layout="responsive-inline" labelClassName="sm:w-36"
       value={recordValue} choices={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]}
       onChange={(next) => change((draft) => { if (next === "on") draft.record_audio = true; else delete draft.record_audio; })} />
+    {recordValue === "on" && <Field label="Record during Entry" path={["participants", "__entry__", "while_present", "record_audio"]} issues={issues}
+      layout="inline" disabled={document.readOnly}>{control => <Checkbox {...control}
+        checked={document.source.participants.__entry__?.while_present?.record_audio !== false}
+        onCheckedChange={checked => onChange(editSource(document, source => {
+          const entry = ensureEntry(source);
+          if (checked) delete entry.while_present;
+          else entry.while_present = { record_audio: false };
+          pruneEntry(source);
+        }))} />}</Field>}
     <SaveTranscriptsField policy={policy} path={path} issues={issues} disabled={document.readOnly} onSave={(save) => change((draft) => { if (save === undefined) delete draft.save_transcripts; else draft.save_transcripts = save; })} />
   </fieldset>;
 }
