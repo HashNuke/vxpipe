@@ -514,12 +514,14 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
     end
   end
 
-  test "reserves the room recording track name in the participant namespace" do
-    input = flow_input()
-    input = put_in(input, [:participants, "room"], input.participants["caller"])
+  test "reports a reserved participant key at the key itself" do
+    input = put_in(flow_input(), [:participants, "__entry__"], %{type: "human"})
 
-    assert {:error, %{details: %{"path" => ["participants", "room"]}}} =
+    assert {:error, %Error{details: details}} =
              Flow.new(input, resource_id: "support", revision: 1)
+
+    assert details["path"] == ["participants", "__entry__"]
+    assert details["reason"] =~ "reserved"
   end
 
   defp flow_input do

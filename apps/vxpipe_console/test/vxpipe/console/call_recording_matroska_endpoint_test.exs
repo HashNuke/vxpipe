@@ -78,15 +78,15 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
     mark_running(tenant.key, prepared.id, incarnation)
 
     payloads = %{
-      "room" => :binary.copy(<<16, 0>>, @payload_bytes),
+      "__room__" => :binary.copy(<<16, 0>>, @payload_bytes),
       "caller" => :binary.copy(<<32, 0>>, @payload_bytes),
       "caller-1" => :binary.copy(<<48, 0>>, @payload_bytes)
     }
 
-    for {name, key} <- [{"room", "room"}, {"caller", "caller"}, {"caller-1", "caller-1"}] do
+    for {name, key} <- [{"__room__", "__room__"}, {"caller", "caller"}, {"caller-1", "caller-1"}] do
       artifact =
         case name do
-          "room" ->
+          "__room__" ->
             room_artifact(tenant.key, prepared.id, prepared.room_id, incarnation, key)
 
           _ ->
@@ -143,7 +143,7 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
     body = response(conn, 200)
 
     assert binary_part(body, 0, 4) == <<0x1A, 0x45, 0xDF, 0xA3>>
-    assert body =~ "room"
+    assert body =~ "__room__"
     assert body =~ "caller"
     assert body =~ "caller-1"
     assert get_resp_header(conn, "content-type") == ["audio/x-matroska"]

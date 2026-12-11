@@ -30,7 +30,7 @@ defmodule Vxpipe.Persistence.RecordingEvidenceProjectionTest do
         channels: 1,
         timestamp: 0,
         policy_revision: 0,
-        source_participant_ids: ["room"],
+        source_participant_ids: ["__room__"],
         payload: <<1_000::little-16, 2_000::little-16>>,
         recording_duplicate_frames: 2,
         recording_selected_connection_id: "conn-b"
@@ -42,7 +42,7 @@ defmodule Vxpipe.Persistence.RecordingEvidenceProjectionTest do
         channels: 1,
         timestamp: 2,
         policy_revision: 0,
-        source_participant_ids: ["room"],
+        source_participant_ids: ["__room__"],
         payload: <<3_000::little-16, 4_000::little-16>>,
         recording_duplicate_frames: 1,
         recording_selected_connection_id: "conn-a"

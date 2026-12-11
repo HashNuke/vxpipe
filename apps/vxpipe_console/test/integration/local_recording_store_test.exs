@@ -43,7 +43,7 @@ defmodule Vxpipe.Console.Test.LocalRecordingStoreTest do
 
     assert <<"RIFF", 42::little-32, "WAVE", _format::binary-size(24), "data", 6::little-32,
              1::little-16, 0::little-16, 123::little-16>> =
-             File.read!(Path.join([dir, "call-a", "room-a", "room-a-room.wav"]))
+             File.read!(Path.join([dir, "call-a", "room-a", "__room__-a-room.wav"]))
 
     assert {:ok, %{object_key: "recordings/room"}} =
              LocalRecordingStore.complete(session, %{}, [])

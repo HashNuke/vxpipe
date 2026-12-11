@@ -128,6 +128,13 @@
     }
   },
   "cases": [
+    {"name": "reserved participant key __room__", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__room__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": ["participants", "__room__"]},
+    {"name": "reserved participant key __entry__", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__entry__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": ["participants", "__entry__"]},
+    {"name": "reserved participant key __x__", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__x__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": ["participants", "__x__"]},
+    {"name": "reserved participant key __", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": ["participants", "__"]},
+    {"name": "allowed participant key room", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "room"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": null},
+    {"name": "allowed participant key __prefix", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "__prefix"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": null},
+    {"name": "allowed participant key suffix__", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "suffix__"], "value": {"type": "human", "connection": {"service": "web", "mode": "receive", "admission": "transfer"}}}], "expected_path": null},
     {
       "name": "briefing accepts Liquid literals",
       "base": "incoming",

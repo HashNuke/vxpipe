@@ -147,7 +147,7 @@ defmodule Vxpipe.Console.RecordingMatroskaS3Test do
     body = response(conn, 200)
 
     assert binary_part(body, 0, 4) == <<0x1A, 0x45, 0xDF, 0xA3>>
-    assert body =~ "room"
+    assert body =~ "__room__"
     assert body =~ "caller"
     assert body =~ "caller-1"
 
@@ -248,7 +248,7 @@ defmodule Vxpipe.Console.RecordingMatroskaS3Test do
             |> Enum.map(&get_in(&1, ["tags", "title"]))
             |> Enum.sort()
 
-          assert titles == ["caller", "caller-1", "room"]
+          assert titles == ["__room__", "caller", "caller-1"]
 
           assert Enum.all?(streams, fn stream ->
                    stream["codec_name"] in ["pcm_s16le", "pcm_s16le_planar"] and

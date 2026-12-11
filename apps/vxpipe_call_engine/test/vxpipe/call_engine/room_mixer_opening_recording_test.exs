@@ -64,7 +64,7 @@ defmodule Vxpipe.CallEngine.RoomMixerOpeningRecordingTest do
     # Room opening is externally observable on the room track.
     assert {:ok, [room_frame]} = RoomMixer.take(room_sub, 4)
     assert room_frame.mode == :room_track
-    assert room_frame.source_participant_ids == ["room"]
+    assert room_frame.source_participant_ids == ["__room__"]
     assert decode(room_frame.payload) == [1_111, 1_111]
 
     # No early participant audio leaks to individual tracks.

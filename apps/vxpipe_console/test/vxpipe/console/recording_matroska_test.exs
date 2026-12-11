@@ -25,7 +25,7 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
 
     assert {:ok, parsed} = parse_matroska(file)
     assert parsed.doc_type == "matroska"
-    assert parsed.track_names == ["room", "caller", "caller-1"]
+    assert parsed.track_names == ["__room__", "caller", "caller-1"]
     assert parsed.timecode_scale == 1_000_000
     assert parsed.duration_ms == 3_000
 
@@ -107,7 +107,7 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
   end
 
   test "track names fall back to participant ids and suffix reconnections" do
-    assert RecordingMatroska.track_name(%{kind: :room_track}) == "room"
+    assert RecordingMatroska.track_name(%{kind: :room_track}) == "__room__"
 
     assert RecordingMatroska.track_name(%{
              kind: :participant_track,
@@ -219,7 +219,7 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
     assert {:ok, file} = read_all(matroska, 1_048_576)
     assert byte_size(file) == total
     assert {:ok, parsed} = parse_matroska(file)
-    assert parsed.track_names == ["room", "late"]
+    assert parsed.track_names == ["__room__", "late"]
     [room, late] = parsed.tracks
     assert byte_size(room.audio) == timeline_samples * 2
     assert binary_part(room.audio, 0, 48_000 * 2) == room_payload

@@ -76,7 +76,7 @@ defmodule Vxpipe.Calls.CallArtifact do
   def new(_attributes), do: {:error, :invalid_call_artifact}
 
   @spec track_name(map()) :: String.t()
-  def track_name(%{kind: :room_track}), do: "room"
+  def track_name(%{kind: :room_track}), do: "__room__"
   def track_name(%{kind: :full_mix}), do: "full_mix"
 
   def track_name(%{kind: :participant_track} = artifact) do
