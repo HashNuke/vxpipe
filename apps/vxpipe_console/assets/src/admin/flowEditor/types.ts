@@ -108,6 +108,11 @@ export type AgentParticipant = ParticipantBase & {
   variable_permissions?: Record<string, VariablePermission>;
   guardrails?: Guardrails;
 };
+export type EntryParticipant = ParticipantBase & {
+  type: "entry";
+  wait_for_key_ms?: number;
+  on_no_key?: "hangup" | "handoff";
+};
 export type Participant = HumanParticipant | AgentParticipant;
 export type VariableType = "array" | "boolean" | "integer" | "null" | "number" | "object" | "string";
 export type VariableSchema = {
@@ -145,7 +150,7 @@ export type FlowSource = {
   outgoing_call?: { callee: string; handled_by: string; ring_timeout_ms?: number };
   entry_caller?: string;
   entry_receiver?: string;
-  participants: Record<string, Participant>;
+  participants: Record<string, Participant | EntryParticipant> & { __entry__?: EntryParticipant };
   defaults?: { capabilities?: Capabilities };
   opening_audio?: OpeningAudio | null;
   wait_sounds?: WaitSounds;

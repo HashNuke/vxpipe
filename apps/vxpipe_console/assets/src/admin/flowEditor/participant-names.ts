@@ -43,7 +43,7 @@ export function nextParticipantKey(source: FlowSource, floor = 0): { key: string
 
 /** Choose `Base`, `Base 2`, … avoiding every effective name in the flow. */
 export function uniqueParticipantName(source: FlowSource, base: string): string {
-  const taken = new Set(Object.keys(source.participants).map((key) => canonicalParticipantName(effectiveParticipantName(source, key))));
+  const taken = new Set(Object.keys(source.participants).filter(key => key !== "__entry__").map((key) => canonicalParticipantName(effectiveParticipantName(source, key))));
   const root = canonicalParticipantName(base) || "Participant";
   if (!taken.has(root)) return root;
   for (let index = 2; ; index++) {

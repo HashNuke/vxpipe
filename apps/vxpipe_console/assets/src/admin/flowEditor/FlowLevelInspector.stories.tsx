@@ -134,3 +134,15 @@ export const BooleanVariableEnum: Story = {
     await expect(body.getByRole("checkbox", { name: "contact / phone enum" })).toBeDisabled();
   },
 };
+
+const entryMenu = structuredClone(incoming);
+entryMenu.source.schema_version = "20261128.01";
+entryMenu.source.participants.__entry__ = {
+  type: "entry", keypad_actions: { caller: {
+    "1": { type: "transfer", participant: "intake" },
+    "2": { type: "transfer", participant: "specialist" },
+  } }, on_no_key: "handoff",
+};
+entryMenu.source.media_policy = { record_audio: true };
+export const EntryKeypadMenu: Story = { args: { initial: entryMenu, initialTab: "connection" } };
+export const RecordDuringEntry: Story = { args: { initial: entryMenu, initialTab: "media" } };

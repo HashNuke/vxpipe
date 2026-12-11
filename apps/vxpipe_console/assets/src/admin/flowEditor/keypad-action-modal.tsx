@@ -18,10 +18,12 @@ const targetIcons = { variable: <Braces />, agent: <Bot />, human: <UserRound />
 
 export function KeypadActionModal({ document, participantKey, actions, editing: initial, issues = [], onClose, onSave, returnFocus }: Props) {
   const human = document.source.participants[participantKey]?.type === "human";
+  const entry = participantKey === "__entry__";
+  const transferOnly = human || entry;
   const pressers = selectablePressers(document, participantKey);
-  const [presser, setPresser] = useState<Presser>(initial?.pressed_by ?? pressers[0] ?? "caller");
+  const [presser, setPresser] = useState<Presser>(entry ? "caller" : initial?.pressed_by ?? pressers[0] ?? "caller");
   const [key, setKey] = useState<KeypadKey | undefined>(initial?.key);
-  const [type, setType] = useState<KeypadAction["type"]>(initial?.type ?? (human ? "transfer" : "variable"));
+  const [type, setType] = useState<KeypadAction["type"]>(entry ? "transfer" : initial?.type ?? (human ? "transfer" : "variable"));
   const [query, setQuery] = useState("");
   const [id, setId] = useState(initial && targetId(initial));
   const [open, setOpen] = useState(false);
@@ -29,7 +31,7 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
   const variable = type === "variable";
   const options = variable ? variables : transfers;
   const selected = options.find(option => targetId(option.action) === id);
-  const label = variable ? "Variable" : human ? "Transfer destination" : "Destination";
+  const label = variable ? "Variable" : transferOnly ? "Transfer destination" : "Destination";
   const availableKey = key && keypadKeys.includes(key) && keyAvailable(actions, presser, key, initial);
 
   const issueId = useId();
@@ -62,7 +64,7 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
                 disabled={!keyAvailable(actions, presser, digit, initial)} onChange={() => setKey(digit)} />{digit}
             </label>)}</div>
         </fieldset>
-        {(!human || type !== "transfer") && <fieldset aria-describedby={actionIssue.id}><legend className="mb-2 text-sm font-medium">Action</legend>
+        {(!transferOnly || type !== "transfer") && <fieldset aria-describedby={actionIssue.id}><legend className="mb-2 text-sm font-medium">Action</legend>
           <div className="grid grid-cols-2 gap-2">{(["variable", "transfer"] as const).map(mode => {
             const Icon = mode === "variable" ? Braces : PhoneForwarded;
             return <label key={mode} className={choiceStyle}>
@@ -77,6 +79,7 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
           <div className="min-h-15">
             {!options.length ? <p className="flex min-h-15 items-center rounded-md border border-dashed px-3 py-1 text-sm leading-4 text-muted-foreground">{variable
               ? "This agent can’t write any boolean variables. Give it write access in Section permissions above."
+              : entry ? "Add an agent or a human with transfer admission to choose a destination."
               : human ? "Add an agent to the flow to choose a transfer destination."
               : "This agent has no transfer destinations. Add one in the Transfers tab."}</p>
             : <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>

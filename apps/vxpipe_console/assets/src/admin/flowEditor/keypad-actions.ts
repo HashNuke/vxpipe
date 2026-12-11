@@ -1,3 +1,4 @@
+import { isTransferDestination } from "./transfer-destination";
 import { record, type ObjectValue } from "./validationFields";
 import { keypadPressers, transferAllowlist } from "./participant-fields";
 import { effectiveParticipantName } from "./participant-names";
@@ -114,9 +115,11 @@ export function keypadOptions({ source }: SourceDocument, participantKey: string
   }
   const allowlist = owner ? transferAllowlist(owner) : [];
   for (const participant of Object.keys(source.participants)) {
-    if (transferIssue(source.participants, participantKey, participant, allowlist)) continue;
+    const kind = source.participants[participant]!.type;
+    if (kind === "entry" || transferIssue(source.participants, participantKey, participant, allowlist)) continue;
+    if (participantKey === "__entry__" && !isTransferDestination(source, participant)) continue;
     transfers.push({ action: { type: "transfer", participant }, label: effectiveParticipantName(source, participant),
-      kind: source.participants[participant]!.type });
+      kind });
   }
   const byLabel = (a: TargetOption, b: TargetOption) => a.label.localeCompare(b.label);
   return { variables: variables.sort(byLabel), transfers: transfers.sort(byLabel) };

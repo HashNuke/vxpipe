@@ -4,7 +4,9 @@ import type { AgentParticipant, FlowSource, CapabilitySelection, FirstMessage, M
 
 export function participant(source: FlowSource, key: string): Participant {
   if (!Object.hasOwn(source.participants, key)) throw new Error("That participant no longer exists.");
-  return source.participants[key]!;
+  const value = source.participants[key]!;
+  if (key === "__entry__" || value.type === "entry") throw new Error("Choose an agent or human participant.");
+  return value;
 }
 
 export function agent(source: FlowSource, key: string): AgentParticipant {

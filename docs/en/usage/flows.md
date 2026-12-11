@@ -300,9 +300,17 @@ does not show it.
 
 ### Entry keypad menu
 
-In the flow JSON, add an Entry participant to offer a menu before the caller reaches
-`handled_by`. For example, this menu sends callers who press 1 to Billing and sends
-callers who wait to the default handler.
+Select the **Entry** card to open **Call settings → Connection**. Under **Keypad**,
+choose **Add**, select a key and a transfer destination, then **Save** the action.
+Repeat for each destination. Callers must wait until the opening finishes to press a key.
+
+With at least one action, set **Wait for a key (seconds)** to 1–30 (default 7).
+Under **If no key is pressed**, choose **Hang up** (default) or **Hand off to**
+the participant selected in **Handled by**. Browser callers have no keypad and
+always get this outcome. Delete the last action to restore immediate handoff.
+
+For example, this source sends callers who press 1 to Billing and callers who
+wait to the default handler.
 
 ```json
 {
@@ -362,7 +370,12 @@ call's runtime state.
 
 Recording is opt-in and transcript persistence is separate. In
 **Call settings → Media**, **Record audio** defaults to **Off**; turn it
-**On** to record the call. A participant-level **Don't record** silences that
+**On** to record the call. **Record during Entry** appears directly below and is
+checked by default. Clear it to silence every track from pick-up until Entry
+hands off or the call ends. Turning **Record audio** off hides the checkbox and
+keeps your choice for the next time recording is enabled.
+
+A participant-level **Don't record** silences that
 participant's present interval in every track, and a call-wide off records
 nothing. An Allow choice elsewhere does not override a call-wide denial or grant
 another participant access to private media. Tools have separate [visibility and

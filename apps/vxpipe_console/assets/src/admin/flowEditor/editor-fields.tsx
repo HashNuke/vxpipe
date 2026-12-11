@@ -30,8 +30,8 @@ export function NumberField({ value, onChange, ...props }: FieldProps & { value?
   return <Field {...props}>{(control) => <Input {...control} type="number" value={value ?? ""} onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))} />}</Field>;
 }
 /** Present seconds while keeping the flow contract in integer milliseconds. */
-export function DurationField({ value, onChange, ...props }: FieldProps & { value?: number; onChange: (milliseconds: number | undefined) => void }) {
-  return <Field {...props}>{(control) => <Input {...control} type="number" step="0.001" value={value === undefined ? "" : value / 1000} onChange={(event) => onChange(event.target.value === "" ? undefined : Math.round(Number(event.target.value) * 1000))} />}</Field>;
+export function DurationField({ value, onChange, min, max, ...props }: FieldProps & { min?: number; max?: number; value?: number; onChange: (milliseconds: number | undefined) => void }) {
+  return <Field {...props}>{(control) => <Input {...control} type="number" min={min} max={max} step="0.001" value={value === undefined ? "" : value / 1000} onChange={(event) => onChange(event.target.value === "" ? undefined : Math.round(Number(event.target.value) * 1000))} />}</Field>;
 }
 /** Unlike bounded timing controls, arbitrary source values must retain integer precision. */
 export function SourceNumberField({ value, onChange, ...props }: FieldProps & { value?: number | bigint; onChange: (value: number | bigint | undefined) => void }) {

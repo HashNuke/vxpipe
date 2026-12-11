@@ -146,7 +146,7 @@ recorded with the call.
 Twilio calls. Vxpipe reads presses from the media stream; Telnyx's
 `call.dtmf.received` webhook copy is ignored, so each press counts once.
 
-An incoming caller or outgoing callee can press a key after the opening to choose a destination in the [Entry keypad menu](flows.md#entry-keypad-menu). For example, map 1 to an agent and keep the default hangup outcome to screen outgoing calls. Browser callers have no keypad and reach the configured timeout outcome.
+An incoming caller or outgoing callee can press a key after the opening to choose a destination in the [Entry keypad menu](flows.md#entry-keypad-menu). In **Call settings → Connection → Keypad**, map 1 to an agent and keep the default **Hang up** outcome to screen outgoing calls. Browser callers have no keypad and reach the configured timeout outcome.
 
 After Entry hands off, a caller's press is matched against the agent or staff member handling the call. After a transfer, the new
 participant's keypad actions apply, not the previous one's. A press is ignored,
