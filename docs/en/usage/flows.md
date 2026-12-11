@@ -74,25 +74,33 @@ seconds and accepts 5–60 seconds. See [Telephony](telephony.md).
 
 ## Models and speech
 
-In an agent’s **Models** tab, choose **Inherit from call settings** to follow the
-call’s model type, model and voice. This is the default for new agents.
-The inherited settings are visible and read-only. Choose a specific model type
-to edit the model or voice for that agent. Changing
-the call from **LLM + Text-to-Speech** to **Speech-to-Speech** also switches every
-agent set to inherit. Choosing a specific model type for one agent affects only
-that agent. Selecting **Inherit from call settings** again clears its model and
-voice overrides.
+Open **Call settings → Models** to configure the defaults for this flow.
 
-In a flow, an agent with no response-model selections and no `model_type`
-follows the call defaults. Set `model_type` to `llm` or `speech_to_speech` to
-choose a response path explicitly. Within that path, omitted capabilities use
-compatible call defaults. A participant selection replaces the whole capability,
-including its provider options. Human participants can have speech-to-text.
+| Control | What it selects |
+| --- | --- |
+| AI agent type | The response path for agents that inherit the call type. |
+| Text-to-Speech (TTS) | The voice that speaks an LLM agent’s reply. |
+| LLM | The model that generates the text of an LLM agent’s reply. |
+| Speech-to-Speech (STS) | The native speech model for an agent on the STS path. |
+| Speech-to-Text (STT) | The recognizer for human speech. |
+| Decisions | The model that evaluates enabled guardrail questions. |
 
-Selections contain supported provider/model identifiers and public options.
-`credential_name`, where used, identifies a saved binding; it never contains an
-API key. Endpoint overrides, authentication headers and arbitrary modules are not
-flow options.
+Every flow sets `defaults.model_type` to `llm` or `speech_to_speech`. On an
+agent’s **Models** tab, **Inherit from call settings** follows that choice.
+You can also select a type just for that agent. Within the selected path, an
+agent uses each call selection unless it has its own override. An override
+replaces the full selection, including its provider, model, credential and voice.
+
+Switching either type, including switching back to **Inherit**, preserves the
+saved models for both paths. For example, an agent can keep a named STS voice
+while using the call’s LLM and TTS. Switching the agent back to STS restores
+that voice.
+
+A draft can be saved with a missing response model or Decisions model. Review
+the affected agents and fields before publishing. Both LLM and TTS are required
+on the text path. STS is required on the native path. When a selected TTS model
+requires a voice, choose one before saving, even if its path is inactive.
+Use `credential_name` to refer to a saved provider connection.
 
 Use the agent participant's `first_message.mode` to choose who speaks first.
 
@@ -135,14 +143,14 @@ The model receives “Use transfer to reach p5.” Copying a selected participan
 
 Source ranges count UTF-8 bytes from the start of the prompt. The end offset is exclusive. When sending source through HTTP or MCP, include a binding for each occurrence that should compile. For example, a prompt beginning with `{{case.status}}` uses `{"kind":"variable","section":"case","field":"status","text":"{{case.status}}","start":0,"end":15}`. The model sees `case.status` and can use `read_variables` to read its value. Use bracket notation for fields such as `{{case["claim number"]}}`.
 
-Existing flows using `20261125.01` or `20261128.01` can adopt names and mentions on their next draft edit. Opening them preserves the original references and source. Historical versions `20260915.01` and `20261004.01` remain read-only. If a tab opened before the editor update encounters a save conflict, copy any unsaved instructions, refresh the browser page, reopen the latest revision and reapply your edit. Select any participant or tool you want to bind.
+The editor accepts flow source using `20261128.01`. Opening a saved revision preserves its authored names, references and source. If a tab opened before the editor update encounters a save conflict, copy any unsaved instructions, refresh the browser page, reopen the latest revision and reapply your edit. Select any participant or tool you want to bind.
 
 
 ### Participant guardrails
 
 To connect TypeSafe, open **Integrations → AI models → TypeSafe**, enter the API key from the TypeSafe console and choose **Save**. Existing OpenAI and Google AI Studio connections also support Decisions. [TypeSafe console](https://console.typesafe.ai/)
 
-In **Call settings → Models**, choose the Decisions provider and model. A flow with guardrail questions requires a Decisions model before it can be saved or published. The editor uses the configured connection. TypeSafe provides the Jev models and uses the provider ID `jev` in the flow. Open an agent’s **Guardrails** tab to add questions. Each agent has its own lists and shares the call’s Decisions selection. An empty list makes zero provider requests for that event.
+In **Call settings → Models**, choose the Decisions provider and model. A flow with guardrail questions requires a Decisions model before publication. The editor uses the configured connection. TypeSafe provides the Jev models and uses the provider ID `jev` in the flow. Open an agent’s **Guardrails** tab to add questions. Each agent has its own lists and shares the call’s Decisions selection. An empty list makes zero provider requests for that event.
 
 | Event | When the questions run |
 | --- | --- |
