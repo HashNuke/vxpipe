@@ -46,7 +46,11 @@ immediate action. Native speech-to-speech agents use their existing tool schemas
 Every transfer to an agent starts a fresh conversation, including a return to an
 earlier agent. The destination receives its own instructions and the Call Variables
 sections it can read. This also applies to older publications and prepared plans.
-Transfers to humans use the private briefing reason and configured transfer notice.
+Transfers to humans speak the transfer reason followed by the staff member's
+[private briefing](telephony.md#private-briefings).
+
+On phone calls, an agent's [keypad actions](flows.md#keypad-actions) let the
+caller press a key to transfer or set a boolean variable without a tool call.
 
 Transfer and variable tools are derived from their respective permissions. A
 prompt cannot grant access to an unselected tool or destination.

@@ -40,6 +40,24 @@ connection plus a `room` track, all aligned to the same room-clock zero. Calls
 without a recording show **Not recorded**, and calls whose flow requested a
 recording the installation could not store show **Recording unavailable**.
 
+## Inspect keypad presses, transfers and variables
+
+In the call's **Conversation** tab, each keypad press is its own item, such as
+**Keypad press 6 by Caller**. Below it, the action appears in the tool call
+format, for example **Transfer to Billing** or
+**Set service_request.callback_requested = true**, with **Completed** or
+**Failed**. An ignored press explains why: **No matching action**, **No one was
+handling the call yet** or **A transfer was already in progress**.
+
+Transfer activity rows show what started the transfer:
+**Keypad: Key 9 pressed by Front desk**, or **Agent tool call**, which links to
+the agent's tool call card. A staff member's press shows their participant name.
+
+The **Variables** tab lists each declared variable. The link icon before a
+variable's name jumps to the keypad press or tool call that last changed it. The
+icon is disabled when the variable was not set during the call. Calls recorded
+before this feature have no links.
+
 ## Inspect a guardrail failure
 
 Open the call’s **Conversation** tab. A failed caller input stays in its original position. An unsent response and its proposed tools appear together with a red edge. Each indented card shows the questions that failed at that stage. Hover, focus or tap a result icon to see the recorded probability of Yes, its comparison with the configured threshold, and the required answer. At the threshold the inferred answer is Yes.
