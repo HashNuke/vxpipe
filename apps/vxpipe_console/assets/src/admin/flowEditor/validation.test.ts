@@ -80,3 +80,14 @@ test("briefing interpolation accepts quoted tag delimiters and flags bare undecl
     expect.objectContaining({ path, reason: "must use declared variable paths and standard Liquid filters" }),
   );
 });
+
+test("keypad issues follow keypad order across presser groups", () => {
+  const path = ["participants", "support", "keypad_actions"];
+  const target = { type: "transfer", participant: "missing" };
+  const groups = { self: { "1": target, "0": target }, caller: { "#": target, "1": target, "*": target } };
+  const source = changed(fixture.bases.keypad, [{ path, value: groups }]);
+  expect(validateSource(source).map(issue => issue.path.slice(3))).toEqual([
+    ["caller", "1", "participant"], ["self", "1", "participant"], ["self", "0", "participant"],
+    ["caller", "*", "participant"], ["caller", "#", "participant"],
+  ]);
+});

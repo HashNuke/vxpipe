@@ -264,30 +264,33 @@ Agent key `9` → **Reception** lets the staff member send the caller back to th
 Reception agent. Each key can be used once per presser, so a staff participant
 can have both Caller `9` and Agent `9`.
 
-Rows are sorted by presser and key, and show **Key 6** with a **Caller** or
+Rows are sorted by key (1–9, 0, `*`, `#`), with Caller before Agent for the same
+key. Each row shows **Key 6**, for example, with a **Caller** or
 **Agent** badge, an icon for the action and its target. Renaming a participant
-updates its keypad references. If a target becomes invalid, for example the
+updates transfer targets that reference it. If a target becomes invalid, for example the
 destination was removed from Transfers, write access was revoked, or the variable
 was deleted or is no longer boolean, the row stays and shows the issue. Edit or
 delete it before saving. Read-only documents show the rows without Add, Edit or
 Delete.
 
-In JSON, `keypad_actions` is an array on the participant. This agent transfers
+In JSON, `keypad_actions` groups actions by presser, then by key. This agent transfers
 to `billing` on key 6 and sets `service_request.callback_requested` on key 1:
 
 ```json
 {
-  "keypad_actions": [
-    {"key": "6", "pressed_by": "caller", "type": "transfer", "participant": "billing"},
-    {"key": "1", "pressed_by": "caller", "type": "variable", "section": "service_request", "path": ["callback_requested"]}
-  ]
+  "keypad_actions": {
+    "caller": {
+      "6": {"type": "transfer", "participant": "billing"},
+      "1": {"type": "variable", "section": "service_request", "path": ["callback_requested"]}
+    }
+  }
 }
 ```
 
-`pressed_by` is `"caller"` or, on a human participant, that participant's own
-key. `participant` names a participant key, and `path` lists the property names
+Use `caller` for a caller press. On human participants, use `self` for a staff press.
+`participant` names a participant key, and `path` lists the property names
 inside `section`. Unknown fields, keys and action types are rejected. An absent
-or empty array means no keypad actions.
+or empty object means no keypad actions. A presser with an empty object has no actions.
 
 The flow also accepts an optional top-level `"dtmf": {"source": "media_stream"}`.
 It defaults to `media_stream`, which is currently the only value, and the editor

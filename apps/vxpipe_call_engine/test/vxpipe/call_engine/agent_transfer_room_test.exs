@@ -1839,22 +1839,17 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                      tools: Keyword.get(options, :reception_tools, %{}),
                      keypad_actions:
                        if(Keyword.get(options, :keypad),
-                         do: [
-                           %{
-                             key: "1",
-                             pressed_by: "caller",
-                             type: "variable",
-                             section: "order",
-                             path: ["callback", "requested"]
-                           },
-                           %{
-                             key: "6",
-                             pressed_by: "caller",
-                             type: "transfer",
-                             participant: "billing"
+                         do: %{
+                           "caller" => %{
+                             "1" => %{
+                               type: "variable",
+                               section: "order",
+                               path: ["callback", "requested"]
+                             },
+                             "6" => %{type: "transfer", participant: "billing"}
                            }
-                         ],
-                         else: []
+                         },
+                         else: %{}
                        ),
                      variable_permissions: reception_permissions,
                      transfers: ["billing"]

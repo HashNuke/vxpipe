@@ -1,3 +1,4 @@
+import { record, type ObjectValue } from "./validationFields";
 import { Pencil, PhoneForwarded, Plus, Trash2, Braces } from "lucide-react";
 import { useRef, useState } from "react";
 import { Badge } from "../components/ui/badge";
@@ -5,7 +6,7 @@ import { IssueAnchor } from "./issue-anchor";
 import { editSource } from "./editSource";
 import { KeypadActionModal } from "./keypad-action-modal";
 import { Button } from "../components/ui/button";
-import { keyAvailable, keypadKeys, missingPresser, presserLabel, selectablePressers, type KeypadAction } from "./keypad-actions";
+import { keyAvailable, keypadKeys, keypadRows, presserLabel, selectablePressers, type KeypadAction, type KeypadKey } from "./keypad-actions";
 import { effectiveParticipantName } from "./participant-names";
 import type { SourceDocument, SourceIssue } from "./types";
 
@@ -17,72 +18,83 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
   const owner = document.source.participants[participantKey];
   const human = owner?.type === "human";
   const stored = owner?.keypad_actions;
-  const rows = Array.isArray(stored) ? stored : [];
+  const rows = keypadRows(stored);
+  type Row = typeof rows[number];
   const path = ["participants", participantKey, "keypad_actions"];
-  const actions = rows.filter(editableRow);
   const pressers = selectablePressers(document, participantKey);
-  const canAdd = pressers.some(presser => keypadKeys.some(key => keyAvailable(actions, presser, key)));
-  const presserRank = (presser: string) => presser === "caller" ? 0 : presser === participantKey ? 1 : 2;
-  const sorted = [...actions].sort((a, b) => presserRank(a.pressed_by) - presserRank(b.pressed_by)
-    || a.pressed_by.localeCompare(b.pressed_by) || keypadKeys.indexOf(a.key) - keypadKeys.indexOf(b.key));
-  const [modal, setModal] = useState<number | "add" | null>(null);
-  const editing = typeof modal === "number" ? rows[modal] : undefined;
+  const canAdd = pressers.some(presser => keypadKeys.some(key => keyAvailable(rows, presser, key)));
+  const [modal, setModal] = useState<Row | "add" | null>(null);
+  const editing = modal && modal !== "add" ? editableAction(modal) : undefined;
   const opener = useRef<HTMLButtonElement>(null);
 
-  function change(original?: number, updated?: KeypadAction) {
-    const next = [...rows];
-    if (original !== undefined) next.splice(original, 1, ...(updated ? [updated] : []));
-    else if (updated) next.push(updated);
+  function change(original?: Row, updated?: KeypadAction) {
     onChange(editSource(document, source => {
       const participant = source.participants[participantKey]!;
-      if (next.length) participant.keypad_actions = next;
+      const groups = participant.keypad_actions ?? {};
+      if (original) {
+        const sourceGroups: ObjectValue = groups;
+        const group = sourceGroups[original.pressed_by];
+        if (record(group)) {
+          delete group[original.key];
+          if (!Object.keys(group).length) delete sourceGroups[original.pressed_by];
+        }
+      }
+      if (updated) {
+        const { pressed_by, key, ...target } = updated;
+        (groups[pressed_by] ??= {})[key] = target;
+      }
+      if (Object.keys(groups).length) participant.keypad_actions = groups;
       else delete participant.keypad_actions;
     }));
   }
-  function open(button: HTMLButtonElement, editing: number | "add") {
+  function open(button: HTMLButtonElement, editing: Row | "add") {
     opener.current = button;
     setModal(editing);
   }
   return <section aria-label="Keypad" className="space-y-3">
     <div className="flex items-center justify-between gap-3">
       <h3 className="text-sm font-semibold">Keypad</h3>
-      {!document.readOnly && <Button size="sm" variant="secondary" disabled={!canAdd || (stored !== undefined && !Array.isArray(stored))} onClick={event => open(event.currentTarget, "add")}>
+      {!document.readOnly && <Button size="sm" variant="secondary" disabled={!canAdd || (stored !== undefined && !record(stored))} onClick={event => open(event.currentTarget, "add")}>
         <Plus />Add
       </Button>}
     </div>
-    {stored !== undefined && !Array.isArray(stored) && <IssueAnchor path={path} issues={issues}>Edit the keypad actions in Participant JSON.</IssueAnchor>}
-    {rows.map((row, index) => !editableRow(row) && <IssueAnchor key={index} path={[...path, String(index)]} issues={issues} className="rounded-md border p-3">
-      <div className="flex items-center justify-between text-sm">Keypad action {index + 1}
-        {!document.readOnly && <Button variant="ghost" size="icon-sm" aria-label={`Delete keypad action ${index + 1}`} onClick={() => change(index)}><Trash2 /></Button>}
-      </div>
-    </IssueAnchor>)}
-    {!rows.length && (stored === undefined || Array.isArray(stored)) && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+    {stored !== undefined && !record(stored) && <IssueAnchor path={path} issues={issues}>Edit the keypad actions in Participant JSON.</IssueAnchor>}
+    {record(stored) && Object.entries(stored).map(([presser, group]) =>
+      (!record(group) || !pressers.some(name => name === presser)) &&
+      <IssueAnchor key={presser} path={[...path, presser]} issues={issues}>Edit this presser in Participant JSON.</IssueAnchor>)}
+    {!rows.length && (stored === undefined || record(stored)) && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
       {human ? "Assign a key to let the caller or staff member transfer the call to an agent."
         : "Assign a key to let the caller transfer the call or set a boolean variable."}
     </p>}
-    {sorted.map(action => {
+    {rows.map(row => {
+      const rowPath = [...path, row.pressed_by, row.key];
+      const id = JSON.stringify(rowPath);
+      const action = editableAction(row);
+      if (!action) return <IssueAnchor key={id} path={rowPath} issues={issues} className="rounded-md border p-3">
+        <div className="flex items-center justify-between text-sm">Key {row.key}
+          {!document.readOnly && <Button variant="ghost" size="icon-sm" aria-label={`Delete keypad action ${row.key}`} onClick={() => change(row)}><Trash2 /></Button>}
+        </div>
+      </IssueAnchor>;
       const { key } = action;
-      const presser = presserLabel(document.source, participantKey, action.pressed_by);
+      const presser = presserLabel(action.pressed_by);
       const variable = action.type === "variable";
       const Icon = variable ? Braces : PhoneForwarded;
       const label = variable ? [action.section, ...action.path].join(".") : effectiveParticipantName(document.source, action.participant);
-      const index = rows.indexOf(action);
-      return <IssueAnchor key={index} path={[...path, String(index)]} issues={issues} className="rounded-md border border-border/70 bg-card px-3 py-2">
+      return <IssueAnchor key={id} path={rowPath} issues={issues} className="rounded-md border border-border/70 bg-card px-3 py-2">
         <div className="flex min-h-7 items-center justify-between gap-3">
           <div className="flex items-center gap-2"><span className="text-sm font-semibold">Key {key}</span><Badge variant="secondary">{presser}</Badge></div>
           {!document.readOnly && <div className="flex gap-1">
-            <Button size="icon-sm" variant="ghost" aria-label={`Edit ${presser} key ${key}`} onClick={event => open(event.currentTarget, index)}><Pencil /></Button>
-            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${presser} key ${key}`} onClick={() => change(index)}><Trash2 /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={`Edit ${presser} key ${key}`} onClick={event => open(event.currentTarget, row)}><Pencil /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${presser} key ${key}`} onClick={() => change(row)}><Trash2 /></Button>
           </div>}
         </div>
         <p className="flex items-start gap-2 pb-1 text-sm"><Icon aria-label={variable ? "Variable" : "Transfer"} role="img" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 wrap-anywhere">{label}</span>
         </p>
-        {missingPresser(document.source, action.pressed_by) && <p className="text-xs text-destructive">Missing participant.</p>}
       </IssueAnchor>;
     })}
-    {modal !== null && <KeypadActionModal document={document} participantKey={participantKey} actions={actions}
-      issues={modal === "add" ? [] : issues.filter(issue => path.every((part, i) => issue.path[i] === part) && issue.path[3] === String(modal))}
+    {modal !== null && <KeypadActionModal document={document} participantKey={participantKey} actions={rows}
+      issues={modal === "add" ? [] : issues.filter(issue => path.every((part, i) => issue.path[i] === part) && issue.path[3] === modal.pressed_by && issue.path[4] === modal.key)}
       editing={editing} onClose={() => setModal(null)}
       returnFocus={() => opener.current?.focus()} onSave={action => {
         change(modal === "add" ? undefined : modal, action);
@@ -91,9 +103,11 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
   </section>;
 }
 
-// Source JSON may predate validation. Keep malformed rows addressable by source index.
-function editableRow(row: KeypadAction) {
-  return row && typeof row.key === "string" && typeof row.pressed_by === "string" &&
-    (row.type === "transfer" ? typeof row.participant === "string" :
-      row.type === "variable" && typeof row.section === "string" && Array.isArray(row.path) && row.path.every(part => typeof part === "string"));
+function editableAction({ value, key, pressed_by }: ReturnType<typeof keypadRows>[number]): KeypadAction | undefined {
+  if (!record(value) || !keypadKeys.includes(key as KeypadKey) || (pressed_by !== "caller" && pressed_by !== "self")) return;
+  const position = { key: key as KeypadKey, pressed_by } as const;
+  if (value.type === "transfer" && typeof value.participant === "string")
+    return { ...position, type: "transfer", participant: value.participant };
+  if (value.type === "variable" && typeof value.section === "string" && Array.isArray(value.path) && value.path.every(part => typeof part === "string"))
+    return { ...position, type: "variable", section: value.section, path: value.path };
 }

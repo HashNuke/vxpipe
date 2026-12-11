@@ -45,11 +45,11 @@ describe("keypad options", () => {
   });
   it("reserves keys per presser and exempts only the original pair when editing", () => {
     const caller = { key: "9", pressed_by: "caller", type: "transfer", participant: "billing" } as const;
-    const staff = { ...caller, pressed_by: "staff" } as const;
+    const staff = { ...caller, pressed_by: "self" } as const;
     expect(keyAvailable([caller], "caller", "9")).toBe(false);
-    expect(keyAvailable([caller], "staff", "9")).toBe(true);
+    expect(keyAvailable([caller], "self", "9")).toBe(true);
     expect(keyAvailable([caller, staff], "caller", "9", caller)).toBe(true);
-    expect(keyAvailable([caller, staff], "staff", "9", caller)).toBe(false);
+    expect(keyAvailable([caller, staff], "self", "9", caller)).toBe(false);
   });
 });
 

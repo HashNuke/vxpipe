@@ -19,9 +19,9 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       input =
         transfer_flow()
         |> Map.merge(extra)
-        |> put_in([:participants, "reception", :keypad_actions], [
-          %{key: "9", type: "transfer", pressed_by: "caller", participant: "billing"}
-        ])
+        |> put_in([:participants, "reception", :keypad_actions], %{
+          "caller" => %{"9" => %{type: "transfer", participant: "billing"}}
+        })
 
       assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
       assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
@@ -41,6 +41,20 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
     end
   end
 
+  test "orders keypad actions by digit then presser and resolves self to the owner" do
+    transfer = %{"type" => "transfer", "participant" => "billing"}
+    keys = ~w(1 2 3 4 5 6 7 8 9 0 * #)
+    group = Map.new(keys, &{&1, transfer})
+    actions = %{"self" => group, "caller" => group}
+
+    input = put_in(transfer_flow(), [:participants, "caller", :keypad_actions], actions)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+
+    assert Enum.map(plan.participants["caller"].keypad_actions, &{&1.key, &1.pressed_by}) ==
+             for(key <- keys, presser <- [:caller, "caller"], do: {key, presser})
+  end
+
   @tag :tmp_dir
   test "a fresh VM safely decodes keypad actions and compiled private briefings", %{tmp_dir: dir} do
     input =
@@ -49,9 +63,9 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
         [:participants, "caller", :transfer_notice],
         "{% for n in (1..2) %}{% assign label = ticket.flag | default: 'hold' %}{% capture line %}{{ n }} {{ label }}{% endcapture %}{{ line }}{% endfor %}"
       )
-      |> put_in([:participants, "caller", :keypad_actions], [
-        %{key: "9", type: "transfer", pressed_by: "caller", participant: "billing"}
-      ])
+      |> put_in([:participants, "caller", :keypad_actions], %{
+        "caller" => %{"9" => %{type: "transfer", participant: "billing"}}
+      })
       |> Map.put(:call_variables, %{
         sections: %{
           "ticket" => %{

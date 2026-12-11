@@ -512,8 +512,9 @@ test.each([["intake", "specialist"], ["specialist", "intake"]])("Data actions fo
   await screen.findByRole("button", { name: "Edit Caller key 6" });
   click("Participant JSON");
   const participant = JSON.parse((screen.getByRole("textbox", { name: "Participant JSON" }) as HTMLTextAreaElement).value);
-  expect(participant.keypad_actions).toEqual([{ key: "6", pressed_by: "caller", type: "transfer", participant: target }]);
-  participant.keypad_actions[0].key = "#";
+  expect(participant.keypad_actions).toEqual({ caller: { "6": { type: "transfer", participant: target } } });
+  participant.keypad_actions.caller["#"] = participant.keypad_actions.caller["6"];
+  delete participant.keypad_actions.caller["6"];
   fill("Participant JSON", JSON.stringify(participant));
   click("Apply JSON");
   saveDraft();

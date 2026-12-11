@@ -428,9 +428,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
           type: "agent",
           prompt: "Answer the caller.",
           tools: %{},
-          keypad_actions: [
-            %{key: "6", pressed_by: "caller", type: "transfer", participant: "billing"}
-          ],
+          keypad_actions: %{"caller" => %{"6" => %{type: "transfer", participant: "billing"}}},
           transfers: ["billing"],
           first_message: %{mode: "wait_for_input"},
           capabilities: %{speech_to_speech: speech}
