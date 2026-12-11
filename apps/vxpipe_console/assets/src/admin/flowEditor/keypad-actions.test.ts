@@ -6,6 +6,14 @@ const document: SourceDocument = {
   readOnly: false,
   source: {
     schema_version: "20261128.01",
+    defaults: {
+      model_type: "llm",
+      capabilities: {
+        model_inference: { provider: "fixture", model: "test" },
+        text_to_speech: { provider: "morse", model: "morse" },
+        speech_to_text: { provider: "morse", model: "morse" },
+      },
+    },
     participants: {
       intake: { type: "agent", prompt: "", transfers: ["billing", "staff", "removed"],
         variable_permissions: { request: ["read", "write"], private: ["read"] } },

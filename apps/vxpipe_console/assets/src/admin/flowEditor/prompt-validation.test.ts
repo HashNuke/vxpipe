@@ -3,7 +3,12 @@ import { parseSource } from "./source";
 import { validateSource } from "./validation";
 
 function sourceWithMentions() {
-  return parseSource(JSON.stringify({ schema_version: "20261125.01",
+  return parseSource(JSON.stringify({ schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     incoming_call: { caller: "caller", handled_by: "intake" },
     participants: {
       caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
@@ -76,14 +81,9 @@ test("malformed shapes, unknown fields and out-of-bounds fail", () => {
   expect(Paths([{ ...base, section: "case" }])).toContainEqual(["participants", "intake", "prompt_mentions", "0", "section"]);
 });
 
-test("historical schemas reject prompt mentions even when empty", () => {
+test("historical schemas are rejected on schema_version", () => {
   const document = sourceWithMentions();
-  document.source.schema_version = "20261004.01";
-  const intake = document.source.participants.intake!;
-  if (intake.type !== "agent") throw new Error("expected agent");
-  intake.prompt = "Help the caller schedule an appointment. Ask which date and time they prefer, confirm the details, and transfer to the specialist when needed. Transfer to @specialist now.";
-  (intake as unknown as { prompt_mentions: unknown[] }).prompt_mentions = [];
-  expect(validateSource(document.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions"]);
+  expect(() => parseSource(JSON.stringify({ ...document.source, schema_version: "20261004.01" }))).toThrow(/schema version/i);
 });
 
 test("participant labels reject bad spelling and outgoing callee", () => {
@@ -99,7 +99,12 @@ test("participant labels reject bad spelling and outgoing callee", () => {
     ];
     expect(validateSource(document.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "text"]);
   }
-  const outgoing = parseSource(JSON.stringify({ schema_version: "20261125.01",
+  const outgoing = parseSource(JSON.stringify({ schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     outgoing_call: { callee: "callee", handled_by: "intake" },
     participants: {
       callee: { type: "human", connection: { service: "twilio", mode: "dial", admission: "start_call", number: "+15551234567" } },
@@ -144,7 +149,12 @@ test("dot notation beyond 128 chars must use bracket canonical form", () => {
   const dotText = `{{case.${long}}}`;
   const bracketText = `{{case["${long}"]}}`;
   const build = (text: string) => {
-    const document = parseSource(JSON.stringify({ schema_version: "20261125.01",
+    const document = parseSource(JSON.stringify({ schema_version: "20261128.01",
+      defaults: { model_type: "llm", capabilities: {
+        model_inference: { provider: "fixture", model: "test" },
+        text_to_speech: { provider: "morse", model: "morse" },
+        speech_to_text: { provider: "morse", model: "morse" },
+      } },
       incoming_call: { caller: "caller", handled_by: "intake" },
       participants: {
         caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },

@@ -21,7 +21,11 @@ const variables: SourceDocument = { ...editorFixture, source: { ...editorFixture
   },
 } };
 const incoming = structuredClone(editorFixture);
-incoming.source.defaults = { capabilities: { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } } } };
+incoming.source.defaults = { model_type: "llm", capabilities: {
+  model_inference: { provider: "fixture", model: "test" },
+  text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } },
+  speech_to_text: { provider: "morse", model: "morse" },
+} };
 incoming.source.opening_audio = { type: "text", text: "Welcome to reception. This call may be recorded to help us improve our service." };
 const outgoing = structuredClone(incoming);
 delete outgoing.source.incoming_call;
@@ -50,7 +54,7 @@ export const Variables: Story = { args: { initialTab: "variables" }, play: async
   await expect(canvas.getByRole("heading", { name: "contact" })).toBeVisible();
 } };
 export const NestedVariables: Story = { args: { initial: variables, initialTab: "variables" } };
-export const ReadOnlyVariables: Story = { args: { initial: { ...variables, readOnly: true, source: { ...variables.source, schema_version: "20260915.01" } }, initialTab: "variables" } };
+export const ReadOnlyVariables: Story = { args: { initial: { ...variables, readOnly: true }, initialTab: "variables" } };
 export const Defaults: Story = { args: { initialTab: "defaults" } };
 export const Media: Story = { args: { initialTab: "media" }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
@@ -100,7 +104,10 @@ export const AllPhoneNumbersInUse: Story = { args: { initial: editorFixture, pho
 } };
 
 const fileOpening = { type: "file_url" as const, url: "https://example.test/welcome.wav" };
-const speechDefaults = { capabilities: { speech_to_speech: { provider: "google", model: "gemini-live" } } };
+const speechDefaults = { model_type: "speech_to_speech" as const, capabilities: {
+  speech_to_speech: { provider: "google", model: "gemini-live" },
+  speech_to_text: { provider: "morse", model: "morse" },
+} };
 const speechOpening: SourceDocument = { ...editorFixture, source: { ...editorFixture.source, defaults: speechDefaults, opening_audio: fileOpening } };
 export const SpeechToSpeechFileOpening: Story = {
   args: { initialTab: "connection", initial: speechOpening },

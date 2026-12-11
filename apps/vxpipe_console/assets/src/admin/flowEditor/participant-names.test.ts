@@ -9,7 +9,12 @@ import type { FlowSource } from "./types";
 
 function source(participants: FlowSource["participants"], sequence?: number): FlowSource {
   return {
-    schema_version: "20261125.01",
+    schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     incoming_call: { caller: "p1", handled_by: "p2" },
     ...(sequence === undefined ? {} : { participant_key_sequence: sequence }),
     participants,

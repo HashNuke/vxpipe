@@ -3,10 +3,16 @@ import { parseSource } from "./source";
 import { setCapability, setFirstMessage, setMediaPolicy, setTools, setWaitSounds } from "./edits";
 
 function document() {
-  return parseSource(JSON.stringify({ schema_version: "20261125.01", incoming_call: { caller: "caller", handled_by: "assistant" }, participants: {
+  return parseSource(JSON.stringify({ schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "google", model: "original" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
+    incoming_call: { caller: "caller", handled_by: "assistant" }, participants: {
     caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
     assistant: { type: "agent", prompt: "Help.", first_message: { mode: "fixed_text", text: "Hello" } },
-  }, defaults: { capabilities: { model_inference: { provider: "google", model: "original" } } } }));
+  } }));
 }
 
 
@@ -19,7 +25,17 @@ test("capability overrides can be set and cleared without changing inherited sel
   expect(edited.source.participants.assistant?.capabilities?.text_to_speech?.options?.voice).toBe("hannah");
   expect(edited.source.defaults).toEqual(original.source.defaults);
   expect(setCapability(edited, "assistant", "text_to_speech", undefined)).toEqual(original);
-  expect(setCapability(original, null, "model_inference", undefined).source.defaults).toBeUndefined();
+  const clearedInference = setCapability(original, null, "model_inference", undefined);
+  expect(clearedInference.source.defaults?.capabilities).not.toHaveProperty("model_inference");
+  expect(clearedInference.source.defaults?.capabilities).toMatchObject({
+    text_to_speech: { provider: "morse", model: "morse" },
+    speech_to_text: { provider: "morse", model: "morse" },
+  });
+  const clearedAll = setCapability(
+    setCapability(clearedInference, null, "text_to_speech", undefined),
+    null, "speech_to_text", undefined,
+  );
+  expect(clearedAll.source.defaults).toEqual({ model_type: "llm" });
 });
 
 test("field operations distinguish omission from explicit silence and clean removed tool visibility", () => {

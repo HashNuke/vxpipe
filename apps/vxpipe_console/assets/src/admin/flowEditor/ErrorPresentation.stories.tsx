@@ -18,7 +18,11 @@ import { validateSource } from "./validation";
 import "../admin.css";
 
 const initial = structuredClone(editorFixture);
-initial.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" } } };
+initial.source.defaults = { model_type: "llm", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  text_to_speech: { provider: "morse", model: "morse" },
+  speech_to_text: { provider: "morse", model: "morse" },
+} };
 initial.source.participants.intake = { type: "agent", prompt: "Help the caller.", tools: { slots: { type: "mcp", integration: "calendar", tool: "find_slots" } } };
 const invalid = structuredClone(initial);
 if (invalid.source.participants.intake?.type === "agent") invalid.source.participants.intake.prompt = "";

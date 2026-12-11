@@ -66,7 +66,7 @@ test("outgoing entry offers request or fixed number, never variable or web, and 
 });
 test("opening audio inherits the call default voice and supports text, file and removal", async () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { capabilities: { text_to_speech: { provider: "deepgram", model: "flux" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } }, speech_to_text: { provider: "morse", model: "morse" } } };
   render(<Harness entry initial={initial} />);
   fireEvent.click(screen.getByRole("switch", { name: "Opening audio" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Opening message" }), { target: { value: "Welcome to reception." } });
@@ -123,7 +123,7 @@ test("deleting a human destination confirms removal and cleans transfer referenc
 });
 test("human Models show only speech recognition and edit only the selected participant", async () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Speech to text"]);
@@ -171,12 +171,12 @@ test("participant forms omit descriptions and preserve saved values when editing
 
 test("opening a saved document preserves nullable fields, omitted admission and explicit voice options", () => {
   const initial = outgoing();
-  initial.source.schema_version = "20261004.01";
   initial.readOnly = true;
-  initial.source.opening_audio = { type: "text", text: "Welcome", text_to_speech: { provider: "deepgram", model: "flux-haley-en", options: { encoding: "linear16" } } };
+  initial.source.opening_audio = { type: "text", text: "Welcome" };
   initial.source.participants.caller!.description = null;
   const view = render(<Harness entry initial={initial} />);
-  expect(screen.getByText(/Saved opening voice/)).toHaveTextContent("flux-haley-en");
+  expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome");
+  expect(screen.getByRole("switch", { name: "Opening audio" })).toBeChecked();
   expect(saved()).toEqual(initial.source);
   view.unmount();
   initial.source.opening_audio = null;
@@ -187,7 +187,7 @@ test("opening a saved document preserves nullable fields, omitted admission and 
 
 test("an inherited provider absent from the catalog stays visible without changing saved source", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { capabilities: { speech_to_text: { provider: "__proto__", model: "saved" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "__proto__", model: "saved" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("__proto__ (saved)");

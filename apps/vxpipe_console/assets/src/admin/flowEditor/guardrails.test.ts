@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import { parseSource, serializeSource } from "./source";
 import { validateSource } from "./validation";
-import { setCapability } from "./edits";
 import { renameParticipant } from "./participants";
 import { formatThreshold, moveGuardrailQuestion, parseThreshold, passPreview, setGuardrailQuestions } from "./guardrails";
 
@@ -9,7 +8,15 @@ function baseSource(version = "20261128.01") {
   return {
     schema_version: version,
     incoming_call: { caller: "caller", handled_by: "intake" },
-    defaults: { capabilities: { decisions: { provider: "openai", model: "gpt-6-luna" } } },
+    defaults: {
+      model_type: "llm",
+      capabilities: {
+        model_inference: { provider: "fixture", model: "test" },
+        text_to_speech: { provider: "morse", model: "morse" },
+        speech_to_text: { provider: "morse", model: "morse" },
+        decisions: { provider: "openai", model: "gpt-6-luna" },
+      },
+    },
     participants: {
       caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
       intake: {
@@ -98,31 +105,28 @@ test("guardrails survive JSON serialization without generated ids", () => {
   expect(roundTripped.source).toEqual(document.source);
 });
 
-test("schema versions keep old revisions read-only without rewriting", () => {
+test("the editor accepts only the current flow schema", () => {
   const current = parseSource(JSON.stringify(baseSource("20261128.01")));
   expect(current.readOnly).toBe(false);
-  const retained = parseSource(JSON.stringify(baseSource("20261125.01")));
-  expect(retained.readOnly).toBe(false);
-  expect(JSON.parse(serializeSource(retained))).toMatchObject({ schema_version: "20261125.01" });
-  const historical = parseSource(JSON.stringify(baseSource("20261004.01")));
-  expect(historical.readOnly).toBe(true);
-  expect(() => parseSource(JSON.stringify(baseSource("20990101.01")))).toThrow();
+  for (const version of ["20260915.01", "20261004.01", "20261125.01", "20990101.01"]) {
+    expect(() => parseSource(JSON.stringify(baseSource(version)))).toThrow(/schema version/i);
+  }
 });
 
 test("empty question lists need no Decisions model", () => {
   const source = baseSource();
   delete (source.participants.intake as Record<string, unknown>).guardrails;
-  delete (source.defaults as Record<string, unknown>).capabilities;
+  delete (source.defaults.capabilities as Record<string, unknown>).decisions;
   const document = parseSource(JSON.stringify(source));
   expect(validateSource(document.source)).toEqual([]);
 });
 
 test("questions without a Decisions model are flagged on the call settings", () => {
   const source = baseSource();
-  delete (source.defaults as Record<string, unknown>).capabilities;
+  delete (source.defaults.capabilities as Record<string, unknown>).decisions;
   const document = parseSource(JSON.stringify(source));
   expect(validateSource(document.source)).toEqual(
-    expect.arrayContaining([expect.objectContaining({ path: ["defaults", "capabilities", "decisions", "provider"] })]),
+    expect.arrayContaining([expect.objectContaining({ code: "missing_model_selection", path: ["defaults", "capabilities", "decisions"] })]),
   );
 });
 
@@ -137,6 +141,7 @@ test("per-agent Decisions overrides are rejected", () => {
 
 test("turn checks are rejected for speech-to-speech agents", () => {
   const source = baseSource();
+  (source.participants.intake as Record<string, unknown>).model_type = "speech_to_speech";
   (source.participants.intake as Record<string, unknown>).capabilities = { speech_to_speech: { provider: "openai", model: "gpt-live-1" } };
   const document = parseSource(JSON.stringify(source));
   const issues = validateSource(document.source);
@@ -145,6 +150,14 @@ test("turn checks are rejected for speech-to-speech agents", () => {
     expect.objectContaining({ path: ["participants", "intake", "guardrails", "after_turn"] }),
   ]));
   expect(issues.some((issue) => issue.path.join(".") === "participants.intake.guardrails.before_outgoing_transfer")).toBe(false);
+});
+
+test("a dormant speech selection under an LLM agent does not reject turn checks", () => {
+  const source = baseSource();
+  (source.participants.intake as Record<string, unknown>).capabilities = { speech_to_speech: { provider: "openai", model: "gpt-live-1" } };
+  const document = parseSource(JSON.stringify(source));
+  expect(validateSource(document.source).filter((issue) => issue.path.join(".").includes("guardrails.before_turn"))).toEqual([]);
+  expect(validateSource(document.source).filter((issue) => issue.path.join(".").includes("guardrails.after_turn"))).toEqual([]);
 });
 
 test("malformed thresholds, ids and responses are rejected with field paths", () => {
@@ -166,13 +179,6 @@ test("malformed thresholds, ids and responses are rejected with field paths", ()
   ]));
 });
 
-test("guardrails need the new schema version", () => {
-  const document = parseSource(JSON.stringify(baseSource("20261125.01")));
-  expect(validateSource(document.source)).toEqual(
-    expect.arrayContaining([expect.objectContaining({ path: ["participants", "intake", "guardrails"] })]),
-  );
-});
-
 test("question lists are bounded", () => {
   const source = baseSource();
   const guardrails = (source.participants.intake as unknown as { guardrails: { before_turn: Record<string, unknown>[] } }).guardrails;
@@ -183,16 +189,9 @@ test("question lists are bounded", () => {
   );
 });
 
-test("adding guardrails to a retained editable revision upgrades only the new draft", () => {
+test("a retained revision source is rejected on schema_version", () => {
   const source = baseSource("20261125.01");
   delete (source.participants.intake as Record<string, unknown>).guardrails;
   delete (source.defaults as Record<string, unknown>).capabilities;
-  const retained = parseSource(JSON.stringify(source));
-  const selected = setCapability(retained, null, "decisions", { provider: "openai", model: "gpt-6-luna" });
-  const questions = [{ question: "Is this in scope?", required_answer: "yes" as const }];
-  const edited = setGuardrailQuestions(retained, "intake", "before_turn", questions);
-  expect(selected.source.schema_version).toBe("20261128.01");
-  expect(edited.source.schema_version).toBe("20261128.01");
-  expect(validateSource(setGuardrailQuestions(selected, "intake", "before_turn", questions).source)).toEqual([]);
-  expect(retained.source).toEqual(source);
+  expect(() => parseSource(JSON.stringify(source))).toThrow(/schema version/i);
 });

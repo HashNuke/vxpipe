@@ -6,7 +6,12 @@ import { validateSource } from "./validation";
 function documentWithBinding() {
   const prompt = "Check {{case.status}} today with extra instructions to reach one hundred characters for the agent prompt validation rule.";
   const start = new TextEncoder().encode(prompt.slice(0, prompt.indexOf("{{case.status}}"))).length;
-  return parseSource(JSON.stringify({ schema_version: "20261125.01",
+  return parseSource(JSON.stringify({ schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     incoming_call: { caller: "caller", handled_by: "assistant" },
     participants: {
       caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },

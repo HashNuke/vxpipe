@@ -4,7 +4,13 @@ import { addParticipant, addParticipantWithDefaults, removeParticipant, renamePa
 import { editedKeys, participantRenames, snapshotKeys } from "./participant-renames";
 
 function document() {
-  return parseSource(JSON.stringify({schema_version: "20261125.01", incoming_call: {caller: "caller", handled_by: "assistant"}, participants: {
+  return parseSource(JSON.stringify({schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
+    incoming_call: {caller: "caller", handled_by: "assistant"}, participants: {
     caller: {type: "human", connection: {service: "web", mode: "receive", admission: "start_call"}},
     assistant: {type: "agent", prompt: "Keep assistant in this literal prompt.", transfers: ["human"], while_present: {audio_routes: {assistant: ["caller"]}}},
     human: {type: "human", connection: {service: "web", mode: "receive", admission: "transfer"}},
@@ -66,10 +72,9 @@ test("adding participants and changing transfers keeps a single edge and generat
   expect(addParticipant(document(), "support", "human").source.participants.support).toMatchObject({type: "human", connection: {service: "web", mode: "receive", admission: "transfer"}});
 });
 
-test("historical documents cannot be edited even if a caller changes the read-only flag", () => {
-  const old = {...document(), readOnly: false};
-  old.source.schema_version = "20260915.01";
-  expect(() => addParticipant(old, "new", "agent")).toThrow("read-only");
+test("historical schemas are rejected on schema_version", () => {
+  const raw = JSON.stringify({ ...document().source, schema_version: "20260915.01" });
+  expect(() => parseSource(raw)).toThrow(/schema version/i);
 });
 
 test("new human transfers require transfer admission, while stale references can still be removed", () => {
@@ -125,7 +130,12 @@ test("clearing a name falls back to the ref without touching references", () => 
 
 test("a name edit preserves recovery and keyed policies with no rename map", () => {
   const initial = parseSource(JSON.stringify({
-    schema_version: "20261125.01",
+    schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     incoming_call: { caller: "caller", handled_by: "assistant" },
     transfer_policy: { attempt_timeout_ms: 10000, recovery_destination: "assistant" },
     participants: {

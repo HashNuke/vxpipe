@@ -22,12 +22,19 @@ function AgentInspectorStory({ theme, initial, initialTab, toolCatalog = toolCat
   </div></main></EditorTheme>;
 }
 const initial = structuredClone(editorFixture);
-initial.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } } } };
+initial.source.defaults = { model_type: "llm", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } },
+  speech_to_text: { provider: "morse", model: "morse" },
+} };
 initial.source.participants.reviewer = { type: "agent", prompt: "Help with billing questions.", description: "Billing specialist" };
 const voice = structuredClone(initial);
 voice.source.participants.intake!.capabilities = { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" } } };
 const speechToSpeech = structuredClone(initial);
-speechToSpeech.source.defaults = { capabilities: { speech_to_speech: recommendedSelection(modelCatalogFixture, "speech_to_speech", "google") } };
+speechToSpeech.source.defaults = { model_type: "speech_to_speech", capabilities: {
+  speech_to_speech: recommendedSelection(modelCatalogFixture, "speech_to_speech", "google"),
+  speech_to_text: { provider: "morse", model: "morse" },
+} };
 const fixed = structuredClone(initial);
 if (fixed.source.participants.intake?.type === "agent") fixed.source.participants.intake.first_message = { mode: "fixed_text", text: "Hello, how can I help you today?" };
 const tools = structuredClone(initial);
@@ -74,6 +81,15 @@ export const AgentTransfers: Story = { args: { initialTab: "transfers" }, play: 
 export const InvalidLegacyTransfer: Story = { args: { initialTab: "transfers", initial: invalidLegacyTransfer } };
 export const VoiceAndModel: Story = { name: "Models", args: { initialTab: "voice", initial: voice } };
 export const SpeechToSpeech: Story = { args: { initialTab: "voice", initial: speechToSpeech } };
+const inactiveOverride = structuredClone(initial);
+if (inactiveOverride.source.participants.intake?.type === "agent") {
+  inactiveOverride.source.participants.intake.model_type = "llm";
+  inactiveOverride.source.participants.intake.capabilities = {
+    text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" }, credential_name: "distinct" },
+    speech_to_speech: { provider: "google", model: "gemini-3.8-live" },
+  };
+}
+export const InactiveOverrideVisible: Story = { args: { initialTab: "voice", initial: inactiveOverride } };
 export const FixedFirstMessage: Story = { args: { initial: fixed } };
 export const Tools: Story = { args: { initialTab: "tools", initial: tools } };
 const savedConnection = "00000001-0000-4000-8000-000000000001";

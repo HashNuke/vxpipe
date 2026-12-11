@@ -53,17 +53,41 @@ export const MediaRecordingOn: Story = { args: { panel: "media", initial: { ...e
 export const WaitSounds: Story = { args: { panel: "wait", initial: { ...editorFixture, source: { ...editorFixture.source, wait_sounds: { transfer_to_agent: "https://example.test/wait.wav", transfer_joining: null } } } } };
 export const AllSilent: Story = { args: { panel: "wait", initial: { ...editorFixture, source: { ...editorFixture.source, wait_sounds: null } } } };
 export const Advanced: Story = { args: { panel: "advanced", initial: { ...editorFixture, source: { ...editorFixture.source, transfer_policy: { attempt_timeout_ms: 900 } } } } };
-export const HistoricalReadOnly: Story = { args: { panel: "advanced", initial: { ...editorFixture, readOnly: true, source: { ...editorFixture.source, schema_version: "20260915.01" } } } };
-export const DefaultModels: Story = { args: { panel: "defaults" } };
-export const SavedVoice: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { capabilities: { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" } } } } } } } };
-export const LegacyModel: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { capabilities: { text_to_speech: { provider: "deepgram", model: "flux-haley-en", options: { encoding: "linear16", sample_rate: 48000 } } } } } } } };
+export const HistoricalReadOnly: Story = { args: { panel: "advanced", initial: { ...editorFixture, readOnly: true } } };
+export const DefaultModels: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  text_to_speech: { provider: "morse", model: "morse" },
+  speech_to_text: { provider: "morse", model: "morse" },
+} } } } } };
+export const BothFamiliesPreserved: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "speech_to_speech", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" } },
+  speech_to_speech: { provider: "google", model: "gemini-3.8-live" },
+  speech_to_text: { provider: "morse", model: "morse" },
+} } } } } };
+export const SavedVoice: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" } },
+  speech_to_text: { provider: "morse", model: "morse" },
+} } } } } };
+export const LegacyModel: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  text_to_speech: { provider: "deepgram", model: "flux-haley-en", options: { encoding: "linear16", sample_rate: 48000 } },
+  speech_to_text: { provider: "morse", model: "morse" },
+} } } } } };
 // Synthetic descriptor exercises the declared list contract; it is not a runtime provider.
 export const KnownVoicesFixture: Story = { args: {
   panel: "defaults",
   catalog: { text_to_speech: { fixture: [{ id: "listed-voices", name: "Story fixture", default: true, voices: { type: "list", parameter: "speaker", values: [{ id: "a", name: "Alpha", default: true }, { id: "b", name: "Beta", default: false }] } }] } },
-  initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { capabilities: { text_to_speech: { provider: "fixture", model: "listed-voices", options: { speaker: "a" } } } } } },
+  initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+    model_inference: { provider: "fixture", model: "test" },
+    text_to_speech: { provider: "fixture", model: "listed-voices", options: { speaker: "a" } },
+    speech_to_text: { provider: "morse", model: "morse" },
+  } } } },
 } };
-export const StructuredOptionsFixture: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { capabilities: {
+export const StructuredOptionsFixture: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+  model_inference: { provider: "google", model: "gemini-2.5-flash" },
+  speech_to_text: { provider: "morse", model: "morse" },
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah", encoding: "linear16", sample_rate: 48000 }, provider_options: { example: { enabled: true, values: [null, "sample"] } } },
 } } } } } };
 
@@ -73,7 +97,10 @@ export const ZenMux: Story = {
   args: {
     panel: "defaults",
     initial: { ...editorFixture, source: { ...editorFixture.source, conversation_languages: ["es-MX", "en-US"],
-      defaults: { capabilities: { text_to_speech: { provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview",
-        credential_name: "office", options: { voice: "Kore" } } } } } },
+      defaults: { model_type: "llm", capabilities: {
+        model_inference: { provider: "google", model: "gemini-2.5-flash" },
+        speech_to_text: { provider: "morse", model: "morse" },
+        text_to_speech: { provider: "zenmux", model: "google/gemini-3.1-flash-tts-preview",
+          credential_name: "office", options: { voice: "Kore" } } } } } },
   },
 };

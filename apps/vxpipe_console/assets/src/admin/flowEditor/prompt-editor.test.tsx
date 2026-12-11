@@ -105,7 +105,12 @@ test("a participant rename updates the highlight while the saved prompt stays in
 
 test("the participant picker excludes the outgoing call recipient even in a stale transfer list", () => {
   render(<AgentPromptPanel participantKey="p1" document={{ readOnly: false, source: {
-    schema_version: "20261125.01",
+    schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     call_variables: { sections: { constructor: { schema: { type: "object" as const, properties: { secret: { type: "string" as const } } } } } },
     outgoing_call: { callee: "p2", handled_by: "p1" },
     participants: {
@@ -121,7 +126,13 @@ test("the participant picker excludes the outgoing call recipient even in a stal
 
 test("a removed prototype-named reference preserves its authored mention label", () => {
   render(<AgentPromptPanel participantKey="p1" document={{ readOnly: false, source: {
-    schema_version: "20261125.01", participants: {
+    schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
+    participants: {
       p1: { type: "agent", prompt: "Call @Desk.", prompt_mentions: [
         { start: 5, end: 10, text: "@Desk", kind: "participant", participant_ref: "constructor" },
       ] },

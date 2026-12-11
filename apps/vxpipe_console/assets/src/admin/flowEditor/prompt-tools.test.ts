@@ -5,7 +5,12 @@ import { promptToolOptions } from "./prompt-tools";
 
 function baseSource(): FlowSource {
   return {
-    schema_version: "20261125.01",
+    schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     participants: {
       caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
       intake: {
@@ -117,7 +122,7 @@ test("platform idle aliases are excluded for speech agents but kept for llm", ()
   expect(llm.some((o) => o.ref === "pause")).toBe(true);
 });
 
-test("platform idle exclusion follows effective speech mode including inherited capability", () => {
+test("platform idle exclusion follows the explicit effective type with harmless dormant bindings", () => {
   const source = baseSource();
   const agent = source.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
@@ -127,13 +132,21 @@ test("platform idle exclusion follows effective speech mode including inherited 
   };
   delete agent.model_type;
   agent.capabilities = { speech_to_speech: { provider: "test", model: "test" } };
-  expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(false);
+  expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(true);
 
   delete agent.capabilities;
-  source.defaults = { capabilities: { speech_to_speech: { provider: "test", model: "test" } } };
+  source.defaults = { model_type: "speech_to_speech", capabilities: {
+    speech_to_speech: { provider: "test", model: "test" },
+    speech_to_text: { provider: "morse", model: "morse" },
+  } };
   expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(false);
 
-  delete source.defaults;
+  source.defaults = { model_type: "llm", capabilities: {
+    model_inference: { provider: "fixture", model: "test" },
+    text_to_speech: { provider: "morse", model: "morse" },
+    speech_to_text: { provider: "morse", model: "morse" },
+    speech_to_speech: { provider: "test", model: "test" },
+  } };
   expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(true);
 });
 
