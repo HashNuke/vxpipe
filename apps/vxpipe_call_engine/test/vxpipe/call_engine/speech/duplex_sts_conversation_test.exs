@@ -19,6 +19,14 @@ defmodule Vxpipe.CallEngine.Speech.DuplexSTSConversationTest do
     assert {:error, :invalid_configuration} = DuplexSTS.configure(clock: :fast)
   end
 
+  test "duplex always emits native final text and rejects the removed transcript option" do
+    assert {:ok, descriptor} = DuplexSTS.configure([])
+    assert descriptor.output_transcript?
+
+    assert {:error, :invalid_configuration} = DuplexSTS.configure(output_transcript: false)
+    assert {:error, :invalid_configuration} = DuplexSTS.configure(output_transcript: true)
+  end
+
   test "advance is rejected while the realtime clock owns the session" do
     %{session: session, provider: provider} = start_session(clock: :realtime)
     assert {:error, :unsupported_operation} = DuplexSTS.advance(provider, 20)

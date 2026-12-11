@@ -59,10 +59,13 @@ defmodule Vxpipe.CallEngine.Speech.STSTurnControlTest do
     assert {:error, :unsupported_operation} = Session.input_activity(session, :started)
   end
 
-  test "transcript source and turn control stay independent selections" do
-    assert {:ok, no_output} = MorseSTS.configure(turn_control: "hybrid", output_transcript: false)
-    assert no_output.turn_control == "hybrid"
-    refute no_output.output_transcript?
+  test "turn control stays independent and the removed transcript option is rejected" do
+    assert {:ok, hybrid} = MorseSTS.configure(turn_control: "hybrid")
+    assert hybrid.turn_control == "hybrid"
+    assert hybrid.output_transcript?
+
+    assert {:error, :invalid_configuration} =
+             MorseSTS.configure(turn_control: "hybrid", output_transcript: false)
 
     assert {:ok, external} = MorseSTS.configure(turn_control: "external")
     assert external.endpointing == :external

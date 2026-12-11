@@ -14,7 +14,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
 
   @impl true
   def configure(options) do
-    allowed = [:model | Config.option_keys()] ++ [:turn_control, :output_transcript]
+    allowed = [:model | Config.option_keys()] ++ [:turn_control]
 
     with true <- is_list(options) and Keyword.keyword?(options),
          true <- length(Keyword.keys(options)) == length(Enum.uniq(Keyword.keys(options))),
@@ -23,8 +23,6 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
          true <- Vxpipe.CallEngine.Speech.Model.supported?(models(), model),
          {turn_control, rest} = Keyword.pop(options, :turn_control, "provider"),
          true <- turn_control in @turn_controls,
-         {output_transcript, rest} = Keyword.pop(rest, :output_transcript, true),
-         true <- is_boolean(output_transcript),
          {:ok, config} <- Config.new(rest) do
       Descriptor.new(
         kind: :sts,
@@ -56,7 +54,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
         turn_control: turn_control,
         turn_control_supported: @turn_controls,
         input_transcript?: true,
-        output_transcript?: output_transcript,
+        output_transcript?: true,
         output_settlement: :transcript_end,
         history_reconciliation?: false,
         output_shape: :turns,
@@ -604,7 +602,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
 
   defp start_output(state, turn_ref, output_ref, reply) do
     with {:ok, encoder} <- Encoder.start(state.config, reply),
-         :ok <- maybe_emit_output_transcript(state, turn_ref, reply) do
+         :ok <- emit_output_transcript(state, turn_ref, reply) do
       state = %{
         state
         | pending_replies: Map.delete(state.pending_replies, turn_ref),
@@ -624,10 +622,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     end
   end
 
-  defp maybe_emit_output_transcript(%{descriptor: %{output_transcript?: false}}, _turn, _reply),
-    do: :ok
-
-  defp maybe_emit_output_transcript(state, turn_ref, reply) do
+  defp emit_output_transcript(state, turn_ref, reply) do
     Event.emit(state.channel, :output_transcript, turn_ref: turn_ref, text: reply, final: true)
   end
 

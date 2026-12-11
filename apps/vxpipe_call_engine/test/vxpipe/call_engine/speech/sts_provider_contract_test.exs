@@ -123,10 +123,13 @@ defmodule Vxpipe.CallEngine.Speech.STSProviderContractTest do
     assert external.turn_control == "external"
   end
 
-  test "morse STS descriptor honours transcript options" do
-    assert {:ok, no_output} = MorseSTS.configure(output_transcript: false)
-    refute no_output.output_transcript?
-    assert no_output.input_transcript?
+  test "morse STS always emits native final text and rejects the removed transcript option" do
+    assert {:ok, descriptor} = MorseSTS.configure([])
+    assert descriptor.output_transcript?
+    assert descriptor.input_transcript?
+
+    assert {:error, :invalid_configuration} = MorseSTS.configure(output_transcript: false)
+    assert {:error, :invalid_configuration} = MorseSTS.configure(output_transcript: true)
   end
 
   test "STS descriptors admit the conversational activity and text-settlement vocabulary" do
@@ -149,16 +152,13 @@ defmodule Vxpipe.CallEngine.Speech.STSProviderContractTest do
     refute Event.supported?(%Event{kind: :completed}, descriptor)
   end
 
-  test "STS transcript direction is explicit and gated by descriptor coverage" do
+  test "STS transcript direction is explicit and always covers native output text" do
     assert {:ok, with_text} = MorseSTS.configure([])
-    assert {:ok, without_output} = MorseSTS.configure(output_transcript: false)
 
     turn = make_ref()
 
     assert Event.supported?(%Event{kind: :input_transcript}, with_text)
     assert Event.supported?(%Event{kind: :output_transcript}, with_text)
-    refute Event.supported?(%Event{kind: :output_transcript}, without_output)
-    assert Event.supported?(%Event{kind: :input_transcript}, without_output)
 
     assert {:ok, %Event{kind: :input_transcript, turn_ref: ^turn}} =
              Event.build(:input_transcript, turn_ref: turn, text: "hello")
@@ -233,7 +233,7 @@ defmodule Vxpipe.CallEngine.Speech.STSProviderContractTest do
              Registry.fetch_capability("deepgram", :sts)
   end
 
-  test ":sts adapter resolution is manifest-gated with no fallback" do
+  test "Deepgram and Rime do not offer native speech-to-speech adapters" do
     for provider <- ["deepgram", "rime"] do
       selection = %CapabilitySelection{
         kind: :speech_to_speech,
@@ -244,7 +244,7 @@ defmodule Vxpipe.CallEngine.Speech.STSProviderContractTest do
         provider_options: %{}
       }
 
-      assert {:error, :unsupported_provider_capability} = CapabilityCatalog.adapter(selection)
+      assert {:error, :unsupported_capability} = CapabilityCatalog.adapter(selection)
     end
   end
 end
