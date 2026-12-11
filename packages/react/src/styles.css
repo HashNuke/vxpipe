@@ -950,6 +950,52 @@
   color: var(--vx-muted);
   font-size: 12px;
 }
+.vx-keypad {
+  margin: 0 0 20px 44px;
+}
+.vx-keypad header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 13px;
+  color: var(--vx-ink);
+}
+.vx-keypad header time {
+  color: var(--vx-muted);
+  font: 12px var(--vx-mono);
+  white-space: nowrap;
+}
+.vx-keypad p, .vx-transfer-trigger {
+  margin: 0;
+  color: var(--vx-muted);
+  font-size: 12px;
+}
+.vx-transfer-trigger { display: block; }
+.vx-history-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vx-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.vx-keypad .vx-timeline-tool { margin: 0; }
+.vx-console :is(.vx-keypad, .vx-timeline-tool):focus {
+  outline: 1px dotted color-mix(in oklch, var(--vx-muted) 80%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+@media (max-width: 480px) {
+  .vx-keypad .vx-tool-summary {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+}
+.vx-keypad .vx-keypad-failure { padding: 0 12px 10px; }
 .vx-timeline-activity time,
 .vx-timeline-log time {
   margin-left: auto;
@@ -1177,7 +1223,7 @@ button.vx-tool-summary:hover {
 }
 .vx-variable-section dl > div {
   display: grid;
-  grid-template-columns: minmax(140px, 0.36fr) minmax(0, 1fr);
+  grid-template-columns: minmax(158px, 0.36fr) minmax(0, 1fr);
   gap: 20px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--vx-line);
@@ -1186,9 +1232,31 @@ button.vx-tool-summary:hover {
   border-bottom: 0;
 }
 .vx-variable-section dt {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
   color: var(--vx-muted);
   font: 12px var(--vx-mono);
   overflow-wrap: anywhere;
+}
+.vx-variable-link {
+  display: inline-flex;
+  align-self: flex-start;
+}
+.vx-variable-link button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px 0 -3px -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vx-muted);
+}
+.vx-variable-link button:hover:enabled, .vx-variable-link button:focus-visible {
+  color: var(--vx-blue);
+  background: var(--vx-blue-soft);
 }
 .vx-variable-section dd {
   min-width: 0;

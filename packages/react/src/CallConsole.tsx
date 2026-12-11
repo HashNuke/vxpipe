@@ -10,6 +10,7 @@ import type {
   CallConsoleController,
   CallDetailsSnapshot,
   LocalSessionSnapshot,
+  VariableSetter,
 } from "@vxpipe/core";
 import { PhoneCall, PhoneOff } from "lucide-react";
 import { ParticipantPicker, Participants } from "./Participants.js";
@@ -161,6 +162,31 @@ export function CallConsole({
   const inspection = inspectConversation || details.guardrails !== undefined;
   const historyDefaults = {...defaultHistoryFilters, ...initialHistoryFilters};
   const [historyFilters, setHistoryFilters] = useState(historyDefaults);
+  const [activityTarget, setActivityTarget] = useState<{callId: string; kind: "events" | "tools"; id: string; visit: number} | null>(null);
+  function showActivity(kind: "events" | "tools", id: string) {
+    setHistoryFilters(current => current[kind] !== "Hide" ? current : {
+      ...current, [kind]: kind === "events" ? "Call events" : "Only calls",
+    });
+    setConversationFilters(current => ({ ...current, [kind]: true }));
+    setTranscriptTarget(null);
+    setEvaluationTarget(null);
+    setActivityTarget(current => ({ callId: snapshot.callId, kind, id, visit: (current?.visit ?? 0) + 1 }));
+    setTab("chat");
+  }
+  function resolveSetter(setter: VariableSetter) {
+    const id = setter.conversationItemId;
+    if (setter.source === "model") {
+      const tool = snapshot.toolCalls.find(item => item.id === id);
+      if (!tool) return;
+      const agent = snapshot.participants.find(person => person.id === tool.participantId);
+      return { label: `${agent?.name ?? "Agent"} tool call`, show: () => showActivity("tools", id) };
+    }
+    const keypad = snapshot.activities.find(item => item.id === id)?.keypad;
+    if (!keypad) return;
+    const person = snapshot.participants.find(person => person.id === keypad.pressedBy);
+    const name = keypad.pressedBy === "caller" ? "Caller" : person?.name ?? keypad.pressedBy;
+    return { label: `Keypad press ${keypad.key} by ${name}`, show: () => showActivity("events", id) };
+  }
   const [evaluationTarget, setEvaluationTarget] = useState<{callId: string; id: string} | null>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [transcriptTarget, setTranscriptTarget] = useState<{ callId: string | null; messageId: string } | null>(null);
@@ -316,7 +342,7 @@ export function CallConsole({
                   className={tab === item ? "vx-tab-active" : ""}
                   aria-current={tab === item ? "page" : undefined}
                   key={item}
-                  onClick={() => { setTranscriptTarget(null); setEvaluationTarget(null); setTab(item); }}
+                  onClick={() => { setTranscriptTarget(null); setEvaluationTarget(null); setActivityTarget(null); setTab(item); }}
                   ref={item === "participants" ? participantsTabRef : undefined}
                 >
                   {item === "chat"
@@ -339,6 +365,9 @@ export function CallConsole({
           {tab === "chat" && (
             <TimelineFormatters.Provider value={formatters}>
               <Conversation
+                key={activityTarget?.visit}
+                focusItem={activityTarget?.callId === snapshot.callId ? activityTarget : undefined}
+                onShowTool={id => showActivity("tools", id)}
                 focusMessageId={transcriptTarget?.callId === snapshot.callId ? transcriptTarget?.messageId : undefined}
                 focusEvaluationId={evaluationTarget?.callId === snapshot.callId ? evaluationTarget.id : undefined}
                 filters={inspection ? conversationVisibility(historyFilters) : conversationFilters}
@@ -350,7 +379,7 @@ export function CallConsole({
               />
             </TimelineFormatters.Provider>
           )}
-          {tab === "variables" && <Variables snapshot={snapshot.variables} />}
+          {tab === "variables" && <Variables snapshot={snapshot.variables} resolveSetter={resolveSetter} />}
           {tab === "metrics" && <div className="vx-call-metrics" key={snapshot.callId}>
             <Metrics snapshot={snapshot} theme={theme} onShowGuardrail={id => {
               const check = snapshot.guardrails?.find(value => value.id === id);

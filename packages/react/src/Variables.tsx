@@ -1,4 +1,5 @@
-import type { JsonValue, VariableSnapshot } from "@vxpipe/core";
+import { Link2 } from "lucide-react";
+import type { JsonValue, VariableSection, VariableSetter, VariableSnapshot } from "@vxpipe/core";
 
 function displayValue(value: JsonValue) {
   if (value === null) return <span className="vx-variable-empty">null</span>;
@@ -8,13 +9,29 @@ function displayValue(value: JsonValue) {
   return <pre>{JSON.stringify(value, null, 2)}</pre>;
 }
 
-function entries(value: JsonValue): readonly [string, JsonValue][] {
-  if (value !== null && !Array.isArray(value) && typeof value === "object")
-    return Object.entries(value);
-  return [["value", value]];
+function propertyValue(value: JsonValue, path: readonly string[]): JsonValue | undefined {
+  let current: JsonValue | undefined = value;
+  for (const key of path) {
+    if (current === null || typeof current !== "object" || Array.isArray(current)) return undefined;
+    current = (current as Readonly<Record<string, JsonValue>>)[key];
+  }
+  return current;
 }
 
-export function Variables({ snapshot }: { snapshot: VariableSnapshot | null }) {
+function properties(section: VariableSection) {
+  if (section.properties) return section.properties.map(({path, lastSetter}) => ({
+    path, lastSetter, value: propertyValue(section.value, path),
+  }));
+  const value = section.value;
+  const entries = value !== null && typeof value === "object" && !Array.isArray(value)
+    ? Object.entries(value) : [["value", value] as const];
+  return entries.map(([name, value]) => ({path: [name], value, lastSetter: undefined}));
+}
+
+export function Variables({ snapshot, resolveSetter }: {
+  snapshot: VariableSnapshot | null;
+  resolveSetter: (setter: VariableSetter) => { label: string; show: () => void } | undefined;
+}) {
   if (!snapshot)
     return (
       <section className="vx-variables vx-empty" aria-label="Call variables">
@@ -25,9 +42,6 @@ export function Variables({ snapshot }: { snapshot: VariableSnapshot | null }) {
   const sections = Object.entries(snapshot.sections);
   return (
     <section className="vx-variables" aria-label="Call variables">
-      {snapshot.source && snapshot.eventId && (
-        <p>{snapshot.source === "model" ? "Model tool call" : "Keypad"} {snapshot.eventId}</p>
-      )}
       {sections.length === 0 ? (
         <div className="vx-empty">
           <h2>No variables</h2>
@@ -40,12 +54,24 @@ export function Variables({ snapshot }: { snapshot: VariableSnapshot | null }) {
                 <h2>{name}</h2>
               </header>
               <dl>
-                {entries(section.value).map(([key, value]) => (
-                  <div key={key}>
-                    <dt>{key}</dt>
-                    <dd>{displayValue(value)}</dd>
-                  </div>
-                ))}
+                {properties(section).map(({ path, value, lastSetter }) => {
+                  const target = lastSetter && resolveSetter(lastSetter);
+                  const label = target ? `Show where this was set: ${target.label}`
+                    : lastSetter === null ? "Not set during this call" : "Source unavailable";
+                  return (
+                    <div key={JSON.stringify(path)}>
+                      <dt>
+                        <span className="vx-variable-link" title={label}>
+                          <button type="button" aria-label={label} disabled={!target} onClick={target?.show}>
+                            <Link2 size={12} aria-hidden="true" />
+                          </button>
+                        </span>
+                        <span>{path.join(".")}</span>
+                      </dt>
+                      <dd>{value === undefined ? <span className="vx-variable-empty">Not set</span> : displayValue(value)}</dd>
+                    </div>
+                  );
+                })}
               </dl>
             </article>
           ))}

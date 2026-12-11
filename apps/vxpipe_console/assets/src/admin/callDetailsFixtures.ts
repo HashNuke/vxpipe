@@ -6,6 +6,7 @@ import {
   type LocalSessionSnapshot,
 } from "@vxpipe/core";
 
+import { keypadCallFixture } from "./keypadCallFixture";
 import { calls, demoFlow } from "./callFixtures";
 import type { CallSummary, FlowContext } from "./callTypes";
 import type { CallDetailsPageState } from "./callDetailsTypes";
@@ -14,6 +15,7 @@ import { callMetricsFixture } from "./callMetricsFixture";
 import type { TenantContext } from "./flowTypes";
 
 export type CallDetailsFixtureScenario =
+  | "keypad-actions"
   | "ongoing"
   | "ended"
   | "recorded"
@@ -328,10 +330,11 @@ function readyState(
   completeness: "complete" | "incomplete" | "unconfirmed",
   flow: FlowContext = demoFlow,
   tenant: TenantContext = demoTenant,
-  content: "default" | "long" | "metrics" = "default",
+  content: "default" | "long" | "metrics" | "keypad-actions" = "default",
   recording: CallRecordingStatus = { status: "not_requested" },
 ): CallDetailsPageState {
-  const details = snapshot(selectedCall, completeness, content, recording);
+  const base = snapshot(selectedCall, completeness, content === "keypad-actions" ? "default" : content, recording);
+  const details = content === "keypad-actions" ? keypadCallFixture(base) : base;
   const store = createCallDetailsStore(details);
   const controller: CallConsoleController = {
     details: store,
@@ -353,6 +356,7 @@ function readyState(
 export function callDetailsFixture(
   scenario: CallDetailsFixtureScenario,
 ): CallDetailsPageState {
+  if (scenario === "keypad-actions") return readyState(calls[1], "complete", { ...demoFlow, name: "Reception" }, demoTenant, "keypad-actions");
   if (scenario === "ongoing") return readyState(calls[0], "unconfirmed");
   if (scenario === "ended") return readyState(calls[1], "complete");
   if (scenario === "recorded")

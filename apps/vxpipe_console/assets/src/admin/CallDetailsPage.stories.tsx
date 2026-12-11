@@ -13,6 +13,7 @@ const meta = {
       options: [
         "ongoing",
         "ended",
+        "keypad-actions",
         "recorded",
         "recording-unavailable",
         "partial-archive",
@@ -33,6 +34,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Ongoing: Story = {};
 export const Ended: Story = { args: { scenario: "ended" } };
+export const KeypadActions: Story = { args: { scenario: "keypad-actions" } };
+export const KeypadVariables: Story = { args: { scenario: "keypad-actions", initialTab: "variables" } };
 export const Recorded: Story = { args: { scenario: "recorded" } };
 export const RecordingUnavailable: Story = { args: { scenario: "recording-unavailable" } };
 export const PartialArchive: Story = { args: { scenario: "partial-archive" } };
