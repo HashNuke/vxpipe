@@ -130,7 +130,10 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomCompositionTest do
                  incoming_call: %{caller: "caller", handled_by: "agent"},
                  defaults: %{
                    model_type: "llm",
-                   capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+                   capabilities: %{
+                     speech_to_text: %{provider: "morse", model: "morse"},
+                     text_to_speech: %{provider: "morse", model: "morse"}
+                   }
                  },
                  participants: %{
                    "caller" => %{

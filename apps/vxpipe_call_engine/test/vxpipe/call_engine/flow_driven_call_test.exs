@@ -1012,8 +1012,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(attach)
-    Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = CallEngine.TestTransferConnection.attach(attach, nil)
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
 
     assert room.room_id == room_id
 
@@ -2229,7 +2229,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     defaults_capabilities =
       if speech?,
         do: %{speech_to_text: speech_selection(:speech_to_text, speech_provider)},
-        else: %{}
+        else: %{speech_to_text: speech_selection(:speech_to_text, :morse)}
 
     defaults_capabilities =
       Map.put(defaults_capabilities, :text_to_speech, %{provider: "morse", model: "morse"})

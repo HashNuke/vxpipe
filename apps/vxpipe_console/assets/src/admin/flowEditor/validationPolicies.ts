@@ -129,6 +129,22 @@ function effectiveSelection(item: ObjectValue, source: ObjectValue, kind: string
   return fallback;
 }
 
+function stsTurnControl(selection: unknown): string | undefined {
+  if (!record(selection) || !record(selection.options)) return undefined;
+  const control = (selection.options as ObjectValue).turn_control;
+  return typeof control === "string" ? control : undefined;
+}
+
+function needsCallerStt(agent: ObjectValue, source: ObjectValue): boolean {
+  const mode = effectiveModelType(agent, source);
+  if (!mode) return false;
+  if (mode === "llm") return true;
+  const selection = effectiveSelection(agent, source, "speech_to_speech");
+  if (selection === undefined) return false;
+  const control = stsTurnControl(selection);
+  return control === "external" || control === "hybrid";
+}
+
 function missingModels(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value) || value.type !== "agent") continue;
@@ -147,6 +163,21 @@ function missingModels(fields: Fields, source: ObjectValue, participants: Object
       });
     }
   }
+  missingCallerStt(fields, source, participants);
+}
+
+function missingCallerStt(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+  const defaults = record(source.defaults) ? source.defaults : {};
+  const capabilities = record(defaults.capabilities) ? defaults.capabilities : {};
+  if (capabilities.speech_to_text !== undefined) return;
+  const required = Object.values(participants).some((agent) =>
+    record(agent) && agent.type === "agent" && needsCallerStt(agent, source));
+  if (!required) return;
+  fields.issues.push({
+    code: "missing_model_selection",
+    path: ["defaults", "capabilities", "speech_to_text"],
+    reason: "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text.",
+  });
 }
 
 function guardrailDecisions(fields: Fields, source: ObjectValue, participants: ObjectValue): void {

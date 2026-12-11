@@ -165,7 +165,10 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
 
   test "current text opening drafts accept missing TTS and STS defaults but cannot execute" do
     for {capabilities, reception} <- [
-          {%{model_inference: %{provider: "fixture", model: "test"}},
+          {%{
+             model_inference: %{provider: "fixture", model: "test"},
+             speech_to_text: %{provider: "morse", model: "morse"}
+           },
            %{
              model_type: "llm",
              capabilities: %{

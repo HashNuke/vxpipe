@@ -82,10 +82,13 @@ defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
 
   test "existing text-model selection still compiles unchanged" do
     assert {:ok, plan} =
-             compile_with_agent_caps(%{
-               model_inference: %{provider: "fixture", model: "echo", options: %{}},
-               text_to_speech: %{provider: "morse", model: "morse"}
-             })
+             compile_with_agent_caps(
+               %{
+                 model_inference: %{provider: "fixture", model: "echo", options: %{}},
+                 text_to_speech: %{provider: "morse", model: "morse"}
+               },
+               %{speech_to_text: %{provider: "morse", model: "morse"}}
+             )
 
     caps = plan.participants["assistant"].capabilities
     assert caps.model_inference.provider == "fixture"
