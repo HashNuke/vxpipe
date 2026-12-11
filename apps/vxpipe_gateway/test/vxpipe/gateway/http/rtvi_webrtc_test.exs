@@ -472,8 +472,7 @@ defmodule Vxpipe.Gateway.HTTP.RTVIWebRTCTest do
   end
 
   defp create_audio_session(room_id, vad) do
-    speech =
-      TestTurnCall.flow(speech_to_text: true).participants["caller"].capabilities.speech_to_text
+    speech = TestTurnCall.flow(speech_to_text: true).defaults.capabilities.speech_to_text
 
     {plan, room, caller} =
       TestTurnCall.start(room_id,

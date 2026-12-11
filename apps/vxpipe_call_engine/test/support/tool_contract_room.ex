@@ -303,23 +303,38 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
   end
 
   defp compile!(store, path, mode) do
-    model_type = if path == :llm, do: "llm", else: "speech_to_speech"
+    {defaults, agent_capabilities} =
+      case path do
+        :llm ->
+          {
+            %{
+              model_type: "llm",
+              capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+            },
+            %{
+              model_inference: %{provider: "fixture", model: "test:scripted"},
+              text_to_speech: %{provider: "morse", model: "morse"}
+            }
+          }
 
-    agent_capabilities =
-      if path == :llm,
-        do: %{
-          model_inference: %{provider: "fixture", model: "test:scripted"},
-          text_to_speech: %{provider: "morse", model: "morse"}
-        },
-        else: %{
-          speech_to_speech: %{provider: "morse", model: path, options: %{unit_duration_ms: 20}}
-        }
+        model ->
+          {
+            %{model_type: "speech_to_speech", capabilities: %{}},
+            %{
+              speech_to_speech: %{
+                provider: "morse",
+                model: model,
+                options: %{unit_duration_ms: 20}
+              }
+            }
+          }
+      end
 
     source = %{
       schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{model_type: model_type, capabilities: %{}},
+      defaults: defaults,
       tool_visibility: "full",
       call_variables: %{
         sections: %{

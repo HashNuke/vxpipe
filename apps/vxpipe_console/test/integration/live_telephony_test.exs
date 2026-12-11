@@ -1273,10 +1273,9 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     pair = ConfiguredTelephonyFixture.publish_automated_recovery(fixture, "synthetic-scribe")
 
     for publication <- [pair.outgoing, pair.destination] do
-      refute Map.has_key?(
-               publication.source["participants"]["assistant"]["capabilities"],
-               "text_to_speech"
-             )
+      assistant = publication.source["participants"]["assistant"]
+      assert assistant["first_message"] == %{"mode" => "wait_for_input"}
+      assert assistant["prompt"] =~ "Stay silent and transcribe only."
     end
 
     assert pair.to == numbers["telnyx"]
