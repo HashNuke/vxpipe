@@ -59,10 +59,26 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
               default_model_type,
               value(agent, "capabilities"),
               defaults,
-              id
+              to_string(id)
             ),
           kind = Atom.to_string(use.kind),
-          field = voice_field(use.selection, kind, field_key(id, kind), id),
+          field = voice_field(use.selection, kind, field_key(to_string(id), kind), to_string(id)),
+          do: field
+
+    initial_human =
+      value(value(source, "incoming_call"), "caller") ||
+        value(value(source, "outgoing_call"), "callee")
+
+    humans =
+      for {id, human} <- Enum.sort(participants),
+          key = to_string(id),
+          key != initial_human,
+          value(human, "type") == "human",
+          transfer_connection?(value(human, "connection")),
+          selection =
+            value(value(human, "capabilities"), "text_to_speech") ||
+              value(defaults, "text_to_speech"),
+          field = voice_field(selection, "text_to_speech", field_key(key, "text_to_speech"), key),
           do: field
 
     default_fields =
@@ -78,10 +94,23 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
         voice_field(selection, "text_to_speech", opening_audio_key(), nil)
       end
 
-    agents ++ default_fields ++ List.wrap(opening_field)
+    agents ++ humans ++ default_fields ++ List.wrap(opening_field)
   end
 
   def voice_fields(_), do: []
+
+  defp transfer_connection?(connection) do
+    case {value(connection, "service"), value(connection, "mode"), value(connection, "admission")} do
+      {"web", "receive", "transfer"} ->
+        true
+
+      {service, "dial", admission} when is_binary(service) and service not in ["", "web"] ->
+        admission in [nil, "transfer"]
+
+      _other ->
+        false
+    end
+  end
 
   @doc "Projects cached voice summaries for an already authorized revision."
   def cached(%FlowRevision{} = stored, repository) do
@@ -408,7 +437,8 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   # Portable JSON has string keys; installed adapters return the same fields with atom keys.
   @keys Map.new(
           ~w(defaults participants model_type capabilities text_to_speech speech_to_speech opening_audio
-                  type provider model credential_name options voice speaker voice_id id name attributes key label value)a,
+                  type provider model credential_name options voice speaker voice_id id name attributes key label value
+                  incoming_call outgoing_call caller callee connection service mode admission)a,
           &{Atom.to_string(&1), &1}
         )
   defp value(map, key) when is_map(map), do: Map.get(map, key, Map.get(map, @keys[key]))

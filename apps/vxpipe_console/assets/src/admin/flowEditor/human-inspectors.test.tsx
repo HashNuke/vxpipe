@@ -121,12 +121,14 @@ test("deleting a human destination confirms removal and cleans transfer referenc
   expect(saved().participants).not.toHaveProperty("specialist");
   expect(saved().participants.intake.transfers).toEqual([]);
 });
-test("human Models show only speech recognition and edit only the selected participant", async () => {
+test("human Models show briefing voice and speech recognition and edit only the selected participant", async () => {
   const initial = structuredClone(editorFixture);
   initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
-  expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Speech to text"]);
+  expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Text to speech", "Speech to text"]);
+  const tts = within(screen.getByRole("region", { name: "Text to speech" }));
+  expect(tts.getByText(/private briefing/i)).toBeVisible();
   const stt = within(screen.getByRole("region", { name: "Speech to text" }));
   expect(stt.getByRole("combobox", { name: "Provider" })).toHaveTextContent("Deepgram");
   expect(stt.getByRole("combobox", { name: "Model" })).toHaveTextContent("Flux General Multilingual");
@@ -190,8 +192,9 @@ test("an inherited provider absent from the catalog stays visible without changi
   initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "__proto__", model: "saved" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
-  expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("__proto__ (saved)");
-  expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("saved (saved)");
+  const stt = within(screen.getByRole("region", { name: "Speech to text" }));
+  expect(stt.getByRole("combobox", { name: "Provider" })).toHaveTextContent("__proto__ (saved)");
+  expect(stt.getByRole("combobox", { name: "Model" })).toHaveTextContent("saved (saved)");
   expect(saved()).toEqual(initial.source);
 });
 

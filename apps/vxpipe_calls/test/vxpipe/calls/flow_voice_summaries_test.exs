@@ -490,6 +490,126 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
     assert JSON.decode!(bravo)["id"] == "alpha-voice"
   end
 
+  test "transfer-admitted human inherits the call briefing voice" do
+    source = %{
+      "defaults" => %{
+        "model_type" => "llm",
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "morse_code_api",
+            "model" => "morse_v1",
+            "credential_name" => "default",
+            "options" => %{"voice" => "morse"}
+          }
+        }
+      },
+      "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
+      "participants" => %{
+        "caller" => %{"type" => "human"},
+        "assistant" => %{"type" => "agent", "model_type" => "llm"},
+        "specialist" => %{
+          "type" => "human",
+          "connection" => %{"service" => "web", "mode" => "receive", "admission" => "transfer"}
+        }
+      }
+    }
+
+    fields = FlowVoiceSummaries.voice_fields(source)
+
+    assert %{
+             field_key: key,
+             participant: "specialist",
+             capability: "text_to_speech",
+             provider: "morse_code_api",
+             voice_id: "morse"
+           } = Enum.find(fields, &(&1.participant == "specialist"))
+
+    assert key == FlowVoiceSummaries.field_key("specialist", "text_to_speech")
+    refute Enum.any?(fields, &(&1.participant == "caller"))
+  end
+
+  test "transfer-admitted human override resolves instead of the call voice" do
+    source = %{
+      "defaults" => %{
+        "model_type" => "llm",
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "morse_code_api",
+            "model" => "morse_v1",
+            "options" => %{"voice" => "morse"}
+          }
+        }
+      },
+      "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
+      "participants" => %{
+        "caller" => %{"type" => "human"},
+        "assistant" => %{"type" => "agent", "model_type" => "llm"},
+        "specialist" => %{
+          "type" => "human",
+          "connection" => %{"service" => "web", "mode" => "receive", "admission" => "transfer"},
+          "capabilities" => %{
+            "text_to_speech" => %{
+              "provider" => "morse_code_api",
+              "model" => "morse_v1",
+              "options" => %{"voice" => "custom"}
+            }
+          }
+        }
+      }
+    }
+
+    fields = FlowVoiceSummaries.voice_fields(source)
+
+    assert %{participant: "specialist", voice_id: "custom"} =
+             Enum.find(fields, &(&1.participant == "specialist"))
+  end
+
+  test "initial caller and outgoing callee get no briefing voice field" do
+    incoming = %{
+      "defaults" => %{
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "morse_code_api",
+            "model" => "morse_v1",
+            "options" => %{"voice" => "morse"}
+          }
+        }
+      },
+      "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
+      "participants" => %{
+        "caller" => %{
+          "type" => "human",
+          "connection" => %{"service" => "web", "mode" => "receive", "admission" => "start_call"}
+        },
+        "assistant" => %{"type" => "agent", "model_type" => "llm"}
+      }
+    }
+
+    refute Enum.any?(FlowVoiceSummaries.voice_fields(incoming), &(&1.participant == "caller"))
+
+    outgoing = %{
+      "defaults" => %{
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "morse_code_api",
+            "model" => "morse_v1",
+            "options" => %{"voice" => "morse"}
+          }
+        }
+      },
+      "outgoing_call" => %{"callee" => "callee", "handled_by" => "assistant"},
+      "participants" => %{
+        "callee" => %{
+          "type" => "human",
+          "connection" => %{"service" => "phone", "mode" => "dial"}
+        },
+        "assistant" => %{"type" => "agent", "model_type" => "llm"}
+      }
+    }
+
+    refute Enum.any?(FlowVoiceSummaries.voice_fields(outgoing), &(&1.participant == "callee"))
+  end
+
   test "deleting a participant prunes its summaries", %{tenant: tenant, options: options} do
     source = voice_source(%{"helper" => agent()})
     {:ok, draft} = Flows.save(tenant.key, source, options)
