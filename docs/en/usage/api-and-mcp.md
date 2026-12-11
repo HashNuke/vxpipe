@@ -92,10 +92,31 @@ Clients can resolve missing summaries asynchronously through
 JSON-encoded field paths. It may make provider requests for uncached voices.
 Send the editable `source` when saving a revision.
 
-Saving or publishing requires a voice for each text-to-speech model that offers
-voice choices. Set the voice ID under the model's `voices.parameter` key in
-`options`. Guardrail questions require a call-wide Decisions selection under
-`defaults.capabilities.decisions`.
+Author flow source using `schema_version: "20261128.01"`. The six controls in
+**Call settings → Models** map to these fields.
+
+| Control | Source field |
+| --- | --- |
+| AI agent type | `defaults.model_type` (required, `llm` or `speech_to_speech`) |
+| Text-to-Speech (TTS) | `defaults.capabilities.text_to_speech` |
+| LLM | `defaults.capabilities.model_inference` |
+| Speech-to-Speech (STS) | `defaults.capabilities.speech_to_speech` |
+| Speech-to-Text (STT) | `defaults.capabilities.speech_to_text` |
+| Decisions | `defaults.capabilities.decisions` |
+
+Omit `participants.<key>.model_type` to inherit the call type. The effective
+type selects the response path. Each capability on that path uses the agent’s
+complete selection when present and otherwise inherits its call default.
+Preserve selections on both paths when editing a flow. Every supplied selection
+must be well formed. For a TTS model that requires a voice, put the voice ID
+under its catalog `voices.parameter` key in `options`, including on an inactive
+path.
+
+An LLM agent needs both LLM and TTS, a native agent needs STS, and enabled
+guardrails need Decisions. Saving a draft with missing required selections
+returns `validation_errors`. Fetching that revision returns the same findings.
+Publishing it returns `flow_not_publishable` with the list of issues. Each issue
+includes a code, an editable source path and a reason identifying the consumer.
 
 With the PostgreSQL adapter, reads and writes also return `publication`:
 `version` (visible live version, or null), `revision` (the internal live source ID,
