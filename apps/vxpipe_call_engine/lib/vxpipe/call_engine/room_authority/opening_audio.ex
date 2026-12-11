@@ -64,7 +64,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
     %__MODULE__{
-      participant_id: caller.participant_id,
+      participant_id: Map.fetch!(plan.participants, "__entry__").participant_id,
       phase: :awaiting_connection,
       settings: settings,
       source: source,
@@ -122,6 +122,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
              is_pid(connection.output_sink) do
     options = [
       owner: owner,
+      target_participant_id: opening.target_participant_id,
       output_sink: connection.output_sink,
       connection_id: command.connection_id
     ]
@@ -371,14 +372,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
 
   defp opened(%__MODULE__{source: %OpeningSource{type: source}, started_at: started_at} = opening) do
     Telemetry.opening_audio_stop(started_at, source, :completed)
-    release_capability(opening)
     Process.demonitor(opening.gate_monitor, [:flush])
     RoomCapabilitySupervisor.stop_capability(opening.request.incarnation_id, opening.gate)
 
     %{
       opening
-      | capability: nil,
-        gate: nil,
+      | gate: nil,
         gate_monitor: nil,
         monitor: nil,
         phase: :open,
@@ -386,13 +385,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
         started_at: nil,
         worker: nil
     }
-  end
-
-  defp release_capability(%__MODULE__{capability: nil}), do: :ok
-
-  defp release_capability(%__MODULE__{capability: capability, request: request}) do
-    Process.demonitor(capability.monitor, [:flush])
-    RoomCapabilitySupervisor.stop_capability(request.incarnation_id, capability.pid)
   end
 
   defp unavailable do

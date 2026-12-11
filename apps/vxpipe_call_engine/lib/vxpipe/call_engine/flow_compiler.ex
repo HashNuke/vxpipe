@@ -104,7 +104,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   end
 
   defp plan_participants(flow) do
-    if flow.schema_version == Flow.schema_version() do
+    if flow.schema_version == Flow.schema_version() or flow.opening_audio != nil do
       Map.put_new_lazy(flow.participants, "__entry__", fn ->
         {:ok, entry} =
           Flow.Participant.new("__entry__", %{type: "entry"}, entry_receiver: flow.entry_receiver)

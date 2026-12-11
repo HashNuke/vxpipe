@@ -69,7 +69,12 @@ defmodule Vxpipe.Persistence.TenantOpeningAudioTest do
        ctx do
     provision(ctx, "opening")
     plan = prepare(ctx)
-    assert Enum.all?(plan.participants, fn {_ref, participant} -> participant.kind == :human end)
+    assert %{kind: :entry} = Map.fetch!(plan.participants, "__entry__")
+
+    assert Enum.all?(CallEngine.ResolvedCallPlan.room_participants(plan), fn {_ref, participant} ->
+             participant.kind == :human
+           end)
+
     refute :erlang.term_to_binary(plan) =~ "opening-private-marker"
 
     {room, tts} = start_room(ctx, plan, "opening")

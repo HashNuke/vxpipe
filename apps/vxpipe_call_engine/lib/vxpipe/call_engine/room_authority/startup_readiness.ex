@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
   alias Vxpipe.CallEngine.RoomAuthority.{
     CallerIdle,
     ConnectionLifecycle,
+    Entry,
     FirstMessage,
     OpeningAudio,
     OutgoingCall,
@@ -575,6 +576,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     if Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status == :stopped end) do
       with :ok <- CallLifecycle.ready(state.call_lifecycle),
            :ok <- RoomMixer.complete_opening(state.room_mixer) do
+        state = Entry.finish(state)
         state = ConnectionLifecycle.open_inputs(%{state | startup_ready?: true})
 
         Enum.each(state.connections, fn {_id, connection} ->

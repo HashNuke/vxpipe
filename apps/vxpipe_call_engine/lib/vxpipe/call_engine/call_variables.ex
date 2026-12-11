@@ -16,7 +16,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
   }
 
   alias Vxpipe.CallEngine.Command.{ReadCallVariables, UpdateCallVariables}
-  alias Vxpipe.CallEngine.{Error, Id}
+  alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
   alias Vxpipe.CallEngine.Readiness.Resource
 
   @call_timeout 5_000
@@ -73,7 +73,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
     incarnation_id = Keyword.fetch!(options, :incarnation_id)
 
     grants =
-      Map.new(plan.participants, fn {_flow_key, participant} ->
+      Map.new(ResolvedCallPlan.room_participants(plan), fn {_flow_key, participant} ->
         {participant.participant_id, participant.variable_permissions.grants}
       end)
 

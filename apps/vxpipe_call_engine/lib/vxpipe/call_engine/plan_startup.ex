@@ -348,7 +348,9 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   end
 
   defp supported_tools(plan) do
-    Enum.reduce_while(plan.participants, :ok, fn {participant_key, participant}, :ok ->
+    Enum.reduce_while(ResolvedCallPlan.room_participants(plan), :ok, fn {participant_key,
+                                                                         participant},
+                                                                        :ok ->
       case Enum.find(participant.tools, fn {_name, binding} ->
              not supported_tool_binding?(binding)
            end) do
@@ -604,11 +606,10 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   end
 
   def opening_runtime(%ResolvedCallPlan{} = plan, options) do
-    caller = Map.fetch!(plan.participants, plan.entry_caller)
-    opening_text_to_speech_runtime(plan, caller, options)
+    opening_text_to_speech_runtime(plan, Map.get(plan.participants, "__entry__"), options)
   end
 
-  defp opening_text_to_speech_runtime(%ResolvedCallPlan{opening_audio: nil}, _caller, _options),
+  defp opening_text_to_speech_runtime(%ResolvedCallPlan{opening_audio: nil}, _entry, _options),
     do: {:ok, nil}
 
   defp opening_text_to_speech_runtime(
@@ -618,16 +619,16 @@ defmodule Vxpipe.CallEngine.PlanStartup do
              text_to_speech: %CapabilitySelection{} = selection
            }
          } = plan,
-         caller,
+         entry,
          options
        ) do
     path = OpeningSource.voice_path(plan.schema_version)
-    text_to_speech_runtime(plan, selection, caller, options, path)
+    text_to_speech_runtime(plan, selection, entry, options, path)
   end
 
   defp opening_text_to_speech_runtime(
          %ResolvedCallPlan{opening_audio: %OpeningAudio{type: :file_url}},
-         _caller,
+         _entry,
          options
        ) do
     case Keyword.get(options, :opening_audio) do
@@ -636,7 +637,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     end
   end
 
-  defp opening_text_to_speech_runtime(plan, _caller, _options), do: missing_opening_voice(plan)
+  defp opening_text_to_speech_runtime(plan, _entry, _options), do: missing_opening_voice(plan)
 
   @doc false
   def participant_text_to_speech(%ResolvedCallPlan{} = plan, receiver, options) do
@@ -719,7 +720,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp validate_planned_selections(plan) do
     selections =
-      Enum.flat_map(plan.participants, fn {ref, participant} ->
+      Enum.flat_map(ResolvedCallPlan.room_participants(plan), fn {ref, participant} ->
         for kind <- [
               :speech_to_text,
               :model_inference,

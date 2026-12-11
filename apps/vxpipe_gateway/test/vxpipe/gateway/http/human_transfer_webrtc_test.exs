@@ -1256,7 +1256,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       assert :ok = await_tone(client, 1_400, 2_000)
       refute_tone(client, 1_000, 350)
       assert_startup_wait(client, mode)
-      assert_receive {:DOWN, ^opening_monitor, :process, ^opening_voice, _}, 2_000
       send(model_preparer, :release_test_agent_runtime_model)
       assert_receive {:test_tts_transport_started, voice, _}, 2_000
 
@@ -1266,6 +1265,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       )
 
       assert_initial_opening_greeting(client, voice)
+      assert_receive {:DOWN, ^opening_monitor, :process, ^opening_voice, _}, 2_000
     end
   end
 

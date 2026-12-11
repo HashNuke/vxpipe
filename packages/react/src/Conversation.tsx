@@ -156,6 +156,7 @@ function MessageRow({
 }
 
 const ignoredReasons = {
+  opening_playing: "The opening was still playing",
   no_matching_action: "No matching action",
   no_active_participant: "No one was handling the call yet",
   transfer_in_progress: "A transfer was already in progress",
@@ -176,7 +177,7 @@ function ActivityRow({ event, snapshot, theme, onShowTool, focusRef }: {
     const { outcome } = keypad;
     return (
       <article className="vx-keypad" ref={focusRef} tabIndex={-1}>
-        <header><strong>Keypad press {keypad.key} by {presser(keypad.pressedBy)}</strong>
+        <header><strong>Keypad press {keypad.key} by {presser(keypad.pressedBy)}{keypad.ownerName && ` · ${keypad.ownerName}`}</strong>
           <TimelineTimestamp occurredAt={event.occurredAt} theme={theme} />
         </header>
         {outcome.status === "ignored" ? <p>{ignoredReasons[outcome.reason]}</p> :

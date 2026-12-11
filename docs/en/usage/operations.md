@@ -47,7 +47,8 @@ In the call's **Conversation** tab, each keypad press is its own item, such as
 format, for example **Transfer to Billing** or
 **Set service_request.callback_requested = true**, with **Completed** or
 **Failed**. An ignored press explains why: **No matching action**, **No one was
-handling the call yet** or **A transfer was already in progress**.
+handling the call yet**, **The opening was still playing** or **A transfer was
+already in progress**. Presses during the opening are shown under **Entry**.
 
 Transfer activity rows show what started the transfer:
 **Keypad: Key 9 pressed by Front desk**, or **Agent tool call**, which links to

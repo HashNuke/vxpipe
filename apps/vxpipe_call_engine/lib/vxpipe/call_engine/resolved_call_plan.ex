@@ -113,7 +113,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   def ensure_data_loaded!,
     do: Enum.each(@data_modules ++ @briefing_tag_modules, &Code.ensure_loaded!/1)
 
-  @doc "Participants exposed to the room and call inspection before Entry runtime activation."
+  @doc "Participants with ordinary media, connection and inspection roles."
   def room_participants(plan), do: Map.delete(plan.participants, "__entry__")
 
   @doc "The selected keypad source. Plans predating source selection use the media stream."

@@ -39,11 +39,19 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
   @impl true
   def init(options) do
     children =
-      case Keyword.get(options, :agent_activation) do
-        nil ->
+      case {Keyword.get(options, :agent_activation), Keyword.get(options, :entry_run)} do
+        {nil, nil} ->
           []
 
-        activation_options when is_list(activation_options) ->
+        {nil, entry_run} ->
+          [
+            Supervisor.child_spec({Vxpipe.CallEngine.RoomAuthority.Entry, entry_run},
+              restart: :temporary,
+              significant: true
+            )
+          ]
+
+        {activation_options, nil} when is_list(activation_options) ->
           activation =
             Supervisor.child_spec(
               {AgentActivationSupervisor, activation_options},
