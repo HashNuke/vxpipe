@@ -259,3 +259,55 @@ test("choosing Agent saves the participant key and reopens with Agent selected",
   fireEvent.click(screen.getByRole("button", { name: "Edit Agent key 9" }));
   expect(screen.getByRole("radio", { name: "Agent" })).toBeChecked();
 });
+
+test("briefing picker inserts nested variables from a section without grants as editable Liquid", () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.call_variables!.sections!.staff = { schema: { type: "object", properties: {
+    contact: { type: "object", properties: { name: { type: "string" } } }
+  } } };
+  render(<Harness initial={initial} />);
+  const field = screen.getByRole("textbox", { name: "Private briefing" });
+  fireEvent.change(field, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
+  fireEvent.click(screen.getByRole("option", { name: /staff\.contact\.name/ }));
+  expect(saved().participants.specialist.transfer_notice).toBe("{{ staff.contact.name }}");
+  expect(field).toHaveAccessibleDescription(/unset.*empty/i);
+  fireEvent.change(field, { target: { value: "{{ missing.name }}" } });
+  expect(field).toHaveAccessibleDescription(/declared variable paths/);
+});
+
+test("duplicate key issue follows its source row into the modal and editing preserves its sibling", () => {
+  const initial = structuredClone(editorFixture);
+  const action = { key: "9", pressed_by: "caller", type: "transfer", participant: "intake" } as const;
+  initial.source.participants.specialist!.keypad_actions = [action, { ...action }];
+  render(<Harness initial={initial} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /Data/ }), { button: 0 });
+  expect(screen.getByText("must be unique for this presser")).toBeVisible();
+  fireEvent.click(screen.getAllByRole("button", { name: "Edit Caller key 9" })[1]!);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("group", { name: "Key" })).toHaveAccessibleDescription("must be unique for this presser");
+  expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("radio", { name: "1" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+  expect(saved().participants.specialist.keypad_actions).toEqual([action, { ...action, key: "1" }]);
+});
+
+test("the briefing issue belongs to the field and has no separate tab summary", () => {
+  const initial = structuredClone(editorFixture);
+  const human = initial.source.participants.specialist!;
+  if (human.type === "human") human.transfer_notice = "{{ missing.name }}";
+  render(<Harness initial={initial} />);
+  expect(screen.getByRole("textbox", { name: "Private briefing" })).toHaveAttribute("aria-invalid", "true");
+  expect(screen.queryByRole("region", { name: "Other issues in this tab" })).not.toBeInTheDocument();
+});
+
+test("a malformed saved keypad row remains visible and can be removed without dropping valid rows", () => {
+  const initial = structuredClone(editorFixture);
+  const valid = { key: "9", type: "transfer", pressed_by: "caller", participant: "intake" };
+  initial.source.participants.specialist!.keypad_actions = JSON.parse(JSON.stringify([null, valid]));
+  render(<Harness initial={initial} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /Data/ }), { button: 0 });
+  expect(screen.getByText("must be an object")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Delete keypad action 1" }));
+  expect(saved().participants.specialist.keypad_actions).toEqual([valid]);
+});

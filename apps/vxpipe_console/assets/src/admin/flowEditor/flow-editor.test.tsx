@@ -495,3 +495,37 @@ test("undoing in a freshly selected agent cannot import another participant's in
   fireEvent.keyDown(field, { key: "z", ctrlKey: true });
   expect(field).toHaveValue("@specialist second agent.");
 });
+
+test.each([["intake", "specialist"], ["specialist", "intake"]])("Data actions for %s round-trip through participant JSON, save and reload", async (owner, target) => {
+  const props = properties();
+  const view = render(<FlowEditor {...props} />);
+  click("Select " + owner);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
+  fireEvent.click(within(screen.getByRole("region", { name: "Keypad" })).getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("radio", { name: "6" }));
+  if (owner === "intake") fireEvent.click(screen.getByRole("radio", { name: "Transfer" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox"));
+  fireEvent.click(await screen.findByRole("option", { name: target }));
+  const save = within(screen.getByRole("dialog")).getByRole("button", { name: "Save" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await screen.findByRole("button", { name: "Edit Caller key 6" });
+  click("Participant JSON");
+  const participant = JSON.parse((screen.getByRole("textbox", { name: "Participant JSON" }) as HTMLTextAreaElement).value);
+  expect(participant.keypad_actions).toEqual([{ key: "6", pressed_by: "caller", type: "transfer", participant: target }]);
+  participant.keypad_actions[0].key = "#";
+  fill("Participant JSON", JSON.stringify(participant));
+  click("Apply JSON");
+  saveDraft();
+  await screen.findByText("Draft saved");
+  const request = props.execute.mock.calls[0]?.[0];
+  if (request?.action !== "save") throw new Error("Missing save request");
+  view.unmount();
+  render(<FlowEditor {...props} snapshot={{ ...snapshot, document: { ...snapshot.document, source: JSON.parse(JSON.stringify(request.source)) } }} />);
+  openJsonEditor();
+  expect(JSON.parse((screen.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value).participants[owner!]).toEqual(participant);
+  click("Close");
+  click("Select " + owner);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
+  expect(screen.getByRole("button", { name: "Edit Caller key #" })).toBeVisible();
+});

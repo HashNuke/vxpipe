@@ -1,3 +1,4 @@
+import { briefingIssue } from "./briefing-variables";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { editableSchemaVersions } from "./editSource";
 import { isTransferDestination } from "./participants";
@@ -32,6 +33,10 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   fields.text(item.description, [...path, "description"], 1024, true);
   if (item.type === "human") {
     fields.text(item.transfer_notice, [...path, "transfer_notice"], 4096, true);
+    if (typeof item.transfer_notice === "string") {
+      const reason = briefingIssue(item.transfer_notice, source.call_variables);
+      if (reason) fields.issue([...path, "transfer_notice"], reason);
+    }
     connection(fields, source, key, item.connection, [...path, "connection"]);
   } else if (item.type === "agent") {
     if (typeof item.prompt !== "string" || Array.from(item.prompt.trim()).length < 100) {
