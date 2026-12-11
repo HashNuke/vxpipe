@@ -6,13 +6,15 @@ import { CopyButton } from "../CopyButton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import { JsonEditor } from "./json-editor";
 import { useJsonDrafts } from "./json-drafts";
-import { applyJson } from "./json-edits";
+import { useApplyJson } from "./json-catalog";
+import type { ModelCatalog } from "../modelCatalog";
 import type { ActionFeedback } from "./errorPresentation";
 import type { FlowSource, SourceDocument } from "./types";
-export function SourceView({ open, onOpenChange, source, onFeedback, onChange, readOnly = !onChange }: { open: boolean; onOpenChange: (open: boolean) => void; source: FlowSource; onChange?: (document: SourceDocument) => void; readOnly?: boolean; onFeedback: (feedback: ActionFeedback) => void }) {
+export function SourceView({ open, onOpenChange, source, catalog = {}, onFeedback, onChange, readOnly = !onChange }: { open: boolean; onOpenChange: (open: boolean) => void; source: FlowSource; catalog?: ModelCatalog; onChange?: (document: SourceDocument) => void; readOnly?: boolean; onFeedback: (feedback: ActionFeedback) => void }) {
   const opener = useRef<HTMLElement | null>(null);
   const text = stringifySourceJson(source, 2)!;
   const { drafts, setDraft } = useJsonDrafts();
+  const apply = useApplyJson({ source, readOnly }, catalog, onChange, open);
   const exportText = drafts.flow?.text ?? text;
   function download() {
     let url: string | undefined;
@@ -25,6 +27,6 @@ export function SourceView({ open, onOpenChange, source, onFeedback, onChange, r
   return <Sheet modal={false} open={open} onOpenChange={onOpenChange}><SheetContent className="w-full sm:max-w-2xl" onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}>
     <SheetHeader><SheetTitle>Flow source</SheetTitle><SheetDescription>{readOnly ? "Read-only JSON for the current flow, including unsaved edits." : "Edit the entire flow, including model and provider options."}</SheetDescription></SheetHeader>
     <div className="flex flex-wrap gap-2 px-4"><CopyButton value={exportText} label="Copy JSON" errorMessage="Copy failed. Select the JSON and copy it manually." /><Button type="button" onClick={download}><Download className="h-4 w-4" />Download JSON</Button></div>
-    <div className="flex min-h-0 flex-1 flex-col p-4 pt-0"><JsonEditor label="Flow JSON" value={text} readOnly={readOnly} draft={drafts.flow} onDraftChange={(draft) => setDraft("flow", draft)} onApply={(text) => onChange?.(applyJson({ source, readOnly }, text))} /></div>
+    <div className="flex min-h-0 flex-1 flex-col p-4 pt-0"><JsonEditor label="Flow JSON" value={text} readOnly={readOnly} draft={drafts.flow} onDraftChange={(draft) => setDraft("flow", draft)} onApply={apply} /></div>
   </SheetContent></Sheet>;
 }

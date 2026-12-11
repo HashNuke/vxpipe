@@ -38,7 +38,7 @@ export function AgentInspector({ catalog, lookups, participantKey, onRemoved, ta
   const { document, onChange } = props;
   const counts = issueCounts(document.source, props.issues ?? []).tabs[participantKey] ?? {};
   return <InspectorIssues source={document.source} issues={props.issues} request={props.focusRequest} nodeId={participantKey} tab={tab ?? active}><aside className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
-    <ParticipantSource {...props} participantKey={participantKey} heading={<><Bot className="h-3.5 w-3.5" /><span>Agent</span></>}
+    <ParticipantSource {...props} catalog={catalog} participantKey={participantKey} heading={<><Bot className="h-3.5 w-3.5" /><span>Agent</span></>}
       actions={<Button variant="outline" size="icon-sm" aria-label="Delete participant" disabled={document.readOnly} onClick={() => setDeleting(true)}><Trash2 className="h-4 w-4" /></Button>}>
     <div className="shrink-0 px-4 pb-2"><ParticipantNameField document={document} onChange={onChange} issues={props.issues} participantKey={participantKey} /></div>
     <Tabs value={tab ?? active} onValueChange={(value) => { setActive(value as AgentInspectorTab); onTabChange?.(value as AgentInspectorTab); }} className="min-h-0 flex-1 gap-0">
