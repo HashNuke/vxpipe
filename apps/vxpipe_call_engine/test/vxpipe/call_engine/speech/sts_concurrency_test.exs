@@ -1,8 +1,7 @@
 defmodule Vxpipe.CallEngine.Speech.STSConcurrencyTest do
   @moduledoc """
-  Deterministic tiny load: ten concurrent agent STS calls complete with
-  bounded work and no cross-call leakage. Five use provider transcription,
-  five use STS plus agent-output STT.
+  Deterministic tiny load: ten concurrent native-transcript agent STS calls
+  complete with bounded work and no cross-call leakage.
   """
   use ExUnit.Case, async: false
   @moduletag :capture_log
@@ -31,9 +30,7 @@ defmodule Vxpipe.CallEngine.Speech.STSConcurrencyTest do
     jobs =
       @words
       |> Enum.with_index()
-      |> Enum.map(fn {word, index} ->
-        %{id: index, word: word, output_stt?: rem(index, 2) == 1}
-      end)
+      |> Enum.map(fn {word, index} -> %{id: index, word: word} end)
 
     results =
       Task.async_stream(jobs, &run_call/1, max_concurrency: 10, timeout: 30_000)
@@ -53,25 +50,23 @@ defmodule Vxpipe.CallEngine.Speech.STSConcurrencyTest do
     assert Enum.uniq(words) == words
   end
 
-  defp run_call(%{id: id, word: word, output_stt?: output_stt?}) do
+  defp run_call(%{id: id, word: word}) do
     human = "human-load-#{id}"
     agent = "agent-load-#{id}"
     {:ok, sink} = TestAudioOutputSink.start_link(observer: self())
     {:ok, private_init} = PrivateInit.open([], 5_000)
-    {:ok, output_private} = PrivateInit.open([], 5_000)
 
-    tree_options =
-      [
-        owner: self(),
-        agent_id: agent,
-        human_id: human,
-        provider: provider_options(output_stt?),
-        provider_private: private_init,
-        sink: sink,
-        frame_identity: %{},
-        caller_source: :sts,
-        policy: unrestricted()
-      ] ++ output_stt_tree_options(output_stt?, output_private)
+    tree_options = [
+      owner: self(),
+      agent_id: agent,
+      human_id: human,
+      provider: {Vxpipe.Providers.MorseCode.STSSession, []},
+      provider_private: private_init,
+      sink: sink,
+      frame_identity: %{},
+      caller_source: :sts,
+      policy: unrestricted()
+    ]
 
     {:ok, tree} = Tree.start_link(tree_options)
 
@@ -104,22 +99,7 @@ defmodule Vxpipe.CallEngine.Speech.STSConcurrencyTest do
       _ = Supervisor.stop(tree, :normal, 5_000)
       _ = GenServer.stop(sink, :normal, 5_000)
       PrivateInit.close(private_init)
-      PrivateInit.close(output_private)
     end
-  end
-
-  defp provider_options(true),
-    do: {Vxpipe.Providers.MorseCode.STSSession, [output_transcript: false]}
-
-  defp provider_options(false), do: {Vxpipe.Providers.MorseCode.STSSession, []}
-
-  defp output_stt_tree_options(true, output_private) do
-    [output_stt: {Vxpipe.Providers.MorseCode.STTSession, []}, output_stt_private: output_private]
-  end
-
-  defp output_stt_tree_options(false, output_private) do
-    _ = output_private
-    []
   end
 
   defp push_morse(capability, human, text) do

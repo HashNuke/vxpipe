@@ -11,6 +11,8 @@ defmodule Vxpipe.CallEngine.SpeechSTSContractProvider do
   @impl true
   def configure(options) do
     {input_transcript?, options} = Keyword.pop(options, :input_transcript, true)
+    # Exercise event filtering against synthetic descriptor coverage.
+    {output_transcript?, options} = Keyword.pop(options, :output_transcript, true)
     {output_shape, options} = Keyword.pop(options, :output_shape, :turns)
     {output_settlement, options} = Keyword.pop(options, :output_settlement, :transcript_end)
 
@@ -18,6 +20,7 @@ defmodule Vxpipe.CallEngine.SpeechSTSContractProvider do
          descriptor = %{
            descriptor
            | input_transcript?: input_transcript?,
+             output_transcript?: output_transcript?,
              output_shape: output_shape,
              output_settlement: output_settlement
          },
