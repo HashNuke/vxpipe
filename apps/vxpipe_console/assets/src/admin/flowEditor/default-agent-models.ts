@@ -1,40 +1,31 @@
 import type { CatalogCapability, ModelCatalog } from "../modelCatalog";
-import { agentModelKinds, selectedAgentModelMode, type AgentModelMode } from "./agent-models";
+import { agentModelKinds, type AgentModelMode } from "./agent-models";
 import { editSource } from "./editSource";
 import { recommendedSelection } from "./seed";
 import type { FlowSource, SourceDocument } from "./types";
 
 export function defaultAgentModelMode(source: FlowSource): AgentModelMode {
-  return source.defaults?.capabilities?.speech_to_speech ? "speech_to_speech" : "llm";
+  return source.defaults?.model_type ?? "llm";
 }
 
-export function canSelectDefaultAgentModels(source: FlowSource, mode: AgentModelMode, catalog: ModelCatalog): boolean {
-  return agentModelKinds[mode].every((kind) => source.defaults?.capabilities?.[kind]
-    || recommendedProvider(catalog, kind));
-}
-
-/** Pin disappearing defaults only for agents that explicitly keep the other model type. */
+/** Switch only the call type and best-effort fill a missing selection for the new
+ * path. An incomplete catalog never blocks the switch: the missing selection
+ * stays a draft issue until the author configures it. Every stored default is
+ * preserved, including inactive paths, and participant overrides are never touched. */
 export function setDefaultAgentModelMode(document: SourceDocument, mode: AgentModelMode, catalog: ModelCatalog, credentialNames: Record<string, string[]> = {}): SourceDocument {
   return editSource(document, (source) => {
-    const defaults = (source.defaults ??= {}).capabilities ??= {};
-    const incompatible: CatalogCapability[] = mode === "speech_to_speech"
-      ? ["model_inference", "text_to_speech"] : ["speech_to_speech", "output_speech_to_text"];
-    for (const participant of Object.values(source.participants)) {
-      if (participant.type !== "agent") continue;
-      const selected = selectedAgentModelMode(participant);
-      if (selected === "inherit" || selected === mode) continue;
-      participant.model_type = selected;
-      for (const kind of incompatible) {
-        const previous = defaults[kind];
-        if (previous) (participant.capabilities ??= {})[kind] ??= structuredClone(previous);
-      }
-    }
-    for (const kind of incompatible) delete defaults[kind];
+    const defaults = (source.defaults ??= {});
+    defaults.model_type = mode;
+    const capabilities = (defaults.capabilities ??= {});
     for (const kind of agentModelKinds[mode]) {
-      if (defaults[kind]) continue;
-      const provider = recommendedProvider(catalog, kind);
-      if (!provider) throw new Error("No recommended model is available for this model type. Reload the model catalog.");
-      defaults[kind] = recommendedSelection(catalog, kind, provider, credentialNames);
+      if (capabilities[kind]) continue;
+      try {
+        const provider = recommendedProvider(catalog, kind);
+        if (!provider) continue;
+        capabilities[kind] = recommendedSelection(catalog, kind, provider, credentialNames);
+      } catch {
+        continue;
+      }
     }
   });
 }

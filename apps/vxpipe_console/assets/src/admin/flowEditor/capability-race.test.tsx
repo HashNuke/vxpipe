@@ -165,9 +165,9 @@ test("leaving the field discards an unfinished selection", async () => {
 test("new drafts fetch only the seeded provider models", async () => {
   const models = vi.fn(async (provider: string): Promise<ModelDescriptor[]> => [{ id: `${provider}-model`, name: provider, default: true, voices: null }]);
   const client = { providers: async () => [{ id: "openai" }, { id: "google" }], models } as unknown as ModelCatalogClient;
-  await loadIncomingDraft(client, new AbortController().signal);
-  expect(models).toHaveBeenCalledTimes(1);
-  expect(String(models.mock.calls[0]?.[0])).toBe("google");
+  const draft = await loadIncomingDraft(client, new AbortController().signal);
+  expect(models).toHaveBeenCalledTimes(3);
+  expect(Object.keys(draft.source.defaults!.capabilities!).sort()).toEqual(["model_inference", "speech_to_text", "text_to_speech"]);
 });
 
 test("a new draft uses the next runnable provider when Google's model list is empty", async () => {
@@ -175,16 +175,14 @@ test("a new draft uses the next runnable provider when Google's model list is em
     provider === "google" ? [] : [{id: "usable", name: "Usable", default: false, voices: null}]);
   const draft = await loadIncomingDraft(client, new AbortController().signal);
   expect(draft.source.defaults?.capabilities?.model_inference).toEqual({provider: "openai", model: "usable"});
-  expect(client.models).toHaveBeenCalledTimes(2);
+  expect(draft.source.defaults?.capabilities?.text_to_speech).toBeUndefined();
 });
 
-test("mode toggles select a recommended model without extra provider fetches", () => {
+test("only the call type switch fills an available recommendation", () => {
   const document = newFlow(modelCatalogFixture, { direction: "incoming" });
-  const kinds = modelCatalogFixture.speech_to_speech ?? {};
-  const firstProvider = Object.keys(kinds).sort()[0]!;
-  const speech = setAgentModelMode(document, "p2", "speech_to_speech", modelCatalogFixture);
-  expect(speech.source.participants.p2.capabilities?.speech_to_speech?.model).toBe(
-    kinds[firstProvider]!.find((model) => model.default)!.id);
-  const defaults = setDefaultAgentModelMode(document, "speech_to_speech", modelCatalogFixture);
+  const speech = setAgentModelMode(document, "p2", "speech_to_speech");
+  expect(speech.source.participants.p2).toEqual({ ...document.source.participants.p2, model_type: "speech_to_speech" });
+  const defaults = setDefaultAgentModelMode(speech, "speech_to_speech", modelCatalogFixture);
   expect(defaults.source.defaults?.capabilities?.speech_to_speech?.provider).toBeTruthy();
+  expect(defaults.source.participants.p2).toEqual(speech.source.participants.p2);
 });

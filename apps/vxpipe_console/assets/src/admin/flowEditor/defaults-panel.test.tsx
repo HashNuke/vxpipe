@@ -6,7 +6,7 @@ import { editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import type { SourceDocument } from "./types";
 import { recommendedSelection } from "./seed";
-import { createModelCatalogClient } from "./model-catalog-client";
+import { createModelCatalogClient, type ModelCatalogClient } from "./model-catalog-client";
 import { ModelCatalogClientContext } from "./model-catalog-context";
 
 function Harness({ initial = editorFixture, catalog = modelCatalogFixture }: { initial?: SourceDocument; catalog?: typeof modelCatalogFixture }) {
@@ -15,7 +15,7 @@ function Harness({ initial = editorFixture, catalog = modelCatalogFixture }: { i
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
 async function chooseMode(name: string) {
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Model type" }), { key: "ArrowDown" });
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "AI agent type" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name }));
 }
 
@@ -32,7 +32,7 @@ test("choosing an unloaded model type fetches its recommended provider on demand
   const modelPath = "/providers/google/models?capability=speech_to_speech";
   expect(requests.some(url => url.includes(modelPath))).toBe(false);
   await chooseMode("Speech-to-Speech");
-  expect(await screen.findByRole("region", {name: "Speech to speech"})).toBeVisible();
+  expect(await screen.findByRole("region", {name: "Speech-to-Speech (STS)"})).toBeVisible();
   expect(requests.filter(url => url.includes(modelPath))).toHaveLength(1);
 });
 test("default capability edits preserve participant overrides and untouched source", async () => {
@@ -44,7 +44,7 @@ test("default capability edits preserve participant overrides and untouched sour
     return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
   }
   render(<Harness />);
-  const tts = within(screen.getByRole("region", { name: "Text to speech" }));
+  const tts = within(screen.getByRole("region", { name: "Text-to-Speech (TTS)" }));
   fireEvent.keyDown(tts.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Deepgram" }));
   const saved = JSON.parse(screen.getByTestId("source").textContent!);
@@ -55,75 +55,111 @@ test("default capability edits preserve participant overrides and untouched sour
 });
 
 
-test("call model defaults show only the selected AI path and keep human transcription separate", () => {
+test("call model defaults show all six controls in order with an editable STT", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { capabilities: { output_speech_to_text: { provider: "deepgram", model: "flux-general-en" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { output_speech_to_text: { provider: "deepgram", model: "flux-general-en" } } };
   function Harness() {
     const [document, onChange] = useState(initial);
     return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
   }
   render(<Harness />);
-  const ai = within(screen.getByRole("region", { name: "AI agents" }));
-  expect(ai.getByRole("combobox", { name: "Model type" })).toHaveTextContent("LLM + Text-to-Speech");
-  expect(ai.getByRole("region", { name: "Language model" })).toBeInTheDocument();
-  expect(ai.getByRole("region", { name: "Text to speech" })).toBeInTheDocument();
-  expect(ai.queryByRole("region", { name: "Speech to speech" })).not.toBeInTheDocument();
-  expect(ai.queryByRole("region", { name: "Speech to text" })).not.toBeInTheDocument();
-  const humans = within(screen.getByRole("region", { name: "Human participants" }));
-  expect(humans.getByRole("region", { name: "Speech to text" })).toBeInTheDocument();
-  expect(humans.getAllByRole("combobox")).toHaveLength(2);
+  expect(screen.getByRole("combobox", { name: "AI agent type" })).toHaveTextContent("LLM + Text-to-Speech");
+  expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual([
+    "Text-to-Speech (TTS)", "LLM", "Speech-to-Speech (STS)", "Speech-to-Text (STT)", "Decisions",
+  ]);
   expect(screen.queryByText("Output speech to text")).not.toBeInTheDocument();
   expect(JSON.parse(screen.getByTestId("source").textContent!)).toEqual(initial.source);
 });
 
-test("changing default AI type replaces incompatible models while retaining compatible overrides and human settings", async () => {
+test("changing default AI type preserves every stored model and only fills the new path", async () => {
   const initial = structuredClone(editorFixture);
   const catalog = { ...modelCatalogFixture, speech_to_speech: { google: modelCatalogFixture.speech_to_speech!.google! } };
   const stt = { provider: "deepgram", model: "flux-general-en" };
   const sts = { provider: "google", model: "custom-sts", options: { voice: "custom" } };
-  initial.source.defaults = { capabilities: {
-    model_inference: { provider: "google", model: "custom-llm" },
-    text_to_speech: { provider: "cartesia", model: "custom-tts" }, speech_to_text: stt,
+  const llm = { provider: "google", model: "custom-llm" };
+  const tts = { provider: "cartesia", model: "custom-tts" };
+  initial.source.defaults = { model_type: "llm", capabilities: {
+    model_inference: llm,
+    text_to_speech: tts, speech_to_text: stt,
   } };
   initial.source.participants.intake!.capabilities = { model_inference: { provider: "google", model: "override" } };
   initial.source.participants.reviewer = { type: "agent", prompt: "Review", capabilities: { speech_to_speech: sts } };
   render(<Harness initial={initial} catalog={catalog} />);
   await chooseMode("Speech-to-Speech");
-  expect(screen.getByRole("region", { name: "Speech to speech" })).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Language model" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Text to speech" })).not.toBeInTheDocument();
-  expect(saved().defaults.capabilities).toEqual({
-    speech_to_speech: recommendedSelection(catalog, "speech_to_speech", "google"), speech_to_text: stt,
-  });
-  expect(saved().participants.intake.model_type).toBe("llm");
-  expect(saved().participants.intake.capabilities.text_to_speech).toEqual(initial.source.defaults.capabilities!.text_to_speech);
+  expect(screen.getByRole("region", { name: "Speech-to-Speech (STS)" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "LLM" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Text-to-Speech (TTS)" })).toBeInTheDocument();
+  expect(saved().defaults.model_type).toBe("speech_to_speech");
+  expect(saved().defaults.capabilities.model_inference).toEqual(llm);
+  expect(saved().defaults.capabilities.text_to_speech).toEqual(tts);
+  expect(saved().defaults.capabilities.speech_to_text).toEqual(stt);
+  expect(saved().defaults.capabilities.speech_to_speech).toEqual(recommendedSelection(catalog, "speech_to_speech", "google"));
+  expect(saved().participants.intake).toEqual(initial.source.participants.intake);
   expect(saved().participants.reviewer.capabilities).toEqual({ speech_to_speech: sts });
   expect(saved().participants.caller).toEqual(initial.source.participants.caller);
   expect(saved().participants.specialist).toEqual(initial.source.participants.specialist);
   expect(saved().incoming_call).toEqual(initial.source.incoming_call);
   await chooseMode("LLM + Text-to-Speech");
-  expect(saved().defaults.capabilities).toEqual({
-    model_inference: recommendedSelection(modelCatalogFixture, "model_inference", "deepseek"),
-    text_to_speech: recommendedSelection(modelCatalogFixture, "text_to_speech", "assemblyai"), speech_to_text: stt,
-  });
+  expect(saved().defaults.model_type).toBe("llm");
+  expect(saved().defaults.capabilities.speech_to_speech).toEqual(recommendedSelection(catalog, "speech_to_speech", "google"));
+  expect(saved().defaults.capabilities.model_inference).toEqual(llm);
+  expect(saved().defaults.capabilities.text_to_speech).toEqual(tts);
   expect(saved().participants.reviewer.capabilities.speech_to_speech).toEqual(sts);
-  expect(screen.queryByRole("region", { name: "Speech to speech" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Speech-to-Speech (STS)" })).toBeInTheDocument();
 });
 
 test("saved STS defaults load without mutation and historical model controls stay disabled", () => {
   const initial = structuredClone(editorFixture);
   initial.readOnly = true;
-  initial.source.defaults = { capabilities: { speech_to_speech: { provider: "google", model: "saved-sts" } } };
+  initial.source.defaults = { model_type: "speech_to_speech", capabilities: { speech_to_speech: { provider: "google", model: "saved-sts" } } };
   render(<Harness initial={initial} />);
-  expect(screen.getByRole("combobox", { name: "Model type" })).toHaveTextContent("Speech-to-Speech");
-  expect(screen.queryByRole("region", { name: "Language model" })).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "AI agent type" })).toHaveTextContent("Speech-to-Speech");
+  expect(screen.getByRole("region", { name: "LLM" })).toBeInTheDocument();
   for (const control of screen.getAllByRole("combobox")) expect(control).toBeDisabled();
   expect(saved()).toEqual(initial.source);
 });
 
-test("a default AI type without available recommended models cannot be selected", async () => {
+test("a default AI type without available recommended models stays selectable as an incomplete draft", async () => {
   render(<Harness catalog={{ ...modelCatalogFixture, speech_to_speech: {} }} />);
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Model type" }), { key: "ArrowDown" });
-  expect(await screen.findByRole("option", { name: "Speech-to-Speech" })).toHaveAttribute("aria-disabled", "true");
-  expect(saved()).toEqual(editorFixture.source);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "AI agent type" }), { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "Speech-to-Speech" })).not.toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(await screen.findByRole("option", { name: "Speech-to-Speech" }));
+  expect(saved().defaults.model_type).toBe("speech_to_speech");
+  expect(saved().defaults.capabilities.speech_to_speech).toBeUndefined();
+  expect(screen.getByRole("region", { name: "Speech-to-Speech (STS)" })).toBeInTheDocument();
+  expect(screen.queryByText(/loading models/i)).not.toBeInTheDocument();
+});
+
+test("a delayed stale fetch never overwrites a newer call type", async () => {
+  let resolveSts!: (models: { id: string; name: string; default: boolean; voices: null }[]) => void;
+  const stsGate = new Promise<{ id: string; name: string; default: boolean; voices: null }[]>((resolve) => { resolveSts = resolve; });
+  const client = {
+    providers: async () => [{ id: "google" }],
+    models: async (_provider: string, kind: string) => (kind === "speech_to_speech" ? stsGate : []),
+  } as unknown as ModelCatalogClient;
+  render(<ModelCatalogClientContext value={client}><Harness catalog={{}} /></ModelCatalogClientContext>);
+  await chooseMode("Speech-to-Speech");
+  expect(saved().defaults.model_type).toBe("speech_to_speech");
+  expect(await screen.findByText(/loading models/i)).toBeInTheDocument();
+  await chooseMode("LLM + Text-to-Speech");
+  expect(saved().defaults.model_type).toBe("llm");
+  resolveSts(modelCatalogFixture.speech_to_speech!.google!.map((model) => ({ id: model.id, name: model.name, default: !!model.default, voices: null })));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(saved().defaults.model_type).toBe("llm");
+  expect(saved().defaults.capabilities.speech_to_speech).toBeUndefined();
+});
+
+test("a failed recommendation fetch keeps the selected type editable", async () => {
+  const client = {
+    providers: async () => [{ id: "google" }],
+    models: async () => { throw new Error("down"); },
+  } as unknown as ModelCatalogClient;
+  render(<ModelCatalogClientContext value={client}><Harness catalog={{}} /></ModelCatalogClientContext>);
+  await chooseMode("Speech-to-Speech");
+  expect(saved().defaults.model_type).toBe("speech_to_speech");
+  expect(saved().defaults.capabilities.speech_to_speech).toBeUndefined();
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Speech-to-Speech (STS)" })).toBeInTheDocument();
+  await chooseMode("LLM + Text-to-Speech");
+  expect(saved().defaults.model_type).toBe("llm");
 });

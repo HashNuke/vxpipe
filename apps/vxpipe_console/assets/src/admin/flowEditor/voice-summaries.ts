@@ -57,8 +57,11 @@ export function openedVoiceSelection(source: FlowSource, path: string[], capabil
     const participant = original === undefined || !Object.hasOwn(source.participants, original)
       ? undefined : source.participants[original];
     if (participant?.type === "agent") {
-      if (participant.model_type === "llm" && capability === "speech_to_speech") return;
-      if (participant.model_type === "speech_to_speech" && capability === "text_to_speech") return;
+      // Effective-path only: a dormant override stays stored and editable, but it
+      // has no effective voice summary until the agent switches to its path.
+      const effective = participant.model_type ?? source.defaults?.model_type ?? "llm";
+      if (effective === "llm" && capability === "speech_to_speech") return undefined;
+      if (effective === "speech_to_speech" && capability === "text_to_speech") return undefined;
       return participant.capabilities?.[capability] ?? fallback;
     }
   }

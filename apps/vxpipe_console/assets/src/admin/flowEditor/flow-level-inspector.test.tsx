@@ -19,7 +19,7 @@ test("Call settings starts on Connection and groups wait sounds with call-wide M
   expect(screen.getByRole("button", { name: "Add section" })).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "Flow name" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
-  expect(screen.getByRole("region", { name: "Text to speech" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Text-to-Speech (TTS)" })).toBeInTheDocument();
 });
 
 test("outgoing call direction is a read-only header label", () => {
