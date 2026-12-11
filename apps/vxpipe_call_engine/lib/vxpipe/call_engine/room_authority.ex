@@ -721,7 +721,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
              :vxpipe_sts_interrupted,
              :vxpipe_sts_tool_event,
              :vxpipe_sts_tool_completion,
-             :vxpipe_sts_output_stt_unavailable,
              :vxpipe_sts_unavailable
            ] do
     Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events.handle(message, state)

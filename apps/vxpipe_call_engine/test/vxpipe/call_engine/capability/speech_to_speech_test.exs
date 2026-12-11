@@ -549,7 +549,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
       sink: sink,
       agent_id: @agent,
       human_id: @human,
-      output_stt: nil,
       active_output: nil,
       pending_turns: [],
       held?: false,

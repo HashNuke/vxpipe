@@ -112,17 +112,14 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
     agent_id = Keyword.fetch!(options, :agent_id)
     provider = Keyword.fetch!(options, :provider)
     provider_private = Keyword.get(options, :provider_private, [])
-    output_private = Keyword.get(options, :output_stt_private, [])
 
-    with {:ok, private_init} <- PrivateInit.open(provider_private, 5_000),
-         {:ok, output_init} <- PrivateInit.open(output_private, 5_000) do
+    with {:ok, private_init} <- PrivateInit.open(provider_private, 5_000) do
       tree_options =
         [
           owner: owner,
           agent_id: agent_id,
           provider: provider,
           provider_private: private_init,
-          output_stt_private: output_init,
           incarnation_id: incarnation_id,
           name: speech_to_speech_ref(incarnation_id, agent_id)
         ] ++
@@ -142,8 +139,7 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
             :caller_source,
             :frame_identity,
             :usage_context,
-            :output_generation,
-            :output_stt
+            :output_generation
           ])
 
       result =
@@ -151,7 +147,6 @@ defmodule Vxpipe.CallEngine.RoomCapabilitySupervisor do
           DynamicSupervisor.start_child(via(incarnation_id), {SpeechToSpeechTree, tree_options})
         after
           PrivateInit.close(private_init)
-          PrivateInit.close(output_init)
         end
 
       case result do

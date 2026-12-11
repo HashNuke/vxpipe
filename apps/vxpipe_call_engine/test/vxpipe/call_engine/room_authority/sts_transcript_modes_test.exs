@@ -60,9 +60,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     on_exit(fn -> Application.put_env(:vxpipe_call_engine, CallEngine.Application, original) end)
   end
 
-  for human_stt? <- [false, true], output_stt? <- [false, true] do
-    test "one room round trip with human STT #{human_stt?} and agent-output STT #{output_stt?}" do
-      context = room(unquote(human_stt?), unquote(output_stt?))
+  for human_stt? <- [false, true] do
+    test "one native transcript round trip with human STT #{human_stt?}" do
+      context = room(unquote(human_stt?))
 
       if unquote(human_stt?) do
         push_human_stt(context)
@@ -79,7 +79,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room ignores a delayed caller signal from an old STT allocation" do
-    context = room(true, false)
+    context = room(true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     stt = connection.speech_to_text.capability
@@ -122,7 +122,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room retires and rebinds selected caller STT across a source cutover" do
-    context = room(true, false, %{}, :morse, "provider", :no_transcripts, true)
+    context = room(true, %{}, :morse, "provider", :no_transcripts, true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     old_capability = connection.speech_to_text.capability
@@ -253,7 +253,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   for mode <- ["external", "hybrid"] do
     test "#{mode} source-control room completes a policy cutover through to a fresh reply" do
       context =
-        room(true, false, %{}, :morse, unquote(mode), :no_transcripts, true)
+        room(true, %{}, :morse, unquote(mode), :no_transcripts, true)
 
       state = :sys.get_state(context.authority)
       connection = Map.fetch!(state.connections, context.command.connection_id)
@@ -326,7 +326,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room fails closed on a mismatched source receipt" do
-    context = room(true, false, %{}, :morse, "provider", :no_transcripts, true)
+    context = room(true, %{}, :morse, "provider", :no_transcripts, true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     old_ingress = connection.speech_to_text.ingress
@@ -364,7 +364,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room fails closed when the source rejects an arm" do
-    context = room(true, false, %{}, :morse, "provider", :no_transcripts, true)
+    context = room(true, %{}, :morse, "provider", :no_transcripts, true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     old_ingress = connection.speech_to_text.ingress
@@ -406,7 +406,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room fails closed when the source connection dies during cutover" do
-    context = room(true, false, %{}, :morse, "provider", :no_transcripts, true)
+    context = room(true, %{}, :morse, "provider", :no_transcripts, true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     old_ingress = connection.speech_to_text.ingress
@@ -434,7 +434,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room fails closed when the source hold deadline elapses" do
-    context = room(true, false, %{}, :morse, "provider", :no_transcripts, true)
+    context = room(true, %{}, :morse, "provider", :no_transcripts, true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     old_ingress = connection.speech_to_text.ingress
@@ -474,7 +474,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "provider-controlled room defers arm while an overlapping transfer holds" do
-    context = room(true, false, %{}, :morse, "provider", :no_transcripts, true)
+    context = room(true, %{}, :morse, "provider", :no_transcripts, true)
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
     fixture = connection.pid
@@ -552,7 +552,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "delayed human recognition onset cannot interrupt a newer provider-driven reply" do
-    context = room(true, false)
+    context = room(true)
     assert :ok = :sys.suspend(context.authority)
 
     output =
@@ -572,7 +572,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "external room control waits for the selected human-STT end boundary" do
-    context = room(true, false, %{}, :morse, "external")
+    context = room(true, %{}, :morse, "external")
 
     push_sts(context)
     refute_received {:test_audio_output_finish, _, _}
@@ -584,7 +584,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "hybrid room control uses provider onset and the selected human-STT end" do
-    context = room(true, false, %{}, :morse, "hybrid")
+    context = room(true, %{}, :morse, "hybrid")
 
     push_sts(context)
     refute_received {:test_audio_output_finish, _, _}
@@ -598,7 +598,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   @tag :admission_review
   test "hybrid room suppresses the tail of an utterance started during a blocking tool" do
     context =
-      room(true, false, %{"lifecycle" => %{type: "host", tool: "lifecycle"}}, :morse, "hybrid")
+      room(true, %{"lifecycle" => %{type: "host", tool: "lifecycle"}}, :morse, "hybrid")
 
     assert {:ok, _} =
              Registry.register(
@@ -660,7 +660,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "external room hold retires an idle STS allocation before old STT evidence can control a new epoch" do
-    context = room(true, false, %{}, :morse, "external")
+    context = room(true, %{}, :morse, "external")
     before_hold = :sys.get_state(context.authority)
     connection = Map.fetch!(before_hold.connections, context.command.connection_id)
     stt = connection.speech_to_text.capability
@@ -692,7 +692,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "external room control rejects a stale STT allocation generation" do
-    context = room(true, false, %{}, :morse, "external")
+    context = room(true, %{}, :morse, "external")
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
 
@@ -713,7 +713,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "a rejected current external boundary fails its STS allocation closed" do
-    context = room(true, false, %{}, :morse, "external")
+    context = room(true, %{}, :morse, "external")
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
 
@@ -737,7 +737,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "a rejected matching external end fails its STS allocation closed" do
-    context = room(true, false, %{}, :morse, "external")
+    context = room(true, %{}, :morse, "external")
     state = :sys.get_state(context.authority)
     connection = Map.fetch!(state.connections, context.command.connection_id)
 
@@ -767,7 +767,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
   for mode <- ["external", "hybrid"], delayed? <- [false, true] do
     test "#{mode} activity survives STT replacement with delayed onset #{delayed?}" do
-      context = room(true, false, %{}, :morse, unquote(mode), true)
+      context = room(true, %{}, :morse, unquote(mode), true)
       assert {:ok, old_pcm} = Encoder.encode(context.config, "NO")
       state = :sys.get_state(context.authority)
       connection = Map.fetch!(state.connections, context.command.connection_id)
@@ -882,7 +882,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       clock = manual_stt_clock()
 
       context =
-        room(true, false, %{}, :morse, unquote(mode), :deny_audio)
+        room(true, %{}, :morse, unquote(mode), :deny_audio)
         |> Map.put(:stt_clock, clock)
 
       state = :sys.get_state(context.authority)
@@ -927,7 +927,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
   for mode <- ["external", "hybrid"] do
     test "#{mode} retires an active controller when activity demand disappears" do
-      context = room(true, false, %{}, :morse, unquote(mode), :deny_audio)
+      context = room(true, %{}, :morse, unquote(mode), :deny_audio)
       state = :sys.get_state(context.authority)
       connection = Map.fetch!(state.connections, context.command.connection_id)
       stt = connection.speech_to_text.capability
@@ -989,7 +989,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
   for mode <- ["external", "hybrid"] do
     test "#{mode} replaces an active pair after transcript-only STT rotation" do
-      context = room(true, false, %{}, :morse, unquote(mode), :no_transcripts)
+      context = room(true, %{}, :morse, unquote(mode), :no_transcripts)
       monitor = Process.monitor(context.capability)
       assert {:ok, old_pcm} = Encoder.encode(context.config, "NO")
       state = :sys.get_state(context.authority)
@@ -1025,7 +1025,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
   for mode <- ["external", "hybrid"] do
     test "#{mode} replaces an active pair after selected agent presence loss and regrant" do
-      context = room(true, false, %{}, :morse, unquote(mode))
+      context = room(true, %{}, :morse, unquote(mode))
       assert {:ok, old_pcm} = Encoder.encode(context.config, "NO")
       state = :sys.get_state(context.authority)
       connection = Map.fetch!(state.connections, context.command.connection_id)
@@ -1086,7 +1086,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       clock = manual_stt_clock()
 
       context =
-        room(true, false, %{}, :morse, unquote(mode), :deny_audio)
+        room(true, %{}, :morse, unquote(mode), :deny_audio)
         |> Map.put(:stt_clock, clock)
 
       state = :sys.get_state(context.authority)
@@ -1120,7 +1120,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "reopening already-open room input preserves its caller publication epoch" do
-    context = room(false, false)
+    context = room(false)
     state = :sys.get_state(context.authority)
     epoch = state.speech_to_speech_capability.input_epoch
     assert is_reference(epoch)
@@ -1129,7 +1129,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "Google final arriving after reply playback retains room-owned caller identity" do
-    context = room(false, false, %{}, :google)
+    context = room(false, %{}, :google)
     push_sts(%{context | pcm: :binary.copy(<<0, 0>>, 320)})
     caller = context.caller
     agent = context.agent
@@ -1197,7 +1197,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   end
 
   test "a live Morse STS room tool uses public IDs throughout execution and settlement" do
-    context = room(false, false, %{"echo_context" => %{type: "host", tool: "echo_context"}})
+    context = room(false, %{"echo_context" => %{type: "host", tool: "echo_context"}})
 
     assert :ok =
              CallEngine.Capability.SpeechToSpeech.push_text(
@@ -1231,14 +1231,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
   defp room(
          human_stt?,
-         output_stt?,
          tools \\ %{},
          provider \\ :morse,
          turn_control \\ "provider",
          recording_toggle? \\ false,
          source_control? \\ false
        ) do
-    plan = compile_plan(human_stt?, output_stt?, tools, turn_control, recording_toggle?, provider)
+    plan = compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     agent = Map.fetch!(plan.participants, plan.entry_receiver)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
@@ -1537,22 +1536,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     refute_received {:vxpipe_event, %AgentTurnInterrupted{}}
   end
 
-  defp compile_plan(human_stt?, output_stt?, tools, turn_control, recording_toggle?, provider) do
+  defp compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider) do
     speech = %{provider: "morse", model: "morse", options: Map.new(@morse)}
 
     agent = %{
-      speech_to_speech:
-        speech
-        |> put_in([:options, :output_transcript], not output_stt?)
-        |> put_in([:options, :turn_control], turn_control)
+      speech_to_speech: put_in(speech, [:options, :turn_control], turn_control)
     }
 
     agent =
       if provider == :google,
         do: %{speech_to_speech: %{provider: "google", model: "gemini-3.8-live"}},
         else: agent
-
-    agent = if output_stt?, do: Map.put(agent, :output_speech_to_text, speech), else: agent
 
     participants = %{
       "caller" => %{

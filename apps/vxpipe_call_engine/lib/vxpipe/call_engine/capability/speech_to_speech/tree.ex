@@ -54,8 +54,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
   @impl true
   def init(options) do
     scope_name = address(self(), :scope)
-    output_scope_name = address(self(), :output_stt_scope)
-    output_stt? = Keyword.has_key?(options, :output_stt)
     remote_owner = if Keyword.get(options, :remote_mcp), do: address(self(), :remote_mcp_owner)
     options = Keyword.put(options, :remote_mcp_owner, remote_owner)
 
@@ -70,21 +68,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
     ]
 
     children =
-      if output_stt? do
-        children ++
-          [
-            Supervisor.child_spec(
-              {CapabilityTree, owner: Keyword.fetch!(options, :owner), name: output_scope_name},
-              id: :output_stt_scope,
-              restart: :temporary,
-              significant: true
-            )
-          ]
-      else
-        children
-      end
-
-    children =
       children ++
         guardrail_children(options) ++
         remote_mcp_children(options) ++
@@ -92,7 +75,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
         [
           %{
             id: SpeechToSpeech,
-            start: {__MODULE__, :start_capability, [scope_name, output_scope_name, options]},
+            start: {__MODULE__, :start_capability, [scope_name, options]},
             restart: :temporary,
             significant: true
           }
@@ -194,17 +177,14 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
   end
 
   @doc false
-  def start_capability(scope_name, output_scope_name, options) do
+  def start_capability(scope_name, options) do
     with {:ok, remote_owner} <- resolve_mcp_owner(options),
          {:ok, private} <- PrivateInit.claim(Keyword.fetch!(options, :provider_private)),
-         {:ok, output_private} <- claim_output_private(options),
          {:ok, capability} <-
            options
            |> Keyword.put(:speech_scope, CapabilityTree.scope(scope_name))
            |> Keyword.put(:provider_private, private)
            |> Keyword.put(:remote_mcp_owner, remote_owner)
-           |> Keyword.put(:output_stt_private, output_private)
-           |> maybe_put_output_scope(output_scope_name)
            |> SpeechToSpeech.start_link(),
          {:ok, _owner} <-
            Registry.register(
@@ -234,21 +214,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
       address(parent(capability), :input_scope),
       {Vxpipe.CallEngine.Media.STSIngress, Keyword.put(options, :capability, capability)}
     )
-  end
-
-  defp claim_output_private(options) do
-    case Keyword.fetch(options, :output_stt_private) do
-      {:ok, handle} -> PrivateInit.claim(handle)
-      :error -> {:ok, nil}
-    end
-  end
-
-  defp maybe_put_output_scope(options, output_scope_name) do
-    if Keyword.has_key?(options, :output_stt) do
-      Keyword.put(options, :output_stt_scope, CapabilityTree.scope(output_scope_name))
-    else
-      options
-    end
   end
 
   defp address(tree, kind) do

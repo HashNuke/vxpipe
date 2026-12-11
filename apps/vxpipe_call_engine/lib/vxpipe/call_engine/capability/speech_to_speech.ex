@@ -24,13 +24,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
       admit_response: 4,
       handle_audio: 2,
       complete_playback: 3,
-      notify_output_stt_unavailable: 2,
       admit_next_pending: 1,
-      start_output_stt: 1,
-      close_output_stt: 1,
-      restart_output_stt: 1,
-      handle_output_stt_event: 2,
-      handle_output_stt_failure: 1,
       fence_output: 1,
       fence_output: 2,
       drain_output: 1,
@@ -56,7 +50,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   }
 
   @call_timeout 5_000
-  @default_output_stt_timeout_ms 5_000
 
   def start_link(options) do
     GenServer.start_link(__MODULE__, options, Keyword.take(options, [:name]))
@@ -216,7 +209,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
               :speech_to_speech,
               {:participant, Keyword.fetch!(options, :agent_id)},
               __MODULE__,
-              {Keyword.fetch!(options, :provider), Keyword.get(options, :output_stt)}
+              Keyword.fetch!(options, :provider)
             ),
           held?: Keyword.get(options, :input_required?, false),
           input_required?: Keyword.get(options, :input_required?, false),
@@ -242,21 +235,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           output_generation: Keyword.get(options, :output_generation, 0),
           egress_ms: 0,
           dropped_ingress_chunks: 0,
-          output_stt: nil,
-          output_stt_options: {
-            Keyword.get(options, :output_stt),
-            Keyword.get(options, :output_stt_scope),
-            Keyword.get(options, :output_stt_private, [])
-          },
-          output_stt_timeout_ms:
-            Keyword.get(options, :output_stt_timeout_ms, @default_output_stt_timeout_ms),
           output_transcript_timeout_ms: Keyword.fetch!(options, :output_transcript_timeout_ms)
         }
 
-        case start_output_stt(state) do
-          {:ok, state} -> {:ok, state}
-          {:error, _reason} -> {:stop, :provider_start_failed}
-        end
+        {:ok, state}
 
       {:error, _reason} ->
         Telemetry.provider_failure(:sts, provider, :provider_failed)
@@ -271,25 +253,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     do: Input.bind(state, ingress, owner)
 
   def handle_call(:readiness_binding, _from, state) do
-    status =
-      if state.output_stt != nil and not state.output_stt.ready?,
-        do: :preparing,
-        else: state.readiness
-
-    resource =
-      if state.output_stt do
-        %{
-          state.readiness_resource
-          | configuration:
-              Resource.signature(
-                {state.readiness_resource.configuration, state.output_stt.session}
-              )
-        }
-      else
-        state.readiness_resource
-      end
-
-    {:reply, {:ok, resource, status, state.remote_mcp_owner}, state}
+    {:reply, {:ok, state.readiness_resource, state.readiness, state.remote_mcp_owner}, state}
   end
 
   def handle_call({:push_audio, _source, _pcm}, _from, %{held?: true} = state) do
@@ -402,13 +366,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   end
 
   def handle_info(
-        {:vxpipe_speech, %Event{session: session} = event},
-        %{output_stt: %{session: session}} = state
-      ) do
-    handle_output_stt_event(event, state)
-  end
-
-  def handle_info(
         {:vxpipe_speech_audio, %Audio{session: session} = audio},
         %{session: session} = state
       ) do
@@ -475,13 +432,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   end
 
   def handle_info(
-        {:vxpipe_speech_closed, session, _reason},
-        %{output_stt: %{session: session}} = state
-      ) do
-    handle_output_stt_failure(state)
-  end
-
-  def handle_info(
         {:vxpipe_audio_playback, sink, turn, {:completed, played_ms}},
         %{sink: sink} = state
       ) do
@@ -492,41 +442,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     {:noreply, state}
   end
 
-  def handle_info({:vxpipe_output_stt_timeout, turn}, state) do
-    case state.active_output do
-      %{provider_turn: ^turn, stt_text: nil} = output ->
-        _ = notify_output_stt_unavailable(state, :timeout)
-        state = %{state | active_output: %{output | stt_text: :failed, text_deadline: nil}}
-        handle_output_stt_failure(state)
-
-      _settled_or_answered ->
-        {:noreply, state}
-    end
-  end
-
   def handle_info({:vxpipe_output_transcript_timeout, output_ref}, state),
     do: OutputTranscript.expire(output_ref, state)
-
-  def handle_info(:vxpipe_retry_output_stt_start, %{output_stt: nil} = state) do
-    {:noreply, state}
-  end
-
-  def handle_info(
-        :vxpipe_output_stt_recovery_failed,
-        %{output_stt: %{recovery_failed?: true}} = state
-      ) do
-    stop_unavailable(:output_stt_restart_failed, state)
-  end
-
-  def handle_info(:vxpipe_retry_output_stt_start, state) do
-    state = %{state | output_stt: Map.put(state.output_stt, :retry_scheduled?, false)}
-
-    if state.output_stt.ready? do
-      {:noreply, state}
-    else
-      {:noreply, restart_output_stt(state)}
-    end
-  end
 
   def handle_info({:DOWN, monitor, :process, _owner, _reason}, %{owner_monitor: monitor} = state) do
     {:stop, :shutdown, state}
@@ -540,7 +457,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   @impl true
   def terminate(_reason, state) do
     _ = Session.close(state.session)
-    _ = close_output_stt(state)
     :ok
   end
 
@@ -557,13 +473,11 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   defp reportable_reason(reason)
        when reason in [
               :audio_output_failed,
-              :duplicate_transcript_source,
               :input_cutover,
               :input_unavailable,
               :invalid_provider_message,
               :missing_output_transcript,
               :moderation,
-              :output_stt_restart_failed,
               :output_text_overflow,
               :output_transcript_missing,
               :output_transcript_timeout,
@@ -748,18 +662,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   defp handle_event(_event, state), do: stop_unavailable(:invalid_provider_message, state)
 
-  defp validate_transcript_mode(descriptor, state) do
-    {output_stt, _scope, _private} = state.output_stt_options
+  defp validate_transcript_mode(%{output_transcript?: true}, _state), do: :ok
 
-    cond do
-      descriptor.output_transcript? and not is_nil(output_stt) ->
-        {:error, :duplicate_transcript_source}
-
-      not descriptor.output_transcript? and is_nil(output_stt) ->
-        {:error, :missing_output_transcript}
-
-      true ->
-        :ok
-    end
-  end
+  defp validate_transcript_mode(_descriptor, _state), do: {:error, :missing_output_transcript}
 end

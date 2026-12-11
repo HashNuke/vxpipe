@@ -19,11 +19,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.OutputTranscript do
     end
   end
 
-  def accept(
-        event,
-        %{output_stt: nil, active_output: %{provider_turn: turn, text_final?: false} = output} =
-          state
-      )
+  def accept(event, %{active_output: %{provider_turn: turn, text_final?: false} = output} = state)
       when turn == event.turn_ref do
     if expired?(output),
       do: Output.stop_unavailable(:output_transcript_timeout, state),
@@ -91,9 +87,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.OutputTranscript do
 
     output =
       cond do
-        state.output_stt != nil ->
-          output
-
         state.descriptor.output_settlement == :generation_boundary ->
           %{output | text_final?: is_binary(output.pending_text) or output.fragments != []}
 
@@ -120,7 +113,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.OutputTranscript do
       else: state
   end
 
-  def generated(%{output_stt: nil, active_output: output} = state) do
+  def generated(%{active_output: output} = state) do
     cond do
       Opening.audio_only?(state) ->
         Output.maybe_finish_turn(state)
@@ -136,14 +129,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.OutputTranscript do
     end
   end
 
-  def generated(state), do: Output.maybe_finish_turn(state)
-
   def expire(
         ref,
-        %{
-          output_stt: nil,
-          active_output: %{output: %{ref: ref}, generation_done?: true, text_final?: false}
-        } = state
+        %{active_output: %{output: %{ref: ref}, generation_done?: true, text_final?: false}} =
+          state
       ),
       do: Output.stop_unavailable(:output_transcript_timeout, state)
 
