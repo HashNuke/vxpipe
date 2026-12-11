@@ -6,7 +6,14 @@ import { fieldKeyForVoicePath } from "./voice-summaries";
 
 const base = structuredClone(editorFixture);
 if (base.source.participants.intake?.type === "agent") {
-  base.source.defaults = { capabilities: { text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: "river" } } } };
+  base.source.defaults = {
+    model_type: "llm",
+    capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: "river" } },
+      speech_to_text: { provider: "morse", model: "morse" },
+    },
+  };
 }
 const saved = (): EditorState => createEditorState({ document: base, saved: { flowId: "flow-1", revision: 3, publishedRevision: null } });
 

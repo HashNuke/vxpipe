@@ -28,7 +28,11 @@ variable.source.call_variables = { sections: { routing: { schema: { type: "objec
 variable.source.participants.specialist = { ...phone.source.participants.specialist, connection: { service: "telnyx", mode: "dial", number_from_variable: { section: "routing", variable: "support_phone" } } };
 variable.source.participants.intake = { type: "agent", prompt: "Help the caller.", transfers: ["specialist"], variable_permissions: { routing: ["read"] } };
 const overrides = structuredClone(phone);
-overrides.source.defaults = { capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi", options: { encoding: "linear16", sample_rate: 48000 } } } };
+overrides.source.defaults = { model_type: "llm", capabilities: {
+  model_inference: { provider: "fixture", model: "test" },
+  text_to_speech: { provider: "morse", model: "morse" },
+  speech_to_text: { provider: "deepgram", model: "flux-general-multi", options: { encoding: "linear16", sample_rate: 48000 } },
+} };
 overrides.source.participants.specialist!.capabilities = { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } };
 overrides.source.participants.specialist!.while_present = { record_audio: false, transcript_routes: { caller: ["specialist"] } };
 

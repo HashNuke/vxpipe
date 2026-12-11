@@ -7,7 +7,14 @@ export type EditorScenario = "default" | "new" | "invalid" | "published" | "outg
 export function pageSnapshot(scenario: EditorScenario): EditorSnapshot {
   if (scenario === "new") return { document: newFlow(modelCatalogFixture, { direction: "incoming" }) };
   const document = structuredClone(editorFixture);
-  document.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" } } };
+  document.source.defaults = {
+    model_type: "llm",
+    capabilities: {
+      model_inference: { provider: "google", model: "gemini-2.5-flash" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    },
+  };
   const intake = document.source.participants.intake;
   if (scenario === "invalid" && intake?.type === "agent") { intake.prompt = ""; document.source.limits = { max_duration_ms: -1 }; }
   if (scenario === "outgoing") {

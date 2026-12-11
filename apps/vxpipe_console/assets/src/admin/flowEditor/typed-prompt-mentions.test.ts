@@ -9,7 +9,12 @@ import {
 } from "./prompt-mentions";
 
 function typedSource() {
-  return parseSource(JSON.stringify({ schema_version: "20261125.01",
+  return parseSource(JSON.stringify({ schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
     incoming_call: { caller: "caller", handled_by: "intake" },
     participants: {
       caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
@@ -184,7 +189,7 @@ test("invalid tool target types are rejected without crashing", () => {
 test("unmentioned platform idle selection remains accepted for speech agents", () => {
   for (const speech of [
     { model_type: "speech_to_speech" as const },
-    { capabilities: { speech_to_speech: { provider: "test", model: "test" } } },
+    { model_type: "speech_to_speech" as const, capabilities: { speech_to_speech: { provider: "test", model: "test" } } },
   ]) {
     const document = typedSource();
     const intake = document.source.participants.intake!;
@@ -200,7 +205,11 @@ test("unmentioned platform idle selection remains accepted for speech agents", (
   if (defaultsIntake.type !== "agent") throw new Error("expected agent");
   defaultsIntake.tools = { pause: { type: "platform", tool: "idle" } };
   defaultsDocument.source.defaults = {
-    capabilities: { speech_to_speech: { provider: "test", model: "test" } },
+    model_type: "speech_to_speech",
+    capabilities: {
+      speech_to_speech: { provider: "test", model: "test" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    },
   };
   expect(
     validateSource(defaultsDocument.source).filter((issue) => issue.path.join(".").includes("tools.pause")),
@@ -234,10 +243,9 @@ function withIdleMention(document: ReturnType<typeof typedSource>, speech: Recor
   return document;
 }
 
-test("platform idle mention is rejected at prompt_mentions index for speech but accepted for llm", () => {
+test("platform idle mention is rejected for the explicit speech path with harmless dormant bindings", () => {
   for (const speech of [
     { model_type: "speech_to_speech" as const },
-    { capabilities: { speech_to_speech: { provider: "test", model: "test" } } },
   ]) {
     const document = withIdleMention(typedSource(), speech);
     const issues = validateSource(document.source);
@@ -249,6 +257,9 @@ test("platform idle mention is rejected at prompt_mentions index for speech but 
       "target",
     ]);
   }
+
+  const dormant = withIdleMention(typedSource(), { capabilities: { speech_to_speech: { provider: "test", model: "test" } } });
+  expect(validateSource(dormant.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 
   const defaultsDocument = typedSource();
   const defaultsIntake = defaultsDocument.source.participants.intake!;
@@ -267,7 +278,11 @@ test("platform idle mention is rejected at prompt_mentions index for speech but 
     },
   ];
   defaultsDocument.source.defaults = {
-    capabilities: { speech_to_speech: { provider: "test", model: "test" } },
+    model_type: "speech_to_speech",
+    capabilities: {
+      speech_to_speech: { provider: "test", model: "test" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    },
   };
   expect(validateSource(defaultsDocument.source).map((issue) => issue.path)).toContainEqual([
     "participants",

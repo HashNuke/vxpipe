@@ -36,9 +36,9 @@ test("source parsing, validation, revision tracking and export preserve distinct
 });
 
 test.each(["-9007199254740993", "999999999999999999999999999999999999", "9007199254740991"])("nested option integer %s stays numeric and exact", (integer) => {
-  const raw = JSON.stringify({ ...editorFixture.source, defaults: { capabilities: { model_inference: {
+  const raw = JSON.stringify({ ...editorFixture.source, defaults: { model_type: "llm", capabilities: { model_inference: {
     provider: "google", model: "gemini-2.5-flash", options: { values: ["EXACT"], label: "9007199254740993" },
-  } } } }).replace('"EXACT"', integer);
+  }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "morse", model: "morse" } } } }).replace('"EXACT"', integer);
   const serialized = serializeSource(parseSource(raw));
   expect(serialized).toContain(`\n            ${integer}\n`);
   expect(serialized).toContain('"label": "9007199254740993"');

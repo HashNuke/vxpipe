@@ -36,10 +36,12 @@ function FlowEditorStory({ initialDocument, theme, scenario, outcome, pageStatus
   if (guardrailsExample) {
     const source = snapshot.document.source;
     source.schema_version = "20261128.01";
-    source.defaults ??= {};
+    source.defaults ??= { model_type: "llm", capabilities: {} };
+    source.defaults.model_type ??= "llm";
     source.defaults.capabilities ??= {};
     source.defaults.capabilities.model_inference ??= { provider: "google", model: "gemini-2.5-flash" };
     source.defaults.capabilities.text_to_speech ??= { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
+    source.defaults.capabilities.speech_to_text ??= { provider: "morse", model: "morse" };
     source.defaults.capabilities.decisions ??= { provider: "openai", model: "gpt-6-luna" };
     const intake = source.participants.intake;
     if (intake?.type === "agent") intake.guardrails = {
