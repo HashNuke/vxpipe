@@ -1,5 +1,5 @@
 import { Handle, Position } from "@xyflow/react"
-import { Bot, CircleAlert, UserRound, PhoneIncoming, Variable, Wrench } from "lucide-react"
+import { Bot, CircleAlert, UserRound, PhoneIncoming, Braces, Wrench } from "lucide-react"
 
 import { cn as cx } from "cn"
 import type { FlowNodeData } from "./flow-layout"
@@ -89,7 +89,7 @@ export function FlowNode({ data, selected }: { data: FlowNodeData; selected?: bo
             {data.toolCount} {data.toolCount === 1 ? "tool" : "tools"}
           </span>
           <span title="Variables this agent can write" className="inline-flex items-center gap-1 rounded-sm bg-background/80 px-2 py-1 font-medium shadow-sm">
-            <Variable className="h-3 w-3" />
+            <Braces className="h-3 w-3" />
             {data.variableCount} {data.variableCount === 1 ? "variable" : "variables"}
           </span>
         </div>
