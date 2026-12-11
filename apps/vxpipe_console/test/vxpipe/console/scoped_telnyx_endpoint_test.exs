@@ -141,12 +141,18 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
 
   defp publish_route(tenant, number, options) do
     source = %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Phone route",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "local"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "local"},
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

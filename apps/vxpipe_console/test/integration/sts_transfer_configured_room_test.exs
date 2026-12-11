@@ -367,12 +367,22 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
 
   defp source do
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Gemini to ElevenLabs sales transfer",
-      entry_caller: "caller",
-      entry_receiver: "receptionist",
+      incoming_call: %{caller: "caller", handled_by: "receptionist"},
       wait_sounds: nil,
-      defaults: %{capabilities: %{}},
+      defaults: %{
+        model_type: "speech_to_speech",
+        capabilities: %{
+          speech_to_text: %{
+            provider: "elevenlabs",
+            model: LiveModels.speech("elevenlabs", :stt),
+            vad: true,
+            credential_name: "voice",
+            options: %{language_code: "en"}
+          }
+        }
+      },
       call_variables: %{
         sections: %{
           "intake" => %{
@@ -390,16 +400,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
       participants: %{
         "caller" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          capabilities: %{
-            speech_to_text: %{
-              provider: "elevenlabs",
-              model: LiveModels.speech("elevenlabs", :stt),
-              vad: true,
-              credential_name: "voice",
-              options: %{language_code: "en"}
-            }
-          }
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
         },
         "receptionist" =>
           agent(
@@ -426,6 +427,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
   defp agent(provider, model, prompt, transfers, first_message) do
     %{
       type: "agent",
+      model_type: "speech_to_speech",
       prompt: prompt,
       first_message: first_message,
       tools: %{},

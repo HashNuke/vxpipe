@@ -100,6 +100,7 @@ defmodule Vxpipe.Console.Integration.NativeSavedMCPTest do
   defp native_source(c) do
     source(c.connection.id)
     |> Map.put(:tool_visibility, "full")
+    |> put_in([:participants, "assistant", :model_type], "speech_to_speech")
     |> put_in([:participants, "assistant", :capabilities], %{
       speech_to_speech: %{provider: "morse", model: "morse"}
     })

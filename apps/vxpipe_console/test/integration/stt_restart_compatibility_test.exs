@@ -135,15 +135,16 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
     selection = if mode == :omitted, do: selection, else: Map.put(selection, :vad, mode)
 
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "STT restart",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
-          speech_to_text: selection
+          speech_to_text: selection,
+          text_to_speech: %{provider: "morse", model: "morse"}
         }
       },
       participants: %{

@@ -161,14 +161,14 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
     }
 
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Mistral configured room",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       conversation_languages: ["en-US"],
       wait_sounds: nil,
-      opening_audio: %{type: "text", text: "Hello.", text_to_speech: voice},
+      opening_audio: %{type: "text", text: "Hello."},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{
             provider: "mistral",

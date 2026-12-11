@@ -541,15 +541,14 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
 
     caller = %{
       type: "human",
-      connection: connection,
-      capabilities: %{
-        speech_to_text: %{
-          provider: "deepgram",
-          model: "flux-general-multi",
-          credential_name: "saved-phone",
-          options: %{encoding: "opus", sample_rate: 16_000}
-        }
-      }
+      connection: connection
+    }
+
+    caller_stt = %{
+      provider: "deepgram",
+      model: "flux-general-multi",
+      credential_name: "saved-phone",
+      options: %{encoding: "opus", sample_rate: 16_000}
     }
 
     assistant =
@@ -561,8 +560,8 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
       })
 
     source = %{
-      schema_version: "20261004.01",
-      defaults: %{capabilities: %{}},
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      defaults: %{model_type: "llm", capabilities: %{speech_to_text: caller_stt}},
       wait_sounds: nil,
       participants: Map.put(assistant.participants, "caller", caller),
       limits: %{max_duration_ms: 60_000}

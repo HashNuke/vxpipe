@@ -247,13 +247,13 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
     }
 
     %{
-      schema_version: "20260915.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Morse configured room",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      opening_audio: %{type: "text", text: "SOS", text_to_speech: voice},
+      opening_audio: %{type: "text", text: "SOS"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "echo"},
           speech_to_text: %{
