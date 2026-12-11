@@ -57,6 +57,7 @@ function SaveTranscriptsField({ policy, path, issues, disabled, onSave, inherita
     : policy.save_transcripts ? "allow" : "deny";
   return <ChoiceField label="Save transcripts" path={[...path, "save_transcripts"]} issues={issues} disabled={disabled}
     layout="responsive-inline" labelClassName="sm:w-36"
+    hint="Controls transcript storage. Speech recognition and live transcript routes have separate settings."
     value={value}
     choices={[...inheritance, { value: "allow", label: "Allow" }, { value: "deny", label: "Deny" }]}
     onChange={(next) => { if (!next) onSave(undefined); else onSave(next === "allow"); }} />;
