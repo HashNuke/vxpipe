@@ -1,5 +1,6 @@
 import type { EditorFetch } from "./editor-api";
 import type { FlowSource } from "./types";
+import { isTransferDestination } from "./transfer-destination";
 import { record } from "./validationFields";
 
 export type VoiceCapability = "text_to_speech" | "speech_to_speech";
@@ -56,6 +57,13 @@ export function openedVoiceSelection(source: FlowSource, path: string[], capabil
     const original = originalParticipantKey(path[1], openedKeys);
     const participant = original === undefined || !Object.hasOwn(source.participants, original)
       ? undefined : source.participants[original];
+    if (participant?.type === "human") {
+      // Briefing voice only: transfer-admitted humans inherit or override the
+      // call TTS. Other humans get no briefing voice and human STS stays rejected.
+      if (capability !== "text_to_speech") return undefined;
+      if (original === undefined || !isTransferDestination(source, original)) return undefined;
+      return participant.capabilities?.[capability] ?? fallback;
+    }
     if (participant?.type === "agent") {
       // Effective-path only: a dormant override stays stored and editable, but it
       // has no effective voice summary until the agent switches to its path.

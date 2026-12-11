@@ -1,5 +1,7 @@
 import { catalogCapabilities } from "../modelCatalog";
 import { Fields, record, type ObjectValue } from "./validationFields";
+import { isTransferDestination } from "./transfer-destination";
+import type { FlowSource } from "./types";
 
 export function validatePolicies(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
   const defaults = fields.object(source.defaults ?? {}, ["defaults"], ["model_type", "capabilities"]);
@@ -14,6 +16,9 @@ export function validatePolicies(fields: Fields, source: ObjectValue, participan
       capabilities(fields, value.capabilities, ["participants", key, "capabilities"]);
       if (record(value.capabilities) && Object.hasOwn(value.capabilities, "decisions")) {
         fields.issue(["participants", key, "capabilities", "decisions"], "Change the Decisions model in Call settings → Models.");
+      }
+      if (value.type === "human" && record(value.capabilities) && Object.hasOwn(value.capabilities, "speech_to_speech")) {
+        fields.issue(["participants", key, "capabilities", "speech_to_speech"], "speech-to-speech selections are only supported for agent participants");
       }
     }
     if (value.while_present !== undefined) media(fields, value.while_present, ["participants", key, "while_present"], participants);
@@ -163,7 +168,22 @@ function missingModels(fields: Fields, source: ObjectValue, participants: Object
       });
     }
   }
+  missingBriefingVoice(fields, source, participants);
   missingCallerStt(fields, source, participants);
+}
+
+function missingBriefingVoice(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+  const flow = source as unknown as FlowSource;
+  for (const [key, value] of Object.entries(participants)) {
+    if (!record(value) || value.type !== "human" || !record(value.connection)) continue;
+    if (!isTransferDestination(flow, key)) continue;
+    if (effectiveSelection(value, source, "text_to_speech") !== undefined) continue;
+    fields.issues.push({
+      code: "missing_model_selection",
+      path: ["defaults", "capabilities", "text_to_speech"],
+      reason: `${key} needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models.`,
+    });
+  }
 }
 
 function missingCallerStt(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
