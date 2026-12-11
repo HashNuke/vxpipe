@@ -43,7 +43,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
       )
       when is_map(registries) and is_list(options) do
     with :ok <- matching_flow(flow, invocation),
-         :ok <- validate_agent_response_path(flow, options),
+         :ok <- validate_model_uses(flow, options),
          {:ok, host_tools} <- registry(registries, :host_tools),
          {:ok, opening_audio} <-
            resolve_opening_audio(flow.opening_audio, flow.default_capabilities),
@@ -450,11 +450,11 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   defp put_capability(capabilities, :speech_to_speech, selection),
     do: %{capabilities | speech_to_speech: selection}
 
-  defp validate_agent_response_path(flow, options) do
+  defp validate_model_uses(flow, options) do
     if Keyword.get(options, :draft_validation, false) do
       :ok
     else
-      case Flow.CapabilityRequirements.missing_models(flow) do
+      case Flow.model_issues(flow) do
         [] -> :ok
         [error | _] -> {:error, error}
       end

@@ -6,12 +6,14 @@ defmodule Vxpipe.CallEngine.Flow do
   alias Vxpipe.CallEngine.Flow.{
     CallVariables,
     Capabilities,
+    CapabilityRequirements,
     Direction,
     MediaPolicy,
     OpeningAudio,
     Participant,
     ParticipantKeySequence,
     TransferPolicy,
+    TransferTurnControl,
     ToolVisibility,
     WaitSounds
   }
@@ -92,6 +94,10 @@ defmodule Vxpipe.CallEngine.Flow do
           tool_visibility: ToolVisibility.t(),
           max_duration_ms: nil | pos_integer()
         }
+
+  def model_issues(%__MODULE__{} = flow) do
+    CapabilityRequirements.missing_models(flow) ++ TransferTurnControl.issues(flow)
+  end
 
   @spec schema_version() :: String.t()
   def schema_version, do: @schema_version
