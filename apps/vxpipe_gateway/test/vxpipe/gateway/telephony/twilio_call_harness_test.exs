@@ -436,6 +436,15 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
 
       begin_transfer(stt_transport, inbound_transport, context.plan)
 
+      assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
+
+      refute_received {:test_twilio_dial, _}
+
+      TestTextToSpeechTransport.deliver_control(
+        briefing_tts,
+        ~s({"type":"Connected","request_id":"briefing-ready"})
+      )
+
       assert_receive {:test_twilio_dial, dial}, 2_000
       assert dial.leg_id == @outgoing_leg_id
       assert dial.to == "+15550001002"
@@ -450,13 +459,6 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
                    @outgoing_stream_sid
                  )
                end)
-
-      assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        briefing_tts,
-        ~s({"type":"Connected","request_id":"briefing-ready"})
-      )
 
       await_transfer_preparation(context.plan, System.monotonic_time(:millisecond) + 2_000)
 
