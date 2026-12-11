@@ -149,6 +149,17 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     end
   end
 
+  def entry_speech(plan, %{caller: caller, receiver: receiver}, options) do
+    if receiver.kind == :agent do
+      speech_to_text_runtimes(plan, [caller], :closed, options)
+    else
+      speech_to_text_runtimes(plan, [caller, receiver], opening_admission(plan), options)
+    end
+  end
+
+  defp opening_admission(%{opening_audio: nil}), do: :open
+  defp opening_admission(_plan), do: :closed
+
   @spec new(ResolvedCallPlan.t(), keyword()) :: {:ok, t()} | {:error, Error.t()}
   def new(%ResolvedCallPlan{} = plan, options) when is_list(options) do
     with :ok <- current_plan(plan),
@@ -157,7 +168,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
          :ok <- OutputSTTFormat.validate_participant(receiver),
          {:ok, activation_options} <- agent_activation_options(plan, receiver, options),
          {:ok, speech_to_text_runtimes} <-
-           speech_to_text_runtimes(plan, [caller, receiver], plan.opening_audio, options),
+           speech_to_text_runtimes(plan, [caller, receiver], opening_admission(plan), options),
          {:ok, text_to_speech} <- text_to_speech_runtime(plan, receiver, options),
          {:ok, speech_to_speech} <- speech_to_speech_runtime(plan, receiver, options) do
       {:ok,
@@ -265,7 +276,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp build_human_destination(plan, participant, options) do
     with {:ok, command} <- participant_command(plan, participant),
-         {:ok, speech_to_text} <- speech_to_text_runtime(plan, participant, nil, options) do
+         {:ok, speech_to_text} <- speech_to_text_runtime(plan, participant, :open, options) do
       {:ok,
        %HumanDestination{
          participant: participant,
@@ -410,9 +421,9 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     end
   end
 
-  defp speech_to_text_runtimes(plan, participants, opening_audio, options) do
+  defp speech_to_text_runtimes(plan, participants, admission, options) do
     Enum.reduce_while(participants, {:ok, %{}}, fn participant, {:ok, runtimes} ->
-      case speech_to_text_runtime(plan, participant, opening_audio, options) do
+      case speech_to_text_runtime(plan, participant, admission, options) do
         {:ok, runtime} ->
           {:cont, {:ok, Map.put(runtimes, participant.participant_id, runtime)}}
 
@@ -451,10 +462,10 @@ defmodule Vxpipe.CallEngine.PlanStartup do
         %ResolvedCallPlan.Participant{kind: :human} = participant,
         options
       ) do
-    speech_to_text_runtime(plan, participant, nil, options)
+    speech_to_text_runtime(plan, participant, :open, options)
   end
 
-  defp speech_to_text_runtime(plan, participant, opening_audio, options) do
+  defp speech_to_text_runtime(plan, participant, admission, options) do
     case resolve_provider(
            participant.capabilities.speech_to_text,
            plan.tenant_id,
@@ -498,7 +509,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
                Keyword.put(
                  media_ingress,
                  :input_admission,
-                 if(opening_audio == nil, do: :open, else: :closed)
+                 admission
                )
            }}
         else

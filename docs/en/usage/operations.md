@@ -50,7 +50,8 @@ format, for example **Transfer to Billing** or
 handling the call yet**, **The opening was still playing** or **A transfer was
 already in progress**. Presses during the opening are shown under **Entry**.
 
-Transfer activity rows show what started the transfer:
+The first transfer on an agent-handled call shows **Entry: opening finished** in Call Details.
+Later transfer rows identify the trigger as
 **Keypad: Key 9 pressed by Front desk**, or **Agent tool call**, which links to
 the agent's tool call card. A staff member's press shows their participant name.
 

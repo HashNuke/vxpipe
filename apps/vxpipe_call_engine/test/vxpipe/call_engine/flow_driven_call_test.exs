@@ -356,12 +356,12 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                archive: Keyword.put(archive, :enabled, true)
              )
 
-    assert_receive {:test_tts_transport_started, tts_transport, _connection}
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
     assert {:ok, %ConnectionAttachment{}} =
              attach_caller(plan, room, caller, "conn-private-audio-history", sink)
 
+    assert_receive {:test_tts_transport_started, tts_transport, _connection}
     assert_receive {:test_stt_transport_started, stt_transport, _connection}
 
     TestSpeechToTextTransport.deliver(
@@ -389,14 +389,17 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     )
 
     TestTextToSpeechTransport.deliver_audio(tts_transport, <<1, 0, 2, 0>>)
-    assert_receive {:test_audio_output, ^sink, _frame}, 2_000
+
+    assert_receive {:test_audio_output, ^sink,
+                    %{audio_scope: :conversation, correlation_id: spoken}},
+                   2_000
 
     TestTextToSpeechTransport.deliver_control(
       tts_transport,
       ~s({"type":"SpeechMetadata","request_id":"req","speech_id":"speech-private"})
     )
 
-    assert_receive {:test_audio_output_finish, ^sink, _turn_id}, 2_000
+    assert_receive {:test_audio_output_finish, ^sink, ^spoken}, 2_000
     :ok = TestAudioOutputSink.playback_started(sink)
     :ok = TestAudioOutputSink.playback_progress(sink, 20, 100)
     :ok = TestAudioOutputSink.playback_completed(sink)
@@ -991,20 +994,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
 
-    assert room.room_id == room_id
-
-    assert %Snapshot{revision: 2, present_participant_ids: present_participant_ids} =
-             Authority.snapshot(Authority.whereis(room.incarnation_id))
-
-    assert present_participant_ids ==
-             MapSet.new([caller.participant_id, receiver.participant_id])
-
-    assert %{policy_revision: 2} = RoomMixer.stats(RoomMixer.whereis(room.incarnation_id))
-
-    assert participant_registered?(room_id, caller.participant_id)
-    assert participant_registered?(room_id, receiver.participant_id)
-    refute participant_registered?(room_id, unused.participant_id)
-    assert AgentActivationSupervisor.whereis_child(unused.activation_id, :session) == nil
+    refute participant_registered?(room_id, receiver.participant_id)
 
     assert {:ok, attach} =
              AttachConnection.new(
@@ -1019,6 +1009,21 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert {:ok, attachment} = CallEngine.attach_connection(attach)
     Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+
+    assert room.room_id == room_id
+
+    assert %Snapshot{revision: 2, present_participant_ids: present_participant_ids} =
+             Authority.snapshot(Authority.whereis(room.incarnation_id))
+
+    assert present_participant_ids ==
+             MapSet.new([caller.participant_id, receiver.participant_id])
+
+    assert %{policy_revision: 2} = RoomMixer.stats(RoomMixer.whereis(room.incarnation_id))
+
+    assert participant_registered?(room_id, caller.participant_id)
+    assert participant_registered?(room_id, receiver.participant_id)
+    refute participant_registered?(room_id, unused.participant_id)
+    assert AgentActivationSupervisor.whereis_child(unused.activation_id, :session) == nil
 
     assert {:ok, command} =
              SendText.new(
@@ -1144,7 +1149,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     _ = :sys.get_state(room_authority)
     transcript_router = TranscriptRouter.whereis(room.incarnation_id)
 
-    assert %{policy_revision: 2} = TranscriptRouter.stats(transcript_router)
+    assert %{policy_revision: 1} = TranscriptRouter.stats(transcript_router)
     Process.exit(transcript_router, :kill)
 
     assert_receive {:DOWN, ^room_monitor, :process, ^room_authority, :shutdown}, 2_000
@@ -1169,7 +1174,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     assert {:error, %Error{code: :room_start_failed}} = CallEngine.join_participant(join)
     refute participant_registered?(room_id, "unplanned-participant")
 
-    assert %Snapshot{revision: 2} =
+    assert %Snapshot{revision: 1} =
              Authority.snapshot(Authority.whereis(room.incarnation_id))
   end
 
@@ -1247,6 +1252,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                       }
                     }},
                    5_000
+
+    attach_caller(plan, room, Map.fetch!(plan.participants, plan.entry_caller), "variables")
 
     assert [{activation, _value}] =
              Registry.lookup(
@@ -1465,6 +1472,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
 
+    attach_caller(plan, room, caller, "conn-restarted")
+
     assert [{activation_supervisor, _value}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
@@ -1483,7 +1492,6 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
              is_pid(pid) and pid != Map.fetch!(first, role)
            end)
 
-    attach_caller(plan, room, caller, "conn-restarted")
     command = send_command(plan, room, caller, "conn-restarted", "Are you ready?")
 
     assert :ok = Vxpipe.CallEngine.TestTransferConnection.send_text(command)
@@ -1520,13 +1528,13 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
 
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    attach_caller(plan, room, caller, "conn-speech-plan", sink)
+
     assert_receive {:test_tts_transport_started, _tts_transport,
                     %{url: tts_url, headers: [{"Authorization", "Token runtime-test-secret"}]}}
 
     assert tts_url =~ "model=flux-plan-voice"
-
-    sink = start_supervised!({TestAudioOutputSink, observer: self()})
-    attach_caller(plan, room, caller, "conn-speech-plan", sink)
 
     assert_receive {:test_stt_transport_started, _stt_transport,
                     %{url: stt_url, headers: [{"Authorization", "Token runtime-test-secret"}]}}
@@ -1559,9 +1567,9 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
       caller = Map.fetch!(plan.participants, plan.entry_caller)
       listener = Map.fetch!(plan.participants, "listener")
       assert {:ok, room} = CallEngine.TestCallStartup.start_call(plan)
-      assert_receive {:test_tts_transport_started, _voice, _}
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
       attach_caller(plan, room, caller, "original-caller", sink)
+      assert_receive {:test_tts_transport_started, _voice, _}
       assert_receive {:test_stt_transport_started, caller_stt, _}
       refute_receive {:test_stt_transport_started, _, _}
 
@@ -1822,9 +1830,9 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
 
+    attach_caller(plan, room, caller, "conn-agent-runtime")
     assert is_pid(AgentActivationSupervisor.whereis_child(receiver.activation_id, :session))
 
-    attach_caller(plan, room, caller, "conn-agent-runtime")
     command = send_command(plan, room, caller, "conn-agent-runtime", "Hello Agent Runtime")
 
     assert :ok = Vxpipe.CallEngine.TestTransferConnection.send_text(command)
@@ -1933,12 +1941,18 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     receiver = Map.fetch!(plan.participants, plan.entry_receiver)
 
-    assert {:ok, _room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
+    assert {:ok, room} = CallEngine.TestCallStartup.start_call(plan)
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    assert {:ok, _} = connect_caller(plan, room, caller, "failed-handoff", sink)
     assert_receive {:failure_waiting, worker}, 1_000
     [{authority, _}] = Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, room_id})
     monitor = Process.monitor(authority)
     send(worker, :fail_startup)
-    assert_receive {:DOWN, ^monitor, :process, ^authority, :startup_unavailable}, 1_000
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   1_000
+
     assert_receive {:test_failing_tts_start_attempted, %{url: attempted_url}}
     assert attempted_url =~ "model=flux-plan-voice"
     refute_receive {:test_failing_tts_start_attempted, _second_attempt}
@@ -1983,7 +1997,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     source = {Vxpipe.CallEngine.TestTenantCredentialSource, {self(), bindings}}
 
-    assert {:ok, _room} =
+    assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, credential_source: source)
 
     [{authority, _}] =
@@ -1991,6 +2005,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     on_exit(fn -> GenServer.stop(authority, :normal) end)
 
+    attach_caller(plan, room, Map.fetch!(plan.participants, plan.entry_caller), "zenmux")
     assert_receive {:tenant_credential_resolved, "tenant-test", "zenmux", "router"}, 1_000
     Vxpipe.CallEngine.TestCallStartup.await_prepared(plan)
 
@@ -2260,6 +2275,13 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
   end
 
   defp attach_caller(plan, room, caller, connection_id, output_sink \\ nil) do
+    with {:ok, attachment} <- connect_caller(plan, room, caller, connection_id, output_sink) do
+      CallEngine.TestCallStartup.await_ready(plan.room_id)
+      {:ok, attachment}
+    end
+  end
+
+  defp connect_caller(plan, room, caller, connection_id, output_sink) do
     assert {:ok, command} =
              AttachConnection.new(
                tenant_id: plan.tenant_id,
@@ -2271,11 +2293,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} =
-             Vxpipe.CallEngine.TestTransferConnection.attach(command, output_sink)
-
-    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
-    {:ok, attachment}
+    CallEngine.TestTransferConnection.attach(command, output_sink)
   end
 
   defp send_command(plan, room, caller, connection_id, content) do

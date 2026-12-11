@@ -47,6 +47,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
 
   defp source_authorized?(
          source,
+         %Request{trigger: %Vxpipe.CallEngine.EntryHandoff{activation_id: activation}} = request,
+         state
+       ) do
+    source.kind == :entry and request.request_origin == :entry and
+      request.trigger.reason == :opening_completed and
+      activation == request.source_activation_id and
+      Vxpipe.CallEngine.RoomAuthority.active_participant(state) ==
+        {source, activation, request.source_capability} and
+      request.destination_flow_key == state.participant_transfer_runtime.plan.entry_receiver and
+      request.destination_flow_key in Vxpipe.CallEngine.Flow.Participant.transfer_allowlist(
+        source
+      )
+  end
+
+  defp source_authorized?(
+         source,
          %Request{trigger: %KeypadPress{key: key, pressed_by: presser}} = request,
          state
        ) do

@@ -307,7 +307,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
     stop_room_on_exit(plan)
-    assert_receive {:test_agent_runtime_model_preparing, initial_model}, 2_000
     caller = Map.fetch!(plan.participants, "caller")
     observer = Map.fetch!(plan.participants, "observer")
     reception = Map.fetch!(plan.participants, "reception")
@@ -320,6 +319,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
     assert :ok = send_client_ready(client)
 
+    assert_receive {:test_agent_runtime_model_preparing, initial_model}, 2_000
     send(initial_model, :release_test_agent_runtime_model)
     await_sideband(client, "bot-ready", 2_000)
     assert_morse(client, "E")
@@ -470,7 +470,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
     stop_room_on_exit(plan)
-    assert_receive {:test_agent_runtime_model_preparing, initial_model}, 2_000
     caller = Map.fetch!(plan.participants, "caller")
 
     client =
@@ -480,6 +479,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       |> Map.put(:morse_opus, Decoder.Native.create(48_000, 1))
 
     assert :ok = send_client_ready(client)
+    assert_receive {:test_agent_runtime_model_preparing, initial_model}, 2_000
     send(initial_model, :release_test_agent_runtime_model)
     await_sideband(client, "bot-ready", 2_000)
     assert_morse(client, "E")
@@ -587,6 +587,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     observer = Map.fetch!(plan.participants, "observer")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
     stop_room_on_exit(plan)
+
+    caller_client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
     source_monitor = Process.monitor(source_tts)
 
@@ -595,8 +601,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_client =
-      plan |> issue_session(room, caller.participant_id) |> then(&connect(&1.session_id, "chat"))
+    await_call_ready(caller_client)
 
     observer_client = join_native_listener(plan, room, "observer", :monitor)
     third_client = join_native_listener(plan, room, "recording-restriction", :human)
@@ -907,12 +912,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     plan = compile_plan(reception_model: "test:blocked", caller_speech_to_text?: true)
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
     stop_room_on_exit(plan)
-    assert_receive {:test_agent_runtime_model_preparing, model}, 2_000
-
-    assert_receive {:native_startup, [:vxpipe, :call_engine, :startup, :progress], _,
-                    %{blockers: [:model_inference]}},
-                   1_000
-
     caller = Map.fetch!(plan.participants, "caller")
 
     client =
@@ -921,18 +920,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       |> then(&connect(&1.session_id, "chat", false))
 
     assert :ok = send_client_ready(client)
-    send(model, :release_test_agent_runtime_model)
-    assert_receive {:test_tts_transport_started, voice, _}, 2_000
     assert_receive {:test_stt_transport_started, speech, _}, 2_000
-
-    assert_receive {:native_startup, [:vxpipe, :call_engine, :startup, :progress], _,
-                    %{blockers: [:speech_to_text, :text_to_speech]}},
-                   2_000
-
-    TestTextToSpeechTransport.deliver_control(
-      voice,
-      ~s({"type":"Connected","request_id":"voice-ready"})
-    )
 
     assert_receive {:native_startup, [:vxpipe, :call_engine, :startup, :progress], _,
                     %{blockers: [:speech_to_text]}},
@@ -945,6 +933,20 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     TestSpeechToTextTransport.deliver(
       speech,
       ~s({"type":"Connected","request_id":"speech-ready","sequence_id":0})
+    )
+
+    assert_receive {:test_agent_runtime_model_preparing, model}, 2_000
+
+    assert_receive {:native_startup, [:vxpipe, :call_engine, :startup, :progress], _,
+                    %{blockers: [:model_inference]}},
+                   1_000
+
+    send(model, :release_test_agent_runtime_model)
+    assert_receive {:test_tts_transport_started, voice, _}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      voice,
+      ~s({"type":"Connected","request_id":"voice-ready"})
     )
 
     assert %{"type" => "bot-ready"} = await_sideband(client, "bot-ready", 2_000)
@@ -990,7 +992,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
       stop_room_on_exit(plan)
-      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 2_000
       caller = Map.fetch!(plan.participants, "caller")
 
       client =
@@ -1005,8 +1006,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       assert %{"id" => "held-during-call-setup"} =
                await_sideband(client, "error-response", 2_000)
 
-      send(model_preparer, :release_test_agent_runtime_model)
-      assert_receive {:test_tts_transport_started, voice, _}, 2_000
       assert_receive {:test_stt_transport_started, speech, _}, 2_000
 
       TestSpeechToTextTransport.deliver(
@@ -1015,23 +1014,23 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       )
 
       assert_startup_wait(client, mode)
-      refute_receive {:test_tts_control, ^voice, _speak}, 100
+      send_tone(client, 500, 1)
+      assert :ok = send_rtvi_text(client, "held-for-recording")
+      assert %{"id" => "held-for-recording"} = await_sideband(client, "error-response", 2_000)
+      refute_received {:test_agent_runtime_model_preparing, _}
+      refute_receive {:test_stt_audio, ^speech, _}, 100
+      assert_startup_recording(mode)
+
+      :ok = :atomics.put(writer_readiness, 1, 0)
+      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 2_000
+      send(model_preparer, :release_test_agent_runtime_model)
+      assert_receive {:test_tts_transport_started, voice, _}, 2_000
 
       TestTextToSpeechTransport.deliver_control(
         voice,
         ~s({"type":"Connected","request_id":"initial-voice-ready"})
       )
 
-      # Selected participant providers are now ready; the local room writer still is not.
-      assert_startup_wait(client, mode)
-      send_tone(client, 500, 1)
-      assert :ok = send_rtvi_text(client, "held-for-recording")
-      assert %{"id" => "held-for-recording"} = await_sideband(client, "error-response", 2_000)
-      refute_receive {:test_tts_control, ^voice, _}, 100
-      refute_receive {:test_stt_audio, ^speech, _}, 100
-      assert_startup_recording(mode)
-
-      :ok = :atomics.put(writer_readiness, 1, 0)
       assert %{"type" => "bot-ready"} = await_sideband(client, "bot-ready", 2_000)
       assert_receive {:test_tts_control, ^voice, speak}, 2_000
       assert JSON.decode!(speak) == %{"type" => "Speak", "text" => "Reception is ready."}
@@ -1041,7 +1040,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                await_sideband(client, "bot-output", 2_000)
 
       refute_receive {:test_stt_audio, ^speech, _held_audio}, 100
-      assert_startup_recording(mode)
+      assert_only_room_audio([500], 100)
       refute_receive {:test_stt_transport_started, _, _}, 100
       refute_receive {:test_tts_transport_started, _, _}, 100
 
@@ -1084,8 +1083,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       stop_room_on_exit(plan)
       assert_receive {:test_call_lifecycle_timer_scheduled, maximum_timer, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
-      preparation_monitor = Process.monitor(preparer)
       caller = Map.fetch!(plan.participants, "caller")
 
       client =
@@ -1101,6 +1098,9 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       assert client |> await_audio(2_000) |> decodable_pcm_size() == 1_920
       refute_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}, 100
 
+      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
+      preparation_monitor = Process.monitor(preparer)
+
       case unquote(failure) do
         :readiness -> CallEngine.TestCallLifecycleTimer.fire(readiness_timer)
         :max_duration -> CallEngine.TestCallLifecycleTimer.fire(maximum_timer)
@@ -1110,9 +1110,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       assert %{"message" => %{"type" => "peerLeft"}} = await_sideband(client, "signalling", 2_000)
       assert_receive {:DOWN, ^preparation_monitor, :process, ^preparer, _}, 2_000
       assert_receive {:DOWN, ^connection_monitor, :process, ^connection, _}, 2_000
-      peer = client.client
-      channel = client.channel_ref
-      refute_receive {:ex_webrtc, ^peer, {:data, ^channel, _}}, 100
       refute_receive {:test_tts_transport_started, _, _}, 100
     end
   end
@@ -1164,7 +1161,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
       stop_room_on_exit(plan)
-      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 2_000
       caller = Map.fetch!(plan.participants, "caller")
 
       client =
@@ -1185,6 +1181,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       assert %{"id" => "held-after-opening"} =
                await_sideband(client, "error-response", 2_000)
 
+      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 2_000
       send(model_preparer, :release_test_agent_runtime_model)
       assert_receive {:test_tts_transport_started, voice, _}, 2_000
 
@@ -1218,7 +1215,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
       stop_room_on_exit(plan)
-      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 2_000
       assert_receive {:test_tts_transport_started, opening_voice, _}, 2_000
       opening_monitor = Process.monitor(opening_voice)
 
@@ -1256,6 +1252,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       assert :ok = await_tone(client, 1_400, 2_000)
       refute_tone(client, 1_000, 350)
       assert_startup_wait(client, mode)
+      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 2_000
       send(model_preparer, :release_test_agent_runtime_model)
       assert_receive {:test_tts_transport_started, voice, _}, 2_000
 
@@ -1283,6 +1280,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     caller = Map.fetch!(plan.participants, "caller")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
     stop_room_on_exit(plan)
+
+    client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
     source_monitor = Process.monitor(source_tts)
 
@@ -1291,8 +1294,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    client =
-      plan |> issue_session(room, caller.participant_id) |> then(&connect(&1.session_id, "chat"))
+    await_call_ready(client)
 
     assert :ok = send_rtvi_text(client, "transfer-to-agent", true)
     assert_receive {:test_agent_runtime_stream, provider, _}, 2_000
@@ -1461,14 +1463,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, options)
       stop_room_on_exit(plan)
-      assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
-      source_monitor = Process.monitor(source_tts)
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
-
       caller = Map.fetch!(plan.participants, "caller")
 
       client =
@@ -1482,6 +1476,14 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       TestSpeechToTextTransport.deliver(
         speech,
         ~s({"type":"Connected","request_id":"caller-ready","sequence_id":0})
+      )
+
+      assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
+      source_monitor = Process.monitor(source_tts)
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
       )
 
       await_call_ready(client)
@@ -1777,6 +1779,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       support = Map.fetch!(plan.participants, "human-support")
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
       stop_room_on_exit(plan)
+
+      caller_client =
+        plan
+        |> issue_session(room, caller.participant_id)
+        |> then(&connect(&1.session_id, "chat", false))
+
       assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
 
       TestTextToSpeechTransport.deliver_control(
@@ -1784,10 +1792,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         ~s({"type":"Connected","request_id":"source-ready"})
       )
 
-      caller_client =
-        plan
-        |> issue_session(room, caller.participant_id)
-        |> then(&connect(&1.session_id, "chat"))
+      await_call_ready(caller_client)
 
       assert :ok = send_rtvi_text(caller_client)
       assert_receive {:test_agent_runtime_stream, source_provider, _}, 2_000
@@ -1958,6 +1963,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         )
 
     stop_room_on_exit(plan)
+
+    caller_client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
     source_monitor = Process.monitor(source_tts)
 
@@ -1966,10 +1977,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_client =
-      plan
-      |> issue_session(room, caller.participant_id)
-      |> then(&connect(&1.session_id, "chat"))
+    await_call_ready(caller_client)
 
     assert {:ok, join} =
              CallEngine.Command.JoinParticipant.new(
@@ -2551,6 +2559,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
              CallEngine.monitor_room(plan.tenant_id, plan.room_id, room.incarnation_id)
 
     stop_room_on_exit(plan)
+
+    caller_client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -2558,10 +2572,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_client =
-      plan
-      |> issue_session(room, caller.participant_id)
-      |> then(&connect(&1.session_id, "chat"))
+    await_call_ready(caller_client)
 
     policy_change =
       if preparation != :none do
@@ -2885,6 +2896,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     support = Map.fetch!(plan.participants, "human-support")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan, wait_options)
     stop_room_on_exit(plan)
+
+    caller_client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+
     assert_receive {:test_tts_transport_started, source_tts, _}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -2892,10 +2909,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    caller_client =
-      plan
-      |> issue_session(room, caller.participant_id)
-      |> then(&connect(&1.session_id, "chat"))
+    await_call_ready(caller_client)
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
     {:ok, initial} = CallEngine.RoomAuthority.readiness_binding(authority)
@@ -3272,12 +3286,19 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
 
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
     caller_client =
       plan
       |> issue_session(room, caller.participant_id)
       |> then(&connect(&1.session_id, "chat", false))
+
+    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+    TestTextToSpeechTransport.deliver_control(
+      source_tts,
+      ~s({"type":"Connected","request_id":"source-ready"})
+    )
+
+    await_call_ready(caller_client)
 
     authority = Vxpipe.CallEngine.MediaPolicy.Authority.whereis(room.incarnation_id)
     policy = Vxpipe.CallEngine.MediaPolicy.Authority.snapshot(authority)
@@ -3307,33 +3328,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     assert_receive {:test_recording_writer_opened, _worker, _recorder,
                     %{participant_id: ^agent_id, track_id: "agent-egress"}},
                    1_000
-
-    readiness =
-      start_supervised!(
-        {Vxpipe.CallEngine.Readiness.Collector,
-         owner: self(),
-         incarnation_id: room.incarnation_id,
-         attempt_id: "initial-room",
-         resources: prepared_room.resources,
-         deadline_ms: System.monotonic_time(:millisecond) + 5_000},
-        id: :initial_room_readiness
-      )
-
-    assert_receive {:vxpipe_readiness_changed, ^readiness,
-                    %{status: :preparing, blockers: [%{kind: :text_to_speech}]}},
-                   1_000
-
-    refute_receive {:vxpipe_readiness_changed, ^readiness, %{status: :ready}}
-
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
-
-    assert :ok = Vxpipe.CallEngine.Readiness.Collector.refresh(readiness)
-    assert_receive {:vxpipe_readiness_changed, ^readiness, %{status: :ready}}, 1_000
-    stop_supervised!(:initial_room_readiness)
-    await_call_ready(caller_client)
 
     assert :ok = send_rtvi_text(caller_client)
     assert_receive {:test_agent_runtime_stream, source_provider, _request}, 2_000
@@ -3548,6 +3542,12 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
     stop_room_on_exit(plan)
     caller = Map.fetch!(plan.participants, "caller")
+
+    client =
+      plan
+      |> issue_session(room, caller.participant_id)
+      |> then(&connect(&1.session_id, "chat", false))
+
     assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -3555,8 +3555,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       ~s({"type":"Connected","request_id":"source-ready"})
     )
 
-    _client =
-      plan |> issue_session(room, caller.participant_id) |> then(&connect(&1.session_id, "chat"))
+    await_call_ready(client)
 
     [{room_authority, _}] =
       Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
@@ -3564,7 +3563,8 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     assert {:ok, room_binding} = CallEngine.RoomAuthority.readiness_binding(room_authority)
     [connection] = Map.values(room_binding.connections)
     assert {:ok, binding} = GenServer.call(connection.pid, :vxpipe_connection_readiness)
-    assert :ok = RoomAudioEgress.hold(binding.room_output, 1)
+    generation = System.unique_integer([:positive, :monotonic])
+    assert :ok = RoomAudioEgress.hold(binding.room_output, generation)
     authority = Authority.whereis(room.incarnation_id)
     restricted = Map.fetch!(plan.participants, "recording-restriction").participant_id
     assert {:ok, denied} = Authority.admit(authority, restricted)
@@ -3578,7 +3578,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     options = [
       owner: self(),
       attempt_id: "agent-recording-policy",
-      generation: 1,
+      generation: generation,
       deadline_ms: System.monotonic_time(:millisecond) + 5_000
     ]
 
@@ -3623,7 +3623,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     assert :ok = Collector.refresh(collector)
     assert_receive {:vxpipe_readiness_changed, ^collector, %{status: :ready}}, 2_000
 
-    assert :ok = RoomAudioEgress.release(binding.room_output, 1)
+    assert :ok = RoomAudioEgress.release(binding.room_output, generation)
     refute_receive {:test_tts_transport_started, _replacement, _connection}
   end
 
@@ -4089,10 +4089,14 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
   defp startup_wait_configuration(:custom_url) do
     {sounds, options} = wait_configuration(:custom_url)
-    {%{call_setup: sounds.transfer_to_human}, options}
+
+    {%{call_setup: sounds.transfer_to_human, transfer_to_agent: sounds.transfer_to_human},
+     options}
   end
 
-  defp startup_wait_configuration(:silent_caller), do: {%{call_setup: nil}, []}
+  defp startup_wait_configuration(:silent_caller),
+    do: {%{call_setup: nil, transfer_to_agent: nil}, []}
+
   defp startup_wait_configuration(mode), do: wait_configuration(mode)
 
   defp agent_wait_configuration(:custom_url) do

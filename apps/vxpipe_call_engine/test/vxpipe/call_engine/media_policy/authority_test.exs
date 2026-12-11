@@ -737,43 +737,47 @@ defmodule Vxpipe.CallEngine.MediaPolicy.AuthorityTest do
     assert Authority.snapshot(server) == departed
   end
 
-  @tag :private_continuity
-  test "private adoption rejects foreign scope then promotes before applying the candidate" do
-    server = start_authority(plan(%{"joining" => MediaPolicy.inherit()}))
-    actor = start_enforcer(mode: :monotonic)
-    scope = private_scope(self())
-    assert {:ok, _} = Authority.register_private_enforcers(server, [actor], self(), scope)
-    assert_receive {:media_policy_applied, ^actor, _}
-    assert {:ok, candidate} = Authority.preview_presence(server, MapSet.new(["joining"]))
+  for retain_group? <- [false, true] do
+    @tag :private_continuity
+    @tag retain_group: retain_group?
+    test "private adoption rejects foreign scope and fails closed during promotion (retain group #{retain_group?})",
+         %{retain_group: retain?} do
+      server = start_authority(plan(%{"joining" => MediaPolicy.inherit()}))
+      actor = start_enforcer(mode: :monotonic)
+      scope = Map.put(private_scope(self()), :retain_group?, retain?)
+      assert {:ok, _} = Authority.register_private_enforcers(server, [actor], self(), scope)
+      assert_receive {:media_policy_applied, ^actor, _}
+      assert {:ok, candidate} = Authority.preview_presence(server, MapSet.new(["joining"]))
 
-    assert {:error, :invalid_private_enforcers} =
-             Authority.commit_candidate(
-               server,
-               candidate,
-               scope.deadline_ms,
-               [{actor, self()}],
-               %{scope | attempt_id: "foreign"}
-             )
+      assert {:error, :invalid_private_enforcers} =
+               Authority.commit_candidate(
+                 server,
+                 candidate,
+                 scope.deadline_ms,
+                 [{actor, self()}],
+                 %{scope | attempt_id: "foreign"}
+               )
 
-    assert Authority.snapshot(server).revision == 0
-    :sys.replace_state(actor, &Map.put(&1, :mode, :manual))
-    monitor = Process.monitor(server)
+      assert Authority.snapshot(server).revision == 0
+      :sys.replace_state(actor, &Map.put(&1, :mode, :manual))
+      monitor = Process.monitor(server)
 
-    commit =
-      Task.async(fn ->
-        Authority.commit_candidate(
-          server,
-          candidate,
-          scope.deadline_ms,
-          [{actor, scope.owner}],
-          scope
-        )
-      end)
+      commit =
+        Task.async(fn ->
+          Authority.commit_candidate(
+            server,
+            candidate,
+            scope.deadline_ms,
+            [{actor, scope.owner}],
+            scope
+          )
+        end)
 
-    assert_receive {:media_policy_applied, ^actor, _}
-    Process.exit(actor, :kill)
-    assert {:error, :enforcement_failed} = Task.await(commit)
-    assert_receive {:DOWN, ^monitor, :process, ^server, :media_policy_enforcement_failed}
+      assert_receive {:media_policy_applied, ^actor, _}
+      Process.exit(actor, :kill)
+      assert {:error, :enforcement_failed} = Task.await(commit)
+      assert_receive {:DOWN, ^monitor, :process, ^server, :media_policy_enforcement_failed}
+    end
   end
 
   @tag :private_continuity

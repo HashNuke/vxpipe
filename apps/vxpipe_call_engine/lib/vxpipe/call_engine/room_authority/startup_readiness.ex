@@ -128,6 +128,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     end
   end
 
+  def connection_attached(_command, %{startup: %{status: :handing_off}} = state), do: {:ok, state}
+
   def connection_attached(command, %{startup: startup, startup_ready?: false} = state)
       when startup != nil do
     connection = Map.fetch!(state.connections, command.connection_id)
@@ -155,7 +157,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     ready(state)
   end
 
-  def ready(%{startup: %{status: :preparing}} = state), do: {:ok, state}
+  def ready(%{startup: %{status: status}} = state) when status in [:preparing, :handing_off],
+    do: {:ok, state}
 
   def ready(%{startup: startup, startup_ready?: false} = state) when startup != nil do
     blockers =
@@ -405,6 +408,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     state.speech_to_speech_capability == nil or not state.speech_to_speech_ready?
   end
 
+  defp reconcile(%{startup: %{status: :handing_off}} = state), do: {:ok, state}
+
   defp reconcile(%{startup_ready?: true} = state), do: FirstMessage.start(state)
 
   defp reconcile(state) do
@@ -574,16 +579,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   defp complete(%{startup: %{resources_ready?: true}, opening_audio: %{phase: :open}} = state) do
     if Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status == :stopped end) do
-      with :ok <- CallLifecycle.ready(state.call_lifecycle),
-           :ok <- RoomMixer.complete_opening(state.room_mixer) do
-        state = Entry.finish(state)
-        state = ConnectionLifecycle.open_inputs(%{state | startup_ready?: true})
+      with :ok <- RoomMixer.complete_opening(state.room_mixer) do
+        plan = state.participant_transfer_runtime.plan
 
-        Enum.each(state.connections, fn {_id, connection} ->
-          send(connection.pid, {:vxpipe_call_ready, connection.room_monitor})
-        end)
-
-        FirstMessage.start(state)
+        case Map.fetch!(plan.participants, plan.entry_receiver) do
+          %{kind: :agent} = receiver -> Entry.handoff(state, receiver)
+          %{kind: :human} -> state |> Entry.finish() |> release() |> FirstMessage.start()
+        end
       else
         _failed -> {:error, startup_unavailable()}
       end
@@ -593,6 +595,29 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
   end
 
   defp complete(state), do: {:ok, state}
+
+  def release(state) do
+    case CallLifecycle.ready(state.call_lifecycle) do
+      :ok -> open_connections(state)
+      # A lifecycle deadline already queued its terminal notification.
+      {:error, :unavailable} -> state
+    end
+  end
+
+  defp open_connections(state) do
+    state =
+      ConnectionLifecycle.open_inputs(%{
+        state
+        | startup_ready?: true,
+          startup: %{state.startup | status: :ready}
+      })
+
+    Enum.each(state.connections, fn {_id, connection} ->
+      send(connection.pid, {:vxpipe_call_ready, connection.room_monitor})
+    end)
+
+    state
+  end
 
   defp clear_outputs(state) do
     Enum.reduce_while(state.startup.waits, :ok, fn {id, _wait}, :ok ->

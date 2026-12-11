@@ -76,6 +76,27 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
            ] = response["timeline"]
   end
 
+  test "presents the automatic Entry handoff" do
+    trigger = %{"type" => "entry", "reason" => "opening_completed"}
+
+    entry =
+      fact(:participant_transfer_started, 1, ~U[2026-09-16 09:00:00Z],
+        payload: %{"trigger" => trigger, "destination_participant_id" => "assistant-runtime"}
+      )
+
+    history = CallHistory.new([entry], %VariableSnapshotHistory{snapshots: [], latest: nil})
+
+    response =
+      CallInspectionPresenter.present(%{
+        result()
+        | history: history,
+          prepared_call: prepared_call()
+      })
+
+    assert [transfer] = response["timeline"]
+    assert transfer["value"]["trigger"] == trigger
+  end
+
   test "presents keypad actions and transfer triggers with the runtime participant identity" do
     trigger = %{"type" => "dtmf", "pressed_by" => "support", "event_id" => "press", "key" => "9"}
 

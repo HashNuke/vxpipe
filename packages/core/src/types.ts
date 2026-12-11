@@ -70,6 +70,7 @@ export interface ActivityEvent {
   keypad?: { ownerName?: string; key: string; pressedBy: string; eventId: string; outcome: KeypadOutcome };
   trigger?:
     | { type: "model"; toolCallId: string; conversationItemId?: string | null }
+    | { type: "entry"; reason: "opening_completed" }
     | { type: "dtmf"; key: string; pressedBy: string; eventId: string };
   /** Canonical archive kind; absent in legacy snapshots. Never infer from display text. */
   eventKind?: string;

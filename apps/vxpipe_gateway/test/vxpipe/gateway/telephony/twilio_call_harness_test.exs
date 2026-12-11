@@ -229,8 +229,6 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       assert :ok = incoming_event(context, :answered)
       assert_receive {:test_call_lifecycle_timer_scheduled, maximum_timer, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
-      preparation_monitor = Process.monitor(preparer)
 
       [{authority, _}] =
         Registry.lookup(
@@ -273,11 +271,20 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       refute_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}
       refute_receive {:test_call_lifecycle_timer_scheduled, _, 15_000}
 
+      assert_receive {:test_stt_transport_started, speech, _}, 2_000
+
+      TestSpeechToTextTransport.deliver(
+        speech,
+        ~s({"type":"Connected","request_id":"phone-speech-ready","sequence_id":0})
+      )
+
+      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
+      preparation_monitor = Process.monitor(preparer)
+
       case outcome do
         :ready ->
           send(preparer, :release_test_agent_runtime_model)
           assert_receive {:test_tts_transport_started, voice, _}, 2_000
-          assert_receive {:test_stt_transport_started, speech, _}, 2_000
 
           TestTextToSpeechTransport.deliver_control(
             voice,
@@ -286,11 +293,6 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
 
           assert_phone_wait(transport, System.monotonic_time(:millisecond) + 2_000)
           refute_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}
-
-          TestSpeechToTextTransport.deliver(
-            speech,
-            ~s({"type":"Connected","request_id":"phone-speech-ready","sequence_id":0})
-          )
 
           Vxpipe.CallEngine.TestCallStartup.await_open(context.plan)
           assert_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}, 2_000
@@ -326,7 +328,7 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
     end
   end
 
-  for outcome <- [:model, :readiness, :max_duration] do
+  for outcome <- [:readiness, :max_duration] do
     @tag initial_outcome: outcome
     test "initial phone #{outcome} ends the answered leg before a media socket connects",
          context do
@@ -339,11 +341,9 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       monitor = Process.monitor(leg)
       assert_receive {:test_call_lifecycle_timer_scheduled, maximum_timer, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
-      preparation_monitor = Process.monitor(preparer)
+      refute_received {:test_agent_runtime_model_preparing, _}
 
       case unquote(outcome) do
-        :model -> send(preparer, :release_test_agent_runtime_model)
         :readiness -> Vxpipe.CallEngine.TestCallLifecycleTimer.fire(readiness_timer)
         :max_duration -> Vxpipe.CallEngine.TestCallLifecycleTimer.fire(maximum_timer)
       end
@@ -354,7 +354,6 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       refute_received {:DOWN, ^monitor, :process, ^leg, _}
       assert :ok = incoming_event(context, :ended)
       assert_receive {:DOWN, ^monitor, :process, ^leg, _}, 2_000
-      assert_receive {:DOWN, ^preparation_monitor, :process, ^preparer, _}, 2_000
       refute_receive {:test_twilio_end_leg, _duplicate}
       refute_receive {:test_tts_transport_started, _, _}
     end
@@ -390,13 +389,6 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       assert incoming.status == 200
       assert :ok = incoming_event(context, :answered)
 
-      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
-
       assert_receive {:test_twilio_answer, answer}, 2_000
       refute_receive {:test_twilio_answer, _duplicate}
 
@@ -429,6 +421,18 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
                MediaSupervisor.snapshot(@incoming_leg_id)
 
       assert_receive {:test_stt_transport_started, stt_transport, _connection}, 2_000
+
+      TestSpeechToTextTransport.deliver(
+        stt_transport,
+        ~s({"type":"Connected","request_id":"request-twilio-harness","sequence_id":0})
+      )
+
+      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
 
       begin_transfer(stt_transport, inbound_transport, context.plan)
 
@@ -612,11 +616,6 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
   end
 
   defp begin_transfer(stt_transport, socket, plan) do
-    TestSpeechToTextTransport.deliver(
-      stt_transport,
-      ~s({"type":"Connected","request_id":"request-twilio-harness","sequence_id":0})
-    )
-
     Vxpipe.CallEngine.TestCallStartup.await_open(plan)
     assert_caller_audio(stt_transport, socket)
 

@@ -44,7 +44,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
              connection.role == :human and connection.admission == :main
            end),
          true <- connection.participant_id == request.caller_participant_id,
-         :ok <- activity_binding(connection, destination.speech_to_speech),
+         # Entry's destination has no policy presence until commit.
+         true <-
+           request.request_origin == :entry or
+             activity_binding(connection, destination.speech_to_speech) == :ok,
          {:ok, policy} <- SpeechToSpeech.allocation_policy(state),
          {:ok, pid, runtime, _deadline, tools} <-
            Allocation.start(
@@ -69,7 +72,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
            owner: pending.task.pid,
            attempt_id: pending.attempt_id,
            deadline_ms: pending.deadline_ms,
-           participant_id: participant.participant_id
+           participant_id: participant.participant_id,
+           # The initial native allocation can be retired and replaced on a source cutover.
+           retain_group?: request.request_origin == :entry
          },
          mcp_owner: tools,
          tools_ready?: is_nil(tools)
@@ -171,6 +176,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
           first_message: staged.first_message
       }
 
+      case Map.fetch!(state.connections, staged.connection_id).speech_to_text do
+        %{ingress: ingress} ->
+          STTAudioAdmission.enable_source_cutover(state, staged.connection_id, ingress)
+
+        nil ->
+          :ok
+      end
+
       _ = STTAudioAdmission.synchronize(state, staged.connection_id)
       {:ok, state}
     end
@@ -181,8 +194,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
   def activate(_state, _staged), do: {:error, :destination_media_unavailable}
 
   defp current_connection_policy(state, staged) do
-    with %{pid: connection} when connection == staged.connection <-
+    with %{pid: pid} = connection when pid == staged.connection <-
            Map.get(state.connections, staged.connection_id),
+         :ok <- activity_binding(connection, staged.runtime),
          snapshot = Authority.snapshot(state.media_policy_authority),
          true <- MapSet.member?(snapshot.present_participant_ids, staged.participant_id),
          do: {:ok, snapshot},

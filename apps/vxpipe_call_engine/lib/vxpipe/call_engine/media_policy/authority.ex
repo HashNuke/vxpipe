@@ -550,7 +550,10 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
         contributions =
           Map.take(state.participant_policies, MapSet.to_list(snapshot.present_participant_ids))
 
-        {:reply, {:ok, snapshot}, %{state | contributions: contributions, snapshot: snapshot}}
+        enforcers = PrivateRegistration.committed(state.enforcers, new_enforcers)
+
+        {:reply, {:ok, snapshot},
+         %{state | contributions: contributions, snapshot: snapshot, enforcers: enforcers}}
 
       {:error, state} ->
         # Some enforcers may have adopted already. An expired/failed commit cannot be recovered here.

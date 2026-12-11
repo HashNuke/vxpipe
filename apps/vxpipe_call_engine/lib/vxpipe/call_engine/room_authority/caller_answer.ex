@@ -53,6 +53,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerAnswer do
       :caller ->
         :ok
 
+      :entry ->
+        :ok
+
       :sts ->
         :ok
 

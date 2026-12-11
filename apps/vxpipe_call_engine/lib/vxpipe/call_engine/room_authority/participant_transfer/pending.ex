@@ -38,6 +38,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending do
             | Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanPreparation.t()
         }
 
+  def failure_reason(%__MODULE__{request: %{request_origin: :entry}}, state, _reason) do
+    Vxpipe.CallEngine.RoomAuthority.StartupReadiness.failed(state, :entry_start_failed)
+
+    Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle.notify(
+      state.connections,
+      :call_start_failed
+    )
+
+    {:shutdown, {:startup_failure, :entry_start_failed}}
+  end
+
+  def failure_reason(%__MODULE__{}, _state, reason), do: reason
+
   def reply(%__MODULE__{from: nil}, _result), do: :ok
   def reply(%__MODULE__{from: from}, result), do: GenServer.reply(from, result)
 end

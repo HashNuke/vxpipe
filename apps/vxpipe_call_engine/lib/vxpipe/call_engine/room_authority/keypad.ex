@@ -14,11 +14,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
       state.entry_run != nil and state.opening_audio.phase in [:preparing, :ready, :playing] ->
         reply({:ignored, :opening_playing}, press, state)
 
-      state.entry_run != nil ->
-        reply({:ignored, :no_matching_action}, press, state)
-
       transferring?(state) ->
         reply({:ignored, :transfer_in_progress}, press, state)
+
+      state.entry_run != nil ->
+        reply({:ignored, :no_matching_action}, press, state)
 
       is_nil(active) ->
         reply({:ignored, :no_active_participant}, press, state)

@@ -310,6 +310,11 @@ The caller cannot interrupt the protected opening before actual playback complet
 opening output is private to the caller. When the call is recorded, the opening
 is captured on the room track, never on the caller's track.
 
+For incoming and outgoing calls handled by an agent, Entry hands the caller to the agent
+after the opening finishes, or as soon as the caller connects if there is no opening.
+The caller hears the configured agent transfer wait sound while the agent starts.
+Human start-call receivers receive the caller directly after the opening.
+
 In **Call settings → Media**, wait sounds cover setup, agent transfers, human transfers and joining. The editor
 offers built-ins, an audio URL and silence. Previewing a sound does not modify the
 call's runtime state.

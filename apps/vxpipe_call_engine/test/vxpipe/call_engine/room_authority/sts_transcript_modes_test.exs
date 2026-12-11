@@ -39,7 +39,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
     settings =
       original
-      |> Keyword.put(:speech_to_speech, providers: %{STSSession => [enabled: true]})
+      |> Keyword.put(:speech_to_speech,
+        providers: %{STSSession => [enabled: true], GoogleSTS => [enabled: true]}
+      )
       |> Keyword.put(:speech_to_text,
         providers: %{
           STTSession => [
@@ -1128,6 +1130,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
 
   test "Google final arriving after reply playback retains room-owned caller identity" do
     context = room(false, false, %{}, :google)
+    push_sts(%{context | pcm: :binary.copy(<<0, 0>>, 320)})
     caller = context.caller
     agent = context.agent
     google_deliver(context, %{"voiceActivity" => %{"type" => "ACTIVITY_START"}})
@@ -1235,13 +1238,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
          recording_toggle? \\ false,
          source_control? \\ false
        ) do
-    plan = compile_plan(human_stt?, output_stt?, tools, turn_control, recording_toggle?)
+    plan = compile_plan(human_stt?, output_stt?, tools, turn_control, recording_toggle?, provider)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     agent = Map.fetch!(plan.participants, plan.entry_receiver)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
-    assert {:ok, room} = TestCallStartup.start_call(plan)
+
+    options =
+      if provider == :google do
+        bindings = %{
+          {plan.tenant_id, "google", "default"} => %{"api_key" => "synthetic-room-key"}
+        }
+
+        [credential_source: {CallEngine.TestTenantCredentialSource, {:await, self(), bindings}}]
+      else
+        []
+      end
+
+    assert {:ok, room} = TestCallStartup.start_call(plan, options)
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-    install_google_fixture(authority, provider)
 
     assert {:ok, command} =
              AttachConnection.new(
@@ -1260,8 +1274,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
                source_control?: source_control?
              )
 
+    install_google_fixture(authority, provider)
     wire = google_ready(provider)
     TestCallStartup.await_ready(plan.room_id)
+    TestCallStartup.discard_setup_audio(sink)
     attachment = TestTransferConnection.attachment(command)
 
     assert {:ok, %{ingress: ingress}} =
@@ -1292,27 +1308,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   defp install_google_fixture(_authority, :morse), do: :ok
 
   defp install_google_fixture(authority, :google) do
-    assert {:ok, Vxpipe.Providers.Google.STSSession} =
-             Vxpipe.Providers.Registry.fetch_capability("google", :sts)
-
-    assert {:ok, config} = Vxpipe.Providers.Google.STS.new(api_key: "synthetic-room-key")
-    observer = self()
-
-    # Replace only the prepared private test runtime before source attachment.
-    # This exercises room allocation/publication, not configured provider resolution.
-    :sys.replace_state(authority, fn state ->
-      runtime = %{
-        state.speech_to_speech_runtime
-        | provider: {GoogleSTS, []},
-          provider_private: [
-            config: config,
-            wire_module: TestGoogleSTSTransport,
-            wire_options: [observer: observer]
-          ]
-      }
-
-      %{state | speech_to_speech_runtime: runtime}
-    end)
+    TestCallStartup.install_sts_fixture(authority,
+      wire_module: TestGoogleSTSTransport,
+      wire_options: [observer: self()]
+    )
   end
 
   defp google_ready(:morse), do: nil
@@ -1538,7 +1537,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     refute_received {:vxpipe_event, %AgentTurnInterrupted{}}
   end
 
-  defp compile_plan(human_stt?, output_stt?, tools, turn_control, recording_toggle?) do
+  defp compile_plan(human_stt?, output_stt?, tools, turn_control, recording_toggle?, provider) do
     speech = %{provider: "morse", model: "morse", options: Map.new(@morse)}
 
     agent = %{
@@ -1547,6 +1546,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
         |> put_in([:options, :output_transcript], not output_stt?)
         |> put_in([:options, :turn_control], turn_control)
     }
+
+    agent =
+      if provider == :google,
+        do: %{speech_to_speech: %{provider: "google", model: "gemini-3.8-live"}},
+        else: agent
 
     agent = if output_stt?, do: Map.put(agent, :output_speech_to_text, speech), else: agent
 
@@ -1583,7 +1587,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     source = %{
       media_policy: %{record_audio: recording_toggle? == true},
       schema_version: "20260915.01",
-      wait_sounds: %{call_setup: nil},
+      wait_sounds: nil,
       entry_caller: "caller",
       entry_receiver: "assistant",
       defaults: %{capabilities: %{}},

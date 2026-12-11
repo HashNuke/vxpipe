@@ -27,6 +27,51 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.AuthorizerTest do
     assert {:error, :rejected} = Authorizer.authorize(request, state)
   end
 
+  test "Entry authorizes only its current activation and its allowlisted handler" do
+    state = state(%{pid: self(), participant_id: "agent1"}, "act1")
+    entry = %{kind: :entry, participant_id: "entry", transfers: ["billing"]}
+    plan = state.participant_transfer_runtime.plan
+
+    plan =
+      %{plan | participants: Map.put(plan.participants, "__entry__", entry)}
+      |> Map.put(:entry_receiver, "billing")
+
+    state = %{
+      state
+      | entry_run: %{binding: {entry, "entry-act", self()}},
+        participant_transfer_runtime: %{state.participant_transfer_runtime | plan: plan}
+    }
+
+    trigger = %Vxpipe.CallEngine.EntryHandoff{
+      activation_id: "entry-act",
+      reason: :opening_completed
+    }
+
+    request = %{
+      request(self(), "entry-act")
+      | source_flow_key: "__entry__",
+        source_participant_id: "entry",
+        request_origin: :entry,
+        tool_call_id: nil,
+        trigger: trigger
+    }
+
+    assert :ok = Authorizer.authorize(request, state)
+
+    assert {:error, :rejected} =
+             Authorizer.authorize(%{request | source_activation_id: "retired"}, state)
+
+    assert {:error, :rejected} =
+             Authorizer.authorize(%{request | trigger: %{trigger | reason: :unknown}}, state)
+
+    assert {:error, :rejected} = Authorizer.authorize(request, %{state | entry_run: nil})
+
+    forbidden = %{entry | transfers: []}
+    state = %{state | entry_run: %{binding: {forbidden, "entry-act", self()}}}
+    state = put_in(state.participant_transfer_runtime.plan.participants["__entry__"], forbidden)
+    assert {:error, :rejected} = Authorizer.authorize(request, state)
+  end
+
   defp state(sts_capability, activation_id) do
     recorder = %Recorder{port: nil, participant_activations: %{"agent1" => activation_id}}
 

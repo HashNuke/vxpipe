@@ -34,7 +34,8 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           source_participant_id: String.t(),
           source_activation_id: String.t() | nil,
           source_capability: pid() | nil,
-          trigger: :model | Vxpipe.CallEngine.KeypadPress.t(),
+          trigger:
+            :model | Vxpipe.CallEngine.KeypadPress.t() | Vxpipe.CallEngine.EntryHandoff.t(),
           caller_participant_id: String.t(),
           connection_id: String.t(),
           command_id: String.t(),
@@ -43,7 +44,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           destination_flow_key: String.t(),
           destination_participant_id: String.t(),
           announcement: nil | String.t(),
-          request_origin: nil | :caller | :engine | :sts,
+          request_origin: nil | :caller | :engine | :sts | :entry,
           reason: nil | String.t(),
           transfer_admission: nil | map()
         }

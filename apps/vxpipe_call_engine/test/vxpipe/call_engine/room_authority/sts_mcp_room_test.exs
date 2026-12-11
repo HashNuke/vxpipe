@@ -207,7 +207,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
     assert %CallEngine.Room.Snapshot{} = GenServer.call(context.authority, :snapshot, 250)
     state = :sys.get_state(context.authority)
     refute state.speech_to_speech_ready?
-    assert state.speech_to_speech_capability.input_epoch == nil
+    assert state.speech_to_speech_capability == nil
     refute_received {:test_call_ready, _}
     assert Agent.get(context.client, & &1.invocations) == []
 
@@ -315,14 +315,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
 
     # Delay the provider notification independently of MCP completion.
     :sys.replace_state(context.authority, fn state ->
-      put_in(state.speech_to_speech_capability.provider_ready?, false)
+      put_in(
+        state.pending_participant_transfer.preparation.speech_to_speech.provider_ready?,
+        false
+      )
     end)
 
     state = :sys.get_state(context.authority)
-    activation = state.speech_to_speech_runtime.activation_id
+
+    activation =
+      state.pending_participant_transfer.preparation.speech_to_speech.runtime.activation_id
+
     send(context.authority, {:vxpipe_remote_tools_ready, self(), activation})
     send(context.authority, {:vxpipe_remote_tools_ready, owner, "retired-activation"})
-    refute :sys.get_state(context.authority).speech_to_speech_capability.tools_ready?
+
+    refute :sys.get_state(context.authority).pending_participant_transfer.preparation.speech_to_speech.tools_ready?
 
     send(initializer, :test_remote_mcp_initialized)
 
@@ -331,9 +338,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
                    1_000
 
     state = :sys.get_state(authority)
-    assert state.speech_to_speech_capability.tools_ready?
+    assert state.pending_participant_transfer.preparation.speech_to_speech.tools_ready?
     refute state.speech_to_speech_ready?
-    assert state.speech_to_speech_capability.input_epoch == nil
+    assert state.speech_to_speech_capability == nil
 
     send(authority, {:vxpipe_sts_ready, context.capability})
     TestCallStartup.await_ready(context.plan.room_id)
@@ -605,7 +612,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
   defp await_provider_ready(%{authority: authority, capability: capability}) do
     :erlang.trace(authority, true, [:receive])
 
-    unless :sys.get_state(authority).speech_to_speech_capability.provider_ready? do
+    unless :sys.get_state(authority).pending_participant_transfer.preparation.speech_to_speech.provider_ready? do
       assert_receive {:trace, ^authority, :receive, {:vxpipe_sts_ready, ^capability}}, 1_000
     end
   end
@@ -648,7 +655,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
              )
 
     assert {:ok, _} = TestTransferConnection.attach(command, sink, input_track: @track)
-    if ready?, do: TestCallStartup.await_ready(plan.room_id)
+
+    if ready? do
+      TestCallStartup.await_ready(plan.room_id)
+    else
+      # The private tree exists once its MCP initializer has started.
+      assert_receive {:test_remote_mcp_initializing, initializer}, 1_000
+      send(self(), {:test_remote_mcp_initializing, initializer})
+    end
 
     capability =
       RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)

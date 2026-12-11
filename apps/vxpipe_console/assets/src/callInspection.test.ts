@@ -10,6 +10,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("decodes the automatic Entry handoff", () => {
+  const response = responseFixture("ended");
+  const trigger = { type: "entry", reason: "opening_completed" };
+  const event = { id: "handoff", revision: 1, kind: "activity", value: { id: "handoff",
+    occurred_at: response.call.created_at, text: "Transfer completed", kind: "call", trigger } };
+  expect(parseCallInspectionResponse({ ...response, timeline: [event] }).timeline[0]?.value)
+    .toMatchObject({ trigger });
+});
+
 test.each(["running", "ended"] as const)("decodes keypad and variable provenance for %s calls", state => {
   const response = responseFixture(state);
   const identity = { key: "9", pressed_by: "staff-runtime", event_id: "provider-event" };
