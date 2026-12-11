@@ -20,7 +20,7 @@ function Harness({ initial = editorFixture, initialTab = "prompt" }: { initial?:
     <output data-testid="source">{JSON.stringify(document.source)}</output><output data-testid="edges">{JSON.stringify(projectGraph(document).edges)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
-const modelSections = () => screen.queryAllByRole("region", { name: /^(Language model|Text to speech|Speech to speech|Speech to text|Output speech to text)$/ }).map((region) => region.getAttribute("aria-label"));
+const modelSections = () => screen.queryAllByRole("region", { name: /^(Language model|Text to speech|Speech to speech|Speech to text)$/ }).map((region) => region.getAttribute("aria-label"));
 const switchTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 async function choose(label: string, option: string) {
   fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "ArrowDown" });
@@ -124,9 +124,8 @@ test("switching one agent to STS preserves every stored selection and leaves oth
 
 test("inherited STS loads unchanged and switching to LLM keeps the inactive override for round-trip", async () => {
   const initial = structuredClone(editorFixture);
-  const sts = { provider: "morse", model: "morse", options: { output_transcript: false } };
-  const output = { provider: "morse", model: "morse" };
-  initial.source.defaults = { model_type: "speech_to_speech", capabilities: { speech_to_speech: sts, output_speech_to_text: output } };
+  const sts = { provider: "morse", model: "morse" };
+  initial.source.defaults = { model_type: "speech_to_speech", capabilities: { speech_to_speech: sts } };
   initial.source.participants.reviewer = { type: "agent", prompt: "Review." };
   render(<Harness initial={initial} initialTab="voice" />);
   expect(modelSections()).toEqual(["Speech to speech"]);

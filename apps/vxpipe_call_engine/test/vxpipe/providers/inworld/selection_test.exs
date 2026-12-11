@@ -27,8 +27,6 @@ defmodule Vxpipe.Providers.Inworld.SelectionTest do
     for {kind, model, languages, adapter} <- [
           {:speech_to_text, "inworld/inworld-stt-1", ["fil"],
            Vxpipe.Providers.Inworld.STTSession},
-          {:output_speech_to_text, "inworld/inworld-stt-1", ["zh"],
-           Vxpipe.Providers.Inworld.STTSession},
           {:text_to_speech, "inworld-tts-2", ["es-MX"], Vxpipe.Providers.Inworld.TTSSession}
         ] do
       assert {:ok, [%{id: ^model}]} = ModelCatalog.models("inworld", Atom.to_string(kind))

@@ -16,7 +16,7 @@ test("a malformed catalog cannot silently replace provider recommendations", () 
   ]) expect(() => parseModelCatalog(value)).toThrow("Model catalog could not be loaded");
 });
 
-test.each(["speech_to_text", "output_speech_to_text", "text_to_speech"] as const)(
+test.each(["speech_to_text", "text_to_speech"] as const)(
   "the Console fixture offers a default model for every enabled speech provider in %s",
   (capability) => {
     for (const provider of ["cartesia", "soniox", "inworld", "sarvam", "assemblyai", "mistral", "fish_audio"]) {
@@ -28,7 +28,11 @@ test.each(["speech_to_text", "output_speech_to_text", "text_to_speech"] as const
 test("MiniMax offers one recommended synthesis model and no transcription models", () => {
   expect(modelCatalogFixture.text_to_speech?.minimax?.filter(model => model.default).map(model => model.id)).toEqual(["speech-2.8-turbo"]);
   expect(modelCatalogFixture.speech_to_text?.minimax).toBeUndefined();
-  expect(modelCatalogFixture.output_speech_to_text?.minimax).toBeUndefined();
+});
+
+test("the native speech catalog omits Deepgram and Rime", () => {
+  expect(modelCatalogFixture.speech_to_speech).not.toHaveProperty("deepgram");
+  expect(modelCatalogFixture.speech_to_speech).not.toHaveProperty("rime");
 });
 
 test("speech-only providers stay out of model inference", () => {

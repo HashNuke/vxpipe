@@ -3,10 +3,6 @@ import type { FlowSource } from "./types";
 import type { EditorFetch } from "./editor-api";
 import { record } from "./validationFields";
 
-export function normalizeModelCapability(capability: CatalogCapability): CatalogCapability {
-  return capability === "output_speech_to_text" ? "speech_to_text" : capability;
-}
-
 type ModelProvider = { id: string };
 
 const invalid = () => new Error("Model catalog access is unavailable");
@@ -27,11 +23,10 @@ export function createModelCatalogClient(tenant: string, fetch: EditorFetch) {
 
   function providers(capability: CatalogCapability, signal?: AbortSignal): Promise<ModelProvider[]> {
     if (signal?.aborted) return Promise.reject(signal.reason);
-    const normalized = normalizeModelCapability(capability);
-    const cached = providerCache.get(normalized);
+    const cached = providerCache.get(capability);
     if (cached) return cached;
     const request = (async () => {
-      const response = await fetch(`${base}/providers?capability=${normalized}`, options());
+      const response = await fetch(`${base}/providers?capability=${capability}`, options());
       if (!response.ok) throw invalid();
       const body: unknown = await response.json();
       if (!record(body) || !Array.isArray(body.providers) || body.providers.length > 32 ||
@@ -40,33 +35,31 @@ export function createModelCatalogClient(tenant: string, fetch: EditorFetch) {
         .filter((provider) => (provider as Record<string, unknown>).credential_available === true)
         .map((provider) => ({ id: (provider as { id: string }).id }));
     })();
-    providerCache.set(normalized, request);
-    request.catch(() => { if (providerCache.get(normalized) === request) providerCache.delete(normalized); });
+    providerCache.set(capability, request);
+    request.catch(() => { if (providerCache.get(capability) === request) providerCache.delete(capability); });
     return request;
   }
 
   function models(provider: string, capability: CatalogCapability, signal?: AbortSignal): Promise<ModelDescriptor[]> {
     if (signal?.aborted) return Promise.reject(signal.reason);
-    const normalized = normalizeModelCapability(capability);
-    const key = `${normalized}/${provider}`;
+    const key = `${capability}/${provider}`;
     const cached = modelCache.get(key);
     if (cached) return cached;
     const request = (async () => {
       const owner = session;
-      const response = await fetch(`${base}/providers/${encodeURIComponent(provider)}/models?capability=${normalized}`, options());
+      const response = await fetch(`${base}/providers/${encodeURIComponent(provider)}/models?capability=${capability}`, options());
       if (!response.ok) throw invalid();
       const body: unknown = await response.json();
       if (!record(body)) throw invalid();
-      const parsed = parseModelCatalog({ [normalized]: { [provider]: body.models } });
-      const descriptors = parsed[normalized]![provider]!;
+      const parsed = parseModelCatalog({ [capability]: { [provider]: body.models } });
+      const descriptors = parsed[capability]![provider]!;
       owner.signal.throwIfAborted();
       if (!descriptors.length) {
         modelCache.delete(key);
         return descriptors;
       }
-      const entries = { ...catalog[normalized], [provider]: descriptors };
-      catalog = { ...catalog, [normalized]: entries };
-      if (normalized === "speech_to_text") catalog.output_speech_to_text = entries;
+      const entries = { ...catalog[capability], [provider]: descriptors };
+      catalog = { ...catalog, [capability]: entries };
       listeners.forEach(listener => listener());
       return descriptors;
     })();

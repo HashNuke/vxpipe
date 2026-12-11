@@ -344,6 +344,56 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     refute_received {:bindings, _}
   end
 
+  test "MCP discovery no longer lists the output recognizer and rejects it as a typed input",
+       ctx do
+    for name <- ["list_services", "list_provider_models"] do
+      definition =
+        Enum.find(
+          Vxpipe.Gateway.MCP.FlowTools.definitions(),
+          &(&1.name == name)
+        )
+
+      enum = get_in(definition, [:inputSchema, :properties, :capability, :enum])
+      assert is_list(enum)
+      refute "output_speech_to_text" in enum
+    end
+
+    session = initialize(ctx.endpoint)
+
+    for {name, arguments} <- [
+          {"list_services", %{tenant_key: ctx.tenant.key, capability: "output_speech_to_text"}},
+          {"list_provider_models",
+           %{tenant_key: ctx.tenant.key, provider: "morse", capability: "output_speech_to_text"}}
+        ] do
+      response = invoke(ctx.endpoint, session, 2, name, arguments)
+      assert %{"error" => %{"code" => -32_602}} = JSON.decode!(response.resp_body)
+    end
+  end
+
+  test "an MCP flow authoring the output recognizer is rejected at its authored path", ctx do
+    session = initialize(ctx.endpoint)
+
+    source =
+      put_in(source(), ["defaults", "capabilities", "output_speech_to_text"], %{
+        "provider" => "morse",
+        "model" => "morse"
+      })
+
+    rejected =
+      invoke(ctx.endpoint, session, 2, "create_flow", %{
+        tenant_key: ctx.tenant.key,
+        flow_definition: source
+      })
+      |> result()
+
+    assert rejected["isError"] == true
+
+    assert %{
+             "code" => "invalid_flow",
+             "path" => ["defaults", "capabilities", "output_speech_to_text"]
+           } = rejected["structuredContent"]["error"]
+  end
+
   test "HTTP and MCP save and return both model issues and reject a malformed inactive voice",
        ctx do
     source =

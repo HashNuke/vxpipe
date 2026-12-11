@@ -6,7 +6,6 @@ defmodule Vxpipe.CallEngine.ModelCatalog do
 
   @capabilities %{
     "speech_to_text" => :stt,
-    "output_speech_to_text" => :stt,
     "text_to_speech" => :tts,
     "speech_to_speech" => :sts,
     "model_inference" => :llm,
