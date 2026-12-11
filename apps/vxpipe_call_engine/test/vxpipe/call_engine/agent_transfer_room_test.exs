@@ -791,12 +791,24 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     send(destination, {:test_agent_runtime_response, {:ok, response}})
   end
 
-  for outcome <- [:drained, :expired] do
+  for {outcome, destination_mode} <- [
+        {:drained, :llm},
+        {:expired, :llm},
+        {:drained, :speech_to_speech}
+      ] do
     @announcement_outcome outcome
+    @destination_mode destination_mode
     @tag :protected_announcement
-    test "#{@announcement_outcome} announcement playback stays out of the destination conversation" do
+    test "#{@announcement_outcome} announcement playback hands off to the #{@destination_mode} destination" do
       configure_text_to_speech(ready_on_start: true)
-      plan = compile_plan(transfer_history: %{mode: "all_spoken"}, text_to_speech: true)
+
+      plan =
+        compile_plan(
+          transfer_history: %{mode: "all_spoken"},
+          text_to_speech: true,
+          billing_mode: @destination_mode
+        )
+
       caller = Map.fetch!(plan.participants, "caller")
       reception = Map.fetch!(plan.participants, "reception")
       {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
@@ -815,7 +827,9 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
       assert {:ok, _} = CallEngine.TestTransferConnection.attach(attachment, sink)
       CallEngine.TestCallStartup.await_ready(room.room_id)
-      assert_receive {:test_tts_transport_started, voice, _}
+      assert_receive {:test_tts_transport_started, voice, %{url: url}}
+      assert URI.decode_query(URI.parse(url).query)["model"] == "flux-test-voice"
+      assert reception.model_type == :llm
       assert_received {:test_audio_output_drain, ^sink}
       assert :ok = GenServer.call(sink, {:defer_drain, true})
       command = send_command(plan, room, caller, "Please transfer me.")
@@ -854,17 +868,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
       assert :ok = GenServer.call(sink, :complete_drain)
       assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "announce-transfer"}}, 2_000
-      command = send_command(plan, room, caller, "Can you help?")
-      assert :ok = CallEngine.TestTransferConnection.send_text(command)
-
-      {_provider, request} =
-        receive_request_for_prompt(
-          "Handle billing requests.",
-          plan.agent_protocol,
-          Map.fetch!(plan.participants, "billing").participant_id
-        )
-
-      assert Enum.map(request.messages, & &1.role) == [:system, :user]
+      assert_destination_response(@destination_mode, plan, room, caller, sink)
       assert_receive {:test_archive_fact, %Fact{kind: :participant_transfer_completed}}, 2_000
 
       source_id = reception.participant_id
@@ -879,6 +883,85 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       else
         refute_received {:test_archive_fact, %Fact{kind: :agent_output_delivered}}
       end
+    end
+  end
+
+  defp assert_destination_response(:llm, plan, room, caller, _sink) do
+    command = send_command(plan, room, caller, "Can you help?")
+    assert :ok = CallEngine.TestTransferConnection.send_text(command)
+
+    {_provider, request} =
+      receive_request_for_prompt(
+        "Handle billing requests.",
+        plan.agent_protocol,
+        Map.fetch!(plan.participants, "billing").participant_id
+      )
+
+    assert Enum.map(request.messages, & &1.role) == [:system, :user]
+  end
+
+  defp assert_destination_response(:speech_to_speech, plan, _room, _caller, sink) do
+    billing = Map.fetch!(plan.participants, "billing")
+    assert billing.model_type == :speech_to_speech
+    assert billing.capabilities.speech_to_speech.model == "morse-duplex"
+    id = billing.participant_id
+
+    assert_receive {:vxpipe_event,
+                    %Vxpipe.CallEngine.Event.AgentSpeechStarted{
+                      participant_id: ^id,
+                      correlation_id: turn
+                    }},
+                   5_000
+
+    assert_receive {:test_audio_output, ^sink,
+                    %{
+                      participant_id: ^id,
+                      audio_scope: :conversation,
+                      correlation_id: audio_turn,
+                      payload: first,
+                      channels: channels,
+                      sample_rate: rate
+                    }},
+                   5_000
+
+    duration =
+      greeting_duration(sink, id, audio_turn, div(byte_size(first) * 1_000, channels * rate * 2))
+
+    assert duration > 0
+    assert :ok = CallEngine.TestAudioOutputSink.settle_playback(sink, audio_turn, duration)
+
+    assert_receive {:vxpipe_event,
+                    %TextOutput{
+                      participant_id: ^id,
+                      correlation_id: ^turn,
+                      text: "HI",
+                      will_be_spoken: true
+                    }},
+                   5_000
+  end
+
+  defp greeting_duration(sink, id, turn, duration) do
+    receive do
+      {:test_audio_output, ^sink,
+       %{
+         participant_id: ^id,
+         audio_scope: :conversation,
+         correlation_id: ^turn,
+         payload: pcm,
+         channels: channels,
+         sample_rate: rate
+       }} ->
+        greeting_duration(
+          sink,
+          id,
+          turn,
+          duration + div(byte_size(pcm) * 1_000, channels * rate * 2)
+        )
+
+      {:test_audio_output_finish, ^sink, ^turn} ->
+        duration
+    after
+      5_000 -> flunk("The native greeting did not finish playing")
     end
   end
 
@@ -1809,6 +1892,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
   end
 
   defp compile_plan(options \\ []) do
+    billing_mode = Keyword.get(options, :billing_mode, :llm)
     billing_model = Keyword.get(options, :billing_model, "test:scripted")
 
     billing_first_message =
@@ -1823,16 +1907,28 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     transfer_history = Keyword.get(options, :transfer_history, %{mode: "fresh"})
     text_to_speech? = Keyword.get(options, :text_to_speech, false)
 
+    {first_message, capabilities} =
+      case billing_mode do
+        :llm ->
+          {billing_first_message, agent_capabilities(billing_model, text_to_speech?)}
+
+        :speech_to_speech ->
+          {%{mode: "fixed", text: "HI"},
+           %{speech_to_speech: %{provider: "morse", model: "morse-duplex"}}}
+      end
+
     {call_variables, initial_variables, reception_permissions, billing_permissions} =
       variable_setup(options)
 
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
-                 entry_caller: "caller",
-                 entry_receiver: "reception",
-                 defaults: %{capabilities: %{}},
+                 schema_version: Flow.schema_version(),
+                 incoming_call: %{caller: "caller", handled_by: "reception"},
+                 defaults: %{
+                   model_type: "llm",
+                   capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+                 },
                  call_variables: call_variables,
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
                  participants: %{
@@ -1873,8 +1969,9 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                      description: "A billing specialist",
                      prompt: "Handle billing requests.",
                      transfer_history: transfer_history,
-                     first_message: billing_first_message,
-                     capabilities: agent_capabilities(billing_model, text_to_speech?),
+                     first_message: first_message,
+                     model_type: Atom.to_string(billing_mode),
+                     capabilities: capabilities,
                      tools: %{},
                      variable_permissions: billing_permissions,
                      transfers: billing_transfers
