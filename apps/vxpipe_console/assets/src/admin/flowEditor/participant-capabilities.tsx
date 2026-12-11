@@ -10,6 +10,7 @@ export function ParticipantCapabilities({ document, onChange, issues, participan
     const inherited = document.source.defaults?.capabilities?.[kind];
     return <section key={kind} aria-label={labels[kind]} className="space-y-3 border-t pt-4">
       <h3 className="text-sm font-semibold">{labels[kind]}</h3>
+      {kind === "speech_to_text" && <p className="text-xs text-muted-foreground">Inherit uses the call recognizer. Choose a provider to override it for this person. Media settings control transcript storage and delivery.</p>}
       <CapabilityFields conversationLanguages={document.source.conversation_languages} kind={kind} path={["participants", participantKey, "capabilities", kind]} value={target.capabilities?.[kind] ?? inherited} catalog={catalog} issues={issues} disabled={document.readOnly || disabled}
         inherited={inherited} defaultLabel={required && !inherited ? "Choose provider" : "Not configured"} defaultDisabled={required && !inherited}
         onChange={(selection) => onChange(setCapability(document, participantKey, kind, selection))} />

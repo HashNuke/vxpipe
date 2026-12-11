@@ -91,6 +91,7 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
 function DefaultCapability({ document, onChange, issues, catalog, kind }: DefaultsPanelProps & { kind: DefaultModelKind }) {
   return <section aria-label={labels[kind]} className="space-y-3">
     <h4 className="text-sm font-medium">{labels[kind]}</h4>
+    {kind === "speech_to_text" && <p className="text-xs text-muted-foreground">Recognizes caller and staff speech. Media settings control who receives live transcripts and whether transcripts are saved.</p>}
     <CapabilityFields conversationLanguages={document.source.conversation_languages} kind={kind} path={["defaults", "capabilities", kind]} value={document.source.defaults?.capabilities?.[kind]}
       onChange={(selection) => onChange(setCapability(document, null, kind, selection))} catalog={catalog}
       issues={issues} disabled={document.readOnly} defaultLabel={kind === "speech_to_text" ? "Not configured" : "Choose provider"}
