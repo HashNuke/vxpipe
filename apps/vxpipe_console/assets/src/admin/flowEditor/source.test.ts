@@ -18,20 +18,24 @@ for (const [name, source] of Object.entries(examples)) {
   });
 }
 
-test("historical source opens read-only without migration", () => {
-  const source = {schema_version: "20260915.01", entry_caller: "caller", entry_receiver: "assistant", participants: {
-    caller: {type: "human", connection: {service: "web", mode: "receive", admission: "start_call"}},
-    assistant: {type: "agent", prompt: "Help."},
-  }};
-  const document = parseSource(JSON.stringify(source));
-  expect(document.readOnly).toBe(true);
-  expect(document.notice).toContain("20260915.01");
-  expect(JSON.parse(serializeSource(document))).toEqual(source);
-  expect(projectGraph(document).nodes[0]).toMatchObject({kind: "entry", participantKey: "caller"});
+test("historical schemas are rejected on schema_version", () => {
+  for (const version of ["20260915.01", "20261004.01", "20261125.01"]) {
+    const source = {schema_version: version, entry_caller: "caller", entry_receiver: "assistant", participants: {
+      caller: {type: "human", connection: {service: "web", mode: "receive", admission: "start_call"}},
+      assistant: {type: "agent", prompt: "Help."},
+    }};
+    expect(() => parseSource(JSON.stringify(source))).toThrow(/schema version/i);
+  }
 });
 
 test("graph order follows transfers with entry, agents, then human destinations", () => {
-  const document = parseSource(JSON.stringify({schema_version: "20261004.01", incoming_call: {caller: "caller", handled_by: "reception"}, participants: {
+  const document = parseSource(JSON.stringify({schema_version: "20261128.01",
+    defaults: { model_type: "llm", capabilities: {
+      model_inference: { provider: "fixture", model: "test" },
+      text_to_speech: { provider: "morse", model: "morse" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    } },
+    incoming_call: {caller: "caller", handled_by: "reception"}, participants: {
     caller: {type: "human", connection: {service: "web", mode: "receive", admission: "start_call"}},
     human: {type: "human", connection: {service: "phone", mode: "dial", number: "+15550001000"}},
     unrelated: {type: "agent", prompt: "Wait."},

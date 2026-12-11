@@ -104,11 +104,17 @@ export type ModelCatalogClient = ReturnType<typeof createModelCatalogClient>;
 
 /** Load the first eligible provider with a recommendation, stopping as soon as one is found. */
 export async function firstProviderModels(client: ModelCatalogClient, kind: CatalogCapability, eligible: (models: ModelDescriptor[]) => boolean, signal?: AbortSignal, preferred?: string) {
+  const providers = await findProviderModels(client, kind, eligible, signal, preferred);
+  if (!Object.keys(providers).length) throw new Error("No recommended model is available for this model type.");
+  return providers;
+}
+
+export async function findProviderModels(client: ModelCatalogClient, kind: CatalogCapability, eligible: (models: ModelDescriptor[]) => boolean, signal?: AbortSignal, preferred?: string): Promise<Record<string, ModelDescriptor[]>> {
   const ids = (await client.providers(kind, signal)).map(provider => provider.id).sort();
   const candidates = preferred && ids.includes(preferred) ? [preferred, ...ids.filter(id => id !== preferred)] : ids;
   for (const id of candidates) {
     const models = await client.models(id, kind, signal);
     if (eligible(models)) return { [id]: models };
   }
-  throw new Error("No recommended model is available for this model type.");
+  return {};
 }
