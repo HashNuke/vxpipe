@@ -295,6 +295,31 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
              CapabilityRequirements.credential_groups(flow)
   end
 
+  test "a supplied plan requires a private briefing voice for staff" do
+    source =
+      put_in(flow_source(), [:participants, "staff"], %{
+        type: "human",
+        connection: %{service: "web", mode: "receive", admission: "transfer"}
+      })
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "t",
+               actor_id: "a"
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    staff = plan.participants["staff"]
+    incomplete = %{staff | capabilities: %{staff.capabilities | text_to_speech: nil}}
+    plan = %{plan | participants: Map.put(plan.participants, "staff", incomplete)}
+
+    assert {:error,
+            %{details: %{"path" => ["participants", "staff", "capabilities", "text_to_speech"]}}} =
+             Vxpipe.CallEngine.PlanStartup.validate(plan, [])
+  end
+
   defp flow_source do
     %{
       schema_version: Flow.schema_version(),
