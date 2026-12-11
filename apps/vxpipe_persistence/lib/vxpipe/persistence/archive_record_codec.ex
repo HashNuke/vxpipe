@@ -59,7 +59,8 @@ defmodule Vxpipe.Persistence.ArchiveRecordCodec do
       activation_id: stored.activation_id,
       source_participant_id: stored.source_participant_id,
       correlation_id: stored.correlation_id,
-      tool_call_id: stored.tool_call_id,
+      source: stored.source,
+      event_id: stored.event_id,
       section: stored.section,
       section_revision: stored.section_revision
     )

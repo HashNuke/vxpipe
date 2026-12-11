@@ -207,7 +207,8 @@ defmodule Vxpipe.Calls.ArchivesTest do
              participant_id: "assistant-1",
              activation_id: "activation-1",
              correlation_id: "turn-1",
-             tool_call_id: "tool-1",
+             variable_source: :model,
+             event_id: "tool-1",
              variable_revision: 1,
              section_revision: 1,
              observed_duration_ms: nil
@@ -493,7 +494,8 @@ defmodule Vxpipe.Calls.ArchivesTest do
                activation_id: "activation-1",
                source_participant_id: "source-1",
                correlation_id: "correlation-1",
-               tool_call_id: "tool-1",
+               source: :model,
+               event_id: "tool-1",
                section: "private",
                section_revision: 1
              )
@@ -537,7 +539,8 @@ defmodule Vxpipe.Calls.ArchivesTest do
                activation_id: "activation-1",
                source_participant_id: "caller-1",
                correlation_id: "turn-1",
-               tool_call_id: "tool-1",
+               source: :model,
+               event_id: "tool-1",
                section: "order",
                section_revision: 1,
                occurred_at: ~U[2026-09-09 11:41:02.000000Z]

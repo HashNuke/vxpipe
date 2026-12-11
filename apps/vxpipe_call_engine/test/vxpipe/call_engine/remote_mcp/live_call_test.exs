@@ -1216,7 +1216,8 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
     assert_receive {:test_archive_fact,
                     %UpdateSnapshot{
                       participant_id: participant_id,
-                      tool_call_id: "save-customer",
+                      source: :model,
+                      event_id: "save-customer",
                       section: "customer",
                       section_revision: 1,
                       sections: %{

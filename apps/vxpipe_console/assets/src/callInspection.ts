@@ -383,6 +383,12 @@ function variableSnapshot(value: unknown, path: string): VariableSnapshot {
   const item = object(value, path);
   const sections = object(item.sections, `${path}.sections`);
   return {
+    ...(item.source != null || item.event_id != null
+      ? {
+          source: member(item.source, ["model", "dtmf"] as const, `${path}.source`),
+          eventId: string(item.event_id, `${path}.event_id`),
+        }
+      : {}),
     revision: revision(item.revision, `${path}.revision`),
     sections: Object.fromEntries(
       Object.entries(sections).map(([name, sectionValue]) => {

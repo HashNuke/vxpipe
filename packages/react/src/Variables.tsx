@@ -25,6 +25,9 @@ export function Variables({ snapshot }: { snapshot: VariableSnapshot | null }) {
   const sections = Object.entries(snapshot.sections);
   return (
     <section className="vx-variables" aria-label="Call variables">
+      {snapshot.source && snapshot.eventId && (
+        <p>{snapshot.source === "model" ? "Model tool call" : "Keypad"} {snapshot.eventId}</p>
+      )}
       {sections.length === 0 ? (
         <div className="vx-empty">
           <h2>No variables</h2>

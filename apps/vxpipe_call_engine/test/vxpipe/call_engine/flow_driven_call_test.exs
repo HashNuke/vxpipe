@@ -770,7 +770,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                activation_id: receiver.activation_id,
                source_participant_id: caller.participant_id,
                correlation_id: command.correlation_id,
-               tool_call_id: "tool-variable-during-archive-outage",
+               source: :model,
+               event_id: "tool-variable-during-archive-outage",
                section: "intake",
                expected_revision: 0,
                operation: {:put, "summary", "accepted locally"},
@@ -1225,7 +1226,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
                activation_id: receiver.activation_id,
                source_participant_id: plan.participants[plan.entry_caller].participant_id,
                correlation_id: "turn-variables",
-               tool_call_id: "tool-variables",
+               source: :model,
+               event_id: "tool-variables",
                section: "intake",
                expected_revision: 0,
                operation: {:put, "summary", "ready"},
@@ -1384,9 +1386,11 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     assert_receive {:test_agent_runtime_stream, correction_provider, correction}
     assert List.last(correction.messages).content =~ "expected_schema"
 
+    invocation_id = String.duplicate("x", 200)
+
     assert {:ok, update_call} =
              ToolCall.new(
-               id: "tool-update-variables",
+               id: invocation_id,
                name: "update_variable",
                arguments: %{
                  "section_name" => "intake",
@@ -1400,7 +1404,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
     assert_receive {:vxpipe_event,
                     %ToolCallCompleted{
-                      tool_call_id: "tool-update-variables",
+                      tool_call_id: ^invocation_id,
                       result: %{
                         "section" => "intake",
                         "revision" => 1,
@@ -1412,7 +1416,8 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     assert_receive {:test_archive_write, update_writer,
                     %UpdateSnapshot{
                       participant_id: participant_id,
-                      tool_call_id: "tool-update-variables",
+                      source: :model,
+                      event_id: ^invocation_id,
                       section: "intake",
                       section_revision: 1
                     }},

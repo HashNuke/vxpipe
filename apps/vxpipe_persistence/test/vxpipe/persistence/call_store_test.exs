@@ -602,6 +602,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     second = variable_snapshot(call, incarnation_id, 2, "snapshot-2")
     baseline = variable_snapshot(call, incarnation_id, 0, "snapshot-0")
     first = variable_snapshot(call, incarnation_id, 1, "snapshot-1")
+    first = %{first | event_id: String.duplicate("x", 256)}
 
     assert {:ok, ^second} = Calls.archive_variable_snapshot(second, context.options)
     assert {:ok, ^baseline} = Calls.archive_variable_snapshot(baseline, context.options)
@@ -614,12 +615,41 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     assert Enum.map(history.snapshots, & &1.global_revision) == [0, 1, 2]
     assert history.latest.id == second.id
     assert history.latest.sections == second.sections
+    assert history.snapshots == [baseline, first, second]
+
+    assert %StoredVariableSnapshot{source: nil, event_id: nil} =
+             Repo.get_by!(StoredVariableSnapshot, public_id: baseline.id)
+
     assert Repo.aggregate(StoredVariableSnapshot, :count) == 3
 
     stored_call = Repo.get_by!(StoredCall, public_id: call.id)
 
     assert stored_call.latest_variables_snapshot_id ==
              Repo.get_by!(StoredVariableSnapshot, public_id: second.id).id
+  end
+
+  test "the database rejects a variable update inserted without a source", context do
+    {call, incarnation_id} = running_call(context)
+    stored_call = Repo.get_by!(StoredCall, public_id: call.id)
+
+    changeset =
+      StoredVariableSnapshot.changeset(%StoredVariableSnapshot{}, %{
+        call_id: stored_call.id,
+        public_id: "missing-source",
+        kind: :update,
+        room_id: call.room_id,
+        incarnation_id: incarnation_id,
+        global_revision: 1,
+        sections: %{},
+        source_policy: %{},
+        event_id: "event-1",
+        occurred_at: @now
+      })
+
+    assert {:error, rejected} = Repo.insert(changeset)
+    assert {_message, details} = Keyword.fetch!(rejected.errors, :source)
+    assert details[:constraint] == :check
+    assert details[:constraint_name] == "call_variable_snapshots_provenance"
   end
 
   test "rejects wrong scope and conflicting variable revisions atomically", context do
@@ -682,7 +712,8 @@ defmodule Vxpipe.Persistence.CallStoreTest do
       activation_id: "activation-engine",
       source_participant_id: "source-engine",
       correlation_id: "correlation-engine",
-      tool_call_id: "tool-engine",
+      source: :model,
+      event_id: "tool-engine",
       section: "order",
       section_revision: 1,
       global_revision: 1,
@@ -966,7 +997,7 @@ defmodule Vxpipe.Persistence.CallStoreTest do
 
     snapshot = %{
       snapshot
-      | tool_call_id: "tool-inspection",
+      | event_id: "tool-inspection",
         occurred_at: DateTime.add(@now, 2, :second)
     }
 
@@ -1045,7 +1076,8 @@ defmodule Vxpipe.Persistence.CallStoreTest do
       activation_id: "activation-async",
       source_participant_id: "source-async",
       correlation_id: "correlation-async",
-      tool_call_id: "tool-async",
+      source: :model,
+      event_id: "tool-async",
       section: "order",
       section_revision: 1,
       global_revision: 1,
@@ -1235,7 +1267,8 @@ defmodule Vxpipe.Persistence.CallStoreTest do
             activation_id: "activation-#{global_revision}",
             source_participant_id: "source-#{global_revision}",
             correlation_id: "correlation-#{global_revision}",
-            tool_call_id: "tool-#{global_revision}",
+            source: :model,
+            event_id: "tool-#{global_revision}",
             section: "order",
             section_revision: global_revision
           ]

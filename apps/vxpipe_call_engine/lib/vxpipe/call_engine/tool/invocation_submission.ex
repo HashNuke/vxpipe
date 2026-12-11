@@ -19,6 +19,9 @@ defmodule Vxpipe.CallEngine.Tool.InvocationSubmission do
 
   @maximum_invocation_id_bytes 256
 
+  @spec maximum_invocation_id_bytes() :: pos_integer()
+  def maximum_invocation_id_bytes, do: @maximum_invocation_id_bytes
+
   @spec new(InvocationBinding.t(), map(), Context.t(), String.t()) ::
           {:ok, t()} | {:error, :invalid_submission}
   def new(%InvocationBinding{} = binding, arguments, %Context{} = context, invocation_id)

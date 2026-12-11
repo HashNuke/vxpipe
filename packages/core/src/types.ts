@@ -124,6 +124,8 @@ export interface VariableSection {
 }
 
 export interface VariableSnapshot {
+  source?: "model" | "dtmf";
+  eventId?: string;
   revision: number;
   sections: Readonly<Record<string, VariableSection>>;
 }

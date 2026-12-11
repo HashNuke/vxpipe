@@ -76,6 +76,8 @@ test("maps an ongoing database response into the Core snapshot", () => {
     state: "available",
     value: {
       revision: 2,
+      source: "dtmf",
+      eventId: "keypad-1",
       sections: { order: { revision: 1, value: { status: "ready" } } },
     },
   });
@@ -298,6 +300,8 @@ function responseFixture(state: "running" | "ended") {
       state: "available",
       value: {
         revision: 2,
+        source: "dtmf",
+        event_id: "keypad-1",
         sections: { order: { revision: 1, value: { status: "ready" } } },
       },
     },

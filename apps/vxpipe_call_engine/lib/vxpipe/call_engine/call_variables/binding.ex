@@ -211,7 +211,8 @@ defmodule Vxpipe.CallEngine.CallVariables.Binding do
           activation_id: binding.activation_id,
           source_participant_id: context.source_participant_id,
           correlation_id: context.correlation_id,
-          tool_call_id: context.tool_call_id,
+          source: :model,
+          event_id: context.tool_call_id,
           deadline: deadline()
         ] ++ options
     )

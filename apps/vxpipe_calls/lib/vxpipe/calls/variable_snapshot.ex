@@ -10,7 +10,8 @@ defmodule Vxpipe.Calls.VariableSnapshot do
     :activation_id,
     :source_participant_id,
     :correlation_id,
-    :tool_call_id,
+    :source,
+    :event_id,
     :section,
     :section_revision
   ]
@@ -47,7 +48,8 @@ defmodule Vxpipe.Calls.VariableSnapshot do
           activation_id: nil | String.t(),
           source_participant_id: nil | String.t(),
           correlation_id: nil | String.t(),
-          tool_call_id: nil | String.t(),
+          source: nil | :model | :dtmf,
+          event_id: nil | String.t(),
           section: nil | String.t(),
           section_revision: nil | pos_integer()
         }
@@ -127,10 +129,11 @@ defmodule Vxpipe.Calls.VariableSnapshot do
   end
 
   defp validate_update(attributes) do
-    string_fields = Enum.reject(@attribution_fields, &(&1 == :section_revision))
+    string_fields = @attribution_fields -- [:section_revision, :source]
     section_revision = Keyword.get(attributes, :section_revision)
 
-    if Keyword.fetch!(attributes, :global_revision) > 0 and
+    if Keyword.get(attributes, :source) in [:model, :dtmf] and
+         Keyword.fetch!(attributes, :global_revision) > 0 and
          is_integer(section_revision) and section_revision > 0 and
          Enum.all?(string_fields, fn field ->
            value = Keyword.get(attributes, field)

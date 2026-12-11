@@ -19,7 +19,8 @@ defmodule Vxpipe.Persistence.Schema.VariableSnapshot do
     field :activation_id, :string
     field :source_participant_id, :string
     field :correlation_id, :string
-    field :tool_call_id, :string
+    field :source, Ecto.Enum, values: [:model, :dtmf]
+    field :event_id, :string
     field :section, :string
     field :section_revision, :integer
     field :occurred_at, :utc_datetime_usec
@@ -45,7 +46,8 @@ defmodule Vxpipe.Persistence.Schema.VariableSnapshot do
       :activation_id,
       :source_participant_id,
       :correlation_id,
-      :tool_call_id,
+      :source,
+      :event_id,
       :section,
       :section_revision,
       :occurred_at
@@ -69,6 +71,7 @@ defmodule Vxpipe.Persistence.Schema.VariableSnapshot do
     |> unique_constraint([:call_id, :incarnation_id, :global_revision],
       name: :call_variable_snapshots_call_incarnation_revision_index
     )
+    |> check_constraint(:source, name: :call_variable_snapshots_provenance)
     |> check_constraint(:kind, name: :call_variable_snapshots_kind)
     |> check_constraint(:global_revision, name: :call_variable_snapshots_revision)
   end

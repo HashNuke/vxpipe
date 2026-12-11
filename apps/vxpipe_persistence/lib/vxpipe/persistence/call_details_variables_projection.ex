@@ -26,7 +26,8 @@ defmodule Vxpipe.Persistence.CallDetailsVariablesProjection do
       "source_participant_id" => snapshot.source_participant_id,
       "command_id" => snapshot.command_id,
       "correlation_id" => snapshot.correlation_id,
-      "tool_call_id" => snapshot.tool_call_id,
+      "source" => snapshot.source && Atom.to_string(snapshot.source),
+      "event_id" => snapshot.event_id,
       "source_policy" => snapshot.source_policy,
       "sections" => section_documents(snapshot.sections)
     })

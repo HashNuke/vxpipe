@@ -37,6 +37,28 @@ defmodule Vxpipe.CallEngine.TenantCommandTest do
     end
   end
 
+  test "variable updates require a supported source and a bounded event ID" do
+    event_id = String.duplicate("é", 128)
+
+    for {field, invalid} <- [
+          source: [:unknown, "model", nil],
+          event_id: [nil, "", "   ", "key" <> <<0>>, <<255>>, 42, event_id <> "x"]
+        ],
+        attrs <- [
+          Keyword.delete(options(), field) | Enum.map(invalid, &Keyword.put(options(), field, &1))
+        ] do
+      assert {:error, error} = Command.UpdateCallVariables.new(attrs)
+      assert error.details["field"] == Atom.to_string(field)
+    end
+
+    for source <- [:model, :dtmf] do
+      assert {:ok, %{source: ^source, event_id: ^event_id}} =
+               Command.UpdateCallVariables.new(
+                 Keyword.merge(options(), source: source, event_id: event_id)
+               )
+    end
+  end
+
   defp options do
     [
       tenant_id: "tenant-command",
@@ -48,7 +70,8 @@ defmodule Vxpipe.CallEngine.TenantCommandTest do
       connection_id: "connection",
       correlation_id: "correlation",
       activation_id: "activation",
-      tool_call_id: "tool",
+      source: :model,
+      event_id: "tool",
       attempt_id: "attempt",
       role: :human,
       action: :accept,
