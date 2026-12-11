@@ -122,7 +122,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
            state.participant_transfer_runtime,
            destination,
            not previously_activated?,
-           state.text_to_speech_runtime,
            %{
              attempt_id: attempt_id,
              deadline_ms: deadline_ms,

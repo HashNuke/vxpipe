@@ -172,7 +172,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
       tenant = "tenant-failure"
       plan = plan(tenant)
       all = bindings(tenant)
-      assert {:ok, startup} = PlanStartup.new(plan, options({self(), all}))
+      assert {:ok, _startup} = PlanStartup.new(plan, options({self(), all}))
       {provider, name} = @binding
       missing = Map.delete(all, {tenant, provider, name})
       runtime = %Runtime{plan: plan, startup_options: options({self(), missing})}
@@ -185,7 +185,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
                  runtime,
                  destination,
                  true,
-                 startup.text_to_speech,
                  System.monotonic_time(:millisecond) + 1_000
                )
 
@@ -236,7 +235,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
                  rebound_runtime,
                  destination,
                  true,
-                 startup.text_to_speech,
                  System.monotonic_time(:millisecond) + 1_000
                )
     end

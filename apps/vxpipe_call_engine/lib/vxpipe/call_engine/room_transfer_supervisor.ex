@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime
   alias Vxpipe.CallEngine.ResolvedCallPlan.Participant
-  alias Vxpipe.CallEngine.{TextToSpeechRuntime, RoomAuthority.Startup}
+  alias Vxpipe.CallEngine.{RoomAuthority.Startup}
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @maximum_tasks_per_room 4
@@ -34,7 +34,6 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
           Runtime.t(),
           Participant.t(),
           boolean(),
-          nil | TextToSpeechRuntime.t(),
           %{
             required(:attempt_id) => String.t(),
             required(:deadline_ms) => integer(),
@@ -48,7 +47,6 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
         %Runtime{} = runtime,
         %Participant{} = destination,
         first_activation?,
-        source_text_to_speech,
         %{attempt_id: attempt_id, deadline_ms: deadline_ms} = attempt
       )
       when is_boolean(first_activation?) and is_integer(deadline_ms) do
@@ -75,7 +73,6 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
               runtime,
               destination,
               first_activation?,
-              source_text_to_speech,
               deadline_ms
             )
           end
