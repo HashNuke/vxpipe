@@ -110,9 +110,14 @@ export type AgentParticipant = ParticipantBase & {
 };
 export type EntryParticipant = ParticipantBase & {
   type: "entry";
+  opening?: EntryOpening;
   wait_for_key_ms?: number;
   on_no_key?: "hangup" | "handoff";
 };
+export type EntryOpening =
+  | { type: "text"; text: string }
+  | { type: "file_url"; url: string }
+  | { type: "none" };
 export type Participant = HumanParticipant | AgentParticipant;
 export type VariableType = "array" | "boolean" | "integer" | "null" | "number" | "object" | "string";
 export type VariableSchema = {
@@ -135,9 +140,6 @@ export type VariableSchema = {
 export type VariableSection = { schema: VariableSchema };
 export type WaitSoundSlot = "call_setup" | "transfer_to_agent" | "transfer_to_human" | "transfer_joining";
 export type WaitSounds = Partial<Record<WaitSoundSlot, string | null>> | null;
-export type OpeningAudio =
-  | { type: "text"; text: string; text_to_speech?: CapabilitySelection }
-  | { type: "file_url"; url: string };
 export type Visibility = "hidden" | "metadata" | "full";
 
 // Optional fields stay omitted until explicitly edited. Parsing never inserts defaults.
@@ -152,7 +154,6 @@ export type FlowSource = {
   entry_receiver?: string;
   participants: Record<string, Participant | EntryParticipant> & { __entry__?: EntryParticipant };
   defaults?: { model_type?: "llm" | "speech_to_speech"; capabilities?: Capabilities };
-  opening_audio?: OpeningAudio | null;
   wait_sounds?: WaitSounds;
   media_policy?: MediaPolicy;
   call_variables?: { sections?: Record<string, VariableSection> };

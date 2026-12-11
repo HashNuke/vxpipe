@@ -64,19 +64,32 @@ test("outgoing entry offers request or fixed number, never variable or web, and 
   fireEvent.change(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" }), { target: { value: "" } });
   expect(saved().outgoing_call).not.toHaveProperty("ring_timeout_ms");
 });
-test("opening audio inherits the call default voice and supports text, file and removal", async () => {
+test("Entry opening inherits the call voice and supports text, file and removal", async () => {
   const initial = structuredClone(editorFixture);
   initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } }, speech_to_text: { provider: "morse", model: "morse" } } };
   render(<Harness entry initial={initial} />);
-  fireEvent.click(screen.getByRole("switch", { name: "Opening audio" }));
+  await choose("Opening", "Text");
   fireEvent.change(screen.getByRole("textbox", { name: "Opening message" }), { target: { value: "Welcome to reception." } });
-  expect(screen.queryByRole("combobox", { name: "Provider" })).not.toBeInTheDocument();
-  expect(saved().opening_audio).toEqual({ type: "text", text: "Welcome to reception." });
-  await choose("Opening audio type", "Audio file URL");
+  expect(saved().participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome to reception." });
+  expect(saved().participants.__entry__).not.toHaveProperty("capabilities");
+  await choose("Opening", "Audio file URL");
   fireEvent.change(screen.getByRole("textbox", { name: "Audio file URL" }), { target: { value: "https://example.test/welcome.wav" } });
-  expect(saved().opening_audio).toEqual({ type: "file_url", url: "https://example.test/welcome.wav" });
-  fireEvent.click(screen.getByRole("switch", { name: "Opening audio" }));
-  expect(saved()).not.toHaveProperty("opening_audio");
+  expect(saved().participants.__entry__?.opening).toEqual({ type: "file_url", url: "https://example.test/welcome.wav" });
+  await choose("Opening", "None");
+  expect(saved().participants.__entry__?.opening).toBeUndefined();
+});
+test("Entry can restore inheritance when its saved override equals the call voice", () => {
+  const initial = structuredClone(editorFixture);
+  const voice = { provider: "morse", model: "morse" };
+  initial.source.defaults = { model_type: "llm", capabilities: { text_to_speech: voice } };
+  initial.source.participants.__entry__ = {
+    type: "entry", opening: { type: "text", text: "Welcome" },
+    capabilities: { text_to_speech: { ...voice } },
+  };
+  render(<Harness entry initial={initial} />);
+  fireEvent.click(screen.getByRole("button", { name: "Use call voice" }));
+  expect(saved().participants.__entry__).toEqual({ type: "entry", opening: { type: "text", text: "Welcome" } });
+  expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("Morse");
 });
 test("human destinations switch between phone, string variable and web without stale routing fields", async () => {
   render(<Harness />);
@@ -151,7 +164,7 @@ test("read-only entry and destination inspectors preserve source and disable all
   for (const role of ["textbox", "combobox", "spinbutton", "radio"] as const) for (const control of screen.queryAllByRole(role)) expect(control).toBeDisabled();
   expect(screen.getByRole("button", { name: "Delete participant" })).toBeDisabled();
   view.unmount(); render(<Harness entry initial={initial} />);
-  expect(screen.getByRole("switch", { name: "Opening audio" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Opening" })).toBeDisabled();
   expect(saved()).toEqual(initial.source);
 });
 
@@ -171,20 +184,21 @@ test("participant forms omit descriptions and preserve saved values when editing
   expect(saved().participants.caller.description).toBe("Saved caller context");
 });
 
-test("opening a saved document preserves nullable fields, omitted admission and explicit voice options", () => {
+test("opening a saved document preserves nullable fields, omitted admission and Entry opening", () => {
   const initial = outgoing();
   initial.readOnly = true;
-  initial.source.opening_audio = { type: "text", text: "Welcome" };
+  initial.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
   initial.source.participants.caller!.description = null;
   const view = render(<Harness entry initial={initial} />);
   expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome");
-  expect(screen.getByRole("switch", { name: "Opening audio" })).toBeChecked();
+  expect(screen.getByRole("combobox", { name: "Opening" })).toHaveTextContent("Text");
   expect(saved()).toEqual(initial.source);
   view.unmount();
-  initial.source.opening_audio = null;
-  render(<Harness entry initial={initial} />);
-  expect(screen.getByRole("switch", { name: "Opening audio" })).not.toBeChecked();
-  expect(saved()).toEqual(initial.source);
+  const cleared = structuredClone(initial);
+  delete cleared.source.participants.__entry__;
+  render(<Harness entry initial={cleared} />);
+  expect(screen.getByRole("combobox", { name: "Opening" })).toHaveTextContent("None");
+  expect(saved()).toEqual(cleared.source);
 });
 
 test("an inherited provider absent from the catalog stays visible without changing saved source", () => {

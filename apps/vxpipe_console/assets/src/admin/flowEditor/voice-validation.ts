@@ -19,6 +19,5 @@ export function voiceSelectionIssues(source: FlowSource, catalog: ModelCatalog):
   for (const [key, participant] of Object.entries(source.participants ?? {})) {
     check(participant?.capabilities?.text_to_speech, ["participants", key, "capabilities", "text_to_speech"]);
   }
-  if (source.opening_audio?.type === "text") check(source.opening_audio.text_to_speech, ["opening_audio", "text_to_speech"]);
   return issues;
 }

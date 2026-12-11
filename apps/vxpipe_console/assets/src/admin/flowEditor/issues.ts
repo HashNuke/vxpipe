@@ -35,9 +35,9 @@ export function issueCounts(source: FlowSource, issues: SourceIssue[]) {
   }
   return { nodes: Object.fromEntries(nodes), tabs: Object.fromEntries([...tabs].map(([node, counts]) => [node, Object.fromEntries(counts)])) };
 }
-const fieldCodes = new Set(["invalid_flow", "unsupported_call_plan", "flow_not_publishable", "missing_model_selection", "opening_model_conflict", "provider_credential_unavailable", "provider_service_forbidden", "telephony_caller_id_missing", "invalid_telephony_route", "private_flow_material"]);
+const fieldCodes = new Set(["invalid_flow", "unsupported_call_plan", "flow_not_publishable", "missing_model_selection", "provider_credential_unavailable", "provider_service_forbidden", "telephony_caller_id_missing", "invalid_telephony_route", "private_flow_material"]);
 const draftIssueCodes = { has: (code: string) => isDraftIssueCode(code) };
-const singletonDraftCodes = new Set(["opening_model_conflict"]);
+const singletonDraftCodes = new Set<string>([]);
 function samePath(a: string[], b: string[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }

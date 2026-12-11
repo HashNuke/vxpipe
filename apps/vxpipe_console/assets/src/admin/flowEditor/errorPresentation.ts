@@ -75,7 +75,6 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
     if (key && !["caller", "callee", "handled_by"].includes(key)) return null;
     return location("$settings", "connection", `Call settings › ${key === "handled_by" ? "Handled by" : "Connection"}`);
   }
-  if (root === "opening_audio") return location("$settings", "connection", "Call settings › Opening audio");
   if (!Object.hasOwn(settingsFields, root)) return null;
   const [tab, label] = settingsFields[root]!;
   if (root === "defaults" && key === "capabilities" && field) {
@@ -118,7 +117,6 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
     case "unsupported_call_plan":
     case "flow_not_publishable":
     case "missing_model_selection":
-    case "opening_model_conflict":
       return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The flow could not be validated."}`, "show", placed);
     case "provider_credential_unavailable":
       return failure(`No usable ${selectionName(source, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);

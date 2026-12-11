@@ -2,7 +2,6 @@ import { expect, test, vi } from "vitest";
 import {
   createVoiceSummariesClient,
   defaultsVoiceFieldKey,
-  openingAudioFieldKey,
   parseVoiceSummaries,
   participantVoiceFieldKey,
   summaryMatchesSelection,
@@ -11,7 +10,7 @@ import {
 test("field keys stringify the participant and capability", () => {
   expect(participantVoiceFieldKey("assistant", "text_to_speech")).toBe('["assistant","text_to_speech"]');
   expect(defaultsVoiceFieldKey("speech_to_speech")).toBe('["speech_to_speech"]');
-  expect(openingAudioFieldKey()).toBe('["opening_audio"]');
+  expect(participantVoiceFieldKey("__entry__", "text_to_speech")).toBe('["__entry__","text_to_speech"]');
 });
 
 test("parses a summaries response and rejects malformed voices", () => {

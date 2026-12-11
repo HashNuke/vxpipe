@@ -9,7 +9,7 @@ import { conversationLanguageCodes } from "./conversation-language-codes";
 
 export const currentSchemaVersion = "20261128.01";
 
-const rootFields = ["dtmf", "conversation_languages", "schema_version", "name", "incoming_call", "outgoing_call", "participants", "defaults", "opening_audio", "wait_sounds", "media_policy", "call_variables", "transfer_policy", "tool_visibility", "tool_visibility_overrides", "limits", "participant_key_sequence"];
+const rootFields = ["dtmf", "conversation_languages", "schema_version", "name", "incoming_call", "outgoing_call", "participants", "defaults", "wait_sounds", "media_policy", "call_variables", "transfer_policy", "tool_visibility", "tool_visibility_overrides", "limits", "participant_key_sequence"];
 
 export function validateSource(value: unknown): SourceIssue[] {
   const fields = new Fields();
