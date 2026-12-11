@@ -26,7 +26,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
           Runtime.t(),
           Participant.t(),
           boolean(),
-          nil | Vxpipe.CallEngine.TextToSpeechRuntime.t(),
           integer()
         ) ::
           {:ok, Preparation.t() | HumanPreparation.t()} | {:error, failure_reason()}
@@ -35,7 +34,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
         %Runtime{} = runtime,
         %Participant{} = participant,
         first_activation?,
-        source_text_to_speech,
         deadline_ms
       )
       when is_boolean(first_activation?) and is_integer(deadline_ms) do
@@ -54,7 +52,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
           request,
           runtime,
           participant,
-          source_text_to_speech,
           deadline_ms
         )
     end
