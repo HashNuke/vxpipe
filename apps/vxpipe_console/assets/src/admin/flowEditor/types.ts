@@ -1,3 +1,4 @@
+import type { KeypadActions } from "./keypad-actions";
 import type { CatalogCapability } from "../modelCatalog";
 
 // Large integers are bigint in memory; source-json preserves their JSON number encoding.
@@ -40,6 +41,7 @@ export type MediaPolicy = {
 };
 export type VariablePermission = ["read"] | ["read", "write"] | ["write", "read"];
 export type ParticipantBase = {
+  keypad_actions?: KeypadActions;
   name?: string;
   description?: string | null;
   capabilities?: Capabilities;

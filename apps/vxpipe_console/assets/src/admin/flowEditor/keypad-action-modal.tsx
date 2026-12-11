@@ -4,23 +4,24 @@ import { Button } from "../components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../components/ui/command";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
-import { keypadKeys, keypadOptions, targetId, type KeypadAction, type KeypadActions, type KeypadKey } from "./keypad-actions";
+import { keyAvailable, keypadKeys, keypadOptions, missingPresser, presserLabel, selectablePressers, targetId, type KeypadAction, type KeypadActions, type KeypadKey, type Presser } from "./keypad-actions";
 import type { SourceDocument } from "./types";
 
 type Props = {
-  document: SourceDocument; participantKey: string; actions: KeypadActions; editingKey?: KeypadKey;
-  initialType?: KeypadAction["type"];
-  onClose: () => void; onSave: (key: KeypadKey, action: KeypadAction) => void; returnFocus?: () => void;
+  document: SourceDocument; participantKey: string; actions: KeypadActions; editing?: KeypadAction;
+  onClose: () => void; onSave: (action: KeypadAction) => void; returnFocus?: () => void;
 };
 
 const choiceStyle = "flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-md border bg-background text-sm font-medium has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:bg-muted has-disabled:text-muted-foreground/60";
 
 const targetIcons = { variable: <Braces />, agent: <Bot />, human: <UserRound /> };
 
-export function KeypadActionModal({ document, participantKey, actions, editingKey, initialType = "variable", onClose, onSave, returnFocus }: Props) {
-  const initial = editingKey && actions[editingKey];
-  const [key, setKey] = useState<KeypadKey | undefined>(editingKey);
-  const [type, setType] = useState<KeypadAction["type"]>(initial?.type ?? initialType);
+export function KeypadActionModal({ document, participantKey, actions, editing: initial, onClose, onSave, returnFocus }: Props) {
+  const human = document.source.participants[participantKey]?.type === "human";
+  const pressers = selectablePressers(document, participantKey);
+  const [presser, setPresser] = useState<Presser>(human && initial ? initial.pressed_by : "caller");
+  const [key, setKey] = useState<KeypadKey | undefined>(initial?.key);
+  const [type, setType] = useState<KeypadAction["type"]>(human ? "transfer" : initial?.type ?? "variable");
   const [query, setQuery] = useState("");
   const [id, setId] = useState(initial && targetId(initial));
   const [open, setOpen] = useState(false);
@@ -28,22 +29,34 @@ export function KeypadActionModal({ document, participantKey, actions, editingKe
   const variable = type === "variable";
   const options = variable ? variables : transfers;
   const selected = options.find(option => targetId(option.action) === id);
-  const label = variable ? "Variable" : "Destination";
-  const availableKey = key && (key === editingKey || !actions[key]);
+  const label = variable ? "Variable" : human ? "Transfer destination" : "Destination";
+  const availableKey = key && keyAvailable(actions, presser, key, initial);
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-md p-0"
       onCloseAutoFocus={event => { if (returnFocus) { event.preventDefault(); returnFocus(); } }}>
       <DialogHeader className="border-b p-4 pr-12 text-left"><DialogTitle>{initial ? "Edit keypad action" : "Add keypad action"}</DialogTitle></DialogHeader>
       <div className="min-h-0 space-y-5 overflow-y-auto p-4">
+        {pressers.length > 1 && <fieldset><legend className="mb-2 text-sm font-medium">Pressed by</legend>
+          {!pressers.includes(presser) && <p className="mb-2 text-sm text-muted-foreground">
+            {presserLabel(document.source, participantKey, presser)}{missingPresser(document.source, presser) && " · Missing participant."}
+          </p>}
+          <div className="grid grid-cols-2 gap-2">{pressers.map(value =>
+            <label key={value} className={choiceStyle}>
+              <input type="radio" className="sr-only" name="keypad-presser" checked={presser === value} onChange={() => {
+                setPresser(value);
+                if (key && !keyAvailable(actions, value, key, initial)) setKey(undefined);
+              }} />{presserLabel(document.source, participantKey, value)}
+            </label>)}</div>
+        </fieldset>}
         <fieldset><legend className="mb-2 text-sm font-medium">Key</legend>
           <div className="grid grid-cols-6 gap-1.5">{keypadKeys.map(digit =>
             <label key={digit} className={choiceStyle + " font-mono"}>
               <input className="sr-only" type="radio" name="keypad-key" value={digit} checked={key === digit}
-                disabled={!!actions[digit] && digit !== editingKey} onChange={() => setKey(digit)} />{digit}
+                disabled={!keyAvailable(actions, presser, digit, initial)} onChange={() => setKey(digit)} />{digit}
             </label>)}</div>
         </fieldset>
-        <fieldset><legend className="mb-2 text-sm font-medium">Action</legend>
+        {!human && <fieldset><legend className="mb-2 text-sm font-medium">Action</legend>
           <div className="grid grid-cols-2 gap-2">{(["variable", "transfer"] as const).map(mode => {
             const Icon = mode === "variable" ? Braces : PhoneForwarded;
             return <label key={mode} className={choiceStyle}>
@@ -52,11 +65,12 @@ export function KeypadActionModal({ document, participantKey, actions, editingKe
               }} /><Icon className="size-4" />{mode === "variable" ? "Variable" : "Transfer"}
             </label>;
           })}</div>
-        </fieldset>
+        </fieldset>}
         <div className="space-y-2"><h3 className="text-sm font-medium">{label}</h3>
           <div className="min-h-15">
             {!options.length ? <p className="flex min-h-15 items-center rounded-md border border-dashed px-3 py-1 text-sm leading-4 text-muted-foreground">{variable
-              ? "This agent can’t write any yes/no variables. Give it write access in Section permissions above."
+              ? "This agent can’t write any boolean variables. Give it write access in Section permissions above."
+              : human ? "Add an agent to the flow to choose a transfer destination."
               : "This agent has no transfer destinations. Add one in the Transfers tab."}</p>
             : <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
               <PopoverTrigger asChild>
@@ -88,7 +102,7 @@ export function KeypadActionModal({ document, participantKey, actions, editingKe
       </div>
       <DialogFooter className="flex-row justify-end border-t p-4">
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button disabled={!availableKey || !selected || document.readOnly} onClick={() => { if (key && selected) onSave(key, selected.action); }}>Save</Button>
+        <Button disabled={!availableKey || !selected || missingPresser(document.source, presser) || document.readOnly} onClick={() => { if (key && selected) onSave({ ...selected.action, key, pressed_by: presser }); }}>Save</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

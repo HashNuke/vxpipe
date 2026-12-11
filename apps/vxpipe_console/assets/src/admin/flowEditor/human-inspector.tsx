@@ -1,3 +1,4 @@
+import { KeypadSection } from "./keypad-section";
 import { ParticipantSource } from "./participant-source";
 import { useState } from "react";
 import { UserRound, Trash2 } from "lucide-react";
@@ -35,7 +36,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
         <DurationField label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={document.readOnly} value={document.source.transfer_policy?.attempt_timeout_ms} hint="Applies to all transfers in this call. 1–120 seconds; leave blank for the runtime default."
           onChange={(value) => onChange(editSource(document, (source) => { source.transfer_policy ??= {}; if (value === undefined) delete source.transfer_policy.attempt_timeout_ms; else source.transfer_policy.attempt_timeout_ms = value; }))} />
       </section>
-    </div>} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
+    </div>} data={<KeypadSection key={participantKey} {...props} participantKey={participantKey} />} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
     </ParticipantSource>
     <Dialog open={deleting} onOpenChange={setDeleting}><DialogContent><DialogHeader><DialogTitle>Delete {effectiveParticipantName(document.source, participantKey)}?</DialogTitle><DialogDescription>Remove this participant and its references from transfers, routes and overrides. If it handles incoming calls, choose a new handler before saving.</DialogDescription></DialogHeader><DialogFooter>
       <Button variant="outline" onClick={() => setDeleting(false)}>Cancel</Button><Button variant="destructive" disabled={document.readOnly} onClick={() => { onChange(removeParticipant(document, participantKey)); setDeleting(false); onRemoved?.(); }}>Delete participant</Button>

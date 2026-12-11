@@ -36,7 +36,7 @@ export function Inspector({ selectedNodeId, tab, onRenamed, onRemoved, ...props 
   if (node.kind === "agent") return <AgentInspector {...props} participantKey={node.participantKey} onRenamed={onRenamed} onRemoved={onRemoved}
     tab={member<AgentInspectorTab>(tab, ["prompt", "voice", "variables", "transfers", "tools", "presence", "guardrails"], "prompt")} />;
   return <HumanInspector {...props} participantKey={node.participantKey} onRenamed={onRenamed} onRemoved={onRemoved}
-    tab={member<HumanInspectorTab>(tab, ["connection", "voice", "presence"], "connection")} />;
+    tab={member<HumanInspectorTab>(tab, ["connection", "voice", "data", "presence"], "connection")} />;
 }
 
 function member<T extends string>(value: string | undefined, choices: readonly T[], fallback: T): T {

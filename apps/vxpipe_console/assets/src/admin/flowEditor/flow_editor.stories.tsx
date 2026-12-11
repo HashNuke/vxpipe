@@ -10,7 +10,7 @@ import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { VoiceCatalogContext } from "../voiceCatalog";
 import { storyVoiceCatalog } from "../voiceCatalogFixtures";
 import { EditorPageState } from "./editor-page-state";
-import type { EditorResult } from "./editor-state";
+import type { EditorResult, EditorSnapshot } from "./editor-state";
 import { EditorTheme } from "./EditorTheme";
 import { FlowEditor } from "./flow-editor";
 import { pageSnapshot, type EditorScenario } from "./page-fixtures";
@@ -18,13 +18,14 @@ import "../admin.css";
 
 import { setAgentModelMode } from "./agent-models";
 
-type Props = { transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
+type Props = { initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
 // Adapted from Callpipe's flow_editor.stories: whole-page fixtures and real UI actions.
-function FlowEditorStory({ theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
+function FlowEditorStory({ initialDocument, theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
   const [destination, setDestination] = useState<string>();
   const [retried, setRetried] = useState(false);
   const [revision, setRevision] = useState(() => pageSnapshot(scenario).saved?.revision ?? 0);
   const snapshot = pageSnapshot(scenario);
+  if (initialDocument) snapshot.document = initialDocument;
   if (transferExample) {
     snapshot.document = setAgentModelMode(snapshot.document, "intake", guardrailMode, modelCatalogFixture);
     const { participants } = snapshot.document.source;

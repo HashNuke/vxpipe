@@ -142,3 +142,26 @@ test("an explicit imported ref outside the generator range leaves the counter al
   expect(saved.source.participant_key_sequence).toBeUndefined();
   expect(addParticipantWithDefaults(saved, "agent").key).toBe("p1");
 });
+
+test("renaming participant keys rewrites keypad pressers and destinations independently", () => {
+  const initial = document();
+  initial.source.participants.human!.keypad_actions = [
+    { pressed_by: "human", key: "9", type: "transfer", participant: "assistant" },
+    { pressed_by: "caller", key: "9", type: "transfer", participant: "caller" },
+  ];
+  initial.source.participants.observer!.keypad_actions = [
+    { pressed_by: "human", key: "3", type: "variable", section: "human", path: ["human"] },
+  ];
+  const staff = renameParticipant(initial, "human", "staff");
+  const reception = renameParticipant(staff, "assistant", "reception");
+  const customer = renameParticipant(reception, "caller", "customer");
+  const { participants } = customer.source;
+  expect(participants.staff?.keypad_actions).toEqual([
+    { pressed_by: "staff", key: "9", type: "transfer", participant: "reception" },
+    { pressed_by: "caller", key: "9", type: "transfer", participant: "customer" },
+  ]);
+  expect(participants.observer?.keypad_actions).toEqual([
+    { pressed_by: "staff", key: "3", type: "variable", section: "human", path: ["human"] },
+  ]);
+  expect(() => renameParticipant(customer, "staff", "caller")).toThrow(/caller/i);
+});

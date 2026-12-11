@@ -123,6 +123,16 @@ function rewriteReferences(source: FlowSource, previous: string, next: string | 
   routes(source.media_policy, previous, next);
   if (source.tool_visibility_overrides) source.tool_visibility_overrides = renameKey(source.tool_visibility_overrides, previous, next);
   for (const [key, participant] of Object.entries(source.participants)) {
+    // Keep removed keys on the action so the inspector can identify and repair the missing reference.
+    if (next !== null) {
+      for (const action of participant.keypad_actions ?? []) {
+        if (previous !== "caller" && action.pressed_by === previous) {
+          if (next === "caller") throw new Error("The caller role is reserved. Choose another key for this keypad participant.");
+          action.pressed_by = next;
+        }
+        if (action.type === "transfer" && action.participant === previous) action.participant = next;
+      }
+    }
     routes(participant.while_present, previous, next);
     if (participant.type === "agent" && participant.transfers) {
       participant.transfers = references(participant.transfers, previous, next);

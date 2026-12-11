@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keypadOptions, variableTargetIssue } from "./keypad-actions";
+import { keyAvailable, keypadOptions, variableTargetIssue } from "./keypad-actions";
 import type { SourceDocument } from "./types";
 
 const document: SourceDocument = {
@@ -37,7 +37,19 @@ describe("keypad options", () => {
       { action: { type: "transfer", participant: "billing" }, label: "Billing", kind: "agent" },
       { action: { type: "transfer", participant: "staff" }, label: "staff", kind: "human" },
     ]);
-    expect(keypadOptions(document, "staff")).toEqual({ variables: [], transfers: [] });
+  });
+  it("offers a human only the agents in the flow", () => {
+    const { transfers, variables } = keypadOptions(document, "staff");
+    expect(variables).toEqual([]);
+    expect(transfers.map(option => option.label)).toEqual(["Billing", "intake", "other"]);
+  });
+  it("reserves keys per presser and exempts only the original pair when editing", () => {
+    const caller = { key: "9", pressed_by: "caller", type: "transfer", participant: "billing" } as const;
+    const agent = { ...caller, pressed_by: "staff" } as const;
+    expect(keyAvailable([caller], "caller", "9")).toBe(false);
+    expect(keyAvailable([caller], "staff", "9")).toBe(true);
+    expect(keyAvailable([caller, agent], "caller", "9", caller)).toBe(true);
+    expect(keyAvailable([caller, agent], "staff", "9", caller)).toBe(false);
   });
 });
 
@@ -47,6 +59,6 @@ it("explains how a saved variable target became unavailable", () => {
     variableTargetIssue(document, "intake", { type: "variable", section, path });
   expect(issue("private", "flag")).toBe("Write access to this section is required.");
   expect(issue("request", "deleted")).toBe("Variable no longer exists.");
-  expect(issue("request", "notes")).toBe("Variable is no longer a yes/no variable.");
+  expect(issue("request", "notes")).toBe("Variable is no longer a boolean variable.");
   expect(issue("request", "address", "verified")).toBeUndefined();
 });

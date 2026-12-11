@@ -3,9 +3,11 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { FlowLevelInspector } from "./flow-level-inspector";
+import { removeParticipant } from "./participants";
 import { HumanInspector } from "./human-inspector";
 import { editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
+import type { KeypadActions } from "./keypad-actions";
 import type { SourceDocument } from "./types";
 import { validateSource } from "./validation";
 
@@ -209,4 +211,51 @@ test("outgoing entry can select only agent handlers", async () => {
   expect(screen.queryByRole("option", { name: "specialist" })).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole("option", { name: "reviewer" }));
   expect(saved().outgoing_call.handled_by).toBe("reviewer");
+});
+
+test("deleting Agent 9 preserves Caller 9 on the same human", () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.specialist!.keypad_actions = [
+    { pressed_by: "caller", key: "9", type: "transfer", participant: "intake" },
+    { pressed_by: "specialist", key: "9", type: "transfer", participant: "intake" },
+  ];
+  render(<Harness initial={initial} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "Delete Agent key 9" }));
+  expect(saved().participants.specialist.keypad_actions).toEqual([initial.source.participants.specialist!.keypad_actions[0]]);
+});
+
+test("human keypad rows name other pressers and retain missing presser and destination references", () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.intake!.name = "Reception";
+  initial.source.participants.former = { type: "agent", prompt: "" };
+  const actions = [
+    { pressed_by: "intake", key: "9", type: "transfer", participant: "intake" },
+    { pressed_by: "former", key: "9", type: "transfer", participant: "intake" },
+    { pressed_by: "caller", key: "9", type: "transfer", participant: "former" },
+  ] satisfies KeypadActions;
+  initial.source.participants.specialist!.keypad_actions = actions;
+  render(<Harness initial={removeParticipant(initial, "former")} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
+  expect(screen.getByRole("button", { name: "Edit Reception key 9" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Edit former key 9" })).toBeVisible();
+  expect(screen.getAllByText("Missing participant.")).toHaveLength(2);
+  expect(saved().participants.specialist.keypad_actions).toEqual(actions);
+});
+
+test("choosing Agent saves the participant key and reopens with Agent selected", () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.specialist!.keypad_actions = [
+    { pressed_by: "caller", key: "9", type: "transfer", participant: "intake" },
+  ];
+  render(<Harness initial={initial} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "Edit Caller key 9" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Agent" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(saved().participants.specialist.keypad_actions).toEqual([
+    { pressed_by: "specialist", key: "9", type: "transfer", participant: "intake" },
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Edit Agent key 9" }));
+  expect(screen.getByRole("radio", { name: "Agent" })).toBeChecked();
 });
