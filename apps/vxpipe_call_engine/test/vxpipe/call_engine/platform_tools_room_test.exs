@@ -2,14 +2,15 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
-  alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
     Flow,
     CallInvocation,
     FlowCompiler,
     TestAgentRuntimeModelProvider,
-    TestCollectingArchiveWriter
+    TestCallStartup,
+    TestCollectingArchiveWriter,
+    TestTransferConnection
   }
 
   alias Vxpipe.CallEngine.Archive.Fact
@@ -101,7 +102,10 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
-        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{sections: %{}},
       participants: %{
@@ -160,8 +164,8 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
                deadline: future_deadline()
              )
 
-    with {:ok, attachment} <- CallEngine.attach_connection(command) do
-      Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+    with {:ok, attachment} <- TestTransferConnection.attach(command, nil) do
+      TestCallStartup.await_ready(room.room_id)
       {:ok, attachment}
     end
   end
@@ -180,7 +184,7 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
                deadline: future_deadline()
              )
 
-    CallEngine.send_text(command)
+    TestTransferConnection.send_text(command)
   end
 
   defp future_deadline, do: DateTime.add(DateTime.utc_now(), 5, :second)

@@ -417,11 +417,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     configure_provider()
     speech = %{provider: "morse", model: "morse-duplex", options: %{}}
 
+    caller_models =
+      if Map.has_key?(destination_capabilities, :model_inference),
+        do: %{speech_to_text: %{provider: "morse", model: "morse"}},
+        else: %{}
+
     source = %{
       schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{model_type: "speech_to_speech", capabilities: %{}},
+      defaults: %{model_type: "speech_to_speech", capabilities: caller_models},
       participants: %{
         "caller" => %{
           type: "human",
@@ -583,7 +588,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{model_type: "speech_to_speech", capabilities: %{}},
+      defaults: %{
+        model_type: "speech_to_speech",
+        capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+      },
       participants: %{
         "caller" => %{
           type: "human",

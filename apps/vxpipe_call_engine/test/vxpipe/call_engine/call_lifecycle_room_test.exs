@@ -520,7 +520,7 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
           }
         }
       else
-        %{}
+        %{speech_to_text: %{provider: "morse", model: "morse"}}
       end
 
     defaults_capabilities =

@@ -447,7 +447,10 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                  schema_version: Flow.schema_version(),
                  wait_sounds: %{call_setup: nil},
                  incoming_call: %{caller: "caller", handled_by: "reception"},
-                 defaults: %{model_type: "llm", capabilities: %{}},
+                 defaults: %{
+                   model_type: "llm",
+                   capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+                 },
                  call_variables: %{
                    sections: %{
                      "routing" => %{
