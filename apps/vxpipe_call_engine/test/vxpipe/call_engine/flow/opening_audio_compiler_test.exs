@@ -112,7 +112,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
              )
   end
 
-  test "publishing a human-only Entry menu pins its private briefing credential without an opening" do
+  test "a silent human-only Entry menu pins the briefing credential on its staff destination" do
     human = %{
       type: "human",
       connection: %{service: "web", mode: "receive", admission: "start_call"}
@@ -144,7 +144,8 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
              CapabilityRequirements.credentials(flow)
 
     assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
-    assert plan.participants["__entry__"].capabilities.text_to_speech == selection
+    assert plan.participants["support"].capabilities.text_to_speech == selection
+    assert is_nil(plan.participants["__entry__"].capabilities.text_to_speech)
   end
 
   test "an STS call default prevents text openings even with a default TTS and only human participants" do
