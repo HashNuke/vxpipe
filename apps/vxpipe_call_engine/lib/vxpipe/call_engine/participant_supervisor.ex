@@ -4,6 +4,7 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
   use Supervisor
 
   alias Vxpipe.CallEngine.AgentActivationSupervisor
+  alias Vxpipe.CallEngine.Entry.CapabilitySupervisor, as: EntryCapabilitySupervisor
 
   def start_link(options) do
     snapshot = Keyword.fetch!(options, :snapshot)
@@ -44,7 +45,12 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
           []
 
         {nil, entry_run} ->
+          {_participant_id, activation_id} = entry_run
+
           [
+            Supervisor.child_spec({EntryCapabilitySupervisor, activation_id: activation_id},
+              restart: :temporary
+            ),
             Supervisor.child_spec({Vxpipe.CallEngine.RoomAuthority.Entry, entry_run},
               restart: :temporary,
               significant: true
