@@ -21,7 +21,14 @@ defmodule Vxpipe.CallEngine.Media.ConnectionReadiness do
     with {:ok, demand} <- demand(options),
          :ok <- validate_preparation(preparation),
          :ok <- validate_candidate(candidate, identity, preparation) do
-      run(connection, identity, candidate, demand, remaining(preparation), preparation)
+      case run(connection, identity, candidate, demand, remaining(preparation), preparation) do
+        {:error, :unavailable} = error ->
+          # A concurrent policy change can revoke the prepared recognizer during media setup.
+          with :ok <- validate_candidate(candidate, identity, preparation), do: error
+
+        result ->
+          result
+      end
     end
   catch
     :exit, _reason -> {:error, :unavailable}
