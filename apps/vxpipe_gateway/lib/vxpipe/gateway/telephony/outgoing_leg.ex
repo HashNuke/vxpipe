@@ -355,7 +355,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
       ) do
     result =
       if MediaBinding.matches_event?(binding, event),
-        do: :ok,
+        do: KeypadInput.forward(binding, event, state.request.dtmf_source),
         else: {:error, :telephony_leg_mismatch}
 
     {:reply, result, state}

@@ -847,7 +847,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert_receive {:vxpipe_outbound_leg, ^token, ^leg, :answered}, 1_000
   end
 
-  test "initial media joins the outgoing callee normally and DTMF needs no transfer acceptance",
+  test "initial media joins the outgoing callee and forwards only matching stream DTMF",
        context do
     alias Vxpipe.CallEngine
     alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
@@ -955,8 +955,30 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert binding.incarnation_id == room.incarnation_id
     assert snapshot.attachment.admission == :main
     assert snapshot.attachment.transfer_attempt_id == nil
-    dtmf = lifecycle_event(:dtmf, digit: "1")
-    assert :ok = TestTelephonySocket.run(socket, fn -> OutgoingLeg.dispatch(leg, dtmf, 1_000) end)
+    assert :ok = Vxpipe.Gateway.TestKeypadObserver.install(plan)
+    callee_id = Map.fetch!(plan.participants, "customer").participant_id
+    webhook = lifecycle_event(:dtmf, digit: "2", provider_event_id: "webhook-copy")
+    stream = %{webhook | stream_id: started.stream_id, provider_event_id: "stream-initial:2"}
+
+    dispatch = fn event ->
+      TestTelephonySocket.run(socket, fn -> OutgoingLeg.dispatch(leg, event, 1_000) end)
+    end
+
+    assert :ok = dispatch.(webhook)
+
+    assert {:error, :telephony_leg_mismatch} =
+             dispatch.(%{stream | provider_call_leg_id: "another-leg"})
+
+    refute_received {:keypad_input, _}
+    assert :ok = dispatch.(stream)
+
+    assert_receive {:keypad_input,
+                    %{
+                      participant_id: ^callee_id,
+                      key: "2",
+                      source: :media_stream,
+                      event_id: "stream-initial:2"
+                    }}
   end
 
   test "submits the same outbound-leg contract through a configured Twilio service", context do
