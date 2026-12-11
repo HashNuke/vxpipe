@@ -343,7 +343,12 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
         "assistant" => %{"type" => "agent", "prompt" => extended_prompt()}
       },
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"},
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"}
+        }
       }
     }
   end

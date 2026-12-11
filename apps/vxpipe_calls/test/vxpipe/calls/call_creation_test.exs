@@ -483,7 +483,7 @@ defmodule Vxpipe.Calls.CallCreationTest do
 
   defp source do
     %{
-      schema_version: "20261004.01",
+      schema_version: "20261128.01",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       call_variables: %{
         sections: %{
@@ -499,7 +499,14 @@ defmodule Vxpipe.Calls.CallCreationTest do
           }
         }
       },
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

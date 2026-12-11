@@ -120,9 +120,11 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
       schema_version: "20261128.01",
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "default"},
-          text_to_speech: %{provider: "morse", model: "morse"}
+          text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"}
         }
       },
       participants: %{
@@ -191,9 +193,11 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
       schema_version: "20261128.01",
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "default"},
-          text_to_speech: %{provider: "morse", model: "morse"}
+          text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"}
         }
       },
       participants: %{

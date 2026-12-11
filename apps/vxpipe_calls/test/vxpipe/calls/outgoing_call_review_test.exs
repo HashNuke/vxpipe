@@ -101,10 +101,17 @@ defmodule Vxpipe.Calls.OutgoingCallReviewTest do
 
   defp source do
     %{
-      schema_version: "20261004.01",
+      schema_version: "20261128.01",
       name: "Outgoing review",
       outgoing_call: %{callee: "callee", handled_by: "assistant", ring_timeout_ms: 5_000},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "callee" => %{
           type: "human",

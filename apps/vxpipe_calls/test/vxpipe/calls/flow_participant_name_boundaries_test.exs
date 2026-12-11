@@ -123,7 +123,10 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
       schema_version: "20261004.01",
       name: "Legacy",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{model_inference: %{provider: "fixture", model: "test"}}
+      },
       participants: %{
         "caller" => %{
           type: "human",
@@ -133,16 +136,17 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
       }
     }
 
-    assert {:ok, saved} = Flows.save(tenant.key, base, options)
-    assert saved.revision == 1
+    assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow} = schema_error} =
+             Flows.save(tenant.key, base, options)
+
+    assert schema_error.details["path"] == ["schema_version"]
 
     named = put_in(base, [:participants, "assistant", :name], "Billing desk")
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow} = name_error} =
              Flows.save(tenant.key, named, options)
 
-    assert name_error.details["path"] == ["participants", "assistant", "name"]
-    assert name_error.details["reason"] == "is not supported"
+    assert name_error.details["path"] == ["schema_version"]
 
     mentioned =
       put_in(base, [:participants, "assistant", :prompt_mentions], [
@@ -158,9 +162,7 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow} = mention_error} =
              Flows.save(tenant.key, mentioned, options)
 
-    assert mention_error.details["path"] == ["participants", "assistant", "prompt_mentions"]
-
-    assert mention_error.details["reason"] =~ "is not supported"
+    assert mention_error.details["path"] == ["schema_version"]
   end
 
   test "name-only draft preserves revision history, routes, guardrails, telephony and recording",
@@ -172,6 +174,7 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
       |> put_in([:defaults, :capabilities], %{
         model_inference: %{provider: "fixture", model: "test"},
         text_to_speech: %{provider: "morse", model: "morse"},
+        speech_to_text: %{provider: "morse", model: "morse"},
         decisions: %{provider: "fixture", model: "fixture"}
       })
       |> put_in([:participants, "phone"], %{
@@ -315,7 +318,14 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
       schema_version: "20261128.01",
       name: "Names",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

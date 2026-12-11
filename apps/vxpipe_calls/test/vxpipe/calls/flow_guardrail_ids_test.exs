@@ -633,9 +633,11 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
       name: "Guarded",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "test"},
           text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"},
           decisions: %{provider: "fixture", model: "fixture"}
         }
       },

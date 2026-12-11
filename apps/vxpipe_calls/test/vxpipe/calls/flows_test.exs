@@ -53,7 +53,7 @@ defmodule Vxpipe.Calls.FlowsTest do
              FlowAuthoring.save(InstallationOperator.authority(), tenant.key, source, options)
   end
 
-  test "authorized saves and publishes reject guardrails without call-wide Decisions",
+  test "a flow missing Decisions saves with a draft issue and rejects publication",
        %{tenant: tenant, options: options} do
     authority = InstallationOperator.authority()
 
@@ -75,11 +75,23 @@ defmodule Vxpipe.Calls.FlowsTest do
     }
 
     assert {:ok, valid} = FlowAuthoring.save(authority, tenant.key, source, options)
+    assert valid.validation_errors == []
+
     invalid_source = put_in(valid.source, ["participants", "assistant", "guardrails"], guardrails)
     path = ["defaults", "capabilities", "decisions"]
 
-    assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
-             FlowAuthoring.save(authority, tenant.key, invalid_source, options)
+    assert {:ok, draft} =
+             FlowAuthoring.save(
+               authority,
+               tenant.key,
+               invalid_source,
+               Keyword.put(options, :flow_id, valid.flow_id)
+             )
+
+    assert [%{"details" => %{"path" => ^path}}] = draft.validation_errors
+
+    assert {:error, {:flow_not_publishable, _}} =
+             FlowAuthoring.publish(authority, tenant.key, draft.flow_id, draft.revision, options)
 
     {TestMemoryRepository, repository} = options[:flow_repository]
 
@@ -88,13 +100,24 @@ defmodule Vxpipe.Calls.FlowsTest do
         [question] -> [Map.put(question, "id", "may_respond")]
       end)
 
-    invalid_revision = %{valid | source: stored_source, revision: 2, routes: []}
+    invalid_revision = %{
+      draft
+      | source: stored_source,
+        revision: draft.revision + 1,
+        routes: []
+    }
 
     assert {:ok, _} =
              TestMemoryRepository.insert_revision(repository, tenant.key, invalid_revision, [])
 
-    assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ^path}}} =
-             FlowAuthoring.publish(authority, tenant.key, valid.flow_id, 2, options)
+    assert {:error, {:flow_not_publishable, _}} =
+             FlowAuthoring.publish(
+               authority,
+               tenant.key,
+               invalid_revision.flow_id,
+               invalid_revision.revision,
+               options
+             )
   end
 
   test "published sources retain distinct default and participant recognition languages", %{
@@ -109,12 +132,16 @@ defmodule Vxpipe.Calls.FlowsTest do
       )
 
     recognition = %{provider: "elevenlabs", model: "scribe_v2_realtime", languages: ["en"]}
-    caller = %{recognition | languages: ["fr"]}
+    staff = %{recognition | languages: ["fr"]}
 
     source =
       flow_input()
       |> put_in([:defaults, :capabilities, :speech_to_text], recognition)
-      |> put_in([:participants, "caller", :capabilities], %{speech_to_text: caller})
+      |> put_in([:participants, "staff"], %{
+        type: "human",
+        connection: %{service: "web", mode: "receive", admission: "transfer"},
+        capabilities: %{speech_to_text: staff}
+      })
 
     assert {:ok, draft} = Flows.save(tenant.key, source, options)
     assert draft.validation_errors == []
@@ -129,7 +156,7 @@ defmodule Vxpipe.Calls.FlowsTest do
 
     assert get_in(stored.source, [
              "participants",
-             "caller",
+             "staff",
              "capabilities",
              "speech_to_text",
              "languages"
@@ -155,19 +182,34 @@ defmodule Vxpipe.Calls.FlowsTest do
 
   test "opening conflicts survive a server draft reload and block publication and preparation until resolved",
        %{tenant: tenant, options: options} do
-    for capabilities <- [
-          %{model_inference: %{provider: "fixture", model: "test"}},
-          %{speech_to_speech: %{provider: "morse", model: "morse"}}
+    for {model_type, capabilities, complete} <- [
+          {"llm",
+           %{
+             model_inference: %{provider: "fixture", model: "test"},
+             speech_to_text: %{provider: "morse", model: "morse"}
+           },
+           %{
+             model_inference: %{provider: "fixture", model: "test"},
+             text_to_speech: %{provider: "morse", model: "morse"},
+             speech_to_text: %{provider: "morse", model: "morse"}
+           }},
+          {"speech_to_speech",
+           %{speech_to_speech: %{provider: "morse", model: "morse"}},
+           %{
+             speech_to_speech: %{provider: "morse", model: "morse"},
+             speech_to_text: %{provider: "morse", model: "morse"}
+           }}
         ] do
       source =
         flow_input()
         |> Map.drop([:entry_caller, :entry_receiver])
         |> Map.merge(%{
-          schema_version: "20261125.01",
+          schema_version: "20261128.01",
           incoming_call: %{caller: "caller", handled_by: "assistant"},
           opening_audio: %{type: "text", text: "Keep this announcement."},
           wait_sounds: nil
         })
+        |> put_in([:defaults, :model_type], model_type)
         |> put_in([:defaults, :capabilities], capabilities)
 
       assert {:ok, draft} = Flows.save(tenant.key, source, options)
@@ -178,7 +220,10 @@ defmodule Vxpipe.Calls.FlowsTest do
                "text" => "Keep this announcement."
              }
 
-      assert [%{"details" => %{"path" => ["opening_audio", "type"]}}] = stored.validation_errors
+      assert Enum.any?(stored.validation_errors, fn
+               %{"details" => %{"path" => ["opening_audio", "type"]}} -> true
+               _ -> false
+             end)
 
       assert {:error, {:flow_not_publishable, _}} =
                Flows.publish(tenant.key, draft.flow_id, 1, options)
@@ -195,8 +240,12 @@ defmodule Vxpipe.Calls.FlowsTest do
       assert {:error, _} = Flows.save(tenant.key, invalid, update_options)
       assert {:error, :not_found} = Flows.fetch(tenant.key, draft.flow_id, 2, options)
 
-      assert {:ok, clean} =
-               Flows.save(tenant.key, Map.delete(source, :opening_audio), update_options)
+      clean_source =
+        source
+        |> Map.delete(:opening_audio)
+        |> put_in([:defaults, :capabilities], complete)
+
+      assert {:ok, clean} = Flows.save(tenant.key, clean_source, update_options)
 
       assert clean.validation_errors == []
 
@@ -659,7 +708,7 @@ defmodule Vxpipe.Calls.FlowsTest do
     incoming =
       flow_input()
       |> Map.drop([:entry_caller, :entry_receiver])
-      |> Map.put(:schema_version, "20261004.01")
+      |> Map.put(:schema_version, "20261128.01")
       |> Map.put(:incoming_call, %{caller: "caller", handled_by: "assistant"})
 
     outgoing =
@@ -843,8 +892,8 @@ defmodule Vxpipe.Calls.FlowsTest do
   } do
     source =
       flow_input()
-      |> Map.drop([:entry_caller, :entry_receiver])
-      |> Map.put(:schema_version, "20261004.01")
+      |> Map.drop([:entry_caller, :entry_receiver, :incoming_call])
+      |> Map.put(:schema_version, "20261128.01")
       |> Map.put(:outgoing_call, %{callee: "caller", handled_by: "assistant"})
       |> put_in([:participants, "caller", :connection], %{
         service: "primary-phone",
@@ -866,37 +915,43 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert published.telephony_routes == []
   end
 
-  test "new incoming source saves and publishes beside executable legacy revisions", %{
+  test "rejects a retired schema and prepares a call from a published current flow", %{
     tenant: tenant,
     options: options
   } do
-    assert {:ok, legacy} = Flows.save(tenant.key, flow_input(), options)
-    assert {:ok, legacy} = Flows.publish(tenant.key, legacy.flow_id, 1, options)
+    historical =
+      flow_input()
+      |> Map.put(:schema_version, "20261004.01")
+
+    assert {:error, %Vxpipe.CallEngine.Error{details: %{"path" => ["schema_version"]}}} =
+             Flows.save(tenant.key, historical, options)
 
     source =
       flow_input()
       |> Map.drop([:entry_caller, :entry_receiver])
-      |> Map.put(:schema_version, "20261004.01")
+      |> Map.put(:schema_version, "20261128.01")
       |> Map.put(:incoming_call, %{caller: "caller", handled_by: "assistant"})
+      |> Map.put(:wait_sounds, nil)
 
     assert {:ok, modern} = Flows.save(tenant.key, source, options)
-    assert {:ok, modern} = Flows.publish(tenant.key, modern.flow_id, 1, options)
-    assert {:ok, stored} = Flows.fetch(tenant.key, legacy.flow_id, 1, options)
-    assert stored.source["schema_version"] == "20260915.01"
-    assert stored.source["entry_caller"] == "caller"
+    assert {:ok, published} = Flows.publish(tenant.key, modern.flow_id, 1, options)
+    assert {:ok, stored} = Flows.fetch(tenant.key, modern.flow_id, 1, options)
+    assert stored.source["schema_version"] == "20261128.01"
+    assert stored.source["incoming_call"] == %{"caller" => "caller", "handled_by" => "assistant"}
 
-    for revision <- [legacy, modern] do
-      assert [route] = revision.routes
-      assert {:ok, resolved} = Flows.resolve_route(tenant.key, route.key, options)
-      assert resolved.flow_id == revision.flow_id
-    end
+    assert [route] = published.routes
+    assert {:ok, resolved} = Flows.resolve_route(tenant.key, route.key, options)
+    assert resolved.flow_id == published.flow_id
+
+    assert {:ok, prepared} = Vxpipe.Calls.PreparedCallFactory.build(published, %{}, :web, options)
+    assert prepared.plan.direction == :incoming
   end
 
   test "preparation digest includes the outgoing deadline", %{tenant: tenant, options: options} do
     source =
       flow_input()
-      |> Map.drop([:entry_caller, :entry_receiver])
-      |> Map.put(:schema_version, "20261004.01")
+      |> Map.drop([:entry_caller, :entry_receiver, :incoming_call])
+      |> Map.put(:schema_version, "20261128.01")
       |> Map.put(:outgoing_call, %{
         callee: "caller",
         handled_by: "assistant",
@@ -1076,11 +1131,17 @@ defmodule Vxpipe.Calls.FlowsTest do
 
   defp flow_input do
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Example",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

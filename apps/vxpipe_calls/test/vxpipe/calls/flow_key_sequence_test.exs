@@ -197,12 +197,58 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     historical =
       first.source
       |> Map.put("schema_version", "20261004.01")
-      |> Map.put("participant_key_sequence", 0)
+      |> Map.put("participant_key_sequence", 2)
 
-    assert {:error, %{details: %{"path" => ["participant_key_sequence"]}}} =
+    assert {:error, %{details: %{"path" => ["schema_version"]}}} =
              Flows.save(tenant.key, historical, update)
 
     assert {:error, :not_found} = Flows.fetch(tenant.key, first.flow_id, 2, options)
+
+    # Archived allocation floor: seed immutable history directly instead of
+    # attempting an invalid old write.
+    {TestMemoryRepository, repository} = options[:flow_repository]
+
+    archived_source =
+      first.source
+      |> put_in(["participants", "p9"], agent())
+      |> Map.put("participant_key_sequence", 9)
+
+    archived = %{first | source: archived_source, revision: 2, routes: []}
+
+    assert {:ok, _} =
+             TestMemoryRepository.insert_revision(repository, tenant.key, archived, [])
+
+    decreased_history =
+      archived_source
+      |> update_in(["participants"], &Map.delete(&1, "p9"))
+      |> Map.put("participant_key_sequence", 3)
+
+    assert {:error, %{details: %{"path" => ["participant_key_sequence"], "reason" => reason}}} =
+             Flows.save(
+               tenant.key,
+               decreased_history,
+               options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 2)
+             )
+
+    assert reason == "must not decrease below 9"
+
+    assert {:error, :not_found} = Flows.fetch(tenant.key, first.flow_id, 3, options)
+
+    corrected =
+      archived_source
+      |> update_in(["participants"], &Map.delete(&1, "p9"))
+      |> Map.put("participant_key_sequence", 9)
+
+    assert {:ok, third} =
+             Flows.save(
+               tenant.key,
+               corrected,
+               options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 2)
+             )
+
+    assert third.revision == 3
+    assert third.source["participant_key_sequence"] == 9
+    refute Map.has_key?(third.source["participants"], "p9")
   end
 
   test "ordinary no-base edit re-reads the winner instead of rolling back", %{
@@ -253,7 +299,12 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
         "assistant" => agent()
       },
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"},
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"}
+        }
       }
     }
   end
@@ -270,7 +321,12 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "participants" => %{"caller" => human(), "p3" => agent(), "assistant" => agent()},
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"},
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"}
+        }
       }
     }
   end
