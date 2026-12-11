@@ -90,20 +90,7 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
   end
 
   test "agent writes correct individual answers and errors expose only writable form schemas" do
-    %{server: server, plan: plan} = start_variables()
-    agent = plan.participants["reception"]
-    binding = CallVariables.Binding.new(server, plan, agent, "rinc-test")
-
-    context = %Vxpipe.CallEngine.Tool.Context{
-      tenant_id: plan.tenant_id,
-      room_id: plan.room_id,
-      incarnation_id: binding.incarnation_id,
-      agent_participant_id: agent.participant_id,
-      source_participant_id: "part-caller",
-      connection_id: "connection",
-      command_id: "cmd",
-      correlation_id: "turn"
-    }
+    {binding, context} = variable_binding(start_variables(), "tool-answer")
 
     write = fn tool, args -> CallVariables.Binding.execute(binding, tool, args, context) end
 
@@ -136,6 +123,46 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
       assert details["expected_schema"] ==
                Vxpipe.CallEngine.Tool.UpdateVariables.definition().parameters
     end
+  end
+
+  test "variable writes reject missing or invalid tool call IDs without advancing the section" do
+    {binding, context} = variable_binding(start_variables(), nil)
+
+    for tool_call_id <- [nil, "", 42],
+        {tool, args} <- [
+          {"update_variable",
+           %{section_name: "intake", variable_name: "priority", variable_value: 2}},
+          {"update_variables", %{section_name: "intake", data: %{"priority" => 2}}}
+        ] do
+      assert {:error, :tool_failed} =
+               CallVariables.Binding.execute(binding, tool, args, %{
+                 context
+                 | tool_call_id: tool_call_id
+               })
+    end
+
+    assert {:ok, %{"sections" => %{"intake" => %{"revision" => 0}}}} =
+             CallVariables.Binding.projection(binding)
+  end
+
+  test "a bound variable write archives the invocation's tool call ID" do
+    handoff = open_archive()
+
+    {binding, context} =
+      variable_binding(start_variables(archive_handoff: handoff), "tool-intake")
+
+    assert_receive {:test_archive_write, baseline_writer, %BaselineSnapshot{}}
+    send(baseline_writer, {:test_archive_write_result, :ok})
+
+    args = %{section_name: "intake", data: %{"priority" => 2}}
+
+    assert {:ok, %{"revision" => 1}} =
+             CallVariables.Binding.execute(binding, "update_variables", args, context)
+
+    assert_receive {:test_archive_write, writer,
+                    %UpdateSnapshot{section_revision: 1, tool_call_id: "tool-intake"}}
+
+    send(writer, {:test_archive_write_result, :ok})
   end
 
   test "discovery reads all permitted sections when a form has more than 32 sections" do
@@ -523,6 +550,27 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
                     }}
 
     send(update_writer, {:test_archive_write_result, :ok})
+  end
+
+  defp variable_binding(variables, tool_call_id) do
+    %{server: server, plan: plan} = variables
+    agent = plan.participants["reception"]
+    binding = CallVariables.Binding.new(server, plan, agent, "rinc-test")
+
+    context = %Vxpipe.CallEngine.Tool.Context{
+      tenant_id: plan.tenant_id,
+      room_id: plan.room_id,
+      incarnation_id: binding.incarnation_id,
+      agent_participant_id: agent.participant_id,
+      source_participant_id: "part-caller",
+      connection_id: "connection",
+      command_id: "cmd",
+      agent_request_id: "request",
+      tool_call_id: tool_call_id,
+      correlation_id: "turn"
+    }
+
+    {binding, context}
   end
 
   defp start_variables(options \\ []) do
