@@ -12,7 +12,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.CallEngine.Telephony.{Event, MediaPacket}
   alias Vxpipe.Gateway.Media.STSInput
-  alias Vxpipe.Gateway.Telephony.MediaSession.Readiness
+  alias Vxpipe.Gateway.Telephony.MediaSession.{Readiness, TransferControl}
 
   alias Vxpipe.Gateway.Telephony.{
     IncomingAudio,
@@ -133,6 +133,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
            sts_input: nil,
            monitors: monitors,
            reported_transfer_controls: MapSet.new(),
+           briefing_mark: nil,
            transfer_acceptance_ready?: false,
            socket_owner: socket_owner,
            stream_id: Keyword.fetch!(options, :stream_id)
@@ -254,7 +255,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
         _from,
         %{socket_owner: source} = state
       ) do
-    reply_transfer_control(action, state)
+    TransferControl.reply(action, state)
   end
 
   def handle_call(
@@ -267,7 +268,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
         {:reply, {:ok, :staff_keypad}, state}
 
       digit == "1" ->
-        reply_transfer_control(:accept, state)
+        TransferControl.reply(:accept, state)
 
       true ->
         {:reply, :ok, state}
@@ -343,10 +344,20 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
           attachment: %ConnectionAttachment{
             admission: :transfer_preparation,
             transfer_attempt_id: attempt_id
-          }
+          },
+          briefing_mark: nil
         } = state
-      ),
-      do: {:noreply, %{state | transfer_acceptance_ready?: true}}
+      ) do
+    {:noreply, TransferControl.await_briefing_mark(state)}
+  end
+
+  def handle_info({:vxpipe_playback_ack, mark, :ok}, %{briefing_mark: mark} = state)
+      when is_reference(mark),
+      do: {:noreply, %{state | briefing_mark: :acknowledged, transfer_acceptance_ready?: true}}
+
+  def handle_info({:vxpipe_playback_ack, mark, {:error, _reason}}, %{briefing_mark: mark} = state)
+      when is_reference(mark),
+      do: {:stop, :normal, state}
 
   def handle_info(
         {:DOWN, monitor, :process, _pid, _reason},
@@ -721,56 +732,6 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
     with {:ok, target} <- Ingress.media_format(ingress),
          {:ok, value} <- IncomingAudio.new_normalizer(frame, target) do
       {:ok, value, %{state | speech_normalizer: %{ingress: ingress, value: value}}}
-    end
-  end
-
-  defp transfer_control_command(state, attempt_id, action) do
-    ParticipantTransferControl.new(
-      tenant_id: state.binding.tenant_id,
-      actor_id: state.actor_id,
-      room_id: state.binding.room_id,
-      incarnation_id: state.binding.incarnation_id,
-      participant_id: state.binding.participant_id,
-      connection_id: state.connection_id,
-      attempt_id: attempt_id,
-      action: action,
-      deadline: DateTime.add(DateTime.utc_now(), 5, :second)
-    )
-  end
-
-  defp reply_transfer_control(action, state) do
-    case transfer_control_outcome(action, state) do
-      {:ok, state} -> {:reply, :ok, state}
-      {:error, reason} -> {:reply, {:error, reason}, state}
-    end
-  end
-
-  defp transfer_control_outcome(action, state) do
-    cond do
-      MapSet.member?(state.reported_transfer_controls, action) ->
-        {:ok, state}
-
-      match?(
-        %ConnectionAttachment{admission: :transfer_preparation},
-        state.attachment
-      ) ->
-        submit_transfer_control(action, state)
-
-      true ->
-        {:error, :transfer_not_pending}
-    end
-  end
-
-  defp submit_transfer_control(action, state) do
-    with {:ok, command} <-
-           transfer_control_command(state, state.attachment.transfer_attempt_id, action),
-         :ok <- state.engine.participant_transfer_control(command) do
-      reported = MapSet.put(state.reported_transfer_controls, action)
-      ready? = action != :accept and state.transfer_acceptance_ready?
-      {:ok, %{state | reported_transfer_controls: reported, transfer_acceptance_ready?: ready?}}
-    else
-      {:error, %Vxpipe.CallEngine.Error{code: :participant_transfer_not_ready}} -> {:ok, state}
-      error -> error
     end
   end
 
