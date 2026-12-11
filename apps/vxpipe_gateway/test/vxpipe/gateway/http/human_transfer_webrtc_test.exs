@@ -151,7 +151,11 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         transfers: []
     }
 
-    plan = compile_plan(extra_participants: %{"reception" => reception, "billing" => billing})
+    plan =
+      compile_plan(
+        extra_participants: %{"reception" => reception, "billing" => billing},
+        caller_speech_to_text?: false
+      )
 
     {:ok, room} =
       CallEngine.TestCallStartup.start_call_raw(plan,
@@ -4258,9 +4262,20 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     resource_id = unique_id("human-transfer-flow")
 
     caller_stt =
-      if Keyword.get(options, :morse, false) or
-           Keyword.get(options, :caller_speech_to_text?, false) do
-        speech_selection(:speech_to_text, options)
+      case Keyword.get(options, :caller_speech_to_text?, Keyword.get(options, :morse)) do
+        false ->
+          nil
+
+        true ->
+          speech_selection(:speech_to_text, options)
+
+        nil ->
+          # Routing probes are audible to peers but below the recognizer's Morse threshold.
+          %{
+            provider: "morse",
+            model: "morse",
+            options: %{amplitude: 8_000, detection_threshold: 6_000}
+          }
       end
 
     defaults =
@@ -5303,9 +5318,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       pcm =
         for sample <- 0..959, into: <<>> do
           amplitude =
-            round(
-              12_000 * :math.sin(2 * :math.pi() * frequency * (frame * 960 + sample) / 48_000)
-            )
+            round(5_000 * :math.sin(2 * :math.pi() * frequency * (frame * 960 + sample) / 48_000))
 
           <<amplitude::little-signed-16>>
         end

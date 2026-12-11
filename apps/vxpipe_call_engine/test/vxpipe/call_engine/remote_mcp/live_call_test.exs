@@ -1276,7 +1276,10 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
         model_type: "llm",
-        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: call_variables,
       participants: %{

@@ -3,7 +3,6 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.AgentRuntime.ModelResponse
-  alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.Archive.{Fact, Handoff}
   alias Vxpipe.CallEngine.Archive.Supervisor, as: ArchiveSupervisor
@@ -15,7 +14,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
     CallInvocation,
     FlowCompiler,
     TestAgentRuntimeInputTokenCounter,
-    TestAgentRuntimeModelProvider
+    TestAgentRuntimeModelProvider,
+    TestTransferConnection
   }
 
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
@@ -144,7 +144,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
-        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{sections: %{}},
       participants: %{
@@ -203,8 +206,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(command)
-    Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = TestTransferConnection.attach(command, nil)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(room.room_id)
     {room, caller}
   end
 
@@ -223,7 +226,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
                deadline: future_deadline()
              )
 
-    assert :ok = CallEngine.send_text(command)
+    assert :ok = TestTransferConnection.send_text(command)
     command
   end
 

@@ -10,7 +10,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     CallInvocation,
     FlowCompiler,
     TestAgentRuntimeModelProvider,
-    TestBlockingTool
+    TestBlockingTool,
+    TestTransferConnection
   }
 
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
@@ -70,7 +71,11 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         deadline: future_deadline()
       )
 
-    assert :ok = CallEngine.RoomAuthority.detach_connection(authority, detached, self())
+    assert :ok =
+             TestTransferConnection.run(detached, fn ->
+               CallEngine.RoomAuthority.detach_connection(authority, detached, self())
+             end)
+
     send(invocation, :release_test_tool)
     refute_receive {:test_agent_runtime_stream, _, _}
 
@@ -85,8 +90,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         deadline: future_deadline()
       )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(attached)
-    CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = TestTransferConnection.attach(attached, nil)
+    CallEngine.TestCallStartup.await_ready(room.room_id)
     send_text(plan, room, caller, "review-completion-new", "What was the result?")
     assert_receive {:test_agent_runtime_stream, next_provider, _next_request}, 1_000
     reply_with_text(next_provider, TestDialogue.speaker("Here is the result."))
@@ -215,7 +220,11 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         deadline: future_deadline()
       )
 
-    assert :ok = CallEngine.RoomAuthority.detach_connection(authority, detached, self())
+    assert :ok =
+             TestTransferConnection.run(detached, fn ->
+               CallEngine.RoomAuthority.detach_connection(authority, detached, self())
+             end)
+
     reply_with_text(provider, TestDialogue.speaker("An answer is in progress. Finished."))
     assert_receive {:DOWN, ^monitor, :process, ^provider, _}
     _ = :sys.get_state(authority)
@@ -231,8 +240,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         deadline: future_deadline()
       )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(attached)
-    CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = TestTransferConnection.attach(attached, nil)
+    CallEngine.TestCallStartup.await_ready(room.room_id)
     send_text(plan, room, caller, "review-new-connection", "Are you there?")
     assert_receive {:test_agent_runtime_stream, new_provider, next_request}
     reply_with_text(new_provider, TestDialogue.speaker("Yes."))
@@ -261,7 +270,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         deadline: future_deadline()
       )
 
-    assert :ok = CallEngine.RoomAuthority.detach_connection(authority, detached, self())
+    assert :ok =
+             TestTransferConnection.run(detached, fn ->
+               CallEngine.RoomAuthority.detach_connection(authority, detached, self())
+             end)
+
+    stop_supervised!({TestTransferConnection, "review-old-connection"})
 
     {:ok, attached} =
       AttachConnection.new(
@@ -274,8 +288,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
         deadline: future_deadline()
       )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(attached)
-    CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = TestTransferConnection.attach(attached, nil)
+    CallEngine.TestCallStartup.await_ready(room.room_id)
     send(provider, {:test_agent_runtime_delta, "A late sentence. "})
 
     state = :sys.get_state(authority)
@@ -608,7 +622,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
-        capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{sections: %{}},
       participants: %{
@@ -683,8 +700,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(command)
-    Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = TestTransferConnection.attach(command, nil)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(room.room_id)
     {room, caller}
   end
 
@@ -703,7 +720,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
                deadline: future_deadline()
              )
 
-    assert :ok = CallEngine.send_text(command)
+    assert :ok = TestTransferConnection.send_text(command)
     command
   end
 

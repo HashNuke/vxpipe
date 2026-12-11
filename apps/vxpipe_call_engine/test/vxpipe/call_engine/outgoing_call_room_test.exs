@@ -632,7 +632,10 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
 
     handler_defaults =
       if handler_model_type == "llm",
-        do: %{text_to_speech: %{provider: "morse", model: "morse"}},
+        do: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        },
         else: %{}
 
     handler = %{

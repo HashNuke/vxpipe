@@ -4,7 +4,6 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
   alias Vxpipe.AgentRuntime.{Message, ModelResponse, ToolCall}
 
-  alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Archive.Fact
 
   alias Vxpipe.CallEngine.{
@@ -14,7 +13,8 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     TestCallStartup,
     TestCollectingArchiveWriter,
     TestSelectiveAgentRuntimeModelProvider,
-    TestTenantCredentialSource
+    TestTenantCredentialSource,
+    TestTransferConnection
   }
 
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
@@ -125,6 +125,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
         model_type: "llm",
         capabilities: %{
           model_inference: %{provider: "fixture", model: "default"},
+          speech_to_text: %{provider: "morse", model: "morse"},
           text_to_speech: %{provider: "morse", model: "morse"},
           decisions: %{provider: "openai", model: "gpt-6-luna", credential_name: "policy"}
         }
@@ -228,7 +229,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     source_monitor = Process.monitor(source_activation)
 
     first = transfer_command(plan, room, caller, "Please transfer me to billing.")
-    assert :ok = CallEngine.send_text(first)
+    assert :ok = TestTransferConnection.send_text(first)
 
     # The model proposes speech plus a transfer in one round.
     assert_receive {:test_agent_runtime_stream, provider, _request}, 2_000
@@ -285,7 +286,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
     # The source is still responsive: a later turn gets a fresh model round.
     repair_command = transfer_command(plan, room, caller, "Actually never mind.")
-    assert :ok = CallEngine.send_text(repair_command)
+    assert :ok = TestTransferConnection.send_text(repair_command)
     assert_receive {:test_agent_runtime_stream, _provider, _followup}, 2_000
   end
 
@@ -304,7 +305,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     source_monitor = Process.monitor(source_activation)
 
     first = transfer_command(plan, room, caller, "Please transfer me to billing.")
-    assert :ok = CallEngine.send_text(first)
+    assert :ok = TestTransferConnection.send_text(first)
 
     assert_receive {:test_agent_runtime_stream, provider, _request}, 2_000
 
@@ -387,7 +388,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     command =
       transfer_command(plan, room, caller, "Please connect me to " <> destination.flow_key)
 
-    assert :ok = CallEngine.send_text(%{command | audio_response: false})
+    assert :ok = TestTransferConnection.send_text(%{command | audio_response: false})
     command_id = command.id
 
     assert_receive {:test_agent_runtime_stream, model,
@@ -418,15 +419,19 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     reception = Map.fetch!(plan.participants, "reception")
     billing = Map.fetch!(plan.participants, "billing")
+    connection_id = "connection-transfer-#{tool_call_id}"
 
     assert {:ok, room} = TestCallStartup.start_call(plan, archive: archive_options())
 
-    attach_caller(plan, room, caller)
+    attach_caller(plan, room, caller, connection_id)
 
     source_activation = activation_supervisor(plan, reception)
     source_monitor = Process.monitor(source_activation)
 
-    assert :ok = CallEngine.send_text(transfer_command(plan, room, caller, "Transfer me."))
+    assert :ok =
+             TestTransferConnection.send_text(
+               transfer_command(plan, room, caller, "Transfer me.", connection_id)
+             )
 
     assert_receive {:test_agent_runtime_stream, provider, _request}, 2_000
 
@@ -507,7 +512,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
     end
   end
 
-  defp attach_caller(plan, room, caller) do
+  defp attach_caller(plan, room, caller, connection_id \\ "connection-transfer") do
     assert {:ok, command} =
              AttachConnection.new(
                tenant_id: plan.tenant_id,
@@ -515,16 +520,16 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
                room_id: plan.room_id,
                incarnation_id: room.incarnation_id,
                participant_id: caller.participant_id,
-               connection_id: "connection-transfer",
+               connection_id: connection_id,
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(command)
-    TestCallStartup.await_ready(attachment)
+    assert {:ok, _attachment} = TestTransferConnection.attach(command, nil)
+    TestCallStartup.await_ready(room.room_id)
     TestCallStartup.await_entry_transfer(room)
   end
 
-  defp transfer_command(plan, room, caller, content) do
+  defp transfer_command(plan, room, caller, content, connection_id \\ "connection-transfer") do
     assert {:ok, command} =
              SendText.new(
                tenant_id: plan.tenant_id,
@@ -532,7 +537,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
                room_id: plan.room_id,
                incarnation_id: room.incarnation_id,
                participant_id: caller.participant_id,
-               connection_id: "connection-transfer",
+               connection_id: connection_id,
                correlation_id: unique_id("turn"),
                content: content,
                deadline: future_deadline()

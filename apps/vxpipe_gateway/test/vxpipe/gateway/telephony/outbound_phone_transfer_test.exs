@@ -128,11 +128,15 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert {:ok, ^private} = MediaSession.prepare_transfer_media(session, attempt_id)
     {:ok, binding} = GenServer.call(session, :vxpipe_connection_readiness)
     assert binding.output == snapshot.audio_output
-    assert binding.attachment == snapshot.attachment
-    assert binding.attachment.media_ingress == nil
+    assert snapshot.attachment.media_ingress == nil
+    ingress = binding.attachment.media_ingress
+    assert is_pid(ingress)
+    assert binding.attachment == %{snapshot.attachment | media_ingress: ingress}
+    assert ingress in private.enforcers
     assert :sys.get_state(binding.room_input).pipeline_pid == nil
     assert :sys.get_state(binding.room_output).pipeline_pid == nil
-    assert length(private.enforcers) == 2
+    assert binding.room_input in private.enforcers
+    assert binding.room_output in private.enforcers
 
     authority = Authority.whereis(room.incarnation_id)
     policy = Authority.snapshot(authority)
@@ -188,7 +192,7 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert_receive {:vxpipe_readiness_changed, ^collector, %{status: :ready}}, 2_000
     assert Authority.snapshot(authority) == policy
     assert {:ok, current} = MediaSupervisor.snapshot(leg_id)
-    assert current.attachment == snapshot.attachment
+    assert current.attachment == binding.attachment
     assert :ok = ConnectionReadiness.discard_candidate(graph)
     assert :ok = RoomMixer.discard_policy(mixer, prepared_mixer.token)
     stop_supervised!({Collector, attempt_id})
