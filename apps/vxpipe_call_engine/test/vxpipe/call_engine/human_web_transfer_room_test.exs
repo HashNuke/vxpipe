@@ -596,8 +596,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     end
   end
 
-  test "private media without selected speech still requires prepared adoption" do
+  test "a pinned staff destination without recognition still requires prepared adoption" do
     plan = compile_plan()
+    # Previously published staff selections are pinned independently of the caller recognizer.
+    plan = put_in(plan.participants["human-support"].capabilities.speech_to_text, nil)
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
@@ -2387,7 +2389,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
     refute_receive {:vxpipe_transfer_progress, ^attempt_id, %{phase: :recovering}}, 100
 
-    assert_receive {:DOWN, ^authority_monitor, :process, ^authority, :handoff_release_failed},
+    assert_receive {:DOWN, ^authority_monitor, :process, ^authority, :handoff_commit_failed},
                    2_000
 
     refute_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "phase-lost-during-commit"}}
@@ -2764,7 +2766,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                    end,
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  opening_audio: Keyword.get(options, :opening_audio),
-                 defaults: %{model_type: "llm", capabilities: %{}},
+                 defaults: %{
+                   model_type: "llm",
+                   capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+                 },
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
                  participants: %{
                    "caller" => %{
@@ -2849,6 +2854,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
         %{
           model_type: "llm",
           capabilities: %{
+            speech_to_text: %{provider: "morse", model: "morse"},
             text_to_speech: %{
               provider: "deepgram",
               model: "flux-test-voice",
@@ -2857,7 +2863,10 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
           }
         }
       else
-        %{model_type: "llm", capabilities: %{}}
+        %{
+          model_type: "llm",
+          capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+        }
       end
 
     input = %{
