@@ -2,7 +2,6 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
   alias Vxpipe.AgentRuntime.TestDialogue
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
 
   alias Vxpipe.CallEngine.Event.{
@@ -16,7 +15,13 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
   }
 
   alias Vxpipe.AgentRuntime.{Message, ModelRequest, ModelResponse, ToolCall}
-  alias Vxpipe.CallEngine.{TestAgentRuntimeModelProvider, TestCallStartup, TestTurnCall}
+
+  alias Vxpipe.CallEngine.{
+    TestAgentRuntimeModelProvider,
+    TestCallStartup,
+    TestTransferConnection,
+    TestTurnCall
+  }
 
   setup do
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
@@ -46,7 +51,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     {room, participant} = start_attached_room(room_id)
 
     first = send_command(room, participant, "turn-one", "My name is River.")
-    assert :ok = CallEngine.send_text(first)
+    assert :ok = TestTransferConnection.send_text(first)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 2}}
 
@@ -68,7 +73,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     assert_receive {:vxpipe_event, %AgentTurnCompleted{sequence: 4}}
 
     second = send_command(room, participant, "turn-two", "What is my name?")
-    assert :ok = CallEngine.send_text(second)
+    assert :ok = TestTransferConnection.send_text(second)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 5}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 6}}
 
@@ -95,7 +100,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     {room, participant} = start_attached_room(room_id)
     command = send_command(room, participant, "turn-streamed", "Tell me two things.")
 
-    assert :ok = CallEngine.send_text(command)
+    assert :ok = TestTransferConnection.send_text(command)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 2}}
     assert_receive {:test_agent_runtime_stream, request, _messages}
@@ -117,7 +122,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     {room, participant} = start_attached_room(room_id)
     failed = send_command(room, participant, "turn-failed", "Please fail once.")
 
-    assert :ok = CallEngine.send_text(failed)
+    assert :ok = TestTransferConnection.send_text(failed)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 2}}
     assert_receive {:test_agent_runtime_stream, request, _messages}
@@ -132,7 +137,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
                     }}
 
     recovered = send_command(room, participant, "turn-recovered", "Please continue.")
-    assert :ok = CallEngine.send_text(recovered)
+    assert :ok = TestTransferConnection.send_text(recovered)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 4}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 5}}
     assert_receive {:test_agent_runtime_stream, recovered_request, _messages}
@@ -148,7 +153,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     command = send_command(room, participant, "turn-tool", "What time is it?")
     call = %ToolCall{id: "tool-1", name: "get_current_time", arguments: %{}}
 
-    assert :ok = CallEngine.send_text(command)
+    assert :ok = TestTransferConnection.send_text(command)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 2}}
     assert_receive {:test_agent_runtime_stream, request, _messages}
@@ -171,7 +176,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     {room, participant} = start_attached_room(room_id)
     current = send_command(room, participant, "turn-current", "first")
 
-    assert :ok = CallEngine.send_text(current)
+    assert :ok = TestTransferConnection.send_text(current)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 1}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 2}}
     assert_receive {:test_agent_runtime_stream, current_request, _messages}
@@ -179,7 +184,7 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
     queued =
       send_command(room, participant, "turn-queued", "second", run_immediately: false)
 
-    assert :ok = CallEngine.send_text(queued)
+    assert :ok = TestTransferConnection.send_text(queued)
     assert_receive {:vxpipe_event, %ParticipantTurnStarted{sequence: 3}}
     assert_receive {:vxpipe_event, %ParticipantTurnCompleted{sequence: 4}}
     refute_receive {:vxpipe_event, %AgentTurnInterrupted{}}
@@ -218,8 +223,8 @@ defmodule Vxpipe.CallEngine.ModelInferenceTurnTest do
                deadline: future_deadline()
              )
 
-    assert {:ok, attachment} = CallEngine.attach_connection(attach)
-    TestCallStartup.await_ready(attachment)
+    assert {:ok, _} = TestTransferConnection.attach(attach, nil)
+    TestCallStartup.await_ready(room_id)
     {room, participant}
   end
 

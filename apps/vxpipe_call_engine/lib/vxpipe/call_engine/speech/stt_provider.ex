@@ -34,20 +34,14 @@ defmodule Vxpipe.CallEngine.Speech.STTProvider do
   @callback close(pid()) :: :ok | {:error, atom()}
 
   @doc """
-  Bounded finite-input finalization for agent-output STT.
+  Finalize a finite input stream after the caller submits its last chunk.
 
-  Called once at the STS generation boundary after the last output chunk was
-  admitted. `:ok` proves acceptance, not completion. A provider declaring
-  `finite_input?: true` flushes all recognition segments, then emits the ordered,
-  fieldless `:input_finished` event after every final `:turn_ended`. No subsequent
-  audio or recognition events belong to this allocation. Repeated finalization
-  must not duplicate the terminal event. The consumer retires the allocation.
-
-  Segment endpointing remains governed by the descriptor; a speech endpoint,
-  callback return or quiet period is not finite-stream terminal evidence. Human
-  conversational STT does not require this optional operation. Providers without
-  implemented terminal proof leave `finite_input?` false and cannot serve as
-  agent-output recognizers.
+  A provider declaring `finite_input?: true` acknowledges the request with
+  `:ok`, flushes each final `:turn_ended` and emits one fieldless
+  `:input_finished` event. Repeated finalization preserves that single terminal
+  event. The consumer can retire the allocation once it receives the event.
+  Providers that only support conversational endpointing leave `finite_input?`
+  false.
   """
   @callback finish_input(pid()) :: :ok | {:error, atom()}
 

@@ -50,7 +50,18 @@ text-call starting point; supply the selected provider credential before saving.
 Select the Entry card to open **Call settings → Connection**. Set the handler,
 connection and opening here. For outgoing calls, this tab also sets the ring
 timeout. The caller or callee remains a human participant in the source.
-Its transcription uses the human model default and its media follows call policy.
+Choose its recognizer in **Call settings → Models → Speech-to-Text**.
+Every flow with an LLM agent or an agent using external or hybrid speech turn
+control needs this model before publication. Provider-controlled speech agents
+can use native caller transcripts when the call has no recognizer. A staff
+participant can inherit the call recognizer or select one in its **Models** tab.
+
+Only the initial handler can use external or hybrid turn control as a transfer
+destination. For an alternate speech-to-speech destination, choose provider
+turn control. Draft issues identify each transfer or keypad action to correct.
+
+**Save transcripts** controls storage. Live transcript routes determine which
+participants can receive recognized speech, including when saving is off.
 
 Exactly one of these direction blocks is present:
 
@@ -497,7 +508,7 @@ stored key. Select its binding separately for speech to text or text to speech.
 Credential save checks the local key shape.
 Account access is checked when the provider opens a session.
 
-Choose `assemblyai-stt-3-7-realtime-agent` for input or output transcription.
+Choose `assemblyai-stt-3-7-realtime-agent` for caller or staff transcription.
 Conversation languages steer recognition in preference order. Regional variants
 that resolve to the same hint are sent once. Mandarin maps to `zh` and Cantonese
 to `yue`. Empty preferences use automatic recognition.

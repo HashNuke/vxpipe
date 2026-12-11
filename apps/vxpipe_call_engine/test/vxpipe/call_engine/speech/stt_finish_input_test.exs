@@ -30,7 +30,7 @@ defmodule Vxpipe.CallEngine.Speech.STTFinishInputTest do
     assert {:error, :session_failed} = MorseSTT.push_audio(provider, <<0, 0>>)
   end
 
-  test "finish_input is advertised as an optional agent-output STT operation" do
+  test "finish_input is advertised as an optional finite-input STT operation" do
     callbacks = Vxpipe.CallEngine.Speech.STTProvider.behaviour_info(:optional_callbacks)
     assert [finish_input: 1, input_activity: 2, push_frame: 2] == Enum.sort(callbacks)
   end
