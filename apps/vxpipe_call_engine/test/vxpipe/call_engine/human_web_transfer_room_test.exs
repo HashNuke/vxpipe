@@ -416,13 +416,26 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
   for available? <- [true, false] do
     @briefing_credential_available available?
-    test "private briefing rechecks its source credential when available=#{@briefing_credential_available}" do
-      plan = compile_plan(speech_credential_name: "source-voice", wait_sounds: nil)
-      binding = {plan.tenant_id, "deepgram", "source-voice"}
+    test "private briefing rechecks the destination credential when available=#{@briefing_credential_available}" do
+      plan =
+        compile_plan(
+          speech_credential_name: "source-voice",
+          staff_credential_name: "staff-voice",
+          wait_sounds: nil
+        )
+
+      source_binding = {plan.tenant_id, "deepgram", "source-voice"}
+      binding = {plan.tenant_id, "deepgram", "staff-voice"}
 
       store =
         start_supervised!(
-          {Agent, fn -> %{binding => %{"api_key" => "source-private-marker"}} end}
+          {Agent,
+           fn ->
+             %{
+               source_binding => %{"api_key" => "source-private-marker"},
+               binding => %{"api_key" => "staff-test-marker"}
+             }
+           end}
         )
 
       assert {:ok, room} =
@@ -452,7 +465,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
       submit_transfer(plan, room, caller, "credential-reader")
       tenant_id = plan.tenant_id
-      assert_receive {:tenant_credential_resolved, ^tenant_id, "deepgram", "source-voice"}, 2_000
+      assert_receive {:tenant_credential_resolved, ^tenant_id, "deepgram", "staff-voice"}, 2_000
 
       if @briefing_credential_available do
         assert_receive {:test_tts_transport_started, _briefing, connection}, 2_000
@@ -1985,7 +1998,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                  fact.payload["provider"]["name"] == "deepgram" and
                  fact.payload["provider"]["integration_id"] ==
                    Vxpipe.CallEngine.Flow.CapabilitySelection.identity(
-                     plan.participants[plan.entry_receiver].capabilities.text_to_speech,
+                     support.capabilities.text_to_speech,
                      plan.tenant_id
                    ) and
                  fact.payload["provider"]["request_id"] == "private-briefing" and
@@ -2510,12 +2523,12 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     end
   end
 
-  for {opening?, voice?} <- [{true, true}, {false, true}, {false, false}] do
+  for {opening?, notice?} <- [{true, true}, {false, true}, {false, false}] do
     @opening opening?
-    @voice voice?
-    test "Entry keypad transfers to staff with opening #{@opening} and briefing voice #{@voice}" do
-      notice = if @voice, do: "This call is recorded."
-      {plan, room} = start_entry_menu(@opening, @voice, notice)
+    @notice notice?
+    test "Entry keypad transfers to staff with opening #{@opening} and authored notice #{@notice}" do
+      notice = if @notice, do: "This call is recorded."
+      {plan, room} = start_entry_menu(@opening, @notice, notice)
       support = Map.fetch!(plan.participants, "human-support")
       support_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :support)
 
@@ -2534,15 +2547,14 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       assert {:error, _} = control.(:accept)
       assert :ok = control.(:media_ready)
 
-      if @voice do
-        assert_receive {:test_tts_transport_started, voice, _}, 1_000
+      assert_receive {:test_tts_transport_started, voice, _}, 1_000
 
-        finish_private_briefing(
-          voice,
-          support_sink,
-          "The caller pressed 1. This call is recorded."
-        )
-      end
+      expected =
+        if @notice,
+          do: "The caller pressed 1. This call is recorded.",
+          else: "The caller pressed 1."
+
+      finish_private_briefing(voice, support_sink, expected)
 
       assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt}, 1_000
       assert :ok = control.(:accept)
@@ -2562,10 +2574,21 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     end
   end
 
-  test "Entry fails the handoff if an authored private notice has no voice" do
-    {_, %{room_id: room_id}} = start_entry_menu(false, false, "This call is recorded.")
-    assert_receive {:test_archive_fact, %Fact{kind: :participant_transfer_failed}}, 2_000
-    refute_received {:test_call_ready, ^room_id}
+  test "an Entry handoff without its required briefing voice fails before the room starts" do
+    plan = compile_entry_menu_plan(false, false, "This call is recorded.")
+    staff = plan.participants["human-support"]
+    staff = %{staff | capabilities: %{staff.capabilities | text_to_speech: nil}}
+    plan = %{plan | participants: Map.put(plan.participants, "human-support", staff)}
+
+    assert {:error,
+            %{
+              details: %{
+                "path" => ["participants", "human-support", "capabilities", "text_to_speech"]
+              }
+            }} =
+             Vxpipe.CallEngine.TestCallStartup.start_call(plan)
+
+    refute_received {:test_tts_transport_started, _, _}
   end
 
   defp start_entry_menu(opening?, voice?, notice) do
@@ -2768,7 +2791,15 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                  opening_audio: Keyword.get(options, :opening_audio),
                  defaults: %{
                    model_type: "llm",
-                   capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
+                   capabilities: %{
+                     speech_to_text: %{provider: "morse", model: "morse"},
+                     text_to_speech: %{
+                       provider: "deepgram",
+                       model: "flux-staff-voice",
+                       credential_name: Keyword.get(options, :staff_credential_name, "default"),
+                       options: %{encoding: "linear16", sample_rate: 48_000}
+                     }
+                   }
                  },
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
                  participants: %{
@@ -2840,6 +2871,19 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       connection: %{service: "web", mode: "receive", admission: "transfer"},
       transfer_notice: notice
     }
+
+    support =
+      if defaults_tts? do
+        support
+      else
+        Map.put(support, :capabilities, %{
+          text_to_speech: %{
+            provider: "deepgram",
+            model: "flux-staff-voice",
+            options: %{encoding: "linear16", sample_rate: 48_000}
+          }
+        })
+      end
 
     entry_menu = %{
       type: "entry",
