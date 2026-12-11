@@ -25,6 +25,52 @@ defmodule Vxpipe.CallEngine.TestCallStartup do
     CallEngine.start_call(plan, Keyword.put_new(options, :speech_runtime, speech_runtime()))
   end
 
+  # Coordinate with the fixture credential resolver so only private provider I/O
+  # is substituted, after plan resolution and before the destination is allocated.
+  def install_sts_fixture(authority, options) do
+    assert_receive {:tenant_credential_resolver_waiting, resolver}, 2_000
+    observer = self()
+
+    :sys.replace_state(authority, fn state ->
+      send(resolver, :resolve)
+
+      receive do
+        {:vxpipe_transfer_prepared, ref, prepared} ->
+          prepared =
+            update_in(
+              prepared.destination.speech_to_speech.provider_private,
+              &Keyword.merge(&1, options)
+            )
+
+          send(observer, {:fixture_sts_runtime, prepared.destination.speech_to_speech})
+          send(self(), {:vxpipe_transfer_prepared, ref, prepared})
+      after
+        2_000 -> raise "STS destination preparation timed out"
+      end
+
+      state
+    end)
+
+    assert_receive {:fixture_sts_runtime, runtime}
+    runtime
+  end
+
+  def discard_setup_audio(sink) do
+    receive do
+      {:test_audio_output, ^sink, %{audio_scope: :private, correlation_id: turn}} ->
+        receive do
+          {:test_audio_output_finish, ^sink, ^turn} -> :ok
+          {:test_audio_output_interrupt, ^sink, ^turn, _} -> :ok
+        after
+          0 -> :ok
+        end
+
+        discard_setup_audio(sink)
+    after
+      0 -> :ok
+    end
+  end
+
   defp stop_on_exit(plan, room) do
     key = {:room_incarnation, plan.tenant_id, plan.room_id, room.incarnation_id}
 

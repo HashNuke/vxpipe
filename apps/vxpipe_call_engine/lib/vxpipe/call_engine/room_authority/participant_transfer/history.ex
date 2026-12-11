@@ -111,6 +111,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
     }
   end
 
+  defp trigger(%Request{trigger: %Vxpipe.CallEngine.EntryHandoff{reason: reason}}),
+    do: %{"type" => "entry", "reason" => Atom.to_string(reason)}
+
   defp trigger(%Request{trigger: :model, tool_call_id: id}),
     do: %{"type" => "model", "tool_call_id" => id}
 

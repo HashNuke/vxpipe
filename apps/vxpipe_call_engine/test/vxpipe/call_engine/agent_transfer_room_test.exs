@@ -212,7 +212,11 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       on_exit(fn -> send(preparer, :release_test_agent_runtime_model) end)
 
       assert_receive {:test_archive_fact,
-                      %Fact{kind: :participant_transfer_started, occurred_at: started}}
+                      %Fact{
+                        kind: :participant_transfer_started,
+                        occurred_at: started,
+                        payload: %{"trigger" => %{"type" => "dtmf"}}
+                      }}
 
       if @ending == :caller_hangup do
         assert :ok = CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
@@ -299,7 +303,11 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                       }}
     end
 
-    refute_received {:test_archive_fact, %Fact{kind: :participant_transfer_started}}
+    refute_received {:test_archive_fact,
+                     %Fact{
+                       kind: :participant_transfer_started,
+                       payload: %{"trigger" => %{"type" => "dtmf"}}
+                     }}
   end
 
   test "a corrupt stored plan fails before room allocation" do
@@ -326,6 +334,8 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
     variables = CallVariables.whereis(room.incarnation_id)
 
+    attach_caller(plan, room, caller)
+
     assert [{source_activation, _value}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
@@ -337,7 +347,6 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
     assert is_pid(source_capability)
     source_monitor = Process.monitor(source_activation)
-    attach_caller(plan, room, caller)
 
     transfer_command = send_command(plan, room, caller, "Please transfer me.")
     assert :ok = CallEngine.send_text(transfer_command)
@@ -464,7 +473,6 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     billing = Map.fetch!(plan.participants, "billing")
     {:ok, room} = CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, source_voice, _}
     sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
 
     {:ok, attachment} =
@@ -480,6 +488,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
     {:ok, _attached} = CallEngine.TestTransferConnection.attach(attachment, sink)
     CallEngine.TestCallStartup.await_ready(room.room_id)
+    assert_receive {:test_tts_transport_started, source_voice, _}
 
     :ok =
       CallEngine.TestTransferConnection.send_text(
@@ -688,7 +697,6 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     caller = Map.fetch!(plan.participants, "caller")
     reception = Map.fetch!(plan.participants, "reception")
     {:ok, room} = CallEngine.TestCallStartup.start_call(plan)
-    assert_receive {:test_tts_transport_started, voice, _}
     sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
 
     {:ok, attach} =
@@ -704,6 +712,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
     assert {:ok, _} = CallEngine.TestTransferConnection.attach(attach, sink)
     CallEngine.TestCallStartup.await_ready(room.room_id)
+    assert_receive {:test_tts_transport_started, voice, _}
     first = send_command(plan, room, caller, "Please confirm invoice 17.")
     assert :ok = CallEngine.TestTransferConnection.send_text(first)
 
@@ -722,14 +731,16 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     )
 
     TestTextToSpeechTransport.deliver_audio(voice, <<1, 0, 2, 0>>)
-    assert_receive {:test_audio_output, ^sink, _}
+
+    assert_receive {:test_audio_output, ^sink,
+                    %{audio_scope: :conversation, correlation_id: turn}}
 
     TestTextToSpeechTransport.deliver_control(
       voice,
       ~s({"type":"SpeechMetadata","speech_id":"confirmed-invoice"})
     )
 
-    assert_receive {:test_audio_output_finish, ^sink, _}
+    assert_receive {:test_audio_output_finish, ^sink, ^turn}
     assert :ok = CallEngine.TestAudioOutputSink.playback_started(sink)
     assert :ok = CallEngine.TestAudioOutputSink.playback_completed(sink)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: first_correlation}}
@@ -789,7 +800,6 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       caller = Map.fetch!(plan.participants, "caller")
       reception = Map.fetch!(plan.participants, "reception")
       {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
-      assert_receive {:test_tts_transport_started, voice, _}
       sink = start_supervised!({CallEngine.TestAudioOutputSink, observer: self()})
 
       {:ok, attachment} =
@@ -805,6 +815,8 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
       assert {:ok, _} = CallEngine.TestTransferConnection.attach(attachment, sink)
       CallEngine.TestCallStartup.await_ready(room.room_id)
+      assert_receive {:test_tts_transport_started, voice, _}
+      assert_received {:test_audio_output_drain, ^sink}
       assert :ok = GenServer.call(sink, {:defer_drain, true})
       command = send_command(plan, room, caller, "Please transfer me.")
       assert :ok = CallEngine.TestTransferConnection.send_text(command)
@@ -1345,6 +1357,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                    {Vxpipe.CallEngine.TestTenantCredentialSource, {:store, self(), credentials}}
                )
 
+      attachment = attach_caller_connection(plan, room, caller)
       assert_receive {:test_tts_transport_started, source_transport, connection}, 2_000
       assert connection.headers == [{"Authorization", "Token source-private-marker"}]
 
@@ -1353,7 +1366,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
         ~s({"type":"Connected","request_id":"initial-source-ready"})
       )
 
-      attach_caller(plan, room, caller)
+      CallEngine.TestCallStartup.await_ready(attachment)
 
       assert :ok =
                CallEngine.send_text(send_command(plan, room, caller, "Please try billing."))
@@ -1487,6 +1500,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
 
+    attachment = attach_caller_connection(plan, room, caller)
     assert_receive {:test_tts_transport_started, source_transport, _connection}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
@@ -1494,7 +1508,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       ~s({"type":"Connected","request_id":"initial-source-ready"})
     )
 
-    attach_caller(plan, room, caller)
+    CallEngine.TestCallStartup.await_ready(attachment)
 
     assert :ok =
              CallEngine.send_text(send_command(plan, room, caller, "Please try billing."))
@@ -2007,7 +2021,10 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     end
   end
 
-  defp attach_caller(plan, room, caller) do
+  defp attach_caller(plan, room, caller),
+    do: plan |> attach_caller_connection(room, caller) |> CallEngine.TestCallStartup.await_ready()
+
+  defp attach_caller_connection(plan, room, caller) do
     assert {:ok, command} =
              AttachConnection.new(
                tenant_id: plan.tenant_id,
@@ -2020,7 +2037,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
              )
 
     assert {:ok, attachment} = CallEngine.attach_connection(command)
-    Vxpipe.CallEngine.TestCallStartup.await_ready(attachment)
+    attachment
   end
 
   defp send_command(plan, room, caller, content) do

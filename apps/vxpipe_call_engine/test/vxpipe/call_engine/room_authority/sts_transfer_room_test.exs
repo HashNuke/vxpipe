@@ -623,24 +623,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
 
     assert {:ok, opened} =
              TestCallStartup.start_call(plan,
-               credential_source: {TestTenantCredentialSource, {self(), bindings}}
+               credential_source: {TestTenantCredentialSource, {:await, self(), bindings}}
              )
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-
-    observer = self()
-
-    :sys.replace_state(authority, fn state ->
-      runtime = state.speech_to_speech_runtime
-
-      private =
-        Keyword.merge(runtime.provider_private,
-          wire_module: TestGPTLiveTransport,
-          wire_options: [observer: observer]
-        )
-
-      %{state | speech_to_speech_runtime: %{runtime | provider_private: private}}
-    end)
 
     assert {:ok, command} =
              AttachConnection.new(
@@ -661,6 +647,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     }
 
     assert {:ok, attachment} = TestTransferConnection.attach(command, sink, input_track: track)
+
+    TestCallStartup.install_sts_fixture(authority,
+      wire_module: TestGPTLiveTransport,
+      wire_options: [observer: self()]
+    )
 
     assert_receive {:test_gpt_live_started, wire, _connection}, 5_000
 

@@ -51,7 +51,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Committer do
         Completion.finish(pending, result, %{state | pending_participant_transfer: nil})
 
       _unavailable ->
-        exit(:handoff_release_failed)
+        exit(Pending.failure_reason(pending, state, :handoff_release_failed))
     end
   end
 

@@ -1425,7 +1425,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
            )
   end
 
-  for departure <- [:stream_stop, :transfer_preparation] do
+  for departure <- [:stream_stop, :stale_transfer_preparation] do
     @tag initial_outcome: :ready, caller_recovery: true
     test "an established carrier leg skips fallback on #{departure}", context do
       {_speech, socket} = start_recovery_call(context)
@@ -1451,7 +1451,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
           Process.exit(media, :kill)
           assert_receive {:DOWN, ^monitor, :process, ^media, :killed}, 2_000
 
-        :transfer_preparation ->
+        :stale_transfer_preparation ->
           attachment = :sys.get_state(media).attachment
 
           send(
@@ -1460,10 +1460,8 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
              "preparing-human-transfer"}
           )
 
-          assert :sys.get_state(media).handoff_gate.held?
-          assert {^media, _, false} = :sys.get_state(leg).caller_media
-          send(media, {:vxpipe_connection_unavailable, :agent_unavailable})
-          assert_receive {:DOWN, ^monitor, :process, ^media, :media_unavailable}, 2_000
+          # A new-connection hold is stale on the already committed caller output.
+          assert_receive {:DOWN, ^monitor, :process, ^media, :shutdown}, 2_000
       end
 
       assert post_fixture(context, "call-hangup-incoming", %{"call_leg_id" => "inbound-call-leg"}).status ==
@@ -1574,8 +1572,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       assert post_fixture(context, "call-answered-incoming").status == 200
       assert_receive {:test_call_lifecycle_timer_scheduled, maximum_timer, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
-      preparation_monitor = Process.monitor(preparer)
 
       [{authority, _}] =
         Registry.lookup(
@@ -1619,11 +1615,20 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       refute_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}
       refute_receive {:test_call_lifecycle_timer_scheduled, _, 15_000}
 
+      assert_receive {:test_stt_transport_started, speech, _}, 2_000
+
+      TestSpeechToTextTransport.deliver(
+        speech,
+        ~s({"type":"Connected","request_id":"phone-speech-ready","sequence_id":0})
+      )
+
+      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
+      preparation_monitor = Process.monitor(preparer)
+
       case outcome do
         :ready ->
           send(preparer, :release_test_agent_runtime_model)
           assert_receive {:test_tts_transport_started, voice, _}, 2_000
-          assert_receive {:test_stt_transport_started, speech, _}, 2_000
 
           TestTextToSpeechTransport.deliver_control(
             voice,
@@ -1632,11 +1637,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
 
           assert_phone_wait(transport, System.monotonic_time(:millisecond) + 2_000)
           refute_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}
-
-          TestSpeechToTextTransport.deliver(
-            speech,
-            ~s({"type":"Connected","request_id":"phone-speech-ready","sequence_id":0})
-          )
 
           Vxpipe.CallEngine.TestCallStartup.await_open(context.plan)
           assert_receive {:test_call_lifecycle_timer_cancelled, ^readiness_timer}, 2_000
@@ -1672,7 +1672,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     end
   end
 
-  for outcome <- [:model, :readiness, :max_duration] do
+  for outcome <- [:readiness, :max_duration] do
     @tag initial_outcome: outcome
     test "initial phone #{outcome} ends the answered leg before a media socket connects",
          context do
@@ -1685,11 +1685,9 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       monitor = Process.monitor(leg)
       assert_receive {:test_call_lifecycle_timer_scheduled, maximum_timer, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
-      preparation_monitor = Process.monitor(preparer)
+      refute_received {:test_agent_runtime_model_preparing, _}
 
       case unquote(outcome) do
-        :model -> send(preparer, :release_test_agent_runtime_model)
         :readiness -> Vxpipe.CallEngine.TestCallLifecycleTimer.fire(readiness_timer)
         :max_duration -> Vxpipe.CallEngine.TestCallLifecycleTimer.fire(maximum_timer)
       end
@@ -1703,7 +1701,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
                200
 
       assert_receive {:DOWN, ^monitor, :process, ^leg, _}, 2_000
-      assert_receive {:DOWN, ^preparation_monitor, :process, ^preparer, _}, 2_000
       refute_receive {:test_telephony_end_leg, _duplicate}
       refute_receive {:test_tts_transport_started, _, _}
     end
@@ -1738,13 +1735,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       incoming = post_fixture(context, "call-initiated-incoming")
       assert incoming.status == 200
       assert post_fixture(context, "call-answered-incoming").status == 200
-
-      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
-
-      TestTextToSpeechTransport.deliver_control(
-        source_tts,
-        ~s({"type":"Connected","request_id":"source-ready"})
-      )
 
       assert_receive {:test_telephony_answer, answer}, 2_000
       refute_receive {:test_telephony_answer, _duplicate}
@@ -1782,6 +1772,18 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
                MediaSupervisor.snapshot(@incoming_leg_id)
 
       assert_receive {:test_stt_transport_started, stt_transport, _connection}, 2_000
+
+      TestSpeechToTextTransport.deliver(
+        stt_transport,
+        ~s({"type":"Connected","request_id":"request-telnyx-harness","sequence_id":0})
+      )
+
+      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
 
       begin_transfer(stt_transport, inbound_transport, context.plan)
 
@@ -1925,11 +1927,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
   end
 
   defp begin_transfer(stt_transport, socket, plan) do
-    TestSpeechToTextTransport.deliver(
-      stt_transport,
-      ~s({"type":"Connected","request_id":"request-telnyx-harness","sequence_id":0})
-    )
-
     Vxpipe.CallEngine.TestCallStartup.await_open(plan)
     assert_caller_audio(stt_transport, socket)
 
@@ -1974,7 +1971,6 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     assert post_fixture(context, "call-initiated-incoming").status == 200
     assert_receive {:test_telephony_answer, answer}, 2_000
     assert post_fixture(context, "call-answered-incoming").status == 200
-    assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
 
     transport =
       start_supervised!(
@@ -1993,16 +1989,17 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
                })
              end)
 
+    assert_receive {:scribe_started, speech}, 2_000
+    Vxpipe.CallEngine.TestElevenLabsScribeTransport.deliver(speech, {:ready, "qa-call"})
+    assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
     send(preparer, :release_test_agent_runtime_model)
     assert_receive {:test_tts_transport_started, voice, _}, 2_000
-    assert_receive {:scribe_started, speech}, 2_000
 
     TestTextToSpeechTransport.deliver_control(
       voice,
       ~s({"type":"Connected","request_id":"phone-voice-ready"})
     )
 
-    Vxpipe.CallEngine.TestElevenLabsScribeTransport.deliver(speech, {:ready, "qa-call"})
     Vxpipe.CallEngine.TestCallStartup.await_open(context.plan)
     {speech, transport, voice}
   end

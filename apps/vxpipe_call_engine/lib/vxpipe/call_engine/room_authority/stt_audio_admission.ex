@@ -6,6 +6,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STTAudioAdmission do
   alias Vxpipe.CallEngine.RoomAuthority.State
 
   @spec enable_source_cutover(State.t(), String.t(), pid()) :: :ok | {:error, :unavailable}
+  def enable_source_cutover(%State{speech_to_speech_runtime: nil}, _id, _ingress), do: :ok
+
   def enable_source_cutover(%State{} = state, connection_id, ingress)
       when is_binary(connection_id) and is_pid(ingress) do
     case selected_source(state, connection_id) do
@@ -26,16 +28,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STTAudioAdmission do
   end
 
   defp selected_source(
-         %State{
-           speech_to_speech_runtime: %{participant_id: agent},
-           participant_transfer_runtime: %{plan: plan}
-         } = state,
+         %State{participant_transfer_runtime: %{plan: plan}} = state,
          connection_id
        ) do
-    with {:ok, caller} <- Map.fetch(plan.participants, plan.entry_caller),
+    with agent when is_binary(agent) <- selected_agent(state, plan),
+         {:ok, caller} <- Map.fetch(plan.participants, plan.entry_caller),
          %{role: :human, admission: :main, participant_id: source} = connection <-
            Map.get(state.connections, connection_id),
-         true <- source == caller.participant_id and is_binary(agent) do
+         true <- source == caller.participant_id do
       {:ok, connection, agent}
     else
       _not_selected -> :error
@@ -43,6 +43,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STTAudioAdmission do
   end
 
   defp selected_source(_state, _connection_id), do: :error
+
+  defp selected_agent(%{speech_to_speech_runtime: %{participant_id: agent}}, _plan), do: agent
+
+  # Caller STT prepares before Entry's destination has a running STS allocation.
+  defp selected_agent(%{entry_run: entry}, plan) when not is_nil(entry) do
+    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+    if receiver.capabilities.speech_to_speech, do: receiver.participant_id
+  end
+
+  defp selected_agent(_state, _plan), do: nil
 
   defp bind_current(state, connection_id, connection, capability, ingress, agent) do
     expected_identity = %{

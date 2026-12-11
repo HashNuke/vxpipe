@@ -91,7 +91,6 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
-    assert_receive {:test_tts_transport_started, _voice, _}
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     connection_id = "failed-opening"
 
@@ -101,6 +100,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                sink
              )
 
+    assert_receive {:test_tts_transport_started, _voice, _}, 1_000
     assert_receive {:test_agent_runtime_stream, model, _opening_request}, 1_000
     send(model, {:test_agent_runtime_response, {:error, :provider_unavailable}})
     assert_receive {:vxpipe_event, %CallEngine.Event.AgentTurnFailed{}}, 1_000
@@ -133,7 +133,6 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
-    assert_receive {:test_tts_transport_started, _voice, _}
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     connection_id = "failed-opening-queued"
 
@@ -143,6 +142,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                sink
              )
 
+    assert_receive {:test_tts_transport_started, _voice, _}, 1_000
     assert_receive {:test_agent_runtime_stream, model, _opening_request}, 1_000
 
     assert :ok =
@@ -244,7 +244,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     [{lifecycle, _}] =
       Registry.lookup(CallEngine.RoomRegistry, {:call_lifecycle, room.incarnation_id})
 
-    assert_receive {:test_tts_transport_started, tts, _}, 1_000
+    refute_received {:test_tts_transport_started, _, _}
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     command = attach_command(plan, room, caller, "diagnostic-opening")
@@ -253,20 +253,18 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     assert_receive {:test_audio_output_finish, ^sink, _}, 1_000
 
     assert_receive {:opening_audio_telemetry, @startup_progress, _,
-                    %{blockers: [:opening_audio, :text_to_speech]}},
+                    %{blockers: [:opening_audio]}},
                    1_000
+
+    assert :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_receive {:test_tts_transport_started, tts, _}, 1_000
+    refute_received {:test_call_ready, _}
 
     TestTextToSpeechTransport.deliver_control(
       tts,
       ~s({"type":"Connected","request_id":"tts-ready"})
     )
 
-    assert_receive {:opening_audio_telemetry, @startup_progress, _,
-                    %{blockers: [:opening_audio]}},
-                   1_000
-
-    assert RoomAuthority.input_admission(plan.tenant_id, plan.room_id) == :opening_audio
-    assert :ok = TestAudioOutputSink.playback_completed(sink)
     assert_eventually_open(plan)
 
     assert_receive {:opening_audio_telemetry, @startup_stop, %{count: 1, duration: duration},
@@ -278,108 +276,93 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     refute_receive {:test_stt_transport_started, _, _}
   end
 
-  for blocker <- [:model, :media] do
-    test "resumes the same wait cursor after opening playback while #{blocker} readiness is pending" do
-      Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
-      configure_speech_runtime()
-      configure_agent_runtime_provider(Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider)
-      owner = self()
+  test "switches from setup wait to transfer wait after actual opening playout" do
+    Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
+    configure_speech_runtime()
+    configure_agent_runtime_provider(Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider)
+    owner = self()
 
-      configure_opening_audio(fn ->
-        send(owner, {:opening_fetch_waiting, self()})
+    configure_opening_audio(fn ->
+      send(owner, {:opening_fetch_waiting, self()})
 
-        receive do
-          :release_notice ->
-            {:ok, %Download{body: wave(<<1, 0, 2, 0>>), content_type: "audio/wav"}}
-        end
-      end)
-
-      wait_url = "https://assets.example.test/cursor-wait.wav"
-
-      wait_pcm =
-        for value <- 100..500//100, into: <<>>, do: :binary.copy(<<value::little-16>>, 960)
-
-      plan =
-        compile_plan(
-          model: "test:blocked",
-          opening_audio: %{type: "file_url", url: "https://assets.example.test/cursor-notice.wav"},
-          wait_sounds: %{call_setup: wait_url}
-        )
-
-      assert {:ok, room} =
-               Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
-                 wait_sound_settings: [
-                   fetcher:
-                     {TestOpeningAudioFetcher,
-                      observer: self(),
-                      response: {:ok, %Download{body: wave(wait_pcm), content_type: "audio/wav"}}}
-                 ]
-               )
-
-      assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 1_000
-      caller = Map.fetch!(plan.participants, plan.entry_caller)
-      sink = start_supervised!({TestAudioOutputSink, observer: self()})
-      command = attach_command(plan, room, caller, "conn-opening-cursor")
-      assert {:ok, _attachment} = TestTransferConnection.attach(command, sink)
-      assert_receive {:opening_fetch_waiting, fetcher}, 1_000
-      assert_receive {:test_audio_output, ^sink, first}, 1_000
-      assert first.payload == :binary.copy(<<100::little-16>>, 960)
-      assert_receive {:test_audio_output, ^sink, second}
-      assert second.payload == :binary.copy(<<200::little-16>>, 960)
-      # Two wait frames have played when the notice arrives; the pause interrupts the rest.
-      assert :ok = TestAudioOutputSink.playback_progress(sink, 40, 40)
-
-      send(fetcher, :release_notice)
-      assert_receive {:test_audio_output_interrupt, ^sink, _wait_turn, 40}, 1_000
-      notice = await_output(sink, &(&1.payload == <<1, 0, 2, 0>>))
-      assert_receive {:test_audio_output_finish, ^sink, notice_turn}
-      assert notice_turn == notice.correlation_id
-      refute_receive {:test_audio_output, ^sink, _}, 100
-      [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
-      connection = TestTransferConnection.run(command, fn -> self() end)
-
-      if unquote(blocker) == :media do
-        send(model_preparer, :release_test_agent_runtime_model)
-        await_initial_resource_observation(authority, System.monotonic_time(:millisecond) + 1_000)
-        assert :ok = GenServer.call(connection, :defer_readiness)
+      receive do
+        :release_notice ->
+          {:ok, %Download{body: wave(<<1, 0, 2, 0>>), content_type: "audio/wav"}}
       end
+    end)
 
-      assert :ok = TestAudioOutputSink.playback_completed(sink)
-      assert_receive {:test_audio_output, ^sink, resumed}, 1_000
-      assert resumed.payload == :binary.copy(<<300::little-16>>, 960)
-      assert resumed.command_id == first.command_id
-      assert RoomAuthority.input_admission(plan.tenant_id, plan.room_id) == :opening_audio
+    wait_url = "https://assets.example.test/cursor-wait.wav"
 
-      assert {%{kind: :entry}, _, _} = RoomAuthority.active_participant(:sys.get_state(authority))
+    wait_pcm =
+      for value <- 100..500//100, into: <<>>, do: :binary.copy(<<value::little-16>>, 960)
 
-      assert {:ok, {:ignored, :no_matching_action}} =
-               CallEngine.keypad_input(
-                 plan.tenant_id,
-                 plan.room_id,
-                 room.incarnation_id,
-                 caller.participant_id,
-                 "1",
-                 %{source: :media_stream, event_id: "after-opening"}
-               )
+    plan =
+      compile_plan(
+        model: "test:blocked",
+        opening_audio: %{type: "file_url", url: "https://assets.example.test/cursor-notice.wav"},
+        wait_sounds: %{call_setup: wait_url, transfer_to_agent: wait_url}
+      )
 
-      if unquote(blocker) == :media do
-        assert_receive {:test_transfer_readiness_waiting, ^connection}, 1_000
-        assert :ok = GenServer.call(connection, :complete_readiness)
-      else
-        send(model_preparer, :release_test_agent_runtime_model)
-      end
+    assert {:ok, room} =
+             Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
+               wait_sound_settings: [
+                 fetcher:
+                   {TestOpeningAudioFetcher,
+                    observer: self(),
+                    response: {:ok, %Download{body: wave(wait_pcm), content_type: "audio/wav"}}}
+               ]
+             )
 
-      # Readiness ends the wait: its queued audio is interrupted, not played out.
-      assert_receive {:test_audio_output_interrupt, ^sink, wait_turn, _played}, 1_000
-      assert wait_turn == resumed.correlation_id
-      await_initial_resource_observation(authority, System.monotonic_time(:millisecond) + 1_000)
-      assert_eventually_open(plan)
-      refute_receive {:test_call_ready, _}
-    end
+    refute_received {:test_agent_runtime_model_preparing, _}
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    command = attach_command(plan, room, caller, "conn-opening-cursor")
+    assert {:ok, _attachment} = TestTransferConnection.attach(command, sink)
+    assert_receive {:opening_fetch_waiting, fetcher}, 1_000
+    assert_receive {:test_audio_output, ^sink, first}, 1_000
+    assert first.payload == :binary.copy(<<100::little-16>>, 960)
+    assert_receive {:test_audio_output, ^sink, second}
+    assert second.payload == :binary.copy(<<200::little-16>>, 960)
+    # Two wait frames have played when the notice arrives; the pause interrupts the rest.
+    assert :ok = TestAudioOutputSink.playback_progress(sink, 40, 40)
+
+    send(fetcher, :release_notice)
+    assert_receive {:test_audio_output_interrupt, ^sink, _wait_turn, 40}, 1_000
+    notice = await_output(sink, &(&1.payload == <<1, 0, 2, 0>>))
+    assert_receive {:test_audio_output_finish, ^sink, notice_turn}
+    assert notice_turn == notice.correlation_id
+    refute_receive {:test_audio_output, ^sink, _}, 100
+    [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+    assert :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_receive {:test_agent_runtime_model_preparing, model_preparer}, 1_000
+    assert_receive {:test_audio_output, ^sink, resumed}, 1_000
+    assert resumed.payload == :binary.copy(<<100::little-16>>, 960)
+    refute resumed.command_id == first.command_id
+    assert RoomAuthority.input_admission(plan.tenant_id, plan.room_id) == :opening_audio
+
+    assert {%{kind: :entry}, _, _} = RoomAuthority.active_participant(:sys.get_state(authority))
+
+    assert {:ok, {:ignored, :transfer_in_progress}} =
+             CallEngine.keypad_input(
+               plan.tenant_id,
+               plan.room_id,
+               room.incarnation_id,
+               caller.participant_id,
+               "1",
+               %{source: :media_stream, event_id: "after-opening"}
+             )
+
+    send(model_preparer, :release_test_agent_runtime_model)
+    # Readiness ends the wait: its queued audio is interrupted, not played out.
+    assert_receive {:test_audio_output_interrupt, ^sink, wait_turn, _played}, 1_000
+    assert wait_turn == resumed.correlation_id
+    await_initial_resource_observation(authority, System.monotonic_time(:millisecond) + 1_000)
+    assert_eventually_open(plan)
+    refute_receive {:test_call_ready, _}
   end
 
   for deadline <- [:readiness, :max_duration] do
-    test "#{deadline} stops initial waiting, model construction and a pending opening fetch" do
+    test "#{deadline} stops initial waiting and a pending opening fetch before model construction" do
       configure_speech_runtime()
       configure_agent_runtime_provider(Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider)
       observer = self()
@@ -413,7 +396,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
       assert_receive {:test_call_lifecycle_timer_scheduled, maximum_timer, 60_000}
       assert_receive {:test_call_lifecycle_timer_scheduled, readiness_timer, 30_000}
-      assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
+      refute_received {:test_agent_runtime_model_preparing, _}
       caller = Map.fetch!(plan.participants, plan.entry_caller)
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
       command = attach_command(plan, room, caller, "conn-opening-deadline")
@@ -422,7 +405,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert_receive {:test_audio_output, ^sink, wait_frame}, 1_000
 
       workers =
-        for worker <- [preparer, fetcher, wait_frame.reply_to],
+        for worker <- [fetcher, wait_frame.reply_to],
             do: {worker, Process.monitor(worker)}
 
       [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
@@ -477,14 +460,13 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
           assert :ok = GenServer.call(connection, :renew_readiness)
 
         :policy ->
-          receiver = Map.fetch!(plan.participants, plan.entry_receiver)
           policy = original_binding.policy_authority
 
           assert {:ok, _} =
-                   CallEngine.MediaPolicy.Authority.leave(policy, receiver.participant_id)
+                   CallEngine.MediaPolicy.Authority.leave(policy, caller.participant_id)
 
           assert {:ok, _} =
-                   CallEngine.MediaPolicy.Authority.admit(policy, receiver.participant_id)
+                   CallEngine.MediaPolicy.Authority.admit(policy, caller.participant_id)
 
         :preparing ->
           :ok
@@ -502,7 +484,8 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert_eventually_open(plan)
       refute_receive {:test_call_ready, _}
       assert {:ok, current_binding} = RoomAuthority.readiness_binding(authority)
-      assert current_binding.participants == original_binding.participants
+      id = caller.participant_id
+      assert current_binding.participants[id] == original_binding.participants[id]
       assert current_binding.room == original_binding.room
       assert current_binding.connections == original_binding.connections
     end
@@ -750,6 +733,11 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     _ = :sys.get_state(authority)
     refute_receive {:vxpipe_event, %CallEngine.Event.ParticipantTurnStarted{}}, 0
 
+    refute MapSet.member?(
+             state.participant_ids,
+             plan.participants[plan.entry_receiver].participant_id
+           )
+
     assert is_binary(activation)
     assert state.opening_audio.capability.participant_id == id
     assert state.opening_audio.capability.activation_id == activation
@@ -810,6 +798,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     assert :ok = TestAudioOutputSink.playback_completed(sink)
     assert_eventually_open(plan)
+
+    assert_receive {:test_archive_fact,
+                    %{
+                      kind: :participant_transfer_completed,
+                      activation_id: ^activation,
+                      payload: %{
+                        "trigger" => %{"type" => "entry", "reason" => "opening_completed"}
+                      }
+                    }}
 
     assert_receive {:DOWN, ^entry_down, :process, ^pid, :shutdown}
     assert_receive {:DOWN, ^voice_down, :process, _, _}
@@ -877,7 +874,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
   test "targets the entry caller rather than another attached participant" do
     configure_speech_runtime()
-    plan = compile_plan()
+    plan = compile_plan(receiver: :human)
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     receiver = Map.fetch!(plan.participants, plan.entry_receiver)
 
@@ -1161,7 +1158,70 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     assert_receive {:test_stt_audio, ^stt_transport, <<2>>}
   end
 
-  test "fails startup when required conversational speech fails during a file opening" do
+  for outcome <- [:completed, :release_failed, :deadline] do
+    @tag entry_outcome: outcome
+    test "without an opening the caller remains gated until Entry handoff is #{outcome}", %{
+      entry_outcome: outcome
+    } do
+      configure_speech_runtime()
+      configure_agent_runtime_provider(Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider)
+      plan = compile_plan(opening_audio: nil, model: "test:blocked")
+      caller = Map.fetch!(plan.participants, plan.entry_caller)
+      assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
+      [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+      monitor = Process.monitor(authority)
+      sink = start_supervised!({TestAudioOutputSink, observer: self()})
+      command = attach_command(plan, room, caller, "no-opening")
+      assert {:ok, attachment} = TestTransferConnection.attach(command, sink)
+      assert_receive {:test_stt_transport_started, stt, _}, 1_000
+      assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
+      state = :sys.get_state(authority)
+      {entry, activation, _} = RoomAuthority.active_participant(state)
+      request = state.pending_participant_transfer.request
+      assert entry.kind == :entry
+      assert request.source_activation_id == activation
+      assert request.request_origin == :entry
+
+      assert :ok =
+               CallEngine.push_audio(attachment, audio_frame(plan, room, caller, 1, "no-opening"))
+
+      refute_receive {:test_stt_audio, ^stt, _}, 50
+
+      if outcome == :deadline do
+        send(
+          authority,
+          {:vxpipe_participant_transfer_deadline, state.pending_participant_transfer.task.ref}
+        )
+      else
+        assert :ok = GenServer.call(sink, {:defer_release, true})
+        send(preparer, :release_test_agent_runtime_model)
+        assert_receive {:test_audio_output_released, ^sink}, 1_000
+        result = if outcome == :completed, do: :ok, else: {:error, :sink_unavailable}
+        assert :ok = GenServer.call(sink, {:complete_release, result})
+      end
+
+      if outcome == :completed do
+        assert_eventually_open(plan)
+
+        assert {%{kind: :agent}, _, _} =
+                 RoomAuthority.active_participant(:sys.get_state(authority))
+
+        assert :ok =
+                 CallEngine.push_audio(
+                   attachment,
+                   audio_frame(plan, room, caller, 2, "no-opening")
+                 )
+
+        assert_receive {:test_stt_audio, ^stt, <<2>>}
+      else
+        assert_receive {:DOWN, ^monitor, :process, ^authority,
+                        {:shutdown, {:startup_failure, :entry_start_failed}}},
+                       2_000
+      end
+    end
+  end
+
+  test "fails startup when required conversational speech fails after a file opening" do
     configure_speech_runtime()
     test = self()
 
@@ -1186,7 +1246,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
-    assert_receive {:test_tts_transport_started, tts_transport, _connection}
+    refute_received {:test_tts_transport_started, _, _}
 
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     command = attach_command(plan, room, caller, "conn-file-opening-tts-failure")
@@ -1195,14 +1255,21 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     room_monitor = Process.monitor(authority)
     assert_receive {:test_opening_audio_waiting, worker}
 
+    send(worker, :release_opening_audio)
+    assert_receive {:test_audio_output_finish, ^sink, _}, 1_000
+    assert :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_receive {:test_tts_transport_started, tts_transport, _}, 1_000
+
     TestTextToSpeechTransport.deliver_control(
       tts_transport,
       ~s({"type":"Error","request_id":"req","code":"MESSAGE_INVALID"})
     )
 
-    assert_receive {:DOWN, ^room_monitor, :process, _authority, :startup_unavailable}, 1_000
+    assert_receive {:DOWN, ^room_monitor, :process, _authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   1_000
+
     refute_receive {:test_call_ready, _room_id}
-    send(worker, :release_opening_audio)
   end
 
   test "ends the room when a required file opening cannot be loaded" do
@@ -1286,7 +1353,6 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       plan = compile_plan(opening_audio: nil, agent_text_to_speech: true, first_message: opening)
       caller = Map.fetch!(plan.participants, plan.entry_caller)
       assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
-      assert_receive {:test_tts_transport_started, voice, _}
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
       connection_id = "protected-opening"
 
@@ -1296,7 +1362,10 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                  sink
                )
 
+      assert_receive {:test_tts_transport_started, voice, _}, 1_000
       assert_receive {:test_stt_transport_started, stt, _}
+
+      assert_eventually_open(plan)
 
       if @protected_opening_mode == "generated" do
         assert_receive {:test_agent_runtime_stream, model, _}
@@ -1314,7 +1383,9 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       )
 
       TestTextToSpeechTransport.deliver_audio(voice, :binary.copy(<<1, 0>>, 960))
-      assert_receive {:test_audio_output, ^sink, _}
+
+      assert_receive {:test_audio_output, ^sink,
+                      %{audio_scope: :conversation, correlation_id: greeting}}
 
       if @protected_generation == :complete do
         TestTextToSpeechTransport.deliver_control(
@@ -1322,7 +1393,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
           JSON.encode!(%{type: "SpeechMetadata", speech_id: "protected"})
         )
 
-        assert_receive {:test_audio_output_finish, ^sink, _}
+        assert_receive {:test_audio_output_finish, ^sink, ^greeting}
       end
 
       if @protected_caller_input == :text do
@@ -1361,7 +1432,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
           JSON.encode!(%{type: "SpeechMetadata", speech_id: "protected"})
         )
 
-        assert_receive {:test_audio_output_finish, ^sink, _}
+        assert_receive {:test_audio_output_finish, ^sink, ^greeting}
       end
 
       assert :ok = TestAudioOutputSink.playback_started(sink)
@@ -1395,15 +1466,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
 
-    voices =
-      for _voice <- 1..2, into: %{} do
-        assert_receive {:test_tts_transport_started, transport, connection}
-        model = URI.decode_query(URI.parse(connection.url).query)["model"]
-        {model, transport}
-      end
-
-    agent_tts = Map.fetch!(voices, "flux-plan-voice")
-    tts_transport = Map.fetch!(voices, "flux-opening-voice")
+    assert_receive {:test_tts_transport_started, tts_transport, _}
 
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     command = attach_command(plan, room, caller, "conn-fixed-greeting")
@@ -1421,6 +1484,8 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     refute_receive {:vxpipe_event, %TextOutput{text: "Welcome."}}
 
     complete_speech(tts_transport, sink, "opening-fixed")
+    assert_receive {:test_tts_transport_started, agent_tts, _}, 1_000
+    assert_eventually_open(plan)
 
     assert_receive {:vxpipe_event, %TextOutput{text: "Welcome."}}
     assert_receive {:test_tts_control, ^agent_tts, greeting_speak}
@@ -1483,10 +1548,11 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
       caller = Map.fetch!(plan.participants, plan.entry_caller)
       {:ok, room} = CallEngine.TestCallStartup.start_call_raw(plan)
-      assert_receive {:test_tts_transport_started, voice, _}
       sink = start_supervised!({TestAudioOutputSink, observer: self()})
       attached = attach_command(plan, room, caller, "greeting-detach")
       assert {:ok, _} = TestTransferConnection.attach(attached, sink)
+      assert_receive {:test_tts_transport_started, voice, _}, 1_000
+      assert_eventually_open(plan)
       assert_receive {:test_tts_control, ^voice, speak}
       assert JSON.decode!(speak)["text"] == "Welcome to our service."
       assert_receive {:test_tts_control, ^voice, _flush}
@@ -1499,7 +1565,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
         )
 
         TestTextToSpeechTransport.deliver_audio(voice, :binary.copy(<<1, 0>>, 960))
-        assert_receive {:test_audio_output, ^sink, _}
+        assert_receive {:test_audio_output, ^sink, %{audio_scope: :conversation}}
         assert :ok = TestAudioOutputSink.playback_started(sink)
         assert :ok = TestAudioOutputSink.playback_progress(sink, @greeting_played_ms, 100)
 
@@ -1546,13 +1612,13 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     {:ok, room} = CallEngine.TestCallStartup.start_call_raw(plan)
-    assert_receive {:test_tts_transport_started, voice, _}
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     connection = "conn-settled-prefix"
 
     assert {:ok, _attachment} =
              TestTransferConnection.attach(attach_command(plan, room, caller, connection), sink)
 
+    assert_receive {:test_tts_transport_started, voice, _}, 1_000
     CallEngine.TestCallStartup.await_ready(room.room_id)
     assert_receive {:test_stt_transport_started, stt, _}
 
@@ -1646,14 +1712,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
-    assert_receive {:test_tts_transport_started, tts_transport, _connection}
     refute_receive {:test_agent_runtime_stream, _provider, _request}
 
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     command = attach_command(plan, room, caller, "conn-generated-greeting")
     assert {:ok, _attachment} = TestTransferConnection.attach(command, sink)
+    assert_receive {:test_tts_transport_started, tts_transport, _connection}, 1_000
     assert_receive {:test_stt_transport_started, _stt_transport, _connection}
 
+    assert_eventually_open(plan)
     assert_receive {:test_agent_runtime_stream, provider, request}
     prompt = List.last(request.messages)
     assert prompt.role == :user
@@ -1920,8 +1987,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     )
 
     TestTextToSpeechTransport.deliver_audio(tts_transport, <<1, 0, 2, 0>>)
-    assert_receive {:test_audio_output, ^sink, frame}
-    assert frame.audio_scope == scope
+    assert_receive {:test_audio_output, ^sink, %{audio_scope: ^scope, correlation_id: turn}}
 
     TestTextToSpeechTransport.deliver_control(
       tts_transport,
@@ -1932,7 +1998,7 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       })
     )
 
-    assert_receive {:test_audio_output_finish, ^sink, _turn_id}
+    assert_receive {:test_audio_output_finish, ^sink, ^turn}
     :ok = TestAudioOutputSink.playback_started(sink)
     :ok = TestAudioOutputSink.playback_completed(sink)
   end

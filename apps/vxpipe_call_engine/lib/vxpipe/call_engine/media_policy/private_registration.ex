@@ -24,6 +24,7 @@ defmodule Vxpipe.CallEngine.MediaPolicy.PrivateRegistration do
 
     %{
       scope: Map.take(scope, @scope_keys),
+      retain_group?: Map.get(scope, :retain_group?, false),
       monitor: Process.monitor(scope.owner),
       token: token,
       timer:
@@ -101,10 +102,27 @@ defmodule Vxpipe.CallEngine.MediaPolicy.PrivateRegistration do
       case Map.get(enforcers, pid(selection)) do
         %{private: lease} = registration when lease != nil ->
           release(lease)
-          Map.put(enforcers, pid(selection), %{registration | private: nil, group: nil})
+          group = if lease.retain_group?, do: {:after_commit, registration.group}
+          Map.put(enforcers, pid(selection), %{registration | private: nil, group: group})
 
         _ordinary ->
           enforcers
+      end
+    end)
+  end
+
+  # During the candidate barrier a selected actor is critical. Only a
+  # successfully committed source can recover its native allocation as a group.
+  def committed(enforcers, selected) do
+    Enum.reduce(selected, enforcers, fn selection, current ->
+      actor = pid(selection)
+
+      case Map.get(current, actor) do
+        %{group: {:after_commit, group}} = registration ->
+          Map.put(current, actor, %{registration | group: group})
+
+        _ordinary ->
+          current
       end
     end)
   end

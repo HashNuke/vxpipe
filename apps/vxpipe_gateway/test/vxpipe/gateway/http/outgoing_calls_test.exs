@@ -491,35 +491,29 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
     refute_receive {:test_outbound_leg_connect, _, _, _}, 30
   end
 
-  test "handler failure and a bounded controller timeout clean up without dialing", c do
+  test "outgoing submission precedes preparation of the agent handler", c do
     source =
-      source() |> put_in([:defaults, :capabilities, :model_inference, :model], "test:unavailable")
+      put_in(source(), [:defaults, :capabilities, :model_inference, :model], "test:blocked")
 
     assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
     assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
-    assert post(c, %{}, "handler-failed", flow: draft.flow_id).status == 503
-    refute_receive {:test_outbound_leg_connect, _, _, _}, 30
+    assert post(c, %{}, "handler-after-answer", flow: draft.flow_id).status == 201
+    assert_receive {:test_outbound_leg_connect, _, _, _}, 1_000
+    refute_received {:test_agent_runtime_model_preparing, _}
+  end
 
-    source = put_in(source, [:defaults, :capabilities, :model_inference, :model], "test:blocked")
-    assert {:ok, draft} = Calls.save_flow(c.tenant.key, source, c.options)
-    assert {:ok, _} = Calls.publish_flow(c.tenant.key, draft.flow_id, 1, c.options)
-
-    response =
-      post(c, %{}, "controller-timeout", flow: draft.flow_id, outgoing_start_timeout_ms: 100)
-
+  test "a bounded controller timeout preserves the dial claim", c do
+    response = post(c, %{}, "controller-timeout", block?: true, outgoing_start_timeout_ms: 100)
     assert response.status == 503
 
     assert %{"error" => %{"code" => "outgoing_submission_unknown", "retryable" => false}} =
              body(response)
 
-    replay = post(c, %{}, "controller-timeout", flow: draft.flow_id)
+    assert_receive {:test_outbound_leg_connect, _, _, _}, 1_000
+    replay = post(c, %{}, "controller-timeout")
     assert replay.status == 503
     assert body(replay) == body(response)
-
-    assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
-    monitor = Process.monitor(preparation)
-    assert_receive {:DOWN, ^monitor, :process, ^preparation, _}, 1_000
-    refute_receive {:test_outbound_leg_connect, _, _, _}, 30
+    refute_received {:test_outbound_leg_connect, _, _, _}
   end
 
   test "authentication, publication, direction and closed request shape prevent dialing", c do

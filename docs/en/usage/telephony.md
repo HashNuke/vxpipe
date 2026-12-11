@@ -94,6 +94,11 @@ after a lost response; a new key can create another real call.
 
 ## Transfers
 
+On an agent-handled phone call, Entry waits for the caller or outgoing callee to
+connect and for the optional opening to finish. The caller hears the configured
+agent transfer wait sound while the agent starts. Call Details shows this first
+transfer as **Entry: opening finished**.
+
 An agent may transfer only to destinations explicitly allowed by its flow.
 The platform transfer tool or a [keypad action](#keypad-presses-during-a-call)
 requests the operation; spoken text such as “I am transferring you” does not

@@ -57,6 +57,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
   def begin(%Request{trigger: %Vxpipe.CallEngine.KeypadPress{}} = request, nil, state),
     do: begin_admitted(request, nil, state)
 
+  def begin(%Request{trigger: %Vxpipe.CallEngine.EntryHandoff{}} = request, nil, state),
+    do: begin_admitted(request, nil, state)
+
   def begin(%Request{trigger: :model} = request, from, %State{} = state) do
     case Verdicts.consume(state, request) do
       {:ok, admitted, state} -> begin_admitted(admitted, from, state)

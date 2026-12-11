@@ -1,11 +1,21 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.KeypadPress
+  alias Vxpipe.CallEngine.{EntryHandoff, KeypadPress}
 
   alias Vxpipe.CallEngine.Event.ToolCallCompleted
   alias Vxpipe.CallEngine.Id
-  alias Vxpipe.CallEngine.RoomAuthority.{EventPublisher, FirstMessage, State}
+
+  alias Vxpipe.CallEngine.RoomAuthority.{
+    CallerIdle,
+    Entry,
+    EventPublisher,
+    FirstMessage,
+    ParticipantTransfer,
+    StartupReadiness,
+    State
+  }
+
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{History, Pending, Phase, Progress}
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
@@ -19,13 +29,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
         state = History.completed(released, pending.request)
         state = publish(pending.request, result, state)
         Pending.reply(pending, {:ok, result})
-        start_first_message(state, pending.request.caller_participant_id)
+
+        state = start_first_message(state, pending.request.caller_participant_id)
+        if pending.request.request_origin == :entry, do: CallerIdle.reconcile(state), else: state
 
       {:error, _reason} ->
         Progress.publish(pending, :failed, [], state, :destination_commit_unavailable)
         Pending.reply(pending, {:error, :unavailable})
         History.failed(state, pending.request, :destination_commit_unavailable, :failed)
-        exit(:shutdown)
+        exit(Pending.failure_reason(pending, state, :shutdown))
     end
   end
 
@@ -38,8 +50,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
   end
 
   @spec publish(Request.t(), map(), State.t()) :: State.t()
+  def publish(%Request{trigger: %EntryHandoff{}} = request, _result, state) do
+    state
+    |> Entry.release()
+    |> ParticipantTransfer.retire_source(
+      request.source_capability,
+      request.source_participant_id
+    )
+    |> StartupReadiness.release()
+  end
+
   def publish(%Request{trigger: %KeypadPress{}} = request, _result, state) do
-    Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.retire_source(
+    ParticipantTransfer.retire_source(
       state,
       request.source_capability,
       request.source_participant_id

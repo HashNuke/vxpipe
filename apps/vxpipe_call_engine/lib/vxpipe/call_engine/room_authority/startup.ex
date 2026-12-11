@@ -4,10 +4,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   alias Vxpipe.CallEngine.Capability.DeterministicText
   alias Vxpipe.CallEngine.Command.{CreateRoom, JoinParticipant}
 
-  alias Vxpipe.CallEngine.AgentRuntime.Coordinator, as: AgentRuntimeCoordinator
-
   alias Vxpipe.CallEngine.{
-    AgentActivationSupervisor,
     CallLifecycle,
     CallVariables,
     PlanStartup,
@@ -116,11 +113,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
          {:ok, state} <- start_human_receiver(entries, state),
          {:ok, state} <- Entry.start(plan, state) do
       runtime = %ParticipantTransferRuntime{plan: plan, startup_options: startup_options}
-      incarnation = state.snapshot.incarnation_id
 
       task =
         Task.Supervisor.async(Vxpipe.CallEngine.ReadinessTaskSupervisor, fn ->
-          {:startup_prepared, prepare_entries(plan, startup_options, incarnation)}
+          {:startup_prepared, PlanStartup.entry_speech(plan, entries, startup_options)}
         end)
 
       {:ok,
@@ -151,31 +147,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
          do: {:ok, %{state | text_capability_required?: false}}
   end
 
-  defp prepare_entries(plan, options, incarnation) do
-    owner = Keyword.fetch!(options, :owner)
-
-    with {:ok, startup} <- PlanStartup.new(plan, options),
-         {:ok, participant} <- prepare_receiver(startup, incarnation),
-         {:ok, voice} <-
-           prepare_text_to_speech(
-             startup.text_to_speech,
-             startup.receiver.participant_id,
-             incarnation,
-             owner
-           ) do
-      {:ok,
-       %{
-         configuration: startup,
-         participant: participant,
-         voice: voice
-       }}
-    end
-  rescue
-    _exception -> {:error, :entry_start_failed}
-  catch
-    :exit, _reason -> {:error, :entry_start_failed}
-  end
-
   defp prepare_opening(%{opening_audio: %{type: :text}} = plan, options, state, deadline) do
     incarnation = state.snapshot.incarnation_id
     owner = Keyword.fetch!(options, :owner)
@@ -201,76 +172,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
 
   defp prepare_opening(_plan, _options, _incarnation, _deadline), do: nil
 
-  defp prepare_receiver(%{receiver: %{kind: :human}}, _incarnation), do: {:ok, nil}
-
-  defp prepare_receiver(startup, incarnation) do
-    command = %{startup.receiver_command | deadline: DateTime.add(DateTime.utc_now(), 5, :second)}
-
-    ParticipantLifecycle.prepare(
-      command,
-      incarnation,
-      entry_activation_options(startup.agent_activation)
-    )
+  def install(runtimes, state) do
+    {:ok,
+     %{
+       state
+       | speech_to_text_runtime: runtimes,
+         text_capability_required?: false,
+         startup: %{state.startup | task: nil, status: :prepared}
+     }}
   end
-
-  def install(prepared, state) do
-    with {:ok, state} <- commit_receiver(prepared.participant, state) do
-      startup = prepared.configuration
-
-      state = %{
-        state
-        | speech_to_text_runtime: startup.speech_to_text_runtimes,
-          text_to_speech_capability: activate_text_to_speech(prepared.voice),
-          text_to_speech_runtime: startup.text_to_speech,
-          speech_to_speech_runtime: startup.speech_to_speech,
-          startup: %{state.startup | task: nil, status: :prepared}
-      }
-
-      bind_entry_receiver(startup, state)
-    end
-  end
-
-  defp commit_receiver(nil, state), do: {:ok, state}
-
-  defp commit_receiver(participant, state) do
-    with {:ok, _snapshot, state} <- ParticipantLifecycle.commit(participant, state),
-         do: {:ok, state}
-  end
-
-  defp bind_entry_receiver(%{receiver: %{kind: :human}}, state), do: {:ok, state}
-
-  defp bind_entry_receiver(
-         %{agent_activation: nil, speech_to_speech: speech_to_speech} = startup,
-         state
-       )
-       when not is_nil(speech_to_speech) do
-    _ = startup
-    state = %{state | text_capability: nil, text_capability_required?: false}
-
-    state =
-      Enum.reduce(state.connections, state, fn {_id, connection}, state ->
-        Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.maybe_start(state, connection)
-      end)
-
-    {:ok, state}
-  end
-
-  defp bind_entry_receiver(startup, state) do
-    receiver = startup.receiver
-
-    capability = %{
-      activation_id: receiver.activation_id,
-      module: AgentRuntimeCoordinator,
-      monitor: nil,
-      participant_id: receiver.participant_id,
-      pid: AgentActivationSupervisor.child_ref(receiver.activation_id, :coordinator)
-    }
-
-    {:ok, %{state | text_capability: capability}}
-  end
-
-  defp entry_activation_options(nil), do: []
-  defp entry_activation_options(options) when is_list(options), do: [agent_activation: options]
 
   defp start_text_capability(:deterministic_text, participant_id, state) do
     case RoomCapabilitySupervisor.start_deterministic_text(

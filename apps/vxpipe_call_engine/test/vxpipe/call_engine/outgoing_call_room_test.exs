@@ -71,6 +71,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
       refute_receive {:test_audio_output, ^sink, _}, 30
       track = %{track_id: "callee-audio", codec: :linear16, sample_rate: 16_000, channels: 1}
       assert {:ok, _attachment} = attach(plan, room, sink, input_track: track)
+      CallEngine.TestCallStartup.await_ready(room.room_id)
       output = collect_opening(sink, [])
       {:ok, config} = CallEngine.Provider.MorseCode.Config.new(unit_duration_ms: 20)
       {:ok, decoder} = CallEngine.Provider.MorseCode.Decoder.new(%{config | sample_rate: 16_000})
@@ -385,12 +386,10 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
              )
   end
 
-  test "prepares the handler before one dial and opens the default greeting only after callee media" do
+  test "dials once and transfers from Entry when the callee connects" do
     plan = plan(model: "test:blocked")
     assert {:ok, room} = start_call(plan)
-    assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
-    refute_receive {:test_outbound_leg_connect, _, _, _}, 50
-    send(preparation, :release_test_agent_runtime_model)
+    refute_receive {:test_agent_runtime_model_preparing, _}, 50
     assert_receive {:test_outbound_leg_connect, _, request, timeout}, 1_000
     assert request.purpose == :initial
     assert request.room_owner == authority(plan)
@@ -401,6 +400,12 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
     assert {:ok, %ConnectionAttachment{admission: :main, transfer_attempt_id: nil}} =
              attach(plan, room)
 
+    assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
+    pending = :sys.get_state(authority(plan)).pending_participant_transfer
+    assert pending.request.request_origin == :entry
+    assert pending.request.source_activation_id == pending.request.trigger.activation_id
+    assert pending.request.tool_call_id == nil
+    send(preparation, :release_test_agent_runtime_model)
     assert_receive {:test_agent_runtime_stream, _, greeting}, 2_000
     assert List.last(greeting.messages).origin == :engine
     refute_receive {:test_outbound_leg_connect, _, _, _}, 50
@@ -546,15 +551,21 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
                    1_000
   end
 
-  test "media attached during handler preparation is reconciled when the dial is accepted" do
-    plan = plan(model: "test:blocked")
+  test "ends the call when the initial agent cannot be prepared" do
+    plan = plan(model: "test:blocked-unavailable")
     assert {:ok, room} = start_call(plan)
-    assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
-    assert {:ok, _} = attach(plan, room)
-    send(preparation, :release_test_agent_runtime_model)
     assert_receive {:test_outbound_leg_connect, _, _, _}, 1_000
-    assert_receive {:test_agent_runtime_stream, _, _}, 2_000
-    assert_receive {:test_call_lifecycle_timer_cancelled, {_, _, :outgoing_ring}}, 1_000
+    owner = authority(plan)
+    monitor = Process.monitor(owner)
+    assert {:ok, _} = attach(plan, room)
+    assert_receive {:test_agent_runtime_model_preparing, preparer}, 1_000
+    send(preparer, :release_test_agent_runtime_model)
+
+    assert_receive {:DOWN, ^monitor, :process, ^owner,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   2_000
+
+    refute_received {:test_call_ready, _}
   end
 
   test "readiness allows the full configured ring budget after handler preparation" do
@@ -683,12 +694,18 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
 
   defp collect_opening(sink, frames) do
     receive do
-      {:test_audio_output, ^sink, frame} ->
+      {:test_audio_output, ^sink, %{audio_scope: :conversation} = frame} ->
         assert frame.sample_rate == 16_000
         collect_opening(sink, [frame.payload | frames])
 
-      {:test_audio_output_finish, ^sink, _turn} ->
+      {:test_audio_output_finish, ^sink, _turn} when frames != [] ->
         frames |> Enum.reverse() |> IO.iodata_to_binary()
+
+      {:test_audio_output, ^sink, _private} ->
+        collect_opening(sink, frames)
+
+      {:test_audio_output_finish, ^sink, _cue} ->
+        collect_opening(sink, frames)
     after
       2_000 -> flunk("native opening did not reach the callee sink")
     end

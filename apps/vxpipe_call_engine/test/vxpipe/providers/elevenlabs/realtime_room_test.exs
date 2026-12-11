@@ -494,7 +494,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
     plan = compile_plan()
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     agent = Map.fetch!(plan.participants, plan.entry_receiver)
-    sink = start_supervised!({TestAudioOutputSink, observer: self(), block_output: true})
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
     bindings = %{
       {plan.tenant_id, "elevenlabs", "default"} => %{"api_key" => "synthetic-room-key"}
@@ -502,7 +502,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
 
     assert {:ok, room} =
              TestCallStartup.start_call(plan,
-               credential_source: {TestTenantCredentialSource, {self(), bindings}}
+               credential_source: {TestTenantCredentialSource, {:await, self(), bindings}}
              )
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
@@ -514,33 +514,6 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
       )
 
     on_exit(fn -> DynamicSupervisor.terminate_child(CallEngine.RoomSupervisor, room_tree) end)
-    observer = self()
-
-    # Preserve the compiled provider, credentials, prompt and options. Only replace private I/O.
-    state =
-      :sys.replace_state(authority, fn state ->
-        runtime = state.speech_to_speech_runtime
-
-        private =
-          Keyword.merge(runtime.provider_private,
-            api_module: TestElevenLabsRealtimeAPI,
-            wire_module: Wire,
-            wire_options: [observer: observer]
-          )
-
-        %{state | speech_to_speech_runtime: %{runtime | provider_private: private}}
-      end)
-
-    assert {RealtimeSession, public} = state.speech_to_speech_runtime.provider
-    assert Keyword.fetch!(public, :turn_control) == "provider"
-    config = Keyword.fetch!(state.speech_to_speech_runtime.provider_private, :config)
-    native = Realtime.session(config)
-
-    assert get_in(native, ["audio", "input", "turn_detection"]) == %{
-             "type" => "semantic_vad",
-             "create_response" => true,
-             "interrupt_response" => false
-           }
 
     assert {:ok, command} =
              AttachConnection.new(
@@ -555,9 +528,30 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
 
     track = %{track_id: "microphone", codec: :linear16, sample_rate: 24_000, channels: 1}
     assert {:ok, _attachment} = TestTransferConnection.attach(command, sink, input_track: track)
+
+    runtime =
+      TestCallStartup.install_sts_fixture(authority,
+        api_module: TestElevenLabsRealtimeAPI,
+        wire_module: Wire,
+        wire_options: [observer: self()]
+      )
+
+    assert {RealtimeSession, public} = runtime.provider
+    assert Keyword.fetch!(public, :turn_control) == "provider"
+    config = Keyword.fetch!(runtime.provider_private, :config)
+    native = Realtime.session(config)
+
+    assert get_in(native, ["audio", "input", "turn_detection"]) == %{
+             "type" => "semantic_vad",
+             "create_response" => true,
+             "interrupt_response" => false
+           }
+
     assert_receive {:realtime_wire, wire}, 5_000
     assert :ok = Wire.deliver(wire, %{"type" => "session.created", "session" => native})
     TestCallStartup.await_ready(plan.room_id)
+    TestCallStartup.discard_setup_audio(sink)
+    assert :ok = GenServer.call(sink, {:block_output, true})
     attachment = TestTransferConnection.attachment(command)
     assert attachment.media_ingress == nil
 

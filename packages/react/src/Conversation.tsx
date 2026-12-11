@@ -194,6 +194,7 @@ function ActivityRow({ event, snapshot, theme, onShowTool, focusRef }: {
       <span>{event.text}
         {trigger && <span className="vx-transfer-trigger">{trigger.type === "dtmf"
           ? `Keypad: Key ${trigger.key} pressed by ${presser(trigger.pressedBy)}`
+          : trigger.type === "entry" ? "Entry: opening finished"
           : tool && onShowTool ? <button className="vx-history-link" onClick={() => onShowTool(tool.id)}>Agent tool call</button>
           : "Agent tool call"}</span>}
       </span>

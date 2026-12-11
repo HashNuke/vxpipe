@@ -446,7 +446,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
               History.failed(state, pending.request, :destination_commit_unavailable, :failed)
 
             Pending.reply(pending, {:error, :unavailable})
-            {:stop, :handoff_commit_failed, state}
+            {:stop, Pending.failure_reason(pending, state, :handoff_commit_failed), state}
         end
 
       {:release, %{stage: :releasing}, {:ok, ready}} ->
@@ -498,7 +498,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     Progress.publish(pending, :failed, [], state, cause)
     Pending.reply(pending, {:error, :unavailable})
     state = History.failed(state, pending.request, cause, :failed)
-    {:stop, :handoff_release_failed, state}
+    {:stop, Pending.failure_reason(pending, state, :handoff_release_failed), state}
   end
 
   defp record_output_generation(state, released) do
@@ -614,13 +614,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     Cleanup.discard_destination(pending.request)
     state = ConnectionLifecycle.discard_transfer(pending.attempt_id, :transfer_failed, state)
 
-    if MapSet.size(state.held_participant_ids) > 0 do
-      start_recovery(pending, cause, state)
-    else
-      state = History.failed(state, pending.request, cause, :not_required)
-      Progress.publish(pending, :recovered, [], state, cause)
-      Pending.reply(pending, {:error, :unavailable})
-      %{state | pending_participant_transfer: nil}
+    cond do
+      pending.request.request_origin == :entry ->
+        state = History.failed(state, pending.request, cause, :not_required)
+        Progress.publish(pending, :failed, [], state, cause)
+        Vxpipe.CallEngine.RoomAuthority.StartupReadiness.failed(state, :entry_start_failed)
+        %{state | pending_participant_transfer: nil}
+
+      MapSet.size(state.held_participant_ids) > 0 ->
+        start_recovery(pending, cause, state)
+
+      true ->
+        state = History.failed(state, pending.request, cause, :not_required)
+        Progress.publish(pending, :recovered, [], state, cause)
+        Pending.reply(pending, {:error, :unavailable})
+        %{state | pending_participant_transfer: nil}
     end
   end
 

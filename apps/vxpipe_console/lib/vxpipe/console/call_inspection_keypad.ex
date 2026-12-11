@@ -61,6 +61,9 @@ defmodule Vxpipe.Console.CallInspectionKeypad do
     end
   end
 
+  defp trigger(%{"type" => "entry", "reason" => "opening_completed"}, _, _),
+    do: %{"type" => "entry", "reason" => "opening_completed"}
+
   defp trigger(_, _, _), do: nil
 
   defp identity(%{"key" => key, "event_id" => event, "pressed_by" => presser}, context)
