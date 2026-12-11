@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
 
   use GenServer
 
+  alias Vxpipe.CallEngine.Entry.{OpeningVoice, Playback}
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.{CallLifecycle, EntryHandoff, Id, RoomParticipantSupervisor}
   alias Vxpipe.CallEngine.Archive.Recorder
@@ -14,18 +15,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
     FirstMessage,
     ParticipantLifecycle,
     ParticipantTransfer,
-    Startup,
     StartupReadiness
   }
 
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @enforce_keys [:binding, :monitor]
-  defstruct @enforce_keys ++ [timer: nil]
+  defstruct @enforce_keys ++ [timer: nil, playback: nil, voice_preparation: nil]
 
   @type t :: %__MODULE__{
           binding: {Participant.t(), String.t(), pid()},
           monitor: reference(),
+          playback: Playback.t() | nil,
+          voice_preparation: map() | nil,
           timer: reference() | nil
         }
 
@@ -36,18 +38,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   @impl true
   def init(identity), do: {:ok, identity}
 
-  def start(plan, state) do
+  def start(plan, options, deadline, state) do
     entry = Map.fetch!(plan.participants, "__entry__")
 
     if entry.opening || entry.keypad_actions != [] ||
          Map.fetch!(plan.participants, plan.entry_receiver).kind == :agent do
-      start_run(plan, state)
+      start_run(plan, options, deadline, state)
     else
       {:ok, state}
     end
   end
 
-  defp start_run(plan, state) do
+  defp start_run(plan, options, deadline, state) do
     entry = Map.fetch!(plan.participants, "__entry__")
     id = entry.participant_id
     activation = Id.generate(:activation)
@@ -66,7 +68,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
     with {:ok, supervisor, ^snapshot} <-
            RoomParticipantSupervisor.start_entry(snapshot, activation),
          pid when is_pid(pid) <- GenServer.whereis(via(activation)),
-         {:ok, _snapshot} <- Authority.admit(state.media_policy_authority, id) do
+         {:ok, _snapshot} <- Authority.admit(state.media_policy_authority, id),
+         {:ok, preparation} <- OpeningVoice.prepare(entry, activation, plan, options, deadline) do
       recorder =
         state.archive_recorder
         |> Recorder.bind_participant_activation(id, activation)
@@ -77,6 +80,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
          state
          | entry_run: %__MODULE__{
              binding: {entry, activation, pid},
+             playback: Playback.new(plan, Keyword.fetch!(options, :opening_audio)),
+             voice_preparation: preparation,
              monitor: Process.monitor(supervisor)
            },
            participant_supervisors: Map.put(state.participant_supervisors, id, supervisor),
@@ -86,6 +91,134 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
       _unavailable -> {:error, :entry_start_failed}
     end
   end
+
+  def opening_phase(%{entry_run: %{playback: %{phase: phase}}}), do: phase
+  def opening_phase(_state), do: :open
+
+  def admission(state), do: if(opening_phase(state) == :open, do: :open, else: :opening_audio)
+
+  def start_opening(
+        %{entry_run: %{binding: {_, activation, _}, playback: playback}} = state,
+        command,
+        connection
+      ) do
+    with {:ok, updated} <-
+           Playback.start(playback, command, connection, state.snapshot, self(), activation) do
+      {:ok, put_in(state.entry_run.playback, updated)}
+    end
+  end
+
+  def start_opening(state, _command, _connection), do: {:ok, state}
+
+  def current_opening_target(%{entry_run: %{playback: playback}} = state) do
+    {id, pid, sink} = playback.target_connection
+
+    with %{pid: ^pid, output_sink: ^sink} = connection <- Map.get(state.connections, id),
+         policy = Authority.snapshot(state.media_policy_authority),
+         true <- MapSet.member?(policy.present_participant_ids, playback.target_participant_id) do
+      {:ok, connection}
+    else
+      _unavailable -> {:error, :opening_audio_unavailable}
+    end
+  end
+
+  def release_opening(state) do
+    with {:ok, updated} <- Playback.release(state.entry_run.playback) do
+      {:ok, put_in(state.entry_run.playback, updated)}
+    end
+  end
+
+  def opening_prepared(
+        %{
+          entry_run: %{
+            binding: {_, activation, _},
+            voice_preparation: %{token: token, monitor: monitor}
+          }
+        } = state,
+        activation,
+        token,
+        result
+      ) do
+    Process.demonitor(monitor, [:flush])
+
+    case result do
+      {:ok, voice} ->
+        entry = %{
+          state.entry_run
+          | voice_preparation: nil,
+            playback: Playback.install_voice(state.entry_run.playback, voice)
+        }
+
+        StartupReadiness.reply(
+          StartupReadiness.opening_changed(%{state | entry_run: entry}),
+          state
+        )
+
+      _failed ->
+        opening_failed(state)
+    end
+  end
+
+  def opening_prepared(state, _activation, _token, _result), do: {:noreply, state}
+
+  def first_frame(
+        %{entry_run: %{playback: %{phase: :preparing, gate: gate} = playback}} = state,
+        gate
+      ) do
+    updated = put_in(state.entry_run.playback, Playback.ready(playback, gate))
+    StartupReadiness.reply(StartupReadiness.opening_changed(updated), state)
+  end
+
+  def first_frame(state, _stale_gate), do: {:noreply, state}
+
+  def text_playout(%{entry_run: %{playback: playback}} = state, voice, request, status) do
+    playout_result(Playback.text_completed?(playback, voice, request, status), state)
+  end
+
+  def text_playout(state, _voice, _request, _status), do: {:noreply, state}
+
+  def asset_playout(%{entry_run: %{playback: playback}} = state, worker, request, status) do
+    playout_result(Playback.asset_completed?(playback, worker, request, status), state)
+  end
+
+  def asset_playout(state, _worker, _request, _status), do: {:noreply, state}
+
+  defp playout_result(true, state) do
+    case current_opening_target(state) do
+      {:ok, _connection} ->
+        updated = update_in(state.entry_run.playback, &Playback.complete/1)
+        StartupReadiness.reply(StartupReadiness.opening_changed(updated), state)
+
+      {:error, _unavailable} ->
+        opening_failed(state)
+    end
+  end
+
+  defp playout_result(false, state), do: {:noreply, state}
+
+  def asset_failed(%{entry_run: %{playback: playback}} = state, worker, request) do
+    if Playback.asset_failure?(playback, worker, request),
+      do: opening_failed(state),
+      else: {:noreply, state}
+  end
+
+  def asset_failed(state, _worker, _request), do: {:noreply, state}
+
+  def opening_failed(state) do
+    Playback.failed(state.entry_run.playback)
+    StartupReadiness.failed(state, :opening_audio_unavailable)
+    {:stop, :opening_audio_unavailable, state}
+  end
+
+  def voice?(%{entry_run: %{playback: playback}}, pid), do: Playback.capability?(playback, pid)
+  def voice?(_state, _pid), do: false
+
+  def worker_down?(%{entry_run: %{voice_preparation: %{monitor: monitor}}}, monitor), do: true
+
+  def worker_down?(%{entry_run: %{playback: playback}}, monitor),
+    do: Playback.worker_monitor?(playback, monitor)
+
+  def worker_down?(_state, _monitor), do: false
 
   def startup_prepared(%{entry_run: %{binding: {entry, activation, _}, timer: nil}} = state)
       when entry.keypad_actions != [] do
@@ -230,13 +363,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
     state = cancel_wait(state)
     %{binding: {entry, _, _}, monitor: monitor} = state.entry_run
     id = entry.participant_id
-    :ok = Startup.discard_text_to_speech(state.opening_audio.capability, state)
     Process.demonitor(monitor, [:flush])
 
     %{
       state
       | entry_run: nil,
-        opening_audio: %{state.opening_audio | capability: nil},
         committed_departures: MapSet.delete(state.committed_departures, id),
         participant_supervisors: Map.delete(state.participant_supervisors, id),
         archive_recorder: Recorder.participant_left(state.archive_recorder, id, :normal)

@@ -11,7 +11,8 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
     Settings
   }
 
-  alias Vxpipe.CallEngine.{Id, RoomCapabilitySupervisor, TextToSpeechRequest}
+  alias Vxpipe.CallEngine.{Id, TextToSpeechRequest}
+  alias Vxpipe.CallEngine.Entry.CapabilitySupervisor, as: EntryCapabilitySupervisor
 
   @type result ::
           {:ok, TextToSpeechRequest.t(), nil}
@@ -29,11 +30,12 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
     participant_id = Keyword.fetch!(options, :participant_id)
     owner = Keyword.fetch!(options, :owner)
     settings = Keyword.fetch!(options, :settings)
+    activation_id = Keyword.fetch!(options, :activation_id)
     cache_key = AssetCache.text_key(snapshot.tenant_id, text, cache_identity)
 
     case fetch_cached(settings, cache_key) do
       {:ok, %Asset{} = asset} ->
-        play_cached(command, output_sink, snapshot, owner, participant_id, asset)
+        play_cached(command, output_sink, snapshot, owner, participant_id, asset, activation_id)
 
       :miss ->
         synthesize_and_cache(
@@ -44,7 +46,8 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
           capability,
           participant_id,
           cache_key,
-          settings
+          settings,
+          activation_id
         )
     end
   end
@@ -55,7 +58,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
     :exit, _reason -> :miss
   end
 
-  defp play_cached(command, output_sink, snapshot, owner, participant_id, asset) do
+  defp play_cached(command, output_sink, snapshot, owner, participant_id, asset, activation_id) do
     request = %CachedPlaybackRequest{
       tenant_id: snapshot.tenant_id,
       room_id: snapshot.room_id,
@@ -67,8 +70,8 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
       output_sink: output_sink
     }
 
-    case RoomCapabilitySupervisor.start_cached_opening_audio(
-           snapshot.incarnation_id,
+    case EntryCapabilitySupervisor.start_cached_opening_audio(
+           activation_id,
            owner,
            request,
            asset
@@ -86,7 +89,8 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
          capability,
          participant_id,
          cache_key,
-         settings
+         settings,
+         activation_id
        ) do
     command_id = Id.generate(:command)
     correlation_id = Id.generate(:turn)
@@ -100,10 +104,7 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
       target_sink: output_sink
     ]
 
-    case RoomCapabilitySupervisor.start_opening_audio_text_cache(
-           snapshot.incarnation_id,
-           cache_options
-         ) do
+    case EntryCapabilitySupervisor.start_opening_audio_cache_sink(activation_id, cache_options) do
       {:ok, cache_sink} ->
         request =
           text_request(
@@ -116,20 +117,20 @@ defmodule Vxpipe.CallEngine.OpeningAudio.TextPreparation do
             cache_sink
           )
 
-        submit(capability, request, snapshot.incarnation_id, cache_sink)
+        submit(capability, request, activation_id, cache_sink)
 
       {:error, _reason} ->
         {:error, :unavailable}
     end
   end
 
-  defp submit(capability, request, incarnation_id, cache_sink) do
+  defp submit(capability, request, activation_id, cache_sink) do
     case TextToSpeech.synthesize(capability, request) do
       :ok ->
         {:ok, request, nil}
 
       {:error, _reason} ->
-        _ = RoomCapabilitySupervisor.stop_capability(incarnation_id, cache_sink)
+        _ = EntryCapabilitySupervisor.stop_worker(activation_id, cache_sink)
         {:error, :unavailable}
     end
   end

@@ -1,9 +1,9 @@
-defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
+defmodule Vxpipe.CallEngine.Entry.Playback do
   @moduledoc false
 
   alias Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio, as: OpeningSource
-  alias Vxpipe.CallEngine.RoomAuthority.Startup
-  alias Vxpipe.CallEngine.Command.{AttachConnection, CreateRoom}
+  alias Vxpipe.CallEngine.Command.AttachConnection
+  alias Vxpipe.CallEngine.Entry.CapabilitySupervisor
 
   alias Vxpipe.CallEngine.OpeningAudio.{
     CachedPlaybackRequest,
@@ -17,7 +17,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
     Error,
     Id,
     ResolvedCallPlan,
-    RoomCapabilitySupervisor,
     Telemetry,
     TextToSpeechRequest
   }
@@ -26,6 +25,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
   @enforce_keys [:participant_id, :phase, :settings, :source, :target_participant_id]
   defstruct @enforce_keys ++
               [
+                activation_id: nil,
+                target_connection: nil,
                 capability: nil,
                 gate: nil,
                 gate_monitor: nil,
@@ -43,6 +44,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
           source: nil | OpeningSource.t(),
           participant_id: nil | String.t(),
           target_participant_id: nil | String.t(),
+          activation_id: nil | String.t(),
+          target_connection: nil | {String.t(), pid(), pid()},
           settings: nil | Settings.t(),
           capability: nil | map(),
           gate: nil | pid(),
@@ -53,29 +56,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
           monitor: nil | reference()
         }
 
-  @spec new(CreateRoom.t() | ResolvedCallPlan.t(), nil | Settings.t()) :: t()
-  def new(%CreateRoom{}, _settings), do: open()
-
+  @spec new(ResolvedCallPlan.t(), nil | Settings.t()) :: t()
   def new(
-        %ResolvedCallPlan{participants: %{"__entry__" => %{opening: %OpeningSource{} = source}}} =
+        %ResolvedCallPlan{participants: %{"__entry__" => %{opening: %OpeningSource{}} = entry}} =
           plan,
         settings
       ) do
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
     %__MODULE__{
-      participant_id: Map.fetch!(plan.participants, "__entry__").participant_id,
+      participant_id: entry.participant_id,
       phase: :awaiting_connection,
       settings: settings,
-      source: source,
+      source: entry.opening,
       target_participant_id: caller.participant_id
     }
   end
 
   def new(%ResolvedCallPlan{}, _settings), do: open()
 
-  @spec open() :: t()
-  def open do
+  defp open do
     %__MODULE__{
       participant_id: nil,
       phase: :open,
@@ -85,70 +85,83 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
     }
   end
 
-  @spec admission(t()) :: :open | :opening_audio
-  def admission(%__MODULE__{phase: :open}), do: :open
-  def admission(%__MODULE__{}), do: :opening_audio
+  @spec install_voice(t(), nil | map()) :: t()
+  def install_voice(%__MODULE__{} = playback, nil), do: playback
 
-  @spec prepare(t(), nil | Vxpipe.CallEngine.TextToSpeechRuntime.t(), struct()) ::
-          {:ok, t()} | {:error, term()}
-  def prepare(opening, nil, _state), do: {:ok, opening}
-
-  def prepare(%__MODULE__{} = opening, runtime, state) do
-    with {:ok, capability} <-
-           Startup.prepare_text_to_speech(runtime, opening.participant_id, state) do
-      {:ok, %{opening | capability: Startup.activate_text_to_speech(capability)}}
-    end
+  def install_voice(%__MODULE__{} = playback, %{pid: pid} = binding) when is_pid(pid) do
+    %{playback | capability: Map.put(binding, :monitor, Process.monitor(pid))}
   end
+
+  def install_voice(%__MODULE__{} = playback, _binding), do: playback
 
   @spec capability?(t(), pid()) :: boolean()
   def capability?(%__MODULE__{capability: %{pid: pid}}, pid), do: true
   def capability?(%__MODULE__{}, _pid), do: false
 
-  @spec start(t(), AttachConnection.t(), map(), struct(), pid()) ::
+  @spec start(t(), AttachConnection.t(), map(), map(), pid(), String.t()) ::
           {:ok, t()} | {:error, Error.t()}
-  def start(%__MODULE__{phase: phase} = opening, _command, _connection, _snapshot, _owner)
-      when phase != :awaiting_connection,
-      do: {:ok, opening}
-
   def start(
-        %__MODULE__{capability: nil, source: %OpeningSource{type: :text}} = opening,
+        %__MODULE__{phase: phase} = playback,
         _command,
         _connection,
         _snapshot,
-        _owner
-      ),
-      do: {:ok, opening}
+        _owner,
+        _activation
+      )
+      when phase != :awaiting_connection,
+      do: {:ok, playback}
 
-  def start(opening, command, connection, snapshot, owner)
-      when command.participant_id == opening.target_participant_id and
-             is_pid(connection.output_sink) do
+  def start(
+        %__MODULE__{capability: nil, source: %OpeningSource{type: :text}} = playback,
+        _command,
+        _connection,
+        _snapshot,
+        _owner,
+        _activation
+      ),
+      do: {:ok, playback}
+
+  def start(playback, command, connection, snapshot, owner, activation_id)
+      when command.participant_id == playback.target_participant_id and
+             is_pid(connection.output_sink) and is_pid(owner) and is_binary(activation_id) do
     options = [
       owner: owner,
-      target_participant_id: opening.target_participant_id,
+      target_participant_id: playback.target_participant_id,
       output_sink: connection.output_sink,
       connection_id: command.connection_id
     ]
 
-    with {:ok, gate} <-
-           RoomCapabilitySupervisor.start_opening_audio_gate(snapshot.incarnation_id, options),
-         {:ok, opening} <-
-           start_playback(opening, command, %{connection | output_sink: gate}, snapshot, owner) do
-      {:ok, %{opening | gate: gate, gate_monitor: Process.monitor(gate), phase: :preparing}}
+    with {:ok, gate} <- CapabilitySupervisor.start_opening_audio_gate(activation_id, options),
+         {:ok, playback} <-
+           start_playback(
+             %{
+               playback
+               | activation_id: activation_id,
+                 target_connection:
+                   {command.connection_id, connection.pid, connection.output_sink}
+             },
+             command,
+             %{connection | output_sink: gate},
+             snapshot,
+             owner,
+             activation_id
+           ) do
+      {:ok, %{playback | gate: gate, gate_monitor: Process.monitor(gate), phase: :preparing}}
     else
       _failed -> {:error, unavailable()}
     end
   end
 
-  def start(opening, _command, _connection, _snapshot, _owner), do: {:ok, opening}
+  def start(playback, _command, _connection, _snapshot, _owner, _activation), do: {:ok, playback}
 
-  def ready(%__MODULE__{gate: gate, phase: :preparing} = opening, gate),
-    do: %{opening | phase: :ready}
+  def ready(%__MODULE__{gate: gate, phase: :preparing} = playback, gate),
+    do: %{playback | phase: :ready}
 
-  def ready(opening, _gate), do: opening
+  def ready(playback, _gate), do: playback
 
-  def release(%__MODULE__{gate: gate, phase: :ready} = opening) do
+  def release(%__MODULE__{gate: gate, phase: :ready} = playback) do
     case PlaybackGate.release(gate) do
-      :ok -> {:ok, %{opening | phase: :playing}}
+      :ok -> {:ok, %{playback | phase: :playing}}
       _failed -> {:error, unavailable()}
     end
   catch
@@ -162,14 +175,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
            phase: :awaiting_connection,
            settings: %Settings{},
            source: %OpeningSource{type: :text, text: text}
-         } = opening,
+         } = playback,
          %AttachConnection{} = command,
          %{output_sink: output_sink},
          snapshot,
-         owner
+         owner,
+         activation_id
        )
        when is_pid(output_sink) and is_pid(capability) and is_pid(owner) and is_binary(text) and
-              is_map(cache_identity) do
+              is_map(cache_identity) and is_binary(activation_id) do
     options = [
       text: text,
       command: command,
@@ -179,19 +193,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
       snapshot: snapshot,
       participant_id: participant_id,
       owner: owner,
-      settings: opening.settings
+      activation_id: activation_id,
+      settings: playback.settings
     ]
 
     started_at = Telemetry.started_at()
 
     case TextPreparation.start(options) do
       {:ok, request, nil} ->
-        {:ok, %{opening | phase: :playing, request: request, started_at: started_at}}
+        {:ok, %{playback | phase: :playing, request: request, started_at: started_at}}
 
       {:ok, request, worker} when is_pid(worker) ->
         {:ok,
          %{
-           opening
+           playback
            | monitor: Process.monitor(worker),
              phase: :playing,
              request: request,
@@ -211,13 +226,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
            phase: :awaiting_connection,
            settings: %Settings{} = settings,
            source: %OpeningSource{type: :file_url, url: url}
-         } = opening,
+         } = playback,
          %AttachConnection{} = command,
          %{output_sink: output_sink},
          snapshot,
-         owner
+         owner,
+         activation_id
        )
-       when is_pid(output_sink) and is_pid(owner) and is_binary(url) do
+       when is_pid(output_sink) and is_pid(owner) and is_binary(url) and is_binary(activation_id) do
     request = %FilePlaybackRequest{
       tenant_id: snapshot.tenant_id,
       room_id: snapshot.room_id,
@@ -232,16 +248,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
 
     started_at = Telemetry.started_at()
 
-    case RoomCapabilitySupervisor.start_opening_audio(
-           snapshot.incarnation_id,
-           owner,
-           request,
-           settings
-         ) do
+    case CapabilitySupervisor.start_opening_audio(activation_id, owner, request, settings) do
       {:ok, worker} ->
         {:ok,
          %{
-           opening
+           playback
            | monitor: Process.monitor(worker),
              phase: :playing,
              request: request,
@@ -255,53 +266,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
     end
   end
 
-  @spec playback(t(), TextToSpeechRequest.t(), :started | :completed | tuple()) ::
-          :unrelated | {:handled, t()}
-  def playback(
-        %__MODULE__{phase: :playing, request: expected} = opening,
+  def text_completed?(
+        %__MODULE__{phase: :playing, request: expected, capability: %{pid: voice}},
+        voice,
         %TextToSpeechRequest{purpose: :opening_audio} = request,
-        status
-      ) do
-    if matching_text_request?(expected, request) do
-      case status do
-        :completed -> {:handled, opened(opening)}
-        _started_or_progress -> {:handled, opening}
-      end
-    else
-      :unrelated
-    end
-  end
+        :completed
+      ),
+      do: matching_text_request?(expected, request)
 
-  def playback(%__MODULE__{}, %TextToSpeechRequest{}, _status), do: :unrelated
+  def text_completed?(_playback, _voice, _request, _status), do: false
 
-  @spec asset_playback(
-          t(),
-          pid(),
-          FilePlaybackRequest.t() | CachedPlaybackRequest.t(),
-          :started | :completed | tuple()
-        ) ::
-          :unrelated | {:handled, t()}
-  def asset_playback(
-        %__MODULE__{phase: :playing, request: expected, worker: worker} = opening,
+  def asset_completed?(
+        %__MODULE__{phase: :playing, request: expected, worker: worker},
         worker,
         request,
-        status
-      ) do
-    if matching_asset_request?(expected, request) do
-      case status do
-        :completed ->
-          Process.demonitor(opening.monitor, [:flush])
-          {:handled, opened(opening)}
+        :completed
+      ),
+      do: matching_asset_request?(expected, request)
 
-        _started_or_progress ->
-          {:handled, opening}
-      end
-    else
-      :unrelated
-    end
-  end
-
-  def asset_playback(%__MODULE__{}, _worker, _request, _status), do: :unrelated
+  def asset_completed?(_playback, _worker, _request, _status), do: false
 
   @spec asset_failure?(t(), pid(), FilePlaybackRequest.t() | CachedPlaybackRequest.t()) ::
           boolean()
@@ -372,13 +355,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
 
   defp matching_asset_request?(_expected, _request), do: false
 
-  defp opened(%__MODULE__{source: %OpeningSource{type: source}, started_at: started_at} = opening) do
+  def complete(
+        %__MODULE__{source: %OpeningSource{type: source}, started_at: started_at} = playback
+      ) do
     Telemetry.opening_audio_stop(started_at, source, :completed)
-    Process.demonitor(opening.gate_monitor, [:flush])
-    RoomCapabilitySupervisor.stop_capability(opening.request.incarnation_id, opening.gate)
+    if playback.monitor, do: Process.demonitor(playback.monitor, [:flush])
+    Process.demonitor(playback.gate_monitor, [:flush])
+    CapabilitySupervisor.stop_worker(playback.activation_id, playback.gate)
 
     %{
-      opening
+      playback
       | gate: nil,
         gate_monitor: nil,
         monitor: nil,

@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
   alias Vxpipe.CallEngine.Recording.EgressHandoff
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.Room.Snapshot
-  alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, FirstMessage, OpeningAudio, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, FirstMessage, State}
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime
 
   setup do
@@ -123,7 +123,6 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
       call_lifecycle: nil,
       first_message: FirstMessage.completed(),
       media_policy_authority: nil,
-      opening_audio: OpeningAudio.open(),
       room_mixer: context.mixer,
       transcript_router: nil,
       snapshot: snapshot,

@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
   alias Vxpipe.CallEngine.CallLifecycle
 
   alias Vxpipe.CallEngine.RoomAuthority.{
-    OpeningAudio,
+    Entry,
     IdleNotification,
     IdleWait,
     State,
@@ -60,7 +60,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
   defp eligible?(state) do
     state.startup_ready? and state.action_announcement == nil and
       MapSet.size(state.held_participant_ids) == 0 and
-      OpeningAudio.admission(state.opening_audio) == :open and
+      Entry.admission(state) == :open and
       state.first_message.status == :completed and
       map_size(state.agent_turns) == 0 and
       state.idle_wait == nil and

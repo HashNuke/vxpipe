@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.FirstMessage do
 
   alias Vxpipe.CallEngine.Command.{CreateRoom, SendText}
   alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
-  alias Vxpipe.CallEngine.RoomAuthority.{OpeningAudio, TextCapability, TurnState}
+  alias Vxpipe.CallEngine.RoomAuthority.{Entry, TextCapability, TurnState}
 
   @derive {Inspect, only: [:mode, :status, :target_participant_id]}
   @enforce_keys [:mode, :status, :target_participant_id, :text]
@@ -103,7 +103,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.FirstMessage do
   end
 
   def start(state) do
-    with :open <- OpeningAudio.admission(state.opening_audio),
+    with :open <- Entry.admission(state),
          {:ok, connection_id, connection} <- target_connection(state),
          {:ok, command} <- greeting_command(connection_id, connection, state),
          :ok <- begin_greeting(command, state) do

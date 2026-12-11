@@ -41,6 +41,20 @@ defmodule Vxpipe.CallEngine.EntryCapabilitySupervisorTest do
         do: assert_receive({:DOWN, ^monitor, :process, ^pid, _}, 1_000)
   end
 
+  test "losing the opening subtree ends its Entry activation" do
+    activation = "activation-#{System.unique_integer([:positive])}"
+    entry = snapshot(:entry)
+
+    start_supervised!(
+      {ParticipantSupervisor, snapshot: entry, entry_run: {entry.participant_id, activation}}
+    )
+
+    [{run, _}] = Registry.lookup(RoomRegistry, {:entry_run, activation})
+    monitor = Process.monitor(run)
+    :ok = Supervisor.stop(CapabilitySupervisor.whereis(activation))
+    assert_receive {:DOWN, ^monitor, :process, ^run, :shutdown}, 1_000
+  end
+
   test "a human has no opening subtree" do
     participant = start_supervised!({ParticipantSupervisor, snapshot: snapshot(:human)})
     assert Supervisor.which_children(participant) == []

@@ -4,21 +4,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
   alias Vxpipe.CallEngine.{CallVariables, Id, KeypadPress, RoomAuthority}
   alias Vxpipe.CallEngine.Command.UpdateCallVariables
   alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, Entry, ParticipantTransfer}
+  alias Vxpipe.CallEngine.RoomAuthority.Entry.Input, as: EntryInput
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   def handle(command, state) do
     active = RoomAuthority.active_participant(state)
     press = KeypadPress.new(command, pressed_by(command, state), active)
+    opening_hold = EntryInput.opening_hold(state)
+    menu_hold = EntryInput.menu_hold(state)
 
     cond do
-      state.entry_run != nil and state.opening_audio.phase in [:preparing, :ready, :playing] ->
-        reply({:ignored, :opening_playing}, press, state)
+      opening_hold != nil ->
+        reply(opening_hold, press, state)
 
       transferring?(state) ->
         reply({:ignored, :transfer_in_progress}, press, state)
 
-      state.entry_run != nil and not is_reference(state.entry_run.timer) ->
-        reply({:ignored, :no_matching_action}, press, state)
+      menu_hold != nil ->
+        reply(menu_hold, press, state)
 
       is_nil(active) ->
         reply({:ignored, :no_active_participant}, press, state)

@@ -9,7 +9,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     ConnectionLifecycle,
     Entry,
     FirstMessage,
-    OpeningAudio,
     OutgoingCall,
     ReadinessBinding,
     Startup,
@@ -27,20 +26,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
   def begin_connection_startup(command, state) do
     connection = Map.fetch!(state.connections, command.connection_id)
 
-    with {:ok, opening_audio} <-
-           OpeningAudio.start(
-             state.opening_audio,
-             command,
-             connection,
-             state.snapshot,
-             self()
-           ),
-         {:ok, state} <-
-           connection_attached(
-             command,
-             %{state | opening_audio: opening_audio}
-           ) do
-      {:ok, state}
+    with {:ok, state} <- Entry.start_opening(state, command, connection) do
+      connection_attached(command, state)
     end
   end
 
@@ -57,28 +44,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
         failed(state, :startup_unavailable)
         ConnectionLifecycle.notify(state.connections, :call_start_failed)
         {:stop, :startup_unavailable, state}
-    end
-  end
-
-  def opening_preparation_result(ref, result, state) do
-    Process.demonitor(ref, [:flush])
-
-    case result do
-      {:ok, voice} ->
-        state = %{
-          state
-          | opening_audio: %{
-              state.opening_audio
-              | capability: Startup.activate_text_to_speech(voice)
-            },
-            startup: %{state.startup | opening_task: nil}
-        }
-
-        reply(reconcile(state), state)
-
-      _failed ->
-        failed(state, :opening_audio_unavailable)
-        {:stop, :opening_audio_unavailable, state}
     end
   end
 
@@ -290,9 +255,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   def opening_changed(
         %{
-          opening_audio: %{phase: :open, source: %{}},
           startup: %{status: status},
-          entry_run: %{binding: {entry, _, _}}
+          entry_run: %{binding: {entry, _, _}, playback: %{phase: :open, source: %{}}}
         } = state
       )
       when status in [:preparing, :prepared] and entry.keypad_actions != [] do
@@ -441,7 +405,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
   defp reconcile(%{startup_ready?: true} = state), do: FirstMessage.start(state)
 
   defp reconcile(state) do
-    blockers = if state.opening_audio.phase == :open, do: [], else: [:opening_audio]
+    blockers = if Entry.opening_phase(state) == :open, do: [], else: [:opening_audio]
     _ = CallLifecycle.startup_progress(state.call_lifecycle, :opening_audio, blockers)
 
     with {:ok, state} <- update_waits(state),
@@ -460,8 +424,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
   end
 
   defp update_wait(id, %{status: status} = wait, state) when status in [:ready, :stopped] do
-    if (state.startup.resources_ready? and state.opening_audio.phase == :open) or
-         state.opening_audio.phase in [:ready, :playing] do
+    if (state.startup.resources_ready? and Entry.opening_phase(state) == :open) or
+         Entry.opening_phase(state) in [:ready, :playing] do
       {:ok, put_wait(state, id, %{wait | status: :stopped})}
     else
       start_wait(id, wait, state)
@@ -470,15 +434,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   defp update_wait(id, %{status: status} = wait, state) when status in [:playing, :paused] do
     cond do
-      state.startup.resources_ready? and state.opening_audio.phase == :open and status == :playing ->
+      state.startup.resources_ready? and Entry.opening_phase(state) == :open and
+          status == :playing ->
         Player.pause(wait.player)
         {:ok, put_wait(state, id, %{wait | status: :pausing})}
 
-      state.opening_audio.phase == :ready and status == :playing ->
+      Entry.opening_phase(state) == :ready and status == :playing ->
         Player.pause(wait.player)
         {:ok, put_wait(state, id, %{wait | status: :pausing})}
 
-      not state.startup.resources_ready? and state.opening_audio.phase == :open and
+      not state.startup.resources_ready? and Entry.opening_phase(state) == :open and
           status == :paused ->
         Player.resume(wait.player)
         {:ok, put_wait(state, id, %{wait | status: :playing})}
@@ -532,60 +497,50 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
     end
   end
 
-  defp start_opening(%{opening_audio: %{phase: phase}} = state)
-       when phase not in [:awaiting_connection, :ready], do: {:ok, state}
+  defp start_opening(%{entry_run: %{playback: %{phase: :ready}}} = state) do
+    with {:ok, connection} <- Entry.current_opening_target(state) do
+      wait = Map.fetch!(state.startup.waits, connection.attach_command.connection_id)
 
-  defp start_opening(state) do
-    target = state.opening_audio.target_participant_id
+      if wait.status in [:paused, :stopped] do
+        with {:ok, _discarded} <- OutputSink.clear(connection.output_sink),
+             do: Entry.release_opening(state)
+      else
+        {:ok, state}
+      end
+    else
+      {:error, :opening_audio_unavailable} ->
+        {:error,
+         Error.new(
+           :opening_audio_unavailable,
+           "The configured opening audio could not be played."
+         )}
+    end
+  end
 
+  defp start_opening(
+         %{entry_run: %{playback: %{phase: :awaiting_connection, target_participant_id: target}}} =
+           state
+       ) do
     case Enum.find(state.connections, fn {id, connection} ->
-           connection.participant_id == target and
+           connection.participant_id == target and is_pid(connection.output_sink) and
              match?(
                %{status: status} when status != :checking,
                Map.get(state.startup.waits, id)
              )
          end) do
       {_id, connection} ->
-        begin_or_release_opening(connection, state)
+        Entry.start_opening(state, connection.attach_command, connection)
 
       nil ->
         {:ok, state}
     end
   end
 
-  defp begin_or_release_opening(connection, %{opening_audio: %{phase: :ready}} = state) do
-    wait = Map.fetch!(state.startup.waits, connection.attach_command.connection_id)
+  defp start_opening(state), do: {:ok, state}
 
-    if wait.status in [:paused, :stopped] do
-      with {:ok, _discarded} <- OutputSink.clear(connection.output_sink),
-           {:ok, opening} <- OpeningAudio.release(state.opening_audio) do
-        {:ok, %{state | opening_audio: opening}}
-      else
-        _failed -> {:error, startup_unavailable()}
-      end
-    else
-      {:ok, state}
-    end
-  end
-
-  defp begin_or_release_opening(connection, state) do
-    with {:ok, opening} <-
-           OpeningAudio.start(
-             state.opening_audio,
-             connection.attach_command,
-             connection,
-             state.snapshot,
-             self()
-           ) do
-      {:ok, %{state | opening_audio: opening}}
-    end
-  end
-
-  defp verify_release(
-         %{startup: %{resources_ready?: true, release_task: nil}, opening_audio: %{phase: :open}} =
-           state
-       ) do
-    if Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status in [:paused, :stopped] end) do
+  defp verify_release(%{startup: %{resources_ready?: true, release_task: nil}} = state) do
+    if Entry.admission(state) == :open and
+         Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status in [:paused, :stopped] end) do
       with :ok <- clear_outputs(state) do
         room = self()
         graph = state.startup.ready_graph
@@ -605,8 +560,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.StartupReadiness do
 
   defp verify_release(state), do: {:ok, state}
 
-  defp complete(%{startup: %{resources_ready?: true}, opening_audio: %{phase: :open}} = state) do
-    if Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status == :stopped end) do
+  defp complete(%{startup: %{resources_ready?: true}} = state) do
+    if Entry.admission(state) == :open and
+         Enum.all?(state.startup.waits, fn {_id, wait} -> wait.status == :stopped end) do
       Entry.startup_prepared(state)
     else
       {:ok, state}

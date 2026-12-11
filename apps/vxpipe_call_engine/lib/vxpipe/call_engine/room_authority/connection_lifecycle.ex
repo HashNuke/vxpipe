@@ -7,7 +7,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
   alias Vxpipe.CallEngine.{Error, RoomCapabilitySupervisor}
 
   alias Vxpipe.CallEngine.RoomAuthority.{
-    OpeningAudio,
+    Entry,
     OutputHistory,
     RecordingBinding,
     SpeechToSpeech,
@@ -221,7 +221,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
       connection.admission != :main ->
         {:error, not_attached(command.connection_id)}
 
-      OpeningAudio.admission(state.opening_audio) != :open ->
+      Entry.admission(state) != :open ->
         {:error, opening_audio_in_progress()}
 
       state.startup != nil and not state.startup_ready? ->
@@ -580,7 +580,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
 
     _ = STTAudioAdmission.synchronize(state, command.connection_id)
 
-    if connection.admission == :main and OpeningAudio.admission(state.opening_audio) == :open and
+    if connection.admission == :main and Entry.admission(state) == :open and
          (state.startup == nil or state.startup_ready?) and
          not STSSourceCutover.private_input_held?(state, command.connection_id) do
       :ok = Ingress.open(ingress)

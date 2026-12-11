@@ -119,6 +119,12 @@ defmodule Vxpipe.CallEngine.Entry.CapabilitySupervisor do
     DynamicSupervisor.start_child(via(activation_id), {TextCacheSink, options})
   end
 
+  def stop_worker(activation, worker) do
+    DynamicSupervisor.terminate_child(via(activation), worker)
+  catch
+    :exit, _unavailable -> :ok
+  end
+
   defp via(activation_id) do
     {:via, Registry,
      {Vxpipe.CallEngine.RoomRegistry, {:entry_capability_supervisor, activation_id}}}

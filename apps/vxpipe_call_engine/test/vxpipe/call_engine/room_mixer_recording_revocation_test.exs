@@ -153,7 +153,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
     alias Vxpipe.CallEngine.Command.AttachConnection
     alias Vxpipe.CallEngine.ResolvedCallPlan
     alias Vxpipe.CallEngine.Room.Snapshot
-    alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, FirstMessage, OpeningAudio, State}
+    alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, FirstMessage, State}
     alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime
 
     tenant = "tenant-lifecycle-revoke"
@@ -244,7 +244,6 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
       call_lifecycle: nil,
       first_message: FirstMessage.completed(),
       media_policy_authority: nil,
-      opening_audio: OpeningAudio.open(),
       room_mixer: mixer,
       transcript_router: nil,
       snapshot: snapshot,

@@ -19,6 +19,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageObservations do
 
   def record(%State{} = state, _capability, _observations), do: state
 
+  @spec record_entry(State.t(), pid(), String.t(), pid(), [Observation.t()]) :: State.t()
+  def record_entry(%State{} = state, run_pid, activation_id, capability_pid, observations)
+      when is_pid(run_pid) and is_binary(activation_id) and is_pid(capability_pid) and
+             is_list(observations) do
+    with {:ok, source} <- UsageSource.resolve_entry(state, run_pid, activation_id, capability_pid),
+         true <- observations != [],
+         true <- Enum.all?(observations, &authorized_entry?(&1, source, state)) do
+      archive(state, observations)
+    else
+      _unauthorized_or_invalid -> state
+    end
+  end
+
+  def record_entry(%State{} = state, _run_pid, _activation_id, _capability_pid, _observations),
+    do: state
+
   @spec record_telephony(State.t(), [Observation.t()]) :: State.t()
   def record_telephony(%State{} = state, observations) when is_list(observations) do
     if observations != [] and Enum.all?(observations, &authorized_telephony?(&1, state)) do
@@ -40,6 +56,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.UsageObservations do
   end
 
   defp authorized?(_observation, _source, _state), do: false
+
+  defp authorized_entry?(%Observation{capability: :text_to_speech} = observation, source, state),
+    do: authorized?(observation, source, state)
+
+  defp authorized_entry?(_observation, _source, _state), do: false
 
   defp authorized_telephony?(%Observation{} = observation, state) do
     attribution = observation.attribution

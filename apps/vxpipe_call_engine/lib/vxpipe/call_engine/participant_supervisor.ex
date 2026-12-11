@@ -49,6 +49,7 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisor do
 
           [
             Supervisor.child_spec({EntryCapabilitySupervisor, activation_id: activation_id},
+              significant: true,
               restart: :temporary
             ),
             Supervisor.child_spec({Vxpipe.CallEngine.RoomAuthority.Entry, entry_run},
