@@ -9,7 +9,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
     morse_tts = %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}
 
     defaults_capabilities =
-      case Keyword.get(options, :speech_to_text, false) do
+      case Keyword.get(options, :speech_to_text, %{provider: "morse", model: "morse"}) do
         false ->
           %{text_to_speech: morse_tts}
 
