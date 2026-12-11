@@ -518,7 +518,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
     }
 
     [observation] =
-      STSUsage.turn_observations(context, descriptor, make_ref(), :succeeded, 20, nil)
+      STSUsage.turn_observations(context, descriptor, make_ref(), :succeeded, 20)
 
     recorded = UsageObservations.record(state, stub, [observation])
     assert %_{} = recorded
