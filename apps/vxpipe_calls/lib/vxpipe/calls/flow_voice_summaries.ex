@@ -2,11 +2,9 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   @moduledoc """
   Selected-voice display summaries cached per flow revision.
 
-  A row is keyed by flow id plus a field key: `JSON.stringify([participantId,
-  capability])` for participant `text_to_speech` / `speech_to_speech` voices,
-  `JSON.stringify([capability])` for the defaults-section voice, or
-  `JSON.stringify(["opening_audio"])` for the call-level opening audio voice.
-  The model is not part of the key. Rows never expire; a row is used only while
+  A row is keyed by flow ID and a JSON-encoded field key. Participant voices,
+  including Entry’s text opening, use `[participantId, capability]`. The call
+  defaults use `[capability]`. A row is used only while
   its provider, credential name and voice id match the field's current value,
   otherwise the field is resolved again and the row overwritten. Only the latest
   revision may write rows; historical reads resolve without mutating current rows.
@@ -28,15 +26,11 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   @spec defaults_field_key(String.t()) :: String.t()
   def defaults_field_key(capability), do: JSON.encode!([capability])
 
-  @doc "Field key for the call-level opening audio voice."
-  @spec opening_audio_key() :: String.t()
-  def opening_audio_key, do: JSON.encode!(["opening_audio"])
-
   @doc "Voice fields of a stored revision source, in stable order."
   @spec voice_fields(map()) :: [
           %{
             field_key: String.t(),
-            participant: String.t() | nil,
+            participant: String.t(),
             capability: String.t(),
             provider: String.t(),
             credential_name: String.t(),
@@ -86,18 +80,30 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
           field = voice_field(value(defaults, kind), kind, defaults_field_key(kind), "defaults"),
           do: field
 
-    opening = value(source, "opening_audio")
-
-    opening_field =
-      if value(opening, "type") == "text" do
-        selection = value(opening, "text_to_speech") || value(defaults, "text_to_speech")
-        voice_field(selection, "text_to_speech", opening_audio_key(), nil)
-      end
-
-    agents ++ humans ++ default_fields ++ List.wrap(opening_field)
+    entry = value(participants, "__entry__")
+    agents ++ humans ++ default_fields ++ List.wrap(entry_opening_voice(entry, defaults))
   end
 
   def voice_fields(_), do: []
+
+  defp entry_opening_voice(entry, defaults) do
+    if value(value(entry, "opening"), "type") == "text" do
+      {selection, _path} =
+        Vxpipe.CallEngine.Flow.CapabilityRequirements.response_binding(
+          value(entry, "capabilities"),
+          defaults,
+          :text_to_speech,
+          "__entry__"
+        )
+
+      voice_field(
+        selection,
+        "text_to_speech",
+        field_key("__entry__", "text_to_speech"),
+        "__entry__"
+      )
+    end
+  end
 
   defp transfer_connection?(connection) do
     case {value(connection, "service"), value(connection, "mode"), value(connection, "admission")} do
@@ -242,19 +248,17 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
     summary = cached_response(by_key[field.field_key], field)
     capability = field.capability
 
-    cond do
-      field.participant == nil ->
-        Map.put(projection, :opening_audio, summary)
-
-      field.field_key == defaults_field_key(capability) ->
-        put_in(projection.defaults[capability], summary)
-
-      true ->
-        update_in(projection.participants, fn participants ->
-          Map.update(participants, field.participant, %{capability => summary}, fn voices ->
-            Map.put(voices, capability, summary)
-          end)
-        end)
+    if field.field_key == defaults_field_key(capability) do
+      put_in(projection.defaults[capability], summary)
+    else
+      update_in(projection.participants, fn participants ->
+        Map.update(
+          participants,
+          field.participant,
+          %{capability => summary},
+          &Map.put(&1, capability, summary)
+        )
+      end)
     end
   end
 
@@ -436,7 +440,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
 
   # Portable JSON has string keys; installed adapters return the same fields with atom keys.
   @keys Map.new(
-          ~w(defaults participants model_type capabilities text_to_speech speech_to_speech opening_audio
+          ~w(defaults participants model_type capabilities text_to_speech speech_to_speech opening __entry__
                   type provider model credential_name options voice speaker voice_id id name attributes key label value
                   incoming_call outgoing_call caller callee connection service mode admission)a,
           &{Atom.to_string(&1), &1}

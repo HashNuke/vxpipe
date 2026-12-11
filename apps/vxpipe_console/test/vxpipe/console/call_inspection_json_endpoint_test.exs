@@ -326,7 +326,6 @@ defmodule Vxpipe.Console.CallInspectionJSONEndpointTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "caller",
-      opening_audio: nil,
       media_policy: nil,
       participants: %{"caller" => caller()},
       transfer_policy: nil,

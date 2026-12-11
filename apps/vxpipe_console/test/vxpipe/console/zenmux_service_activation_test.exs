@@ -87,7 +87,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
 
     assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
-    opening = plan.opening_audio.text_to_speech
+    opening = plan.participants["__entry__"].capabilities.text_to_speech
     assert opening.provider == "zenmux" and opening.credential_name == "voice"
     assert {:ok, opening_options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(opening)
     assert opening.languages == []
@@ -147,7 +147,6 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
       name: "Zenmux voice",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      opening_audio: %{type: "text", text: "Welcome"},
       conversation_languages: ["cmn-Hans-CN", "en-US"],
       defaults: %{
         model_type: "llm",
@@ -163,6 +162,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
         }
       },
       participants: %{
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome"}},
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

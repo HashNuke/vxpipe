@@ -54,7 +54,6 @@ defmodule Vxpipe.CallEngine.RoomRecordingSnapshotTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: %{record_audio: false},
       participants: %{},
       transfer_policy: nil,

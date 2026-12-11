@@ -103,7 +103,7 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
     assert is_nil(opts[:language_code])
   end
 
-  test "AssemblyAI pins hints independently for caller recognition and opening synthesis" do
+  test "AssemblyAI pins hints independently for caller recognition and Entry opening synthesis" do
     source =
       base_source(%{conversation_languages: ~w(cmn-TW yue-Hant-HK ja-JP pt-BR en-US)})
       |> put_in([:defaults, :capabilities, :speech_to_text], %{
@@ -115,7 +115,10 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
         model: "assemblyai-tts-1",
         options: %{voice: "aai-nelson"}
       })
-      |> Map.put(:opening_audio, %{type: "text", text: "Olá"})
+      |> put_in([:participants, "__entry__"], %{
+        type: "entry",
+        opening: %{type: "text", text: "Olá"}
+      })
 
     assert {:ok, spec} = new_spec(source)
     plan = compile!(spec)
@@ -124,7 +127,17 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
     assert input.languages == ~w(zh yue ja pt en)
     assert options[:language_codes] == input.languages
     assert options[:mode] == :automatic
-    assert plan.opening_audio.text_to_speech.languages == ["pt"]
+
+    entry = Map.fetch!(plan.participants, "__entry__")
+
+    assert entry.opening == %Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio{
+             type: :text,
+             text: "Olá",
+             url: nil
+           }
+
+    assert entry.opening_voice_path == ["defaults", "capabilities", "text_to_speech"]
+    assert entry.capabilities.text_to_speech.languages == ["pt"]
   end
 
   test "compilation pins effective hints and preserves stored preferences" do

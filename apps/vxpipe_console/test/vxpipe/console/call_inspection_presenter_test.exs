@@ -967,7 +967,6 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: nil,
       participants: %{
         "caller" =>

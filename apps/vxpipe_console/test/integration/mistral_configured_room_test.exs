@@ -166,7 +166,6 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       conversation_languages: ["en-US"],
       wait_sounds: nil,
-      opening_audio: %{type: "text", text: "Hello."},
       defaults: %{
         model_type: "llm",
         capabilities: %{
@@ -184,6 +183,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
         }
       },
       participants: %{
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "Hello."}},
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

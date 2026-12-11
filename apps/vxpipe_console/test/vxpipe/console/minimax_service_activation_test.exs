@@ -74,7 +74,7 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
 
     assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
-    opening = plan.opening_audio.text_to_speech
+    opening = plan.participants["__entry__"].capabilities.text_to_speech
     assert opening.provider == "minimax" and opening.credential_name == "voice"
     assert {:ok, opening_options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(opening)
     assert opening_options[:language] == "cmn"
@@ -133,7 +133,6 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
       name: "MiniMax voice",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      opening_audio: %{type: "text", text: "Welcome"},
       conversation_languages: ["cmn-Hans-CN", "en-US"],
       defaults: %{
         model_type: "llm",
@@ -149,6 +148,7 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
         }
       },
       participants: %{
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome"}},
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

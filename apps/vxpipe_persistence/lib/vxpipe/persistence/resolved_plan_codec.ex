@@ -146,6 +146,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
     |> Map.put_new(:ring_timeout_ms, nil)
     |> Map.put_new(:agent_protocol, nil)
     |> Map.put_new(:decisions, nil)
+    |> Map.delete(:opening_audio)
   end
 
   defp normalize_reference_defaults(
@@ -162,7 +163,11 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
       |> Map.put_new(:decisions, nil)
 
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.ResolvedCallPlan.Participant),
-    do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})
+    do:
+      value
+      |> Map.put_new(:guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})
+      |> Map.put_new(:opening, nil)
+      |> Map.put_new(:opening_voice_path, nil)
 
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.Flow.Participant),
     do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})

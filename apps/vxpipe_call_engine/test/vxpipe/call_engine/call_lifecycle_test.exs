@@ -131,7 +131,6 @@ defmodule Vxpipe.CallEngine.CallLifecycleTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "receiver",
-      opening_audio: nil,
       media_policy: Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy.inherit(),
       participants: %{},
       transfer_policy: %Vxpipe.CallEngine.Flow.TransferPolicy{

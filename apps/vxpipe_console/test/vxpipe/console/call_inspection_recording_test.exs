@@ -123,7 +123,6 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: %{record_audio: record_audio},
       participants: %{},
       transfer_policy: nil,

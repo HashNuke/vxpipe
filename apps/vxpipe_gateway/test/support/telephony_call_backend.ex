@@ -291,7 +291,6 @@ defmodule Vxpipe.Gateway.TestTelephonyCallBackend do
       transport: :telephony,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: ResolvedCallPlan.MediaPolicy.inherit(),
       participants: %{},
       transfer_policy: %TransferPolicy{attempt_timeout_ms: 30_000},

@@ -51,7 +51,10 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
     assert {:ok, published} = FlowAuthoring.publish(author, tenant.key, id, 1, options)
     route = Enum.find(published.routes, &(&1.participant_ref == "caller"))
     assert {:ok, historical, _token} = Calls.prepare_call(author, route.key, %{}, options)
-    assert historical.plan.opening_audio.text_to_speech.provider == "morse"
+    assert historical.plan.participants["__entry__"].opening.text == "Welcome"
+
+    assert historical.plan.participants["__entry__"].capabilities.text_to_speech.provider ==
+             "morse"
 
     upgraded =
       legacy
@@ -99,9 +102,12 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
           text_to_speech: %{provider: "morse", model: "morse"}
         }
       },
-      participants: %{"caller" => human, "receiver" => human},
-      wait_sounds: nil,
-      opening_audio: %{type: "text", text: "Welcome"}
+      participants: %{
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome"}},
+        "caller" => human,
+        "receiver" => human
+      },
+      wait_sounds: nil
     }
   end
 end

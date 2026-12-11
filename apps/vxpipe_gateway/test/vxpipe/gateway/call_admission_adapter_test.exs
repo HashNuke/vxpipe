@@ -543,7 +543,6 @@ defmodule Vxpipe.Gateway.CallAdmissionAdapterTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy.inherit(),
       participants: %{"support" => participant},
       transfer_policy: %Vxpipe.CallEngine.Flow.TransferPolicy{

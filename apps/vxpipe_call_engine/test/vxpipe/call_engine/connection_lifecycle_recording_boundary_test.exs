@@ -94,7 +94,6 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
       transport: :web,
       entry_caller: entry_key,
       entry_receiver: entry_key,
-      opening_audio: nil,
       media_policy: %ResolvedCallPlan.MediaPolicy{
         audio_routes: :inherit,
         transcript_routes: :inherit,

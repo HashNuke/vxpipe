@@ -251,7 +251,6 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
       name: "Morse configured room",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
-      opening_audio: %{type: "text", text: "SOS"},
       defaults: %{
         model_type: "llm",
         capabilities: %{
@@ -265,6 +264,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
         }
       },
       participants: %{
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "SOS"}},
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

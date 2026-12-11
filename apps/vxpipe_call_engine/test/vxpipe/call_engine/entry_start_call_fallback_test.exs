@@ -115,7 +115,6 @@ defmodule Vxpipe.CallEngine.EntryStartCallFallbackTest do
     input = %{
       schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "fallback"},
-      opening_audio: nil,
       wait_sounds: nil,
       defaults: %{
         model_type: "llm",

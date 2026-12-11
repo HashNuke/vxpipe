@@ -60,6 +60,34 @@ defmodule Vxpipe.Calls.STSTransferPublicationTest do
     assert {:ok, _} = publish(input, ctx)
   end
 
+  test "file and silent openings publish with a staff voice and no call TTS", ctx do
+    staff = %{
+      type: "human",
+      connection: %{service: "web", mode: "receive", admission: "transfer"},
+      capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+    }
+
+    for opening <- [
+          %{type: "file_url", url: "https://assets.example.org/menu.wav"},
+          %{type: "none"}
+        ] do
+      input =
+        source("provider")
+        |> put_in([:participants, "staff"], staff)
+        |> put_in([:participants, "__entry__", :opening], opening)
+        |> put_in([:participants, "__entry__", :capabilities], %{
+          text_to_speech: %{
+            provider: "deepgram",
+            model: "flux-haley-en",
+            options: %{encoding: "linear16", sample_rate: 48_000},
+            credential_name: "unused"
+          }
+        })
+
+      assert {:ok, _} = publish(input, ctx)
+    end
+  end
+
   defp publish(input, ctx) do
     actor = InstallationOperator.authority()
     assert {:ok, saved} = FlowAuthoring.save(actor, ctx.tenant, input, ctx.options)

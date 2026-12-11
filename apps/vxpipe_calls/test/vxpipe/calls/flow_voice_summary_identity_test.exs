@@ -53,13 +53,14 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
   def resolve(_context, _tenant, _provider, _name), do: {:error, :not_found}
   def with_active(_context, _tenant_key, _requirements, operation), do: operation.()
 
-  test "defaults use canonical single-element keys", %{tenant: _tenant} do
+  test "defaults and entry use canonical keys", %{tenant: _tenant} do
     assert FlowVoiceSummaries.defaults_field_key("text_to_speech") == "[\"text_to_speech\"]"
 
     assert FlowVoiceSummaries.defaults_field_key("speech_to_speech") ==
              "[\"speech_to_speech\"]"
 
-    assert FlowVoiceSummaries.opening_audio_key() == "[\"opening_audio\"]"
+    assert FlowVoiceSummaries.field_key("__entry__", "text_to_speech") ==
+             "[\"__entry__\",\"text_to_speech\"]"
   end
 
   test "defaults fields exist without an inheriting agent" do
@@ -293,7 +294,10 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
     pruned =
       voice_source(%{})
       |> put_in([:defaults, :capabilities], %{})
-      |> Map.put(:opening_audio, nil)
+      |> put_in([:participants, "__entry__", :opening], %{
+        type: "file_url",
+        url: "https://example.com/silence.mp3"
+      })
       |> put_in([:participants, "assistant", :capabilities], %{
         model_inference: %{provider: "fixture", model: "test"}
       })
@@ -328,9 +332,10 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
     assert before != %{}
   end
 
-  test "opening audio with missing keys resolves via defaults", %{tenant: _tenant} do
+  test "entry opening with missing keys resolves via defaults", %{tenant: _tenant} do
     source = %{
       "defaults" => %{
+        "model_type" => "llm",
         "capabilities" => %{
           "text_to_speech" => %{
             "provider" => "morse_code_api",
@@ -340,12 +345,52 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
           }
         }
       },
-      "opening_audio" => %{"type" => "text", "text" => "Hi"},
-      "participants" => %{}
+      "participants" => %{
+        "__entry__" => %{
+          "type" => "entry",
+          "opening" => %{"type" => "text", "text" => "Hi"}
+        }
+      }
     }
 
     fields = FlowVoiceSummaries.voice_fields(source)
-    assert Enum.any?(fields, &(&1.field_key == "[\"opening_audio\"]" and &1.voice_id == "morse"))
+    entry = FlowVoiceSummaries.field_key("__entry__", "text_to_speech")
+    assert Enum.any?(fields, &(&1.field_key == entry and &1.voice_id == "morse"))
+  end
+
+  test "a file opening with an unused entry override yields no entry summary", %{tenant: _tenant} do
+    source = %{
+      "defaults" => %{
+        "model_type" => "llm",
+        "capabilities" => %{
+          "text_to_speech" => %{
+            "provider" => "morse_code_api",
+            "model" => "morse_v1",
+            "credential_name" => "default",
+            "options" => %{"voice" => "morse"}
+          }
+        }
+      },
+      "participants" => %{
+        "__entry__" => %{
+          "type" => "entry",
+          "opening" => %{"type" => "file_url", "url" => "https://example.com/opening.mp3"},
+          "capabilities" => %{
+            "text_to_speech" => %{
+              "provider" => "morse_code_api",
+              "model" => "morse_v1",
+              "credential_name" => "default",
+              "options" => %{"voice" => "unused"}
+            }
+          }
+        }
+      }
+    }
+
+    refute Enum.any?(
+             FlowVoiceSummaries.voice_fields(source),
+             &(&1.participant == "__entry__")
+           )
   end
 
   defp voice_source(extra_participants) do
@@ -360,10 +405,10 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
           text_to_speech: @tts
         }
       },
-      opening_audio: %{type: "text", text: "Welcome."},
       participants:
         Map.merge(
           %{
+            "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome."}},
             "caller" => %{
               type: "human",
               connection: %{service: "web", mode: "receive", admission: "start_call"}

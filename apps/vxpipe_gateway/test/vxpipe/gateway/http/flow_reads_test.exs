@@ -67,9 +67,9 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       "defaults" => %{"capabilities" => %{"text_to_speech" => selection}},
       "participants" => %{
         "historical" => %{"type" => "agent"},
-        "inherited" => %{"type" => "agent"}
-      },
-      "opening_audio" => %{"type" => "text", "text" => "Welcome"}
+        "inherited" => %{"type" => "agent"},
+        "__entry__" => %{"type" => "entry", "opening" => %{"type" => "text", "text" => "Welcome"}}
+      }
     }
 
     row = %{
@@ -83,7 +83,9 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       Map.put(row, :field_key, ~s(["inherited","text_to_speech"])),
       Map.put(row, :field_key, ~s(["renamed","text_to_speech"])),
       row |> Map.put(:field_key, ~s(["text_to_speech"])) |> Map.put(:voice_id, "stale"),
-      row |> Map.put(:field_key, ~s(["opening_audio"])) |> Map.put(:summary, "invalid JSON")
+      row
+      |> Map.put(:field_key, ~s(["__entry__","text_to_speech"]))
+      |> Map.put(:summary, "invalid JSON")
     ]
 
     response =
@@ -102,6 +104,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
     assert spec["voice_summaries"] == %{
              "participants" => %{
+               "__entry__" => %{"text_to_speech" => nil},
                "historical" => %{"text_to_speech" => nil},
                "inherited" => %{
                  "text_to_speech" => %{
@@ -113,8 +116,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
                  }
                }
              },
-             "defaults" => %{"text_to_speech" => nil},
-             "opening_audio" => nil
+             "defaults" => %{"text_to_speech" => nil}
            }
 
     assert_received {:fetch_revision, @tenant, "example", 1}

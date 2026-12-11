@@ -16,7 +16,6 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       name: "Guarded startup",
       incoming_call: %{caller: "caller", handled_by: "agent"},
       wait_sounds: nil,
-      opening_audio: nil,
       media_policy: %{save_transcripts: save_transcripts},
       defaults: %{
         model_type: "llm",

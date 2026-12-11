@@ -493,7 +493,20 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
 
   test "plays its own opening voice with a human initial receiver and releases it after playback" do
     configure_speech_runtime()
-    plan = compile_plan(receiver: :human)
+
+    plan =
+      compile_plan(
+        receiver: :human,
+        edit_source: fn source ->
+          put_in(source, [:participants, "staff"], %{
+            type: "human",
+            connection: %{service: "web", mode: "receive", admission: "transfer"},
+            capabilities: %{text_to_speech: %{provider: "morse", model: "morse"}}
+          })
+        end
+      )
+
+    assert plan.participants["staff"].capabilities.text_to_speech.provider == "morse"
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     receiver = Map.fetch!(plan.participants, plan.entry_receiver)
     assert receiver.kind == :human
@@ -1299,6 +1312,89 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     assert_eventually_open(plan)
   end
 
+  test "explicit none skips Entry for a human receiver despite a saved voice" do
+    configure_speech_runtime()
+
+    plan =
+      compile_plan(
+        receiver: :human,
+        opening_audio: %{type: "none"},
+        edit_source: &unused_entry_voice/1
+      )
+
+    assert plan.participants["__entry__"].capabilities.text_to_speech == nil
+    assert {:ok, room} = CallEngine.TestCallStartup.start_call(plan)
+    [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, room.room_id})
+    assert :sys.get_state(authority).entry_run == nil
+    refute_receive {:test_tts_transport_started, _, _}
+  end
+
+  defp unused_entry_voice(source) do
+    override = %{
+      source.defaults.capabilities.text_to_speech
+      | credential_name: "unused-entry-voice"
+    }
+
+    source
+    |> update_in([:defaults, :capabilities], &Map.delete(&1, :text_to_speech))
+    |> put_in([:participants, "__entry__", :capabilities], %{text_to_speech: override})
+  end
+
+  test "a native receptionist starts after the caller hears Entry's spoken opening" do
+    configure_speech_runtime()
+
+    plan =
+      compile_plan(
+        edit_source: fn source ->
+          source
+          |> put_in([:defaults, :model_type], "speech_to_speech")
+          |> put_in([:participants, "receiver", :capabilities], %{
+            speech_to_speech: %{provider: "morse", model: "morse"}
+          })
+          |> put_in([:participants, "receiver", :first_message], %{
+            mode: "fixed_text",
+            text: "HELLO"
+          })
+        end
+      )
+
+    speech =
+      CallEngine.TestCallStartup.speech_runtime()
+      |> Keyword.put(:speech_to_speech,
+        providers: %{Vxpipe.Providers.MorseCode.STSSession => [enabled: true]}
+      )
+
+    assert {:ok, room} = CallEngine.TestCallStartup.start_call_raw(plan, speech_runtime: speech)
+    assert_receive {:test_tts_transport_started, transport, _}, 1_000
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    assert {:ok, _} = CallEngine.TestCallStartup.attach_caller(plan, room, sink)
+    assert_receive {:test_tts_control, ^transport, speak}, 1_000
+    assert JSON.decode!(speak)["text"] == "This call may be recorded."
+    refute_received {:vxpipe_event, %TextOutput{text: "HELLO"}}
+    complete_speech(transport, sink, "entry-before-native")
+    assert_eventually_open(plan)
+    assert_receive {:test_audio_output, ^sink, %{audio_scope: :conversation} = first}, 2_000
+    pcm_bytes = greeting_bytes(sink, first.correlation_id, byte_size(first.payload))
+    played_ms = div(pcm_bytes * 1_000, first.sample_rate * first.channels * 2)
+    assert :ok = TestAudioOutputSink.settle_playback(sink, first.correlation_id, played_ms)
+    receiver_id = plan.participants[plan.entry_receiver].participant_id
+
+    assert_receive {:vxpipe_event, %TextOutput{text: "HELLO", participant_id: ^receiver_id}},
+                   2_000
+  end
+
+  defp greeting_bytes(sink, turn, bytes) do
+    receive do
+      {:test_audio_output, ^sink, %{correlation_id: ^turn, payload: pcm}} ->
+        greeting_bytes(sink, turn, bytes + byte_size(pcm))
+
+      {:test_audio_output_finish, ^sink, ^turn} ->
+        bytes
+    after
+      2_000 -> flunk("The native receptionist did not finish its greeting")
+    end
+  end
+
   test "plays a file opening through a supervised room worker without text-to-speech" do
     Vxpipe.CallEngine.RoomFormatFixture.configure_48k_room()
     configure_speech_runtime()
@@ -1308,7 +1404,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     )
 
     url = "https://assets.example.test/opening.wav"
-    plan = compile_plan(opening_audio: %{type: "file_url", url: url}, receiver: :human)
+
+    plan =
+      compile_plan(
+        opening_audio: %{type: "file_url", url: url},
+        receiver: :human,
+        edit_source: &unused_entry_voice/1
+      )
+
+    assert plan.participants["__entry__"].capabilities.text_to_speech == nil
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
     assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
@@ -1513,11 +1617,56 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
                    1_000
   end
 
+  test "startup rejects a malformed decoded opening before allocating the room" do
+    plan = compile_plan(receiver: :human)
+    entry = plan.participants["__entry__"]
+    invalid_plan = put_in(plan.participants["__entry__"], %{entry | opening: %{type: :file_url}})
+
+    assert {:error, %Error{code: :unsupported_call_plan, details: %{"path" => path}}} =
+             CallEngine.PlanStartup.validate(invalid_plan, [])
+
+    assert path == ["participants", "__entry__", "opening"]
+  end
+
+  test "validates a malformed planned Entry voice even when there is no opening" do
+    plan = compile_plan(opening_audio: nil, receiver: :human)
+    entry = Map.fetch!(plan.participants, "__entry__")
+    path = ["participants", "__entry__", "capabilities", "text_to_speech"]
+
+    entry = %{
+      entry
+      | capabilities: %{entry.capabilities | text_to_speech: "invalid"},
+        opening_voice_path: path
+    }
+
+    invalid_plan = put_in(plan.participants["__entry__"], entry)
+
+    assert {:error, %Error{code: :unsupported_call_plan, details: %{"path" => ^path}}} =
+             CallEngine.PlanStartup.validate(invalid_plan, [])
+  end
+
+  test "a disabled file playback policy reports the authored Entry opening" do
+    plan =
+      compile_plan(opening_audio: %{type: "file_url", url: "https://assets.example.org/menu.wav"})
+
+    assert {:error, %Error{code: :unsupported_call_plan, details: %{"path" => path}}} =
+             CallEngine.PlanStartup.opening_runtime(plan, [])
+
+    assert path == ["participants", "__entry__", "opening"]
+  end
+
   test "rejects a missing resolved opening voice without falling back to the agent" do
     configure_speech_runtime()
     plan = compile_plan(agent_text_to_speech: true)
 
-    no_tts_plan = %{plan | opening_audio: %{plan.opening_audio | text_to_speech: nil}}
+    entry = plan.participants["__entry__"]
+
+    no_tts_plan =
+      put_in(plan.participants["__entry__"], %{
+        entry
+        | capabilities: %{entry.capabilities | text_to_speech: nil}
+      })
+
     path = ["defaults", "capabilities", "text_to_speech"]
 
     for result <- [
@@ -2046,8 +2195,6 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       wait_sounds: Keyword.get(options, :wait_sounds),
       media_policy: %{record_audio: Keyword.get(options, :record_audio, false)},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
-      opening_audio:
-        Keyword.get(options, :opening_audio, %{type: "text", text: "This call may be recorded."}),
       defaults: %{
         model_type: "llm",
         capabilities: %{
@@ -2082,6 +2229,15 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
         :error ->
           flow_input
       end
+
+    entry = Map.get(flow_input.participants, "__entry__", %{type: "entry"})
+
+    opening =
+      Keyword.get(options, :opening_audio, %{type: "text", text: "This call may be recorded."})
+
+    entry = if opening, do: Map.put(entry, :opening, opening), else: entry
+    edit_source = Keyword.get(options, :edit_source, &Function.identity/1)
+    flow_input = flow_input |> put_in([:participants, "__entry__"], entry) |> edit_source.()
 
     assert {:ok, flow} =
              Flow.new(flow_input, resource_id: "flow-opening", revision: 1)

@@ -23,7 +23,11 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
     assert selection.options == %{"temperature" => 0.2}
     refute Map.has_key?(Map.from_struct(selection), :profile)
     assert plan.participants["caller"].capabilities.speech_to_text.provider == "deepgram"
-    assert plan.opening_audio.text_to_speech.provider == "morse"
+    entry = plan.participants["__entry__"]
+    assert entry.opening.type == :text
+    assert entry.opening.text == "E"
+    assert entry.capabilities.text_to_speech.provider == "morse"
+    assert entry.opening_voice_path == ["defaults", "capabilities", "text_to_speech"]
 
     overridden =
       put_in(source, [:participants, "assistant", :capabilities], %{
@@ -138,11 +142,11 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
           text_to_speech: %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}
         }
       },
-      opening_audio: %{
-        type: "text",
-        text: "E"
-      },
       participants: %{
+        "__entry__" => %{
+          type: "entry",
+          opening: %{type: "text", text: "E"}
+        },
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

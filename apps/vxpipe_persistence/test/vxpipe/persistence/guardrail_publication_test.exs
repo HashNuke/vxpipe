@@ -323,8 +323,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
       |> Map.put(:schema_version, "20261128.01")
       |> Map.merge(%{
         media_policy: %{save_transcripts: true},
-        wait_sounds: nil,
-        opening_audio: nil
+        wait_sounds: nil
       })
       |> put_in([:defaults, :capabilities, :text_to_speech], %{provider: "morse", model: "morse"})
       |> put_in([:defaults, :capabilities, :decisions], %{

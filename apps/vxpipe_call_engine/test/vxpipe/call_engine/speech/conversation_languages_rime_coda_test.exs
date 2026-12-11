@@ -113,7 +113,6 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguagesRimeCodaTest do
       transport: :web,
       entry_caller: "assistant",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: nil,
       participants: %{"assistant" => participant},
       transfer_policy: nil,

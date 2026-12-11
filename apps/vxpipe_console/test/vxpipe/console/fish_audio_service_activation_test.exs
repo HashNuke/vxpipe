@@ -75,7 +75,7 @@ defmodule Vxpipe.Console.FishAudioServiceActivationTest do
 
     assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
-    opening = plan.opening_audio.text_to_speech
+    opening = plan.participants["__entry__"].capabilities.text_to_speech
     assert {:ok, opening_options} = Vxpipe.CallEngine.CapabilityCatalog.speech_options(opening)
     assert Keyword.fetch!(opening_options, :language) == "zh-TW"
     assert Keyword.fetch!(opening_options, :voice) == "9a9cf47702da476aa4629e2506d4a857"
@@ -169,7 +169,6 @@ defmodule Vxpipe.Console.FishAudioServiceActivationTest do
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       conversation_languages: ["yue-Hant-HK", "cmn-TW", "es-MX"],
-      opening_audio: %{type: "text", text: "Welcome"},
       defaults: %{
         model_type: "llm",
         capabilities: %{
@@ -188,6 +187,7 @@ defmodule Vxpipe.Console.FishAudioServiceActivationTest do
         }
       },
       participants: %{
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome"}},
         "caller" => %{
           type: "human",
           connection: %{service: "web", mode: "receive", admission: "start_call"}

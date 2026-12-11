@@ -55,10 +55,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
 
   @spec new(CreateRoom.t() | ResolvedCallPlan.t(), nil | Settings.t()) :: t()
   def new(%CreateRoom{}, _settings), do: open()
-  def new(%ResolvedCallPlan{opening_audio: nil}, _settings), do: open()
 
   def new(
-        %ResolvedCallPlan{opening_audio: %OpeningSource{} = source} = plan,
+        %ResolvedCallPlan{participants: %{"__entry__" => %{opening: %OpeningSource{} = source}}} =
+          plan,
         settings
       ) do
     caller = Map.fetch!(plan.participants, plan.entry_caller)
@@ -71,6 +71,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.OpeningAudio do
       target_participant_id: caller.participant_id
     }
   end
+
+  def new(%ResolvedCallPlan{}, _settings), do: open()
 
   @spec open() :: t()
   def open do

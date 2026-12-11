@@ -72,7 +72,10 @@ defmodule Vxpipe.Persistence.CallStoreTest do
 
     input =
       if context[:opening_audio] do
-        Map.put(flow_input(), :opening_audio, %{type: "text", text: "A private opening."})
+        put_in(flow_input(), [:participants, "__entry__"], %{
+          type: "entry",
+          opening: %{type: "text", text: "A private opening."}
+        })
       else
         flow_input()
       end
@@ -250,9 +253,10 @@ defmodule Vxpipe.Persistence.CallStoreTest do
     assert {:ok, reloaded} = Calls.fetch_call(context.tenant.key, @call_id, context.options)
     assert reloaded.initial_variables == variables
     assert reloaded.plan == prepared.plan
-    assert reloaded.plan.opening_audio.text_to_speech.provider == "morse"
-    assert reloaded.plan.opening_audio.text_to_speech.model == "morse"
-    assert reloaded.plan.opening_audio.text_to_speech.options == %{}
+    assert reloaded.plan.participants["__entry__"].opening.text == "A private opening."
+    assert reloaded.plan.participants["__entry__"].capabilities.text_to_speech.provider == "morse"
+    assert reloaded.plan.participants["__entry__"].capabilities.text_to_speech.model == "morse"
+    assert reloaded.plan.participants["__entry__"].capabilities.text_to_speech.options == %{}
     assert reloaded.plan.wait_sounds.transfer_joining == :cafe_bossa
     assert map_size(reloaded.plan.wait_sound_assets.assets) == 3
     joining = reloaded.plan.wait_sound_assets.slots.transfer_joining

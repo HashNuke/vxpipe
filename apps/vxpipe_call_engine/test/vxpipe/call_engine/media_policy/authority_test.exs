@@ -1099,7 +1099,6 @@ defmodule Vxpipe.CallEngine.MediaPolicy.AuthorityTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "receiver",
-      opening_audio: nil,
       media_policy: MediaPolicy.inherit(),
       participants: participants,
       transfer_policy: %TransferPolicy{attempt_timeout_ms: 30_000},

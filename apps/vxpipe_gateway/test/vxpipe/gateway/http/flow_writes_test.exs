@@ -354,9 +354,12 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
             ["participants", "assistant", "prompt"],
             String.duplicate("secret-prompt", 3000)
           ),
-          Map.put(source(), "opening_audio", %{
-            "type" => "file_url",
-            "url" => "https://secret-user:secret-pass@example.com/audio?signature=private"
+          put_in(source(), ["participants", "__entry__"], %{
+            "type" => "entry",
+            "opening" => %{
+              "type" => "file_url",
+              "url" => "https://secret-user:secret-pass@example.com/audio?signature=private"
+            }
           })
         ] do
       assert {:error, error} =

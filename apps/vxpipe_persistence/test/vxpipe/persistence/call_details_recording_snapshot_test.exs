@@ -147,7 +147,6 @@ defmodule Vxpipe.Persistence.CallDetailsRecordingSnapshotTest do
       transport: :web,
       entry_caller: "caller",
       entry_receiver: "assistant",
-      opening_audio: nil,
       media_policy: %{record_audio: record_audio},
       participants: %{
         "caller" => %ResolvedCallPlan.Participant{
