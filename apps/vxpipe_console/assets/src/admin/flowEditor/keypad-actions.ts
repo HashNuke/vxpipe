@@ -12,8 +12,7 @@ export type KeypadAction = KeypadTarget & { key: KeypadKey; pressed_by: Presser 
 export type KeypadActions = KeypadAction[];
 
 export function keyAvailable(actions: KeypadActions, presser: Presser, key: KeypadKey, editing?: KeypadAction) {
-  return (editing?.pressed_by === presser && editing.key === key) ||
-    !actions.some(action => action.pressed_by === presser && action.key === key);
+  return !actions.some(action => action !== editing && action.pressed_by === presser && action.key === key);
 }
 
 export function presserLabel(source: FlowSource, owner: string, presser: Presser) {

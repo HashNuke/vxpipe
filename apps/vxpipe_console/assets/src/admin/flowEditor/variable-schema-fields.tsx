@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
@@ -13,6 +14,16 @@ type Props = { value: VariableSchema; onChange: (value: VariableSchema) => void;
 /** Schema controls retain omitted keywords and every unedited nested schema. */
 export function VariableSchemaFields({ value, onChange, label, path, disabled, issues, root, required, onRequiredChange, hideProperties, onRenameProperty, onRemoveProperty }: Props) {
   const base = variableType(value);
+  const enumHint = useId();
+  const enumDisabled = base === "boolean" || base === "object";
+  function changeType(type: string) {
+    const next = { ...value };
+    if (type) next.type = type as VariableType;
+    else delete next.type;
+    if (type === "boolean" || type === "object") delete next.enum;
+    if (type === "object" && base !== "object") next.additionalProperties ??= false;
+    onChange(next);
+  }
   const common = { disabled, issues };
   function patch(update: Partial<VariableSchema>) { onChange({ ...value, ...update }); }
   function remove(key: keyof VariableSchema) { const next = { ...value }; delete next[key]; onChange(next); }
@@ -33,12 +44,13 @@ export function VariableSchemaFields({ value, onChange, label, path, disabled, i
     {!root && <>
       <ChoiceField {...common} layout="responsive-inline" labelClassName="sm:w-24" label={`${label} type`} displayLabel="Type" path={[...path, "type"]} value={base ?? ""}
         choices={[{ value: "", label: "Any type" }, ...types.map((type) => ({ value: type, label: type }))]}
-        onChange={(type) => { if (!type) remove("type"); else patch({ type: type as VariableType, ...(type === "object" && base !== "object" && value.additionalProperties === undefined ? { additionalProperties: false } : {}) }); }} />
+        onChange={changeType} />
       <div className="space-y-4">
         {onRequiredChange && <Label className="gap-3 text-sm"><span className="w-24">Required?</span><Checkbox disabled={disabled} checked={required} aria-label={`${label} required`} onCheckedChange={(checked) => onRequiredChange(checked === true)} /></Label>}
-        <Label className="gap-3 text-sm"><span className="w-24">Enum?</span><Checkbox disabled={disabled} checked={value.enum !== undefined} aria-label={`${label} enum`} onCheckedChange={(checked) => checked ? patch({ enum: [] }) : remove("enum")} /></Label>
+        <Label className="gap-3 text-sm"><span className="w-24">Enum?</span><Checkbox disabled={disabled || enumDisabled} aria-describedby={enumDisabled ? enumHint : undefined} checked={value.enum !== undefined} aria-label={`${label} enum`} onCheckedChange={(checked) => checked ? patch({ enum: [] }) : remove("enum")} /></Label>
+        {enumDisabled && <p className="text-xs text-muted-foreground" id={enumHint}>{base === "boolean" ? "Boolean variables already have two possible values." : "Object variables define their values through fields."} Enum is unavailable.</p>}
       </div>
-      {value.enum !== undefined && <VariableEnumInput {...common} key={base ?? "any"} label={label} path={[...path, "enum"]} type={base} value={value.enum} onChange={(values) => patch({ enum: values })} />}
+      {!enumDisabled && value.enum !== undefined && <VariableEnumInput {...common} key={base ?? "any"} label={label} path={[...path, "enum"]} type={base} value={value.enum} onChange={(values) => patch({ enum: values })} />}
     </>}
     {!hideProperties && (base === "object" || value.properties !== undefined || root) && <div className="space-y-3">
       {Object.entries(value.properties ?? {}).map(([key, schema]) => <div key={key} className="space-y-3 rounded-md border border-border/70 bg-card p-3">

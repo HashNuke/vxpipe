@@ -123,3 +123,14 @@ export const SpokenOpeningModelConflict: Story = {
 export const OpeningWithoutDefaultVoice: Story = {
   args: { initialTab: "connection", initial: { ...editorFixture, source: { ...editorFixture.source, opening_audio: fileOpening } } },
 };
+
+export const BooleanVariableEnum: Story = {
+  args: { initial: variables, initialTab: "variables" },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(body.getByRole("button", { name: "Edit contact / phone" }));
+    await userEvent.click(body.getByRole("combobox", { name: "contact / phone type" }));
+    await userEvent.click(body.getByRole("option", { name: "boolean" }));
+    await expect(body.getByRole("checkbox", { name: "contact / phone enum" })).toBeDisabled();
+  },
+};

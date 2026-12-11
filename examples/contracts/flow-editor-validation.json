@@ -128,6 +128,112 @@
     }
   },
   "cases": [
+    {
+      "name": "briefing accepts Liquid literals",
+      "base": "incoming",
+      "changes": [
+        {
+          "path": [
+            "participants",
+            "support",
+            "transfer_notice"
+          ],
+          "value": "Count {{ 1.5 }}"
+        }
+      ],
+      "expected_path": null
+    },
+    {
+      "name": "briefing undeclared variable",
+      "base": "incoming",
+      "changes": [
+        {
+          "path": [
+            "participants",
+            "support",
+            "transfer_notice"
+          ],
+          "value": "{{ missing.name }}"
+        }
+      ],
+      "expected_path": [
+        "participants",
+        "support",
+        "transfer_notice"
+      ]
+    },
+    {
+      "name": "briefing unclosed output",
+      "base": "incoming",
+      "changes": [
+        {
+          "path": [
+            "participants",
+            "support",
+            "transfer_notice"
+          ],
+          "value": "{{ missing.name"
+        }
+      ],
+      "expected_path": [
+        "participants",
+        "support",
+        "transfer_notice"
+      ]
+    },
+    {
+      "name": "briefing unclosed tag",
+      "base": "incoming",
+      "changes": [
+        {
+          "path": [
+            "participants",
+            "support",
+            "transfer_notice"
+          ],
+          "value": "{% if true"
+        }
+      ],
+      "expected_path": [
+        "participants",
+        "support",
+        "transfer_notice"
+      ]
+    },
+    {
+      "name": "briefing rejects render",
+      "base": "incoming",
+      "changes": [
+        {
+          "path": [
+            "participants",
+            "support",
+            "transfer_notice"
+          ],
+          "value": "{% render 'partial' %}"
+        }
+      ],
+      "expected_path": [
+        "participants",
+        "support",
+        "transfer_notice"
+      ]
+    },
+    {
+      "name": "briefing accepts locals",
+      "base": "incoming",
+      "changes": [
+        {
+          "path": [
+            "participants",
+            "support",
+            "transfer_notice"
+          ],
+          "value": "{% assign name = \"staff\" %}{{ name }}"
+        }
+      ],
+      "expected_path": null
+    },
     {"name": "all keypad digits and nested nullable boolean", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "0", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "1", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "2", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "3", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "4", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "5", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "6", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "7", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "8", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "9", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "support"}]}], "expected_path": null},
     {"name": "same human key distinct pressers", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "assistant"}, {"key": "#", "pressed_by": "support", "type": "transfer", "participant": "assistant"}]}], "expected_path": null},
     {"name": "invalid digit", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "A", "pressed_by": "caller", "type": "transfer", "participant": "support"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "key"]},

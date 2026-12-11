@@ -51,3 +51,13 @@ export const VariableDestination: Story = { args: { initial: variable } };
 export const VoiceAndModel: Story = { name: "Models", args: { initial: overrides, initialTab: "voice" } };
 export const Presence: Story = { name: "Media", args: { initial: overrides, initialTab: "presence" } };
 export const ReadOnly: Story = { args: { initial: { ...phone, readOnly: true } } };
+
+function briefing(text: string): Story {
+  const initial = structuredClone(editorFixture);
+  const human = initial.source.participants.specialist!;
+  if (human.type === "human") human.transfer_notice = text || undefined;
+  return { args: { initial } };
+}
+export const BriefingEmpty = briefing("");
+export const BriefingWithMentions = briefing('Confirm the appointment for {{ appointment.date | default: "an unknown date" }}.');
+export const BriefingWithIssue = briefing("Confirm the appointment for {{ appointment.missing }}.");

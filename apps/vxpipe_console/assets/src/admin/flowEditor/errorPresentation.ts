@@ -61,6 +61,7 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
     const title = display === role || display.startsWith(`${role} `) ? display : `${role} ${display}`;
     if (!field) return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Key`);
     if (field === "name") return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Name`);
+    if (field === "keypad_actions") return location(key, participant.type === "human" ? "data" : "variables", `${title} › Keypad`);
     if (!Object.hasOwn(participantFields, field)) return null;
     const [tab, label] = participantFields[field]!;
     if (field === "capabilities" && path[3] && !catalogCapabilities.some((kind) => kind === path[3])) return null;

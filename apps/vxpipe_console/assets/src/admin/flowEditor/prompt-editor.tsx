@@ -32,11 +32,12 @@ import {
 
 
 export type TransferOption = { ref: string; label: string; kind?: "human" | "agent" };
-export type VariableOption = { section: string; field: string };
+export type VariableOption = { section: string; field: string; expression?: string };
 
 type MentionTrigger = Trigger & { kind: "mention" | "variable" };
 
 type Props = {
+  liquidBriefing?: boolean;
   value: string;
   mentions: PromptMention[];
   readOnly: boolean;
@@ -129,7 +130,7 @@ function MentionRows({
   );
 }
 
-export function PromptEditor({ value, mentions, readOnly, onCommit, transferOptions, toolOptions = [], variableOptions, getDisplayLabel, id, invalid, describedBy }: Props) {
+export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly, onCommit, transferOptions, toolOptions = [], variableOptions, getDisplayLabel, id, invalid, describedBy }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -140,10 +141,11 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
   const [announcement, setAnnouncement] = useState("");
   const [pickerPortalTarget, setPickerPortalTarget] = useState<HTMLElement | null>(null);
 
+  const label = liquidBriefing ? "Private briefing" : "Prompt";
   const inputId = id ?? "prompt-editor";
   const listboxId = `${inputId}-listbox`;
   const boundId = `${inputId}-bound`;
-  const isReadable = useMemo(() => isReadableFactory(variableOptions), [variableOptions]);
+  const isReadable = useMemo(() => liquidBriefing ? () => false : isReadableFactory(variableOptions), [liquidBriefing, variableOptions]);
   const allowedRefs = useMemo(() => new Set(transferOptions.map((option) => option.ref)), [transferOptions]);
   const toolOptionByRef = useMemo(() => new Map(toolOptions.map((option) => [option.ref, option])), [toolOptions]);
 
@@ -321,7 +323,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
       return;
     }
     const participant = findParticipantTrigger(text, caret, doc);
-    if (participant) {
+    if (participant && !liquidBriefing) {
       // Already-bound "@Label" must not reopen the picker.
       if (isInsideSpan(textareaSpans, participant.start)) { setTrigger(null); return; }
       if (textareaSpans.some((s) => caret > s.projectedStart && caret < s.projectedEnd)) { setTrigger(null); return; }
@@ -439,7 +441,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
     commitSource(result.prompt, result.mentions, caret, `Inserted tool ${label}.`);
   };
 
-  const insertVariable = (section: string, field: string) => {
+  const insertVariable = ({ section, field, expression }: VariableOption) => {
     if (readOnly) return;
     suppressRef.current = null;
     const sel = currentProjectedSelection();
@@ -450,6 +452,14 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
     const activeTrigger: Trigger | null = trigger?.kind === "variable" ? trigger : null;
     const start = activeTrigger ? activeTrigger.start : sel.start;
     const end = activeTrigger ? activeTrigger.start + 2 + activeTrigger.query.length : sel.end;
+    if (liquidBriefing && expression) {
+      const token = `{{ ${expression} }}`;
+      const from = normalizedToProjectedOffset(value, start);
+      const to = normalizedToProjectedOffset(value, end);
+      setTrigger(null); setMenu(null);
+      commitSource(value.slice(0, from) + token + value.slice(to), [], start + token.length, `Inserted ${expression}.`);
+      return;
+    }
     const authored = formatVariableReference(section, field);
     const startProj = normalizedToProjectedOffset(projected, start);
     const endProj = normalizedToProjectedOffset(projected, end);
@@ -528,7 +538,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
     if (trigger?.kind !== "variable") return variableOptions;
     if (!variableQuery.trim()) return variableOptions;
     return variableOptions.filter((option) =>
-      formatVariableReference(option.section, option.field).toLowerCase().includes(variableQuery.trim().toLowerCase()));
+      (option.expression ?? formatVariableReference(option.section, option.field)).toLowerCase().includes(variableQuery.trim().toLowerCase()));
   }, [variableOptions, variableQuery, trigger]);
 
   const groupedVariables = useMemo(() => {
@@ -618,7 +628,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
     if (!row || suggestionCount === 0) return false;
     if (row.kind === "transfer" && row.transfer) { insertTransfer(row.transfer.ref, row.transfer.label); return true; }
     if (row.kind === "tool" && row.tool) { insertTool(row.tool.ref, row.tool.label, row.tool.target); return true; }
-    if (row.kind === "variable" && row.variable) { insertVariable(row.variable.section, row.variable.field); return true; }
+    if (row.kind === "variable" && row.variable) { insertVariable(row.variable); return true; }
     return false;
   };
 
@@ -841,9 +851,9 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
   return (
     <div ref={editorRef} className="space-y-2">
       <div className="relative flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="wrap-anywhere text-sm leading-snug font-medium">Prompt</label>
+        <label htmlFor={inputId} className="wrap-anywhere text-sm leading-snug font-medium">{label}</label>
         <div className="absolute right-0 flex items-center gap-1" role="group" aria-label="Insert mention">
-          <button type="button" className="inline-flex size-6 items-center justify-center rounded hover:bg-control-hover" aria-label="Insert transfer mention"
+          {!liquidBriefing && <><button type="button" className="inline-flex size-6 items-center justify-center rounded hover:bg-control-hover" aria-label="Insert transfer mention"
             aria-haspopup="listbox" aria-expanded={pickerOpen && (unified?.kind === "participant" || unified?.kind === "mention")} disabled={readOnly}
             onMouseDown={(event) => { event.preventDefault(); }}
             onClick={() => {
@@ -874,7 +884,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
               textareaRef.current?.focus();
             }}>
             <Wrench className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </button></>}
           <button type="button" className="inline-flex size-6 items-center justify-center rounded hover:bg-control-hover" aria-label="Insert variable"
             aria-haspopup="listbox" aria-expanded={pickerOpen && unified?.kind === "variable"} disabled={readOnly}
             onMouseDown={(event) => { event.preventDefault(); }}
@@ -925,7 +935,7 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
           })}
           {textareaValue.endsWith("\n") ? "\n" : ""}
         </div>
-        <textarea ref={textareaRef} id={inputId} rows={10} value={compositionText ?? textareaValue} disabled={readOnly} aria-label="Prompt"
+        <textarea ref={textareaRef} id={inputId} rows={liquidBriefing ? 4 : 10} value={compositionText ?? textareaValue} disabled={readOnly} aria-label={label}
           data-issue-control aria-invalid={invalid} aria-describedby={describedByIds} spellCheck={false}
           aria-controls={pickerOpen ? listboxId : undefined} aria-expanded={pickerOpen}
           aria-activedescendant={activeOptionId} aria-autocomplete="list"
@@ -1047,9 +1057,9 @@ export function PromptEditor({ value, mentions, readOnly, onCommit, transferOpti
                       <button key={`${option.section}.${option.field}`} id={`${listboxId}-opt-${flat}`} type="button" tabIndex={-1} role="option" aria-selected={flat === clampedIndex}
                         aria-describedby={`${listboxId}-kind-variable`}
                         className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-accent ${flat === clampedIndex ? "bg-accent" : ""}`}
-                        onMouseDown={(event) => { event.preventDefault(); insertVariable(option.section, option.field); }}
-                        onClick={() => insertVariable(option.section, option.field)}>
-                        <span>{formatVariableReference(option.section, option.field)}</span>
+                        onMouseDown={(event) => { event.preventDefault(); insertVariable(option); }}
+                        onClick={() => insertVariable(option)}>
+                        <span>{option.expression ?? formatVariableReference(option.section, option.field)}</span>
                       </button>);
                   }),
                 ])

@@ -1,12 +1,15 @@
 import { KeypadSection } from "./keypad-section";
 import { ParticipantSource } from "./participant-source";
-import { useState } from "react";
+import { briefingVariables } from "./briefing-variables";
+import { PromptEditor } from "./prompt-editor";
+import { useIssueField } from "./issue-context";
+import { useId, useState } from "react";
 import { UserRound, Trash2 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
 import type { ModelCatalog } from "../modelCatalog";
 import { ConnectionFields } from "./connection-fields";
-import { DurationField, TextField } from "./editor-fields";
+import { DurationField } from "./editor-fields";
 import { editSource } from "./editSource";
 import { participant } from "./edits";
 import { HumanInspectorTabs, type HumanInspectorTab } from "./human-inspector-tabs";
@@ -22,7 +25,6 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
   const { document, onChange, issues } = props;
   const target = participant(document.source, participantKey);
   if (target.type !== "human") return null;
-  const path = ["participants", participantKey];
   const entry = document.source.incoming_call?.caller ?? document.source.outgoing_call?.callee ?? document.source.entry_caller;
   return <aside className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
     <ParticipantSource {...props} participantKey={participantKey} heading={<><UserRound className="h-3.5 w-3.5" /><span>Human destination</span></>}
@@ -30,8 +32,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
       <ConnectionFields {...props} participantKey={participantKey} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />
-      <TextField label="Private briefing" path={[...path, "transfer_notice"]} issues={issues} disabled={document.readOnly} multiline value={target.transfer_notice ?? ""} hint="Spoken privately to this person before they join the caller."
-        onChange={(notice) => onChange(editSource(document, (source) => { const human = participant(source, participantKey); if (human.type === "human") { if (notice === "") delete human.transfer_notice; else human.transfer_notice = notice; } }))} />
+      <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />
       <section className="space-y-3 rounded-md border border-border bg-muted/30 p-3" aria-label="Transfer timing">
         <DurationField label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={document.readOnly} value={document.source.transfer_policy?.attempt_timeout_ms} hint="Applies to all transfers in this call. 1–120 seconds; leave blank for the runtime default."
           onChange={(value) => onChange(editSource(document, (source) => { source.transfer_policy ??= {}; if (value === undefined) delete source.transfer_policy.attempt_timeout_ms; else source.transfer_policy.attempt_timeout_ms = value; }))} />
@@ -42,4 +43,25 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
       <Button variant="outline" onClick={() => setDeleting(false)}>Cancel</Button><Button variant="destructive" disabled={document.readOnly} onClick={() => { onChange(removeParticipant(document, participantKey)); setDeleting(false); onRemoved?.(); }}>Delete participant</Button>
     </DialogFooter></DialogContent></Dialog>
   </aside>;
+}
+
+function PrivateBriefingField({ document, participantKey, issues, onChange, value }: InspectorProps & { participantKey: string; value: string }) {
+  const helpId = useId();
+  const fieldId = useId();
+  const briefingPath = ["participants", participantKey, "transfer_notice"];
+  const { ref, errors } = useIssueField(briefingPath, issues);
+  return <div ref={ref} data-field-path={JSON.stringify(briefingPath)} tabIndex={-1} className="space-y-2">
+    <PromptEditor key={participantKey} id={fieldId} liquidBriefing value={value} readOnly={document.readOnly}
+      invalid={errors.length > 0} describedBy={helpId} mentions={[]} transferOptions={[]} variableOptions={briefingVariables(document.source.call_variables)}
+      onCommit={notice => onChange(editSource(document, source => {
+        const human = participant(source, participantKey);
+        if (human.type !== "human") return;
+        if (notice) human.transfer_notice = notice;
+        else delete human.transfer_notice;
+      }))} />
+    <div id={helpId} className="space-y-1 text-xs">
+      <p className="text-muted-foreground">Spoken privately before this person joins the caller. Unset variables render empty. Use <code>{'{{ section.name | default: "unknown" }}'}</code> for a fallback.</p>
+      {errors.map(issue => <p key={issue.reason} className="text-destructive">{issue.reason}</p>)}
+    </div>
+  </div>;
 }

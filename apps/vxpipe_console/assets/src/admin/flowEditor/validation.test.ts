@@ -61,3 +61,22 @@ test("a participant name must contain well-formed Unicode", () => {
   ]);
   expect(validateSource(source)).toContainEqual(expect.objectContaining({path}));
 });
+
+test.each([
+  ["{{ missing.name }}", "must use declared variable paths and standard Liquid filters"],
+  ["{{ contact.name", "must be a valid Liquid briefing template"],
+  ["{% render 'partial' %}", "must not render other templates"],
+])("private briefing reports %s on its own field", (value, reason) => {
+  const path = ["participants", "support", "transfer_notice"];
+  expect(validateSource(changed(fixture.bases.incoming, [{ path, value }]))).toContainEqual({ code: "invalid_flow", path, reason });
+});
+
+test("briefing interpolation accepts quoted tag delimiters and flags bare undeclared names", () => {
+  const path = ["participants", "support", "transfer_notice"];
+  for (const value of ["{{ '{%' }}", "{{ false }}", "{{ 1.5 }}"]) {
+    expect(validateSource(changed(fixture.bases.incoming, [{ path, value }]))).toEqual([]);
+  }
+  expect(validateSource(changed(fixture.bases.incoming, [{ path, value: "{{ missing }}" }]))).toContainEqual(
+    expect.objectContaining({ path, reason: "must use declared variable paths and standard Liquid filters" }),
+  );
+});

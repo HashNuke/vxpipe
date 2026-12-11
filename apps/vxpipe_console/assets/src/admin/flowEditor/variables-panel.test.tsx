@@ -195,3 +195,16 @@ test("enum input rejects duplicate and mistyped values and saves numeric tags as
   expect(saved().call_variables.sections.contact.schema.properties.age).toEqual({ type: "integer", enum: [18, 21] });
   expect(saved().call_variables.sections.contact.schema.required).toContain("age");
 });
+
+test.each(["boolean", "object"])("switching to %s clears the draft enum and explains the disabled option", async type => {
+  render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit contact / phone" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "contact / phone enum" }));
+  await choose("contact / phone type", type);
+  const control = screen.getByRole("checkbox", { name: "contact / phone enum" });
+  expect(control).toBeDisabled();
+  expect(control).not.toBeChecked();
+  expect(control).toHaveAccessibleDescription(/enum/i);
+  fireEvent.click(screen.getByRole("button", { name: "Save variable" }));
+  expect(saved().call_variables.sections.contact.schema.properties.phone).not.toHaveProperty("enum");
+});
