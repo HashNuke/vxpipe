@@ -49,8 +49,16 @@ export const HumanInspectorDefault: Story = { play: async ({ canvasElement }) =>
   const canvas = within(canvasElement);
   await expect(canvas.findByLabelText("Participant name")).resolves.toHaveValue("specialist");
   await expect(canvas.findByLabelText("Phone number")).resolves.toHaveValue("+15550001000");
+  await expect(canvas.findByLabelText("Private briefing")).resolves.toBeInTheDocument();
+  await expect(canvas.findByRole("button", { name: "About private briefing" })).resolves.toBeVisible();
+  await expect(canvas.findByText("Automatically added at the end: “Please press 1 to connect the call”.")).resolves.toBeVisible();
 } };
-export const WebDestination: Story = { args: { initial: editorFixture } };
+export const WebDestination: Story = { args: { initial: editorFixture }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(canvas.findByLabelText("Private briefing")).resolves.toBeInTheDocument();
+  await expect(canvas.findByRole("button", { name: "About private briefing" })).resolves.toBeVisible();
+  expect(canvas.queryByText(/Automatically added at the end/)).toBeNull();
+} };
 export const VariableDestination: Story = { args: { initial: variable } };
 export const VoiceAndModel: Story = { name: "Models", args: { initial: overrides, initialTab: "voice" } };
 export const Presence: Story = { name: "Media", args: { initial: overrides, initialTab: "presence" } };
@@ -65,3 +73,13 @@ function briefing(text: string): Story {
 export const BriefingEmpty = briefing("");
 export const BriefingWithMentions = briefing('Confirm the appointment for {{ appointment.date | default: "an unknown date" }}.');
 export const BriefingWithIssue = briefing("Confirm the appointment for {{ appointment.missing }}.");
+
+const nonTransfer = structuredClone(editorFixture);
+nonTransfer.source.participants.specialist = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
+export const NonTransferHuman: Story = { args: { initial: nonTransfer }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(canvas.findByLabelText("Participant name")).resolves.toHaveValue("specialist");
+  expect(canvas.queryByLabelText("Private briefing")).toBeNull();
+  expect(canvas.queryByRole("button", { name: "About private briefing" })).toBeNull();
+  expect(canvas.queryByText(/Automatically added at the end/)).toBeNull();
+} };
