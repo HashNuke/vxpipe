@@ -6,28 +6,11 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
 
   @code :invalid_flow
   @message "The flow is invalid."
-  @legacy_version "20260915.01"
 
   @enforce_keys [:kind, :caller, :handled_by, :caller_path, :handler_path]
-  defstruct @enforce_keys ++ [ring_timeout_ms: nil, legacy?: false]
+  defstruct @enforce_keys ++ [ring_timeout_ms: nil]
 
-  def new(input, @legacy_version) do
-    with :ok <- reject_fields(input, [:incoming_call, :outgoing_call]),
-         {:ok, caller} <- identifier(input, :entry_caller, []),
-         {:ok, handled_by} <- identifier(input, :entry_receiver, []) do
-      {:ok,
-       %__MODULE__{
-         kind: :incoming,
-         caller: caller,
-         handled_by: handled_by,
-         caller_path: ["entry_caller"],
-         handler_path: ["entry_receiver"],
-         legacy?: true
-       }}
-    end
-  end
-
-  def new(input, _version) do
+  def new(input) do
     with :ok <- reject_fields(input, [:entry_caller, :entry_receiver]) do
       case {Map.fetch(input, :incoming_call), Map.fetch(input, :outgoing_call)} do
         {{:ok, value}, :error} -> parse(value, :incoming)
@@ -37,9 +20,10 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
     end
   end
 
-  def participant_options(direction, key, inherit_entry_settings?) do
+  def participant_options(direction, key) do
     [
-      inherit_entry_settings?: inherit_entry_settings? and key == direction.caller,
+      caller?: key == direction.caller,
+      entry_receiver: direction.handled_by,
       outgoing_callee?: direction.kind == :outgoing and key == direction.caller,
       first_message_default:
         if(direction.kind == :outgoing and key == direction.handled_by,
@@ -133,9 +117,6 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
     do: invalid(direction.handler_path, "must reference an agent participant")
 
   defp handler(_incoming, _participant), do: :ok
-
-  # Preserve validation/execution of historical flows, including their original entry contract.
-  defp validate_connection(%{legacy?: true}, _connection), do: :ok
 
   defp validate_connection(
          %{kind: :incoming},

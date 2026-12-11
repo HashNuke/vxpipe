@@ -1,7 +1,8 @@
 {
   "bases": {
     "keypad": {
-      "schema_version": "20261004.01",
+      "schema_version": "20261128.01",
+      "defaults": {"model_type": "llm", "capabilities": {"model_inference": {"provider": "fixture", "model": "test"}, "text_to_speech": {"provider": "morse", "model": "morse"}, "speech_to_text": {"provider": "morse", "model": "morse"}}},
       "incoming_call": {
         "caller": "caller",
         "handled_by": "assistant"
@@ -70,7 +71,8 @@
       }
     },
     "incoming": {
-      "schema_version": "20261004.01",
+      "schema_version": "20261128.01",
+      "defaults": {"model_type": "llm", "capabilities": {"model_inference": {"provider": "fixture", "model": "test"}, "text_to_speech": {"provider": "morse", "model": "morse"}, "speech_to_text": {"provider": "morse", "model": "morse"}}},
       "incoming_call": {
         "caller": "caller",
         "handled_by": "assistant"
@@ -99,7 +101,8 @@
       }
     },
     "outgoing": {
-      "schema_version": "20261004.01",
+      "schema_version": "20261128.01",
+      "defaults": {"model_type": "llm", "capabilities": {"model_inference": {"provider": "fixture", "model": "test"}, "text_to_speech": {"provider": "morse", "model": "morse"}, "speech_to_text": {"provider": "morse", "model": "morse"}}},
       "participants": {
         "caller": {
           "type": "human",
@@ -1506,6 +1509,7 @@
             "defaults"
           ],
           "value": {
+            "model_type": "llm",
             "capabilities": {
               "model_inference": {
                 "provider": "google"
@@ -1530,6 +1534,7 @@
             "defaults"
           ],
           "value": {
+            "model_type": "llm",
             "capabilities": {
               "model_inference": {
                 "provider": "google",
@@ -1558,6 +1563,7 @@
             "defaults"
           ],
           "value": {
+            "model_type": "llm",
             "capabilities": {
               "unknown": {}
             }
@@ -2288,21 +2294,21 @@
       ],
       "expected_path": null
     },
-    {"name": "named editable participants", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}, {"path": ["participants", "caller", "name"], "value": "Guest"}], "expected_path": null},
+    {"name": "named editable participants", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}, {"path": ["participants", "caller", "name"], "value": "Guest"}], "expected_path": null},
     {"name": "named guardrail schema", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}], "expected_path": null},
     {"name": "name collides with fallback", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "caller"}], "expected_path": ["participants", "assistant", "name"]},
-    {"name": "participant name rejects null", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": null}], "expected_path": ["participants", "assistant", "name"]},
-    {"name": "participant name rejects whitespace", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": " Front desk"}], "expected_path": ["participants", "assistant", "name"]},
-    {"name": "participant name exceeds UTF-8 limit", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}], "expected_path": ["participants", "assistant", "name"]},
-    {"name": "participant name rejects controls", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "assistant", "name"], "value": "a\nb"}], "expected_path": ["participants", "assistant", "name"]},
-    {"name": "historical participant grammar", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261004.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name rejects null", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": null}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name rejects whitespace", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": " Front desk"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name exceeds UTF-8 limit", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "participant name rejects controls", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "assistant", "name"], "value": "a\nb"}], "expected_path": ["participants", "assistant", "name"]},
+    {"name": "historical participant grammar", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261004.01"}, {"path": ["participants", "assistant", "name"], "value": "Front desk"}], "expected_path": ["schema_version"]},
     {"name": "bom-only name", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "﻿"}], "expected_path": ["participants", "caller", "name"]},
     {"name": "exact byte budget", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}], "expected_path": null},
     {"name": "decomposed name", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "é"}], "expected_path": ["participants", "caller", "name"]},
     {"name": "duplicate explicit names", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "support", "name"], "value": "Staff"}, {"path": ["participants", "assistant", "name"], "value": "Staff"}], "expected_path": ["participants", "assistant", "name"]},
     {"name": "case-sensitive names", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "caller", "name"], "value": "Sales"}, {"path": ["participants", "assistant", "name"], "value": "sales"}], "expected_path": null},
-    {"name": "historical source rejects an allocation watermark", "base": "incoming", "changes": [{"path": ["participant_key_sequence"], "value": 0}], "expected_path": ["participant_key_sequence"]},
-    {"name": "watermark covers all generated references", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "p5"], "value": {"type": "agent", "prompt": "Help the caller with their request. Ask one clear question at a time, confirm the relevant details, and explain the next step before ending the call."}}, {"path": ["participant_key_sequence"], "value": 4}], "expected_path": ["participant_key_sequence"]},
-    {"name": "removed high references remain reserved", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participants", "p5"], "value": {"type": "agent", "prompt": "Help the caller with their request. Ask one clear question at a time, confirm the relevant details, and explain the next step before ending the call."}}, {"path": ["participant_key_sequence"], "value": 8}], "expected_path": null}
+    {"name": "historical source with a watermark is rejected at the schema version", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261125.01"}, {"path": ["participant_key_sequence"], "value": 0}], "expected_path": ["schema_version"]},
+    {"name": "watermark covers all generated references", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "p5"], "value": {"type": "agent", "prompt": "Help the caller with their request. Ask one clear question at a time, confirm the relevant details, and explain the next step before ending the call."}}, {"path": ["participant_key_sequence"], "value": 4}], "expected_path": ["participant_key_sequence"]},
+    {"name": "removed high references remain reserved", "base": "incoming", "changes": [{"path": ["schema_version"], "value": "20261128.01"}, {"path": ["participants", "p5"], "value": {"type": "agent", "prompt": "Help the caller with their request. Ask one clear question at a time, confirm the relevant details, and explain the next step before ending the call."}}, {"path": ["participant_key_sequence"], "value": 8}], "expected_path": null}
   ]
 }

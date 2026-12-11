@@ -32,6 +32,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
                 wait_for_key_ms: nil,
                 on_no_key: nil,
                 name: nil,
+                model_type: nil,
                 telephony_service: nil,
                 guardrails: %Guardrails{}
               ]
@@ -44,6 +45,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
           wait_for_key_ms: nil | 1000..30000,
           on_no_key: nil | :handoff | :hangup,
           name: nil | String.t(),
+          model_type: nil | :llm | :speech_to_speech,
           description: nil | String.t(),
           connection: nil | ConnectionIntent.t(),
           telephony_service: nil | Vxpipe.CallEngine.Telephony.ServiceReference.t(),

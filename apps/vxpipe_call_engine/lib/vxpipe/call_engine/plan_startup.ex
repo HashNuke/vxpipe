@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.Flow.CapabilityRequirements
   alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.Flow.ConnectionIntent
   alias Vxpipe.CallEngine.Flow.OpeningAudio, as: OpeningSource
@@ -723,9 +724,57 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp current_plan(plan) do
     if Vxpipe.CallEngine.Flow.supported_schema_version?(plan.schema_version) do
-      validate_planned_selections(plan)
+      with :ok <- validate_planned_selections(plan), do: validate_response_paths(plan)
     else
       unsupported(["schema_version"], "must use the current inline capability schema")
+    end
+  end
+
+  defp validate_response_paths(plan) do
+    Enum.reduce_while(ResolvedCallPlan.room_participants(plan), :ok, fn
+      {_key, %{kind: :agent} = agent}, :ok ->
+        case validate_agent_path(agent, plan.decisions) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+
+      _other, :ok ->
+        {:cont, :ok}
+    end)
+  end
+
+  defp validate_agent_path(agent, decisions) do
+    mode = CapabilityRequirements.planned_model_type(agent)
+    kinds = CapabilityRequirements.response_kinds(mode)
+    missing = Enum.find(kinds, &is_nil(Map.fetch!(agent.capabilities, &1)))
+    inactive = [:model_inference, :text_to_speech, :speech_to_speech] -- kinds
+    unexpected = Enum.find(inactive, &Map.fetch!(agent.capabilities, &1))
+    event = CapabilityRequirements.unsupported_guardrail_event(agent, mode)
+
+    cond do
+      missing ->
+        unsupported(
+          ["participants", agent.flow_key, "capabilities", Atom.to_string(missing)],
+          "is required for this agent's response path"
+        )
+
+      unexpected ->
+        unsupported(
+          ["participants", agent.flow_key, "capabilities", Atom.to_string(unexpected)],
+          "is inactive for this agent's response path"
+        )
+
+      event ->
+        unsupported(
+          ["participants", agent.flow_key, "guardrails", Atom.to_string(event)],
+          "is not supported for speech-to-speech"
+        )
+
+      true ->
+        case CapabilityRequirements.decisions_use(agent, decisions) do
+          %{selection: nil, path: path} -> unsupported(path, "is required for guardrails")
+          _otherwise -> :ok
+        end
     end
   end
 

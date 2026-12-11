@@ -9,12 +9,9 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantKeySequence do
   @spec max() :: pos_integer()
   def max, do: @max
 
-  def from_optional(:error, _participants, _editable?), do: {:ok, nil}
+  def from_optional(:error, _participants), do: {:ok, nil}
 
-  def from_optional({:ok, _value}, _participants, false),
-    do: invalid("is not supported in this schema version")
-
-  def from_optional({:ok, value}, participants, true) do
+  def from_optional({:ok, value}, participants) do
     minimum = max_occupied(participants)
 
     cond do

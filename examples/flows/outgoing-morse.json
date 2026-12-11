@@ -1,12 +1,12 @@
 {
-  "schema_version": "20261125.01",
+  "schema_version": "20261128.01",
   "name": "Outgoing phone test with Morse speech",
   "outgoing_call": {
     "callee": "callee",
     "handled_by": "assistant",
     "ring_timeout_ms": 15000
   },
-  "defaults": {"capabilities": {"speech_to_text": {"provider": "morse", "model": "morse", "options": {}}}},
+  "defaults": {"model_type": "llm", "capabilities": {"speech_to_text": {"provider": "morse", "model": "morse", "options": {}}}},
   "participants": {
     "callee": {
       "type": "human",

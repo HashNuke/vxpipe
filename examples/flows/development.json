@@ -1,12 +1,15 @@
 {
-  "schema_version": "20261125.01",
+  "schema_version": "20261128.01",
   "name": "Development database example",
   "incoming_call": {
     "caller": "caller",
     "handled_by": "assistant"
   },
   "defaults": {
+    "model_type": "llm",
     "capabilities": {
+      "speech_to_text": {"provider": "morse", "model": "morse"},
+      "text_to_speech": {"provider": "morse", "model": "morse"},
       "model_inference": {
         "provider": "google",
         "model": "gemini-3.5-flash-lite"

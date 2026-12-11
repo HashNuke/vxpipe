@@ -123,16 +123,13 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     path = ["participants", flow_key]
 
     fields =
-      if Keyword.get(options, :inherit_entry_settings?),
+      if Keyword.get(options, :caller?),
         do: @all_fields -- [:capabilities, :model_type, :while_present],
         else: @all_fields
 
-    fields =
-      if Keyword.get(options, :names?), do: fields, else: fields -- [:name, :prompt_mentions]
-
     with {:ok, flow_key} <-
            FlowValidation.identifier(flow_key, code, message, path),
-         :ok <- validate_author_key(flow_key, options, code, message, path),
+         :ok <- validate_author_key(flow_key, code, message, path),
          {:ok, input} <-
            FlowValidation.normalize_map(value, fields, code, message, path),
          {:ok, type_input} <- FlowValidation.fetch(input, :type, code, message, path),
@@ -156,7 +153,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          {:ok, description} <- optional_description(input, code, message, path),
          {:ok, capabilities} <-
            Capabilities.new(Map.get(input, :capabilities, %{}), path ++ ["capabilities"]),
-         {:ok, model_type} <- model_type(input, capabilities, code, message, path),
+         {:ok, model_type} <- model_type(input, code, message, path),
          {:ok, while_present} <-
            MediaPolicy.from_participant(
              kind,
@@ -199,13 +196,9 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   defp participant_types("__entry__"), do: [entry: "entry"]
   defp participant_types(_key), do: [human: "human", agent: "agent"]
 
-  defp validate_author_key("__entry__", options, code, message, path) do
-    if Keyword.get(options, :entry?, true),
-      do: :ok,
-      else: FlowValidation.invalid(code, message, path, "is reserved")
-  end
+  defp validate_author_key("__entry__", _code, _message, _path), do: :ok
 
-  defp validate_author_key(key, _options, code, message, path) do
+  defp validate_author_key(key, code, message, path) do
     if String.starts_with?(key, "__") and String.ends_with?(key, "__") do
       FlowValidation.invalid(code, message, path, "keys starting and ending with __ are reserved")
     else
@@ -213,35 +206,17 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     end
   end
 
-  defp model_type(%{model_type: value}, capabilities, code, message, path) do
-    with {:ok, mode} <-
-           FlowValidation.enum(
-             value,
-             [llm: "llm", speech_to_speech: "speech_to_speech"],
-             code,
-             message,
-             path ++ ["model_type"]
-           ) do
-      case Enum.find(excluded_model_kinds(mode), &Capabilities.ref(capabilities, &1)) do
-        nil ->
-          {:ok, mode}
-
-        kind ->
-          FlowValidation.invalid(
-            code,
-            message,
-            path ++ ["capabilities", Atom.to_string(kind)],
-            "is incompatible with model_type"
-          )
-      end
-    end
+  defp model_type(%{model_type: value}, code, message, path) do
+    FlowValidation.enum(
+      value,
+      [llm: "llm", speech_to_speech: "speech_to_speech"],
+      code,
+      message,
+      path ++ ["model_type"]
+    )
   end
 
-  defp model_type(_input, _capabilities, _code, _message, _path), do: {:ok, nil}
-
-  def excluded_model_kinds(:llm), do: [:speech_to_speech, :output_speech_to_text]
-  def excluded_model_kinds(:speech_to_speech), do: [:model_inference, :text_to_speech]
-  def excluded_model_kinds(nil), do: []
+  defp model_type(_input, _code, _message, _path), do: {:ok, nil}
 
   @doc "Returns the authored agent or derived Entry transfer allowlist. Humans have no allowlist."
   @spec transfer_allowlist(t() | Vxpipe.CallEngine.ResolvedCallPlan.Participant.t()) ::
@@ -371,7 +346,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
              Map.get(input, :variable_permissions, %{}),
              path ++ ["variable_permissions"]
            ),
-         {:ok, guardrails} <- guardrails(input, code, message, path, options) do
+         {:ok, guardrails} <- Guardrails.new(Map.get(input, :guardrails), path ++ ["guardrails"]) do
       {:ok,
        %{
          connection: nil,
@@ -386,24 +361,6 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          guardrails: guardrails,
          prompt_mentions: prompt_mentions
        }}
-    end
-  end
-
-  defp guardrails(input, code, message, path, options) do
-    cond do
-      Keyword.get(options, :guardrails?, false) ->
-        Guardrails.new(Map.get(input, :guardrails), path ++ ["guardrails"])
-
-      Map.has_key?(input, :guardrails) ->
-        FlowValidation.invalid(
-          code,
-          message,
-          path ++ ["guardrails"],
-          "is not supported in this schema version"
-        )
-
-      true ->
-        {:ok, %Guardrails{}}
     end
   end
 

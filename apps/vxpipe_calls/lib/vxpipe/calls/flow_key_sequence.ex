@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.FlowKeySequence do
   @moduledoc "Guards numbered participant identities across immutable flow revisions."
 
-  alias Vxpipe.CallEngine.{Error, Flow}
+  alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Flow.ParticipantKeySequence
 
   @counter "participant_key_sequence"
@@ -27,8 +27,7 @@ defmodule Vxpipe.Calls.FlowKeySequence do
          {:ok, counter} <-
            ParticipantKeySequence.from_optional(
              Map.fetch(source, @counter),
-             source["participants"],
-             editable?(source)
+             source["participants"]
            ),
          :ok <- monotonic(counter, floor),
          :ok <- check_new_refs(source, previous, floor),
@@ -36,8 +35,6 @@ defmodule Vxpipe.Calls.FlowKeySequence do
       {:ok, source}
     end
   end
-
-  defp editable?(source), do: Flow.inherits_entry_settings?(source["schema_version"])
 
   defp retain_counter(source, previous) do
     case Map.fetch(previous, @counter) do

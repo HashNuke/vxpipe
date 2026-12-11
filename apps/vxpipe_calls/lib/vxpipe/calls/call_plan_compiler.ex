@@ -32,7 +32,7 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
              flow,
              invocation,
              registries,
-             engine_options ++ duration_options
+             engine_options ++ duration_options ++ Keyword.take(options, [:draft_validation])
            ) do
       with {:ok, plan} <-
              Vxpipe.CallEngine.AgentProtocol.pin(plan, Keyword.get(options, :agent_protocol)),

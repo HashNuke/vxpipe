@@ -44,6 +44,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
       )
       when is_map(registries) and is_list(options) do
     with :ok <- matching_flow(flow, invocation),
+         :ok <- validate_agent_response_path(flow, options),
          {:ok, host_tools} <- registry(registries, :host_tools),
          {:ok, opening_audio} <-
            resolve_opening_audio(flow.opening_audio, flow.default_capabilities),
@@ -128,17 +129,13 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end
   end
 
-  defp resolve_decisions(%Flow{default_capabilities: %{decisions: nil}}), do: {:ok, nil}
+  defp resolve_decisions(flow) do
+    case Enum.find(Flow.CapabilityRequirements.consumers(flow), &(&1.kind == :decisions)) do
+      %{selection: %CapabilitySelection{} = selection, path: path} ->
+        with :ok <- CapabilitySelection.validate(selection, path), do: {:ok, selection}
 
-  defp resolve_decisions(%Flow{default_capabilities: %{decisions: selection}}) do
-    path = ["defaults", "capabilities", "decisions"]
-
-    case CapabilitySelection.validate(selection, path) do
-      :ok ->
-        {:ok, selection}
-
-      {:error, _error} ->
-        invalid(path, "must select a supported Decisions provider, model and options")
+      _unused_or_missing ->
+        {:ok, nil}
     end
   end
 
@@ -254,6 +251,10 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          activation_id: identity.activation_id,
          kind: participant.kind,
          name: participant.name,
+         model_type:
+           if(participant.kind == :agent,
+             do: Flow.CapabilityRequirements.model_type(participant, flow)
+           ),
          description: participant.description,
          connection: participant.connection,
          transfer_notice: participant.transfer_notice,
@@ -402,48 +403,28 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end)
   end
 
-  defp resolve_capabilities(%{kind: :entry}, flow) do
-    {voice, path} = Flow.CapabilityRequirements.entry_briefing(flow)
-
-    with {:ok, selection} <- resolve_capability(voice, :text_to_speech, path, :entry),
-         do: {:ok, %ResolvedCallPlan.Capabilities{text_to_speech: selection}}
+  defp resolve_capabilities(%{kind: :human, capabilities: caps} = participant, _flow)
+       when not is_nil(caps.speech_to_speech) or not is_nil(caps.output_speech_to_text) do
+    invalid(
+      ["participants", participant.flow_key, "capabilities"],
+      "speech-to-speech selections are only supported for agent participants"
+    )
   end
 
-  defp resolve_capabilities(%{kind: :human} = participant, %{default_capabilities: defaults}) do
-    if not is_nil(participant.capabilities.speech_to_speech) or
-         not is_nil(participant.capabilities.output_speech_to_text) do
-      invalid(
-        ["participants", participant.flow_key, "capabilities"],
-        "speech-to-speech selections are only supported for agent participants"
-      )
-    else
-      kinds = [:speech_to_text]
-
-      Enum.reduce_while(kinds, {:ok, %ResolvedCallPlan.Capabilities{}}, fn kind, {:ok, acc} ->
-        {ref, path} = Flow.CapabilityRequirements.effective_ref(participant, defaults, kind)
-
-        case resolve_capability(ref, kind, path, participant.kind) do
-          {:ok, selection} -> {:cont, {:ok, put_capability(acc, kind, selection)}}
-          {:error, _error} = error -> {:halt, error}
-        end
-      end)
-    end
-  end
-
-  defp resolve_capabilities(participant, %{default_capabilities: defaults}) do
-    kinds = [:speech_to_speech, :model_inference, :text_to_speech, :output_speech_to_text]
-
-    Enum.reduce_while(kinds, {:ok, %ResolvedCallPlan.Capabilities{}}, fn kind, {:ok, acc} ->
-      {ref, path} = Flow.CapabilityRequirements.effective_ref(participant, defaults, kind)
-
-      case resolve_capability(ref, kind, path, participant.kind) do
-        {:ok, selection} -> {:cont, {:ok, put_capability(acc, kind, selection)}}
+  defp resolve_capabilities(participant, flow) do
+    Flow.CapabilityRequirements.runtimes(participant, flow)
+    |> Enum.reduce_while({:ok, %ResolvedCallPlan.Capabilities{}}, fn use, {:ok, acc} ->
+      case resolve_capability(use.selection, use.kind, use.path, participant.kind) do
+        {:ok, selection} -> {:cont, {:ok, put_capability(acc, use.kind, selection)}}
         {:error, _error} = error -> {:halt, error}
       end
     end)
     |> case do
-      {:ok, capabilities} -> validate_agent_response_path(participant, capabilities)
-      {:error, _error} = error -> error
+      {:ok, %{speech_to_speech: %CapabilitySelection{}} = capabilities} ->
+        validate_sts_transcript_source(participant, capabilities)
+
+      result ->
+        result
     end
   end
 
@@ -480,36 +461,14 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   defp put_capability(capabilities, :output_speech_to_text, selection),
     do: %{capabilities | output_speech_to_text: selection}
 
-  defp validate_agent_response_path(participant, capabilities) do
-    sts? = not is_nil(capabilities.speech_to_speech)
-    llm? = not is_nil(capabilities.model_inference)
-    tts? = not is_nil(capabilities.text_to_speech)
-    output_stt? = not is_nil(capabilities.output_speech_to_text)
-
-    cond do
-      sts? and (llm? or tts?) ->
-        invalid(
-          ["participants", participant.flow_key, "capabilities", "speech_to_speech"],
-          "must not be combined with model_inference or text_to_speech"
-        )
-
-      output_stt? and not sts? ->
-        invalid(
-          ["participants", participant.flow_key, "capabilities", "output_speech_to_text"],
-          "requires speech_to_speech on the same agent participant"
-        )
-
-      sts? ->
-        validate_sts_transcript_source(participant, capabilities)
-
-      llm? ->
-        {:ok, capabilities}
-
-      true ->
-        invalid(
-          ["participants", participant.flow_key, "capabilities", "model_inference"],
-          "is required for an agent participant without speech-to-speech"
-        )
+  defp validate_agent_response_path(flow, options) do
+    if Keyword.get(options, :draft_validation, false) do
+      :ok
+    else
+      case Flow.CapabilityRequirements.missing_models(flow) do
+        [] -> :ok
+        [error | _] -> {:error, error}
+      end
     end
   end
 

@@ -1,11 +1,12 @@
 {
-  "schema_version": "20261125.01",
+  "schema_version": "20261128.01",
   "name": "Morse speech-to-speech example (local only)",
   "incoming_call": {
     "caller": "caller",
     "handled_by": "assistant"
   },
   "defaults": {
+    "model_type": "speech_to_speech",
     "capabilities": {}
   },
   "participants": {
