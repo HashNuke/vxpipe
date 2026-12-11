@@ -23,13 +23,16 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
       |> put_in([:participants, "reception", :prompt_mentions], [mention])
       |> put_in([:participants, "reception", :tools], %{"wait" => target})
 
-    speech =
-      put_in(text, [:defaults, :capabilities], %{
-        speech_to_speech: %{provider: "morse", model: "morse"}
+    both_paths =
+      put_in(text, [:defaults, :capabilities, :speech_to_speech], %{
+        provider: "morse",
+        model: "morse"
       })
 
+    speech = put_in(both_paths, [:defaults, :model_type], "speech_to_speech")
+
     opts = [resource_id: "support", revision: 1]
-    assert {:ok, _} = Flow.new(text, opts)
+    assert {:ok, _} = Flow.new(both_paths, opts)
 
     assert {:error,
             %Error{details: %{"path" => ["participants", "reception", "prompt_mentions", "0"]}}} =
@@ -39,12 +42,12 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
              Flow.new(put_in(speech, [:participants, "reception", :prompt_mentions], []), opts)
 
     # A previously parsed plan still undergoes the registration check at compile time.
-    {:ok, text_flow} = Flow.new(text, opts)
+    {:ok, text_flow} = Flow.new(both_paths, opts)
 
     {:ok, speech_base} =
       Flow.new(put_in(speech, [:participants, "reception", :prompt_mentions], []), opts)
 
-    forged = %{text_flow | default_capabilities: speech_base.default_capabilities}
+    forged = %{text_flow | default_model_type: speech_base.default_model_type}
 
     assert {:error,
             %Error{
