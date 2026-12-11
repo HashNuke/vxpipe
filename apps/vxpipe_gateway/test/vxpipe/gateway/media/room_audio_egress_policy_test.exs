@@ -228,13 +228,19 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
     incarnation = "egress-policy-" <> suffix
     connection = "output-" <> suffix
 
-    human = %{
+    caller_human = %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "transfer"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
-    participants = Map.new(["caller", "receiver", "destination", "observer"], &{&1, human})
+    other_human = %{
+      type: "human",
+      connection: %{service: "web", mode: "receive", admission: "transfer"}
+    }
+
+    participants =
+      Map.new(["receiver", "destination", "observer"], &{&1, other_human})
+      |> Map.put("caller", caller_human)
 
     participants =
       put_in(participants["destination"][:while_present], restriction)
@@ -242,11 +248,10 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
+                 schema_version: Flow.schema_version(),
                  media_policy: %{record_audio: true},
-                 entry_caller: "caller",
-                 entry_receiver: "receiver",
-                 defaults: %{capabilities: %{}},
+                 incoming_call: %{caller: "caller", handled_by: "receiver"},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  call_variables: %{sections: %{}},
                  participants: participants,
                  limits: %{max_duration_ms: 60_000}

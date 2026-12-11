@@ -217,11 +217,14 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
 
   defp source do
     %{
-      "schema_version" => "20261004.01",
+      "schema_version" => "20261128.01",
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "defaults" => %{
+        "model_type" => "llm",
         "capabilities" => %{
-          "model_inference" => %{"provider" => "google", "model" => "gemini-2.5-flash"}
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"},
+          "model_inference" => %{"provider" => "google", "model" => "gemini-2.5-flash"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"}
         }
       },
       "participants" => %{

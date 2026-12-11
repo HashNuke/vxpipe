@@ -346,10 +346,9 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
-                 entry_caller: "caller",
-                 entry_receiver: "receiver",
-                 defaults: %{capabilities: %{}},
+                 schema_version: Flow.schema_version(),
+                 incoming_call: %{caller: "caller", handled_by: "receiver"},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  media_policy: Keyword.get(options, :media_policy, %{record_audio: true}),
                  call_variables: %{sections: %{}},
                  participants: participants,
@@ -478,8 +477,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
   defp human,
     do: %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
 
   defp collect(resources, context),

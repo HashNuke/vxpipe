@@ -51,7 +51,7 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
     assert %DateTime{} = started.started_at
     assert started.incarnation_id == room.incarnation_id
     assert participant.incarnation_id == room.incarnation_id
-    assert {:ok, _} = CallEngine.TestCallStartup.attach_caller(claim.call.plan, room, nil)
+    assert {:ok, _} = attach_caller(claim.call.plan, room)
     assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
     send(preparation, :release_test_agent_runtime_model)
     assert :ok = CallEngine.TestCallStartup.await_ready(room.room_id)
@@ -141,7 +141,7 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
     assert started.gateway_cleanup_required
     assert_receive {:managed_tracker, tracker}
     tracker_monitor = Process.monitor(tracker)
-    assert {:ok, _} = CallEngine.TestCallStartup.attach_caller(claim.call.plan, room, nil)
+    assert {:ok, _} = attach_caller(claim.call.plan, room)
     assert_receive {:test_agent_runtime_model_preparing, preparation}, 1_000
     send(preparation, :release_test_agent_runtime_model)
     assert :ok = CallEngine.TestCallStartup.await_ready(room.room_id)
@@ -215,6 +215,11 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
 
   defp options(callback), do: [call_repository: {TestAdmissionBindingRepository, callback}]
 
+  defp attach_caller(plan, room) do
+    track = %{track_id: "caller-morse", codec: :linear16, sample_rate: 16_000, channels: 1}
+    CallEngine.TestCallStartup.attach_caller(plan, room, nil, input_track: track)
+  end
+
   defp assert_pending(claim) do
     assert {:error, _} =
              CallEngine.participant_snapshot(
@@ -236,10 +241,16 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
 
   defp claim do
     source = %{
-      schema_version: "20260915.01",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test:blocked"}}},
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test:blocked"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       wait_sounds: nil,
       call_variables: %{sections: %{}},
       participants: %{

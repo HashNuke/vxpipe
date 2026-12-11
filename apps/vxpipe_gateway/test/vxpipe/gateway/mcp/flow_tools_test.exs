@@ -456,7 +456,6 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
   end
 
   def authenticate(conn, {:browser, actor}), do: {:ok, conn, actor}
-  def authenticate(conn, {:browser, actor}), do: {:ok, conn, actor}
   def authenticate(actor, _secret), do: {:ok, actor}
 
   def next_revision({:failure, reason}, _tenant, _id), do: {:error, reason}

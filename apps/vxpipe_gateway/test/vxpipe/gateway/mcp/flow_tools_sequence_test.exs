@@ -106,7 +106,12 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsSequenceTest do
     %{
       "schema_version" => "20261128.01",
       "defaults" => %{
-        "capabilities" => %{"model_inference" => %{"provider" => "fixture", "model" => "test"}}
+        "model_type" => "llm",
+        "capabilities" => %{
+          "speech_to_text" => %{"provider" => "morse", "model" => "morse"},
+          "model_inference" => %{"provider" => "fixture", "model" => "test"},
+          "text_to_speech" => %{"provider" => "morse", "model" => "morse"}
+        }
       },
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "participants" => %{

@@ -675,12 +675,16 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
 
   defp compile_plan(options \\ []) do
     flow_input = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "assistant",
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
-        capabilities: %{model_inference: %{provider: "fixture", model: "google:test-model"}}
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "google:test-model"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{sections: %{}},
       participants: %{
@@ -707,7 +711,10 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
     flow_input =
       if Keyword.get(options, :sts?, false) do
         flow_input
-        |> put_in([:defaults, :capabilities], %{})
+        |> put_in([:defaults, :model_type], "speech_to_speech")
+        |> put_in([:defaults, :capabilities], %{
+          speech_to_speech: %{provider: "morse", model: "morse"}
+        })
         |> put_in(
           [:participants, "assistant", :capabilities],
           %{speech_to_speech: %{provider: "morse", model: "morse", options: %{}}}

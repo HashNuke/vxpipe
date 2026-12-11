@@ -864,8 +864,11 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
                    ring_timeout_ms: 5_000
                  },
                  defaults: %{
+                   model_type: "llm",
                    capabilities: %{
-                     model_inference: %{provider: "fixture", model: "google:test-model"}
+                     speech_to_text: %{provider: "morse", model: "morse"},
+                     model_inference: %{provider: "fixture", model: "google:test-model"},
+                     text_to_speech: %{provider: "morse", model: "morse"}
                    }
                  },
                  wait_sounds: nil,
