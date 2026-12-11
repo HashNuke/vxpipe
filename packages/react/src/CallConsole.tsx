@@ -175,6 +175,7 @@ export function CallConsole({
   }
   function resolveSetter(setter: VariableSetter) {
     const id = setter.conversationItemId;
+    if (id === null) return;
     if (setter.source === "model") {
       const tool = snapshot.toolCalls.find(item => item.id === id);
       if (!tool) return;

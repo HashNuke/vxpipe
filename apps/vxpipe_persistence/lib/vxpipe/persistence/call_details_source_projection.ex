@@ -33,7 +33,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceProjection do
              keypad_presses: fact_sections.keypad_presses,
              decisions: fact_sections.decisions,
              usage: usage,
-             variables: CallDetailsVariablesProjection.project(read.variable_snapshots),
+             variables: CallDetailsVariablesProjection.project(read),
              artifacts: CallDetailsArtifactProjection.project(artifacts)
            ) do
       CallDetailsAssessment.new(read.call.ended_at, source, components)

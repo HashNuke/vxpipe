@@ -24,7 +24,7 @@ defmodule Vxpipe.CallEngine.CallVariables.UpdateSnapshot do
     :source_policy,
     :occurred_at
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [:changed_paths]
 
   @type section_snapshot :: %{revision: non_neg_integer(), value: nil | map()}
   @type t :: %__MODULE__{
@@ -40,6 +40,7 @@ defmodule Vxpipe.CallEngine.CallVariables.UpdateSnapshot do
           correlation_id: String.t(),
           source: :model | :dtmf,
           event_id: String.t(),
+          changed_paths: [[String.t()]] | nil,
           section: String.t(),
           section_revision: non_neg_integer(),
           global_revision: non_neg_integer(),

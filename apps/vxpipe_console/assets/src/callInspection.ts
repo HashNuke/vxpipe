@@ -1,3 +1,4 @@
+import { parseKeypadPress, parseTransferTrigger, parseVariableProperties } from "@vxpipe/core";
 import type {
   ActivityEvent,
   Availability,
@@ -285,9 +286,19 @@ function timelineEntity(value: unknown, path: string): CallDetailsTimelineEntity
   return { ...base, kind, value: toolCall(entity.value, `${path}.value`) };
 }
 
+function provenance<T>(parse: (value: unknown) => T, value: unknown, path: string): T {
+  try {
+    return parse(value);
+  } catch {
+    return invalid(path);
+  }
+}
+
 function activity(value: unknown, path: string): ActivityEvent {
   const item = object(value, path);
   return {
+    ...(item.keypad !== undefined && { keypad: provenance(parseKeypadPress, item.keypad, `${path}.keypad`) }),
+    ...(item.trigger !== undefined && { trigger: provenance(parseTransferTrigger, item.trigger, `${path}.trigger`) }),
     ...(item.event_kind === undefined ? {} : { eventKind: string(item.event_kind, `${path}.event_kind`) }),
     id: string(item.id, `${path}.id`),
     occurredAt: instant(item.occurred_at, `${path}.occurred_at`),
@@ -397,6 +408,8 @@ function variableSnapshot(value: unknown, path: string): VariableSnapshot {
           name,
           {
             revision: revision(section.revision, `${path}.sections.${name}.revision`),
+            ...(section.properties !== undefined && { properties: provenance(parseVariableProperties,
+              section.properties, `${path}.sections.${name}.properties`) }),
             value: json(section.value, `${path}.sections.${name}.value`),
           },
         ];

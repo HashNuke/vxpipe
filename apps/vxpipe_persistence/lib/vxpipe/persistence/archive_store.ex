@@ -296,6 +296,7 @@ defmodule Vxpipe.Persistence.ArchiveStore do
       correlation_id: snapshot.correlation_id,
       source: snapshot.source,
       event_id: snapshot.event_id,
+      changed_paths: snapshot.changed_paths && %{"paths" => snapshot.changed_paths},
       section: snapshot.section,
       section_revision: snapshot.section_revision,
       occurred_at: snapshot.occurred_at

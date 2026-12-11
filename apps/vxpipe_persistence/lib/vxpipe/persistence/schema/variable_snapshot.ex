@@ -21,6 +21,7 @@ defmodule Vxpipe.Persistence.Schema.VariableSnapshot do
     field :correlation_id, :string
     field :source, Ecto.Enum, values: [:model, :dtmf]
     field :event_id, :string
+    field :changed_paths, :map
     field :section, :string
     field :section_revision, :integer
     field :occurred_at, :utc_datetime_usec
@@ -48,6 +49,7 @@ defmodule Vxpipe.Persistence.Schema.VariableSnapshot do
       :correlation_id,
       :source,
       :event_id,
+      :changed_paths,
       :section,
       :section_revision,
       :occurred_at

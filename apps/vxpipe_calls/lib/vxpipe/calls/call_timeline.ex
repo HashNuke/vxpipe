@@ -30,6 +30,55 @@ defmodule Vxpipe.Calls.CallTimeline do
   def tool_key(entry),
     do: {entry.participant_id, entry.activation_id, entry.command_id, entry.tool_call_id}
 
+  def tool_entity_id({nil, nil, nil, "tool:" <> _ = id}),
+    do: "tool:legacy:" <> Base.url_encode64(id, padding: false)
+
+  def tool_entity_id({nil, nil, nil, id}), do: id
+
+  def tool_entity_id(key) do
+    encoded = key |> Tuple.to_list() |> JSON.encode!() |> Base.url_encode64(padding: false)
+    "tool:scoped:" <> encoded
+  end
+
+  @doc "Indexes the conversation items referenced by keypad and model provenance."
+  def targets(facts) do
+    tools =
+      facts
+      |> Enum.filter(
+        &(&1.kind in [:tool_call_started | @tool_terminal_kinds] and is_binary(&1.tool_call_id))
+      )
+      |> Enum.map(&tool_key/1)
+      |> Enum.uniq()
+      |> Enum.group_by(&elem(&1, 3))
+
+    presses =
+      for %{kind: :keypad_pressed, id: id, payload: %{"event_id" => event}} <- facts,
+          into: %{},
+          do: {event, id}
+
+    %{tools: tools, presses: presses}
+  end
+
+  def tool_target(targets, event, owner) do
+    candidates =
+      Enum.filter(Map.get(targets.tools, event, []), fn {participant, activation, _, _} ->
+        compatible?(participant, owner.participant_id) and
+          compatible?(activation, owner.activation_id)
+      end)
+
+    case candidates do
+      [key] ->
+        tool_entity_id(key)
+
+      keys ->
+        Enum.find_value(keys, fn {_, _, command, _} = key ->
+          if is_binary(command) and command == owner.command_id, do: tool_entity_id(key)
+        end)
+    end
+  end
+
+  defp compatible?(left, right), do: is_nil(left) or is_nil(right) or left == right
+
   defp tool_starts(facts) do
     Map.new(
       Enum.flat_map(facts, fn

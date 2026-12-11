@@ -1,14 +1,21 @@
 defmodule Vxpipe.Persistence.CallDetailsVariablesProjection do
   @moduledoc false
 
-  alias Vxpipe.Calls.{VariableSnapshot, VariableSnapshotHistory}
+  alias Vxpipe.Calls.{CallTimeline, VariableProperties, VariableSnapshot}
+  alias Vxpipe.Persistence.CallDetailsSourceRead
   alias Vxpipe.Persistence.CallDetailsTimestamp
 
-  @spec project(VariableSnapshotHistory.t()) :: map()
-  def project(%VariableSnapshotHistory{} = history) do
+  @spec project(CallDetailsSourceRead.t()) :: map()
+  def project(%CallDetailsSourceRead{variable_snapshots: history} = read) do
     %{
       "latest_revision" => latest_revision(history.latest),
       "sections" => latest_sections(history.latest),
+      "properties" =>
+        VariableProperties.project(
+          read.call.plan.call_variables,
+          history,
+          CallTimeline.targets(read.facts)
+        ),
       "history" => Enum.map(history.snapshots, &snapshot/1)
     }
   end
@@ -28,6 +35,7 @@ defmodule Vxpipe.Persistence.CallDetailsVariablesProjection do
       "correlation_id" => snapshot.correlation_id,
       "source" => snapshot.source && Atom.to_string(snapshot.source),
       "event_id" => snapshot.event_id,
+      "changed_paths" => snapshot.changed_paths,
       "source_policy" => snapshot.source_policy,
       "sections" => section_documents(snapshot.sections)
     })
