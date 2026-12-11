@@ -256,10 +256,9 @@ defmodule Vxpipe.Gateway.Telephony.ManagedIncomingTest do
     {:ok, spec} =
       Flow.new(
         %{
-          schema_version: "20260915.01",
-          entry_caller: "caller",
-          entry_receiver: "listener",
-          defaults: %{capabilities: %{}},
+          schema_version: Flow.schema_version(),
+          incoming_call: %{caller: "caller", handled_by: "listener"},
+          defaults: %{model_type: "llm", capabilities: %{}},
           participants: %{
             "caller" => %{
               type: "human",

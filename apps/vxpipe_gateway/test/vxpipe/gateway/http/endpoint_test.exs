@@ -340,10 +340,15 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
       resource_id: "sample-call",
       revision: 1,
       flow: %{
-        schema_version: "20260915.01",
-        entry_caller: "caller",
-        entry_receiver: "receiver",
-        defaults: %{capabilities: %{}},
+        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+        incoming_call: %{caller: "caller", handled_by: "receiver"},
+        defaults: %{
+          model_type: "llm",
+          capabilities: %{
+            speech_to_text: %{provider: "morse", model: "morse"},
+            text_to_speech: %{provider: "morse", model: "morse"}
+          }
+        },
         call_variables: %{sections: %{}},
         participants: %{
           "caller" => %{

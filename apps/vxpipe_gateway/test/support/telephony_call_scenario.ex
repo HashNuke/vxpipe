@@ -95,16 +95,14 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
     {:ok, flow} =
       Flow.new(
         %{
-          schema_version: "20260915.01",
-          entry_caller: "caller",
-          entry_receiver: "reception",
-          defaults: %{capabilities: %{}},
+          schema_version: Flow.schema_version(),
+          incoming_call: %{caller: "caller", handled_by: "reception"},
+          defaults: %{model_type: "llm", capabilities: %{speech_to_text: caller_speech}},
           media_policy: %{record_audio: Keyword.has_key?(options, :recording)},
           wait_sounds: Keyword.get(options, :wait_sounds, %{}),
           participants: %{
             "caller" => %{
               type: "human",
-              capabilities: %{speech_to_text: caller_speech},
               connection: %{
                 service: "primary-phone",
                 mode: "receive",

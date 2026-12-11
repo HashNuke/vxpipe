@@ -20,11 +20,17 @@ defmodule Vxpipe.Gateway.TrustedCallTest do
       revision: 1,
       host_tools: %{},
       flow: %{
-        schema_version: "20260915.01",
-        entry_caller: "caller",
-        entry_receiver: "assistant",
+        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+        incoming_call: %{caller: "caller", handled_by: "assistant"},
         wait_sounds: nil,
-        defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "local"}}},
+        defaults: %{
+          model_type: "llm",
+          capabilities: %{
+            speech_to_text: %{provider: "morse", model: "morse"},
+            model_inference: %{provider: "fixture", model: "local"},
+            text_to_speech: %{provider: "morse", model: "morse"}
+          }
+        },
         participants: %{
           "caller" => %{
             type: "human",

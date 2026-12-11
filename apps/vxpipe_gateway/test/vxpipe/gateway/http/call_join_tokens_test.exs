@@ -196,9 +196,16 @@ defmodule Vxpipe.Gateway.HTTP.CallJoinTokensTest do
 
   defp source do
     %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
       participants: %{
         "caller" => %{
           type: "human",

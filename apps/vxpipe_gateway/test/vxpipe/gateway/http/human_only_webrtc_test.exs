@@ -718,12 +718,11 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     room_id = unique_id("room-human-webrtc")
 
     input = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       media_policy: %{record_audio: true},
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => human_participant(),
@@ -757,11 +756,10 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     room_id = unique_id("room-restrictive-webrtc")
 
     input = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
       participants: %{
         "caller" => human_participant(),
@@ -808,11 +806,10 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     room_id = unique_id("room-monitor-webrtc")
 
     input = %{
-      schema_version: "20260915.01",
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
-      entry_caller: "caller",
-      entry_receiver: "receiver",
-      defaults: %{capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
       media_policy: %{
         audio_routes: %{
@@ -863,8 +860,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
   defp human_participant do
     %{
       type: "human",
-      connection: %{service: "web", mode: "receive", admission: "start_call"},
-      capabilities: %{}
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
     }
   end
 

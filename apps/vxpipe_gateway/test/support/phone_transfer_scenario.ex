@@ -26,11 +26,10 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
     {:ok, flow} =
       Flow.new(
         %{
-          schema_version: "20260915.01",
+          schema_version: Flow.schema_version(),
           wait_sounds: %{call_setup: nil},
-          entry_caller: "caller",
-          entry_receiver: "reception",
-          defaults: %{capabilities: %{}},
+          incoming_call: %{caller: "caller", handled_by: "reception"},
+          defaults: %{model_type: "llm", capabilities: %{}},
           participants: %{
             "caller" => %{
               type: "human",

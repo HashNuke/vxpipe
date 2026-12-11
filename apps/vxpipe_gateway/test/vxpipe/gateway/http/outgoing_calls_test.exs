@@ -726,11 +726,16 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsTest do
 
   defp source do
     %{
-      schema_version: "20261004.01",
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Outgoing HTTP",
       outgoing_call: %{callee: "callee", handled_by: "assistant", ring_timeout_ms: 5_000},
       defaults: %{
-        capabilities: %{model_inference: %{provider: "fixture", model: "test:scripted"}}
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test:scripted"},
+          text_to_speech: %{provider: "morse", model: "morse"}
+        }
       },
       call_variables: %{
         sections: %{

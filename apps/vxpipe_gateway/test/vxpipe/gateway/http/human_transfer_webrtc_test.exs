@@ -134,6 +134,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
 
     reception = %{
       type: "agent",
+      model_type: "speech_to_speech",
       prompt: "Route callers.",
       first_message: %{mode: "wait_for_input"},
       capabilities: %{speech_to_speech: duplex},
@@ -1205,11 +1206,8 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
         compile_plan(
           reception_model: "test:blocked",
           reception_first_message: %{mode: "fixed", text: "Reception is ready."},
-          opening_audio: %{
-            type: "text",
-            text: "Opening notice.",
-            text_to_speech: speech_selection(:text_to_speech, options)
-          },
+          opening_audio: %{type: "text", text: "Opening notice."},
+          default_voice: speech_selection(:text_to_speech, options),
           wait_sounds: sounds
         )
 
@@ -4259,14 +4257,32 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   defp compile_plan(options) do
     resource_id = unique_id("human-transfer-flow")
 
+    caller_stt =
+      if Keyword.get(options, :morse, false) or
+           Keyword.get(options, :caller_speech_to_text?, false) do
+        speech_selection(:speech_to_text, options)
+      end
+
+    defaults =
+      if caller_stt do
+        %{model_type: "llm", capabilities: %{speech_to_text: caller_stt}}
+      else
+        %{model_type: "llm", capabilities: %{}}
+      end
+
+    defaults =
+      case Keyword.fetch(options, :default_voice) do
+        {:ok, voice} -> put_in(defaults, [:capabilities, :text_to_speech], voice)
+        :error -> defaults
+      end
+
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
+                 schema_version: Flow.schema_version(),
                  media_policy: %{record_audio: Keyword.get(options, :record_audio, false)},
-                 entry_caller: "caller",
-                 entry_receiver: "reception",
-                 defaults: %{capabilities: %{}},
+                 incoming_call: %{caller: "caller", handled_by: "reception"},
+                 defaults: defaults,
                  wait_sounds: Keyword.get(options, :wait_sounds, %{}),
                  opening_audio: Keyword.get(options, :opening_audio),
                  transfer_policy: %{
@@ -4277,13 +4293,6 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                      %{
                        "caller" => %{
                          type: "human",
-                         capabilities:
-                           if(
-                             Keyword.get(options, :morse, false) or
-                               Keyword.get(options, :caller_speech_to_text?, false),
-                             do: %{speech_to_text: speech_selection(:speech_to_text, options)},
-                             else: %{}
-                           ),
                          connection: %{
                            service: "web",
                            mode: "receive",
