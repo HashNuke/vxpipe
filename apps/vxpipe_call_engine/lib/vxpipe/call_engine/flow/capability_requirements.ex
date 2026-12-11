@@ -71,7 +71,6 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
              :text_to_speech,
              :speech_to_speech,
              :speech_to_text,
-             :output_speech_to_text,
              :decisions
            ] do
     key = Atom.to_string(kind)
@@ -162,16 +161,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     )
   end
 
-  def runtimes(%{kind: :agent} = agent, flow) do
-    response = responses(agent, flow)
-
-    if model_type(agent, flow) == :speech_to_speech do
-      output = resolve(agent, flow, :output_speech_to_text, :output_recognition, :optional)
-      response ++ [output]
-    else
-      response
-    end
-  end
+  def runtimes(%{kind: :agent} = agent, flow), do: responses(agent, flow)
 
   def runtimes(%{kind: :human} = human, flow) do
     if human.flow_key == flow.entry_caller do
@@ -229,7 +219,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
         (agent.first_message == :fixed and kind != :model_inference)
 
     for {purpose, true} <- [
-          {:first_message, first_message? and kind != :output_speech_to_text},
+          {:first_message, first_message?},
           {:caller_idle, kind in [:model_inference, :text_to_speech]},
           {:action_announcement, kind == :text_to_speech},
           {:transfer_recovery, kind == :text_to_speech and transfers_to_staff?(agent, flow)},
