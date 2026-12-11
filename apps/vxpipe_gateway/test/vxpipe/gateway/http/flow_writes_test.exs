@@ -238,17 +238,28 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
     end
   end
 
-  test "publication and saved validation errors expose only the first compiler error" do
-    error =
-      Vxpipe.CallEngine.Error.new(:unsupported_call_plan, "private-message",
+  test "publication and saved validation errors expose every recognized draft issue" do
+    first =
+      Vxpipe.CallEngine.Error.new(:missing_model_selection, "private-message",
         details: %{
-          "path" => ["participants", "assistant", "tools", "lookup"],
-          "reason" => "does not resolve to an available host tool",
+          "path" => ["defaults", "capabilities", "text_to_speech"],
+          "reason" => "agent requires text_to_speech for agent replies.",
+          "consumer" => "agent",
+          "purpose" => "agent_reply",
           "secret" => "private-secret"
         }
       )
 
-    errors = [Vxpipe.CallEngine.Error.to_public(error), %{"reason" => "private-second"}]
+    second =
+      Vxpipe.CallEngine.Error.new(:opening_model_conflict, "private-message",
+        details: %{
+          "path" => ["opening_audio", "type"],
+          "reason" => "Text opening audio requires text-to-speech in the call defaults.",
+          "secret" => "private-secret"
+        }
+      )
+
+    errors = [Vxpipe.CallEngine.Error.to_public(first), Vxpipe.CallEngine.Error.to_public(second)]
 
     response =
       request(
@@ -261,11 +272,29 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
     assert response.status == 409
 
-    assert JSON.decode!(response.resp_body)["error"] == %{
+    assert %{
              "code" => "flow_not_publishable",
-             "path" => error.details["path"],
-             "reason" => error.details["reason"]
-           }
+             "path" => first_path,
+             "reason" => first_reason,
+             "validation_errors" => [
+               %{
+                 "code" => "missing_model_selection",
+                 "path" => first_issue_path,
+                 "reason" => first_issue_reason
+               },
+               %{
+                 "code" => "opening_model_conflict",
+                 "path" => ["opening_audio", "type"],
+                 "reason" => second_reason
+               }
+             ]
+           } = JSON.decode!(response.resp_body)["error"]
+
+    assert first_path == first.details["path"]
+    assert first_reason == first.details["reason"]
+    assert first_issue_path == first.details["path"]
+    assert first_issue_reason == first.details["reason"]
+    assert is_binary(second_reason) and second_reason != ""
 
     revision = %Vxpipe.Calls.FlowRevision{
       tenant_key: @tenant,
@@ -284,13 +313,38 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
     saved = request(:post, @tenant_path, "tenant-key", %{"source" => %{}}, {:ok, revision})
 
-    assert [%{"code" => "unsupported_call_plan", "path" => path, "reason" => reason}] =
-             JSON.decode!(saved.resp_body)["flow"]["validation_errors"]
+    assert [
+             %{
+               "code" => "missing_model_selection",
+               "path" => saved_first_path,
+               "reason" => saved_first_reason
+             },
+             %{"code" => "opening_model_conflict", "path" => ["opening_audio", "type"]}
+           ] = JSON.decode!(saved.resp_body)["flow"]["validation_errors"]
 
-    assert path == error.details["path"]
-    assert reason == error.details["reason"]
+    assert saved_first_path == first.details["path"]
+    assert saved_first_reason == first.details["reason"]
+
+    assert [%{code: "missing_model_selection"}, %{code: "opening_model_conflict"}] =
+             Vxpipe.Calls.FlowErrors.validation_errors(errors)
+
+    fetched =
+      Vxpipe.Gateway.FlowJSON.read(%{
+        flow: revision,
+        latest_revision: 1,
+        published_revision: nil
+      })
+
+    assert [
+             %{code: "missing_model_selection", path: fetched_first_path},
+             %{code: "opening_model_conflict", path: ["opening_audio", "type"]}
+           ] = fetched.flow.validation_errors
+
+    assert fetched_first_path == first.details["path"]
+
     refute response.resp_body =~ "private"
     refute saved.resp_body =~ "private"
+    refute inspect(fetched) =~ "private"
   end
 
   test "invalid values never appear in field error responses" do
