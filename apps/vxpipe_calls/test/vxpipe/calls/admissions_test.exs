@@ -30,7 +30,7 @@ defmodule Vxpipe.Calls.AdmissionsTest do
     input =
       case Map.fetch(context, :wait_sounds) do
         {:ok, sounds} ->
-          Map.merge(flow_input(), %{schema_version: "20260915.01", wait_sounds: sounds})
+          Map.merge(flow_input(), %{wait_sounds: sounds})
 
         :error ->
           flow_input()
@@ -467,11 +467,17 @@ defmodule Vxpipe.Calls.AdmissionsTest do
       end
 
     %{
-      schema_version: "20260915.01",
+      schema_version: "20261128.01",
       name: "Admission example",
-      entry_caller: "caller",
-      entry_receiver: "assistant",
-      defaults: %{capabilities: %{model_inference: %{provider: "fixture", model: "test"}}},
+      incoming_call: %{caller: "caller", handled_by: "assistant"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          model_inference: %{provider: "fixture", model: "test"},
+          text_to_speech: %{provider: "morse", model: "morse"},
+          speech_to_text: %{provider: "morse", model: "morse"}
+        }
+      },
       call_variables: %{
         sections: %{
           "order" => %{
