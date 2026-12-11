@@ -24,18 +24,22 @@ defmodule Vxpipe.Calls.FlowErrors do
   @spec response(term()) :: {pos_integer(), map()}
   def response(%Error{code: code} = error) do
     case Map.fetch(@failures, code) do
-      {:ok, {status, reason}} -> {status, field_error(code, error.details, reason)}
-      :error -> {422, project(error)}
+      {:ok, {status, reason}} ->
+        {status, field_error(code, error.details, consumer_reason(code, error.details, reason))}
+
+      :error ->
+        {422, project(error)}
     end
   end
 
   def response({:flow_not_publishable, errors}) do
-    first = errors |> validation_errors() |> List.first()
+    issues = validation_errors(errors)
+    first = List.first(issues)
 
     error =
       first || field_error(:flow_not_publishable, %{}, "The revision cannot be published.")
 
-    {409, Map.put(error, :code, "flow_not_publishable")}
+    {409, error |> Map.put(:code, "flow_not_publishable") |> Map.put(:validation_errors, issues)}
   end
 
   def response(:revision_generation_exhausted), do: response(:revision_conflict)
@@ -94,10 +98,17 @@ defmodule Vxpipe.Calls.FlowErrors do
   def read_response(:flow_page_out_of_range), do: {422, %{code: "page_out_of_range"}}
   def read_response(_reason), do: {503, %{code: "flow_directory_unavailable"}}
 
-  @doc "Projects the first fail-fast compiler error, including older stored error maps."
-  def validation_errors([]), do: []
-  def validation_errors([first | _rest]), do: [project(first)]
+  @doc "Projects every recognized draft issue, including older stored error maps."
+  def validation_errors(errors) when is_list(errors), do: Enum.map(errors, &project/1)
   def validation_errors(_invalid), do: []
+
+  defp project(%Error{code: code, details: details})
+       when code in [:missing_model_selection, :opening_model_conflict],
+       do: draft_issue(code, details)
+
+  defp project(%{"code" => code, "details" => details})
+       when code in ["missing_model_selection", "opening_model_conflict"],
+       do: draft_issue(code, details)
 
   defp project(%Error{code: code, details: details})
        when code in [:invalid_flow, :unsupported_call_plan],
@@ -148,6 +159,36 @@ defmodule Vxpipe.Calls.FlowErrors do
 
   defp validator_error(code, _details),
     do: field_error(code, %{}, "The flow could not be validated.")
+
+  defp draft_issue(code, details) when is_map(details) do
+    reason = Map.get(details, "reason")
+    reason = if is_binary(reason) and reason != "", do: reason, else: draft_fallback(code)
+    field_error(code, details, reason)
+  end
+
+  defp draft_issue(code, _details), do: field_error(code, %{}, draft_fallback(code))
+
+  defp draft_fallback(:opening_model_conflict),
+    do: "Spoken text requires a call-wide text-to-speech model before publication."
+
+  defp draft_fallback("opening_model_conflict"),
+    do: "Spoken text requires a call-wide text-to-speech model before publication."
+
+  defp draft_fallback(_code), do: "A required model selection is missing."
+
+  defp consumer_reason(code, %{"consumers" => consumers}, reason)
+       when code in [:provider_credential_unavailable, :provider_service_forbidden] and
+              is_list(consumers) do
+    owners =
+      for %{"owner" => owner} <- consumers, is_binary(owner), uniq: true, do: path_segment(owner)
+
+    case owners do
+      [] -> reason
+      _ -> reason <> " Required by " <> Enum.join(owners, ", ") <> "."
+    end
+  end
+
+  defp consumer_reason(_code, _details, reason), do: reason
 
   defp field_error(code, details, reason) do
     path = if is_map(details), do: Map.get(details, "path", []), else: []

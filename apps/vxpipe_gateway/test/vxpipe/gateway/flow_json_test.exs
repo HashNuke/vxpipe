@@ -70,4 +70,61 @@ defmodule Vxpipe.Gateway.FlowJSONTest do
     assert result.published
     assert result.validation_warnings == [warning]
   end
+
+  test "revision fetch projects every recognized draft issue without private data" do
+    first =
+      Vxpipe.CallEngine.Error.new(:missing_model_selection, "private-message",
+        details: %{
+          "path" => ["defaults", "capabilities", "decisions"],
+          "reason" => "agent requires decisions for guardrails.",
+          "consumer" => "agent",
+          "purpose" => "guardrails",
+          "secret" => "private-secret"
+        }
+      )
+
+    second =
+      Vxpipe.CallEngine.Error.new(:opening_model_conflict, "private-message",
+        details: %{
+          "path" => ["opening_audio", "type"],
+          "reason" => "Text opening audio requires text-to-speech in the call defaults.",
+          "secret" => "private-secret"
+        }
+      )
+
+    errors = [Vxpipe.CallEngine.Error.to_public(first), Vxpipe.CallEngine.Error.to_public(second)]
+
+    stored =
+      struct!(Vxpipe.Calls.FlowRevision, %{
+        tenant_key: "tenant",
+        flow_id: "123",
+        revision: 4,
+        schema_version: "20261004.01",
+        source: %{},
+        source_digest: "digest",
+        compiled_metadata: %{},
+        validation_errors: errors,
+        routes: [],
+        telephony_routes: [],
+        published_at: nil,
+        inserted_at: ~U[2026-11-17 12:00:00Z],
+        publication: nil
+      })
+
+    assert [
+             %{code: "missing_model_selection", path: ["defaults", "capabilities", "decisions"]},
+             %{code: "opening_model_conflict", path: ["opening_audio", "type"]}
+           ] = FlowJSON.write_revision(stored).validation_errors
+
+    assert [
+             %{code: "missing_model_selection", path: ["defaults", "capabilities", "decisions"]},
+             %{code: "opening_model_conflict", path: ["opening_audio", "type"]}
+           ] =
+             FlowJSON.read(%{flow: stored, latest_revision: 4, published_revision: nil}).flow.validation_errors
+
+    assert {409, error} = Vxpipe.Calls.FlowErrors.response({:flow_not_publishable, errors})
+    assert error.code == "flow_not_publishable"
+    assert length(error.validation_errors) == 2
+    refute inspect(error) =~ "private"
+  end
 end
