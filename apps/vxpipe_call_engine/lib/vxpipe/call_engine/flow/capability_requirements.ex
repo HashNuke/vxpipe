@@ -163,34 +163,34 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
   def runtimes(%{kind: :agent} = agent, flow), do: responses(agent, flow)
 
-  def runtimes(%{kind: :human} = human, flow) do
-    if human.flow_key == flow.entry_caller do
-      required? =
-        Enum.any?(flow.participants, fn {_key, participant} ->
-          needs_caller_stt?(participant, flow)
-        end)
+  def runtimes(%{kind: :human, flow_key: key} = human, %{entry_caller: key} = flow) do
+    required? =
+      Enum.any?(flow.participants, fn {_key, participant} ->
+        needs_caller_stt?(participant, flow)
+      end)
 
-      [
-        resolve(
-          human,
-          flow,
-          :speech_to_text,
-          :caller_recognition,
-          if(required?, do: :required, else: :optional)
-        )
-      ]
+    [
+      resolve(
+        human,
+        flow,
+        :speech_to_text,
+        :caller_recognition,
+        if(required?, do: :required, else: :optional)
+      )
+    ]
+  end
+
+  def runtimes(%{kind: :human} = human, flow) do
+    transcription = resolve(human, flow, :speech_to_text, :staff_transcription, :optional)
+
+    if Flow.Participant.transfer_destination?(human) do
+      [transcription, resolve(human, flow, :text_to_speech, :staff_briefing, :required)]
     else
-      [resolve(human, flow, :speech_to_text, :staff_transcription, :optional)]
+      [transcription]
     end
   end
 
-  def runtimes(%{kind: :entry} = entry, flow) do
-    {voice, path} = entry_briefing(flow)
-
-    if voice,
-      do: [use_for(entry.flow_key, :staff_briefing, :text_to_speech, :optional, voice, path)],
-      else: []
-  end
+  def runtimes(%{kind: :entry}, _flow), do: []
 
   defp needs_caller_stt?(%{kind: :agent} = agent, flow) do
     case responses(agent, flow) do
@@ -281,28 +281,14 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     }
   end
 
-  def entry_briefing(flow) do
-    entry = Map.get(flow.participants, "__entry__")
-
-    voice =
-      if entry &&
-           Enum.any?(entry.keypad_actions, fn action ->
-             match?(
-               %{kind: :human, connection: %{admission: :transfer}},
-               Map.get(flow.participants, action.participant)
-             )
-           end) do
-        flow.default_capabilities.text_to_speech
-      end
-
-    {voice, ["defaults", "capabilities", "text_to_speech"]}
-  end
-
   def missing_models(flow) do
     for %{status: :required, selection: nil, purpose: purpose} = use <- consumers(flow),
-        purpose in [:agent_reply, :guardrails, :caller_recognition] do
+        purpose in [:agent_reply, :guardrails, :caller_recognition, :staff_briefing] do
       reason =
         case purpose do
+          :staff_briefing ->
+            "#{use.owner} needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models."
+
           :caller_recognition ->
             "This flow requires caller speech recognition. Choose a model in Call settings → Models → Speech-to-Text."
 

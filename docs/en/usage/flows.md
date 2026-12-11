@@ -353,9 +353,10 @@ starts when opening playback finishes. Without an opening, it starts once the
 caller connects and startup resources are ready. An unmapped key leaves the
 original deadline in place.
 
-For a staff transfer, Entry uses the default text-to-speech voice for the private
-briefing. Configure a voice when the destination has a transfer notice. Without
-a voice or a notice, the staff member can accept once their media is ready.
+Each staff destination admitted by transfer needs a voice for its private briefing.
+Set **Text-to-Speech** under **Call settings → Models**, or choose a voice on the
+staff participant’s **Models** tab. Transfers from Entry and from an agent use the
+destination’s voice. The caller-facing announcement uses the speaking agent’s voice.
 
 The default wait is 7 seconds. Set `wait_for_key_ms` to 1000–30000 milliseconds
 to change it. The default `on_no_key` is `"hangup"`, which ends the call with

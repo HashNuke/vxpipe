@@ -215,6 +215,86 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
              Vxpipe.CallEngine.PlanStartup.validate(forged, [])
   end
 
+  test "only transfer-admitted humans consume a briefing credential and compiled voice" do
+    direct = %{
+      type: "human",
+      connection: %{service: "web", mode: "receive", admission: "start_call"}
+    }
+
+    transfer = put_in(direct.connection.admission, "transfer")
+
+    voice = %{
+      provider: "deepgram",
+      model: "flux-haley-en",
+      credential_name: "briefing",
+      options: %{encoding: "linear16", sample_rate: 24_000}
+    }
+
+    entry = %{
+      type: "entry",
+      wait_for_key_ms: 1000,
+      keypad_actions: %{caller: %{"1" => %{type: "transfer", participant: "staff"}}}
+    }
+
+    source = %{
+      schema_version: Flow.schema_version(),
+      defaults: %{model_type: "llm", capabilities: %{}},
+      incoming_call: %{caller: "caller", handled_by: "receiver"},
+      participants: %{
+        "caller" => direct,
+        "receiver" => direct,
+        "staff" => transfer,
+        "__entry__" => entry
+      }
+    }
+
+    for {input, path} <- [
+          {put_in(source, [:defaults, :capabilities, :text_to_speech], voice),
+           ["defaults", "capabilities", "text_to_speech"]},
+          {put_in(source, [:participants, "staff", :capabilities], %{text_to_speech: voice}),
+           ["participants", "staff", "capabilities", "text_to_speech"]}
+        ] do
+      assert {:ok, flow} = Flow.new(input, resource_id: "flow", revision: 1)
+
+      assert [[%{owner: "staff", purpose: :staff_briefing, status: :required, path: ^path}]] =
+               CapabilityRequirements.credential_groups(flow)
+
+      assert {:ok, invocation} =
+               CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+                 tenant_id: "t",
+                 actor_id: "a"
+               )
+
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+      assert plan.participants["staff"].capabilities.text_to_speech.credential_name == "briefing"
+
+      for key <- ["caller", "receiver", "__entry__"],
+          do: assert(is_nil(plan.participants[key].capabilities.text_to_speech))
+    end
+
+    outgoing =
+      source
+      |> Map.delete(:incoming_call)
+      |> Map.put(:outgoing_call, %{callee: "caller", handled_by: "receiver"})
+      |> put_in([:participants, "receiver"], %{
+        type: "agent",
+        prompt: "Help.",
+        model_type: "speech_to_speech",
+        capabilities: %{speech_to_speech: %{provider: "morse", model: "morse-duplex"}}
+      })
+      |> put_in([:participants, "caller", :connection], %{
+        service: "phone",
+        mode: "dial",
+        number: "+15550001000"
+      })
+      |> put_in([:defaults, :capabilities, :text_to_speech], voice)
+
+    assert {:ok, flow} = Flow.new(outgoing, resource_id: "flow", revision: 1)
+
+    assert [[%{owner: "staff", purpose: :staff_briefing}]] =
+             CapabilityRequirements.credential_groups(flow)
+  end
+
   defp flow_source do
     %{
       schema_version: Flow.schema_version(),
