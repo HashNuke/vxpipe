@@ -69,6 +69,36 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
     end
   end
 
+  def finish_private_briefing(socket, leg_id, finish, press_one) do
+    drain_output(socket)
+    :ok = TestTelephonySocket.automatic_marks(socket, false)
+    finish.()
+    mark = briefing_mark(socket, false, System.monotonic_time(:millisecond) + 2_000)
+    :ok = TestTelephonySocket.acknowledge_mark(socket, "obsolete-briefing-mark")
+    assert {:ok, %{transfer_acceptance_ready?: false}} = MediaSupervisor.snapshot(leg_id)
+    assert {:ok, _} = press_one.()
+
+    assert {:ok, %{attachment: %{admission: :transfer_preparation}}} =
+             MediaSupervisor.snapshot(leg_id)
+
+    :ok = TestTelephonySocket.acknowledge_mark(socket, mark)
+    :ok = TestTelephonySocket.automatic_marks(socket, true)
+  end
+
+  defp briefing_mark(socket, audio?, deadline) do
+    receive do
+      {:test_phone_output, ^socket, message} ->
+        case JSON.decode!(message) do
+          %{"event" => "mark", "mark" => %{"name" => name}} when audio? -> name
+          %{"event" => "media"} -> briefing_mark(socket, true, deadline)
+          _other -> briefing_mark(socket, audio?, deadline)
+        end
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        flunk("missing carrier playout mark after private briefing audio")
+    end
+  end
+
   def gate(provider, plan, {mode, loss}, incoming, outgoing, caller_stt, support_stt, leg_ids) do
     {incoming_id, outgoing_id} = leg_ids
 

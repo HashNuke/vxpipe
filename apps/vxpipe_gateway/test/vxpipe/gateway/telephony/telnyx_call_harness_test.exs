@@ -1851,7 +1851,26 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
         )
 
       source_monitor = Process.monitor(source_agent)
-      finish_private_briefing(briefing_tts)
+
+      if context.transfer_wait_mode == :silent_all do
+        Vxpipe.Gateway.PhoneHandoffAssertions.finish_private_briefing(
+          outbound_transport,
+          @outgoing_leg_id,
+          fn -> finish_private_briefing(briefing_tts) end,
+          fn ->
+            TestTelephonySocket.input(
+              outbound_transport,
+              {TelnyxFixture.body("media-dtmf", %{
+                 "digit" => "1",
+                 "stream_id" => "outbound-stream",
+                 "sequence_number" => 50
+               }), opcode: :text}
+            )
+          end
+        )
+      else
+        finish_private_briefing(briefing_tts)
+      end
 
       assert {:ok, %{transfer_acceptance_ready?: true}} = await_transfer_state(:acceptance_ready)
 
