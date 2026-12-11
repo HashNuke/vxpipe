@@ -11,7 +11,6 @@ defmodule Vxpipe.CallEngine.Speech.ConversationLanguages do
   @allowed MapSet.new(@tags)
   @speech_kinds %{
     speech_to_text: :stt,
-    output_speech_to_text: :stt,
     speech_to_speech: :sts,
     text_to_speech: :tts
   }

@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
-  alias Vxpipe.Providers.MorseCode.{STSSession, STTSession}
+  alias Vxpipe.Providers.MorseCode.STSSession
   alias Vxpipe.Providers.MorseCode.DuplexSTSSession
   alias Vxpipe.Providers.OpenAI.GPTLiveSession
   alias Vxpipe.CallEngine.TestTenantCredentialSource
@@ -34,7 +34,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
       assert startup.agent_activation == nil
       assert startup.text_to_speech == nil
       assert Enum.all?(startup.speech_to_text_runtimes, fn {_key, runtime} -> is_nil(runtime) end)
-      assert startup.speech_to_speech.output_speech_to_text == nil
       assert startup.speech_to_speech.usage_provider.name == "elevenlabs"
       assert startup.speech_to_speech.usage_provider.model == model
 
@@ -211,7 +210,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
     assert startup.text_to_speech == nil
     assert {STSSession, public} = startup.speech_to_speech.provider
     assert public[:turn_control] in [nil, "provider"]
-    assert startup.speech_to_speech.output_speech_to_text == nil
+    refute Map.has_key?(startup.speech_to_speech, :output_speech_to_text)
     refute inspect(startup) =~ "private-marker"
     refute inspect(startup) =~ "Answer briefly."
 
@@ -219,24 +218,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
 
     assert Keyword.fetch!(startup.speech_to_speech.provider_private, :activation).system_prompt ==
              shared.text <> "\n\nAnswer briefly."
-  end
-
-  test "STS without output transcription resolves its agent output STT" do
-    plan =
-      compile_plan(%{
-        speech_to_speech: %{
-          provider: "morse",
-          model: "morse",
-          options: %{output_transcript: false}
-        },
-        output_speech_to_text: %{provider: "morse", model: "morse", options: %{}}
-      })
-
-    assert :ok = PlanStartup.validate(plan, options())
-    assert {:ok, startup} = PlanStartup.new(plan, options())
-    assert startup.agent_activation == nil
-    assert {STSSession, _public} = startup.speech_to_speech.provider
-    assert {STTSession, _stt_public} = startup.speech_to_speech.output_speech_to_text
   end
 
   test "compiled STS activation retains only configured host tools, without another model" do
@@ -306,24 +287,6 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
              })
 
     assert error.code in [:invalid_flow, :unsupported_call_plan]
-  end
-
-  test "agent-output recognition needs no host registration or enablement" do
-    plan =
-      compile_plan(%{
-        speech_to_speech: %{
-          provider: "morse",
-          model: "morse",
-          options: %{output_transcript: false}
-        },
-        output_speech_to_text: %{provider: "morse", model: "morse", options: %{}}
-      })
-
-    for registry <- [%{}, %{STTSession => [enabled: false]}] do
-      settings = Keyword.put(options(), :speech_to_text, providers: registry)
-      assert :ok = PlanStartup.validate(plan, settings)
-      assert {:ok, _startup} = PlanStartup.new(plan, settings)
-    end
   end
 
   defp compile_plan(agent_caps, tools \\ %{}) do

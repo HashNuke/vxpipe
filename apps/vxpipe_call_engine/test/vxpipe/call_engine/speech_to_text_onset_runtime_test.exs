@@ -35,7 +35,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextOnsetRuntimeTest do
     end
   end
 
-  test "new human Scribe uses VAD commits while pinned historical and output selections retain manual settings" do
+  test "new human Scribe uses VAD commits while pinned historical selections retain manual settings" do
     assert {:ok, selection} =
              CapabilitySelection.new(
                %{provider: "elevenlabs", model: "scribe_v2_realtime"},
@@ -47,15 +47,5 @@ defmodule Vxpipe.CallEngine.SpeechToTextOnsetRuntimeTest do
     assert Keyword.get(new_options, :commit_strategy) == :vad
     assert {:ok, historical} = CapabilityCatalog.speech_options(Map.delete(selection, :vad))
     assert Keyword.get(historical, :commit_strategy) == :manual
-
-    assert {:ok, output} =
-             CapabilitySelection.new(
-               %{provider: "elevenlabs", model: "scribe_v2_realtime"},
-               :output_speech_to_text,
-               ["output_speech_to_text"]
-             )
-
-    assert {:ok, output_options} = CapabilityCatalog.speech_options(output)
-    assert Keyword.get(output_options, :commit_strategy) == :manual
   end
 end

@@ -63,7 +63,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Allocation do
         policy: effective,
         policy_revision: revision,
         usage_context: usage_context(state, runtime)
-      ] ++ output_stt_options(runtime)
+      ]
 
     with {:ok, capability} <-
            RoomCapabilitySupervisor.start_speech_to_speech(
@@ -96,15 +96,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Allocation do
       participant_id: runtime.participant_id,
       activation_id: runtime.activation_id,
       provider: provider
-    ]
-  end
-
-  defp output_stt_options(%{output_speech_to_text: nil}), do: []
-
-  defp output_stt_options(%{output_speech_to_text: {module, options}} = runtime) do
-    [
-      output_stt: {module, options},
-      output_stt_private: Map.get(runtime, :output_speech_to_text_private, [])
     ]
   end
 end

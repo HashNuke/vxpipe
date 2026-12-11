@@ -21,9 +21,7 @@ defmodule Vxpipe.CallEngine.SpeechToSpeechRuntime do
                 guardrails: nil,
                 tool_registry: nil,
                 tool_invocation_options: nil,
-                remote_mcp: nil,
-                output_speech_to_text: nil,
-                output_speech_to_text_private: []
+                remote_mcp: nil
               ]
 
   @type t :: %__MODULE__{
@@ -36,9 +34,7 @@ defmodule Vxpipe.CallEngine.SpeechToSpeechRuntime do
           tool_registry: nil | Vxpipe.AgentRuntime.ToolRegistry.t(),
           tool_invocation_options: nil | keyword(),
           remote_mcp: nil | keyword(),
-          usage_provider: ProviderContext.t(),
-          output_speech_to_text: nil | {module(), keyword()},
-          output_speech_to_text_private: keyword()
+          usage_provider: ProviderContext.t()
         }
 
   def configure(STSSession, options) do

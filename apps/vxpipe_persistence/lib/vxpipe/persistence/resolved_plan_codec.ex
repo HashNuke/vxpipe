@@ -152,14 +152,13 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
          value,
          Vxpipe.CallEngine.ResolvedCallPlan.Capabilities
        ),
-       do:
-         value |> Map.put_new(:speech_to_speech, nil) |> Map.put_new(:output_speech_to_text, nil)
+       do: value |> Map.put_new(:speech_to_speech, nil) |> Map.delete(:output_speech_to_text)
 
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.Flow.Capabilities),
     do:
       value
       |> Map.put_new(:speech_to_speech, nil)
-      |> Map.put_new(:output_speech_to_text, nil)
+      |> Map.delete(:output_speech_to_text)
       |> Map.put_new(:decisions, nil)
 
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.ResolvedCallPlan.Participant),

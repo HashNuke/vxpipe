@@ -38,9 +38,6 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     maximum_consecutive_overflows: 5
   ]
 
-  def resolve(overrides, provider, :output_speech_to_text),
-    do: resolve(overrides, provider, :speech_to_text)
-
   def resolve(nil, provider, kind), do: resolve([], provider, kind)
 
   def resolve(overrides, provider, kind) when is_list(overrides) do

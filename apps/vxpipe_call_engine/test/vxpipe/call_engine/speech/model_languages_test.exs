@@ -45,13 +45,11 @@ defmodule Vxpipe.CallEngine.Speech.ModelLanguagesTest do
     assert {:error, _} =
              CapabilitySelection.new(Map.put(source, :languages, []), :speech_to_text, [])
 
-    for kind <- [:speech_to_text, :output_speech_to_text] do
-      automatic = Map.delete(source, :options)
-      assert {:ok, omitted} = CapabilitySelection.new(automatic, kind, [])
+    automatic = Map.delete(source, :options)
+    assert {:ok, omitted} = CapabilitySelection.new(automatic, :speech_to_text, [])
 
-      assert {:ok, ^omitted} =
-               CapabilitySelection.new(Map.put(automatic, :languages, []), kind, [])
-    end
+    assert {:ok, ^omitted} =
+             CapabilitySelection.new(Map.put(automatic, :languages, []), :speech_to_text, [])
   end
 
   test "language on a synthesis model reaches its audio request" do

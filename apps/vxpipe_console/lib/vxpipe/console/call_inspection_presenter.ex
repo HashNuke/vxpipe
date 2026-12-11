@@ -238,8 +238,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       participant.capabilities.speech_to_text,
       participant.capabilities.model_inference,
       participant.capabilities.text_to_speech,
-      participant.capabilities.speech_to_speech,
-      participant.capabilities.output_speech_to_text
+      participant.capabilities.speech_to_speech
     ]
     |> Enum.map(&capability/1)
     |> Enum.reject(&is_nil/1)

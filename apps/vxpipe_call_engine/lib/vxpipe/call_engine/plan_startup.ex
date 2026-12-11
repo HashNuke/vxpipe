@@ -9,7 +9,6 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.CallEngine.PlanStartup.AgentActivation, as: AgentActivationOptions
   alias Vxpipe.CallEngine.PlanStartup.{AgentDestination, EntryConnection, HumanDestination}
-  alias Vxpipe.CallEngine.PlanStartup.OutputSTTFormat
   alias Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation
   alias Vxpipe.CallEngine.OpeningAudio.Settings, as: OpeningAudioSettings
   alias Vxpipe.CallEngine.RemoteMCP.ResolvedTool
@@ -73,7 +72,6 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp supported_configuration(entries, options) do
     with :ok <- supported_model(entries.receiver),
-         :ok <- OutputSTTFormat.validate_participant(entries.receiver),
          {:ok, _integrations} <-
            AgentActivationOptions.mcp_integrations(entries.receiver, options) do
       with :ok <-
@@ -81,8 +79,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
                   kind <- [
                     :speech_to_text,
                     :text_to_speech,
-                    :speech_to_speech,
-                    :output_speech_to_text
+                    :speech_to_speech
                   ],
                   reduce: :ok do
                 :ok -> supported_speech(participant, kind, options)
@@ -117,14 +114,12 @@ defmodule Vxpipe.CallEngine.PlanStartup do
         :ok
 
       %CapabilitySelection{} = selection ->
-        provider_kind = if kind == :output_speech_to_text, do: :speech_to_text, else: kind
-
         with {:ok, provider} <- CapabilityCatalog.adapter(selection),
              {:ok, _settings} <-
                SpeechRuntimeOptions.resolve(
-                 Keyword.get(options, provider_kind),
+                 Keyword.get(options, kind),
                  provider,
-                 provider_kind
+                 kind
                ) do
           :ok
         else
@@ -166,7 +161,6 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     with :ok <- current_plan(plan),
          {:ok, entries} <- entries(plan),
          %{caller: caller, receiver: receiver} = entries,
-         :ok <- OutputSTTFormat.validate_participant(receiver),
          {:ok, activation_options} <- agent_activation_options(plan, receiver, options),
          {:ok, speech_to_text_runtimes} <-
            speech_to_text_runtimes(plan, [caller, receiver], opening_admission(plan), options),
@@ -558,9 +552,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
                  plan.tenant_id,
                  participant.capabilities.speech_to_speech,
                  SpeechToSpeechRuntime.usage_identity(provider_module, runtime_options)
-               ),
-             {:ok, output_speech_to_text, output_speech_to_text_private} <-
-               output_speech_to_text_runtime(plan, participant, options) do
+               ) do
           {:ok,
            %SpeechToSpeechRuntime{
              call_id: plan.call_id,
@@ -573,9 +565,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
              remote_mcp: SpeechToSpeechActivation.remote_mcp(participant, integrations, options),
              provider: runtime_provider,
              provider_private: provider_private,
-             usage_provider: usage_provider,
-             output_speech_to_text: output_speech_to_text,
-             output_speech_to_text_private: output_speech_to_text_private
+             usage_provider: usage_provider
            }}
         else
           {:error, %Error{}} = error -> error
@@ -584,36 +574,6 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
       {:error, _reason} ->
         unsupported_speech_configuration(participant, :speech_to_speech)
-    end
-  end
-
-  defp output_speech_to_text_runtime(
-         _plan,
-         %ResolvedCallPlan.Participant{capabilities: %{output_speech_to_text: nil}},
-         _options
-       ),
-       do: {:ok, nil, []}
-
-  defp output_speech_to_text_runtime(plan, participant, options) do
-    selection = participant.capabilities.output_speech_to_text
-
-    case resolve_provider(
-           selection,
-           plan.tenant_id,
-           credential_options(plan, options),
-           :speech_to_text
-         ) do
-      {:ok, provider, settings} ->
-        case SpeechToTextRuntime.provider(provider, settings) do
-          {:ok, runtime_provider, private} ->
-            {:ok, runtime_provider, private}
-
-          _invalid ->
-            unsupported_speech_configuration(participant, :output_speech_to_text)
-        end
-
-      {:error, _reason} ->
-        unsupported_speech_configuration(participant, :output_speech_to_text)
     end
   end
 
@@ -785,8 +745,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
               :speech_to_text,
               :model_inference,
               :text_to_speech,
-              :speech_to_speech,
-              :output_speech_to_text
+              :speech_to_speech
             ] do
           {Map.fetch!(participant.capabilities, kind), kind,
            ["participants", ref, "capabilities", Atom.to_string(kind)]}
