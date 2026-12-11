@@ -81,8 +81,8 @@ response with an unresolved participant voice and a cached default can contain
 
 Each participant ID maps to its selected effective `text_to_speech` or
 `speech_to_speech` voice, including inherited defaults. The `defaults` object
-uses the same capability keys. A text opening with a selected voice uses the
-optional `opening_audio` field directly. Absent fields have no selected voice,
+uses the same capability keys. For a spoken Entry opening, read the effective
+voice at `participants.__entry__.text_to_speech` in the projection. Absent fields have no selected voice,
 while `null` marks a selected voice whose summary is unavailable in the flow cache. If the summary store is unavailable, the response omits the
 projection and still returns the source.
 
@@ -111,6 +111,12 @@ Preserve selections on both paths when editing a flow. Every supplied selection
 must be well formed. For a TTS model that requires a voice, put the voice ID
 under its catalog `voices.parameter` key in `options`, including on an inactive
 path.
+
+Author the opening at `participants.__entry__.opening`. Use `{"type":"text","text":"Welcome."}`
+or `{"type":"file_url","url":"https://assets.example.org/welcome.wav"}`. Omitting
+the opening or sending `{"type":"none"}` selects silence. A text opening uses
+`participants.__entry__.capabilities.text_to_speech` or inherits
+`defaults.capabilities.text_to_speech`. File and silent openings need no voice.
 
 An LLM agent needs both LLM and TTS, a native agent needs STS, and enabled
 guardrails need Decisions. Saving a draft with missing required selections

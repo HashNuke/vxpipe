@@ -369,12 +369,18 @@ ends. Omit the field or use `"inherit"` to follow the call-wide recording settin
 
 ## Openings, waits and media policy
 
-Optional call-level `opening_audio` plays an announcement before conversation.
-A text opening such as `{"type":"text","text":"Welcome."}` uses the voice in
-**Call settings → Models**. With speech-to-speech defaults, choose **Audio file
-URL** or turn opening audio off. If the model changes after a message has been
-written, the draft retains the text until you select a different opening type.
-File openings use HTTPS audio. Do not embed credentials or signed URLs in the flow.
+On the **Entry** card, choose **None**, **Text**, or **Audio file URL**. A text
+opening uses Entry’s voice override when present and otherwise uses **Call
+settings → Models → Text-to-Speech**. You can play it before either an LLM or
+a speech-to-speech receptionist. A file opening uses an HTTPS audio URL and
+needs no voice. Keep credentials and signed URLs out of the flow.
+
+In flow JSON, put the opening on `participants.__entry__.opening`, for example
+`{"type":"text","text":"Welcome."}` or
+`{"type":"file_url","url":"https://assets.example.org/welcome.wav"}`.
+Omit `opening` or use `{"type":"none"}` for silence. Put a complete Entry voice
+override at `participants.__entry__.capabilities.text_to_speech`.
+
 The caller cannot interrupt the protected opening before actual playback completes;
 opening output is private to the caller. When the call is recorded, the opening
 is captured on the room track, never on the caller's track.
