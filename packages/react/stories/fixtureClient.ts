@@ -317,6 +317,8 @@ const initial: ConsoleSnapshot = {
   ],
   variables: {
     revision: 7,
+    source: "model",
+    eventId: "tool-intake",
     sections: {
       order: {
         revision: 1,

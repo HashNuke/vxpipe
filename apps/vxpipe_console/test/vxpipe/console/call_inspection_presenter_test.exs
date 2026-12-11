@@ -305,6 +305,8 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
              "state" => "available",
              "value" => %{
                "revision" => 4,
+               "source" => "model",
+               "event_id" => "tool-1",
                "sections" => %{
                  "order" => %{
                    "revision" => 2,
@@ -734,7 +736,8 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
         activation_id: "activation-4",
         source_participant_id: "caller",
         correlation_id: "turn-4",
-        tool_call_id: "tool-1",
+        source: :model,
+        event_id: "tool-1",
         section: "order",
         section_revision: 2,
         occurred_at: ~U[2026-01-01 00:00:03Z]

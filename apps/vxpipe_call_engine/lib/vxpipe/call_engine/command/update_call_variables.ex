@@ -6,6 +6,7 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
 
   alias Vxpipe.CallEngine.{Error, Id}
 
+  @maximum_event_id_bytes Vxpipe.CallEngine.Tool.InvocationSubmission.maximum_invocation_id_bytes()
   @schema_version 1
   @required_fields [
     :tenant_id,
@@ -15,7 +16,8 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
     :activation_id,
     :source_participant_id,
     :correlation_id,
-    :tool_call_id,
+    :source,
+    :event_id,
     :section,
     :expected_revision,
     :operation,
@@ -32,7 +34,8 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
     :activation_id,
     :source_participant_id,
     :correlation_id,
-    :tool_call_id,
+    :source,
+    :event_id,
     :section,
     :expected_revision,
     :operation,
@@ -51,7 +54,8 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
           activation_id: String.t(),
           source_participant_id: String.t(),
           correlation_id: String.t(),
-          tool_call_id: String.t(),
+          source: :model | :dtmf,
+          event_id: String.t(),
           section: String.t(),
           expected_revision: non_neg_integer() | :current,
           operation: operation(),
@@ -77,8 +81,8 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
            ),
          {:ok, correlation_id} <-
            validate_identifier(:correlation_id, Keyword.fetch!(options, :correlation_id)),
-         {:ok, tool_call_id} <-
-           validate_identifier(:tool_call_id, Keyword.fetch!(options, :tool_call_id)),
+         {:ok, source} <- validate_source(Keyword.fetch!(options, :source)),
+         {:ok, event_id} <- validate_event_id(Keyword.fetch!(options, :event_id)),
          {:ok, section} <- validate_identifier(:section, Keyword.fetch!(options, :section)),
          {:ok, expected_revision} <-
            validate_revision(Keyword.fetch!(options, :expected_revision)),
@@ -94,7 +98,8 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
          activation_id: activation_id,
          source_participant_id: source_participant_id,
          correlation_id: correlation_id,
-         tool_call_id: tool_call_id,
+         source: source,
+         event_id: event_id,
          section: section,
          expected_revision: expected_revision,
          operation: operation,
@@ -122,6 +127,20 @@ defmodule Vxpipe.CallEngine.Command.UpdateCallVariables do
   end
 
   defp validate_identifier(field, _value), do: invalid(field, "must be a string")
+
+  defp validate_source(source) when source in [:model, :dtmf], do: {:ok, source}
+  defp validate_source(_source), do: invalid(:source, "must be model or dtmf")
+
+  defp validate_event_id(id) when is_binary(id) and byte_size(id) in 1..@maximum_event_id_bytes do
+    if String.valid?(id) and String.trim(id) != "" and not String.contains?(id, <<0>>) do
+      {:ok, id}
+    else
+      invalid(:event_id, "must be non-blank UTF-8 text without null characters")
+    end
+  end
+
+  defp validate_event_id(_id),
+    do: invalid(:event_id, "must be a string of 1-#{@maximum_event_id_bytes} bytes")
 
   defp validate_revision(:current), do: {:ok, :current}
   defp validate_revision(value) when is_integer(value) and value >= 0, do: {:ok, value}

@@ -145,11 +145,13 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
              CallVariables.Binding.projection(binding)
   end
 
-  test "a bound variable write archives the invocation's tool call ID" do
+  test "a bound model variable write archives its 200-byte invocation ID" do
     handoff = open_archive()
 
+    invocation_id = String.duplicate("x", 200)
+
     {binding, context} =
-      variable_binding(start_variables(archive_handoff: handoff), "tool-intake")
+      variable_binding(start_variables(archive_handoff: handoff), invocation_id)
 
     assert_receive {:test_archive_write, baseline_writer, %BaselineSnapshot{}}
     send(baseline_writer, {:test_archive_write_result, :ok})
@@ -159,8 +161,9 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
     assert {:ok, %{"revision" => 1}} =
              CallVariables.Binding.execute(binding, "update_variables", args, context)
 
-    assert_receive {:test_archive_write, writer,
-                    %UpdateSnapshot{section_revision: 1, tool_call_id: "tool-intake"}}
+    assert_receive {:test_archive_write, writer, %UpdateSnapshot{section_revision: 1} = snapshot}
+
+    assert %{source: :model, event_id: ^invocation_id} = snapshot
 
     send(writer, {:test_archive_write_result, :ok})
   end
@@ -417,7 +420,8 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
                       activation_id: "act-test",
                       source_participant_id: "part-caller",
                       correlation_id: "corr-test",
-                      tool_call_id: "tool-call-test",
+                      source: :model,
+                      event_id: "tool-call-test",
                       section: "intake",
                       section_revision: 1,
                       global_revision: 1,
@@ -473,7 +477,7 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
                    section: "intake",
                    expected_revision: 0,
                    operation: {:put, "priority", priority},
-                   tool_call_id: "tool-call-#{priority}"
+                   event_id: "tool-call-#{priority}"
                  )
 
         command
@@ -627,7 +631,8 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
           activation_id: "act-test",
           source_participant_id: "part-caller",
           correlation_id: "corr-test",
-          tool_call_id: Keyword.get(options, :tool_call_id, "tool-call-test"),
+          source: :model,
+          event_id: "tool-call-test",
           deadline: deadline()
         ]
     )

@@ -294,7 +294,8 @@ defmodule Vxpipe.Persistence.ArchiveStore do
       activation_id: snapshot.activation_id,
       source_participant_id: snapshot.source_participant_id,
       correlation_id: snapshot.correlation_id,
-      tool_call_id: snapshot.tool_call_id,
+      source: snapshot.source,
+      event_id: snapshot.event_id,
       section: snapshot.section,
       section_revision: snapshot.section_revision,
       occurred_at: snapshot.occurred_at

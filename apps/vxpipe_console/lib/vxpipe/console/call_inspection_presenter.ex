@@ -470,13 +470,17 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   defp variables(%CallHistory{variable_snapshots: %{latest: %VariableSnapshot{} = snapshot}}) do
     %{
       "state" => "available",
-      "value" => %{
-        "revision" => snapshot.global_revision,
-        "sections" =>
-          Map.new(snapshot.sections, fn {name, section} ->
-            {name, %{"revision" => section.revision, "value" => section.value}}
-          end)
-      }
+      "value" =>
+        %{
+          "source" => snapshot.source && Atom.to_string(snapshot.source),
+          "event_id" => snapshot.event_id,
+          "revision" => snapshot.global_revision,
+          "sections" =>
+            Map.new(snapshot.sections, fn {name, section} ->
+              {name, %{"revision" => section.revision, "value" => section.value}}
+            end)
+        }
+        |> Map.reject(fn {_key, value} -> is_nil(value) end)
     }
   end
 

@@ -135,7 +135,11 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
 
     assert source.variables["latest_revision"] == 1
     assert source.variables["sections"] == %{"order" => %{"id" => "ORD-2"}}
-    assert Enum.map(source.variables["history"], & &1["revision"]) == [0, 1]
+    assert [baseline, update] = source.variables["history"]
+    assert baseline["revision"] == 0
+    refute Map.has_key?(baseline, "source")
+    assert %{"revision" => 1, "source" => "dtmf", "event_id" => "keypad-1"} = update
+    refute Map.has_key?(update, "tool_call_id")
 
     assert [%{"capability" => "model_inference", "outcome" => "succeeded"}] =
              Enum.map(source.usage["observations"], &Map.take(&1, ["capability", "outcome"]))
@@ -880,7 +884,8 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
                activation_id: assistant.activation_id,
                source_participant_id: assistant.participant_id,
                correlation_id: "turn-variables",
-               tool_call_id: "tool-variables",
+               source: :dtmf,
+               event_id: "keypad-1",
                section: "order",
                section_revision: 1
              )

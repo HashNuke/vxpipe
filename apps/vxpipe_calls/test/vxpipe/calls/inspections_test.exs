@@ -225,7 +225,8 @@ defmodule Vxpipe.Calls.InspectionsTest do
                activation_id: "activation-1",
                source_participant_id: "caller-1",
                correlation_id: "turn-1",
-               tool_call_id: "tool-1",
+               source: :model,
+               event_id: "tool-1",
                section: "order",
                section_revision: 1,
                occurred_at: occurred_at
