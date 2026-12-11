@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ActivityControl
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
-  alias Vxpipe.Providers.MorseCode.{STSSession, STTSession}
+  alias Vxpipe.Providers.MorseCode.{STSSession, STTSession, DuplexSTSSession}
   alias Vxpipe.Providers.Google.STSSession, as: GoogleSTS
   alias Vxpipe.CallEngine.Speech.{Channel, Session, SessionTree}
   alias Vxpipe.CallEngine.TestGoogleSTSTransport
@@ -40,7 +40,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     settings =
       original
       |> Keyword.put(:speech_to_speech,
-        providers: %{STSSession => [enabled: true], GoogleSTS => [enabled: true]}
+        providers: %{
+          STSSession => [enabled: true],
+          DuplexSTSSession => [enabled: true],
+          GoogleSTS => [enabled: true]
+        }
       )
       |> Keyword.put(:speech_to_text,
         providers: %{
@@ -1128,6 +1132,157 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     assert :sys.get_state(context.capability).input_epoch == epoch
   end
 
+  test "provider duplex without call STT completes an end-to-end turn" do
+    context = room(false, %{}, :duplex, "provider")
+    assert context.attachment.media_ingress == nil
+    assert :sys.get_state(context.capability).caller_source == :sts
+
+    push_sts(context)
+    assert_caller_text(context)
+    output = collect_output(context.sink, [])
+    settle_and_assert_reply(context, output)
+  end
+
+  for mode <- ["external", "hybrid"] do
+    test "#{mode} turn control completes a turn using standalone caller STT" do
+      context = room(true, %{}, :morse, unquote(mode))
+      assert is_pid(context.attachment.media_ingress)
+      assert :sys.get_state(context.capability).caller_source == :human_stt
+
+      push_sts(context)
+      push_selected_stt(context)
+      assert_caller_text(context)
+      settle_and_assert_reply(context, collect_output(context.sink, []))
+    end
+  end
+
+  test "provider with call STT selects standalone STT when demand exists" do
+    context = room(true)
+    state = :sys.get_state(context.authority)
+
+    assert Map.get(state.speech_to_text_runtime, context.caller) != nil
+    assert context.attachment.media_ingress != nil
+    assert :sys.get_state(context.capability).caller_source == :human_stt
+
+    connection = Map.fetch!(state.connections, context.command.connection_id)
+
+    assert {:ok, %{allocation_generation: generation}} =
+             SpeechToText.input_binding(connection.speech_to_text.capability)
+
+    assert generation != nil
+
+    push_sts(context)
+    push_selected_stt(context)
+    assert_caller_text(context)
+    output = collect_output(context.sink, [])
+    settle_and_assert_reply(context, output)
+  end
+
+  test "provider without call STT uses native caller evidence" do
+    context = room(false)
+    state = :sys.get_state(context.authority)
+
+    assert Map.get(state.speech_to_text_runtime, context.caller) == nil
+    assert context.attachment.media_ingress == nil
+    assert :sys.get_state(context.capability).caller_source == :sts
+
+    push_sts(context)
+    assert_caller_text(context)
+    output = collect_output(context.sink, [])
+    settle_and_assert_reply(context, output)
+  end
+
+  test "provider with call STT and no demand stays ready with selected source and no provider session" do
+    context =
+      room(true, %{}, :morse, "provider", false, false,
+        media_policy: %{transcript_routes: %{}, save_transcripts: false}
+      )
+
+    state = :sys.get_state(context.authority)
+
+    assert Map.get(state.speech_to_text_runtime, context.caller) != nil
+    assert :sys.get_state(context.capability).caller_source == :human_stt
+    assert is_pid(context.attachment.media_ingress)
+
+    connection = Map.fetch!(state.connections, context.command.connection_id)
+
+    assert {:ok, %{allocation_generation: nil, audio_origin: nil, activity_origin: nil}} =
+             SpeechToText.input_binding(connection.speech_to_text.capability)
+  end
+
+  test "caller speech reaches allowed listeners and the agent while stored transcripts omit its text" do
+    archive = [
+      enabled: true,
+      writer: {CallEngine.TestCollectingArchiveWriter, self()},
+      maximum_pending_facts: 64,
+      retry_delay_ms: 5,
+      drain_timeout_ms: 1_000
+    ]
+
+    context =
+      room(true, %{}, :morse, "provider", :no_transcripts, false,
+        archive: archive,
+        media_policy: %{
+          save_transcripts: false,
+          transcript_routes: %{"caller" => ["assistant", "caller"], "assistant" => ["caller"]}
+        }
+      )
+
+    plan = :sys.get_state(context.authority).participant_transfer_runtime.plan
+    monitor_id = plan.participants["privacy"].participant_id
+
+    {:ok, join} =
+      CallEngine.Command.JoinParticipant.new(
+        tenant_id: plan.tenant_id,
+        actor_id: plan.actor_id,
+        room_id: plan.room_id,
+        participant_id: monitor_id,
+        role: :monitor,
+        deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+      )
+
+    assert {:ok, _} = CallEngine.join_participant(join)
+
+    monitor_command = %{context.command | participant_id: monitor_id, connection_id: "observer"}
+
+    observer =
+      Task.async(fn ->
+        receive do
+          {:vxpipe_event, %ParticipantTranscription{}} -> :received_transcript
+          :finish -> :no_transcript
+        end
+      end)
+
+    connection =
+      start_supervised!(
+        {TestTransferConnection, [command: monitor_command, output: nil, observer: observer.pid]},
+        id: :monitor_connection
+      )
+
+    assert {:ok, _} = GenServer.call(connection, :attach)
+
+    push_sts(context)
+    push_selected_stt(context)
+    assert_caller_text(context)
+    settle_and_assert_reply(context, collect_output(context.sink, []))
+
+    caller_id = context.caller
+
+    assert_receive {:test_archive_fact,
+                    %{
+                      kind: :participant_transcription_final,
+                      participant_id: ^caller_id,
+                      source_policy: %{"save_transcripts" => false},
+                      payload: payload
+                    }},
+                   1_000
+
+    refute Map.has_key?(payload, "text")
+    _ = TestTransferConnection.run(monitor_command, fn -> :ok end)
+    send(observer.pid, :finish)
+    assert Task.await(observer) == :no_transcript
+  end
+
   test "Google final arriving after reply playback retains room-owned caller identity" do
     context = room(false, %{}, :google)
     push_sts(%{context | pcm: :binary.copy(<<0, 0>>, 320)})
@@ -1235,9 +1390,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
          provider \\ :morse,
          turn_control \\ "provider",
          recording_toggle? \\ false,
-         source_control? \\ false
+         source_control? \\ false,
+         options \\ []
        ) do
-    plan = compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider)
+    {media_policy, options} = Keyword.pop(options, :media_policy, %{})
+
+    plan =
+      compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider, media_policy)
+
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     agent = Map.fetch!(plan.participants, plan.entry_receiver)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
@@ -1248,9 +1408,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
           {plan.tenant_id, "google", "default"} => %{"api_key" => "synthetic-room-key"}
         }
 
-        [credential_source: {CallEngine.TestTenantCredentialSource, {:await, self(), bindings}}]
+        Keyword.put(
+          options,
+          :credential_source,
+          {CallEngine.TestTenantCredentialSource, {:await, self(), bindings}}
+        )
       else
-        []
+        options
       end
 
     assert {:ok, room} = TestCallStartup.start_call(plan, options)
@@ -1304,7 +1468,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     }
   end
 
-  defp install_google_fixture(_authority, :morse), do: :ok
+  defp install_google_fixture(_authority, provider) when provider in [:morse, :duplex], do: :ok
 
   defp install_google_fixture(authority, :google) do
     TestCallStartup.install_sts_fixture(authority,
@@ -1313,7 +1477,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     )
   end
 
-  defp google_ready(:morse), do: nil
+  defp google_ready(provider) when provider in [:morse, :duplex], do: nil
 
   defp google_ready(:google) do
     assert_receive {:test_google_sts_started, wire, _}, 1_000
@@ -1536,7 +1700,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     refute_received {:vxpipe_event, %AgentTurnInterrupted{}}
   end
 
-  defp compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider) do
+  defp compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider, media_policy) do
     speech = %{provider: "morse", model: "morse", options: Map.new(@morse)}
 
     agent = %{
@@ -1544,9 +1708,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     }
 
     agent =
-      if provider == :google,
-        do: %{speech_to_speech: %{provider: "google", model: "gemini-3.8-live"}},
-        else: agent
+      cond do
+        provider == :google ->
+          %{speech_to_speech: %{provider: "google", model: "gemini-3.8-live"}}
+
+        provider == :duplex ->
+          duplex_speech = %{provider: "morse", model: "morse-duplex", options: Map.new(@morse)}
+
+          %{speech_to_speech: duplex_speech}
+
+        true ->
+          agent
+      end
 
     participants = %{
       "caller" => %{
@@ -1578,7 +1751,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       end
 
     source = %{
-      media_policy: %{record_audio: recording_toggle? == true},
+      media_policy: Map.put(media_policy, :record_audio, recording_toggle? == true),
       schema_version: Flow.schema_version(),
       wait_sounds: nil,
       incoming_call: %{caller: "caller", handled_by: "assistant"},
