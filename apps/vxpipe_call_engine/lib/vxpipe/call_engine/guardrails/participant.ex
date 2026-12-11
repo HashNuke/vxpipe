@@ -712,6 +712,8 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
     command_id = get.(:command_id)
     candidate_attempt_id = get.(:candidate_attempt_id) || get.(:attempt_id)
 
+    keypad? = get.(:source) == "dtmf"
+
     {source_turn_id, response_turn_id, transfer_invocation_id} =
       case event do
         :before_turn when is_nil(source_turn_id) and is_binary(proposal) ->
@@ -720,7 +722,8 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
         :after_turn when is_nil(response_turn_id) and is_binary(proposal) ->
           {source_turn_id, proposal, transfer_invocation_id}
 
-        :before_outgoing_transfer when is_nil(transfer_invocation_id) and is_binary(proposal) ->
+        :before_outgoing_transfer
+        when not keypad? and is_nil(transfer_invocation_id) and is_binary(proposal) ->
           {source_turn_id, response_turn_id, proposal}
 
         _ ->

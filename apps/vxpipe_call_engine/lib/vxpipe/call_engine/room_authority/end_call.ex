@@ -2,7 +2,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Error
-  alias Vxpipe.CallEngine.RoomAuthority.{CallerAnswer, SpeechToSpeech, State, TextCapability}
+
+  alias Vxpipe.CallEngine.RoomAuthority.{
+    CallerAnswer,
+    ParticipantTransfer,
+    SpeechToSpeech,
+    State,
+    TextCapability
+  }
+
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools, as: STSTools
   alias Vxpipe.CallEngine.Tool.Context
 
@@ -17,8 +25,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
 
   def tool_hangup(capability, context, state) do
     case authorize(capability, context, state) do
-      :ok -> {:stop, {:shutdown, :agent_hangup}, state}
-      {:error, %Error{}} -> {:noreply, state}
+      :ok ->
+        {:stop, {:shutdown, :agent_hangup}, ParticipantTransfer.room_failed(:call_ended, state)}
+
+      {:error, %Error{}} ->
+        {:noreply, state}
     end
   end
 
@@ -27,7 +38,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
           | {:reply, {:error, :room_unavailable}, State.t()}
   def remote_hangup(incarnation_id, %State{} = state) do
     if incarnation_id == state.snapshot.incarnation_id do
-      {:stop, {:shutdown, :remote_hangup}, :ok, state}
+      {:stop, {:shutdown, :remote_hangup}, :ok,
+       ParticipantTransfer.room_failed(:call_ended, state)}
     else
       {:reply, {:error, :room_unavailable}, state}
     end
@@ -38,7 +50,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
           | {:reply, {:error, :room_unavailable}, State.t()}
   def api_hangup(incarnation_id, %State{} = state) do
     if incarnation_id == state.snapshot.incarnation_id do
-      {:stop, {:shutdown, :api_hangup}, :ok, state}
+      {:stop, {:shutdown, :api_hangup}, :ok, ParticipantTransfer.room_failed(:call_ended, state)}
     else
       {:reply, {:error, :room_unavailable}, state}
     end

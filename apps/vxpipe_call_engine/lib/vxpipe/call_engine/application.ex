@@ -25,6 +25,7 @@ defmodule Vxpipe.CallEngine.Application do
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.ReadinessWatchRegistry},
       {Task.Supervisor, name: Vxpipe.CallEngine.ArchiveWriterTaskSupervisor},
       {Task.Supervisor, name: Vxpipe.CallEngine.ReadinessTaskSupervisor},
+      {Task.Supervisor, name: Vxpipe.CallEngine.BriefingTaskSupervisor},
       {Vxpipe.CallEngine.Speech.Silero.ModelCache,
        name: Vxpipe.CallEngine.Speech.Silero.ModelCache},
       {Vxpipe.CallEngine.Speech.Silero.PoolSupervisor,

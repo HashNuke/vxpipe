@@ -124,7 +124,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
 
     state = %{
       state
-      | pending_participant_transfer: nil,
+      | accepted_staff: %{
+          participant_id: request.destination_participant_id,
+          connection_id: pending.destination_connection_id,
+          outbound_leg: preparation.outbound_leg
+        },
+        pending_participant_transfer: nil,
         agent_turns: %{},
         held_participant_ids: MapSet.new(),
         first_message: FirstMessage.completed(request.caller_participant_id),

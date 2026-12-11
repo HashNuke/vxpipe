@@ -40,6 +40,7 @@ defmodule Vxpipe.Persistence.CallDetailsFactProjection do
     %{
       transcript: selected(facts, @transcript_kinds),
       tools: selected(facts, @tool_kinds),
+      keypad_presses: selected(facts, [:keypad_pressed]),
       transfers: selected(facts, @transfer_kinds),
       decisions: facts |> Vxpipe.Calls.CallHistory.decisions() |> Enum.map(&document/1)
     }

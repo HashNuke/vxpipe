@@ -75,112 +75,254 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
              OutboundLegRequestResolver.resolve(plan, support, "rinc-probe")
   end
 
-  test "a protected phone destination opens one exact outbound leg before private handoff" do
-    configure_text_to_speech(ready_on_start: false)
+  for {label, notice, expected} <- [
+        {"rendered", "Contact {{ routing.support_number }}.",
+         "The caller pressed 6. Contact +15550001001."},
+        {"timeout", "Contact {{ routing.support_number }}.", "Taylor is calling about order 17."},
+        {"oversized", "{% for n in (1..430) %}{{ routing.support_number }}{% endfor %}",
+         "Taylor is calling about order 17."}
+      ] do
+    @label label
+    @notice notice
+    @expected expected
+    test "a phone handoff with a #{label} briefing returns the caller to reception" do
+      configure_text_to_speech(ready_on_start: false)
 
-    plan = compile_plan()
-    caller = Map.fetch!(plan.participants, "caller")
-    support = Map.fetch!(plan.participants, "human-support")
+      plan = compile_plan(notice: @notice)
 
-    assert {:ok, %OutboundLegRequest{to: "+15550001001"}} =
-             OutboundLegRequestResolver.resolve(plan, support, "rinc-probe")
+      plan =
+        if @label == "rendered" do
+          update_in(plan.participants["human-support"].name, fn _ -> "Support Desk" end)
+        else
+          plan
+        end
 
-    assert {:ok, room} =
-             Vxpipe.CallEngine.TestCallStartup.start_call(plan,
-               outbound_leg_connector: {TestOutboundLegConnector, self()}
-             )
+      caller = Map.fetch!(plan.participants, "caller")
+      support = Map.fetch!(plan.participants, "human-support")
 
-    assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
+      assert {:ok, %OutboundLegRequest{to: "+15550001001"}} =
+               OutboundLegRequestResolver.resolve(plan, support, "rinc-probe")
 
-    TestTextToSpeechTransport.deliver_control(
-      source_tts,
-      ~s({"type":"Connected","request_id":"source-ready"})
-    )
+      assert {:ok, room} =
+               Vxpipe.CallEngine.TestCallStartup.start_call(plan,
+                 archive: [
+                   enabled: true,
+                   writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                   maximum_pending_facts: 64,
+                   retry_delay_ms: 5,
+                   drain_timeout_ms: 1_000
+                 ],
+                 outbound_leg_connector: {TestOutboundLegConnector, self()}
+               )
 
-    caller_sink =
-      start_supervised!({TestAudioOutputSink, observer: self()}, id: :phone_caller_sink)
+      assert_receive {:test_tts_transport_started, source_tts, _connection}, 2_000
 
-    support_sink =
-      start_supervised!({TestAudioOutputSink, observer: self()}, id: :phone_support_sink)
+      TestTextToSpeechTransport.deliver_control(
+        source_tts,
+        ~s({"type":"Connected","request_id":"source-ready"})
+      )
 
-    assert {:ok, %ConnectionAttachment{admission: :main}} =
-             attach(plan, room, caller, "caller-connection", caller_sink)
+      caller_sink =
+        start_supervised!({TestAudioOutputSink, observer: self()}, id: :phone_caller_sink)
 
-    begin_transfer(plan, room, caller, "phone-transfer")
+      support_sink =
+        start_supervised!({TestAudioOutputSink, observer: self()}, id: :phone_support_sink)
 
-    assert_receive {:test_outbound_leg_connect, connector_task,
-                    %OutboundLegRequest{
-                      tenant_id: tenant_id,
-                      actor_id: actor_id,
-                      call_id: call_id,
-                      room_id: room_id,
-                      incarnation_id: incarnation_id,
-                      participant_id: participant_id,
-                      service_id: "primary-phone",
-                      to: "+15550001001"
-                    }, timeout},
-                   2_000
+      assert {:ok, %ConnectionAttachment{admission: :main}} =
+               attach(plan, room, caller, "caller-connection", caller_sink)
 
-    assert is_pid(connector_task)
-    assert tenant_id == plan.tenant_id
-    assert actor_id == plan.actor_id
-    assert call_id == plan.call_id
-    assert room_id == plan.room_id
-    assert incarnation_id == room.incarnation_id
-    assert participant_id == support.participant_id
-    assert timeout > 0
-    assert timeout <= 30_000
+      if @label == "rendered" do
+        assert {:ok, :started} =
+                 CallEngine.keypad_input(
+                   plan.tenant_id,
+                   plan.room_id,
+                   room.incarnation_id,
+                   caller.participant_id,
+                   "6",
+                   %{source: :media_stream, event_id: "caller:6"}
+                 )
+      else
+        begin_transfer(plan, room, caller, "phone-transfer")
+      end
 
-    assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
+      assert_receive {:test_outbound_leg_connect, connector_task,
+                      %OutboundLegRequest{
+                        tenant_id: tenant_id,
+                        actor_id: actor_id,
+                        call_id: call_id,
+                        room_id: room_id,
+                        incarnation_id: incarnation_id,
+                        participant_id: participant_id,
+                        service_id: "primary-phone",
+                        to: "+15550001001"
+                      }, timeout},
+                     2_000
 
-    authority = room_authority(plan)
-    refute_transfer_preparation(authority, System.monotonic_time(:millisecond) + 250)
+      assert is_pid(connector_task)
+      assert tenant_id == plan.tenant_id
+      assert actor_id == plan.actor_id
+      assert call_id == plan.call_id
+      assert room_id == plan.room_id
+      assert incarnation_id == room.incarnation_id
+      assert participant_id == support.participant_id
+      assert timeout > 0
+      assert timeout <= 30_000
 
-    TestTextToSpeechTransport.deliver_control(
-      briefing_tts,
-      ~s({"type":"Connected","request_id":"briefing-ready"})
-    )
+      assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
 
-    await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2_000)
+      authority = room_authority(plan)
 
-    assert {:ok,
-            %ConnectionAttachment{
-              admission: :transfer_preparation,
-              transfer_attempt_id: attempt_id
-            }} = attach(plan, room, support, "phone-leg", support_sink)
+      assert {:ok, {:ignored, :transfer_in_progress}} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 "9",
+                 %{source: :media_stream, event_id: "busy"}
+               )
 
-    assert :ok =
-             TestTransferConnection.control(
-               transfer_control(plan, room, support, attempt_id, :media_ready)
-             )
+      refute_transfer_preparation(authority, System.monotonic_time(:millisecond) + 250)
 
-    assert {:error, %Vxpipe.CallEngine.Error{code: :participant_transfer_not_ready}} =
-             TestTransferConnection.control(
-               transfer_control(plan, room, support, attempt_id, :accept)
-             )
+      TestTextToSpeechTransport.deliver_control(
+        briefing_tts,
+        ~s({"type":"Connected","request_id":"briefing-ready"})
+      )
 
-    finish_private_briefing(briefing_tts, support_sink)
-    assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt_id}, 2_000
+      await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2_000)
 
-    assert :ok =
-             TestTransferConnection.control(
-               transfer_control(plan, room, support, attempt_id, :accept)
-             )
+      assert {:ok,
+              %ConnectionAttachment{
+                admission: :transfer_preparation,
+                transfer_attempt_id: attempt_id
+              }} = attach(plan, room, support, "phone-leg", support_sink)
 
-    assert_receive {:vxpipe_transfer_active, ^attempt_id},
-                   2_000
+      variables = CallEngine.CallVariables.whereis(room.incarnation_id)
+      if @label == "timeout", do: :sys.suspend(variables)
 
-    assert_receive {:vxpipe_event,
-                    %ToolCallCompleted{
-                      tool_call_id: "phone-transfer",
-                      result: %{
-                        "destination" => "human-support",
-                        "status" => "completed"
-                      }
-                    }},
-                   2_000
+      try do
+        assert :ok =
+                 TestTransferConnection.control(
+                   transfer_control(plan, room, support, attempt_id, :media_ready)
+                 )
+      after
+        if @label == "timeout", do: :sys.resume(variables)
+      end
 
-    refute_receive {:test_outbound_leg_disconnect, _process, _reference}, 50
+      assert {:error, %Vxpipe.CallEngine.Error{code: :participant_transfer_not_ready}} =
+               TestTransferConnection.control(
+                 transfer_control(plan, room, support, attempt_id, :accept)
+               )
+
+      finish_private_briefing(briefing_tts, support_sink, @expected)
+
+      if @label in ["oversized", "timeout"] do
+        assert_receive {:test_archive_fact, %{kind: :private_briefing_failed, payload: payload}},
+                       1_000
+
+        assert payload["reason"] ==
+                 if(@label == "timeout", do: "timeout", else: "output_too_large")
+      end
+
+      assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt_id}, 2_000
+
+      assert :ok =
+               TestTransferConnection.control(
+                 transfer_control(plan, room, support, attempt_id, :accept)
+               )
+
+      assert_receive {:vxpipe_transfer_active, ^attempt_id},
+                     2_000
+
+      unless @label == "rendered" do
+        assert_receive {:vxpipe_event,
+                        %ToolCallCompleted{
+                          tool_call_id: "phone-transfer",
+                          result: %{
+                            "destination" => "human-support",
+                            "status" => "completed"
+                          }
+                        }},
+                       2_000
+      end
+
+      {presser, key, label} =
+        if @label == "timeout", do: {caller, "7", "caller"}, else: {support, "9", "human-support"}
+
+      assert {:ok, {:ignored, :no_matching_action}} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 "9",
+                 %{source: :media_stream, event_id: "caller:9"}
+               )
+
+      assert {:ok, :started} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 presser.participant_id,
+                 key,
+                 %{source: :media_stream, event_id: "staff:1"}
+               )
+
+      assert {:ok, {:ignored, :transfer_in_progress}} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 support.participant_id,
+                 "9",
+                 %{source: :media_stream, event_id: "staff:2"}
+               )
+
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :keypad_pressed,
+                        payload: %{"event_id" => "staff:2", "reason" => "transfer_in_progress"}
+                      }}
+
+      assert_receive {:test_tts_transport_started, next_tts, _}, 2_000
+
+      expected_reason =
+        case @label do
+          "rendered" -> "Support Desk pressed 9."
+          "timeout" -> "The caller pressed 7."
+          "oversized" -> "human-support pressed 9."
+        end
+
+      assert :sys.get_state(authority).pending_participant_transfer.request.reason ==
+               expected_reason
+
+      TestTextToSpeechTransport.deliver_control(
+        next_tts,
+        ~s({"type":"Connected","request_id":"return-ready"})
+      )
+
+      assert_receive {:vxpipe_connection_unavailable, :participant_unavailable}, 2_000
+
+      assert :sys.get_state(authority).text_capability.activation_id !=
+               plan.participants["reception"].activation_id
+
+      assert_receive {:test_outbound_leg_disconnect, cleanup_worker, ^participant_id}, 2_000
+      refute cleanup_worker == authority
+
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :participant_transfer_completed,
+                        payload: %{
+                          "trigger" => %{
+                            "type" => "dtmf",
+                            "key" => ^key,
+                            "pressed_by" => ^label,
+                            "event_id" => "staff:1"
+                          }
+                        }
+                      }}
+    end
   end
 
   test "an unanswered phone destination is disconnected at the original transfer deadline" do
@@ -335,6 +477,14 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                        }
                      },
                      tools: %{},
+                     keypad_actions: [
+                       %{
+                         key: "6",
+                         pressed_by: "caller",
+                         type: "transfer",
+                         participant: "human-support"
+                       }
+                     ],
                      transfers: ["human-support"]
                    },
                    "human-support" => %{
@@ -348,7 +498,21 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                          variable: "support_number"
                        }
                      },
-                     transfer_notice: "This call is recorded."
+                     keypad_actions: [
+                       %{
+                         key: "7",
+                         pressed_by: "caller",
+                         type: "transfer",
+                         participant: "reception"
+                       },
+                       %{
+                         key: "9",
+                         pressed_by: "human-support",
+                         type: "transfer",
+                         participant: "reception"
+                       }
+                     ],
+                     transfer_notice: Keyword.get(options, :notice, "This call is recorded.")
                    }
                  },
                  transfer_policy: %{attempt_timeout_ms: transfer_timeout_ms},
@@ -457,8 +621,9 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     command
   end
 
-  defp finish_private_briefing(briefing_tts, support_sink) do
-    assert_receive {:test_tts_control, ^briefing_tts, _speak}, 2_000
+  defp finish_private_briefing(briefing_tts, support_sink, expected) do
+    assert_receive {:test_tts_control, ^briefing_tts, speak}, 2_000
+    assert JSON.decode!(speak)["text"] == expected
     assert_receive {:test_tts_control, ^briefing_tts, _flush}, 2_000
 
     TestTextToSpeechTransport.deliver_control(

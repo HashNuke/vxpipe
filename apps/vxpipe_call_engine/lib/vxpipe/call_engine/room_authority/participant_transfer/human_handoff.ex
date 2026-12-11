@@ -325,7 +325,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
         started_at = Telemetry.started_at()
 
         case HumanBriefing.start(pending, pending.preparation, connection, state) do
-          {:ok, request} ->
+          {:ok, request, state} ->
             pending = %{
               pending
               | briefing: :playing,
@@ -335,7 +335,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
 
             {:ok, %{state | pending_participant_transfer: pending}}
 
-          {:error, :unavailable} ->
+          {:error, :unavailable, state} ->
             {:ok, fail(pending, :destination_text_to_speech_unavailable, state)}
         end
 
@@ -396,7 +396,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
           state = restore_text_to_speech(state, recovered.text_to_speech)
           state = History.failed(state, pending.request, cause, :completed)
           Progress.publish(pending, :recovered, [], state, cause)
-          GenServer.reply(pending.from, {:error, :unavailable})
+          Pending.reply(pending, {:error, :unavailable})
 
           {:noreply,
            SpeechToSpeech.release(%{
@@ -445,7 +445,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
             state =
               History.failed(state, pending.request, :destination_commit_unavailable, :failed)
 
-            GenServer.reply(pending.from, {:error, :unavailable})
+            Pending.reply(pending, {:error, :unavailable})
             {:stop, :handoff_commit_failed, state}
         end
 
@@ -496,7 +496,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     Phase.cancel(pending)
     cause = Map.get(pending.handoff, :failure, :destination_media_unavailable)
     Progress.publish(pending, :failed, [], state, cause)
-    GenServer.reply(pending.from, {:error, :unavailable})
+    Pending.reply(pending, {:error, :unavailable})
     state = History.failed(state, pending.request, cause, :failed)
     {:stop, :handoff_release_failed, state}
   end
@@ -619,7 +619,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     else
       state = History.failed(state, pending.request, cause, :not_required)
       Progress.publish(pending, :recovered, [], state, cause)
-      GenServer.reply(pending.from, {:error, :unavailable})
+      Pending.reply(pending, {:error, :unavailable})
       %{state | pending_participant_transfer: nil}
     end
   end
@@ -661,7 +661,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     Phase.cancel(pending)
     cause = Map.get(pending.handoff, :failure, pending.handoff.cause)
     Progress.publish(pending, :failed, [], state, cause)
-    GenServer.reply(pending.from, {:error, :unavailable})
+    Pending.reply(pending, {:error, :unavailable})
 
     outcome =
       if System.monotonic_time(:millisecond) >= Map.get(pending.handoff, :deadline_ms, :infinity),

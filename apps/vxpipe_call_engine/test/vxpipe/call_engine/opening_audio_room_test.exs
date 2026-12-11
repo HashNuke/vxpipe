@@ -684,7 +684,17 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
     plan = compile_plan()
     caller = Map.fetch!(plan.participants, plan.entry_caller)
 
-    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
+    assert {:ok, room} =
+             Vxpipe.CallEngine.TestCallStartup.start_call(plan,
+               archive: [
+                 enabled: true,
+                 writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                 maximum_pending_facts: 64,
+                 retry_delay_ms: 5,
+                 drain_timeout_ms: 1_000
+               ]
+             )
+
     assert_receive {:test_tts_transport_started, tts_transport, _connection}
 
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
@@ -701,6 +711,30 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
              TestTransferConnection.send_text(
                send_command(plan, room, caller, "conn-opening", "Too early")
              )
+
+    assert {:ok, {:ignored, :no_active_participant}} =
+             CallEngine.keypad_input(
+               plan.tenant_id,
+               plan.room_id,
+               room.incarnation_id,
+               caller.participant_id,
+               "1",
+               %{source: :media_stream, event_id: "opening:1"}
+             )
+
+    assert_receive {:test_archive_fact,
+                    %{
+                      kind: :keypad_pressed,
+                      activation_id: nil,
+                      payload: %{
+                        "key" => "1",
+                        "pressed_by" => "caller",
+                        "event_id" => "opening:1",
+                        "outcome" => "ignored",
+                        "reason" => "no_active_participant"
+                      }
+                    }},
+                   1_000
 
     assert :ok = CallEngine.push_audio(attachment, audio_frame(plan, room, caller, 1))
     refute_receive {:test_stt_audio, ^stt_transport, _audio}

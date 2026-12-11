@@ -229,8 +229,9 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   def excluded_model_kinds(nil), do: []
 
   @doc "Returns the participant's transfer allowlist, or nil when its schema has no transfers field."
-  @spec transfer_allowlist(t()) :: [String.t()] | nil
-  def transfer_allowlist(%__MODULE__{} = participant) do
+  @spec transfer_allowlist(t() | Vxpipe.CallEngine.ResolvedCallPlan.Participant.t()) ::
+          [String.t()] | nil
+  def transfer_allowlist(%{kind: _, transfers: _} = participant) do
     if :transfers in kind_fields(participant.kind), do: participant.transfers
   end
 

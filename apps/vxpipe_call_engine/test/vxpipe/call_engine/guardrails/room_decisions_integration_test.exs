@@ -137,6 +137,9 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
           })
           |> put_in([:participants, "agent", :guardrails], %{before_outgoing_transfer: [rule]})
           |> put_in([:participants, "agent", :transfers], ["billing", "support"])
+          |> put_in([:participants, "agent", :keypad_actions], [
+            %{key: "6", pressed_by: "caller", type: "transfer", participant: "billing"}
+          ])
           |> put_in(
             [:participants, "billing"],
             %{agent | guardrails: %{}, description: "Billing"}
@@ -1042,6 +1045,44 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
     _ = :sys.get_state(authority)
     refute_received {:test_archive_fact, %{kind: :participant_transfer_started}}
     refute_received {:test_archive_fact, %{kind: :participant_transfer_completed}}
+  end
+
+  test "keypad transfers check the sending activation's outgoing guardrail before destination preparation" do
+    plan = guarded_plan(true, :native_transfer)
+
+    {room, _} =
+      start_guarded_call(plan, controlled_decisions(self()),
+        speech_to_speech: [providers: %{Vxpipe.Providers.MorseCode.STSSession => [enabled: true]}],
+        input_track: %{track_id: "microphone", codec: :linear16, sample_rate: 16_000, channels: 1}
+      )
+
+    for {id, score, outcome} <- [{"guard:1", 0.1, "failed"}, {"guard:2", 0.99, "applied"}] do
+      assert {:ok, :started} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 plan.participants["caller"].participant_id,
+                 "6",
+                 %{source: :media_stream, event_id: id}
+               )
+
+      assert_receive {:gate, http, _, ""}, 2_000
+      refute_received {:test_archive_fact, %{kind: :participant_transfer_completed}}
+      send(http, {:score, score})
+
+      assert_receive {:test_archive_fact, %{kind: :decisions_evaluation, tool_call_id: nil}},
+                     2_000
+
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :keypad_pressed,
+                        payload: %{"event_id" => ^id, "outcome" => ^outcome}
+                      }},
+                     2_000
+    end
+
+    refute_received {:vxpipe_event, %CallEngine.Event.ToolCallCompleted{}}
   end
 
   defp held_native_transfer do

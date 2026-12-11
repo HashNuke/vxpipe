@@ -57,6 +57,9 @@ defmodule Vxpipe.CallEngine.CallVariables do
     GenServer.call(server, {:update, command}, timeout)
   end
 
+  @doc false
+  def briefing_values(server), do: GenServer.call(server, :briefing_values, @call_timeout)
+
   @impl Vxpipe.CallEngine.Readiness.Adapter
   def readiness(server) do
     GenServer.call(server, :readiness, @call_timeout)
@@ -101,6 +104,10 @@ defmodule Vxpipe.CallEngine.CallVariables do
   end
 
   @impl true
+  def handle_call(:briefing_values, _from, state) do
+    {:reply, Map.new(state.sections, fn {name, section} -> {name, section.value} end), state}
+  end
+
   def handle_call(:readiness, _from, state) do
     {:reply, {:ok, state.readiness_resource, :ready}, state}
   end
@@ -150,29 +157,39 @@ defmodule Vxpipe.CallEngine.CallVariables do
          {:ok, candidate} <- update_candidate(command.operation, section),
          :ok <- validate_candidate(candidate, section),
          :ok <- ensure_snapshot_size(candidate) do
-      revision = section.revision + 1
-      global_revision = state.global_revision + 1
-      section = %{section | value: candidate, revision: revision}
-
-      state = %{
-        state
-        | sections: Map.put(state.sections, section.name, section),
-          global_revision: global_revision
-      }
-
-      result = %{
-        "section" => section.name,
-        "revision" => revision,
-        "global_revision" => global_revision,
-        "value" => candidate
-      }
-
-      snapshot = update_snapshot(command, state, section)
-      :ok = ArchivalPort.handoff(state.archival_port, snapshot)
-      :ok = InspectionPort.offer(state.inspection_port, snapshot)
-
-      {:ok, result, state}
+      persist_update(command, state, section, candidate)
     end
+  end
+
+  defp persist_update(%{source: :dtmf}, state, %{value: value} = section, value) do
+    {:ok, update_result(state, section), state}
+  end
+
+  defp persist_update(command, state, section, candidate) do
+    revision = section.revision + 1
+    global_revision = state.global_revision + 1
+    section = %{section | value: candidate, revision: revision}
+
+    state = %{
+      state
+      | sections: Map.put(state.sections, section.name, section),
+        global_revision: global_revision
+    }
+
+    snapshot = update_snapshot(command, state, section)
+    :ok = ArchivalPort.handoff(state.archival_port, snapshot)
+    :ok = InspectionPort.offer(state.inspection_port, snapshot)
+
+    {:ok, update_result(state, section), state}
+  end
+
+  defp update_result(state, section) do
+    %{
+      "section" => section.name,
+      "revision" => section.revision,
+      "global_revision" => state.global_revision,
+      "value" => section.value
+    }
   end
 
   defp authorize_identity(command, state) do

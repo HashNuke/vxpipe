@@ -57,6 +57,251 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     :ok
   end
 
+  test "caller keypad writes under the active activation, then transfers and switches actions" do
+    plan = compile_plan(keypad: true)
+    caller = Map.fetch!(plan.participants, "caller")
+    reception = Map.fetch!(plan.participants, "reception")
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    attach_caller(plan, room, caller)
+
+    press = fn key, event ->
+      CallEngine.keypad_input(
+        plan.tenant_id,
+        plan.room_id,
+        room.incarnation_id,
+        caller.participant_id,
+        key,
+        %{source: :media_stream, event_id: event}
+      )
+    end
+
+    assert {:ok, :applied} = press.("1", "stream:1")
+    assert {:ok, :applied} = press.("1", "stream:2")
+
+    assert_receive {:test_archive_fact,
+                    %CallVariables.UpdateSnapshot{
+                      source: :dtmf,
+                      event_id: "stream:1",
+                      participant_id: participant,
+                      activation_id: activation_id,
+                      global_revision: 1,
+                      sections: %{
+                        "order" => %{
+                          value: %{"callback" => %{"requested" => true, "label" => "keep"}}
+                        }
+                      }
+                    }},
+                   1_000
+
+    assert {participant, activation_id} == {reception.participant_id, reception.activation_id}
+    refute_receive {:test_archive_fact, %CallVariables.UpdateSnapshot{event_id: "stream:2"}}, 50
+
+    assert_receive {:test_archive_fact,
+                    %Fact{
+                      kind: :keypad_pressed,
+                      activation_id: activation,
+                      payload: %{
+                        "outcome" => "applied",
+                        "event_id" => "stream:1",
+                        "action" => %{"type" => "variable"}
+                      }
+                    }}
+
+    assert activation == reception.activation_id
+    assert {:ok, :started} = press.("6", "stream:3")
+
+    assert_receive {:test_archive_fact,
+                    %Fact{
+                      kind: :participant_transfer_completed,
+                      tool_call_id: nil,
+                      payload: %{
+                        "trigger" => %{
+                          "type" => "dtmf",
+                          "key" => "6",
+                          "pressed_by" => "caller",
+                          "event_id" => "stream:3"
+                        }
+                      }
+                    }},
+                   2_000
+
+    assert {:ok, {:ignored, :no_matching_action}} = press.("1", "stream:4")
+
+    assert_receive {:test_archive_fact,
+                    %Fact{
+                      kind: :keypad_pressed,
+                      payload: %{"outcome" => "ignored", "reason" => "no_matching_action"}
+                    }}
+
+    refute_received {:vxpipe_event, %ToolCallCompleted{}}
+  end
+
+  test "an unavailable transfer supervisor archives the failed keypad press exactly once" do
+    plan = compile_plan(keypad: true)
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    caller = plan.participants["caller"]
+    attach_caller(plan, room, caller)
+
+    [{supervisor, _}] =
+      Registry.lookup(
+        CallEngine.RoomRegistry,
+        {:room_incarnation, plan.tenant_id, plan.room_id, room.incarnation_id}
+      )
+
+    assert :ok =
+             Supervisor.terminate_child(
+               supervisor,
+               {CallEngine.RoomTransferSupervisor, room.incarnation_id}
+             )
+
+    assert {:ok, {:failed, :unavailable}} =
+             CallEngine.keypad_input(
+               plan.tenant_id,
+               plan.room_id,
+               room.incarnation_id,
+               caller.participant_id,
+               "6",
+               %{source: :media_stream, event_id: "unavailable:6"}
+             )
+
+    assert_receive {:test_archive_fact,
+                    %Fact{
+                      kind: :participant_transfer_failed,
+                      payload: %{
+                        "cause" => "preparation_supervisor_unavailable",
+                        "trigger" => %{"event_id" => "unavailable:6"}
+                      }
+                    }},
+                   1_000
+
+    assert_receive {:test_archive_fact,
+                    %Fact{
+                      kind: :keypad_pressed,
+                      payload: %{
+                        "outcome" => "failed",
+                        "event_id" => "unavailable:6",
+                        "reason" => "preparation_supervisor_unavailable"
+                      }
+                    }},
+                   1_000
+
+    refute_receive {:test_archive_fact,
+                    %Fact{kind: :keypad_pressed, payload: %{"event_id" => "unavailable:6"}}},
+                   100
+  end
+
+  for ending <- [:preparation_failure, :caller_hangup] do
+    @ending ending
+    test "a keypad transfer archives the original press when it ends in #{ending}" do
+      plan = compile_plan(keypad: true, billing_model: "test:blocked-unavailable")
+      {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+      caller = plan.participants["caller"]
+      attach_caller(plan, room, caller)
+
+      assert {:ok, :started} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 "6",
+                 %{source: :media_stream, event_id: "failed:6"}
+               )
+
+      assert_receive {:test_agent_runtime_model_preparing, preparer}, 2_000
+      on_exit(fn -> send(preparer, :release_test_agent_runtime_model) end)
+
+      assert_receive {:test_archive_fact,
+                      %Fact{kind: :participant_transfer_started, occurred_at: started}}
+
+      if @ending == :caller_hangup do
+        assert :ok = CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+      else
+        send(preparer, :release_test_agent_runtime_model)
+      end
+
+      assert_receive {:test_archive_fact,
+                      %Fact{
+                        kind: :participant_transfer_failed,
+                        payload: %{"cause" => reason, "trigger" => %{"event_id" => "failed:6"}}
+                      }},
+                     2_000
+
+      assert_receive {:test_archive_fact,
+                      %Fact{
+                        kind: :keypad_pressed,
+                        occurred_at: pressed,
+                        payload: %{
+                          "outcome" => "failed",
+                          "event_id" => "failed:6",
+                          "reason" => ^reason
+                        }
+                      }}
+
+      assert DateTime.compare(pressed, started) != :gt
+    end
+  end
+
+  test "a participant from a plan published before keypad actions ignores a press" do
+    plan = compile_plan()
+
+    plan = %{
+      plan
+      | participants:
+          Map.update!(plan.participants, "reception", &Map.delete(&1, :keypad_actions))
+    }
+
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    caller = plan.participants["caller"]
+    attach_caller(plan, room, caller)
+
+    assert {:ok, {:ignored, :no_matching_action}} =
+             CallEngine.keypad_input(
+               plan.tenant_id,
+               plan.room_id,
+               room.incarnation_id,
+               caller.participant_id,
+               "1",
+               %{source: :media_stream, event_id: "legacy:1"}
+             )
+  end
+
+  test "a tampered keypad plan cannot grant a transfer or a variable write" do
+    plan = compile_plan(keypad: true)
+    owner = plan.participants["reception"]
+
+    owner = %{
+      owner
+      | transfers: [],
+        variable_permissions: %{owner.variable_permissions | grants: %{}}
+    }
+
+    plan = %{plan | participants: Map.put(plan.participants, "reception", owner)}
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    caller = plan.participants["caller"]
+    attach_caller(plan, room, caller)
+
+    for {key, reason} <- [{"6", :rejected}, {"1", :call_variables_forbidden}] do
+      assert {:ok, {:failed, ^reason}} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 caller.participant_id,
+                 key,
+                 %{source: :media_stream, event_id: key}
+               )
+
+      assert_receive {:test_archive_fact,
+                      %Fact{
+                        kind: :keypad_pressed,
+                        payload: %{"outcome" => "failed", "event_id" => ^key}
+                      }}
+    end
+
+    refute_received {:test_archive_fact, %Fact{kind: :participant_transfer_started}}
+  end
+
   test "a corrupt stored plan fails before room allocation" do
     plan = compile_plan()
     invalid = %{plan | agent_protocol: %{"version" => "legacy", "prompts" => %{}}}
@@ -1592,6 +1837,25 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                      first_message: %{mode: "wait_for_input"},
                      capabilities: agent_capabilities("test:scripted", text_to_speech?),
                      tools: Keyword.get(options, :reception_tools, %{}),
+                     keypad_actions:
+                       if(Keyword.get(options, :keypad),
+                         do: [
+                           %{
+                             key: "1",
+                             pressed_by: "caller",
+                             type: "variable",
+                             section: "order",
+                             path: ["callback", "requested"]
+                           },
+                           %{
+                             key: "6",
+                             pressed_by: "caller",
+                             type: "transfer",
+                             participant: "billing"
+                           }
+                         ],
+                         else: []
+                       ),
                      variable_permissions: reception_permissions,
                      transfers: ["billing"]
                    },
@@ -1691,6 +1955,29 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
   end
 
   defp variable_setup(options) do
+    if Keyword.get(options, :keypad), do: keypad_variables(), else: transfer_variables(options)
+  end
+
+  defp keypad_variables do
+    schema = %{
+      "type" => "object",
+      "properties" => %{
+        "callback" => %{
+          "type" => "object",
+          "properties" => %{
+            "requested" => %{"type" => "boolean"},
+            "label" => %{"type" => "string"}
+          }
+        }
+      },
+      "additionalProperties" => false
+    }
+
+    {%{sections: %{"order" => %{schema: schema}}},
+     %{"order" => %{"callback" => %{"label" => "keep"}}}, %{"order" => ["read", "write"]}, %{}}
+  end
+
+  defp transfer_variables(options) do
     if Keyword.get(options, :selected_variables, false) do
       sections = %{
         "order" => %{
@@ -1936,6 +2223,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
                    %{
                      "destination_flow_key" => destination.flow_key,
                      "destination_participant_id" => destination.participant_id,
+                     "trigger" => %{"type" => "model", "tool_call_id" => tool_call_id},
                      "source_flow_key" => source.flow_key
                    },
                    additional_payload

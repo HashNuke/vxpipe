@@ -73,6 +73,33 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     [call: running, options: options, principal: principal, tenant: tenant]
   end
 
+  test "projects a keypad press with its transfer trigger", context do
+    trigger = %{
+      "type" => "dtmf",
+      "key" => "6",
+      "pressed_by" => "caller",
+      "event_id" => "stream:6"
+    }
+
+    press = fact(context, 1, :keypad_pressed, payload: Map.put(trigger, "outcome", "applied"))
+    transfer = fact(context, 2, :participant_transfer_started, payload: %{"trigger" => trigger})
+
+    closure =
+      fact(context, 3, :archive_stream_closed,
+        occurred_at: @ended_at,
+        payload: %{"accepted" => 2, "incomplete" => false}
+      )
+
+    for item <- [press, transfer, closure],
+        do: assert({:ok, ^item} = Calls.archive_call_fact(item, context.options))
+
+    assert {:ok, assessment} =
+             CallDetailsSource.read([repo: Repo, recording: :configured], @tenant_key, @call_id)
+
+    assert [%{"payload" => %{"event_id" => "stream:6"}}] = assessment.source.keypad_presses
+    assert [%{"payload" => %{"trigger" => ^trigger}}] = assessment.source.transfers
+  end
+
   test "reads one complete permitted publication source from a coherent persisted snapshot",
        context do
     archive_variables(context)

@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase do
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending
   alias Vxpipe.CallEngine.RoomTransferSupervisor
+  alias Vxpipe.CallEngine.Telephony.{OutboundLegConnector, OutboundLegHandle}
 
   @request_timeout_ms 1_000
 
@@ -56,13 +57,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase do
   end
 
   @spec complete(pid(), integer()) :: :ok | {:error, :not_owner | :unavailable}
-  def complete(phase, deadline_ms) do
-    request(phase, :complete, min(@request_timeout_ms, remaining_ms(deadline_ms)))
+  def complete(phase, deadline_ms), do: complete(phase, deadline_ms, nil)
+
+  defp complete(phase, deadline_ms, outbound_leg) do
+    request(phase, {:complete, outbound_leg}, min(@request_timeout_ms, remaining_ms(deadline_ms)))
   end
 
-  @spec finish(Pending.t()) :: :ok | {:error, :not_owner | :unavailable}
-  def finish(%Pending{} = pending) do
-    result = complete(pending.task.pid, pending.deadline_ms)
+  @spec finish(Pending.t(), OutboundLegHandle.t() | nil) ::
+          :ok | {:error, :not_owner | :unavailable}
+  def finish(%Pending{} = pending, outbound_leg \\ nil) do
+    result = complete(pending.task.pid, pending.deadline_ms, outbound_leg)
     settle(pending)
     result
   end
@@ -169,8 +173,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase do
           send(reply, {reply, {:ok, scope}})
           await_completion(scope, monitor)
 
-        {:vxpipe_transfer_phase, caller, reply, :complete} ->
-          complete_request(scope, monitor, caller, reply)
+        {:vxpipe_transfer_phase, caller, reply, {:complete, leg}} ->
+          complete_request(scope, monitor, caller, reply, leg)
 
         {:DOWN, ^monitor, :process, _owner, _reason} ->
           {:error, :preparation_process_down}
@@ -281,13 +285,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase do
   defp player_failed(scope, player, _message, monitor),
     do: refresh_audience(settle_player(scope, player), monitor)
 
-  defp complete_request(scope, monitor, caller, reply) do
+  defp complete_request(scope, monitor, caller, reply, outbound_leg) do
     cond do
       remaining_ms(scope.deadline_ms) == 0 ->
         {:error, :deadline_elapsed}
 
       caller == scope.authority ->
         send(reply, {reply, :ok})
+        # The carrier leg may itself be waiting for a keypad reply from the room.
+        if outbound_leg, do: OutboundLegConnector.disconnect(outbound_leg)
         :phase_finished
 
       true ->

@@ -40,6 +40,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     EndCall,
     FirstMessage,
     InputTurns,
+    Keypad,
     MediaBindings,
     IdleWait,
     OpeningAudio,
@@ -150,6 +151,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     end
   end
 
+  @doc false
+  defdelegate active_participant(state), to: State
+
   @impl true
   def handle_call({:diagnostic_inputs, cursor, limit}, _from, state),
     do: {:reply, DiagnosticInputs.read(state, cursor, limit), state}
@@ -157,12 +161,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   def handle_call(:snapshot, _from, state), do: {:reply, state.snapshot, state}
 
   def handle_call({:keypad_input, %KeypadInput{} = command}, _from, state) do
-    reply =
-      if command.incarnation_id == state.snapshot.incarnation_id,
-        do: {:ok, :not_implemented},
-        else: {:error, :room_unavailable}
-
-    {:reply, reply, state}
+    if command.incarnation_id == state.snapshot.incarnation_id do
+      Keypad.handle(command, state)
+    else
+      {:reply, {:error, :room_unavailable}, state}
+    end
   end
 
   def handle_call({:end_call, incarnation}, _from, state),
@@ -586,7 +589,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
         %{call_lifecycle: lifecycle} = state
       ) do
     ConnectionLifecycle.notify(state.connections, :maximum_duration_reached)
-    {:stop, {:shutdown, :maximum_duration_reached}, state}
+
+    {:stop, {:shutdown, :maximum_duration_reached},
+     ParticipantTransfer.room_failed(:call_ended, state)}
   end
 
   def handle_info({:vxpipe_call_lifecycle, _lifecycle, _event}, state), do: {:noreply, state}

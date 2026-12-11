@@ -27,11 +27,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
     cause = room_failure_cause(reason, pending, state)
     Progress.publish(pending, :failed, [], state, cause)
     state = History.failed(state, pending.request, cause, :failed)
-    GenServer.reply(pending.from, {:error, :unavailable})
+    Pending.reply(pending, {:error, :unavailable})
     %{state | pending_participant_transfer: nil}
   end
 
   def room_failed(_reason, %State{} = state), do: state
+
+  defp room_failure_cause(:call_ended, _pending, _state), do: :call_ended
 
   defp room_failure_cause(_reason, %Pending{handoff: %{failure: cause}}, _state), do: cause
 
@@ -45,17 +47,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
 
   defp room_failure_cause(_reason, _pending, _state), do: :source_authority_changed
 
-  @spec begin(Request.t(), GenServer.from(), State.t()) ::
+  @spec begin(Request.t(), GenServer.from() | nil, State.t()) ::
           {:noreply, State.t()} | {:reply, {:error, :rejected | :unavailable}, State.t()}
   def begin(%Request{}, _from, %State{action_announcement: pending} = state)
       when not is_nil(pending), do: {:reply, {:error, :rejected}, state}
 
-  def begin(%Request{} = request, from, %State{} = state) do
+  # A room-originated press has no tool verdict. Its worker checks the sending
+  # activation before allocating a destination, inside this attempt's deadline.
+  def begin(%Request{trigger: %Vxpipe.CallEngine.KeypadPress{}} = request, nil, state),
+    do: begin_admitted(request, nil, state)
+
+  def begin(%Request{trigger: :model} = request, from, %State{} = state) do
     case Verdicts.consume(state, request) do
       {:ok, admitted, state} -> begin_admitted(admitted, from, state)
       {:error, _fence, state} -> {:reply, {:error, :rejected}, state}
     end
   end
+
+  def begin(%Request{}, _from, state), do: {:reply, {:error, :rejected}, state}
 
   def resume_after_announcement(%Request{} = request, from, %State{} = state) do
     if Verdicts.current_after_announcement?(state, request) do
@@ -111,7 +120,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
            destination,
            not previously_activated?,
            state.text_to_speech_runtime,
-           %{attempt_id: attempt_id, deadline_ms: deadline_ms}
+           %{
+             attempt_id: attempt_id,
+             deadline_ms: deadline_ms,
+             retiring_destination:
+               Map.get(state.participant_supervisors, destination.participant_id)
+           }
          ) do
       {:ok, task} ->
         remaining_ms = max(deadline_ms - System.monotonic_time(:millisecond), 0)

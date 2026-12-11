@@ -107,6 +107,44 @@ defmodule Vxpipe.CallEngine.Guardrails.TransferAdmission do
     end
   end
 
+  def check_keypad(%TransferRequest{trigger: :model}, _plan, _deadline), do: :ok
+
+  def check_keypad(request, plan, deadline) do
+    source = Map.fetch!(plan.participants, request.source_flow_key)
+
+    case source.guardrails.before_outgoing_transfer do
+      [] ->
+        :ok
+
+      _questions ->
+        server =
+          Vxpipe.CallEngine.AgentActivationSupervisor.child_ref(
+            request.source_activation_id,
+            :guardrails
+          )
+
+        evidence = %{
+          "destination" => request.destination_flow_key,
+          "reason" => request.reason,
+          "text" => "",
+          "correlation" => %{"command_id" => request.command_id, "source" => "dtmf"}
+        }
+
+        case CheckClient.check_with_receipt(
+               server,
+               :before_outgoing_transfer,
+               request.command_id,
+               evidence,
+               Deadline.evaluation(deadline)
+             ) do
+          :passed -> :ok
+          {:blocked, _} -> {:error, :transfer_guardrail_blocked}
+          {:blocked, _, _receipt} -> {:error, :transfer_guardrail_blocked}
+          {:error, _} -> {:error, :transfer_guardrail_unavailable}
+        end
+    end
+  end
+
   @spec policy_digest([map()]) :: binary() | nil
   def policy_digest([]), do: nil
 

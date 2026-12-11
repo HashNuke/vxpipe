@@ -30,6 +30,7 @@ defmodule Vxpipe.Persistence.CallDetailsSourceProjection do
              transcript: fact_sections.transcript,
              tools: fact_sections.tools,
              transfers: fact_sections.transfers,
+             keypad_presses: fact_sections.keypad_presses,
              decisions: fact_sections.decisions,
              usage: usage,
              variables: CallDetailsVariablesProjection.project(read.variable_snapshots),
