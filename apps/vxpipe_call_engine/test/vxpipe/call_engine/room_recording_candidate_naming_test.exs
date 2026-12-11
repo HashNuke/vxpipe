@@ -249,15 +249,15 @@ defmodule Vxpipe.CallEngine.RoomRecordingCandidateNamingTest do
     }
 
     participants = Map.new(["caller", "joining", "observer"], &{&1, human})
+    participants = put_in(participants, ["caller", :connection, :admission], "start_call")
 
     assert {:ok, flow} =
              Flow.new(
                %{
-                 schema_version: "20260915.01",
+                 schema_version: Flow.schema_version(),
                  media_policy: %{record_audio: true},
-                 entry_caller: "caller",
-                 entry_receiver: "joining",
-                 defaults: %{capabilities: %{}},
+                 incoming_call: %{caller: "caller", handled_by: "joining"},
+                 defaults: %{model_type: "llm", capabilities: %{}},
                  participants: participants,
                  limits: %{max_duration_ms: 60_000}
                },
