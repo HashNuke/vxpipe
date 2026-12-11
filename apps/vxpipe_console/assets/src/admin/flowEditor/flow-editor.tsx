@@ -13,7 +13,7 @@ import { projectGraph } from "./graph";
 import { Inspector } from "./inspector";
 import type { EditorLookups } from "./inspectorTypes";
 import type { IssueRequest } from "./issue-context";
-import { issueCounts, mergeIssues } from "./issues";
+import { issueCounts, mergeBackendIssues } from "./issues";
 import { IssuesDrawer } from "./issues-drawer";
 import { LeaveEditorDialog } from "./leave-editor-dialog";
 import { addParticipantWithDefaults, setTransfer } from "./participants";
@@ -59,8 +59,11 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
   const reloadController = useRef<AbortController | undefined>(undefined);
   const dirty = (editor.dirty || hasJsonDrafts) && !state.document.readOnly;
   const guarded = dirty || !!state.pending;
-  const issues = mergeIssues(editor.issues, state.feedback.backend);
-  const missingSelection = editor.issues.some(issue => issue.code === "tts_voice_required" || issue.code === "decisions_required");
+  const backendList = state.feedback.backendIssues ?? (state.feedback.backend ? [state.feedback.backend] : []);
+  const issues = mergeBackendIssues(editor.issues, backendList);
+  // Save availability does not second-guess the shared save gate: form Save and
+  // JSON Apply block on save-blocking issues via editorReducer/applyJson, while
+  // every issue (including drafts) blocks Publish via issueCount below.
   const counts = issueCounts(state.document.source, issues);
   const document = reloading ? { ...state.document, readOnly: true } : state.document;
 
@@ -153,15 +156,15 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
       inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" && Object.hasOwn(document.source.participants, selectedNodeId) ? `Participant ${effectiveParticipantName(document.source, selectedNodeId)}` : "Call settings"} inspectorRequest={inspectorRequest}
       onBreadcrumbNavigate={href => depart({ kind: "leave", href })}
       backHref={backHref} onBack={() => depart({ kind: "leave", href: backHref })} revision={state.saved?.revision} publishedRevision={state.saved?.publishedRevision ?? undefined} publication={state.saved?.publication}
-      dirty={dirty} issueCount={editor.issues.length} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
-      saveDisabled={state.feedback.saveDisabled || hasJsonDrafts || missingSelection} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
+      dirty={dirty} issueCount={issues.length} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
+      saveDisabled={state.feedback.saveDisabled || hasJsonDrafts} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
       authoringDisabled={state.feedback.authoringDisabled || state.feedback.sessionExpired}
       onEditFlowName={() => setNameDraft(state.document.source.name ?? "")} onSaveDraft={editor.save} onPublish={editor.publish} onShowIssues={() => setIssuesOpen(true)} onShowSource={() => setSourceOpen(true)} />
     <FlowNameDialog open={nameDraft !== null} value={nameDraft ?? ""} issues={nameDraft === (state.document.source.name ?? "") ? issues : []} onValueChange={setNameDraft} onCancel={() => setNameDraft(null)} onSubmit={(event) => {
       event.preventDefault(); if (change((document) => editSource(document, (source) => { source.name = nameDraft ?? ""; }), "Couldn't change the flow name.")) setNameDraft(null);
     }} />
     <IssuesDrawer open={issuesOpen} onOpenChange={setIssuesOpen} source={state.document.source} issues={issues} onShow={show} />
-    <SourceView open={sourceOpen} onOpenChange={setSourceOpen} source={state.document.source} readOnly={document.readOnly || !!state.pending || state.feedback.authoringDisabled || state.feedback.sessionExpired} onChange={editor.edit} onFeedback={reportFeedback} />
+    <SourceView open={sourceOpen} onOpenChange={setSourceOpen} source={state.document.source} catalog={catalog} readOnly={document.readOnly || !!state.pending || state.feedback.authoringDisabled || state.feedback.sessionExpired} onChange={editor.edit} onFeedback={reportFeedback} />
     <EditorToast feedback={state.feedback.toast} onDismiss={editor.dismissToast} onAction={toastAction} busy={!!state.pending || reloading} />
     <LeaveEditorDialog intent={departure?.kind ?? null} onCancel={() => setDeparture(null)} onConfirm={() => {
       const next = departure; setDeparture(null); if (next?.kind === "leave") onNavigate(next.href); else if (next) void reload();

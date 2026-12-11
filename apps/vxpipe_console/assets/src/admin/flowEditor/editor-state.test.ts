@@ -4,7 +4,14 @@ import { editorFixture } from "./editorFixtures";
 import { createEditorState, editorReducer, isDirty } from "./editor-state";
 
 const document = structuredClone(editorFixture);
-document.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" } } };
+document.source.defaults = {
+  model_type: "llm",
+  capabilities: {
+    model_inference: { provider: "google", model: "gemini-2.5-flash" },
+    text_to_speech: { provider: "morse", model: "morse" },
+    speech_to_text: { provider: "morse", model: "morse" },
+  },
+};
 const saved = () => createEditorState({ document, saved: { flowId: "appointments", revision: 3, publishedRevision: 2 } });
 const editName = (state: ReturnType<typeof saved>, name: string) => editorReducer(state, { type: "edit", document: { ...state.document, source: { ...state.document.source, name } } });
 
@@ -156,4 +163,38 @@ test.each([
   const replaced = editorReducer(opened, {type: "edit", document: structuredClone(document)});
   expect(addParticipantWithDefaults(replaced.document, "agent").key).toBe(expected);
   expect(replaced.document.source).toEqual(document.source);
+});
+
+test("unrelated edits clear stale drafts but retain independent backend errors", () => {
+  const ttsPath = ["defaults", "capabilities", "text_to_speech"];
+  const draft = { code: "missing_model_selection", path: ttsPath, reason: "intake requires text_to_speech." };
+  const service = { code: "provider_credential_unavailable", path: ["defaults", "capabilities", "model_inference"], reason: "No usable google credential" };
+  const opened = createEditorState({ document: structuredClone(document),
+    saved: { flowId: "appointments", revision: 3, publishedRevision: null },
+    validationErrors: [draft, service] });
+  expect(opened.feedback.backendIssues).toHaveLength(2);
+  const renamed = editorReducer(opened, { type: "edit",
+    document: { ...opened.document, source: { ...opened.document.source, name: "Renamed" } } });
+  expect(renamed.feedback.backendIssues).toEqual([service]);
+});
+
+test("persisted draft issues initialize feedback on open and reload", async () => {
+  const { createEditorApi } = await import("./editor-api");
+  const { mergeBackendIssues } = await import("./issues");
+  const ttsPath = ["defaults", "capabilities", "text_to_speech"];
+  const first = { code: "missing_model_selection", path: ttsPath, reason: "intake requires text_to_speech for agent replies." };
+  const second = { code: "missing_model_selection", path: ttsPath, reason: "specialist briefing requires text_to_speech." };
+  const fetch = () => Promise.resolve(new Response(JSON.stringify({ flow: {
+    flow_id: "appointments", revision: 3, latest_revision: 3, published_revision: null,
+    source: structuredClone(document.source), validation_errors: [first, second] } })));
+  const api = createEditorApi("tenant", "csrf", fetch);
+  const snapshot = await api.read("appointments", new AbortController().signal);
+  expect(snapshot.validationErrors).toEqual([first, second]);
+  const opened = createEditorState(snapshot);
+  expect(opened.feedback.backendIssues).toHaveLength(2);
+  const merged = mergeBackendIssues(opened.clientIssues, opened.feedback.backendIssues ?? []);
+  expect(merged.filter((issue) => issue.code === "missing_model_selection" && JSON.stringify(issue.path) === JSON.stringify(ttsPath))).toHaveLength(2);
+  const reloaded = editorReducer(opened, { type: "load", snapshot: { ...snapshot, saved: { ...snapshot.saved!, revision: 4 } } });
+  expect(reloaded.feedback.backendIssues).toHaveLength(2);
+  expect(reloaded.saved?.revision).toBe(4);
 });

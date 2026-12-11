@@ -5,9 +5,9 @@ import type { FlowSource, SourceIssue } from "./types";
 import { record } from "./validationFields";
 
 export type IssueLocation = { nodeId: string; tab: string; field: string[]; label: string };
-export type AuthoringError = { code: string; path?: string[]; reason?: string };
+export type AuthoringError = { code: string; path?: string[]; reason?: string; validationErrors?: AuthoringError[] };
 export type ValidationWarning = { code: string; path?: string[]; reason?: string };
-export type ActionResult = { status?: number; revision?: number; publication?: FlowPublication; error?: AuthoringError; clientIssues?: SourceIssue[]; validationWarnings?: ValidationWarning[] };
+export type ActionResult = { status?: number; revision?: number; publication?: FlowPublication; error?: AuthoringError; clientIssues?: SourceIssue[]; validationWarnings?: ValidationWarning[]; validationErrors?: AuthoringError[] };
 export type ActionFeedback = {
   tone: "success" | "error";
   message: string;
@@ -117,6 +117,8 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
     case "invalid_flow":
     case "unsupported_call_plan":
     case "flow_not_publishable":
+    case "missing_model_selection":
+    case "opening_model_conflict":
       return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The flow could not be validated."}`, "show", placed);
     case "provider_credential_unavailable":
       return failure(`No usable ${selectionName(source, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);

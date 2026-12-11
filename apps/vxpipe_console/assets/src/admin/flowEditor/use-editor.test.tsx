@@ -5,7 +5,14 @@ import type { EditorResult, EditorSnapshot } from "./editor-state";
 import { useEditor, type ExecuteEditorRequest } from "./use-editor";
 
 const snapshot: EditorSnapshot = { document: structuredClone(editorFixture), saved: { flowId: "appointments", revision: 3, publishedRevision: null } };
-snapshot.document.source.defaults = { capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash" } } };
+snapshot.document.source.defaults = {
+  model_type: "llm",
+  capabilities: {
+    model_inference: { provider: "google", model: "gemini-2.5-flash" },
+    text_to_speech: { provider: "morse", model: "morse" },
+    speech_to_text: { provider: "morse", model: "morse" },
+  },
+};
 function deferred() {
   let resolve!: (value: EditorResult) => void;
   const promise = new Promise<EditorResult>((done) => { resolve = done; });
@@ -103,7 +110,7 @@ test("Publish saves the clicked draft then publishes its returned revision, pres
   const save = deferred();
   const execute = vi.fn<ExecuteEditorRequest>().mockImplementationOnce(() => save.promise).mockResolvedValueOnce({ status: 200, revision: 4 });
   const { result } = renderHook(() => useEditor(snapshot, execute));
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, defaults: { capabilities: { ...snapshot.document.source.defaults?.capabilities, text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "elevenlabs" } } }, opening_audio: { type: "text", text: "Welcome." } } }));
+  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, defaults: { model_type: "llm", capabilities: { ...snapshot.document.source.defaults?.capabilities, text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "elevenlabs", options: { voice: "JBFqnCBsd6RMkjVDRZzb" } } } }, opening_audio: { type: "text", text: "Welcome." } } }));
   act(() => { result.current.publish(); result.current.publish(); });
   expect(execute).toHaveBeenCalledTimes(1);
   expect(execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { opening_audio: { text: "Welcome." } } });
@@ -134,8 +141,13 @@ test("Publish on a new flow uses its assigned server identity", async () => {
 
 test("a spoken opening with speech-to-speech defaults can be saved but cannot be published", async () => {
   const conflict = structuredClone(snapshot);
-  conflict.document.source.schema_version = "20261125.01";
-  conflict.document.source.defaults = { capabilities: { speech_to_speech: { provider: "google", model: "voice" } } };
+  conflict.document.source.defaults = {
+    model_type: "speech_to_speech",
+    capabilities: {
+      speech_to_speech: { provider: "google", model: "voice" },
+      speech_to_text: { provider: "morse", model: "morse" },
+    },
+  };
   conflict.document.source.opening_audio = { type: "text", text: "Welcome" };
   const execute = vi.fn<ExecuteEditorRequest>().mockResolvedValue({status: 201, revision: 4});
   const {result} = renderHook(() => useEditor(conflict, execute));

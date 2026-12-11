@@ -3,16 +3,18 @@ import { applySavedIds, copyEditableSource } from "./saved-question-ids";
 import type { FlowPublication } from "../flowPublication";
 import { stringifySourceJson } from "./source-json";
 import { applyActionResult, emptyActionFeedback, feedbackAfterEdit, type EditorActionFeedback } from "./action-feedback";
-import type { ActionFeedback, ActionResult } from "./errorPresentation";
+import type { ActionFeedback, ActionResult, AuthoringError } from "./errorPresentation";
+import { backendIssues } from "./issues";
 import type { FlowSource, SourceDocument, SourceIssue } from "./types";
 import { validateSource } from "./validation";
 import { editedKeys, participantRenames, snapshotKeys, type ParticipantKeys, type ParticipantRenames } from "./participant-renames";
 import type { OpenedVoiceSummaries, VoiceSummaries } from "./voice-summaries";
 import type { ModelCatalog } from "../modelCatalog";
+import { isDraftIssueCode } from "./draft-issues";
 import { voiceSelectionIssues } from "./voice-validation";
 
 export type SavedRevision = { flowId: string; revision: number; publishedRevision: number | null; publication?: FlowPublication };
-export type EditorSnapshot = { document: SourceDocument; saved?: SavedRevision; voiceSummaries?: VoiceSummaries };
+export type EditorSnapshot = { document: SourceDocument; saved?: SavedRevision; voiceSummaries?: VoiceSummaries; validationErrors?: AuthoringError[] };
 export type EditorRequest = {
   id: number;
   action: "save" | "publish";
@@ -22,7 +24,7 @@ export type EditorRequest = {
   publishAfterSave?: boolean;
   participantRenames?: ParticipantRenames;
 };
-export type EditorState = Omit<EditorSnapshot, "voiceSummaries"> & {
+export type EditorState = Omit<EditorSnapshot, "voiceSummaries" | "validationErrors"> & {
   savedSource?: FlowSource;
   openedVoiceSummaries?: OpenedVoiceSummaries;
   savedKeys: ParticipantKeys;
@@ -43,14 +45,17 @@ export type EditorEvent =
   | { type: "dismiss-toast" };
 
 export function createEditorState(snapshot: EditorSnapshot): EditorState {
-  const { voiceSummaries, ...copy } = structuredClone(snapshot);
+  const { voiceSummaries, validationErrors, ...copy } = structuredClone(snapshot);
   copy.document = retainParticipantFloor(copy.document);
   const keys = snapshotKeys(copy.saved ? copy.document.source : undefined);
   const savedSource = copy.saved ? structuredClone(copy.document.source) : undefined;
   const openedVoiceSummaries = copy.saved && { flowId: copy.saved.flowId, revision: copy.saved.revision, summaries: voiceSummaries, source: savedSource };
+  const clientIssues = validateSource(copy.document.source);
+  const persisted = validationErrors?.length ? backendIssues(copy.document.source, { status: 200, validationErrors }) : [];
+  const feedback = persisted.length ? { ...emptyActionFeedback(), backendIssues: persisted } : emptyActionFeedback();
   return { ...copy, savedSource,
     savedKeys: keys, openedKeys: keys, openedVoiceSummaries,
-    clientIssues: validateSource(copy.document.source), feedback: emptyActionFeedback(), nextRequestId: 1 };
+    clientIssues, feedback, nextRequestId: 1 };
 }
 
 export function isDirty(state: EditorState): boolean {
@@ -70,7 +75,7 @@ export function editorReducer(state: EditorState, event: EditorEvent, catalog: M
         openedKeys: editedKeys(state.openedKeys, event.document.source, event.rename),
         submittedKeys: state.submittedKeys && editedKeys(state.submittedKeys, event.document.source, event.rename),
         clientIssues: validateSource(event.document.source),
-        feedback: feedbackAfterEdit(state.feedback, state.document.source, event.document.source) };
+        feedback: feedbackAfterEdit(state.feedback, state.document.source, event.document.source, validateSource(event.document.source)) };
     case "dismiss-toast":
       return { ...state, feedback: { ...state.feedback, toast: null } };
     case "feedback":
@@ -87,7 +92,7 @@ function startAction(state: EditorState, action: EditorRequest["action"], catalo
   if (state.pending || state.document.readOnly || state.feedback.authoringDisabled || state.feedback.sessionExpired ||
     ((action === "save" || publishAfterSave) && state.feedback.saveDisabled)) return state;
   const issues = [...state.clientIssues, ...voiceSelectionIssues(state.document.source, catalog)];
-  const blocking = action === "save" ? issues.filter(issue => issue.code !== "opening_model_conflict") : issues;
+  const blocking = action === "save" ? issues.filter((issue) => isDraftIssueCode(issue.code) === false) : issues;
   if (blocking.length) return { ...state,
     feedback: applyActionResult(state.feedback, state.document.source, action, { clientIssues: blocking }) };
   const saving = publishAfterSave || action === "save";
@@ -109,7 +114,7 @@ function completeAction(state: EditorState, id: number, received: EditorResult):
   const validPublication = request.action !== "publish" || received.revision === request.revision;
   // Malformed success must not clear an unsaved draft or claim a revision was saved.
   const result = success && !(validRevision && validIdentity && validPublication) ? {} : received;
-  const feedback = applyActionResult(state.feedback, state.document.source, request.action, result, request.source);
+  const feedback = applyActionResult(state.feedback, state.document.source, request.action, result, request.source, state.clientIssues);
   const next = { ...state, pending: undefined, submittedKeys: undefined, feedback };
   if (feedback.toast?.tone !== "success") return next;
   if (request.action === "save") {

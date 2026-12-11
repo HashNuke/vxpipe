@@ -47,6 +47,18 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
   await expect(api.execute(request, signal)).rejects.toThrow();
 });
 
+test("a rejected publish decodes every draft issue while a save decodes its flow list", async () => {
+  const missing = { code: "missing_model_selection", path: ["defaults", "capabilities", "text_to_speech"], reason: "agent requires text_to_speech." };
+  const opening = { code: "opening_model_conflict", path: ["opening_audio", "type"], reason: "Text opening requires a default voice." };
+  const api = createEditorApi("tenant", "csrf", vi.fn(() => reply({ error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validation_errors: [missing, opening, { code: 1 }] } }, 409)));
+  const signal = new AbortController().signal;
+  expect(await api.execute({ id: 1, action: "publish", source: editorFixture.source, flowId: "hello", revision: 2 }, signal)).toEqual({
+    status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, opening] },
+  });
+  const saved = createEditorApi("tenant", "csrf", vi.fn(() => reply({ flow: { ...stored, revision: 3, validation_errors: [missing, opening] } }, 201)));
+  expect(await saved.execute({ id: 1, action: "save", source: editorFixture.source }, signal)).toEqual({ status: 201, flowId: "hello", revision: 3, validationErrors: [missing, opening] });
+});
+
 test("loads safe named lookups without live discovery", async () => {
   const fetch = vi.fn(() => reply({ credential_names: { google: ["primary"] }, telephony_services: [{ key: "phone", name: "phone" }], mcp_integrations: ["help"], mcp_integration_labels: { help: "Help desk" }, tool_catalog: { mcp_available: true, tools: [{ type: "platform", tool: "hangup", description: "End the call." }] } }));
   const api = createEditorApi("tenant", "csrf", fetch);
@@ -112,19 +124,15 @@ test("reads and writes publication metadata independently from immutable revisio
   expect(result.publication).toEqual(snapshot.saved?.publication);
 });
 
-test("a previous-schema response stays read-only without an Entry upgrade workflow", async () => {
+test("a previous-schema response is rejected on schema_version", async () => {
   const source = { ...editorFixture.source, schema_version: "20261004.01" };
   const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, latest_revision: stored.revision, source } }));
   const signal = new AbortController().signal;
-  expect((await api.read("hello", signal)).document).toEqual({
-    source, readOnly: true, notice: "Schema 20261004.01 opens read-only. Its source is preserved.",
-  });
+  await expect(api.read("hello", signal)).rejects.toThrow(/schema version/i);
 });
 
 test("viewing a specific revision shows the standard saved revision notice", async () => {
   const source = structuredClone(editorFixture.source);
-  source.schema_version = "20261004.01";
-  source.participants.caller!.while_present = { record_audio: false };
   const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source } }));
   const snapshot = await api.read("hello", new AbortController().signal, stored.revision);
   expect(snapshot.document.notice).toBe("Viewing revision 2. This saved revision is read-only.");
@@ -145,6 +153,14 @@ test("keeps the committed revision when its returned source lost an unassigned q
   const draft = setGuardrailQuestions(editorFixture, "intake", "before_turn", [{ question: "In scope?", required_answer: "yes" }]);
   const api = createEditorApi("tenant", "csrf", () => reply({ flow: stored }, 201));
   expect(await api.execute({ id: 1, action: "save", source: draft.source }, new AbortController().signal)).toMatchObject({ status: 201, flowId: "hello", revision: 2, questionIdsUnavailable: true });
+});
+
+test("a revision fetch decodes persisted draft issues on read", async () => {
+  const first = { code: "missing_model_selection", path: ["defaults", "capabilities", "text_to_speech"], reason: "intake requires text_to_speech for agent replies." };
+  const second = { code: "missing_model_selection", path: ["defaults", "capabilities", "decisions"], reason: "Choose a Decisions model for guardrails before publishing." };
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, validation_errors: [first, second, { code: 1 }] } }));
+  const snapshot = await api.read("hello", new AbortController().signal);
+  expect(snapshot.validationErrors).toEqual([first, second]);
 });
 
 test("reads a literal __proto__ participant and its missing summary with exact integer source", async () => {
