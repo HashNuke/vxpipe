@@ -698,6 +698,20 @@ defmodule Vxpipe.CallEngine.PlanStartup do
           error -> {:halt, error}
         end
 
+      {key,
+       %{
+         kind: :human,
+         connection: %ConnectionIntent{admission: :transfer},
+         capabilities: %{text_to_speech: nil}
+       }},
+      :ok
+      when key != plan.entry_caller ->
+        {:halt,
+         unsupported(
+           ["participants", key, "capabilities", "text_to_speech"],
+           "is required for this participant's private briefing"
+         )}
+
       _other, :ok ->
         {:cont, :ok}
     end)
