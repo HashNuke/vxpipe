@@ -1,5 +1,74 @@
 {
   "bases": {
+    "keypad": {
+      "schema_version": "20261004.01",
+      "incoming_call": {
+        "caller": "caller",
+        "handled_by": "assistant"
+      },
+      "participants": {
+        "caller": {
+          "type": "human",
+          "connection": {
+            "service": "web",
+            "mode": "receive",
+            "admission": "start_call"
+          }
+        },
+        "assistant": {
+          "type": "agent",
+          "prompt": "Help the caller with their request. Ask one clear question at a time, confirm the relevant details, and explain the next step before ending the call.",
+          "variable_permissions": {
+            "request": [
+              "read",
+              "write"
+            ]
+          },
+          "transfers": [
+            "support"
+          ]
+        },
+        "support": {
+          "type": "human",
+          "connection": {
+            "service": "web",
+            "mode": "receive",
+            "admission": "transfer"
+          }
+        }
+      },
+      "call_variables": {
+        "sections": {
+          "request": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "info": {
+                  "type": "object",
+                  "properties": {
+                    "flag": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "name": {
+                  "type": "string"
+                },
+                "list": {
+                  "type": "array",
+                  "items": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "incoming": {
       "schema_version": "20261004.01",
       "incoming_call": {
@@ -59,6 +128,31 @@
     }
   },
   "cases": [
+    {"name": "all keypad digits and nested nullable boolean", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "0", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "1", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "2", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "3", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "4", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "5", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "6", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "7", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "8", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "9", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}, {"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "support"}]}], "expected_path": null},
+    {"name": "same human key distinct pressers", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "assistant"}, {"key": "#", "pressed_by": "support", "type": "transfer", "participant": "assistant"}]}], "expected_path": null},
+    {"name": "invalid digit", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "A", "pressed_by": "caller", "type": "transfer", "participant": "support"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "key"]},
+    {"name": "duplicate presser and key", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "assistant"}, {"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "assistant"}]}], "expected_path": ["participants", "support", "keypad_actions", "1", "key"]},
+    {"name": "unknown type", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "other", "participant": "support"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "type"]},
+    {"name": "extra field", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "support", "section": "request"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "section"]},
+    {"name": "agent presser", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "#", "pressed_by": "assistant", "type": "transfer", "participant": "support"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "pressed_by"]},
+    {"name": "foreign human presser", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "assistant", "type": "transfer", "participant": "assistant"}]}], "expected_path": ["participants", "support", "keypad_actions", "0", "pressed_by"]},
+    {"name": "removed presser", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "old", "type": "transfer", "participant": "assistant"}]}], "expected_path": ["participants", "support", "keypad_actions", "0", "pressed_by"]},
+    {"name": "human variable", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}]}], "expected_path": ["participants", "support", "keypad_actions", "0", "type"]},
+    {"name": "missing section", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "old", "path": ["info", "flag"]}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "section"]},
+    {"name": "missing property", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["old"]}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "path"]},
+    {"name": "array member", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["list", "0"]}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "path"]},
+    {"name": "non boolean", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["name"]}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "path"]},
+    {"name": "empty path", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": []}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "path"]},
+    {"name": "removed target", "base": "keypad", "changes": [{"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "old"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "participant"]},
+    {"name": "human to human", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "caller"}]}], "expected_path": ["participants", "support", "keypad_actions", "0", "participant"]},
+    {"name": "human self", "base": "keypad", "changes": [{"path": ["participants", "support", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "support"}]}], "expected_path": ["participants", "support", "keypad_actions", "0", "participant"]},
+    {"name": "removed write grant", "base": "keypad", "changes": [{"path": ["participants", "assistant", "variable_permissions", "request"], "value": ["read"]}, {"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "*", "pressed_by": "caller", "type": "variable", "section": "request", "path": ["info", "flag"]}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "section"]},
+    {"name": "omitted agent allowlist grants no keypad transfers", "base": "keypad", "changes": [{"path": ["participants", "alternate"], "value": {"type": "agent", "prompt": "Help the caller with their request. Ask one clear question at a time, confirm the relevant details, and explain the next step before ending the call."}}, {"path": ["participants", "assistant", "transfers"], "delete": true}, {"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "alternate"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "participant"]},
+    {"name": "removed transfer grant", "base": "keypad", "changes": [{"path": ["participants", "assistant", "transfers"], "value": []}, {"path": ["participants", "assistant", "keypad_actions"], "value": [{"key": "#", "pressed_by": "caller", "type": "transfer", "participant": "support"}]}], "expected_path": ["participants", "assistant", "keypad_actions", "0", "participant"]},
+    {"name": "dtmf {'source': 'media_stream'}", "base": "keypad", "changes": [{"path": ["dtmf"], "value": {"source": "media_stream"}}], "expected_path": null},
+    {"name": "dtmf {'source': 'webhook'}", "base": "keypad", "changes": [{"path": ["dtmf"], "value": {"source": "webhook"}}], "expected_path": ["dtmf", "source"]},
+    {"name": "dtmf {}", "base": "keypad", "changes": [{"path": ["dtmf"], "value": {}}], "expected_path": ["dtmf", "source"]},
+    {"name": "dtmf {'source': 'media_stream', 'extra': 0}", "base": "keypad", "changes": [{"path": ["dtmf"], "value": {"source": "media_stream", "extra": 0}}], "expected_path": ["dtmf", "extra"]},
     {
       "name": "missing prompt",
       "base": "incoming",

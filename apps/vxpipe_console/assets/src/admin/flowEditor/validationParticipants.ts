@@ -10,9 +10,10 @@ import {
   parseVariableReference,
 } from "./prompt-mentions";
 
-const common = ["type", "description", "capabilities", "while_present"];
-const agentFields = ["model_type", "prompt", "prompt_mentions", "first_message", "tools", "transfers", "transfer_history", "variable_permissions", "guardrails"];
-const humanFields = ["connection", "transfer_notice"];
+import { participantTypeFields } from "./participant-fields";
+import { validateKeypad } from "./validationKeypad";
+
+const common = ["keypad_actions", "type", "description", "capabilities", "while_present"];
 const reservedTools = ["transfer", "read_variables", "update_variables", "update_variable"];
 const mentionAllowed = ["start", "end", "text", "kind", "syntax", "participant_ref", "section", "field", "tool_ref", "target"];
 const variableTools = ["read_variables", "update_variables", "update_variable"];
@@ -24,9 +25,10 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   fields.identifier(key, path);
   const item = fields.object(value, path);
   fields.enumeration(item.type, [...path, "type"], ["agent", "human"]);
-  const allowed = [...common, ...(item.type === "agent" ? agentFields : humanFields)];
+  const allowed = [...common, ...participantTypeFields(item.type)];
   if (typeof source.schema_version === "string" && (editableSchemaVersions as readonly string[]).includes(source.schema_version)) allowed.push("name");
   for (const field of Object.keys(item)) if (!allowed.includes(field)) fields.issue([...path, field], "is not supported for this participant type");
+  validateKeypad(fields, source, participants, key, item);
   fields.text(item.description, [...path, "description"], 1024, true);
   if (item.type === "human") {
     fields.text(item.transfer_notice, [...path, "transfer_notice"], 4096, true);

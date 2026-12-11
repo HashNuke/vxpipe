@@ -44,6 +44,7 @@ defmodule Vxpipe.CallEngine.MixProject do
       {:ortex, github: "HashNuke/ortex", branch: "feat/onnx-intra-op-threads"},
       {:req, "~> 0.7.4"},
       {:req_llm, "1.31.0"},
+      {:solid, "~> 1.5.1"},
       {:telemetry, "~> 1.3"},
       {:tz, "~> 0.28"},
       {:vxpipe_agent_runtime, in_umbrella: true},

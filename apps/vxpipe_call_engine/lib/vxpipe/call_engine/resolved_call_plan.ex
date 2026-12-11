@@ -41,6 +41,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
                 decisions: nil,
                 direction: :incoming,
                 ring_timeout_ms: nil,
+                dtmf_source: :media_stream,
                 wait_sounds: %Vxpipe.CallEngine.Flow.WaitSounds{},
                 wait_sound_assets: nil
               ]
@@ -58,6 +59,20 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio,
     Vxpipe.CallEngine.ResolvedCallPlan.VariableSection,
     Vxpipe.CallEngine.Flow.Participant,
+    Vxpipe.CallEngine.Flow.KeypadAction,
+    Vxpipe.CallEngine.Flow.BriefingTemplate,
+    Solid.Template,
+    Solid.Parser.Loc,
+    Solid.Text,
+    Solid.Object,
+    Solid.Filter,
+    Solid.Variable,
+    Solid.AccessLiteral,
+    Solid.AccessVariable,
+    Solid.Range,
+    Solid.Literal,
+    Solid.BinaryCondition,
+    Solid.UnaryCondition,
     Vxpipe.CallEngine.Flow.Guardrails,
     Vxpipe.CallEngine.Flow.GuardrailQuestion,
     Vxpipe.CallEngine.Flow.Direction,
@@ -88,9 +103,14 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     JSV.Vocabulary.V202012.Applicator,
     MapSet
   ]
+  @briefing_tag_modules Solid.Tag.default_tags()
+                        |> Map.delete("render")
+                        |> Map.values()
+                        |> Enum.uniq()
 
   @doc false
-  def ensure_data_loaded!, do: Enum.each(@data_modules, &Code.ensure_loaded!/1)
+  def ensure_data_loaded!,
+    do: Enum.each(@data_modules ++ @briefing_tag_modules, &Code.ensure_loaded!/1)
 
   @doc "The explicitly pinned protocol, or legacy for plans predating this field."
   def agent_protocol(%{agent_protocol: snapshot}), do: snapshot
@@ -114,6 +134,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
           direction: :incoming | :outgoing,
           ring_timeout_ms: nil | pos_integer(),
           opening_audio: nil | Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio.t(),
+          dtmf_source: :media_stream,
           wait_sounds: Vxpipe.CallEngine.Flow.WaitSounds.t(),
           wait_sound_assets: Vxpipe.CallEngine.WaitSounds.PreparedAssets.t() | nil,
           media_policy: MediaPolicy.t(),

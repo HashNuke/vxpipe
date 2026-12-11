@@ -1,5 +1,7 @@
+import { record, type ObjectValue } from "./validationFields";
+import { transferAllowlist } from "./participant-fields";
 import { effectiveParticipantName } from "./participant-names";
-import type { AgentParticipant, FlowSource, SourceDocument, VariableSchema } from "./types";
+import type { FlowSource, SourceDocument, VariableSchema } from "./types";
 
 export const keypadKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#"] as const;
 export type KeypadKey = typeof keypadKeys[number];
@@ -29,36 +31,47 @@ export function selectablePressers(document: SourceDocument, owner: string) {
 
 export type TargetOption = { action: KeypadTarget; label: string; kind: "variable" | "human" | "agent" };
 
-function hasType(schema: VariableSchema, type: "object" | "boolean") {
-  return schema.type === type || (Array.isArray(schema.type) && schema.type.length === 2 &&
-    schema.type.includes(type) && schema.type.includes("null"));
+function hasType(schema: unknown, type: "object" | "boolean"): boolean {
+  return record(schema) && (schema.type === type || (Array.isArray(schema.type) && schema.type.length === 2 &&
+    schema.type.includes(type) && schema.type.includes("null")));
 }
 
-function canWrite(agent: AgentParticipant, section: string) {
+function canWrite(agent: ObjectValue, section: string) {
   const grants = agent.variable_permissions;
-  return grants && Object.hasOwn(grants, section) && grants[section]?.some(permission => permission === "write");
+  const grant = record(grants) && Object.hasOwn(grants, section) ? grants[section] : undefined;
+  return Array.isArray(grant) && grant.includes("write");
+}
+
+export function transferIssue(participants: ObjectValue, ownerKey: string, key: string, allowlist: readonly unknown[] | undefined) {
+  const destination = Object.hasOwn(participants, key) ? participants[key] : undefined;
+  if (!record(destination)) return "Missing participant.";
+  if (allowlist !== undefined) return allowlist.includes(key) ? undefined : "Destination removed from Transfers.";
+  return key !== ownerKey && destination.type === "agent" ? undefined : "Destination must be an agent.";
 }
 
 export function transferTargetIssue({ source }: SourceDocument, participantKey: string, destination: string) {
-  if (!Object.hasOwn(source.participants, destination)) return "Missing participant.";
   const owner = source.participants[participantKey];
-  if (owner?.type === "human") {
-    return source.participants[destination]?.type === "agent" ? undefined : "Destination must be an agent.";
+  return transferIssue(source.participants, participantKey, destination, owner ? transferAllowlist(owner) : []);
+}
+
+export function variableIssue(variables: unknown, owner: ObjectValue, section: string, path: unknown) {
+  const sections = record(variables) ? variables.sections : undefined;
+  const definition = record(sections) && Object.hasOwn(sections, section) ? sections[section] : undefined;
+  if (!record(definition)) return { field: "section", reason: "Variable section no longer exists." };
+  if (owner.type !== "agent" || !canWrite(owner, section)) return { field: "section", reason: "Write access to this section is required." };
+  if (!Array.isArray(path) || !path.length) return { field: "path", reason: "Select a boolean variable." };
+  let schema = definition.schema;
+  for (const segment of path) {
+    if (!record(schema) || !hasType(schema, "object") || !record(schema.properties) || typeof segment !== "string" || !Object.hasOwn(schema.properties, segment)) {
+      return { field: "path", reason: "Variable no longer exists." };
+    }
+    schema = schema.properties[segment];
   }
-  return owner?.transfers?.includes(destination) ? undefined : "Destination removed from Transfers.";
+  if (!hasType(schema, "boolean")) return { field: "path", reason: "Variable is no longer a boolean variable." };
 }
 
 export function variableTargetIssue({ source }: SourceDocument, participantKey: string, action: Extract<KeypadTarget, { type: "variable" }>) {
-  const sections = source.call_variables?.sections;
-  if (!sections || !Object.hasOwn(sections, action.section)) return "Variable section no longer exists.";
-  const agent = source.participants[participantKey];
-  if (agent?.type !== "agent" || !canWrite(agent, action.section)) return "Write access to this section is required.";
-  let schema = sections[action.section]!.schema;
-  for (const segment of action.path) {
-    if (!hasType(schema, "object") || !schema.properties || !Object.hasOwn(schema.properties, segment)) return "Variable no longer exists.";
-    schema = schema.properties[segment]!;
-  }
-  return hasType(schema, "boolean") ? undefined : "Variable is no longer a boolean variable.";
+  return variableIssue(source.call_variables, source.participants[participantKey] ?? {}, action.section, action.path)?.reason;
 }
 
 function booleanPaths(schema: VariableSchema, path: string[]): string[][] {
@@ -72,22 +85,20 @@ export function targetId(action: KeypadTarget) {
 }
 
 export function keypadOptions({ source }: SourceDocument, participantKey: string) {
-  const agent = source.participants[participantKey];
+  const owner = source.participants[participantKey];
   const variables: TargetOption[] = [];
   const transfers: TargetOption[] = [];
-  if (agent?.type === "agent") {
+  if (owner?.type === "agent") {
     for (const [section, { schema }] of Object.entries(source.call_variables?.sections ?? {})) {
-      if (!canWrite(agent, section)) continue;
+      if (!canWrite(owner, section)) continue;
       for (const path of booleanPaths(schema, []).filter(path => path.length)) {
         variables.push({ action: { type: "variable", section, path }, label: [section, ...path].join("."), kind: "variable" });
       }
     }
   }
-  const destinations = agent?.type === "human"
-    ? Object.keys(source.participants).filter(key => key !== participantKey && source.participants[key]?.type === "agent")
-    : agent?.transfers;
-  for (const participant of new Set(destinations)) {
-    if (!Object.hasOwn(source.participants, participant)) continue;
+  const allowlist = owner ? transferAllowlist(owner) : [];
+  for (const participant of Object.keys(source.participants)) {
+    if (transferIssue(source.participants, participantKey, participant, allowlist)) continue;
     transfers.push({ action: { type: "transfer", participant }, label: effectiveParticipantName(source, participant),
       kind: source.participants[participant]!.type });
   }

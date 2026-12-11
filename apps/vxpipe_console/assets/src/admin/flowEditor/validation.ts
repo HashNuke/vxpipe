@@ -8,12 +8,16 @@ import { validateParticipant } from "./validationParticipants";
 
 import { conversationLanguageCodes } from "./conversation-language-codes";
 
-const rootFields = ["conversation_languages", "schema_version", "name", "incoming_call", "outgoing_call", "entry_caller", "entry_receiver", "participants", "defaults", "opening_audio", "wait_sounds", "media_policy", "call_variables", "transfer_policy", "tool_visibility", "tool_visibility_overrides", "limits", "participant_key_sequence"];
+const rootFields = ["dtmf", "conversation_languages", "schema_version", "name", "incoming_call", "outgoing_call", "entry_caller", "entry_receiver", "participants", "defaults", "opening_audio", "wait_sounds", "media_policy", "call_variables", "transfer_policy", "tool_visibility", "tool_visibility_overrides", "limits", "participant_key_sequence"];
 
 export function validateSource(value: unknown): SourceIssue[] {
   const fields = new Fields();
   const source = fields.object(value, [], rootFields);
   fields.enumeration(source.schema_version, ["schema_version"], ["20261128.01", "20261125.01", "20261004.01", "20260915.01"]);
+  if (source.dtmf !== undefined) {
+    const dtmf = fields.object(source.dtmf, ["dtmf"], ["source"]);
+    fields.enumeration(dtmf.source, ["dtmf", "source"], ["media_stream"]);
+  }
   const languages = source.conversation_languages;
   if (languages !== undefined && (!Array.isArray(languages) || languages.some(code => !conversationLanguageCodes.includes(code)) || new Set(languages).size !== languages.length)) {
     fields.issue(["conversation_languages"], "must list distinct supported language tags");

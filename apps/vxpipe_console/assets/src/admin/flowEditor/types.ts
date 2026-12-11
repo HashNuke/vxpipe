@@ -41,6 +41,7 @@ export type MediaPolicy = {
 };
 export type VariablePermission = ["read"] | ["read", "write"] | ["write", "read"];
 export type ParticipantBase = {
+  /** Actions available while this participant holds the conversation. */
   keypad_actions?: KeypadActions;
   name?: string;
   description?: string | null;
@@ -136,6 +137,7 @@ export type Visibility = "hidden" | "metadata" | "full";
 
 // Optional fields stay omitted until explicitly edited. Parsing never inserts defaults.
 export type FlowSource = {
+  dtmf?: { source: "media_stream" };
   conversation_languages?: string[];
   schema_version: "20261128.01" | "20261125.01" | "20261004.01" | "20260915.01";
   name?: string | null;

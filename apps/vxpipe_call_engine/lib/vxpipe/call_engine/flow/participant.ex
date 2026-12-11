@@ -17,6 +17,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   @all_fields [
     :name,
     :type,
+    :keypad_actions,
     :description,
     :connection,
     :transfer_notice,
@@ -35,6 +36,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   @human_fields [
     :name,
     :type,
+    :keypad_actions,
     :description,
     :connection,
     :transfer_notice,
@@ -44,6 +46,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   @agent_fields [
     :name,
     :type,
+    :keypad_actions,
     :description,
     :prompt,
     :prompt_mentions,
@@ -75,7 +78,14 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     :variable_permissions
   ]
   defstruct @enforce_keys ++
-              [name: nil, prompt_mentions: [], model_type: nil, guardrails: %Guardrails{}]
+              [
+                briefing_template: nil,
+                keypad_actions: [],
+                name: nil,
+                prompt_mentions: [],
+                model_type: nil,
+                guardrails: %Guardrails{}
+              ]
 
   @type t :: %__MODULE__{
           flow_key: String.t(),
@@ -92,6 +102,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
           capabilities: Capabilities.t(),
           while_present: MediaPolicy.t(),
           tools: %{optional(String.t()) => ToolSelection.t()},
+          briefing_template: nil | Solid.Template.t(),
+          keypad_actions: [Vxpipe.CallEngine.Flow.KeypadAction.t()],
           transfers: [String.t()],
           transfer_history: nil | TransferHistory.t(),
           variable_permissions: VariablePermissions.t(),
@@ -136,6 +148,13 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
              path ++ ["type"]
            ),
          :ok <- reject_kind_fields(input, kind, code, message, path),
+         {:ok, actions} <-
+           Vxpipe.CallEngine.Flow.KeypadAction.parse(
+             Map.get(input, :keypad_actions, []),
+             kind,
+             flow_key,
+             path ++ ["keypad_actions"]
+           ),
          {:ok, name} <- participant_name(input, path),
          {:ok, description} <- optional_description(input, code, message, path),
          {:ok, capabilities} <-
@@ -153,6 +172,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
          Map.merge(attributes, %{
            flow_key: flow_key,
            kind: kind,
+           keypad_actions: actions,
            name: name,
            model_type: model_type,
            description: description,
@@ -208,8 +228,17 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
   def excluded_model_kinds(:speech_to_speech), do: [:model_inference, :text_to_speech]
   def excluded_model_kinds(nil), do: []
 
+  @doc "Returns the participant's transfer allowlist, or nil when its schema has no transfers field."
+  @spec transfer_allowlist(t()) :: [String.t()] | nil
+  def transfer_allowlist(%__MODULE__{} = participant) do
+    if :transfers in kind_fields(participant.kind), do: participant.transfers
+  end
+
+  defp kind_fields(:human), do: @human_fields
+  defp kind_fields(:agent), do: @agent_fields
+
   defp reject_kind_fields(input, kind, code, message, path) do
-    allowed = if kind == :human, do: @human_fields, else: @agent_fields
+    allowed = kind_fields(kind)
 
     case Enum.find(Map.keys(input), &(&1 not in allowed)) do
       nil ->

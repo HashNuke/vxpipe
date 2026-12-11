@@ -88,6 +88,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         direction: flow.direction,
         ring_timeout_ms: flow.ring_timeout_ms,
         opening_audio: opening_audio,
+        dtmf_source: flow.dtmf_source,
         wait_sounds: flow.wait_sounds,
         media_policy: media_policy,
         participants: prompted,
@@ -253,6 +254,8 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          capabilities: capabilities,
          while_present: while_present,
          tools: tools,
+         briefing_template: participant.briefing_template,
+         keypad_actions: participant.keypad_actions,
          transfers: participant.transfers,
          transfer_history:
            if(participant.kind == :agent, do: %Flow.TransferHistory{mode: :fresh, turns: nil}),
