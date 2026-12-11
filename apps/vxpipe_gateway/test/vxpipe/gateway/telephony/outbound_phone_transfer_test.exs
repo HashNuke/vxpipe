@@ -94,14 +94,17 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
              PhoneTransferScenario.attach_caller(plan, room, caller_sink)
 
     begin_transfer(plan, room, caller)
-    assert_dial(provider, leg_id)
     assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
+
+    refute_received {:test_telephony_dial, %{leg_id: ^leg_id}}
+    refute_received {:test_twilio_dial, %{leg_id: ^leg_id}}
 
     TestTextToSpeechTransport.deliver_control(
       briefing_tts,
       ~s({"type":"Connected","request_id":"briefing-ready"})
     )
 
+    assert_dial(provider, leg_id)
     await_transfer_preparation(plan, System.monotonic_time(:millisecond) + 2_000)
     assert {:ok, leg} = LegSupervisor.lookup_outgoing(leg_id)
     socket = start_supervised!({TestTelephonySocket, observer: self()})
@@ -227,14 +230,17 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
 
     begin_transfer(plan, room, caller)
 
-    assert_dial(provider, leg_id)
     assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
+
+    refute_received {:test_telephony_dial, %{leg_id: ^leg_id}}
+    refute_received {:test_twilio_dial, %{leg_id: ^leg_id}}
 
     TestTextToSpeechTransport.deliver_control(
       briefing_tts,
       ~s({"type":"Connected","request_id":"briefing-ready"})
     )
 
+    assert_dial(provider, leg_id)
     await_transfer_preparation(plan, System.monotonic_time(:millisecond) + 2_000)
     assert {:ok, leg} = LegSupervisor.lookup_outgoing(leg_id)
 
@@ -394,15 +400,17 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
 
     begin_transfer(plan, room, caller)
 
-    assert_detecting_dial(provider, leg_id)
-
     assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
+
+    refute_received {:test_telephony_dial, %{leg_id: ^leg_id}}
+    refute_received {:test_twilio_dial, %{leg_id: ^leg_id}}
 
     TestTextToSpeechTransport.deliver_control(
       briefing_tts,
       ~s({"type":"Connected","request_id":"briefing-ready"})
     )
 
+    assert_detecting_dial(provider, leg_id)
     await_transfer_preparation(plan, System.monotonic_time(:millisecond) + 2_000)
     assert {:ok, leg} = LegSupervisor.lookup_outgoing(leg_id)
     monitor = Process.monitor(leg)

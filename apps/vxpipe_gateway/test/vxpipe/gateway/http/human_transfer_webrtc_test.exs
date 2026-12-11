@@ -4360,7 +4360,8 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                          description: "A human support specialist",
                          while_present: Keyword.get(options, :support_policy, %{}),
                          capabilities: %{
-                           speech_to_text: speech_selection(:speech_to_text, options)
+                           speech_to_text: speech_selection(:speech_to_text, options),
+                           text_to_speech: speech_selection(:text_to_speech, options)
                          },
                          connection: %{
                            service: "web",

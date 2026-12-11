@@ -67,6 +67,16 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
                 mode: "dial",
                 number: "+15550001001"
               },
+              capabilities: %{
+                text_to_speech: %{
+                  provider: "deepgram",
+                  model: "flux-test-voice",
+                  options: %{
+                    encoding: "linear16",
+                    sample_rate: 48_000
+                  }
+                }
+              },
               transfer_notice: "This call is recorded."
             }
           },
