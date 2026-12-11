@@ -118,10 +118,8 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, revision_input} <- trusted_option(options, :revision, code, message),
          {:ok, revision} <-
            FlowValidation.positive_integer(revision_input, code, message, ["revision"]),
+         :ok <- validate_source_schema(value, code, message),
          {:ok, input} <- FlowValidation.normalize_map(value, @fields, code, message, []),
-         {:ok, schema_input} <-
-           FlowValidation.fetch(input, :schema_version, code, message, []),
-         :ok <- validate_schema(schema_input, code, message),
          {:ok, name} <- optional_name(input, code, message),
          {:ok, direction} <- Direction.new(input),
          {:ok, model_type, defaults} <- defaults(Map.get(input, :defaults, %{}), code, message),
@@ -169,7 +167,7 @@ defmodule Vxpipe.CallEngine.Flow do
        %__MODULE__{
          resource_id: resource_id,
          revision: revision,
-         schema_version: schema_input,
+         schema_version: @schema_version,
          name: name,
          entry_caller: direction.caller,
          entry_receiver: direction.handled_by,
@@ -203,6 +201,17 @@ defmodule Vxpipe.CallEngine.Flow do
     case Keyword.fetch(options, key) do
       {:ok, value} -> {:ok, value}
       :error -> FlowValidation.invalid(code, message, [Atom.to_string(key)], "is required")
+    end
+  end
+
+  defp validate_source_schema(value, code, message) do
+    fields =
+      if is_map(value), do: Map.take(value, [:schema_version, "schema_version"]), else: value
+
+    with {:ok, fields} <-
+           FlowValidation.normalize_map(fields, [:schema_version], code, message, []),
+         {:ok, version} <- FlowValidation.fetch(fields, :schema_version, code, message, []) do
+      validate_schema(version, code, message)
     end
   end
 
