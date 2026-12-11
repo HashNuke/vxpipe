@@ -185,7 +185,8 @@ function ActivityRow({ event, snapshot, theme, onShowTool, focusRef }: {
       </article>
     );
   }
-  const tool = trigger?.type === "model" && snapshot.toolCalls.find(t => t.toolCallId === trigger.toolCallId);
+  const tool = trigger?.type === "model" && snapshot.toolCalls.find(t =>
+    trigger.conversationItemId === undefined ? t.toolCallId === trigger.toolCallId : t.id === trigger.conversationItemId);
   return (
     <div className="vx-timeline-activity">
       <Icon name="event" />

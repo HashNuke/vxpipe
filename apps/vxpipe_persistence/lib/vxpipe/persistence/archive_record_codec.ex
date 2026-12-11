@@ -61,6 +61,7 @@ defmodule Vxpipe.Persistence.ArchiveRecordCodec do
       correlation_id: stored.correlation_id,
       source: stored.source,
       event_id: stored.event_id,
+      changed_paths: stored.changed_paths && Map.fetch!(stored.changed_paths, "paths"),
       section: stored.section,
       section_revision: stored.section_revision
     )

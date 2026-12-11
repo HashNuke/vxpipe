@@ -81,6 +81,30 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
       "event_id" => "stream:6"
     }
 
+    baseline =
+      variable_snapshot(context, "baseline", :baseline, 0, %{
+        "order" => %{revision: 0, value: nil}
+      })
+
+    update =
+      variable_snapshot(context, "update", :update, 1, %{
+        "order" => %{revision: 1, value: %{"id" => "new"}}
+      })
+
+    update = %{update | event_id: "stream:6", changed_paths: [["id"]]}
+
+    noop = %{
+      update
+      | id: "noop",
+        global_revision: 2,
+        section_revision: 2,
+        event_id: "later",
+        changed_paths: []
+    }
+
+    for snapshot <- [baseline, update, noop],
+        do: assert({:ok, ^snapshot} = Calls.archive_variable_snapshot(snapshot, context.options))
+
     press = fact(context, 1, :keypad_pressed, payload: Map.put(trigger, "outcome", "applied"))
     transfer = fact(context, 2, :participant_transfer_started, payload: %{"trigger" => trigger})
 
@@ -95,6 +119,24 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
 
     assert {:ok, assessment} =
              CallDetailsSource.read([repo: Repo, recording: :configured], @tenant_key, @call_id)
+
+    assert [baseline, update, noop] = assessment.source.variables["history"]
+    refute Map.has_key?(baseline, "changed_paths")
+    assert update["changed_paths"] == [["id"]]
+    assert noop["changed_paths"] == []
+    press_id = press.id
+
+    assert [
+             %{
+               "path" => ["id"],
+               "last_setter" => %{
+                 "source" => "dtmf",
+                 "event_id" => "stream:6",
+                 "conversation_item_id" => ^press_id
+               }
+             },
+             %{"path" => ["reference"], "last_setter" => nil}
+           ] = assessment.source.variables["properties"]["order"]
 
     assert [%{"payload" => %{"event_id" => "stream:6"}}] = assessment.source.keypad_presses
     assert [%{"payload" => %{"trigger" => ^trigger}}] = assessment.source.transfers
@@ -987,7 +1029,10 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
           "order" => %{
             schema: %{
               "type" => "object",
-              "properties" => %{"id" => %{"type" => "string"}},
+              "properties" => %{
+                "id" => %{"type" => "string"},
+                "reference" => %{"type" => "string"}
+              },
               "additionalProperties" => false
             }
           }

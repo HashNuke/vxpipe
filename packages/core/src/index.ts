@@ -52,3 +52,5 @@ export type {
 } from "./callLatency.js";
 
 export type { GuardrailEvaluation, GuardrailQuestionResult, GuardrailAttempt } from "./guardrails.js";
+
+export { parseKeypadPress, parseTransferTrigger, parseVariableProperties } from "./callProvenance.js";

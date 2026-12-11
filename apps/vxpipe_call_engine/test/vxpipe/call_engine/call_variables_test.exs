@@ -168,6 +168,32 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
     send(writer, {:test_archive_write_result, :ok})
   end
 
+  test "archives only changed leaf paths on each accepted write" do
+    handoff = open_archive()
+    %{server: server, identity: identity} = start_variables(archive_handoff: handoff)
+    assert_receive {:test_archive_write, writer, %BaselineSnapshot{}}
+    send(writer, {:test_archive_write_result, :ok})
+
+    for {patch, expected} <- [
+          {%{"address" => %{"city" => "One"}, "labels" => ["a"], "note" => nil},
+           [["address", "city"], ["labels"], ["note"]]},
+          {%{"address" => %{"city" => "One"}, "labels" => ["b"]}, [["labels"]]},
+          {%{"labels" => ["b"]}, []}
+        ] do
+      {:ok, command} =
+        update_command(identity,
+          section: "intake",
+          expected_revision: :current,
+          operation: {:merge, patch}
+        )
+
+      assert {:ok, _} = CallVariables.update(server, command)
+      assert_receive {:test_archive_write, writer, %UpdateSnapshot{} = snapshot}
+      assert Map.get(snapshot, :changed_paths) == expected
+      send(writer, {:test_archive_write_result, :ok})
+    end
+  end
+
   test "discovery reads all permitted sections when a form has more than 32 sections" do
     input = flow_input()
     names = for index <- 1..33, do: "intake_#{index}"

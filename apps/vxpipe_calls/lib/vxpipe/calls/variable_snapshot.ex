@@ -12,6 +12,7 @@ defmodule Vxpipe.Calls.VariableSnapshot do
     :correlation_id,
     :source,
     :event_id,
+    :changed_paths,
     :section,
     :section_revision
   ]
@@ -50,13 +51,15 @@ defmodule Vxpipe.Calls.VariableSnapshot do
           correlation_id: nil | String.t(),
           source: nil | :model | :dtmf,
           event_id: nil | String.t(),
+          changed_paths: nil | [[String.t()]],
           section: nil | String.t(),
           section_revision: nil | pos_integer()
         }
 
   @spec new(keyword()) :: {:ok, t()} | {:error, :invalid_variable_snapshot}
   def new(attributes) when is_list(attributes) do
-    with {:ok, attributes} <- Keyword.validate(attributes, @required_fields ++ @attribution_fields),
+    with {:ok, attributes} <-
+           Keyword.validate(attributes, @required_fields ++ @attribution_fields),
          :ok <- required(attributes),
          :ok <- validate_identity(attributes),
          :ok <- validate_sections(attributes),
@@ -129,10 +132,11 @@ defmodule Vxpipe.Calls.VariableSnapshot do
   end
 
   defp validate_update(attributes) do
-    string_fields = @attribution_fields -- [:section_revision, :source]
+    string_fields = @attribution_fields -- [:section_revision, :source, :changed_paths]
     section_revision = Keyword.get(attributes, :section_revision)
 
-    if Keyword.get(attributes, :source) in [:model, :dtmf] and
+    if valid_paths?(Keyword.get(attributes, :changed_paths)) and
+         Keyword.get(attributes, :source) in [:model, :dtmf] and
          Keyword.fetch!(attributes, :global_revision) > 0 and
          is_integer(section_revision) and section_revision > 0 and
          Enum.all?(string_fields, fn field ->
@@ -144,6 +148,17 @@ defmodule Vxpipe.Calls.VariableSnapshot do
       {:error, :invalid_update}
     end
   end
+
+  defp valid_paths?(nil), do: true
+
+  defp valid_paths?(paths) when is_list(paths),
+    do:
+      Enum.all?(
+        paths,
+        &(is_list(&1) and &1 != [] and Enum.all?(&1, fn key -> is_binary(key) end))
+      )
+
+  defp valid_paths?(_), do: false
 
   defp canonicalize_json(attributes) do
     sections =

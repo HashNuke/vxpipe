@@ -10,6 +10,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test.each(["running", "ended"] as const)("decodes keypad and variable provenance for %s calls", state => {
+  const response = responseFixture(state);
+  const identity = { key: "9", pressed_by: "staff-runtime", event_id: "provider-event" };
+  const activity = { id: "fact", revision: 1, kind: "activity", value: { id: "fact",
+    occurred_at: response.call.created_at, text: "Keypad press 9", kind: "call",
+    keypad: { ...identity, outcome: { status: "ignored", reason: "transfer_in_progress" } } } };
+  const setter = { source: "dtmf", event_id: "provider-event", conversation_item_id: "fact" };
+  Object.assign(response.variables.value.sections.order, { properties: [{ path: ["status"], last_setter: setter }] });
+  const result = parseCallInspectionResponse({ ...response, timeline: [activity] });
+  expect(result.timeline[0]?.value).toMatchObject({ keypad: { pressedBy: "staff-runtime", eventId: "provider-event",
+    outcome: { status: "ignored", reason: "transfer_in_progress" } } });
+  expect(result.variables).toMatchObject({ value: { sections: { order: { properties: [
+    { path: ["status"], lastSetter: { source: "dtmf", eventId: "provider-event", conversationItemId: "fact" } },
+  ] } } } });
+});
+
 test("decodes optional dialogue metadata while preserving literal display text", () => {
   const response = responseFixture("ended");
   const entity = response.timeline[0]!;

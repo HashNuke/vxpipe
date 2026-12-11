@@ -27,6 +27,91 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
 
   @tenant_key "tenantkey1234567"
 
+  test "presents keypad actions and transfer triggers with the runtime participant identity" do
+    trigger = %{"type" => "dtmf", "pressed_by" => "support", "event_id" => "press", "key" => "9"}
+
+    facts = [
+      fact(:keypad_pressed, 1, ~U[2026-09-16 09:00:00Z],
+        payload:
+          Map.merge(trigger, %{
+            "outcome" => "applied",
+            "action" => %{"type" => "transfer", "participant" => "assistant"}
+          })
+      ),
+      fact(:participant_transfer_started, 2, ~U[2026-09-16 09:00:00Z],
+        payload: %{"trigger" => trigger, "destination_participant_id" => "assistant-runtime"}
+      )
+    ]
+
+    history = CallHistory.new(facts, %VariableSnapshotHistory{snapshots: [], latest: nil})
+    prepared = prepared_call()
+    people = Map.update!(prepared.plan.participants, "support", &%{&1 | name: "Front desk"})
+    prepared = %{prepared | plan: %{prepared.plan | participants: people}}
+
+    response =
+      CallInspectionPresenter.present(%{result() | history: history, prepared_call: prepared})
+
+    assert Enum.find(response["participants"], &(&1["id"] == "support-runtime"))["value"]["name"] ==
+             "Front desk"
+
+    assert [press, transfer] = response["timeline"]
+
+    assert %{
+             "pressed_by" => "support-runtime",
+             "outcome" => %{"status" => "applied", "action" => "Transfer to Assistant"}
+           } = press["value"]["keypad"]
+
+    assert transfer["value"]["text"] == "Transfer to Assistant · started"
+    assert transfer["value"]["trigger"] == %{trigger | "pressed_by" => "support-runtime"}
+  end
+
+  test "links declared variables to their scoped model card for running and ended calls" do
+    inspection = result()
+    snapshot = %{variable_snapshot() | changed_paths: [["status"]]}
+
+    schema = %{
+      "properties" => %{
+        "status" => %{"type" => "string"},
+        "extra" => %{"properties" => %{"code" => %{"type" => "string"}}}
+      }
+    }
+
+    plan = %{
+      inspection.prepared_call.plan
+      | call_variables: %{sections: %{"order" => %{schema: schema}}}
+    }
+
+    history =
+      CallHistory.new(history_facts(), %VariableSnapshotHistory{
+        snapshots: [snapshot],
+        latest: snapshot
+      })
+
+    for state <- [:running, :ended] do
+      response =
+        CallInspectionPresenter.present(%{
+          inspection
+          | history: history,
+            prepared_call: %{inspection.prepared_call | plan: plan},
+            call: %{inspection.call | state: state}
+        })
+
+      tool = Enum.find(response["timeline"], &(&1["kind"] == "tool-call"))
+
+      assert response["variables"]["value"]["sections"]["order"]["properties"] == [
+               %{"path" => ["extra", "code"], "last_setter" => nil},
+               %{
+                 "path" => ["status"],
+                 "last_setter" => %{
+                   "source" => "model",
+                   "event_id" => "tool-1",
+                   "conversation_item_id" => tool["id"]
+                 }
+               }
+             ]
+    end
+  end
+
   test "preserves canonical activity kinds for technical-event filtering" do
     inspection = result()
 

@@ -166,6 +166,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
   end
 
   defp persist_update(command, state, section, candidate) do
+    paths = changed_paths(section.value || %{}, candidate, [])
     revision = section.revision + 1
     global_revision = state.global_revision + 1
     section = %{section | value: candidate, revision: revision}
@@ -176,7 +177,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
         global_revision: global_revision
     }
 
-    snapshot = update_snapshot(command, state, section)
+    snapshot = update_snapshot(command, state, section, paths)
     :ok = ArchivalPort.handoff(state.archival_port, snapshot)
     :ok = InspectionPort.offer(state.inspection_port, snapshot)
 
@@ -323,7 +324,32 @@ defmodule Vxpipe.CallEngine.CallVariables do
      )}
   end
 
-  defp update_snapshot(command, state, section) do
+  # JSON null is a value. A missing property must compare differently.
+  defp changed_paths(value, value, _path), do: []
+
+  defp changed_paths(old, new, path) when is_map(old) or is_map(new) do
+    before = if is_map(old), do: old, else: %{}
+    after_write = if is_map(new), do: new, else: %{}
+    keys = Enum.sort(Enum.uniq(Map.keys(before) ++ Map.keys(after_write)))
+
+    case keys do
+      [] ->
+        [path]
+
+      keys ->
+        Enum.flat_map(keys, fn key ->
+          changed_paths(
+            Map.get(before, key, :missing),
+            Map.get(after_write, key, :missing),
+            path ++ [key]
+          )
+        end)
+    end
+  end
+
+  defp changed_paths(_old, _new, path), do: [path]
+
+  defp update_snapshot(command, state, section, paths) do
     %UpdateSnapshot{
       id: Id.generate(:variable_snapshot),
       command_id: command.id,
@@ -337,6 +363,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
       correlation_id: command.correlation_id,
       source: command.source,
       event_id: command.event_id,
+      changed_paths: paths,
       section: section.name,
       section_revision: section.revision,
       global_revision: state.global_revision,

@@ -67,6 +67,19 @@ function mockEndpointResponse(
   };
 }
 
+test("a transfer jumps to its scoped tool card when invocation IDs repeat", () => {
+  const response = mockEndpointResponse();
+  const occurredAt = response.call.createdAt;
+  const tools = ["first", "second"].map(id => ({ id, kind: "tool-call" as const, revision: 1,
+    value: { id, toolCallId: "shared", occurredAt, name: id, status: "completed" as const } }));
+  const trigger = { type: "model" as const, toolCallId: "shared", conversationItemId: "second" };
+  response.timeline = [...tools, { kind: "activity", id: "transfer", revision: 1,
+    value: { id: "transfer", occurredAt, kind: "transfer", text: "Transfer to Billing", trigger } }];
+  render(<CallConsole inspectConversation initialHistoryFilters={{ events: "Call events" }} controller={{ details: createCallDetailsStore(response) }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Agent tool call" }));
+  expect(document.activeElement).toHaveTextContent("second");
+});
+
 test("labels a listening cue without changing participant media state", () => {
   const response = mockEndpointResponse();
   const entity = response.timeline[0]!;

@@ -32,6 +32,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
   @spec present(CallInspectionResult.t()) :: map()
   def present(%CallInspectionResult{} = result) do
+    plan = result.prepared_call.plan
+    targets = CallTimeline.targets(result.history.facts)
     participants = participants(result.prepared_call, result.history)
     sequences = usage_observation_sequences(result.history)
     {metrics, metrics_availability} = metrics(result.usage, sequences)
@@ -41,8 +43,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       "call" => call(result.call, result.prepared_call, recording(result)),
       "incarnation" => incarnation(result.prepared_call),
       "participants" => participants,
-      "timeline" => timeline(result.history, participants),
-      "variables" => variables(result.history),
+      "timeline" => timeline(result.history, participants, plan, targets),
+      "variables" => variables(result.history, plan.call_variables, targets),
       "guardrails" => CallInspectionGuardrails.entities(result.history, result.usage, sequences),
       "metrics" => metrics ++ rewrite_metrics(result.history),
       "metrics_availability" => metrics_availability,
@@ -160,8 +162,10 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     }
   end
 
+  defp participant_name(flow_key, %{entry_caller: flow_key}), do: "Caller"
+
   defp participant_name(flow_key, plan) do
-    if flow_key == plan.entry_caller, do: "Caller", else: humanize(flow_key)
+    Map.get(Map.fetch!(plan.participants, flow_key), :name) || humanize(flow_key)
   end
 
   defp participant_role(flow_key, _participant, plan)
@@ -261,7 +265,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     |> Enum.map(&%{"name" => &1, "description" => ""})
   end
 
-  defp timeline(%CallHistory{} = history, participants) do
+  defp timeline(%CallHistory{} = history, participants, plan, targets) do
     participant_names =
       Map.new(participants, fn entity -> {entity["id"], entity["value"]["name"]} end)
 
@@ -271,7 +275,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
         &(&1.kind in @tool_kinds or &1.kind == :variable_snapshot or
             CallHistory.decisions_fact?(&1.kind))
       )
-      |> Enum.map(&timeline_entity(&1, participant_names))
+      |> Enum.map(&timeline_entity(&1, %{names: participant_names, plan: plan, targets: targets}))
 
     (ordinary ++ tool_entities(history.timeline))
     |> Enum.sort_by(fn entity ->
@@ -281,11 +285,11 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     |> Enum.map(&encode_timeline_time/1)
   end
 
-  defp timeline_entity(%CallTimelineEntry{kind: kind} = entry, _names)
+  defp timeline_entity(%CallTimelineEntry{kind: kind} = entry, context)
        when kind in [:accepted_input, :agent_output_generated] do
     case MessagePayload.project(kind, entry.payload, entry.participant_id) do
       %{text: text} = content -> message_entity(entry, text, content)
-      nil -> activity_entity(entry, %{})
+      nil -> activity_entity(entry, context)
     end
   end
 
@@ -317,20 +321,24 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     }
   end
 
-  defp activity_entity(entry, names) do
+  defp activity_entity(entry, context) do
     %{
       "id" => entry.id,
       "revision" => revision(entry),
       "source_sequence" => entry.source_sequence,
       "kind" => "activity",
       "occurred_at" => entry.occurred_at,
-      "value" => %{
-        "id" => entry.id,
-        "occurred_at" => instant(entry.occurred_at),
-        "text" => activity_text(entry, names),
-        "event_kind" => Atom.to_string(entry.kind),
-        "kind" => activity_kind(entry.kind)
-      }
+      "value" =>
+        Map.merge(
+          %{
+            "id" => entry.id,
+            "occurred_at" => instant(entry.occurred_at),
+            "text" => activity_text(entry, context.names),
+            "event_kind" => Atom.to_string(entry.kind),
+            "kind" => activity_kind(entry.kind)
+          },
+          Vxpipe.Console.CallInspectionKeypad.fields(entry, context)
+        )
     }
   end
 
@@ -347,7 +355,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
   defp new_tool(entry) do
     %{
-      id: tool_entity_id(CallTimeline.tool_key(entry)),
+      id: CallTimeline.tool_entity_id(CallTimeline.tool_key(entry)),
       tool_call_id: entry.tool_call_id,
       participant_id: entry.participant_id,
       activation_id: entry.activation_id,
@@ -361,16 +369,6 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       response: tool_response(entry),
       response_status: response_status(entry.payload)
     }
-  end
-
-  defp tool_entity_id({nil, nil, nil, "tool:" <> _ = id}),
-    do: "tool:legacy:" <> Base.url_encode64(id, padding: false)
-
-  defp tool_entity_id({nil, nil, nil, id}), do: id
-
-  defp tool_entity_id(key) do
-    encoded = key |> Tuple.to_list() |> JSON.encode!() |> Base.url_encode64(padding: false)
-    "tool:scoped:" <> encoded
   end
 
   defp update_tool(tool, entry) do
@@ -467,7 +465,13 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
   defp activity_kind(_kind), do: "call"
 
-  defp variables(%CallHistory{variable_snapshots: %{latest: %VariableSnapshot{} = snapshot}}) do
+  defp variables(
+         %CallHistory{variable_snapshots: %{latest: %VariableSnapshot{} = snapshot} = history},
+         definitions,
+         targets
+       ) do
+    properties = Vxpipe.Calls.VariableProperties.project(definitions, history, targets)
+
     %{
       "state" => "available",
       "value" =>
@@ -477,14 +481,19 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
           "revision" => snapshot.global_revision,
           "sections" =>
             Map.new(snapshot.sections, fn {name, section} ->
-              {name, %{"revision" => section.revision, "value" => section.value}}
+              document = %{"revision" => section.revision, "value" => section.value}
+
+              case Map.fetch(properties, name) do
+                {:ok, paths} -> {name, Map.put(document, "properties", paths)}
+                :error -> {name, document}
+              end
             end)
         }
         |> Map.reject(fn {_key, value} -> is_nil(value) end)
     }
   end
 
-  defp variables(%CallHistory{}), do: unavailable("not-captured")
+  defp variables(%CallHistory{}, _definitions, _targets), do: unavailable("not-captured")
 
   defp metrics({:available, %UsageReport{amounts: amounts}}, observation_sequences) do
     metrics =
