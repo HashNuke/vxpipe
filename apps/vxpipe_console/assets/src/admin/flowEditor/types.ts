@@ -151,7 +151,7 @@ export type FlowSource = {
   entry_caller?: string;
   entry_receiver?: string;
   participants: Record<string, Participant | EntryParticipant> & { __entry__?: EntryParticipant };
-  defaults?: { capabilities?: Capabilities };
+  defaults?: { model_type?: "llm" | "speech_to_speech"; capabilities?: Capabilities };
   opening_audio?: OpeningAudio | null;
   wait_sounds?: WaitSounds;
   media_policy?: MediaPolicy;

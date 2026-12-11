@@ -2,15 +2,11 @@ import { catalogCapabilities } from "../modelCatalog";
 import { Fields, record, type ObjectValue } from "./validationFields";
 
 export function validatePolicies(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
-  if (source.defaults !== undefined) {
-    const defaults = fields.object(source.defaults, ["defaults"], ["capabilities"]);
+  const defaults = fields.object(source.defaults ?? {}, ["defaults"], ["model_type", "capabilities"]);
+  fields.enumeration(defaults.model_type, ["defaults", "model_type"], ["llm", "speech_to_speech"]);
     if (defaults.capabilities !== undefined) {
       capabilities(fields, defaults.capabilities, ["defaults", "capabilities"]);
-      if (source.schema_version !== "20261128.01" && record(defaults.capabilities) && Object.hasOwn(defaults.capabilities, "decisions")) {
-        fields.issue(["defaults", "capabilities", "decisions"], "is not supported in this schema version");
-      }
     }
-  }
   if (source.media_policy !== undefined) media(fields, source.media_policy, ["media_policy"], participants);
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value)) continue;
@@ -22,6 +18,7 @@ export function validatePolicies(fields: Fields, source: ObjectValue, participan
     }
     if (value.while_present !== undefined) media(fields, value.while_present, ["participants", key, "while_present"], participants);
   }
+  missingModels(fields, source, participants);
   if (source.wait_sounds !== undefined && source.wait_sounds !== null) {
     const sounds = fields.object(source.wait_sounds, ["wait_sounds"], ["call_setup", "transfer_to_agent", "transfer_to_human", "transfer_joining"]);
     for (const [slot, value] of Object.entries(sounds)) if (value !== null) audioUrl(fields, value, ["wait_sounds", slot], false);
@@ -100,7 +97,7 @@ function opening(fields: Fields, source: ObjectValue): void {
   if (item.type === "text") {
     if (Object.hasOwn(item, "url")) fields.issue([...path, "url"], "is not supported for this opening audio type");
     fields.text(item.text, [...path, "text"], 4096);
-    if (source.schema_version === "20261128.01" || source.schema_version === "20261125.01") {
+    if (source.schema_version === "20261128.01") {
       if (Object.hasOwn(item, "text_to_speech")) fields.issue([...path, "text_to_speech"], "set the opening voice in Call settings → Models");
       const defaults = record(source.defaults) && record(source.defaults.capabilities) ? source.defaults.capabilities : {};
       if (defaults.speech_to_speech || !defaults.text_to_speech) fields.issues.push({
@@ -113,20 +110,69 @@ function opening(fields: Fields, source: ObjectValue): void {
   }
 }
 
+export type EffectiveModelType = "llm" | "speech_to_speech";
+
+export function effectiveModelType(item: ObjectValue, source: ObjectValue): EffectiveModelType | undefined {
+  const explicit = (item as ObjectValue).model_type;
+  if (explicit === "llm" || explicit === "speech_to_speech") return explicit;
+  const defaults = record(source.defaults) ? (source.defaults as ObjectValue) : {};
+  const fallback = defaults.model_type;
+  if (fallback === "llm" || fallback === "speech_to_speech") return fallback;
+  return undefined;
+}
+
+function effectiveSelection(item: ObjectValue, source: ObjectValue, kind: string): unknown {
+  const owned = record(item.capabilities) ? (item.capabilities as ObjectValue)[kind] : undefined;
+  if (owned !== undefined) return owned;
+  const defaults = record(source.defaults) ? (source.defaults as ObjectValue) : {};
+  const fallback = record(defaults.capabilities) ? (defaults.capabilities as ObjectValue)[kind] : undefined;
+  return fallback;
+}
+
+function missingModels(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+  for (const [key, value] of Object.entries(participants)) {
+    if (!record(value) || value.type !== "agent") continue;
+    const mode = effectiveModelType(value, source);
+    if (!mode) continue;
+    const kinds = mode === "llm" ? ["model_inference", "text_to_speech"] : ["speech_to_speech"];
+    for (const kind of kinds) {
+      const selection = effectiveSelection(value, source, kind);
+      // A defined but malformed selection stays fatal via syntax validation; only absence is a draft.
+      if (selection !== undefined) continue;
+      const path = ["defaults", "capabilities", kind];
+      fields.issues.push({
+        code: "missing_model_selection",
+        path: [...path],
+        reason: `${key} requires ${kind} for agent replies.`,
+      });
+    }
+  }
+}
+
 function guardrailDecisions(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
-  let configured = false;
-  for (const value of Object.values(participants)) {
+  const owners: string[] = [];
+  for (const [key, value] of Object.entries(participants)) {
     if (!record(value) || value.type !== "agent" || !record(value.guardrails)) continue;
     for (const event of ["before_turn", "after_turn", "before_outgoing_transfer"]) {
       const questions = (value.guardrails as ObjectValue)[event];
-      if (Array.isArray(questions) && questions.length > 0) configured = true;
+      if (Array.isArray(questions) && questions.length > 0) {
+        owners.push(key);
+        break;
+      }
     }
   }
-  if (!configured) return;
+  if (!owners.length) return;
   const defaults = record(source.defaults) ? source.defaults : {};
   const capabilities = record(defaults.capabilities) ? defaults.capabilities as ObjectValue : {};
-  if (!record(capabilities.decisions)) {
-    fields.issue(["defaults", "capabilities", "decisions", "provider"], "Choose a Decisions model for guardrails before saving or publishing.", "decisions_required");
+  // Only absence is a draft per owner. A defined but malformed Decisions value stays
+  // fatal via capability syntax validation and must not be represented as absent.
+  if (capabilities.decisions !== undefined) return;
+  for (const owner of owners) {
+    fields.issues.push({
+      code: "missing_model_selection",
+      path: ["defaults", "capabilities", "decisions"],
+      reason: `${owner} requires decisions for guardrails.`,
+    });
   }
 }
 

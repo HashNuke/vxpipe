@@ -44,14 +44,12 @@ export function parseSource(json: string): SourceDocument {
   if (!record(source) || !record(source.participants)) {
     throw new Error("The flow must be an object with participants.");
   }
-  if (source.schema_version !== "20261128.01" && source.schema_version !== "20261125.01" && source.schema_version !== "20261004.01" && source.schema_version !== "20260915.01") {
-    throw new Error("This flow schema version is not supported by the editor.");
+  if (source.schema_version !== "20261128.01") {
+    throw new Error("The flow schema version must be 20261128.01.");
   }
-  const readOnly = source.schema_version !== "20261128.01" && source.schema_version !== "20261125.01";
   return {
     source: source as FlowSource,
-    readOnly,
-    ...(readOnly ? { notice: `Schema ${source.schema_version} opens read-only. Its source is preserved.` } : {}),
+    readOnly: false,
   };
 }
 

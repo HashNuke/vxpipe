@@ -2,7 +2,7 @@ import { copyEditableSource } from "./saved-question-ids";
 import type { FlowSource, SourceDocument } from "./types";
 
 export const guardrailsSchemaVersion = "20261128.01";
-export const editableSchemaVersions = [guardrailsSchemaVersion, "20261125.01"];
+export const editableSchemaVersions = [guardrailsSchemaVersion];
 
 export function editSource(document: SourceDocument, change: (source: FlowSource) => void): SourceDocument {
   if (document.readOnly || !editableSchemaVersions.includes(document.source.schema_version)) {

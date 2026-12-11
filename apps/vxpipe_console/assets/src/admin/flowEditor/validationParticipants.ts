@@ -1,6 +1,7 @@
 import { briefingIssue } from "./briefing-variables";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { editableSchemaVersions } from "./editSource";
+import { effectiveModelType } from "./validationPolicies";
 import { isTransferDestination } from "./participants";
 import {
   createPromptByteIndex,
@@ -109,13 +110,7 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
 }
 
 function isSpeechAgent(source: ObjectValue, item: ObjectValue): boolean {
-  if (item.model_type === "speech_to_speech") return true;
-  if (item.model_type === "llm") return false;
-  const capabilities = record(item.capabilities) ? (item.capabilities as ObjectValue) : {};
-  const defaults = record(source.defaults) && record((source.defaults as ObjectValue).capabilities)
-    ? ((source.defaults as ObjectValue).capabilities as ObjectValue)
-    : {};
-  return Boolean(capabilities.speech_to_speech ?? defaults.speech_to_speech);
+  return effectiveModelType(item, source) === "speech_to_speech";
 }
 
 function transfers(
@@ -582,10 +577,7 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
     });
     if (bytes > 16384) fields.issue(eventPath, "must contain at most 16384 bytes of question text");
     if ((event === "before_turn" || event === "after_turn") && questions.length > 0) {
-      const capabilities = record(item.capabilities) ? item.capabilities : {};
-      const defaults = record(source.defaults) && record(source.defaults.capabilities) ? source.defaults.capabilities : {};
-      const speechToSpeech = item.model_type ? item.model_type === "speech_to_speech" : (capabilities as ObjectValue).speech_to_speech ?? (defaults as ObjectValue).speech_to_speech;
-      if (speechToSpeech) fields.issue(eventPath, "is not supported for speech-to-speech agents");
+      if (effectiveModelType(item, source) === "speech_to_speech") fields.issue(eventPath, "is not supported for speech-to-speech agents");
     }
   }
 }

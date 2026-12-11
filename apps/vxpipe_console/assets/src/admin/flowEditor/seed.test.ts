@@ -6,6 +6,14 @@ import type { ModelCatalog } from "../modelCatalog";
 
 test("outgoing seeds dial the selected service and use the outgoing first-message default", () => {
   const document = newFlow(modelCatalogFixture, { direction: "outgoing", service: "office" });
+  expect(document.source.defaults).toMatchObject({
+    model_type: "llm",
+    capabilities: {
+      model_inference: { model: expect.any(String) },
+      text_to_speech: { model: expect.any(String) },
+      speech_to_text: { model: expect.any(String) },
+    },
+  });
   expect(document.source.incoming_call).toBeUndefined();
   expect(document.source.outgoing_call).toEqual({ callee: "p1", handled_by: "p2" });
   expect(document.source.participant_key_sequence).toBe(2);
@@ -29,7 +37,11 @@ test("a new flow starts with an incoming web caller and agent using the catalog 
   expect(doc.source.participants.p2).toMatchObject({ type: "agent", name: "Agent", first_message: { mode: "wait_for_input" }, transfers: [], tools: {} });
   expect(doc.source.defaults?.capabilities).toEqual({ model_inference: { provider: "custom", model: "new-model" } });
   expect(doc.source.participants.p2).toHaveProperty("prompt", "");
-  expect(validateSource(doc.source).map((issue) => issue.path)).toEqual([["participants", "p2", "prompt"]]);
+  expect(validateSource(doc.source).map((issue) => issue.path)).toEqual(expect.arrayContaining([
+    ["participants", "p2", "prompt"],
+    ["defaults", "capabilities", "text_to_speech"],
+  ]));
+  expect(validateSource(doc.source).some((issue) => issue.code === "missing_model_selection")).toBe(true);
   doc.source.participants.p2!.description = "Changed";
   expect(newFlow(catalog, { direction: "incoming" }).source.participants.p2?.description).toBeUndefined();
 });
