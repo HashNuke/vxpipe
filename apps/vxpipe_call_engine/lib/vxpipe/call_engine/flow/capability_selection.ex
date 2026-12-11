@@ -11,7 +11,6 @@ defmodule Vxpipe.CallEngine.Flow.CapabilitySelection do
           | :model_inference
           | :text_to_speech
           | :speech_to_speech
-          | :output_speech_to_text
           | :decisions
 
   @type t :: %__MODULE__{
@@ -89,7 +88,6 @@ defmodule Vxpipe.CallEngine.Flow.CapabilitySelection do
         :model_inference,
         :text_to_speech,
         :speech_to_speech,
-        :output_speech_to_text,
         :decisions
       ] and
       is_binary(selection.provider) and is_binary(selection.model) and
@@ -136,7 +134,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilitySelection do
   defp valid_languages?(selection) do
     kind =
       case selection.kind do
-        kind when kind in [:speech_to_text, :output_speech_to_text] -> :stt
+        :speech_to_text -> :stt
         :text_to_speech -> :tts
         :speech_to_speech -> :sts
         _ -> nil

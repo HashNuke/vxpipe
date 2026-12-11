@@ -11,7 +11,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   alias Vxpipe.CallEngine.{
     CallInvocation,
     FlowValidation,
-    CapabilityCatalog,
     DurationLimit,
     Id,
     ResolvedCallPlan
@@ -404,7 +403,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   end
 
   defp resolve_capabilities(%{kind: :human, capabilities: caps} = participant, _flow)
-       when not is_nil(caps.speech_to_speech) or not is_nil(caps.output_speech_to_text) do
+       when not is_nil(caps.speech_to_speech) do
     invalid(
       ["participants", participant.flow_key, "capabilities"],
       "speech-to-speech selections are only supported for agent participants"
@@ -419,13 +418,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         {:error, _error} = error -> {:halt, error}
       end
     end)
-    |> case do
-      {:ok, %{speech_to_speech: %CapabilitySelection{}} = capabilities} ->
-        validate_sts_transcript_source(participant, capabilities)
-
-      result ->
-        result
-    end
   end
 
   defp resolve_capability(nil, :model_inference, _path, :agent), do: {:ok, nil}
@@ -458,9 +450,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   defp put_capability(capabilities, :speech_to_speech, selection),
     do: %{capabilities | speech_to_speech: selection}
 
-  defp put_capability(capabilities, :output_speech_to_text, selection),
-    do: %{capabilities | output_speech_to_text: selection}
-
   defp validate_agent_response_path(flow, options) do
     if Keyword.get(options, :draft_validation, false) do
       :ok
@@ -469,36 +458,6 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         [] -> :ok
         [error | _] -> {:error, error}
       end
-    end
-  end
-
-  defp validate_sts_transcript_source(participant, capabilities) do
-    path = ["participants", participant.flow_key, "capabilities", "output_speech_to_text"]
-    sts_selection = capabilities.speech_to_speech
-    output_stt? = not is_nil(capabilities.output_speech_to_text)
-
-    with {:ok, options} <- CapabilityCatalog.speech_options(sts_selection),
-         {:ok, module} <- CapabilityCatalog.adapter(sts_selection),
-         {:ok, descriptor} <- module.configure(options) do
-      cond do
-        descriptor.output_transcript? and output_stt? ->
-          invalid(
-            path,
-            "must not duplicate the provider output transcription; omit output_speech_to_text"
-          )
-
-        not descriptor.output_transcript? and not output_stt? ->
-          invalid(path, "is required when the STS provider declares no output transcription")
-
-        true ->
-          {:ok, capabilities}
-      end
-    else
-      _unsupported ->
-        invalid(
-          ["participants", participant.flow_key, "capabilities", "speech_to_speech"],
-          "must select a supported provider, model and options"
-        )
     end
   end
 
