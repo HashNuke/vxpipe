@@ -28,6 +28,55 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
   @automatic_bitrate -1_000
   @signal_voice 3_001
 
+  for provider <- [:telnyx, :twilio] do
+    test "#{provider} forwards caller stream DTMF only for the selected source" do
+      provider = unquote(provider)
+      plan = compile_plan()
+      caller = Map.fetch!(plan.participants, plan.entry_caller).participant_id
+      {:ok, room} = CallEngine.TestCallStartup.start_call_raw(plan)
+      :ok = Vxpipe.Gateway.TestKeypadObserver.install(plan)
+      binding = %{binding(plan, room.incarnation_id, caller, self()) | provider: provider}
+      activation = activation(binding)
+      claim = %{claim(plan, room.incarnation_id, caller) | provider: provider}
+
+      event = %{
+        media_started_event(binding, "stream")
+        | kind: :dtmf,
+          provider: provider,
+          digit: "#",
+          provider_event_id: "stream:3"
+      }
+
+      dispatch = fn claim, event ->
+        CallAdmission.handle_live_event([], claim, activation, self(), event)
+      end
+
+      if provider == :telnyx do
+        assert :ok =
+                 dispatch.(claim, %{event | stream_id: nil, provider_event_id: "webhook-copy"})
+      end
+
+      assert :ok = dispatch.(put_in(claim.call.plan.dtmf_source, :other), event)
+      refute_received {:keypad_input, _}
+      assert :ok = dispatch.(claim, event)
+
+      assert_receive {:keypad_input,
+                      %{
+                        participant_id: ^caller,
+                        key: "#",
+                        source: :media_stream,
+                        event_id: "stream:3"
+                      }}
+
+      legacy_claim = put_in(claim.call.plan, Map.delete(plan, :dtmf_source))
+      assert :ok = dispatch.(legacy_claim, %{event | provider_event_id: "stream:4"})
+      assert_receive {:keypad_input, %{event_id: "stream:4"}}
+
+      assert :ok = CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+      assert :ok = dispatch.(claim, event)
+    end
+  end
+
   test "attaches one supervised Telnyx media session and ends it with the exact socket" do
     plan = compile_plan()
     caller = Map.fetch!(plan.participants, plan.entry_caller)

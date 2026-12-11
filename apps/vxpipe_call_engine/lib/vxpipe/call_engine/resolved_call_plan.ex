@@ -112,6 +112,10 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   def ensure_data_loaded!,
     do: Enum.each(@data_modules ++ @briefing_tag_modules, &Code.ensure_loaded!/1)
 
+  @doc "The selected keypad source. Plans predating source selection use the media stream."
+  def dtmf_source(%{dtmf_source: source}), do: source
+  def dtmf_source(_legacy_plan), do: :media_stream
+
   @doc "The explicitly pinned protocol, or legacy for plans predating this field."
   def agent_protocol(%{agent_protocol: snapshot}), do: snapshot
   def agent_protocol(_legacy_plan), do: nil

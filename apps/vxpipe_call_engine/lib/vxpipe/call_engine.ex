@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine do
     AttachConnection,
     CreateRoom,
     JoinParticipant,
+    KeypadInput,
     ParticipantTransferControl,
     SendText
   }
@@ -139,6 +140,15 @@ defmodule Vxpipe.CallEngine do
   def monitor_room_completion(tenant_id, room_id, incarnation_id)
       when is_binary(tenant_id) and is_binary(room_id) and is_binary(incarnation_id),
       do: Vxpipe.CallEngine.RoomIncarnationSupervisor.monitor(tenant_id, room_id, incarnation_id)
+
+  @doc "Submits a keypad press from a trusted phone leg to its room incarnation."
+  @spec keypad_input(String.t(), String.t(), String.t(), String.t(), String.t(), map()) ::
+          {:ok, :not_implemented} | {:error, :invalid_keypad_input | :room_unavailable}
+  def keypad_input(tenant, room, incarnation, participant, key, event) do
+    with {:ok, command} <- KeypadInput.new(tenant, room, incarnation, participant, key, event) do
+      RoomSupervisor.keypad_input(command)
+    end
+  end
 
   @doc "Ends one exact room incarnation after a trusted host observes remote hangup."
   @spec end_call(String.t(), String.t(), String.t()) :: :ok | {:error, :room_unavailable}

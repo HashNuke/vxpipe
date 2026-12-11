@@ -10,6 +10,15 @@ defmodule Vxpipe.Gateway.Telephony.CallIngress do
   @default_timeout 5_000
 
   @impl true
+  # Telnyx delivers the same press on the media stream with a different event ID.
+  def handle_event(
+        _options,
+        %ConfiguredService{},
+        %Event{provider: :telnyx, kind: :dtmf, stream_id: nil},
+        _owner
+      ),
+      do: :ok
+
   def handle_event(
         options,
         %ConfiguredService{} = service,

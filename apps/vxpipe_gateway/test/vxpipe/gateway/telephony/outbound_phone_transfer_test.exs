@@ -297,21 +297,27 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
 
     assert_receive {:test_tts_control, ^briefing_tts, _flush}, 2_000
 
-    assert {:error, :wrong_media_source} =
-             OutgoingLeg.dispatch(
-               leg,
-               PhoneTransferScenario.dtmf_event(provider, leg_id, "1"),
-               5_000
-             )
+    :ok = Vxpipe.Gateway.TestKeypadObserver.install(plan)
 
-    assert :ok =
-             TestTelephonySocket.run(socket, fn ->
-               OutgoingLeg.dispatch(
-                 leg,
-                 PhoneTransferScenario.dtmf_event(provider, leg_id, "1"),
-                 5_000
-               )
-             end)
+    key_event = fn digit ->
+      %{
+        PhoneTransferScenario.dtmf_event(provider, leg_id, digit)
+        | stream_id: media_started.stream_id
+      }
+    end
+
+    press = fn digit ->
+      event = key_event.(digit)
+
+      assert :ok =
+               TestTelephonySocket.run(socket, fn -> OutgoingLeg.dispatch(leg, event, 5_000) end)
+
+      event.provider_event_id
+    end
+
+    press.("9")
+    assert {:error, :wrong_media_source} = OutgoingLeg.dispatch(leg, key_event.("1"), 5_000)
+    press.("1")
 
     refute_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "phone-transfer"}}, 50
 
@@ -324,14 +330,7 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
       match?({:ok, %{transfer_acceptance_ready?: true}}, MediaSupervisor.snapshot(leg_id))
     end)
 
-    assert :ok =
-             TestTelephonySocket.run(socket, fn ->
-               OutgoingLeg.dispatch(
-                 leg,
-                 PhoneTransferScenario.dtmf_event(provider, leg_id, "1"),
-                 5_000
-               )
-             end)
+    press.("1")
 
     assert_receive {:vxpipe_event,
                     %ToolCallCompleted{
@@ -360,14 +359,15 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
       )
     end)
 
-    assert :ok =
-             TestTelephonySocket.run(socket, fn ->
-               OutgoingLeg.dispatch(
-                 leg,
-                 PhoneTransferScenario.dtmf_event(provider, leg_id, "1"),
-                 5_000
-               )
-             end)
+    refute_received {:keypad_input, _}
+    staff = support.participant_id
+
+    for key <- ["9", "1"] do
+      id = press.(key)
+
+      assert_receive {:keypad_input,
+                      %{participant_id: ^staff, key: ^key, event_id: ^id, source: :media_stream}}
+    end
 
     assert {:ok, snapshot} =
              CallEngine.participant_snapshot(plan.tenant_id, plan.room_id, support.participant_id)

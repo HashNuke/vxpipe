@@ -38,7 +38,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
     }
   end
 
-  @spec handle_event(pid(), pid(), Event.t()) :: :ok | {:error, term()}
+  @spec handle_event(pid(), pid(), Event.t()) :: :ok | {:ok, :staff_keypad} | {:error, term()}
   def handle_event(session, source, %Event{} = event) do
     safe_call(session, {:event, source, event})
   end
@@ -254,9 +254,23 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
         _from,
         %{socket_owner: source} = state
       ) do
-    case transfer_control_outcome(action, state) do
-      {:ok, state} -> {:reply, :ok, state}
-      {:error, reason} -> {:reply, {:error, reason}, state}
+    reply_transfer_control(action, state)
+  end
+
+  def handle_call(
+        {:event, source, %Event{kind: :dtmf, stream_id: stream, digit: digit}},
+        _from,
+        %{socket_owner: source, stream_id: stream} = state
+      ) do
+    cond do
+      MapSet.member?(state.reported_transfer_controls, :accept) ->
+        {:reply, {:ok, :staff_keypad}, state}
+
+      digit == "1" ->
+        reply_transfer_control(:accept, state)
+
+      true ->
+        {:reply, :ok, state}
     end
   end
 
@@ -722,6 +736,13 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
       action: action,
       deadline: DateTime.add(DateTime.utc_now(), 5, :second)
     )
+  end
+
+  defp reply_transfer_control(action, state) do
+    case transfer_control_outcome(action, state) do
+      {:ok, state} -> {:reply, :ok, state}
+      {:error, reason} -> {:reply, {:error, reason}, state}
+    end
   end
 
   defp transfer_control_outcome(action, state) do

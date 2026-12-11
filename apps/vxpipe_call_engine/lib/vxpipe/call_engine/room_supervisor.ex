@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
     AttachConnection,
     CreateRoom,
     JoinParticipant,
+    KeypadInput,
     ParticipantTransferControl,
     SendText
   }
@@ -100,6 +101,16 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
 
   def cancel_call_admission(tenant_id, room_id, incarnation_id, token),
     do: admission_control(tenant_id, room_id, incarnation_id, token, :cancel_call_admission)
+
+  def keypad_input(%KeypadInput{} = command) do
+    with {:ok, authority} <- lookup_room(command.tenant_id, command.room_id) do
+      GenServer.call(authority, {:keypad_input, command}, 1_000)
+    else
+      _missing -> {:error, :room_unavailable}
+    end
+  catch
+    :exit, _reason -> {:error, :room_unavailable}
+  end
 
   def end_call(tenant_id, room_id, incarnation_id) do
     with {:ok, authority} <- lookup_room(tenant_id, room_id) do

@@ -522,7 +522,11 @@ defmodule Vxpipe.Gateway.Telephony.CallIngressTest do
     }
 
     assert :ok = handle_event(context.options, context.service, dtmf)
-    assert_receive {:test_live_telephony_event, ^dtmf, source}
+    refute_received {:test_live_telephony_event, ^dtmf, _}
+
+    bridged = %{answered | kind: :bridged, provider_event_id: "event-bridged"}
+    assert :ok = handle_event(context.options, context.service, bridged)
+    assert_receive {:test_live_telephony_event, ^bridged, source}
     assert source == self()
 
     assert Enum.count(TestTelephonyCallBackend.operations(context.backend), fn

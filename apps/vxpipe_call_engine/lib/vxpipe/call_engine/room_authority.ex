@@ -11,6 +11,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   alias Vxpipe.CallEngine.Command.{
     ContinueAgent,
     CreateRoom,
+    KeypadInput,
     ParticipantTransferControl
   }
 
@@ -154,6 +155,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     do: {:reply, DiagnosticInputs.read(state, cursor, limit), state}
 
   def handle_call(:snapshot, _from, state), do: {:reply, state.snapshot, state}
+
+  def handle_call({:keypad_input, %KeypadInput{} = command}, _from, state) do
+    reply =
+      if command.incarnation_id == state.snapshot.incarnation_id,
+        do: {:ok, :not_implemented},
+        else: {:error, :room_unavailable}
+
+    {:reply, reply, state}
+  end
 
   def handle_call({:end_call, incarnation}, _from, state),
     do: EndCall.remote_hangup(incarnation, state)
