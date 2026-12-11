@@ -25,7 +25,7 @@ defmodule Vxpipe.MCP.MixProject do
 
   defp deps do
     [
-      {:bandit, "~> 1.12", only: :test},
+      {:bandit, "~> 1.15", only: :test},
       {:cowlib, "~> 2.20"},
       {:mcp_house, "~> 0.6.0"},
       {:jason, "~> 1.4"},

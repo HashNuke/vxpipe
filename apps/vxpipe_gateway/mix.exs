@@ -32,7 +32,7 @@ defmodule Vxpipe.Gateway.MixProject do
   defp deps do
     [
       {:decimal, "~> 3.1 and >= 3.1.2", override: true},
-      {:bandit, "~> 1.12"},
+      {:bandit, "~> 1.15"},
       {:bundlex, "~> 1.2", runtime: false},
       {:cors_plug, "~> 3.0"},
       {:mcp_house, "~> 0.6.0"},

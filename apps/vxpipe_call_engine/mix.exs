@@ -30,7 +30,7 @@ defmodule Vxpipe.CallEngine.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:bandit, "~> 1.12", only: :test},
+      {:bandit, "~> 1.15", only: :test},
       {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:membrane_audio_mix_plugin, "~> 0.16.5"},
