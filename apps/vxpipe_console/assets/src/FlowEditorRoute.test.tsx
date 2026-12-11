@@ -226,6 +226,7 @@ test.each([
   const selection = zenmux ? { provider: "zenmux", model: zenmuxModel, credential_name: "office", options: {voice: "stale-preset"} } : { provider: "elevenlabs", model: sts ? "eleven_realtime_v1_mini" : "eleven_flash_v2_5", credential_name: "office", options: { voice: "saved-voice", ...(sts ? { turn_control: "provider" } : { sample_rate: 24000 }) } };
   const initial = structuredClone(source);
   if (sts) {
+    initial.defaults!.model_type = "speech_to_speech";
     delete initial.defaults!.capabilities!.model_inference;
     delete initial.defaults!.capabilities!.text_to_speech;
     initial.defaults!.capabilities!.speech_to_speech = selection;
@@ -289,7 +290,7 @@ test.each([
   };
   const view = render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
   if (site === "participant") {
-    expect(await screen.findByRole("button", { name: "Voice: Original voice" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Voice: Original voice" })).toBeEnabled();
     const type = screen.getByRole("combobox", { name: "Model type" });
     fireEvent.keyDown(type, { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: sts ? "Speech-to-Speech" : "LLM + Text-to-Speech" }));
@@ -329,7 +330,7 @@ function expectAuthoringBlocked() {
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 }
 
-test("guardrails block Save and Publish until a call-level Decisions model is selected", async () => {
+test("guardrails allow draft saves and block publication until a Decisions model is selected", async () => {
   window.history.replaceState({}, "", `/admin/tenants/AAAAAAAAAAAAAAAA/flows/${stored.flow_id}`);
   const savedSource = structuredClone(source);
   const agent = savedSource.participants.p2!;
@@ -340,10 +341,13 @@ test("guardrails block Save and Publish until a call-level Decisions model is se
     ? reply({ flow: { ...stored, source: savedSource } }) : standard(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await screen.findByRole("button", { name: "Edit flow name" });
-  expectAuthoringBlocked();
+  expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
+  expect(screen.getByRole("menuitem", { name: "Save as draft" })).not.toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   openModels();
   const decisions = within(screen.getByRole("region", { name: "Decisions" }));
-  expect(await decisions.findByText("Choose a Decisions model for guardrails before saving or publishing.")).toBeVisible();
+  expect(await decisions.findByText("p2 requires decisions for guardrails.")).toBeVisible();
   fireEvent.keyDown(decisions.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "TypeSafe" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled());
