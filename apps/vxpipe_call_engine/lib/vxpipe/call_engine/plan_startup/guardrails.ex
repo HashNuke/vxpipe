@@ -1,14 +1,12 @@
 defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.Flow.{CapabilitySelection, Guardrails}
+  alias Vxpipe.CallEngine.Flow.{CapabilityRequirements, CapabilitySelection, Guardrails}
   alias Vxpipe.CallEngine.{Decisions, Error}
   alias Vxpipe.CallEngine.Guardrails.Evidence
 
   def options(plan, %{guardrails: %Guardrails{} = policy} = participant, options) do
-    if Guardrails.empty?(policy) do
-      {:ok, []}
-    else
+    if use = CapabilityRequirements.decisions_use(participant, plan.decisions) do
       runtime = Keyword.get(options, :agent_runtime, [])
 
       with :ok <-
@@ -17,7 +15,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
                Keyword.get(runtime, :maximum_model_context_bytes, 256 * 1_024)
              ),
            {:ok, adapter} <-
-             bind(plan.decisions, plan.tenant_id, participant.participant_id, runtime, options) do
+             bind(use.selection, plan.tenant_id, participant.participant_id, runtime, options) do
         {:ok,
          [
            guardrails:
@@ -58,6 +56,8 @@ defmodule Vxpipe.CallEngine.PlanStartup.Guardrails do
              }
            )}
       end
+    else
+      {:ok, []}
     end
   end
 

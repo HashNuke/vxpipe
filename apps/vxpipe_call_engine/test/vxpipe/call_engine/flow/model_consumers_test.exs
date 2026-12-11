@@ -1,0 +1,215 @@
+defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
+  use ExUnit.Case, async: true
+
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.Flow.CapabilityRequirements
+
+  test "inherited and explicit agent types resolve only the active response path" do
+    for mode <- [nil, "llm", "speech_to_speech"] do
+      source = flow_source()
+
+      agent = %{
+        type: "agent",
+        prompt: "Help.",
+        capabilities: %{speech_to_speech: %{provider: "morse", model: "morse-duplex"}}
+      }
+
+      agent = if mode, do: Map.put(agent, :model_type, mode), else: agent
+      source = put_in(source, [:participants, "agent"], agent)
+      assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+      assert flow.participants["agent"].capabilities.speech_to_speech.model == "morse-duplex"
+
+      assert {:ok, invocation} =
+               CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+                 tenant_id: "tenant",
+                 actor_id: "actor"
+               )
+
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+      caps = plan.participants["agent"].capabilities
+
+      if mode == "speech_to_speech" do
+        assert caps.speech_to_speech.model == "morse-duplex"
+        assert is_nil(caps.text_to_speech) and is_nil(caps.model_inference)
+      else
+        assert caps.text_to_speech.model == "morse"
+        assert caps.model_inference.model == "test"
+        assert is_nil(caps.speech_to_speech)
+      end
+    end
+  end
+
+  test "enumerates consumer identity, required missing selections and their editable paths" do
+    source =
+      update_in(flow_source(), [:defaults, :capabilities], &Map.delete(&1, :text_to_speech))
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+    uses = CapabilityRequirements.consumers(flow)
+
+    assert Enum.any?(
+             uses,
+             &match?(
+               %{
+                 owner: "agent",
+                 purpose: :agent_reply,
+                 kind: :text_to_speech,
+                 status: :required,
+                 selection: nil,
+                 path: ["defaults", "capabilities", "text_to_speech"]
+               },
+               &1
+             )
+           )
+
+    assert Enum.any?(
+             uses,
+             &match?(%{owner: "caller", kind: :speech_to_text, status: :required}, &1)
+           )
+
+    refute Enum.any?(uses, &(&1.owner == "agent" and &1.kind == :speech_to_speech))
+  end
+
+  test "incomplete agent paths are editable in source and rejected at compilation and preparation" do
+    source =
+      update_in(flow_source(), [:defaults, :capabilities], &Map.delete(&1, :text_to_speech))
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "tenant",
+               actor_id: "actor"
+             )
+
+    assert {:error, %{details: %{"path" => ["defaults", "capabilities", "text_to_speech"]}}} =
+             FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+
+    assert {:ok, complete} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(complete, invocation, %{host_tools: %{}})
+    agent = plan.participants["agent"]
+    incomplete = %{agent | capabilities: %{agent.capabilities | text_to_speech: nil}}
+    plan = %{plan | participants: Map.put(plan.participants, "agent", incomplete)}
+
+    assert {:error,
+            %{details: %{"path" => ["participants", "agent", "capabilities", "text_to_speech"]}}} =
+             Vxpipe.CallEngine.PlanStartup.validate(plan, [])
+  end
+
+  test "an unused Decisions selection stays in editable source and out of the call plan" do
+    source =
+      put_in(flow_source(), [:defaults, :capabilities, :decisions], %{
+        provider: "fixture",
+        model: "fixture"
+      })
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+    assert flow.default_capabilities.decisions.model == "fixture"
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "t",
+               actor_id: "a"
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert is_nil(plan.decisions)
+  end
+
+  test "a supplied native plan rejects turn guardrails even if it supplies Decisions" do
+    source = put_in(flow_source(), [:defaults, :model_type], "speech_to_speech")
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "t",
+               actor_id: "a"
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+
+    guarded_source =
+      flow_source()
+      |> put_in([:participants, "agent", :guardrails], %{
+        after_turn: [
+          %{id: "relevant", question: "Was the reply relevant?", required_answer: "yes"}
+        ]
+      })
+      |> put_in([:defaults, :capabilities, :decisions], %{provider: "fixture", model: "fixture"})
+
+    assert {:ok, guarded} = Flow.new(guarded_source, resource_id: "flow", revision: 1)
+    actor = %{plan.participants["agent"] | guardrails: guarded.participants["agent"].guardrails}
+
+    plan = %{
+      plan
+      | decisions: guarded.default_capabilities.decisions,
+        participants: Map.put(plan.participants, "agent", actor)
+    }
+
+    assert {:error,
+            %{details: %{"path" => ["participants", "agent", "guardrails", "after_turn"]}}} =
+             Vxpipe.CallEngine.PlanStartup.validate(plan, [])
+  end
+
+  test "idle continuation shares the text path even when the idle tool is absent" do
+    assert {:ok, flow} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
+    uses = CapabilityRequirements.consumers(flow)
+
+    assert for(
+             %{owner: "agent", status: :shared, purpose: :caller_idle} = use <- uses,
+             do: {use.kind, use.path}
+           ) == [
+             {:model_inference, ["defaults", "capabilities", "model_inference"]},
+             {:text_to_speech, ["defaults", "capabilities", "text_to_speech"]}
+           ]
+  end
+
+  test "a supplied plan may only start the effective response family" do
+    assert {:ok, flow} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "t",
+               actor_id: "a"
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    agent = plan.participants["agent"]
+
+    capabilities = %{
+      agent.capabilities
+      | speech_to_speech: flow.default_capabilities.speech_to_speech
+    }
+
+    forged = %{
+      plan
+      | participants: Map.put(plan.participants, "agent", %{agent | capabilities: capabilities})
+    }
+
+    assert {:error,
+            %{details: %{"path" => ["participants", "agent", "capabilities", "speech_to_speech"]}}} =
+             Vxpipe.CallEngine.PlanStartup.validate(forged, [])
+  end
+
+  defp flow_source do
+    %{
+      schema_version: Flow.schema_version(),
+      incoming_call: %{caller: "caller", handled_by: "agent"},
+      defaults: %{
+        model_type: "llm",
+        capabilities: %{
+          speech_to_text: %{provider: "morse", model: "morse"},
+          text_to_speech: %{provider: "morse", model: "morse"},
+          model_inference: %{provider: "fixture", model: "test"},
+          speech_to_speech: %{provider: "morse", model: "morse"}
+        }
+      },
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "agent" => %{type: "agent", prompt: "Help."}
+      }
+    }
+  end
+end

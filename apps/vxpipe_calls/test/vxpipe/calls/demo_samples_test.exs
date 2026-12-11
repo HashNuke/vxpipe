@@ -37,6 +37,8 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
       assert entry.name == "Demo AI Receptionist"
       assert entry.source.name == entry.name
       assert entry.version == 1
+      assert entry.source.schema_version == Vxpipe.CallEngine.Flow.schema_version()
+      assert entry.source.defaults.model_type == "llm"
 
       assert {:ok, flow} =
                Vxpipe.CallEngine.Flow.new(entry.source, resource_id: entry.id, revision: 1)

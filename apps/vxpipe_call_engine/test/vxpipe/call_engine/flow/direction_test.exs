@@ -21,7 +21,12 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
         ] do
       source =
         Map.put(source, :defaults, %{
-          capabilities: %{model_inference: %{provider: "fixture", model: "local"}}
+          model_type: "llm",
+          capabilities: %{
+            model_inference: %{provider: "fixture", model: "local"},
+            text_to_speech: %{provider: "morse", model: "morse"},
+            speech_to_text: %{provider: "morse", model: "morse"}
+          }
         })
 
       assert {:ok, spec} = parse(source)
@@ -171,7 +176,7 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
     ])
   end
 
-  test "legacy specs retain their entry fields and defaults and reject direction blocks" do
+  test "rejects legacy specs with entry fields" do
     input =
       incoming()
       |> Map.delete(:incoming_call)
@@ -181,12 +186,7 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
         entry_receiver: "assistant"
       })
 
-    assert {:ok, spec} = parse(input)
-    assert spec.schema_version == "20260915.01"
-    assert spec.direction == :incoming
-    assert spec.entry_caller == "customer"
-    assert Map.fetch!(spec.participants, "assistant").first_message == :wait_for_input
-    invalid(Map.put(input, :outgoing_call, outgoing().outgoing_call), ["outgoing_call"])
+    invalid(input, ["schema_version"])
   end
 
   defp parse(input), do: Flow.new(input, resource_id: "direction", revision: 1)
@@ -198,7 +198,8 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
 
   defp incoming do
     %{
-      schema_version: "20261004.01",
+      schema_version: Flow.schema_version(),
+      defaults: %{model_type: "llm"},
       incoming_call: %{caller: "customer", handled_by: "assistant"},
       participants: %{
         "customer" => %{

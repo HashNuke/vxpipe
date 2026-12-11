@@ -180,11 +180,14 @@ defmodule Vxpipe.Calls.DemoSamples do
       description: description,
       version: @catalog_version,
       source: %{
-        schema_version: "20260915.01",
+        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
         name: name,
-        entry_caller: "caller",
-        entry_receiver: "assistant",
-        defaults: %{capabilities: selections},
+        incoming_call: %{caller: "caller", handled_by: "assistant"},
+        defaults: %{
+          model_type:
+            if(Map.has_key?(selections, :speech_to_speech), do: "speech_to_speech", else: "llm"),
+          capabilities: selections
+        },
         participants: participants,
         limits: %{max_duration_ms: 900_000}
       }

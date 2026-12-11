@@ -19,7 +19,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding
   alias Vxpipe.CallEngine.Tool.CurrentTime
 
-  @schema_version "20260915.01"
+  @schema_version Flow.schema_version()
 
   test "Elixir and JSON inputs produce the same typed flow" do
     input = flow_input()
@@ -59,10 +59,12 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
 
   test "rejects invalid entry references with paths before compilation" do
     cases = [
-      {Map.delete(flow_input(), :entry_caller), ["entry_caller"]},
-      {%{flow_input() | entry_caller: 12}, ["entry_caller"]},
-      {%{flow_input() | entry_caller: "missing"}, ["entry_caller"]},
-      {%{flow_input() | entry_receiver: "caller"}, ["entry_receiver"]}
+      {update_in(flow_input(), [:incoming_call], &Map.delete(&1, :caller)),
+       ["incoming_call", "caller"]},
+      {put_in(flow_input(), [:incoming_call, :caller], 12), ["incoming_call", "caller"]},
+      {put_in(flow_input(), [:incoming_call, :caller], "missing"), ["incoming_call", "caller"]},
+      {put_in(flow_input(), [:incoming_call, :handled_by], "caller"),
+       ["incoming_call", "handled_by"]}
     ]
 
     for {input, path} <- cases do
@@ -107,6 +109,31 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
     assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     assert plan.participants["reception"].kind == :human
     assert plan.participants["reception"].activation_id == nil
+  end
+
+  test "rejects previously accepted flow schemas at the version field" do
+    for version <- ["20260915.01", "20261004.01", "20261125.01"] do
+      assert {:error, %Error{code: :invalid_flow, details: %{"path" => ["schema_version"]}}} =
+               Flow.new(%{flow_input() | schema_version: version},
+                 resource_id: "support",
+                 revision: 1
+               )
+    end
+  end
+
+  test "requires an explicit call model type and retains it independently of model selections" do
+    for {value, type} <- [{"llm", :llm}, {"speech_to_speech", :speech_to_speech}] do
+      source = put_in(flow_input(), [:defaults, :model_type], value)
+      assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 1)
+      assert flow.default_model_type == type
+    end
+
+    for defaults <- [%{}, %{model_type: "unknown"}, %{model_type: nil}] do
+      source = Map.put(flow_input(), :defaults, defaults)
+
+      assert {:error, %Error{details: %{"path" => ["defaults", "model_type"]}}} =
+               Flow.new(source, resource_id: "support", revision: 1)
+    end
   end
 
   test "rejects unsupported schema versions, fields, and participant options" do
@@ -515,12 +542,12 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
   end
 
   test "reports a reserved participant key at the key itself" do
-    input = put_in(flow_input(), [:participants, "__entry__"], %{type: "human"})
+    input = put_in(flow_input(), [:participants, "__room__"], %{type: "human"})
 
     assert {:error, %Error{details: details}} =
              Flow.new(input, resource_id: "support", revision: 1)
 
-    assert details["path"] == ["participants", "__entry__"]
+    assert details["path"] == ["participants", "__room__"]
     assert details["reason"] =~ "reserved"
   end
 
@@ -528,9 +555,9 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
     %{
       schema_version: @schema_version,
       name: "Customer support",
-      entry_caller: "caller",
-      entry_receiver: "reception",
+      incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
+        model_type: "llm",
         capabilities: %{
           speech_to_text: %{provider: "morse", model: "morse"},
           model_inference: %{provider: "fixture", model: "default"},

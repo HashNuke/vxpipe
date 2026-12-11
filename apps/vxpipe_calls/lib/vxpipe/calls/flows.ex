@@ -407,17 +407,27 @@ defmodule Vxpipe.Calls.Flows do
   end
 
   defp validate_draft(flow, tenant_key, options) do
-    {flow_for_validation, errors} =
+    {flow_for_validation, opening_errors} =
       case OpeningAudio.validate_defaults(flow.opening_audio, flow.default_capabilities) do
         :ok ->
           {flow, []}
 
         {:error, %Error{} = error} ->
           # Check every other runtime setting while preserving the author's opening in the draft.
-          {%{flow | opening_audio: nil}, [Error.to_public(error)]}
+          {%{flow | opening_audio: nil},
+           [Error.to_public(%{error | code: :opening_model_conflict})]}
       end
 
-    with :ok <- validate_support(flow_for_validation, tenant_key, options),
+    errors =
+      Enum.map(Flow.CapabilityRequirements.missing_models(flow), &Error.to_public/1) ++
+        opening_errors
+
+    with :ok <-
+           validate_support(
+             flow_for_validation,
+             tenant_key,
+             Keyword.put(options, :draft_validation, true)
+           ),
          do: {:ok, errors, recording_warnings(flow, options)}
   end
 

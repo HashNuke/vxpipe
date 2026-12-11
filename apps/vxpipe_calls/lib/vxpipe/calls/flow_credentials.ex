@@ -61,14 +61,17 @@ defmodule Vxpipe.Calls.FlowCredentials do
   defp with_active_capabilities(flow, tenant_key, options, operation, bindings \\ nil) do
     requirements =
       flow
-      |> CapabilityRequirements.credentials()
-      |> Enum.map(fn {selection, path} ->
+      |> CapabilityRequirements.credential_groups()
+      |> Enum.map(fn [first | _] = uses ->
+        selection = first.selection
+
         requirement =
           authoring_requirement(
             %{
               provider: selection.provider,
               name: selection.credential_name,
-              path: path
+              path: first.path,
+              consumers: consumer_details(uses)
             },
             options
           )
@@ -92,22 +95,31 @@ defmodule Vxpipe.Calls.FlowCredentials do
         case Repositories.fetch(options, :provider_credential_repository) do
           {:ok, repository} ->
             case Repositories.call(repository, :with_active, [tenant_key, requirements, operation]) do
-              {:error, {:provider_credential_unavailable, path}} -> unavailable(path)
-              {:error, {:telephony_caller_id_missing, path}} -> caller_id_missing(path)
-              {:error, {:provider_service_forbidden, path}} -> forbidden(path)
-              result -> result
+              {:error, {:provider_credential_unavailable, path}} ->
+                unavailable(path, consumers_at(requirements, path))
+
+              {:error, {:telephony_caller_id_missing, path}} ->
+                caller_id_missing(path)
+
+              {:error, {:provider_service_forbidden, path}} ->
+                forbidden(path, consumers_at(requirements, path))
+
+              result ->
+                result
             end
 
           {:error, _reason} ->
-            unavailable(first.path)
+            unavailable(first.path, first.consumers)
         end
     end
   end
 
   def pin(%Flow{} = flow, %ResolvedCallPlan{} = plan, options) do
     flow
-    |> CapabilityRequirements.credentials()
-    |> Enum.reduce_while({:ok, %{}}, fn {selection, path}, {:ok, bindings} ->
+    |> CapabilityRequirements.credential_groups()
+    |> Enum.reduce_while({:ok, %{}}, fn [first | _] = uses, {:ok, bindings} ->
+      selection = first.selection
+
       case resolve(plan.tenant_id, selection, options) do
         {:ok, resolved} ->
           identity = ProviderCredential.binding_identity(resolved.credential)
@@ -116,7 +128,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
            {:ok, Map.put(bindings, {selection.provider, selection.credential_name}, identity)}}
 
         {:error, _reason} ->
-          {:halt, unavailable(path)}
+          {:halt, unavailable(first.path, consumer_details(uses))}
       end
     end)
     |> case do
@@ -148,12 +160,17 @@ defmodule Vxpipe.Calls.FlowCredentials do
 
   defp check_capabilities(flow, tenant_key, options) do
     flow
-    |> CapabilityRequirements.credentials()
-    |> Enum.reduce_while(:ok, fn {selection, path}, :ok ->
-      case resolve(tenant_key, selection, options) do
-        {:ok, _credential} -> {:cont, :ok}
-        {:error, :provider_service_forbidden} -> {:halt, forbidden(path)}
-        {:error, _reason} -> {:halt, unavailable(path)}
+    |> CapabilityRequirements.credential_groups()
+    |> Enum.reduce_while(:ok, fn [first | _] = uses, :ok ->
+      case resolve(tenant_key, first.selection, options) do
+        {:ok, _credential} ->
+          {:cont, :ok}
+
+        {:error, :provider_service_forbidden} ->
+          {:halt, forbidden(first.path, consumer_details(uses))}
+
+        {:error, _reason} ->
+          {:halt, unavailable(first.path, consumer_details(uses))}
       end
     end)
   end
@@ -243,21 +260,36 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  defp forbidden(path) do
+  defp consumer_details(uses) do
+    Enum.map(uses, fn use ->
+      %{"owner" => use.owner, "purpose" => Atom.to_string(use.purpose), "path" => use.path}
+    end)
+  end
+
+  defp consumers_at(requirements, path) do
+    Enum.find_value(requirements, [], fn requirement ->
+      if requirement.path == path, do: requirement.consumers
+    end)
+  end
+
+  defp error_details(path, []), do: %{"path" => path}
+  defp error_details(path, consumers), do: %{"path" => path, "consumers" => consumers}
+
+  defp forbidden(path, consumers \\ []) do
     {:error,
      Error.new(
        :provider_service_forbidden,
        "This author cannot reference a platform-only service.",
-       details: %{"path" => path}
+       details: error_details(path, consumers)
      )}
   end
 
-  defp unavailable(path) do
+  defp unavailable(path, consumers \\ []) do
     {:error,
      Error.new(
        :provider_credential_unavailable,
        "The selected tenant provider credential is unavailable.",
-       details: %{"path" => path}
+       details: error_details(path, consumers)
      )}
   end
 

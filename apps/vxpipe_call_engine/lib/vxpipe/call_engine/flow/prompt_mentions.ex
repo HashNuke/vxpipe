@@ -9,7 +9,6 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
   alias Vxpipe.CallEngine.FlowValidation
 
   @max_prompt_bytes 32_768
-  @editable_versions ["20261125.01", "20261128.01"]
 
   @validate_code :invalid_flow
   @validate_message "The flow is invalid."
@@ -283,8 +282,8 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
     end
   end
 
-  @spec validate_flow(map(), map(), String.t(), struct()) :: :ok | {:error, term()}
-  def validate_flow(participants, call_variables, schema_version, defaults) do
+  @spec validate_flow(map(), map(), map()) :: :ok | {:error, term()}
+  def validate_flow(participants, call_variables, defaults) do
     participants
     |> Enum.sort_by(fn {flow_key, _} -> flow_key end)
     |> Enum.reduce_while(:ok, fn {flow_key, participant}, :ok ->
@@ -299,13 +298,6 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
            invalid(
              ["participants", flow_key, "prompt_mentions"],
              "is not supported for this participant type"
-           )}
-
-        schema_version not in @editable_versions ->
-          {:halt,
-           invalid(
-             ["participants", flow_key, "prompt_mentions"],
-             "is not supported in this schema version"
            )}
 
         true ->
@@ -325,11 +317,11 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
 
   # Speech activation omits the platform idle action, including local aliases.
   defp mentionable_tools(participant, defaults) do
-    case CapabilityRequirements.effective_ref(participant, defaults, :speech_to_speech) do
-      {nil, _path} ->
+    case CapabilityRequirements.model_type(participant, defaults) do
+      :llm ->
         participant
 
-      {_selection, _path} ->
+      :speech_to_speech ->
         tools =
           Map.reject(participant.tools, fn
             {_ref, %{type: :platform, tool: "idle"}} -> true
@@ -353,7 +345,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
         opts
       )
       when is_binary(prompt) and is_map(participants) do
-    schema_version = Keyword.get(opts, :schema_version, List.last(@editable_versions))
+    schema_version = Keyword.get(opts, :schema_version, Vxpipe.CallEngine.Flow.schema_version())
     flow_key = Map.get(participant, :flow_key, "<unknown>")
     base = ["participants", flow_key, "prompt_mentions"]
 
@@ -364,7 +356,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
           "is not supported for this participant type"
         )
 
-      mentions != [] and schema_version not in @editable_versions ->
+      mentions != [] and not Vxpipe.CallEngine.Flow.supported_schema_version?(schema_version) ->
         resolve_invalid(
           ["participants", flow_key, "prompt_mentions"],
           "is not supported in this schema version"

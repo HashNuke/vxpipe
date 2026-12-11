@@ -23,7 +23,8 @@ defmodule Vxpipe.CallEngine.AgentProtocol do
         end)
 
       supported? =
-        participant.kind == :agent and participant.capabilities.model_inference != nil and
+        participant.kind == :agent and
+          Vxpipe.CallEngine.Flow.CapabilityRequirements.planned_model_type(participant) == :llm and
           participant.capabilities.speech_to_speech == nil
 
       if idle? and not supported? do

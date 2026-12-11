@@ -7,7 +7,6 @@ defmodule Vxpipe.CallEngine.Flow do
     CallVariables,
     Capabilities,
     Direction,
-    Guardrails,
     MediaPolicy,
     OpeningAudio,
     Participant,
@@ -21,10 +20,6 @@ defmodule Vxpipe.CallEngine.Flow do
   alias Vxpipe.CallEngine.FlowValidation
 
   @schema_version "20261128.01"
-  @explicit_entry_versions ["20260915.01", "20261004.01"]
-  @retained_schema_versions ["20261125.01"]
-  @supported_schema_versions @explicit_entry_versions ++
-                               @retained_schema_versions ++ [@schema_version]
   @fields [
     :dtmf,
     :schema_version,
@@ -54,6 +49,7 @@ defmodule Vxpipe.CallEngine.Flow do
     :name,
     :entry_caller,
     :entry_receiver,
+    :default_model_type,
     :default_capabilities,
     :opening_audio,
     :media_policy,
@@ -82,6 +78,7 @@ defmodule Vxpipe.CallEngine.Flow do
           entry_receiver: String.t(),
           direction: :incoming | :outgoing,
           ring_timeout_ms: nil | pos_integer(),
+          default_model_type: :llm | :speech_to_speech,
           default_capabilities: Capabilities.t(),
           conversation_languages: nil | [String.t()],
           opening_audio: nil | OpeningAudio.t(),
@@ -100,7 +97,7 @@ defmodule Vxpipe.CallEngine.Flow do
   def schema_version, do: @schema_version
 
   @spec supported_schema_version?(term()) :: boolean()
-  def supported_schema_version?(version), do: version in @supported_schema_versions
+  def supported_schema_version?(version), do: version == @schema_version
 
   @spec guardrails_supported?(term()) :: boolean()
   def guardrails_supported?(version), do: version == @schema_version
@@ -109,8 +106,7 @@ defmodule Vxpipe.CallEngine.Flow do
   def decisions_supported?(version), do: version == @schema_version
 
   @spec inherits_entry_settings?(term()) :: boolean()
-  def inherits_entry_settings?(version),
-    do: version in @supported_schema_versions and version not in @explicit_entry_versions
+  def inherits_entry_settings?(version), do: version == @schema_version
 
   @spec new(map(), keyword()) :: {:ok, t()} | {:error, Vxpipe.CallEngine.Error.t()}
   def new(value, options) when is_list(options) do
@@ -128,13 +124,10 @@ defmodule Vxpipe.CallEngine.Flow do
            FlowValidation.fetch(input, :schema_version, code, message, []),
          :ok <- validate_schema(schema_input, code, message),
          {:ok, name} <- optional_name(input, code, message),
-         {:ok, direction} <- Direction.new(input, schema_input),
-         {:ok, defaults} <- defaults(Map.get(input, :defaults, %{}), code, message, schema_input),
+         {:ok, direction} <- Direction.new(input),
+         {:ok, model_type, defaults} <- defaults(Map.get(input, :defaults, %{}), code, message),
          {:ok, opening_audio} <-
-           OpeningAudio.new(
-             Map.get(input, :opening_audio),
-             inherits_entry_settings?(schema_input)
-           ),
+           OpeningAudio.new(Map.get(input, :opening_audio), true),
          {:ok, dtmf_source} <- dtmf_source(input, code, message),
          {:ok, wait_sounds} <- WaitSounds.from_optional(Map.fetch(input, :wait_sounds)),
          {:ok, media_policy} <-
@@ -142,17 +135,17 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, call_variables} <- CallVariables.new(Map.get(input, :call_variables, %{})),
          {:ok, participants_input} <-
            FlowValidation.fetch(input, :participants, code, message, []),
-         {:ok, parsed} <- participants(participants_input, direction, schema_input),
+         {:ok, parsed} <- participants(participants_input, direction),
          {entry, participants} = Map.split(parsed, ["__entry__"]),
          {:ok, sequence} <-
            ParticipantKeySequence.from_optional(
              Map.fetch(input, :participant_key_sequence),
-             participants,
-             inherits_entry_settings?(schema_input)
+             participants
            ),
          :ok <- unique_participant_names(participants),
          :ok <- Direction.validate(direction, participants),
-         :ok <- validate_decisions_guardrails(defaults, participants, code, message),
+         model_defaults = %{default_capabilities: defaults, default_model_type: model_type},
+         :ok <- validate_event_modes(model_defaults, participants, code, message),
          :ok <-
            Vxpipe.CallEngine.Flow.KeypadAction.validate(parsed, call_variables.sections),
          {:ok, participants} <-
@@ -161,7 +154,7 @@ defmodule Vxpipe.CallEngine.Flow do
              call_variables.sections
            ),
          :ok <- validate_transfers(participants, code, message),
-         :ok <- PromptMentions.validate_flow(participants, call_variables, schema_input, defaults),
+         :ok <- PromptMentions.validate_flow(participants, call_variables, model_defaults),
          :ok <- validate_media_policies(media_policy, participants),
          {:ok, transfer_policy} <-
            TransferPolicy.new(Map.get(input, :transfer_policy), direction, participants),
@@ -185,6 +178,7 @@ defmodule Vxpipe.CallEngine.Flow do
          entry_receiver: direction.handled_by,
          direction: direction.kind,
          ring_timeout_ms: direction.ring_timeout_ms,
+         default_model_type: model_type,
          default_capabilities: defaults,
          conversation_languages: conversation_languages,
          opening_audio: opening_audio,
@@ -216,15 +210,14 @@ defmodule Vxpipe.CallEngine.Flow do
     end
   end
 
-  defp validate_schema(version, _code, _message) when version in @supported_schema_versions,
-    do: :ok
+  defp validate_schema(@schema_version, _code, _message), do: :ok
 
   defp validate_schema(_value, code, message) do
     FlowValidation.invalid(
       code,
       message,
       ["schema_version"],
-      "must be a supported schema version"
+      "must be #{@schema_version}"
     )
   end
 
@@ -250,34 +243,35 @@ defmodule Vxpipe.CallEngine.Flow do
     )
   end
 
-  defp defaults(value, code, message, schema_version) do
+  defp defaults(value, code, message) do
     with {:ok, input} <-
-           FlowValidation.normalize_map(value, [:capabilities], code, message, ["defaults"]),
+           FlowValidation.normalize_map(value, [:model_type, :capabilities], code, message, [
+             "defaults"
+           ]),
+         {:ok, type} <- FlowValidation.fetch(input, :model_type, code, message, ["defaults"]),
+         {:ok, model_type} <-
+           FlowValidation.enum(
+             type,
+             [llm: "llm", speech_to_speech: "speech_to_speech"],
+             code,
+             message,
+             ["defaults", "model_type"]
+           ),
          {:ok, capabilities} <-
            Capabilities.new(Map.get(input, :capabilities, %{}), ["defaults", "capabilities"],
-             decisions?: decisions_supported?(schema_version)
+             decisions?: true
            ) do
-      {:ok, capabilities}
+      {:ok, model_type, capabilities}
     end
   end
 
-  defp participants(value, direction, schema_version)
-       when is_map(value) and map_size(value) > 0 and is_binary(schema_version) do
-    inherit_entry_settings? = inherits_entry_settings?(schema_version)
-    guardrails? = guardrails_supported?(schema_version)
-
+  defp participants(value, direction) when is_map(value) and map_size(value) > 0 do
     Enum.reduce_while(value, {:ok, %{}}, fn
       {key, participant_input}, {:ok, participants} when is_binary(key) ->
         case Participant.new(
                key,
                participant_input,
-               Direction.participant_options(direction, key, inherit_entry_settings?) ++
-                 [
-                   entry_receiver: direction.handled_by,
-                   entry?: schema_version == @schema_version,
-                   guardrails?: guardrails?,
-                   names?: inherit_entry_settings?
-                 ]
+               Direction.participant_options(direction, key)
              ) do
           {:ok, participant} -> {:cont, {:ok, Map.put(participants, key, participant)}}
           {:error, _error} = error -> {:halt, error}
@@ -288,7 +282,7 @@ defmodule Vxpipe.CallEngine.Flow do
     end)
   end
 
-  defp participants(_value, _direction, _inherit_entry_settings?) do
+  defp participants(_value, _direction) do
     invalid(["participants"], "must be a non-empty object")
   end
 
@@ -326,31 +320,6 @@ defmodule Vxpipe.CallEngine.Flow do
     end)
   end
 
-  defp validate_decisions_guardrails(defaults, participants, code, message) do
-    with :ok <-
-           validate_decisions_presence(
-             defaults,
-             Guardrails.required?(participants),
-             code,
-             message
-           ) do
-      validate_event_modes(defaults, participants, code, message)
-    end
-  end
-
-  defp validate_decisions_presence(_defaults, false, _code, _message), do: :ok
-
-  defp validate_decisions_presence(%{decisions: nil}, true, code, message) do
-    FlowValidation.invalid(
-      code,
-      message,
-      ["defaults", "capabilities", "decisions"],
-      "is required when guardrails are enabled"
-    )
-  end
-
-  defp validate_decisions_presence(_defaults, true, _code, _message), do: :ok
-
   defp validate_event_modes(defaults, participants, code, message) do
     participants
     |> Enum.sort_by(fn {flow_key, _participant} -> flow_key end)
@@ -362,66 +331,21 @@ defmodule Vxpipe.CallEngine.Flow do
     end)
   end
 
-  defp validate_participant_event_modes(%{kind: :human}, _defaults, _code, _message), do: :ok
-
   defp validate_participant_event_modes(participant, defaults, code, message) do
-    guardrails = participant.guardrails
+    mode = __MODULE__.CapabilityRequirements.model_type(participant, defaults)
 
-    with :ok <-
-           validate_turn_event(
-             participant,
-             defaults,
-             guardrails.before_turn,
-             "before_turn",
-             code,
-             message
-           ) do
-      validate_turn_event(
-        participant,
-        defaults,
-        guardrails.after_turn,
-        "after_turn",
-        code,
-        message
-      )
-    end
-  end
+    case __MODULE__.CapabilityRequirements.unsupported_guardrail_event(participant, mode) do
+      nil ->
+        :ok
 
-  defp validate_turn_event(_participant, _defaults, [], _event, _code, _message), do: :ok
-
-  defp validate_turn_event(participant, defaults, _questions, event, code, message) do
-    path = ["participants", participant.flow_key, "guardrails", event]
-    effective_sts = effective_capability(participant, defaults, :speech_to_speech)
-    effective_llm = effective_capability(participant, defaults, :model_inference)
-    effective_tts = effective_capability(participant, defaults, :text_to_speech)
-
-    cond do
-      not is_nil(effective_sts) ->
+      event ->
         FlowValidation.invalid(
           code,
           message,
-          path,
+          ["participants", participant.flow_key, "guardrails", Atom.to_string(event)],
           "is not supported for speech-to-speech"
         )
-
-      is_nil(effective_llm) or is_nil(effective_tts) ->
-        FlowValidation.invalid(
-          code,
-          message,
-          path,
-          "requires effective model_inference and text_to_speech"
-        )
-
-      true ->
-        :ok
     end
-  end
-
-  defp effective_capability(participant, defaults, kind) do
-    {selection, _path} =
-      __MODULE__.CapabilityRequirements.effective_ref(participant, defaults, kind)
-
-    selection
   end
 
   defp validate_media_policies(media_policy, participants) do
