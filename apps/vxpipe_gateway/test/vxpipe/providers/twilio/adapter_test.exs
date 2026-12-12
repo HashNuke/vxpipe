@@ -23,6 +23,15 @@ defmodule Vxpipe.Providers.Twilio.AdapterTest do
 
   setup :verify_on_exit!
 
+  test "a definitive caller-ID rejection is bounded and does not redial" do
+    Req.Test.expect(__MODULE__, fn conn ->
+      conn |> put_status(400) |> Req.Test.json(%{code: 21210})
+    end)
+
+    assert {:error, :caller_id_rejected} = Adapter.dial(TwilioAdapter, command_config(), dial())
+    Req.Test.verify!(__MODULE__)
+  end
+
   test "creates one outbound call with inline media TwiML and asynchronous callbacks" do
     Req.Test.expect(__MODULE__, fn conn ->
       assert conn.method == "POST"

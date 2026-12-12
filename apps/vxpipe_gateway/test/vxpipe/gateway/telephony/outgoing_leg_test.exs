@@ -229,6 +229,42 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     await_cleanup_complete(managed.tracker)
   end
 
+  for accepted? <- [false, true] do
+    test "a definitive caller-ID rejection after callback acceptance=#{accepted?} settles the managed leg once",
+         c do
+      managed = managed_room()
+
+      assert {:ok, leg} =
+               start_managed_leg(
+                 c,
+                 managed,
+                 service(self(), api_key: "blocked:#{:erlang.pid_to_list(self())}")
+               )
+
+      monitor = Process.monitor(leg)
+      assert_receive {:test_telephony_dial, _}, 1_000
+      assert_receive {:test_telephony_dial_pending, worker}, 1_000
+
+      if unquote(accepted?) do
+        assert :ok = OutgoingLeg.dispatch(leg, outgoing_event(c.leg_id), 1_000)
+        assert :ok = OutgoingLeg.await(leg, 1_000)
+      end
+
+      send(worker, :reject_test_caller_id)
+
+      if unquote(accepted?) do
+        assert :ok = OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
+      else
+        assert {:error, :caller_id_rejected} = OutgoingLeg.await(leg, 1_000)
+      end
+
+      assert :ok = stop_managed_room(managed)
+      assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 2_000
+      await_cleanup_complete(managed.tracker)
+      refute_received {:test_telephony_dial, _}
+    end
+  end
+
   test "managed dispatched error remains correlated beyond legacy retirement for authenticated end",
        c do
     managed = managed_room()
@@ -252,6 +288,8 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert :ok = OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
     assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 1_000
     await_cleanup_complete(managed.tracker)
+    assert_received {:test_telephony_dial, _}
+    refute_received {:test_telephony_dial, _}
   end
 
   test "managed tracker loss closes original carrier without recreating completion ownership",
@@ -919,6 +957,18 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
 
     plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, service_options(self()))
 
+    plan = %{
+      plan
+      | participants:
+          Map.new(plan.participants, fn
+            {key, %{connection: %{mode: :dial}} = participant} ->
+              {key, %{participant | outbound_from: "+15550001000"}}
+
+            other ->
+              other
+          end)
+    }
+
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
                outbound_leg_connector:
@@ -1055,7 +1105,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
              Vxpipe.Gateway.Telephony.WebhookService.scoped_telnyx_owner(:platform, body)
   end
 
-  test "rejects an inbound-only service before submitting a dial", context do
+  test "a service without a default number still dials the request from", context do
     service = service(self(), outbound_number: nil)
 
     assert {:ok, leg} =
@@ -1063,6 +1113,22 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
                LegSupervisor,
                context.leg_id,
                request(),
+               service,
+               context.media_admission
+             )
+
+    assert :ok = OutgoingLeg.await(leg, 1_000)
+    assert_receive {:test_telephony_dial, %{from: "+15550001000", to: "+15550001001"}}
+  end
+
+  test "a request without a from is rejected before submitting a dial", context do
+    service = service(self(), outbound_number: nil)
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               %{request() | from: nil},
                service,
                context.media_admission
              )
@@ -1341,11 +1407,15 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
 
   for invalid <- [:request, :service] do
     test "invalid #{invalid} is rejected before usage or media access", context do
-      request = if unquote(invalid) == :request, do: %{request() | to: "invalid"}, else: request()
+      request =
+        if unquote(invalid) == :request, do: %{request() | from: "invalid"}, else: request()
+
       service = service(self(), [])
 
       service =
-        if unquote(invalid) == :service, do: %{service | outbound_number: nil}, else: service
+        if unquote(invalid) == :service,
+          do: %{service | identity: %{service.identity | provider: :other}},
+          else: service
 
       assert {:ok, leg} =
                LegSupervisor.start_outgoing(
@@ -1644,6 +1714,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
       service_id: "telnyx-primary",
       service_reference:
         Vxpipe.Gateway.TestTelephonyServiceRepository.reference(service_options(self())),
+      from: "+15550001000",
       to: "+15550001001"
     }
   end

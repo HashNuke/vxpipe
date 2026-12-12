@@ -71,6 +71,8 @@ defmodule Vxpipe.Providers.Twilio.DialCommand do
 
   defp submission({:accepted, _invalid}), do: {:error, :invalid_twilio_command_response}
 
+  defp submission(:caller_id_rejected), do: {:error, :caller_id_rejected}
+
   defp submission({:rejected, status}),
     do: {:error, {:twilio_command_rejected, status}}
 

@@ -191,6 +191,9 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
     |> continue()
   end
 
+  defp submitted({:error, :caller_id_rejected}, state),
+    do: state |> fail(:caller_id_rejected, :failed) |> continue()
+
   defp submitted({:error, _reason}, %{cleanup: cleanup, dial_dispatched?: true} = state)
        when not is_nil(cleanup),
        do: state |> succeed(:unknown, nil) |> OutgoingLegLifecycle.adopted() |> continue()

@@ -4,7 +4,8 @@ defmodule Vxpipe.Providers.Twilio.VoiceClient do
   @default_base_url "https://api.twilio.com/2010-04-01"
 
   @type form :: [{String.t(), String.t()}]
-  @type outcome :: {:accepted, map()} | {:rejected, pos_integer()} | :unknown
+  @type outcome ::
+          {:accepted, map()} | {:rejected, pos_integer()} | :caller_id_rejected | :unknown
 
   @spec dial(keyword(), String.t(), String.t(), form()) :: outcome()
   def dial(options, account_sid, auth_token, form) do
@@ -61,7 +62,9 @@ defmodule Vxpipe.Providers.Twilio.VoiceClient do
       error_code: error_code(body)
     })
 
-    {:rejected, status}
+    if operation == :dial and error_code(body) in [21210, 21212],
+      do: :caller_id_rejected,
+      else: {:rejected, status}
   end
 
   defp classify(%Req.Response{}, _operation), do: :unknown

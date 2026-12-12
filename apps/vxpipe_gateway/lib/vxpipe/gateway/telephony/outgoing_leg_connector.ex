@@ -107,6 +107,9 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegConnector do
         OutgoingLeg.abandon(leg)
         {:error, :outbound_connection_unavailable}
 
+      {:error, :caller_id_rejected} = rejection ->
+        rejection
+
       {:error, :telephony_leg_unavailable} when purpose == :initial ->
         unknown_reference(supervisor, leg, leg_id)
 

@@ -3,7 +3,8 @@ defmodule Vxpipe.Providers.Telnyx.VoiceClient do
 
   @default_base_url "https://api.telnyx.com/v2"
 
-  @type outcome :: {:accepted, map()} | {:rejected, pos_integer()} | :unknown
+  @type outcome ::
+          {:accepted, map()} | {:rejected, pos_integer()} | :caller_id_rejected | :unknown
 
   @spec dial(keyword(), map()) :: outcome()
   def dial(options, payload), do: request(options, "/calls", payload)
@@ -41,7 +42,7 @@ defmodule Vxpipe.Providers.Telnyx.VoiceClient do
              redirect: false
            )
            |> Req.request() do
-      classify(response)
+      classify(response, path)
     else
       {:error, _reason} -> :unknown
     end
@@ -51,14 +52,21 @@ defmodule Vxpipe.Providers.Telnyx.VoiceClient do
     _kind, _reason -> :unknown
   end
 
-  defp classify(%Req.Response{status: status, body: body})
+  defp classify(%Req.Response{status: status, body: body}, _path)
        when status in 200..299 and is_map(body),
        do: {:accepted, body}
 
-  defp classify(%Req.Response{status: status}) when status in 400..499,
+  defp classify(%Req.Response{status: status, body: %{"errors" => errors}}, "/calls")
+       when status in 400..499 and is_list(errors) do
+    if Enum.any?(errors, &match?(%{"source" => %{"pointer" => "/from"}}, &1)),
+      do: :caller_id_rejected,
+      else: {:rejected, status}
+  end
+
+  defp classify(%Req.Response{status: status}, _path) when status in 400..499,
     do: {:rejected, status}
 
-  defp classify(%Req.Response{}), do: :unknown
+  defp classify(%Req.Response{}, _path), do: :unknown
 
   defp required_option(options, key) do
     case Keyword.get(options, key) do

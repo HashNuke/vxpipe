@@ -50,7 +50,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
          event.provider == service.identity.provider and
          event.provider_connection_id == service.identity.provider_connection_id and
          optional_identifier?(event.provider_call_session_id) and
-         event.from == service.outbound_number and event.to == request.to do
+         event.from == request.from and event.to == request.to do
       {:ok,
        binding(
          leg_id,
@@ -72,7 +72,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
   def pending_event?(event, leg_id, request, service) do
     Event.valid?(event) and event.provider == service.identity.provider and
       event.provider_connection_id == service.identity.provider_connection_id and
-      event.leg_id in [nil, leg_id] and event.from in [nil, service.outbound_number] and
+      event.leg_id in [nil, leg_id] and event.from in [nil, request.from] and
       event.to in [nil, request.to]
   end
 
@@ -91,6 +91,8 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
       provider_call_leg_id: call_leg_id,
       provider_call_session_id: call_session_id,
       client_state_leg_id: leg_id,
+      from: request.from,
+      to: request.to,
       leg: leg
     }
   end

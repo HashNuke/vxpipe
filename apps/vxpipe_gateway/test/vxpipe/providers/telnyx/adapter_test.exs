@@ -8,6 +8,15 @@ defmodule Vxpipe.Providers.Telnyx.AdapterTest do
 
   setup :verify_on_exit!
 
+  test "a definitive caller-ID rejection is bounded and does not redial" do
+    Req.Test.expect(__MODULE__, fn conn ->
+      conn |> put_status(400) |> Req.Test.json(%{errors: [%{source: %{pointer: "/from"}}]})
+    end)
+
+    assert {:error, :caller_id_rejected} = Adapter.dial(TelnyxAdapter, config(), dial())
+    Req.Test.verify!(__MODULE__)
+  end
+
   test "dials an authorized leg with bidirectional Opus media and no automatic retry" do
     Req.Test.expect(__MODULE__, fn conn ->
       assert conn.method == "POST"

@@ -30,6 +30,7 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecoveryPeer do
       participant_id: participant.participant_id,
       service_id: participant.connection.service,
       service_reference: participant.telephony_service,
+      from: participant.outbound_from,
       to: participant.connection.number
     }
 
@@ -109,7 +110,7 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecoveryPeer do
   defp start_dial(state) do
     command = %{
       id: state.id,
-      from: state.service.outbound_number,
+      from: state.request.from,
       to: state.request.to,
       caller: state.caller.provider_call_control_id,
       callback_url: ProviderEndpoint.event_url(state.service, state.id),
@@ -227,6 +228,8 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecoveryPeer do
     end
   end
 
+  defp result(%{control: nil} = state, :dial, {:error, :caller_id_rejected}), do: rejected(state)
+
   defp result(%{control: nil} = state, :dial, {:error, {:telnyx_command_rejected, _}}),
     do: rejected(state)
 
@@ -242,7 +245,10 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecoveryPeer do
   defp accept_event(state, event) do
     with true <- event.provider_connection_id == state.caller.provider_connection_id,
          true <-
-           event.kind != :outgoing or (event.leg_id == state.id and event.to == state.request.to),
+           event.kind != :outgoing or
+             (event.leg_id == state.id and event.to == state.request.to),
+         true <- address_matches?(state.request.from, event.from),
+         true <- address_matches?(state.request.to, event.to),
          {:ok, state} <-
            identify(
              state,
@@ -310,6 +316,9 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecoveryPeer do
 
   defp apply_event(state, event),
     do: maybe_end(%{state | usage: LegUsage.observe(state.usage, event)})
+
+  defp address_matches?(_expected, nil), do: true
+  defp address_matches?(expected, actual), do: is_binary(expected) and expected == actual
 
   defp abandon_leg(%{phase: phase} = state) when phase in [:prepared, :starting_wait],
     do: %{

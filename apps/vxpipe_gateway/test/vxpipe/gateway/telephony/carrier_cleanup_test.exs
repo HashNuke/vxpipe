@@ -467,6 +467,7 @@ defmodule Vxpipe.Gateway.Telephony.CarrierCleanupTest do
       incarnation_id: binding.incarnation_id,
       participant_id: "participant",
       service_id: "telnyx-primary",
+      from: "+15550001000",
       to: "+15550001001"
     }
 

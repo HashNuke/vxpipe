@@ -333,6 +333,48 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     end
   end
 
+  for {response, public_reason, history_cause} <- [
+        {:caller_id_rejected, :caller_id_rejected, "caller_id_rejected"},
+        {:failed, :destination_disconnected, "destination_connection_unavailable"}
+      ] do
+    test "a #{response} dial fails once and records its transfer reason" do
+      plan = compile_plan()
+      caller = Map.fetch!(plan.participants, "caller")
+      connector = {TestOutboundLegConnector, %{observer: self(), result: unquote(response)}}
+
+      assert {:ok, room} =
+               CallEngine.TestCallStartup.start_call(plan,
+                 outbound_leg_connector: connector,
+                 archive: [
+                   enabled: true,
+                   writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                   maximum_pending_facts: 64,
+                   retry_delay_ms: 5,
+                   drain_timeout_ms: 1_000
+                 ]
+               )
+
+      sink = start_supervised!({TestAudioOutputSink, observer: self()})
+      assert {:ok, _} = attach(plan, room, caller, "caller-connection", sink)
+      CallEngine.TestCallStartup.await_ready(plan.room_id)
+      begin_transfer(plan, room, caller, "single-dial")
+      assert_receive {:test_outbound_leg_connect, _, _, _}, 2_000
+
+      assert_receive {:vxpipe_transfer_progress, _,
+                      %{phase: :recovered, reason: unquote(public_reason)}},
+                     2_000
+
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :participant_transfer_failed,
+                        payload: %{"cause" => unquote(history_cause)}
+                      }},
+                     2_000
+
+      refute_received {:test_outbound_leg_connect, _, _, _}
+    end
+  end
+
   test "an unanswered phone destination is disconnected at the original transfer deadline" do
     plan = compile_plan(transfer_timeout_ms: 1_000)
     caller = Map.fetch!(plan.participants, "caller")
@@ -605,6 +647,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                      connection: %{
                        service: "primary-phone",
                        mode: "dial",
+                       caller_id: %{type: "number", number: "+15550001201"},
                        number_from_variable: %{
                          section: "routing",
                          variable: "support_number"

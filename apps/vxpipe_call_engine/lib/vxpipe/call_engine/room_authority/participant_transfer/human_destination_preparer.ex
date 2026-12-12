@@ -13,7 +13,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @type failure_reason ::
-          :destination_connection_unavailable
+          :caller_id_rejected
+          | :destination_connection_unavailable
           | :destination_plan_unavailable
           | :destination_text_to_speech_unavailable
 
@@ -138,6 +139,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
              remaining_ms
            ) do
         {:ok, leg} -> {:ok, leg}
+        {:error, :caller_id_rejected} = rejection -> rejection
         {:error, _reason} -> {:error, :destination_connection_unavailable}
       end
     else

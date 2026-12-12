@@ -8,6 +8,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
 
   @failure_causes [
     :call_ended,
+    :caller_id_rejected,
     :deadline_elapsed,
     :destination_commit_unavailable,
     :destination_connection_unavailable,
@@ -25,6 +26,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
 
   @type failure_cause ::
           :call_ended
+          | :caller_id_rejected
           | :deadline_elapsed
           | :destination_commit_unavailable
           | :destination_connection_unavailable

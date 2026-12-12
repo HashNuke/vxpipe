@@ -28,7 +28,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
     :client_state_leg_id,
     :leg
   ]
-  defstruct @enforce_keys ++ [cleanup_binding: nil, caller_recovery?: false]
+  defstruct @enforce_keys ++ [cleanup_binding: nil, caller_recovery?: false, from: nil, to: nil]
 
   @type t :: %__MODULE__{
           provider: atom(),
@@ -46,6 +46,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
           client_state_leg_id: String.t(),
           leg: pid(),
           caller_recovery?: boolean(),
+          from: nil | String.t(),
+          to: nil | String.t(),
           cleanup_binding: map() | nil
         }
 
@@ -94,8 +96,13 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
       event.provider_connection_id == binding.provider_connection_id and
       event.provider_call_control_id == binding.provider_call_control_id and
       event.provider_call_leg_id == binding.provider_call_leg_id and
-      event.provider_call_session_id == binding.provider_call_session_id
+      event.provider_call_session_id == binding.provider_call_session_id and
+      address_matches?(binding.from, event.from) and address_matches?(binding.to, event.to)
   end
+
+  defp address_matches?(nil, _event), do: true
+  defp address_matches?(_binding, nil), do: true
+  defp address_matches?(binding, event), do: binding == event
 
   defp present?(value), do: is_binary(value) and value != ""
   defp optional_identifier?(nil), do: true

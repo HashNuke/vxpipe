@@ -52,8 +52,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
     if valid_leg_id?(leg_id) and OutboundLegRequest.valid?(request) and
          identity.provider in [:telnyx, :twilio] and
          identity.service_id == request.service_id and
-         matching_scope?(identity.scope, request.tenant_id) and
-         is_binary(service.outbound_number) do
+         matching_scope?(identity.scope, request.tenant_id) do
       :ok
     else
       {:error, :invalid_outbound_telephony_request}
@@ -69,7 +68,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
   defp dial_request(leg_id, request, service, token) do
     %Dial{
       leg_id: leg_id,
-      from: service.outbound_number,
+      from: request.from,
       to: request.to,
       callback_url: ProviderEndpoint.event_url(service, leg_id),
       media_url: ProviderEndpoint.media_url(service, token),
