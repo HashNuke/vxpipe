@@ -1,5 +1,5 @@
 defmodule Vxpipe.CallEngine.ProcessNamesTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   alias Vxpipe.CallEngine.ProcessNames
 
   test "one configured namespace supports current holder lookup and restart" do
@@ -10,22 +10,66 @@ defmodule Vxpipe.CallEngine.ProcessNamesTest do
 
     init = fn ->
       send(owner, {:started, self()})
-      :ok
+      {make_ref(), :initial}
     end
 
     first = start_supervised!(%{id: key, start: {Agent, :start_link, [init, [name: name]]}})
     assert_receive {:started, ^first}
     assert {:error, {:already_started, ^first}} = Agent.start_link(init, name: name)
     assert ProcessNames.whereis(key) == first
+    {old_generation, :initial} = Agent.get(name, & &1)
     monitor = Process.monitor(first)
     Process.exit(first, :kill)
     assert_receive {:DOWN, ^monitor, :process, ^first, :killed}
     assert_receive {:started, next}, 1000
     assert next != first
     assert ProcessNames.whereis(key) == next
-    assert Agent.get(name, & &1) == :ok
+    assert :stale = update_holder(name, old_generation)
+    assert {generation, :initial} = Agent.get(next, & &1)
+    assert :ok = update_holder(name, generation)
+    assert {^generation, :changed} = Agent.get(next, & &1)
     stop_supervised!(key)
     assert ProcessNames.whereis(key) == nil
+  end
+
+  defp update_holder(name, expected) do
+    Agent.get_and_update(name, fn
+      {^expected, _} -> {:ok, {expected, :changed}}
+      state -> {:stale, state}
+    end)
+  end
+
+  test "selection ignores a dead holder while the registry partition is processing its exit" do
+    key = {:speech, "t", "partition", "p", :tts}
+    name = ProcessNames.name(key)
+
+    child = %{
+      id: key,
+      start: {Agent, :start_link, [fn -> :ready end, [name: name]]},
+      restart: :temporary
+    }
+
+    first = start_supervised!(child)
+    monitor = Process.monitor(first)
+    [{_, partition, _, _}] = Supervisor.which_children(Vxpipe.CallEngine.RoomRegistry)
+
+    # Keep the dead row visible until the adapter has filtered it. This case
+    # runs synchronously and always resumes the shared partition.
+    :ok = :sys.suspend(partition)
+
+    next =
+      try do
+        Process.exit(first, :kill)
+        assert_receive {:DOWN, ^monitor, :process, ^first, :killed}
+        assert [] = ProcessNames.select_participant("t", "partition", "p")
+        assert is_nil(ProcessNames.whereis(key))
+        start_supervised!(child, id: :replacement)
+      after
+        :ok = :sys.resume(partition)
+      end
+
+    _ = :sys.get_state(partition)
+    assert [{^key, ^next}] = ProcessNames.select_participant("t", "partition", "p")
   end
 
   test "selection lists only matching speech and send fails for an absent holder" do

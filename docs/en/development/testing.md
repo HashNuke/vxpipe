@@ -332,6 +332,23 @@ admission, and arming admits exactly the active reference. The laws also
 check held status, rejection of unstamped media after arming and rejection
 of stale epochs after a hold and rearm.
 
+The [Call Engine laws](../../../apps/vxpipe_call_engine/test/laws) cover
+participant-owned speech. They check the real process key and participant
+scope functions and use the real STS capability check during origin replacement.
+The concurrent models cover registration and restart, delayed work after ID
+reuse, temporary tree ownership and shutdown, and monitor and policy release
+before retirement. Transfer cases check destination visibility and cancellation,
+private STT promotion, attachment changes and STS completion acknowledgement.
+
+Each concurrent scenario has a 96-transition budget and a minimum translation
+depth of eight. Module docs map the models to the implementation. The models
+assume atomic name resolution, serialized room callbacks and responsive policy
+calls. They do not prove recovery from registry loss or arbitrary provider
+failures. Plain `mix test` exercises the adapter and real supervision trees in
+[ProcessNamesTest](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/process_names_test.exs)
+and [ParticipantSupervisorTest](../../../apps/vxpipe_call_engine/test/vxpipe/call_engine/participant_supervisor_test.exs).
+Keep these law modules synchronous so only one proof group runs at a time.
+
 For pure code, Lean checks the translated implementation for every input
 satisfying `requires:`. Keep these conditions minimal and demonstrate that
 a deliberate mutation fails. Concurrent laws cover modeled interleavings

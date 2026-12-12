@@ -2,8 +2,12 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine.AgentActivationSupervisor
+  alias Vxpipe.CallEngine.Capability.TextToSpeech.Tree
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor, as: Speech
+  alias Vxpipe.CallEngine.ParticipantSupervisor
+  alias Vxpipe.CallEngine.ProcessNames
+  alias Vxpipe.CallEngine.Provider.MorseCodeTTS.Session, as: MorseSession
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding
   alias Vxpipe.CallEngine.RoomParticipantSupervisor
   alias Vxpipe.CallEngine.Usage.ProviderContext
@@ -39,7 +43,7 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
     refute is_pid(participant_supervisor)
 
     assert {:ok, ^participant_supervisor, ^participant} =
-             Vxpipe.CallEngine.ParticipantSupervisor.lookup(
+             ParticipantSupervisor.lookup(
                "tenant-test",
                command.room_id,
                participant_id
@@ -110,8 +114,18 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
     command = join_command(unique_id("room"), unique_id("human"), :human)
     assert {:ok, old, _} = RoomParticipantSupervisor.start_participant(incarnation, command)
 
-    supervisor =
-      GenServer.whereis(Vxpipe.CallEngine.ParticipantSupervisor.capabilities(old))
+    room = command.room_id
+    id = command.participant_id
+    assert {:participant, "tenant-test", ^room, ^id, generation} = ProcessNames.key(old)
+    capabilities = ParticipantSupervisor.capabilities(old)
+
+    assert {:participant_capabilities, "tenant-test", ^room, ^id, ^generation} =
+             ProcessNames.key(capabilities)
+
+    assert {:error, :participant_already_exists} =
+             RoomParticipantSupervisor.start_participant(incarnation, command)
+
+    supervisor = GenServer.whereis(capabilities)
 
     child = {Agent, fn -> :ready end}
     assert {:ok, pid} = Speech.start_child(old, child)
@@ -122,6 +136,8 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
     assert [] = DynamicSupervisor.which_children(supervisor)
     assert :ok = RoomParticipantSupervisor.stop_participant(incarnation, old)
     assert {:ok, new, _} = RoomParticipantSupervisor.start_participant(incarnation, command)
+    refute new == old
+    assert {:ok, ^new, _} = ParticipantSupervisor.lookup("tenant-test", room, id)
     assert {:ok, replacement} = Speech.start_child(new, child)
     assert {:error, :participant_unavailable} = Speech.start_child(old, child)
     assert {:error, :participant_unavailable} = Speech.start_child(nil, child)
@@ -195,6 +211,95 @@ defmodule Vxpipe.CallEngine.ParticipantSupervisorTest do
 
     assert {:ok, _human_supervisor, _human} =
              RoomParticipantSupervisor.start_participant(incarnation_id, human_command)
+  end
+
+  describe "temporary speech tree" do
+    setup do
+      incarnation = unique_id("rinc")
+      start_supervised!({RoomParticipantSupervisor, incarnation_id: incarnation})
+      command = join_command(unique_id("room"), unique_id("human"), :human)
+      {:ok, owner, _} = RoomParticipantSupervisor.start_participant(incarnation, command)
+
+      {:ok, voice} =
+        Speech.start_text_to_speech(
+          owner,
+          incarnation,
+          self(),
+          command.participant_id,
+          {MorseSession, []},
+          [],
+          1
+        )
+
+      %{incarnation: incarnation, owner: owner, voice: voice}
+    end
+
+    test "repeated direct stop removes the tree without restarting it", %{
+      owner: owner,
+      voice: voice
+    } do
+      tree = Tree.parent(voice)
+      supervisor = Vxpipe.CallEngine.SpeechOwnership.assert_owned(owner, tree)
+      tree_ref = Process.monitor(tree)
+      voice_ref = Process.monitor(voice)
+      assert :ok = Speech.stop_text_to_speech(voice)
+      assert :ok = Speech.stop_text_to_speech(voice)
+      assert_receive {:DOWN, ^tree_ref, :process, ^tree, :shutdown}
+      assert_receive {:DOWN, ^voice_ref, :process, ^voice, :shutdown}
+      assert [] = DynamicSupervisor.which_children(supervisor)
+      refute_received {:DOWN, _, :process, ^tree, _}
+    end
+
+    test "retirement with a live binding delivers voice DOWN", context do
+      %{incarnation: incarnation, owner: owner, voice: voice} = context
+      monitor = Process.monitor(voice)
+      assert :ok = RoomParticipantSupervisor.stop_participant(incarnation, owner)
+      assert_receive {:DOWN, ^monitor, :process, ^voice, :shutdown}
+    end
+
+    test "a retirement marker alone leaves the current generation open", context do
+      %{incarnation: incarnation, owner: owner} = context
+      marker = {:retiring_participant, ProcessNames.key(owner)}
+      assert :ok = ProcessNames.register(marker, nil)
+      assert RoomParticipantSupervisor.retiring?(owner)
+      assert {:ok, child} = Speech.start_child(owner, {Agent, fn -> :started end})
+      monitor = Process.monitor(child)
+      assert :ok = RoomParticipantSupervisor.stop_participant(incarnation, owner)
+      assert_receive {:DOWN, ^monitor, :process, ^child, :shutdown}
+    end
+
+    test "an independent policy watcher sees loss if release waits until after retirement",
+         context do
+      %{incarnation: incarnation, owner: owner, voice: voice} = context
+      room = self()
+
+      watcher =
+        start_supervised!(
+          {Task,
+           fn ->
+             monitor = Process.monitor(voice)
+             send(room, :watching)
+
+             receive do
+               {:DOWN, ^monitor, :process, ^voice, _} ->
+                 send(room, :enforcer_down)
+
+                 receive do
+                   :release -> send(room, :released_after_loss)
+                 end
+
+               :release ->
+                 Process.demonitor(monitor, [:flush])
+             end
+           end}
+        )
+
+      assert_receive :watching
+      assert :ok = RoomParticipantSupervisor.stop_participant(incarnation, owner)
+      assert_receive :enforcer_down
+      send(watcher, :release)
+      assert_receive :released_after_loss
+    end
   end
 
   defp activation_options(activation_id, participant_id) do
