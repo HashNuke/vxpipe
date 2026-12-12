@@ -301,7 +301,7 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
       event = key_event.(digit)
 
       assert :ok =
-               TestTelephonySocket.run(socket, fn -> OutgoingLeg.dispatch(leg, event, 5_000) end)
+               TestTelephonySocket.dispatch_keypad(socket, leg, event)
 
       event.provider_event_id
     end
