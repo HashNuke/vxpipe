@@ -407,6 +407,39 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
              )
   end
 
+  test "rejected publication persists the refreshed caller-ID issues on the same row", c do
+    input =
+      phone_flow_input()
+      |> put_in([:participants, "staff"], %{
+        type: "human",
+        connection: %{
+          service: "primary-phone",
+          mode: "dial",
+          number: "+15550001201",
+          caller_id: %{type: "incoming_number"}
+        }
+      })
+      |> update_in([:defaults, :capabilities], &Map.delete(&1, :model_inference))
+
+    absent =
+      Keyword.put(c.options, :number_reader, fn _, _ -> {:ok, %{numbers: [], next_page: nil}} end)
+
+    present =
+      Keyword.put(c.options, :number_reader, fn _, %{search: n} ->
+        {:ok, %{numbers: [%{number: n}], next_page: nil}}
+      end)
+
+    assert {:ok, draft} = Flows.save(c.tenant.key, input, absent)
+    assert length(draft.validation_errors) == 2
+
+    assert {:error, {:flow_not_publishable, [%{"code" => "missing_model_selection"}] = issues}} =
+             Flows.publish(c.tenant.key, draft.flow_id, draft.revision, present)
+
+    assert {:ok, stored} = Flows.fetch(c.tenant.key, draft.flow_id, draft.revision, present)
+    assert stored.validation_errors == issues
+    assert is_nil(stored.published_at)
+  end
+
   test "persists and resolves only published inbound telephony routes", %{
     tenant: tenant,
     options: options

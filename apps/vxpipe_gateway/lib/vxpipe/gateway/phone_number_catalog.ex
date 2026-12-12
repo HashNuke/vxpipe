@@ -1,6 +1,16 @@
 defmodule Vxpipe.Gateway.PhoneNumberCatalog do
   @moduledoc "Bounded, read-only inventory of existing carrier-owned voice numbers."
 
+  def read(snapshot, %{search: search, page: page}) do
+    list(
+      snapshot.service.provider,
+      snapshot.service.provider_connection_id,
+      snapshot.credential.payload,
+      search,
+      page
+    )
+  end
+
   def list(provider, connection, credentials, search, page, options \\ []) do
     case provider do
       "twilio" ->

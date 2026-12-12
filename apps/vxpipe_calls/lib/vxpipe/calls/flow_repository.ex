@@ -42,6 +42,8 @@ defmodule Vxpipe.Calls.FlowRepository do
               {:ok, [map()]} | {:error, term()}
   @callback upsert_voice_summary(context(), String.t(), String.t(), pos_integer(), map()) ::
               :ok | {:error, term()}
+  @callback update_validation_errors(context(), String.t(), String.t(), pos_integer(), [map()]) ::
+              :ok | {:error, term()}
   @callback publish_revision(context(), String.t(), String.t(), pos_integer(), DateTime.t()) ::
               {:ok, FlowRevision.t()} | {:error, term()}
   @callback resolve_route(context(), String.t(), String.t()) ::

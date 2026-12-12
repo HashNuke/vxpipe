@@ -8,6 +8,10 @@ defmodule Vxpipe.Calls.FlowErrors do
   """
   alias Vxpipe.CallEngine.Error
 
+  @draft_codes [:missing_model_selection, :opening_model_conflict] ++
+                 Vxpipe.Calls.FlowCallerIds.codes()
+  @public_draft_codes Enum.map(@draft_codes, &Atom.to_string/1)
+
   @failures %{
     phone_number_in_use:
       {409, "This phone number is already assigned to another published flow."},
@@ -22,6 +26,15 @@ defmodule Vxpipe.Calls.FlowErrors do
   }
 
   @spec response(term()) :: {pos_integer(), map()}
+  def response(%Error{code: :phone_numbers_unavailable}),
+    do:
+      {503,
+       %{
+         code: "phone_numbers_unavailable",
+         reason: "The service voice inventory is unavailable.",
+         retryable: true
+       }}
+
   def response(%Error{code: code} = error) do
     case Map.fetch(@failures, code) do
       {:ok, {status, reason}} ->
@@ -103,11 +116,11 @@ defmodule Vxpipe.Calls.FlowErrors do
   def validation_errors(_invalid), do: []
 
   defp project(%Error{code: code, details: details})
-       when code in [:missing_model_selection, :opening_model_conflict],
+       when code in @draft_codes,
        do: draft_issue(code, details)
 
   defp project(%{"code" => code, "details" => details})
-       when code in ["missing_model_selection", "opening_model_conflict"],
+       when code in @public_draft_codes,
        do: draft_issue(code, details)
 
   defp project(%Error{code: code, details: details})
