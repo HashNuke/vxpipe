@@ -1,6 +1,8 @@
 defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
   @moduledoc false
 
+  @derive {Inspect, except: [:outbound_from]}
+
   alias Vxpipe.CallEngine.Flow.ConnectionIntent
   alias Vxpipe.CallEngine.Flow.Guardrails
   alias Vxpipe.CallEngine.Flow.TransferHistory
@@ -28,6 +30,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
   defstruct @enforce_keys ++
               [
                 briefing_template: nil,
+                outbound_from: nil,
                 keypad_actions: [],
                 wait_for_key_ms: nil,
                 on_no_key: nil,
@@ -61,6 +64,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan.Participant do
           while_present: MediaPolicy.t(),
           tools: %{optional(String.t()) => ToolBinding.t()},
           briefing_template: nil | Solid.Template.t(),
+          outbound_from: nil | String.t(),
           keypad_actions: [Vxpipe.CallEngine.Flow.KeypadAction.t()],
           transfers: [String.t()],
           transfer_history: nil | TransferHistory.t(),

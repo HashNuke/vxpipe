@@ -11,8 +11,7 @@ defmodule Vxpipe.Calls.CallClaims do
     PreparedCall,
     Principal,
     Repositories,
-    TelephonyPlanBindings,
-    TelephonyServices
+    TelephonyPlanBindings
   }
 
   def claim(actor, tenant, id, variables, to, key, options) when is_list(options) do
@@ -134,12 +133,17 @@ defmodule Vxpipe.Calls.CallClaims do
 
   defp callee(plan), do: Map.fetch!(plan.participants, plan.entry_caller)
 
-  # The caller ID this call was admitted with; publication and the claim lock below
-  # guarantee the service has one.
-  defp caller_id(plan, options) do
-    case TelephonyServices.resolve(plan.tenant_id, callee(plan).connection.service, options) do
-      {:ok, %{service: %{outbound_number: number}}} when is_binary(number) -> {:ok, number}
-      _unavailable -> TelephonyPlanBindings.caller_id_missing(callee_service_path(plan))
+  # The caller ID this call was admitted with; the plan pins one immutable
+  # `from` per prepared leg, so the claim reuses the callee's resolved value.
+  defp caller_id(plan, _options) do
+    case callee(plan).outbound_from do
+      number when is_binary(number) ->
+        if Regex.match?(~r/\A\+[1-9][0-9]{1,14}\z/, number),
+          do: {:ok, number},
+          else: TelephonyPlanBindings.caller_id_missing(callee_service_path(plan))
+
+      _missing ->
+        TelephonyPlanBindings.caller_id_missing(callee_service_path(plan))
     end
   end
 

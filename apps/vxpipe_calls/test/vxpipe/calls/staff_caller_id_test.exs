@@ -194,6 +194,27 @@ defmodule Vxpipe.Calls.StaffCallerIdTest do
     assert prepared == [@first, @second]
   end
 
+  test "outgoing flows can only use explicit staff numbers", ctx do
+    source =
+      source()
+      |> Map.delete("incoming_call")
+      |> Map.put("outgoing_call", %{"callee" => "caller", "handled_by" => "agent"})
+      |> put_in(["participants", "caller", "connection"], %{
+        "service" => "primary-phone",
+        "mode" => "dial",
+        "number" => "+15550001000"
+      })
+      |> put_in(["participants", "one", "connection", "caller_id"], %{"type" => "incoming_number"})
+
+    Agent.update(ctx.inventory, fn _ -> MapSet.new([@first, @second]) end)
+    assert {:ok, draft} = FlowAuthoring.save(ctx.actor, ctx.tenant, source, ctx.options)
+
+    assert [
+             {"caller_id_incoming_unavailable",
+              ["participants", "one", "connection", "caller_id"]}
+           ] = issues(draft.validation_errors)
+  end
+
   test "duplicate numbers are checked once and a repeated page cursor is retryable", ctx do
     input = put_in(source(), ["participants", "two", "connection", "caller_id", "number"], @first)
     assert {:ok, draft} = FlowAuthoring.save(ctx.actor, ctx.tenant, input, ctx.options)

@@ -258,7 +258,8 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          transfer_history:
            if(participant.kind == :agent, do: %Flow.TransferHistory{mode: :fresh, turns: nil}),
          variable_permissions: participant.variable_permissions,
-         guardrails: participant.guardrails
+         guardrails: participant.guardrails,
+         outbound_from: outbound_from(flow, participant)
        }}
     end
   end
@@ -281,6 +282,31 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
       nil -> nil
     end
   end
+
+  defp outbound_from(_flow, %{
+         connection: %{
+           mode: :dial,
+           admission: :transfer,
+           caller_id: %{type: :number, number: number}
+         }
+       }),
+       do: number
+
+  defp outbound_from(%{direction: :incoming} = flow, %{
+         connection: %{
+           mode: :dial,
+           admission: :transfer,
+           service: service,
+           caller_id: %{type: :incoming_number}
+         }
+       }) do
+    case Map.fetch!(flow.participants, flow.entry_caller).connection do
+      %{mode: :receive, admission: :start_call, service: ^service, number: number} -> number
+      _ -> nil
+    end
+  end
+
+  defp outbound_from(_flow, _participant), do: nil
 
   defp participant_ids(participants) do
     Map.new(participants, fn {flow_key, participant} ->
