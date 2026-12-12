@@ -604,7 +604,7 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
 }
 
 function connection(fields: Fields, source: ObjectValue, key: string, value: unknown, path: string[]): void {
-  const item = fields.object(value, path, ["service", "mode", "admission", "number", "number_from_variable"]);
+  const item = fields.object(value, path, ["service", "mode", "admission", "number", "number_from_variable", "caller_id"]);
   const callee = record(source.outgoing_call) && source.outgoing_call.callee === key;
   fields.identifier(item.service, [...path, "service"]);
   fields.enumeration(item.mode, [...path, "mode"], ["receive", "dial"]);
@@ -613,6 +613,7 @@ function connection(fields: Fields, source: ObjectValue, key: string, value: unk
   if (item.service === "web") {
     if (item.mode === "dial") fields.issue([...path, "mode"], "dial mode requires a configured telephony service");
     for (const name of ["number", "number_from_variable"]) if (Object.hasOwn(item, name)) fields.issue([...path, name], "is not supported for web connections");
+    if (Object.hasOwn(item, "caller_id")) fields.issue([...path, "caller_id"], "is not supported for web connections");
     return;
   }
   const variable = Object.hasOwn(item, "number_from_variable");
@@ -627,4 +628,91 @@ function connection(fields: Fields, source: ObjectValue, key: string, value: unk
     fields.identifier(ref.variable, [...location, "variable"]);
   }
   if (number || (!callee && !variable)) fields.phone(item.number, [...path, "number"]);
+  validateCallerId(fields, source, key, item, path);
+}
+
+function isEligibleCallerIdTarget(source: ObjectValue, key: string, item: ObjectValue): boolean {
+  try {
+    const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+    if (!isTransferDestination(flowSource, key)) return false;
+  } catch {
+    return false;
+  }
+  return item.service !== "web" && item.mode === "dial";
+}
+
+function incomingCallerIdAvailable(source: ObjectValue, service: unknown): boolean {
+  if (typeof service !== "string" || !service) return false;
+  const incoming = record(source.incoming_call) ? (source.incoming_call as ObjectValue) : undefined;
+  const callerKey = incoming?.caller;
+  if (typeof callerKey !== "string" || !callerKey) return false;
+  const participants = record(source.participants) ? (source.participants as ObjectValue) : {};
+  const caller = record(participants[callerKey]) ? (participants[callerKey] as ObjectValue) : undefined;
+  if (!caller || caller.type !== "human" || !record(caller.connection)) return false;
+  const connection = caller.connection as ObjectValue;
+  if (connection.service !== service) return false;
+  if (connection.service === "web" || connection.mode !== "receive") return false;
+  if (connection.admission !== "start_call" && connection.admission !== undefined) return false;
+  return typeof connection.number === "string" && /^\+[1-9][0-9]{1,14}$/.test(connection.number);
+}
+
+function validateCallerId(
+  fields: Fields,
+  source: ObjectValue,
+  key: string,
+  item: ObjectValue,
+  path: string[],
+): void {
+  const location = [...path, "caller_id"];
+  const hasCallerId = Object.hasOwn(item, "caller_id");
+  const eligible = isEligibleCallerIdTarget(source, key, item);
+  if (!eligible) {
+    if (hasCallerId) fields.issue(location, "is only supported for transfer staff phone connections");
+    return;
+  }
+  if (!hasCallerId) {
+    fields.issues.push({
+      code: "caller_id_required",
+      path: location,
+      reason: "Choose a caller ID (Call from) for this transfer.",
+    });
+    return;
+  }
+  const value = item.caller_id;
+  if (!record(value)) {
+    fields.issue(location, "must have type incoming_number or type number with a number string");
+    return;
+  }
+  const type = (value as ObjectValue).type;
+  const keys = Object.keys(value as ObjectValue);
+  if (type === "incoming_number") {
+    if (keys.length !== 1) {
+      fields.issue(location, "must have type incoming_number or type number with a number string");
+      return;
+    }
+    if (!incomingCallerIdAvailable(source, item.service)) {
+      fields.issues.push({
+        code: "caller_id_incoming_unavailable",
+        path: location,
+        reason: "Same as incoming number needs a fixed phone incoming connection on the same service.",
+      });
+    }
+    return;
+  }
+  if (type === "number") {
+    if (keys.length !== 2 || typeof (value as ObjectValue).number !== "string") {
+      fields.issue(location, "must have type incoming_number or type number with a number string");
+      return;
+    }
+    const number = (value as ObjectValue).number as string;
+    if (!/^\+[1-9][0-9]{1,14}$/.test(number)) {
+      fields.issues.push({
+        code: "caller_id_invalid",
+        path: location,
+        reason: "Caller ID must be a valid E.164 number, for example +15550001000.",
+      });
+    }
+    return;
+  }
+  fields.issue(location, "must have type incoming_number or type number with a number string");
 }

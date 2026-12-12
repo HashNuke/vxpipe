@@ -117,6 +117,10 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
     case "unsupported_call_plan":
     case "flow_not_publishable":
     case "missing_model_selection":
+    case "caller_id_required":
+    case "caller_id_invalid":
+    case "caller_id_incoming_unavailable":
+    case "caller_id_not_in_inventory":
       return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The flow could not be validated."}`, "show", placed);
     case "provider_credential_unavailable":
       return failure(`No usable ${selectionName(source, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);

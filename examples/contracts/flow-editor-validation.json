@@ -2113,7 +2113,8 @@
           "value": {
             "service": "office",
             "mode": "dial",
-            "number": "+15550001002"
+            "number": "+15550001002",
+            "caller_id": {"type": "incoming_number"}
           }
         },
         {

@@ -7,6 +7,7 @@ import { ArrowLeft, CircleAlert, Code, EllipsisVertical, LoaderCircle, Pencil, R
 
 import { TextField } from "./editor-fields"
 import type { SourceIssue } from "./types"
+import { isPublishBlockingIssue } from "./draft-issues";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/admin/components/ui/dialog"
 
 import { Button } from "../components/ui/button"
@@ -24,6 +25,7 @@ export type EditorHeaderProps = {
   publication?: FlowPublication;
   dirty?: boolean;
   issueCount?: number;
+  allIssues?: SourceIssue[];
   readOnly?: boolean;
   saving?: boolean;
   publishing?: boolean;
@@ -56,6 +58,7 @@ export function FlowEditorHeader({
   publication,
   dirty = false,
   issueCount = 0,
+  allIssues,
   readOnly = false,
   onEditFlowName,
   onSaveDraft,
@@ -121,7 +124,11 @@ export function FlowEditorHeader({
             <CircleAlert className="h-4 w-4" />{issueCount} {issueCount === 1 ? "issue" : "issues"}
           </Button>}
           <div role="group" aria-label="Publish actions" className="inline-flex shrink-0 items-stretch border-l border-border">
-            <Button variant="ghost" size="sm" className="h-auto min-h-10 rounded-none px-3 has-[>svg]:px-3 focus-visible:ring-inset" onClick={onPublish} disabled={disabled || authoringDisabled || issueCount > 0 || jsonDraftCount > 0 || (saveDisabled && (dirty || revision === undefined))}>
+            <Button variant="ghost" size="sm" className="h-auto min-h-10 rounded-none px-3 has-[>svg]:px-3 focus-visible:ring-inset" onClick={onPublish} disabled={(() => {
+              if (disabled || authoringDisabled || jsonDraftCount > 0 || (saveDisabled && (dirty || revision === undefined))) return true;
+              if (allIssues) return allIssues.some(isPublishBlockingIssue);
+              return issueCount > 0;
+            })()}>
               {saving || publishing ? <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Rocket className="h-4 w-4" />}
               {saving ? "Saving…" : publishing ? "Publishing…" : "Publish"}
             </Button>
