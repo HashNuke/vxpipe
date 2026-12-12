@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.TestTelephonySocket do
   use GenServer
 
-  alias Vxpipe.Gateway.Telephony.{PlaybackMarks, SocketReadiness}
+  alias Vxpipe.Gateway.Telephony.{OutgoingLeg, PlaybackMarks, SocketReadiness}
 
   def start_link(options) do
     GenServer.start_link(__MODULE__, Keyword.fetch!(options, :observer))
@@ -10,6 +10,9 @@ defmodule Vxpipe.Gateway.TestTelephonySocket do
   def run(socket, operation) when is_pid(socket) and is_function(operation, 0) do
     GenServer.call(socket, {:run, operation}, 10_000)
   end
+
+  def dispatch_keypad(socket, leg, event),
+    do: GenServer.call(socket, {:dispatch_keypad, leg, event}, 10_000)
 
   def bind_readiness(socket, binding, stream_id),
     do: GenServer.call(socket, {:bind_readiness, binding, stream_id})
@@ -32,6 +35,7 @@ defmodule Vxpipe.Gateway.TestTelephonySocket do
        %{
          observer: observer,
          readiness: nil,
+         playback_marks: %PlaybackMarks{},
          callback: nil,
          socket: nil,
          sequence: 10,
@@ -42,6 +46,11 @@ defmodule Vxpipe.Gateway.TestTelephonySocket do
   @impl true
   def handle_call({:run, operation}, _from, state) do
     {:reply, operation.(), state}
+  end
+
+  def handle_call({:dispatch_keypad, leg, event}, _from, state) do
+    stamped = PlaybackMarks.stamp_dtmf(state.playback_marks, event)
+    {:reply, OutgoingLeg.dispatch(leg, stamped, 5_000), state}
   end
 
   def handle_call({:automatic_marks, enabled?}, _from, state) do
@@ -147,19 +156,20 @@ defmodule Vxpipe.Gateway.TestTelephonySocket do
     provider = state.readiness.binding.provider
 
     {:ok, frames, marks} =
-      PlaybackMarks.command(%PlaybackMarks{}, provider, stream_id, action, receiver, request)
+      PlaybackMarks.command(state.playback_marks, provider, stream_id, action, receiver, request)
 
-    Enum.each(frames, fn {:text, message} ->
-      case JSON.decode!(message) do
-        %{"event" => "mark", "mark" => %{"name" => name}} ->
-          PlaybackMarks.acknowledge(marks, name)
+    marks =
+      Enum.reduce(frames, marks, fn {:text, message}, pending ->
+        case JSON.decode!(message) do
+          %{"event" => "mark", "mark" => %{"name" => name}} ->
+            PlaybackMarks.acknowledge(pending, name)
 
-        _clear ->
-          :ok
-      end
-    end)
+          _clear ->
+            pending
+        end
+      end)
 
-    {:noreply, state}
+    {:noreply, %{state | playback_marks: marks}}
   end
 
   defp deliver({:text, message}, state) do
