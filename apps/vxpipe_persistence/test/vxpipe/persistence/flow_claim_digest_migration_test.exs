@@ -1,7 +1,9 @@
 defmodule Vxpipe.Persistence.FlowClaimDigestMigrationTest do
   use Vxpipe.Persistence.DataCase, async: false
 
+  alias Vxpipe.CallEngine.{Flow, ResolvedCallPlan}
   alias Vxpipe.Calls.CanonicalJSON
+  alias Vxpipe.Persistence.ResolvedPlanCodec
   alias Vxpipe.Persistence.Repo.Migrations.RenameFlowClaimDigests
 
   Code.require_file(
@@ -29,15 +31,17 @@ defmodule Vxpipe.Persistence.FlowClaimDigestMigrationTest do
     ]
 
     for {id, flow_id, requested_to} <- requests do
-      plan =
-        :erlang.term_to_binary(%{
-          __struct__: Vxpipe.CallEngine.ResolvedCallPlan,
-          flow_id: flow_id
-        })
+      plan = struct(ResolvedCallPlan, flow_id: flow_id, schema_version: Flow.schema_version())
 
       Repo.query!(
         "INSERT INTO calls VALUES ($1, 3, $2, $3, $4, $5)",
-        [id, plan, variables, to, digest("call_spec_id", flow_id, variables, requested_to)]
+        [
+          id,
+          ResolvedPlanCodec.encode(plan),
+          variables,
+          to,
+          digest("call_spec_id", flow_id, variables, requested_to)
+        ]
       )
     end
 
@@ -50,7 +54,9 @@ defmodule Vxpipe.Persistence.FlowClaimDigestMigrationTest do
           RenameFlowClaimDigests,
           :forward,
           direction,
-          direction, log: false)
+          direction,
+          log: false
+        )
       end)
 
       for {id, flow_id, requested_to} <- requests do
