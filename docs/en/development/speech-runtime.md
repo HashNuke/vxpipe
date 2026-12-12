@@ -18,6 +18,11 @@ Each participant has a `ParticipantCapabilitySupervisor` beneath its
 participant stops those trees. A speech worker failure does not by itself
 restart the participant.
 
+Delayed starts and cancellations carry the participant generation that
+authorized them. A new attachment also gets its own token, even when the
+subscriber reconnects with the same ID. The [Call Engine laws](testing.md#formal-verification)
+check these boundaries, transfer ownership and release before retirement.
+
 | Speech tree | Lifetime owner |
 | --- | --- |
 | Connection STT and media ingress | The human on that connection. Detaching a connection stops only its own pair. |

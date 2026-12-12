@@ -8,4 +8,4 @@ for {app, _description, _version} <- Application.loaded_applications(),
 end
 
 # Billed long sessions are selected only through their explicit long tags.
-ExUnit.start(exclude: [:integration, :live_providers, :live_long])
+ExUnit.start(exclude: [:integration, :live_providers, :live_long, :laws])
