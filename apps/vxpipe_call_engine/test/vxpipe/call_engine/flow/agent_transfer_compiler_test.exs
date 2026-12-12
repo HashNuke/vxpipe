@@ -59,8 +59,12 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
   test "a fresh VM safely decodes keypad actions and compiled private briefings", %{tmp_dir: dir} do
     input =
       transfer_flow()
+      |> put_in([:participants, "staff"], %{
+        type: "human",
+        connection: %{service: "web", mode: "receive", admission: "transfer"}
+      })
       |> put_in(
-        [:participants, "caller", :transfer_notice],
+        [:participants, "staff", :transfer_notice],
         "{% for n in (1..2) %}{% assign label = ticket.flag | default: 'hold' %}{% capture line %}{{ n }} {{ label }}{% endcapture %}{{ line }}{% endfor %}"
       )
       |> put_in([:participants, "caller", :keypad_actions], %{
@@ -76,6 +80,7 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
 
     assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
     assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+    assert plan.participants["staff"].briefing_template
     path = Path.join(dir, "plan.etf")
     File.write!(path, :erlang.term_to_binary(plan))
     paths = Enum.flat_map(:code.get_path(), &["-pa", List.to_string(&1)])
