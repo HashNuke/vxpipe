@@ -19,6 +19,9 @@ defmodule Vxpipe.Persistence.TelephonyFlowCredentialsTest do
       call_repository: {CallStore, Repo},
       provider_credential_repository: {ProviderCredentialStore, context},
       telephony_service_repository: {TelephonyServiceStore, context},
+      number_reader: fn _, %{search: "+15550001201", page: nil} ->
+        {:ok, %{numbers: [%{number: "+15550001201"}], next_page: nil}}
+      end,
       registries: %{host_tools: %{}}
     ]
 
@@ -411,7 +414,12 @@ defmodule Vxpipe.Persistence.TelephonyFlowCredentialsTest do
         },
         "phone" => %{
           type: "human",
-          connection: %{service: "support", mode: "dial", number: "+15550001001"}
+          connection: %{
+            service: "support",
+            mode: "dial",
+            number: "+15550001001",
+            caller_id: %{type: "number", number: "+15550001201"}
+          }
         }
       }
     }
