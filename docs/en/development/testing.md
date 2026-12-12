@@ -1,6 +1,6 @@
 ---
 title: Testing and verification
-description: Focused tests, browser checks, live providers, MCP conformance and Lean models.
+description: Focused tests, browser checks, live providers, MCP conformance and Lynx laws.
 sidebar:
   order: 9
 ---
@@ -308,20 +308,39 @@ integration tests; record exactly which boundary passed.
 
 ## Formal verification
 
-For changes to a source-cutover or speech state machine, run:
+Verify every behavior change with [Lynx](https://github.com/josevalim/lynx).
+Install [Elan](https://lean-lang.org/install/) and put its tools on `PATH`.
+Run `bin/setup --with-lynx` once to install the version pinned in
+[`lean-toolchain`](../../../lean-toolchain) and build and run the laws.
+For subsequent checks, run the following from the umbrella root.
 
 ```shell
-bin/verify-lean
+bin/verify-lynx
 ```
 
-The standalone [`verification/`](../../../verification) Lake project models
-project-owned transitions and proves stated invariants. Its generator emits
-checked-in oracle tables; the script fails on drift and replays those decisions
-against Elixir. `bin/setup --with-lean` prepares the toolchain.
+The runner builds the Lynx prover and selects `:laws` in every app’s
+`test/laws/` directory. Plain `mix test` excludes these groups and needs no
+Lean installation. To add a lane, declare Lynx as a test-only dependency
+in the owning app following [Gateway](../../../apps/vxpipe_gateway/mix.exs),
+exclude `:laws` in its test helper and use `Lynx.Case` with `@moduletag :laws`.
+Each group counts as one ExUnit test. Use `LYNX_DEBUG=lean LYNX_CACHE=0 bin/verify-lynx`
+to see each law checked without cached proofs.
 
-Lean proves the model, not the complete BEAM implementation or every scheduling
-interleaving. Finite oracle replay connects selected implementation behavior to
-the model. Keep each model's scope and uncovered cases explicit.
+The [source gate laws](../../../apps/vxpipe_gateway/test/laws/source_gate_test.exs)
+exercise the compiled Elixir module. A new gate admits media, a hold closes
+admission, and arming admits exactly the active reference. The laws also
+check held status, rejection of unstamped media after arming and rejection
+of stale epochs after a hold and rearm.
+
+For pure code, Lean checks the translated implementation for every input
+satisfying `requires:`. Keep these conditions minimal and demonstrate that
+a deliberate mutation fails. Concurrent laws cover modeled interleavings
+within their stated step budget. A `reaches:` counterexample establishes
+one possible execution. Neither technique establishes behavior outside
+the translated code and model assumptions. Where Lynx 0.2 cannot translate
+an OTP boundary such as Registry, ETS, Supervisor or DynamicSupervisor,
+document the assumptions, prove a faithful protocol model and exercise
+the actual boundary with runtime tests.
 
 ## Bounded load checks and evidence
 

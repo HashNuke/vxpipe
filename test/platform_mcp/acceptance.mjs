@@ -41,7 +41,7 @@ function deadline(promise, label, milliseconds = 30_000) {
 }
 
 async function startFixture(port = 0, ttl = 60) {
-  const child = spawn("mix", ["run", "--no-start", "--no-compile", "verification/platform_mcp/fixture.exs", String(port), String(ttl)], {
+  const child = spawn("mix", ["run", "--no-start", "--no-compile", "test/platform_mcp/fixture.exs", String(port), String(ttl)], {
     env: { ...process.env, MIX_ENV: "test" }, stdio: ["pipe", "pipe", "pipe"]
   });
   fixtures.add(child);

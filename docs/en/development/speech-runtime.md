@@ -208,8 +208,8 @@ barge-in behavior. Protected openings keep their separate completion gate.
 
 Source cutover closes admission, acknowledges transport hold, retires old input,
 establishes a fresh origin/epoch, arms that exact epoch and reopens. Late frames
-and acknowledgements cannot cross the boundary. These transitions have a
-[Lean conformance lane](testing.md#formal-verification).
+and acknowledgements cannot cross the boundary. The telephony source gate’s admission rules have
+[Lynx laws](testing.md#formal-verification).
 
 Obsolete conversational TTS output is cancelled with its original generation,
 not restamped as current. A discarded speech segment does not enter spoken

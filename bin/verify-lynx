@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$PATH:$HOME/.elan/bin"
+export ELAN_TOOLCHAIN="$(<lean-toolchain)"
+
+if ! command -v elan >/dev/null || ! command -v lake >/dev/null; then
+  echo "verify-lynx: install elan (https://lean-lang.org/install/) and run bin/setup --with-lynx" >&2
+  exit 1
+fi
+if ! elan which lean >/dev/null 2>&1; then
+  echo "verify-lynx: run elan toolchain install $ELAN_TOOLCHAIN" >&2
+  exit 1
+fi
+
+lake --dir deps/lynx/Lean build Lynx Lynx.Runner
+exec mix test --only laws apps/*/test/laws
