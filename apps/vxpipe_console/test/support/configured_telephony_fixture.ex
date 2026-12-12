@@ -95,7 +95,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
       key: key,
       principal: principal,
       settings: settings,
-      options: options
+      options: Keyword.put_new(options, :number_reader, &Vxpipe.Gateway.PhoneNumberCatalog.read/2)
     }
   end
 
@@ -229,6 +229,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
       capabilities: %{text_to_speech: telephony_voice()},
       connection: %{
         mode: "dial",
+        caller_id: %{type: "incoming_number"},
         service: "live-telnyx",
         number: Map.fetch!(fixture.settings.numbers, destination)
       }
@@ -438,6 +439,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
       connection: %{
         service: "live-twilio",
         mode: "dial",
+        caller_id: %{type: "incoming_number"},
         number: Map.fetch!(fixture.settings.numbers, "telnyx")
       },
       transfer_notice: "Private destination check. The transfer code is Delta.",

@@ -261,6 +261,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     assert support.connection == %{
              service: "live-twilio",
              mode: "dial",
+             caller_id: %{type: "incoming_number"},
              number: "+15550001002"
            }
 

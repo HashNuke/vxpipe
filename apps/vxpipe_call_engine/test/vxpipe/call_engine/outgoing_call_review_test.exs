@@ -125,7 +125,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallReviewTest do
              )
 
     assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
-    plan
+    put_in(plan.participants["customer"].outbound_from, "+15550001000")
   end
 
   defp authority(plan) do
