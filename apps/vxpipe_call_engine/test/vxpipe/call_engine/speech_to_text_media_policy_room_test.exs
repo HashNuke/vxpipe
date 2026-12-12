@@ -662,13 +662,16 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
     ingress_monitor = Process.monitor(ingress)
     :ok = :sys.suspend(capability)
 
+    {:ok, owner, _snapshot} =
+      CallEngine.ParticipantSupervisor.lookup(
+        context.plan.tenant_id,
+        context.plan.room_id,
+        context.caller.participant_id
+      )
+
     stop =
       Task.async(fn ->
-        CallEngine.RoomCapabilitySupervisor.stop_speech_to_text(
-          context.room.incarnation_id,
-          capability,
-          ingress
-        )
+        CallEngine.ParticipantCapabilitySupervisor.stop_speech_to_text(capability)
       end)
 
     try do
@@ -910,8 +913,8 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
     ]
 
     assert {:ok, capability, ingress} =
-             CallEngine.RoomCapabilitySupervisor.start_speech_to_text(
-               context.room.incarnation_id,
+             CallEngine.ParticipantCapabilitySupervisor.start_speech_to_text(
+               context.observer_supervisor,
                room_authority,
                command,
                {FluxSession,
@@ -952,6 +955,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
       ingress: ingress,
       base: base,
       observer: observer,
+      participant_supervisor: context.observer_supervisor,
       connection_id: connection_id
     }
   end
@@ -959,18 +963,14 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
   defp private_initialization(base, nil), do: [initial_policy: base]
   defp private_initialization(base, options), do: [initial_policy: base, preparation: options]
 
-  defp stop_private_speech(context, private) do
+  defp stop_private_speech(_context, private) do
     capability = private.capability
     ingress = private.ingress
     capability_monitor = Process.monitor(capability)
     ingress_monitor = Process.monitor(ingress)
 
     assert :ok =
-             CallEngine.RoomCapabilitySupervisor.stop_speech_to_text(
-               context.room.incarnation_id,
-               capability,
-               ingress
-             )
+             CallEngine.ParticipantCapabilitySupervisor.stop_speech_to_text(capability)
 
     assert_receive {:DOWN, ^capability_monitor, :process, ^capability, :shutdown}, 1_000
     assert_receive {:DOWN, ^ingress_monitor, :process, ^ingress, :shutdown}, 1_000
@@ -1048,6 +1048,11 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
       connection_id: connection_id,
       attachment: attachment,
       capability: resource.instance,
+      observer_supervisor:
+        CallEngine.SpeechOwnership.start_participant(
+          room.incarnation_id,
+          Map.fetch!(plan.participants, "observer").participant_id
+        ),
       transport: transport,
       candidate: candidate,
       authority: authority,

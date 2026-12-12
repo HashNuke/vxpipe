@@ -492,7 +492,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
     state = :sys.get_state(room_pid)
     participant = Map.fetch!(state.participant_supervisors, caller.participant_id)
-    monitor = Process.monitor(participant)
+    participant_pid = GenServer.whereis(participant)
+    monitor = Process.monitor(participant_pid)
 
     assert :ok =
              CallEngine.RoomParticipantSupervisor.stop_participant(
@@ -500,7 +501,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
                participant
              )
 
-    assert_receive {:DOWN, ^monitor, :process, ^participant, _reason}
+    assert_receive {:DOWN, ^monitor, :process, ^participant_pid, _reason}
     assert_receive {:vxpipe_connection_unavailable, :participant_unavailable}
     state = :sys.get_state(room_pid)
     refute MapSet.member?(state.participant_ids, caller.participant_id)

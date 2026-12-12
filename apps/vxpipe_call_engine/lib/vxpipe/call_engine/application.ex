@@ -21,7 +21,7 @@ defmodule Vxpipe.CallEngine.Application do
     telemetry = Keyword.fetch!(settings, :telemetry)
 
     base_children = [
-      {Registry, keys: :unique, name: Vxpipe.CallEngine.RoomRegistry},
+      Vxpipe.CallEngine.ProcessNames,
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.ReadinessWatchRegistry},
       {Task.Supervisor, name: Vxpipe.CallEngine.ArchiveWriterTaskSupervisor},
       {Task.Supervisor, name: Vxpipe.CallEngine.ReadinessTaskSupervisor},

@@ -96,6 +96,9 @@ config :vxpipe_calls, Vxpipe.Calls,
   live_inspection_source: {Vxpipe.Calls.EngineLiveInspectionSource, []},
   registries: %{host_tools: %{}}
 
+config :vxpipe_call_engine, :process_names,
+  adapter: Vxpipe.CallEngine.ProcessNames.RegistryAdapter
+
 config :vxpipe_call_engine, Vxpipe.CallEngine.Application,
   call_lifecycle: [
     readiness_timeout_ms: 30_000,

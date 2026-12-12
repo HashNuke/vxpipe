@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
@@ -45,7 +45,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     assert format == Map.delete(track, :track_id)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent.participant_id
+      )
 
     {:ok, config} = Config.new([])
     {:ok, pcm} = Encoder.encode(config, "HI")
@@ -106,7 +110,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
       Vxpipe.CallEngine.speech_to_speech_input_configuration(attachment)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent.participant_id
+      )
 
     state = :sys.get_state(capability)
     frame = audio_frame(command, <<0, 0>>, 1)
@@ -197,7 +205,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     end
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent.participant_id
+      )
 
     assert is_pid(capability)
 
@@ -296,8 +308,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     assert_receive {:DOWN, ^capability_monitor, :process, ^capability, _}
     assert_receive {:DOWN, ^tree_monitor, :process, ^tree, _}
 
-    assert RoomCapabilitySupervisor.whereis_speech_to_speech(
-             room.incarnation_id,
+    assert ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+             room.tenant_id,
+             room.room_id,
              state.speech_to_speech_runtime.participant_id
            ) == nil
   end
@@ -398,7 +411,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
                state.participant_transfer_runtime.startup_options
              )
 
-    %{state | speech_to_speech_runtime: destination.speech_to_speech}
+    owner =
+      Vxpipe.CallEngine.SpeechOwnership.start_participant(
+        state.snapshot.incarnation_id,
+        receiver.participant_id
+      )
+
+    %{
+      state
+      | speech_to_speech_runtime: destination.speech_to_speech,
+        participant_supervisors:
+          Map.put(state.participant_supervisors, receiver.participant_id, owner)
+    }
   end
 
   defp collect_output(sink, frames) do

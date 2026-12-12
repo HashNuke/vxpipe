@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.DiagnosticNotificationsTest do
   use ExUnit.Case, async: true
-  alias Vxpipe.CallEngine.{RoomAuthority, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{ParticipantCapabilitySupervisor, RoomAuthority, SpeechOwnership}
   alias Vxpipe.CallEngine.RoomAuthority.State
   alias Vxpipe.CallEngine.Room.Snapshot
   alias Vxpipe.CallEngine.Archive.Recorder
@@ -18,9 +18,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DiagnosticNotificationsTest do
       created_by_command_id: "command"
     }
 
-    supervisor = start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
-    {:ok, capability} = DynamicSupervisor.start_child(supervisor, {Agent, fn -> :source end})
-    {:ok, ingress} = DynamicSupervisor.start_child(supervisor, {Agent, fn -> :ingress end})
+    participant = SpeechOwnership.start_participant(incarnation, "human")
+
+    {:ok, capability} =
+      ParticipantCapabilitySupervisor.start_child(participant, {Agent, fn -> :source end})
+
+    {:ok, ingress} =
+      ParticipantCapabilitySupervisor.start_child(participant, {Agent, fn -> :ingress end})
+
     cap_ref = Process.monitor(capability)
     ingress_ref = Process.monitor(ingress)
     state = State.new(%Recorder{port: nil, participant_activations: %{}}, snapshot, %{})
@@ -29,6 +34,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DiagnosticNotificationsTest do
       pid: self(),
       participant_id: "human",
       speech_to_text: %{
+        participant_supervisor: participant,
         capability: capability,
         ingress: ingress,
         capability_monitor: cap_ref,
@@ -56,13 +62,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DiagnosticNotificationsTest do
   @tag timeout: 2_000
   test "accepted STT loss notifies only its room without waiting for diagnostics", c do
     parent = self()
-    {:via, Registry, {registry, key}} = RoomService.address(c.identity)
+    key = Vxpipe.CallEngine.ProcessNames.key(RoomService.address(c.identity))
 
     receiver =
       start_supervised!(
         {Task,
          fn ->
-           {:ok, _} = Registry.register(registry, key, nil)
+           :ok = Vxpipe.CallEngine.ProcessNames.register(key, nil)
            send(parent, :registered)
 
            receive do

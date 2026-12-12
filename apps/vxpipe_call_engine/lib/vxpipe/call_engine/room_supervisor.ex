@@ -28,7 +28,8 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
     Id,
     PlanStartup,
     RoomAuthority,
-    RoomCapabilitySupervisor,
+    ParticipantCapabilitySupervisor,
+    ParticipantSupervisor,
     RoomIncarnationSupervisor,
     SpeechToTextRuntime
   }
@@ -41,7 +42,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   def init(:ok), do: DynamicSupervisor.init(strategy: :one_for_one)
 
   def create_room(%CreateRoom{} = command) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {command.tenant_id, command.room_id}) do
+    case Vxpipe.CallEngine.ProcessNames.entries({command.tenant_id, command.room_id}) do
       [] -> start_room(command)
       [_room] -> {:error, room_already_exists(command.room_id)}
     end
@@ -53,7 +54,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
     options =
       Keyword.put_new(options, :credential_source, Keyword.get(settings, :credential_source))
 
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id}) do
+    case Vxpipe.CallEngine.ProcessNames.entries({plan.tenant_id, plan.room_id}) do
       [] ->
         with {:ok, plan} <- pin_agent_protocol(plan),
              {:ok, opening_audio} <- opening_audio_settings(),
@@ -147,7 +148,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   end
 
   def join_participant(%JoinParticipant{} = command, expected_incarnation \\ nil) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {command.tenant_id, command.room_id}) do
+    case Vxpipe.CallEngine.ProcessNames.entries({command.tenant_id, command.room_id}) do
       [{room_authority, _value}] ->
         RoomAuthority.join_participant(room_authority, command, expected_incarnation)
 
@@ -165,10 +166,11 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   end
 
   def participant_snapshot(tenant_id, room_id, participant_id) do
-    key = {:participant_supervisor, tenant_id, room_id, participant_id}
-
-    with [{supervisor, snapshot}] <- Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key),
-         true <- Process.alive?(supervisor) do
+    with {:ok, participant, snapshot} <-
+           ParticipantSupervisor.lookup(tenant_id, room_id, participant_id),
+         true <-
+           RoomAuthority.participant_committed?(tenant_id, room_id, participant_id, participant),
+         true <- GenServer.whereis(participant) != nil do
       {:ok, snapshot}
     else
       _missing ->
@@ -287,12 +289,12 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
          room_authority,
          command,
          :human,
-         %SpeechToTextRuntime{} = runtime
+         {%SpeechToTextRuntime{} = runtime, participant_supervisor}
        ) do
     with {:ok, policy} <- initial_speech_policy(command.incarnation_id),
          {:ok, capability, ingress} <-
-           RoomCapabilitySupervisor.start_speech_to_text(
-             command.incarnation_id,
+           ParticipantCapabilitySupervisor.start_speech_to_text(
+             participant_supervisor,
              room_authority,
              command,
              runtime.provider,
@@ -319,7 +321,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
          room_authority,
          command,
          :human,
-         {:planned, runtime, participant}
+         {:planned, runtime, participant, participant_supervisor}
        ) do
     timeout = min(DateTime.diff(command.deadline, DateTime.utc_now(), :millisecond), 5_000)
 
@@ -334,7 +336,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
           room_authority,
           command,
           :human,
-          selected
+          {selected, participant_supervisor}
         )
 
       {:error, _reason} ->
@@ -390,11 +392,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
 
       {:error, _reason} ->
         :ok =
-          RoomCapabilitySupervisor.stop_speech_to_text(
-            command.incarnation_id,
-            capability,
-            ingress
-          )
+          ParticipantCapabilitySupervisor.stop_speech_to_text(capability)
 
         attachment_speech_to_text_failed(room_authority, command)
     end
@@ -612,7 +610,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
   end
 
   defp lookup_room(tenant_id, room_id) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {tenant_id, room_id}) do
+    case Vxpipe.CallEngine.ProcessNames.entries({tenant_id, room_id}) do
       [{room_authority, _value}] -> {:ok, room_authority}
       [] -> {:error, room_not_found(room_id)}
     end

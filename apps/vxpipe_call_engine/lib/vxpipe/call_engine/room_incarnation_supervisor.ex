@@ -36,8 +36,7 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor do
   end
 
   defp via(tenant_id, room_id, incarnation_id) do
-    {:via, Registry,
-     {Vxpipe.CallEngine.RoomRegistry, {:room_incarnation, tenant_id, room_id, incarnation_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({:room_incarnation, tenant_id, room_id, incarnation_id})
   end
 
   def child_spec(options) do
@@ -90,7 +89,7 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor do
           incarnation_id: Keyword.fetch!(options, :incarnation_id)
         }
 
-        room = {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id}}}
+        room = Vxpipe.CallEngine.ProcessNames.name({plan.tenant_id, plan.room_id})
         settings = Keyword.get(options, :diagnostics, [])
 
         [

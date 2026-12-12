@@ -24,7 +24,7 @@ defmodule Vxpipe.CallEngine.RoomRecording do
     do: GenServer.start_link(__MODULE__, options, Keyword.take(options, [:name]))
 
   def ref(incarnation_id),
-    do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:room_recording, incarnation_id}}}
+    do: Vxpipe.CallEngine.ProcessNames.name({:room_recording, incarnation_id})
 
   def whereis(incarnation_id), do: GenServer.whereis(ref(incarnation_id))
 

@@ -31,7 +31,7 @@ defmodule Vxpipe.CallEngine.Speech.CapabilityTree do
   end
 
   @doc false
-  def address(key), do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {__MODULE__, key}}}
+  def address(key), do: Vxpipe.CallEngine.ProcessNames.name({__MODULE__, key})
 
   @impl true
   def init(options) do

@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.AttachConnection
@@ -33,6 +33,124 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
     Application.put_env(:vxpipe_call_engine, CallEngine.Application, settings)
     on_exit(fn -> Application.put_env(:vxpipe_call_engine, CallEngine.Application, original) end)
     room(context)
+  end
+
+  @tag capture_log: true
+  test "a missing agent during reallocation fails like provider startup", context do
+    alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech, as: Allocation
+    authority = context.authority
+    monitor = Process.monitor(authority)
+
+    :sys.replace_state(authority, fn state ->
+      connection = Map.fetch!(state.connections, context.command.connection_id)
+      agent = state.speech_to_speech_runtime.participant_id
+      stopped = Allocation.stop(state)
+
+      unavailable = %{
+        stopped
+        | participant_supervisors: Map.delete(state.participant_supervisors, agent)
+      }
+
+      Allocation.maybe_start(unavailable, connection)
+    end)
+
+    assert_receive {:vxpipe_connection_unavailable, :call_start_failed}, 2_000
+    assert_receive {:DOWN, ^monitor, :process, ^authority, :startup_unavailable}, 2_000
+  end
+
+  @tag capture_log: true
+  test "a start failure for an earlier attachment ignores a reattachment by the same subscriber",
+       context do
+    alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech, as: Allocation
+    authority = context.authority
+    monitor = Process.monitor(authority)
+
+    :sys.replace_state(authority, fn state ->
+      id = context.command.connection_id
+      connection = Map.fetch!(state.connections, id)
+      agent = state.speech_to_speech_runtime.participant_id
+      stopped = Allocation.stop(state)
+
+      unavailable = %{
+        stopped
+        | participant_supervisors: Map.delete(state.participant_supervisors, agent)
+      }
+
+      # The failure is queued for this attachment. The same subscriber then
+      # reattaches the connection before the room handles it.
+      failed = Allocation.maybe_start(unavailable, connection)
+      reattached = Map.put(connection, :attachment, make_ref())
+
+      %{
+        failed
+        | connections: Map.put(failed.connections, id, reattached),
+          participant_supervisors: state.participant_supervisors
+      }
+    end)
+
+    _ = :sys.get_state(authority)
+    refute_received {:vxpipe_connection_unavailable, :call_start_failed}
+    refute_received {:DOWN, ^monitor, :process, ^authority, _}
+  end
+
+  test "retiring the STS agent releases its allocation before its participant stops", context do
+    authority = context.authority
+    agent = :sys.get_state(authority).speech_to_speech_runtime.participant_id
+    monitor = Process.monitor(context.capability)
+
+    :sys.replace_state(authority, fn state ->
+      CallEngine.RoomAuthority.ParticipantLifecycle.retire(agent, state)
+    end)
+
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 2_000
+    _ = :sys.get_state(authority)
+    refute_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 300
+    state = :sys.get_state(authority)
+    assert state.speech_to_speech_capability == nil
+    assert state.speech_to_speech_monitor == nil
+  end
+
+  test "an unexpected STS agent exit tells the caller once and clears the allocation",
+       context do
+    authority = context.authority
+    state = :sys.get_state(authority)
+    agent = state.speech_to_speech_runtime.participant_id
+    owner = GenServer.whereis(Map.fetch!(state.participant_supervisors, agent))
+    monitor = Process.monitor(context.capability)
+    Process.exit(owner, :kill)
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 2_000
+    assert_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 2_000
+    refute_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 300
+    assert :sys.get_state(authority).speech_to_speech_capability == nil
+  end
+
+  test "detaching the human stops the agent's STS but leaves its participant", context do
+    state = :sys.get_state(context.authority)
+    agent = state.speech_to_speech_runtime.participant_id
+    owner = Map.fetch!(state.participant_supervisors, agent)
+
+    assert context.capability ==
+             CallEngine.ProcessNames.whereis(
+               {:speech, context.command.tenant_id, context.command.room_id, agent, :sts}
+             )
+
+    CallEngine.SpeechOwnership.assert_owned(owner, Tree.parent(context.capability))
+    monitor = Process.monitor(context.capability)
+
+    assert :ok =
+             TestTransferConnection.run(context.command, fn ->
+               CallEngine.RoomAuthority.detach_connection(
+                 context.authority,
+                 context.command,
+                 self()
+               )
+             end)
+
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 2_000
+    after_detach = :sys.get_state(context.authority)
+    assert after_detach.speech_to_speech_capability == nil
+    assert Map.fetch!(after_detach.participant_supervisors, agent) == owner
+    assert Supervisor.which_children(owner) != []
   end
 
   for model <- ["morse", "morse-duplex"] do
@@ -845,8 +963,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
 
         :activation ->
           assert :ok =
-                   RoomCapabilitySupervisor.stop_capability(
-                     context.room.incarnation_id,
+                   CallEngine.ParticipantCapabilitySupervisor.stop_speech_to_speech(
                      context.capability
                    )
 
@@ -1081,8 +1198,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolLifecycleTest do
     TestCallStartup.await_ready(plan.room_id)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent.participant_id
+      )
 
-    %{authority: authority, capability: capability, room: room, command: command}
+    owner = Map.fetch!(:sys.get_state(authority).participant_supervisors, agent.participant_id)
+
+    %{
+      authority: authority,
+      capability: capability,
+      room: room,
+      command: command,
+      participant_supervisor: owner
+    }
   end
 end

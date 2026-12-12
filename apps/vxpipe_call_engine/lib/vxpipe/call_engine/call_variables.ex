@@ -39,7 +39,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   @spec whereis(String.t()) :: pid() | nil
   def whereis(incarnation_id) when is_binary(incarnation_id) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, registry_key(incarnation_id)) do
+    case Vxpipe.CallEngine.ProcessNames.entries(registry_key(incarnation_id)) do
       [{server, _value}] -> server
       [] -> nil
     end
@@ -395,7 +395,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   defp via(options) do
     incarnation_id = Keyword.fetch!(options, :incarnation_id)
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, registry_key(incarnation_id)}}
+    Vxpipe.CallEngine.ProcessNames.name(registry_key(incarnation_id))
   end
 
   defp registry_key(incarnation_id), do: {:call_variables, incarnation_id}

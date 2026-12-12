@@ -153,6 +153,10 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       assert_receive {:test_tts_transport_started, briefing_tts, _connection}, 2_000
 
       authority = room_authority(plan)
+      support_id = support.participant_id
+
+      assert {:ok, supervisor, _snapshot} =
+               CallEngine.ParticipantSupervisor.lookup(plan.tenant_id, plan.room_id, support_id)
 
       assert {:ok, {:ignored, :transfer_in_progress}} =
                CallEngine.keypad_input(
@@ -233,6 +237,13 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       end
 
       assert_receive {:vxpipe_transfer_acceptance_ready, ^attempt_id}, 2_000
+      state = :sys.get_state(authority)
+      refute MapSet.member?(state.participant_ids, support_id)
+      policy = CallEngine.MediaPolicy.Authority.snapshot(state.media_policy_authority)
+      refute MapSet.member?(policy.present_participant_ids, support_id)
+
+      refute_received {:test_archive_fact,
+                       %{kind: :participant_joined, participant_id: ^support_id}}
 
       assert :ok =
                TestTransferConnection.control(
@@ -241,6 +252,14 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
 
       assert_receive {:vxpipe_transfer_active, ^attempt_id},
                      2_000
+
+      state = :sys.get_state(authority)
+      assert Map.fetch!(state.participant_supervisors, support_id) == supervisor
+      assert MapSet.member?(state.participant_ids, support_id)
+
+      assert_receive {:test_archive_fact,
+                      %{kind: :participant_joined, participant_id: ^support_id}},
+                     1_000
 
       unless @label == "rendered" do
         assert_receive {:vxpipe_event,
@@ -311,6 +330,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       )
 
       assert_receive {:vxpipe_connection_unavailable, :participant_unavailable}, 2_000
+      refute_received {:vxpipe_connection_unavailable, :speech_to_text_unavailable}
 
       assert :sys.get_state(authority).text_capability.activation_id !=
                plan.participants["reception"].activation_id
@@ -447,8 +467,9 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       transport_monitor = Process.monitor(transport)
 
       voice =
-        CallEngine.RoomCapabilitySupervisor.whereis_text_to_speech(
-          room.incarnation_id,
+        CallEngine.ParticipantCapabilitySupervisor.whereis_text_to_speech(
+          plan.tenant_id,
+          plan.room_id,
           staff.participant_id
         )
 

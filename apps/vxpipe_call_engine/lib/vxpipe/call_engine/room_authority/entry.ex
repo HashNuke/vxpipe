@@ -67,6 +67,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
 
     with {:ok, supervisor, ^snapshot} <-
            RoomParticipantSupervisor.start_entry(snapshot, activation),
+         owner when is_pid(owner) <- GenServer.whereis(supervisor),
          pid when is_pid(pid) <- GenServer.whereis(via(activation)),
          {:ok, _snapshot} <- Authority.admit(state.media_policy_authority, id),
          {:ok, preparation} <- OpeningVoice.prepare(entry, activation, plan, options, deadline) do
@@ -82,7 +83,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
              binding: {entry, activation, pid},
              playback: Playback.new(plan, Keyword.fetch!(options, :opening_audio)),
              voice_preparation: preparation,
-             monitor: Process.monitor(supervisor)
+             monitor: Process.monitor(owner)
            },
            participant_supervisors: Map.put(state.participant_supervisors, id, supervisor),
            archive_recorder: recorder
@@ -355,8 +356,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
     id = entry.participant_id
     {:ok, _snapshot} = Authority.leave(state.media_policy_authority, id)
     supervisor = Map.fetch!(state.participant_supervisors, id)
-    :ok = RoomParticipantSupervisor.stop_participant(state.snapshot.incarnation_id, supervisor)
-    release(state)
+
+    state
+    |> ParticipantLifecycle.release_and_retire(id, supervisor)
+    |> release()
   end
 
   def release(state) do
@@ -375,5 +378,5 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   end
 
   defp via(activation),
-    do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:entry_run, activation}}}
+    do: Vxpipe.CallEngine.ProcessNames.name({:entry_run, activation})
 end

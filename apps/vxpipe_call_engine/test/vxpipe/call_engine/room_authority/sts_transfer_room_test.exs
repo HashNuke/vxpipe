@@ -4,7 +4,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomAuthority}
   alias Vxpipe.CallEngine.Command.AttachConnection
-  alias Vxpipe.CallEngine.RoomCapabilitySupervisor
+  alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor
   alias Vxpipe.CallEngine.Speech.Session
   alias Vxpipe.CallEngine.TestAudioOutputSink
   alias Vxpipe.CallEngine.TestCallStartup
@@ -64,17 +64,37 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     destination = context.destination.participant_id
     source = context.capability
     monitor = Process.monitor(source)
+    bridge = CallEngine.Capability.SpeechToSpeech.Tree.tool_completions(source)
+    :ok = :sys.suspend(bridge)
 
-    assert :ok =
-             Vxpipe.CallEngine.Capability.SpeechToSpeech.push_text(
-               source,
-               ~s(TOOL transfer {"destination":"billing"})
-             )
+    owner =
+      try do
+        assert :ok =
+                 CallEngine.Capability.SpeechToSpeech.push_text(
+                   source,
+                   ~s(TOOL transfer {"destination":"billing"})
+                 )
 
-    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallCompleted{name: "transfer"}},
-                   5_000
+        assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallCompleted{name: "transfer"}},
+                       5_000
+
+        state = :sys.get_state(context.authority)
+        retiring = Map.fetch!(state.pending_agent_teardowns, source)
+        assert retiring.completion_bridge == bridge
+        CallEngine.SpeechOwnership.assert_sts(retiring.participant_supervisor, source)
+
+        CallEngine.SpeechOwnership.assert_sts(
+          Map.fetch!(state.participant_supervisors, destination),
+          state.speech_to_speech_capability.pid
+        )
+
+        Process.monitor(GenServer.whereis(retiring.participant_supervisor))
+      after
+        :sys.resume(bridge)
+      end
 
     assert_receive {:DOWN, ^monitor, :process, ^source, _reason}, 5_000
+    assert_receive {:DOWN, ^owner, :process, _, _}, 5_000
 
     speak_to_destination(context, destination)
     caller = context.caller.participant_id
@@ -152,8 +172,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     assert_receive {:test_transfer_readiness_waiting, ^connection}, 5_000
 
     destination =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(
-        context.opened.incarnation_id,
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        context.plan.tenant_id,
+        context.plan.room_id,
         context.destination.participant_id
       )
 
@@ -365,8 +386,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     chunks = for <<chunk::binary-size(320) <- pcm>>, do: chunk
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(
-        context.opened.incarnation_id,
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        context.plan.tenant_id,
+        context.plan.room_id,
         destination
       )
 
@@ -504,8 +526,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(
-        opened.incarnation_id,
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        plan.tenant_id,
+        plan.room_id,
         agent.participant_id
       )
 
@@ -681,8 +704,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     TestCallStartup.await_ready(plan.room_id)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(
-        opened.incarnation_id,
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        plan.tenant_id,
+        plan.room_id,
         agent.participant_id
       )
 

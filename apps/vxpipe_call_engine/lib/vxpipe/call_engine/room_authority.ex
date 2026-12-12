@@ -69,6 +69,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   end
 
   defdelegate snapshot(tenant_id, room_id), to: Client
+  defdelegate participant_committed?(tenant_id, room_id, participant_id, supervisor), to: Client
   defdelegate input_admission(tenant_id, room_id), to: Client
   defdelegate readiness_binding(room, timeout \\ 1_000), to: Client
   defdelegate join_participant(room, command, incarnation \\ nil), to: Client
@@ -158,6 +159,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     do: {:reply, DiagnosticInputs.read(state, cursor, limit), state}
 
   def handle_call(:snapshot, _from, state), do: {:reply, state.snapshot, state}
+
+  def handle_call({:participant_committed?, id, supervisor}, _from, state) do
+    {:reply, Map.fetch(state.participant_supervisors, id) == {:ok, supervisor}, state}
+  end
 
   def handle_call({:keypad_input, %KeypadInput{} = command}, _from, state) do
     if command.incarnation_id == state.snapshot.incarnation_id do
@@ -704,6 +709,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
              :vxpipe_sts_interrupted,
              :vxpipe_sts_tool_event,
              :vxpipe_sts_tool_completion,
+             :vxpipe_sts_start_failed,
              :vxpipe_sts_unavailable
            ] do
     Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events.handle(message, state)

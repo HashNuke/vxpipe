@@ -17,5 +17,5 @@ defmodule Vxpipe.CallEngine.RoomDialSupervisor do
   end
 
   defp via(incarnation_id),
-    do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:dial_supervisor, incarnation_id}}}
+    do: Vxpipe.CallEngine.ProcessNames.name({:dial_supervisor, incarnation_id})
 end

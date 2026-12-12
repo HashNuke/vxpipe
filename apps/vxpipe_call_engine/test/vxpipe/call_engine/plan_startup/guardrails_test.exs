@@ -252,7 +252,12 @@ defmodule Vxpipe.CallEngine.PlanStartup.GuardrailsTest do
   end
 
   test "a native speech activation owns its outgoing transfer guardrails" do
-    alias Vxpipe.CallEngine.{PlanStartup, RoomCapabilitySupervisor, TestAudioOutputSink}
+    alias Vxpipe.CallEngine.{
+      PlanStartup,
+      ParticipantCapabilitySupervisor,
+      SpeechOwnership,
+      TestAudioOutputSink
+    }
 
     plan = compile_plan(true, :native)
     bindings = %{{"tenant", "openai", "policy"} => %{"api_key" => "synthetic-policy-key"}}
@@ -269,11 +274,11 @@ defmodule Vxpipe.CallEngine.PlanStartup.GuardrailsTest do
     assert guardrail_settings[:maximum_pending_requests] == 3
     assert startup.agent_activation == nil
     incarnation = "sts-guardrail-#{System.unique_integer([:positive])}"
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    owner = SpeechOwnership.start_participant(incarnation, runtime.participant_id)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
     assert {:ok, _capability} =
-             RoomCapabilitySupervisor.start_speech_to_speech(incarnation,
+             ParticipantCapabilitySupervisor.start_speech_to_speech(owner, incarnation,
                owner: self(),
                activation_id: runtime.activation_id,
                agent_id: runtime.participant_id,

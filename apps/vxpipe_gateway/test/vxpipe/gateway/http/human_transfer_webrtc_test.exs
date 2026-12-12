@@ -177,8 +177,9 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       |> Map.put(:morse_opus, Decoder.Native.create(48_000, 1))
 
     source =
-      CallEngine.RoomCapabilitySupervisor.whereis_speech_to_speech(
-        room.incarnation_id,
+      CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
         Map.fetch!(plan.participants, "reception").participant_id
       )
 

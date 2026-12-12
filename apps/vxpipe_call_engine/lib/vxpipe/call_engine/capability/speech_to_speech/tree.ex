@@ -32,7 +32,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
   end
 
   def parent(capability) when is_pid(capability) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {__MODULE__, :parent, capability}) do
+    case Vxpipe.CallEngine.ProcessNames.entries({__MODULE__, :parent, capability}) do
       [{tree, nil}] -> tree
       [] -> nil
     end
@@ -186,9 +186,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
            |> Keyword.put(:provider_private, private)
            |> Keyword.put(:remote_mcp_owner, remote_owner)
            |> SpeechToSpeech.start_link(),
-         {:ok, _owner} <-
-           Registry.register(
-             Vxpipe.CallEngine.RoomRegistry,
+         :ok <-
+           Vxpipe.CallEngine.ProcessNames.register(
              {__MODULE__, :parent, capability},
              nil
            ) do
@@ -217,6 +216,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree do
   end
 
   defp address(tree, kind) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {__MODULE__, tree, kind}}}
+    Vxpipe.CallEngine.ProcessNames.name({__MODULE__, tree, kind})
   end
 end

@@ -4,7 +4,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
   alias Vxpipe.CallEngine.Media.{OutputSink, PreparedConnection}
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.Readiness.{Collector, Inventory, Preparation, Probe, RoomInventory}
-  alias Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle
   alias Vxpipe.CallEngine.{RoomAuthority, RoomCapabilitySupervisor, Telemetry}
   alias Vxpipe.CallEngine.WaitSounds.Player
 
@@ -122,9 +121,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     audience = phase.audience
     scope = audience.scope
 
-    with {:ok, participant} <- prepare_participant(preparation, phase.incarnation_id),
-         {:ok, prepared} <-
-           prepare_graph(Map.put(audience, :participant, participant), phase, request),
+    with {:ok, prepared} <-
+           prepare_graph(Map.put(audience, :participant, preparation.participant), phase, request),
          {:ok, collector} <- collect(prepared.graph.resources, prepared.binding, scope),
          {:ok, ready} <- prepare_release(prepared, collector, phase, request) do
       report_progress(phase, :releasing, [])
@@ -202,11 +200,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     # cue playback. Refresh while every conversational gate is still closed.
     if prepared == current, do: :ok, else: {:error, :room_changed}
   end
-
-  defp prepare_participant(%{participant: participant}, _incarnation), do: {:ok, participant}
-
-  defp prepare_participant(preparation, incarnation),
-    do: ParticipantLifecycle.prepare(preparation.destination.command, incarnation)
 
   defp prepare_release(prepared, collector, phase, request) do
     with {:ok, ready} <-

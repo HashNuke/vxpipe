@@ -20,6 +20,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Client do
     GenServer.call(via(tenant_id, room_id), :snapshot, @call_timeout)
   end
 
+  def participant_committed?(tenant_id, room_id, participant_id, supervisor) do
+    GenServer.call(
+      via(tenant_id, room_id),
+      {:participant_committed?, participant_id, supervisor},
+      @call_timeout
+    )
+  catch
+    :exit, _reason -> false
+  end
+
   def input_admission(tenant_id, room_id) do
     GenServer.call(via(tenant_id, room_id), :input_admission, @call_timeout)
   end
@@ -215,6 +225,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Client do
   end
 
   def via(tenant_id, room_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {tenant_id, room_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({tenant_id, room_id})
   end
 end

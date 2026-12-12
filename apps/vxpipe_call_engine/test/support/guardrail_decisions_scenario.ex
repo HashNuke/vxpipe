@@ -52,7 +52,9 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
     {room, identity, _plan} = start_room(:conversation, tenant_id, selection, options)
     samples = conversation(room.incarnation_id, identity)
     {room, _, plan} = start_room(:native, tenant_id, selection, options)
-    samples = samples ++ native(room.incarnation_id, plan.participants["support"].participant_id)
+
+    samples =
+      samples ++ native(plan, room.incarnation_id, plan.participants["support"].participant_id)
 
     samples =
       Enum.map(samples, fn sample ->
@@ -146,8 +148,14 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       [input, rejected_speech, rejected_transfer, accepted_speech, final_input, accepted_transfer]
   end
 
-  defp native(incarnation, agent) do
-    session = CallEngine.RoomCapabilitySupervisor.whereis_speech_to_speech(incarnation, agent)
+  defp native(plan, incarnation, agent) do
+    session =
+      CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        plan.tenant_id,
+        plan.room_id,
+        agent
+      )
+
     :erlang.trace(session, true, [:receive])
     assert :ok = SpeechToSpeech.push_text(session, ~s(TOOL transfer {"destination":"technical"}))
     blocked = measured(incarnation, "before_outgoing_transfer", "blocked")

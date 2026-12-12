@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.PrivateSpeech do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{Error, RoomCapabilitySupervisor, SpeechToTextRuntime}
+  alias Vxpipe.CallEngine.{Error, ParticipantCapabilitySupervisor, SpeechToTextRuntime}
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, SpeechToTextDemand}
   alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, State}
 
@@ -140,8 +140,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.PrivateSpeech do
       ]
     ]
 
-    case RoomCapabilitySupervisor.start_speech_to_text(
-           command.incarnation_id,
+    case ParticipantCapabilitySupervisor.start_speech_to_text(
+           pending.preparation.participant.participant_supervisor,
            self(),
            command,
            runtime.provider,
@@ -183,11 +183,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.PrivateSpeech do
     else
       _error ->
         _ =
-          RoomCapabilitySupervisor.stop_speech_to_text(
-            command.incarnation_id,
-            capability,
-            ingress
-          )
+          ParticipantCapabilitySupervisor.stop_speech_to_text(capability)
 
         {:reply, {:error, unavailable()}, state}
     end

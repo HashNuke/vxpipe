@@ -347,6 +347,6 @@ defmodule Vxpipe.CallEngine.CallLifecycle do
   end
 
   defp via(incarnation_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:call_lifecycle, incarnation_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({:call_lifecycle, incarnation_id})
   end
 end

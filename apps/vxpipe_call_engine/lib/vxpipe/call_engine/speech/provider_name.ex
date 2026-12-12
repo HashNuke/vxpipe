@@ -6,8 +6,8 @@ defmodule Vxpipe.CallEngine.Speech.ProviderName do
 
   def register_name(allocation, _pid) do
     if Allocation.valid?(allocation) do
-      case Registry.register(Vxpipe.CallEngine.RoomRegistry, key(allocation), nil) do
-        {:ok, _partition} -> confirm_registration(allocation)
+      case Vxpipe.CallEngine.ProcessNames.register(key(allocation), nil) do
+        :ok -> confirm_registration(allocation)
         {:error, _reason} -> :no
       end
     else
@@ -16,10 +16,10 @@ defmodule Vxpipe.CallEngine.Speech.ProviderName do
   end
 
   def unregister_name(allocation),
-    do: Registry.unregister(Vxpipe.CallEngine.RoomRegistry, key(allocation))
+    do: Vxpipe.CallEngine.ProcessNames.unregister(key(allocation))
 
   def whereis_name(allocation) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key(allocation)) do
+    case Vxpipe.CallEngine.ProcessNames.entries(key(allocation)) do
       [{pid, _value}] -> pid
       [] -> :undefined
     end

@@ -16,31 +16,31 @@ defmodule Vxpipe.CallEngine.STSInputHandle do
   end
 
   def address(%__MODULE__{} = handle),
-    do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {__MODULE__, handle}}}
+    do: Vxpipe.CallEngine.ProcessNames.name({__MODULE__, handle})
 
   # The room owns this binding for the lifetime of the attachment. A transfer
   # can therefore select its already-prepared ingress in one registry update.
   def select(%__MODULE__{} = handle, ingress) when is_pid(ingress) do
     key = {__MODULE__, handle}
 
-    case Registry.update_value(Vxpipe.CallEngine.RoomRegistry, key, fn _old -> ingress end) do
+    case Vxpipe.CallEngine.ProcessNames.update_value(key, fn _old -> ingress end) do
       {^ingress, _old} ->
         :ok
 
       :error ->
-        case Registry.register(Vxpipe.CallEngine.RoomRegistry, key, ingress) do
-          {:ok, _partition} -> :ok
+        case Vxpipe.CallEngine.ProcessNames.register(key, ingress) do
+          :ok -> :ok
           {:error, _reason} -> {:error, :attachment_unavailable}
         end
     end
   end
 
   def retire(%__MODULE__{} = handle, ingress) do
-    Registry.unregister_match(Vxpipe.CallEngine.RoomRegistry, {__MODULE__, handle}, ingress)
+    Vxpipe.CallEngine.ProcessNames.unregister_match({__MODULE__, handle}, ingress)
   end
 
   defp selected(handle) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {__MODULE__, handle}) do
+    case Vxpipe.CallEngine.ProcessNames.entries({__MODULE__, handle}) do
       [{_owner, ingress}] when is_pid(ingress) -> ingress
       [{ingress, nil}] -> ingress
       [] -> nil

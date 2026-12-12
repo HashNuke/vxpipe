@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
 
   alias Vxpipe.CallEngine.Event.{
@@ -263,6 +263,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       connection = Map.fetch!(state.connections, context.command.connection_id)
       fixture = connection.pid
 
+      agent = state.speech_to_speech_runtime.participant_id
+      owner = Map.fetch!(state.participant_supervisors, agent)
+      Vxpipe.CallEngine.SpeechOwnership.assert_sts(owner, context.capability)
+
       old_generation =
         case SpeechToText.input_binding(connection.speech_to_text.capability) do
           {:ok, %{allocation_generation: generation}} -> generation
@@ -308,6 +312,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       fresh_binding = reopened.speech_to_speech_capability
 
       refute fresh_binding.pid == context.capability
+      assert Map.fetch!(reopened.participant_supervisors, agent) == owner
+      Vxpipe.CallEngine.SpeechOwnership.assert_sts(owner, fresh_binding.pid)
 
       assert {:ok, %{allocation_generation: fresh_generation}} =
                SpeechToText.input_binding(connection.speech_to_text.capability)
@@ -1447,7 +1453,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
              CallEngine.speech_to_speech_input_configuration(attachment)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        plan.tenant_id,
+        plan.room_id,
+        agent.participant_id
+      )
 
     assert {:ok, config} = Config.new(@morse)
     assert {:ok, pcm} = Encoder.encode(config, "HI")

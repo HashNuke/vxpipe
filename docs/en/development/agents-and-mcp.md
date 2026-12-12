@@ -25,15 +25,25 @@ as ordinary JSON would not perform the action.
 
 ## Activation-owned MCP sessions
 
+Each agent has one tool owner. For an LLM agent, that owner is the activation
+supervisor. Its optional TTS tree runs separately under the participant
+capability supervisor. For a native STS agent, the STS tree itself owns the
+tools and MCP sessions. See [speech ownership](speech-runtime.md#ownership-and-startup)
+for the lifetime of each tree.
+
 ```mermaid
 flowchart TD
-  Room[Room incarnation] --> Participant[Participant]
-  Participant --> Activation[Agent activation]
-  Activation --> Model[LLM or native speech runtime]
-  Activation --> Invocations[Invocation registry and workers]
-  Activation --> Owner[Integration owner]
-  Activation --> Sessions[MCP session supervisor]
-  Sessions --> Client[MCP House client and owned transport work]
+  Room[Room incarnation] --> Participant[Agent participant]
+  Participant --> Activation[LLM activation supervisor]
+  Participant --> Speech[Participant capability supervisor]
+  Speech --> Voice[Optional TTS tree]
+  Speech --> Native[Native STS tree]
+  Activation -. LLM .-> Tools[Tools for this activation]
+  Native -. STS .-> Tools
+  Tools --> Invocations[Invocation registry and workers]
+  Tools --> Owner[Integration owner]
+  Tools --> Sessions[MCP session supervisor]
+  Sessions --> Client[MCP House client and transport]
   Owner -. bindings .-> Client
 ```
 

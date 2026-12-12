@@ -1,7 +1,6 @@
 defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.RoomRegistry
   alias Vxpipe.CallEngine.Guardrails.{Deadline, TransferAdmission}
   alias Vxpipe.CallEngine.Tool.Definition
   alias Vxpipe.CallEngine.Tool.{Context, PlatformResult}
@@ -222,7 +221,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
 
   defp guardrails_server(activation_id) when is_binary(activation_id) do
     GenServer.whereis(
-      {:via, Registry, {RoomRegistry, {:agent_activation, activation_id, :guardrails}}}
+      Vxpipe.CallEngine.ProcessNames.name({:agent_activation, activation_id, :guardrails})
     )
   end
 

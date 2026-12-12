@@ -11,7 +11,7 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.CallEngine.Provider.MorseCodeSTT.Session, as: MorseSession
   alias Vxpipe.CallEngine.Provider.SpeechToText.Signal
-  alias Vxpipe.CallEngine.RoomCapabilitySupervisor
+  alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor
   alias Vxpipe.CallEngine.Speech.{CapabilityTree, Event, PrivateInit, Session}
   alias Vxpipe.CallEngine.{SpeechSessionProbe, TestSpeechToTextTransport}
 
@@ -82,15 +82,28 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
   test "a stalled Deepgram wire keeps an unrelated room's Morse recognition usable" do
     slow_command = command("slow")
     fast_command = command("fast")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: slow_command.incarnation_id})
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: fast_command.incarnation_id})
+
+    slow_owner =
+      Vxpipe.CallEngine.SpeechOwnership.start_participant(
+        slow_command.room_id,
+        slow_command.participant_id
+      )
+
+    fast_owner =
+      Vxpipe.CallEngine.SpeechOwnership.start_participant(
+        fast_command.room_id,
+        fast_command.participant_id
+      )
 
     {provider, private} = deepgram_provider(before_connect: held_wire(self()))
-    assert {:ok, _held_capability, _ingress} = start_native(slow_command, provider, private)
+
+    assert {:ok, _held_capability, _ingress} =
+             start_native(slow_owner, slow_command, provider, private)
+
     assert_receive {:test_stt_wire_held, held_wire}, 1_000
 
     try do
-      assert {:ok, capability, _ingress} = start_native(fast_command, MorseSession)
+      assert {:ok, capability, _ingress} = start_native(fast_owner, fast_command, MorseSession)
       assert_receive {:vxpipe_stt_signal, ^capability, _, %Signal{kind: :connected}}
       assert :ok = SpeechToText.push_audio(capability, frame(fast_command))
 
@@ -105,10 +118,15 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
     assert {:module, SpeechSessionProbe} = Code.ensure_loaded(SpeechSessionProbe)
     slow_command = command("native-slow")
     fast_command = peer_command(slow_command, "native-fast")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: slow_command.incarnation_id})
+
+    slow_owner =
+      Vxpipe.CallEngine.SpeechOwnership.start_participant(
+        slow_command.room_id,
+        slow_command.participant_id
+      )
 
     assert {:ok, _capability, _ingress} =
-             start_native(slow_command, SpeechSessionProbe,
+             start_native(slow_owner, slow_command, SpeechSessionProbe,
                observer: self(),
                hold_before_bind?: true
              )
@@ -116,7 +134,7 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
     assert_receive {:probe_before_bind, held_provider, _channel}, 1_000
 
     try do
-      assert {:ok, capability, _ingress} = start_native(fast_command, MorseSession)
+      assert {:ok, capability, _ingress} = start_native(slow_owner, fast_command, MorseSession)
       assert_receive {:vxpipe_stt_signal, ^capability, _, %Signal{kind: :connected}}
       assert :ok = SpeechToText.push_audio(capability, frame(fast_command))
 
@@ -154,22 +172,23 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
     sentinel = "connection-tree-private-init-sentinel"
     slow_command = command("deepgram-slow")
     fast_command = peer_command(slow_command, "morse-fast")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: slow_command.incarnation_id})
+
+    slow_owner =
+      Vxpipe.CallEngine.SpeechOwnership.start_participant(
+        slow_command.room_id,
+        slow_command.participant_id
+      )
 
     {provider, private} =
       deepgram_provider(before_connect: held_wire(self()), private_header: sentinel)
 
     assert {:ok, held_capability, _ingress} =
-             start_native(slow_command, provider, private)
+             start_native(slow_owner, slow_command, provider, private)
 
     assert_receive {:test_stt_wire_held, held_wire}, 1_000
     held_tree = ConnectionTree.parent(held_capability)
 
-    assert [{capability_supervisor, _value}] =
-             Registry.lookup(
-               Vxpipe.CallEngine.RoomRegistry,
-               {:capability_supervisor, slow_command.incarnation_id}
-             )
+    capability_supervisor = Vxpipe.CallEngine.SpeechOwnership.assert_owned(slow_owner, held_tree)
 
     for process <- [capability_supervisor, held_tree] do
       refute inspect(:sys.get_status(process), limit: :infinity, printable_limit: :infinity) =~
@@ -177,7 +196,7 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
     end
 
     try do
-      assert {:ok, capability, _ingress} = start_native(fast_command, MorseSession)
+      assert {:ok, capability, _ingress} = start_native(slow_owner, fast_command, MorseSession)
       assert_receive {:vxpipe_stt_signal, ^capability, _, %Signal{kind: :connected}}
       assert :ok = SpeechToText.push_audio(capability, frame(fast_command))
 
@@ -299,14 +318,14 @@ defmodule Vxpipe.CallEngine.Speech.StartupIsolationTest do
     {provider, private}
   end
 
-  defp start_native(command, provider, provider_private \\ [])
+  defp start_native(owner, command, provider, provider_private \\ [])
 
-  defp start_native(command, provider, provider_private) when is_atom(provider),
-    do: start_native(command, {provider, []}, provider_private)
+  defp start_native(owner, command, provider, provider_private) when is_atom(provider),
+    do: start_native(owner, command, {provider, []}, provider_private)
 
-  defp start_native(command, {provider, provider_options}, provider_private) do
-    RoomCapabilitySupervisor.start_speech_to_text(
-      command.incarnation_id,
+  defp start_native(owner, command, {provider, provider_options}, provider_private) do
+    ParticipantCapabilitySupervisor.start_speech_to_text(
+      owner,
       self(),
       command,
       {provider, provider_options},

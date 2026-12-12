@@ -13,14 +13,29 @@ credit, cancellation and publication.
 
 ## Ownership and startup
 
-Every allocation belongs beneath its room's capability tree. Its handle identifies
-the room incarnation, purpose, generation and control identity. Lifetime owner,
-event consumer and temporary preparation lease are distinct roles.
+Each participant has a `ParticipantCapabilitySupervisor` beneath its
+`ParticipantSupervisor`. It starts temporary speech trees. Retiring the
+participant stops those trees. A speech worker failure does not by itself
+restart the participant.
 
-Connection STT follows the connection; conversational TTS/STS follows the agent
-activation; opening and private briefing allocations follow their operation.
-Prepared resources are created in their final room scope. Adoption commits a
-change of authority before delivery; it never moves a running supervisor tree.
+| Speech tree | Lifetime owner |
+| --- | --- |
+| Connection STT and media ingress | The human on that connection. Detaching a connection stops only its own pair. |
+| Conversational TTS | The agent whose voice is speaking. |
+| Private briefing TTS and destination STT | The prepared human destination. The same STT continues after handoff. |
+| Native STS, tools and MCP sessions | The agent, even when the caller's connection carries both audio directions. |
+| Opening TTS and playback | Entry's dedicated `Entry.CapabilitySupervisor`. |
+
+A transfer prepares the destination in its final subtree before admitting it.
+A successful handoff changes media authority without moving processes. When an
+STS agent requests a transfer, the room keeps the source subtree until the
+tool completion is acknowledged. Replacing the same agent's input origin
+replaces only the STS allocation.
+
+The room still controls admission, policy and publication. An allocation handle
+identifies the room incarnation, purpose, generation and control identity.
+Its event consumer and temporary preparation lease can differ from its lifetime
+owner.
 
 Shared ancestors start lightweight children only. Credential resolution, network
 startup, inference and synthesis run in owned, bounded workers. A slow allocation

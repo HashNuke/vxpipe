@@ -2,12 +2,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   @moduledoc """
   Agent-owned speech-to-speech capability.
 
-  Lives under the room incarnation's `RoomCapabilitySupervisor` as part of the
-  agent participant's temporary subtree. Owns one STS `Speech` allocation (and,
-  when selected, one agent-scoped output-STT allocation fed only by STS output
-  audio). The provider never publishes to the room; this capability forwards
-  policy-checked evidence to its owner (the room authority), which remains the
-  only transcript publisher.
+  Runs in a temporary tree under the agent's `ParticipantCapabilitySupervisor`.
+  It owns the STS allocation and forwards policy-checked evidence to the room
+  authority, which remains the only transcript publisher.
   """
 
   use GenServer

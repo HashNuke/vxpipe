@@ -299,16 +299,106 @@ defmodule Vxpipe.CallEngine.CallLifecycleRoomTest do
     second = connection_command(plan, room, caller, "second-caller-connection")
     assert {:ok, _} = CallEngine.TestTransferConnection.attach(first, nil)
     assert {:ok, _} = CallEngine.TestTransferConnection.attach(second, nil)
+    before = :sys.get_state(authority)
+    participant = Map.fetch!(before.participant_supervisors, caller.participant_id)
+    first_stt = Map.fetch!(before.connections, first.connection_id).speech_to_text.capability
+    second_stt = Map.fetch!(before.connections, second.connection_id).speech_to_text.capability
+    refute is_pid(participant)
+
+    assert first_stt ==
+             CallEngine.ProcessNames.whereis(
+               {:speech, plan.tenant_id, plan.room_id, caller.participant_id, :stt,
+                first.connection_id}
+             )
+
+    monitor = Process.monitor(first_stt)
+
+    CallEngine.SpeechOwnership.assert_owned(
+      participant,
+      CallEngine.Capability.SpeechToText.ConnectionTree.parent(first_stt)
+    )
 
     assert :ok =
              CallEngine.TestTransferConnection.run(first, fn ->
                CallEngine.RoomAuthority.detach_connection(authority, first, self())
              end)
 
+    assert_receive {:DOWN, ^monitor, :process, ^first_stt, _}, 1_000
+
+    CallEngine.SpeechOwnership.assert_owned(
+      participant,
+      CallEngine.Capability.SpeechToText.ConnectionTree.parent(second_stt)
+    )
+
     refute_receive {:DOWN, ^room_monitor, :process, ^authority, _}, 100
     receiver = Map.fetch!(plan.participants, plan.entry_receiver)
     assert {:ok, _} = attach(plan, room, receiver)
     assert_receive {:test_call_ready, _}, 1_000
+  end
+
+  test "an unexpected participant exit releases that participant's speech bindings" do
+    plan = compile_plan(60_000, human_receiver?: true, wait_sounds: nil)
+    assert {:ok, room} = start_call(plan)
+    authority = room_authority(plan)
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    first = connection_command(plan, room, caller, "exit-caller-connection")
+    assert {:ok, _} = CallEngine.TestTransferConnection.attach(first, nil)
+    id = first.connection_id
+
+    # The participant's DOWN is dispatched before its recognizer's DOWN.
+    :sys.replace_state(authority, fn state ->
+      {monitor, _} =
+        Enum.find(state.participant_monitors, fn {_ref, participant} ->
+          participant == caller.participant_id
+        end)
+
+      CallEngine.RoomAuthority.ParticipantLifecycle.remove(monitor, :killed, state)
+    end)
+
+    state = :sys.get_state(authority)
+    assert Map.fetch!(state.connections, id).speech_to_text == nil
+    refute id in Map.values(state.speech_to_text_monitors)
+  end
+
+  test "a delayed teardown of an earlier generation keeps the current owner's speech" do
+    plan = compile_plan(60_000, human_receiver?: true, wait_sounds: nil)
+    assert {:ok, room} = start_call(plan)
+    authority = room_authority(plan)
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    first = connection_command(plan, room, caller, "teardown-caller-connection")
+    assert {:ok, _} = CallEngine.TestTransferConnection.attach(first, nil)
+    id = first.connection_id
+    bound = Map.fetch!(:sys.get_state(authority).connections, id).speech_to_text
+    assert bound != nil
+
+    stale =
+      CallEngine.ParticipantSupervisor.ref(
+        %{
+          tenant_id: plan.tenant_id,
+          room_id: plan.room_id,
+          participant_id: caller.participant_id
+        },
+        CallEngine.ParticipantSupervisor.new_generation()
+      )
+
+    # A teardown retained for an earlier holder of this ID arrives after the
+    # current holder bound its speech.
+    :sys.replace_state(authority, fn state ->
+      capability = spawn(fn -> :ok end)
+      teardown = %{participant_id: caller.participant_id, participant_supervisor: stale}
+
+      state
+      |> Map.put(:pending_agent_teardowns, %{capability => teardown})
+      |> CallEngine.RoomAuthority.ParticipantTransfer.retire_source(
+        capability,
+        caller.participant_id
+      )
+    end)
+
+    state = :sys.get_state(authority)
+    assert Map.fetch!(state.connections, id).speech_to_text == bound
+    assert id in Map.values(state.speech_to_text_monitors)
+    assert GenServer.whereis(Map.fetch!(state.participant_supervisors, caller.participant_id))
   end
 
   test "ends a ready call at its pinned maximum duration" do
