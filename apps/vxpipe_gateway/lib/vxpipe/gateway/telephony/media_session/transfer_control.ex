@@ -8,7 +8,12 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession.TransferControl do
     # The local output has delivered every packet. The carrier echoes this mark
     # after playing the queued briefing on the staff leg.
     mark = make_ref()
-    send(state.socket_owner, {:vxpipe_playback_command, state.stream_id, :drain, self(), mark})
+
+    send(
+      state.socket_owner,
+      {:vxpipe_playback_command, state.stream_id, :briefing_drain, self(), mark}
+    )
+
     %{state | briefing_mark: mark}
   end
 

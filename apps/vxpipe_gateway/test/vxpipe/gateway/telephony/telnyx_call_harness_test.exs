@@ -1827,7 +1827,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
 
       refute_receive {:test_telephony_dial, _duplicate}
 
-      assert {:ok, _outbound_binding, _outbound_socket} =
+      assert {:ok, outbound_binding, _outbound_socket} =
                TestTelephonySocket.open(outbound_transport, TelephonyMediaSocket, fn ->
                  TelnyxFixture.open_media(context.endpoint, dial.media_url, %{
                    "call_control_id" => "outbound-call-control",
@@ -1867,7 +1867,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
       if context.transfer_wait_mode == :silent_all do
         Vxpipe.Gateway.PhoneHandoffAssertions.finish_private_briefing(
           outbound_transport,
-          @outgoing_leg_id,
+          outbound_binding,
           fn -> finish_private_briefing(briefing_tts) end,
           fn ->
             TestTelephonySocket.input(

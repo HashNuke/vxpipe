@@ -449,7 +449,7 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       assert dial.leg_id == @outgoing_leg_id
       assert dial.to == "+15550001002"
 
-      assert {:ok, _outbound_binding, _outbound_socket} =
+      assert {:ok, outbound_binding, _outbound_socket} =
                TestTelephonySocket.open(outbound_transport, TelephonyMediaSocket, fn ->
                  TwilioFixture.open_media(
                    context.endpoint,
@@ -485,7 +485,7 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
       if context.transfer_wait_mode == :silent_all do
         Vxpipe.Gateway.PhoneHandoffAssertions.finish_private_briefing(
           outbound_transport,
-          @outgoing_leg_id,
+          outbound_binding,
           fn -> finish_private_briefing(briefing_tts) end,
           fn ->
             TestTelephonySocket.input(

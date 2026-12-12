@@ -61,7 +61,7 @@ defmodule Vxpipe.Providers.Telnyx.TelephonyMediaSocket do
         dispatch(stamp_media(event, state), state)
 
       {:ok, %Event{} = event} ->
-        dispatch(event, state)
+        dispatch(PlaybackMarks.stamp_dtmf(state.playback_marks, event), state)
 
       :ignore ->
         {:ok, state}
