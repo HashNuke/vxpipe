@@ -303,35 +303,21 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingIdentityRecoveryTest do
     assert %{participant_id: "support-id"} =
              Vxpipe.Gateway.Telephony.CallerRecovery.recovery_destination(base_state)
 
-    # A destination To equal to the original caller falls back.
-    collided_caller =
-      put_in(
-        base_state,
-        [:claim, :call, :plan, :participants, "support", :connection, :number],
-        "+15550001001"
-      )
+    for number <- [
+          base_state.initial_event.from,
+          base_state.initial_event.to,
+          "+15550001010",
+          service.outbound_number
+        ] do
+      collision =
+        put_in(
+          base_state,
+          [:claim, :call, :plan, :participants, "support", :connection, :number],
+          number
+        )
 
-    assert nil == Vxpipe.Gateway.Telephony.CallerRecovery.recovery_destination(collided_caller)
-
-    # A destination To equal to the resolved from falls back.
-    collided_from =
-      put_in(
-        base_state,
-        [:claim, :call, :plan, :participants, "support", :connection, :number],
-        "+15550001010"
-      )
-
-    assert nil == Vxpipe.Gateway.Telephony.CallerRecovery.recovery_destination(collided_from)
-
-    # A destination To equal to the configured service outbound number falls back.
-    collided_service =
-      put_in(
-        base_state,
-        [:claim, :call, :plan, :participants, "support", :connection, :number],
-        "+15550001009"
-      )
-
-    assert nil == Vxpipe.Gateway.Telephony.CallerRecovery.recovery_destination(collided_service)
+      assert is_nil(Vxpipe.Gateway.Telephony.CallerRecovery.recovery_destination(collision))
+    end
 
     # No service outbound number still permits a valid destination.
     no_default = %{service | outbound_number: nil}
