@@ -157,9 +157,6 @@ defmodule Vxpipe.Persistence.UsageValueCodec do
   def capability(value) when value in ["speech_to_speech", :speech_to_speech],
     do: {:ok, :speech_to_speech}
 
-  def capability(value) when value in ["output_speech_to_text", :output_speech_to_text],
-    do: {:ok, :output_speech_to_text}
-
   def capability(value) when value in ["tool", :tool], do: {:ok, :tool}
   def capability(value) when value in ["telephony", :telephony], do: {:ok, :telephony}
   def capability(value) when value in ["decisions", :decisions], do: {:ok, :decisions}

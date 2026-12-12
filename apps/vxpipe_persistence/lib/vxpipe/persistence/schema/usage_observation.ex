@@ -16,7 +16,6 @@ defmodule Vxpipe.Persistence.Schema.UsageObservation do
         :speech_to_text,
         :text_to_speech,
         :speech_to_speech,
-        :output_speech_to_text,
         :tool,
         :telephony,
         :decisions

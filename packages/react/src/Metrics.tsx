@@ -216,7 +216,7 @@ export function Metrics({
     return participant ? participantDisplayName(participant) : id;
   };
   const expandable = rows.filter((row) => row.latency ? row.latency.turns.length > 0 :
-    !("capability" in row.scope && ["STT", "Agent STT"].includes(row.scope.capability)) &&
+    !("capability" in row.scope && row.scope.capability === "STT") &&
     [...row.metrics.values()].some((values) => values.length > 1));
   const latencyStatus = latency && <LatencyStatus diagnostics={diagnostics} />;
   const anyExpanded = expandable.some((row) => expanded.has(row.key));

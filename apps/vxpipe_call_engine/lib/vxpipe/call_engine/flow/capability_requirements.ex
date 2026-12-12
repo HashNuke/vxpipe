@@ -73,10 +73,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   @doc """
   Response voice uses for one agent, shared by compiled and raw consumers.
 
-  Calls `response_uses/4` for the effective type and keeps only the two voice
-  kinds. A missing effective type preserves both voice kinds so incomplete
-  historical sources keep their previous summaries without full parsing or
-  catalog access.
+  Only agents with an effective model type contribute a reply voice.
   """
   @spec voice_uses(term(), term(), term(), term(), String.t()) :: [
           %{
@@ -91,12 +88,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   def voice_uses(agent_type, default_type, agent_caps, default_caps, participant_id) do
     case normalize_model_type(agent_type) || normalize_model_type(default_type) do
       nil ->
-        uses_for_kinds(
-          participant_id,
-          [:text_to_speech, :speech_to_speech],
-          agent_caps,
-          default_caps
-        )
+        []
 
       effective ->
         response_uses(participant_id, effective, agent_caps, default_caps)

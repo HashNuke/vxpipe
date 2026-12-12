@@ -84,6 +84,19 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
     refute Enum.any?(fields, &(&1.participant == "caller"))
   end
 
+  test "agents without an effective model type contribute no voice summaries" do
+    source = %{
+      defaults: %{capabilities: %{text_to_speech: @tts}},
+      participants: %{
+        "assistant" => %{type: "agent"},
+        "__entry__" => %{type: "entry", opening: %{type: "text", text: "Welcome."}}
+      }
+    }
+
+    assert Enum.map(FlowVoiceSummaries.voice_fields(source), & &1.participant) |> Enum.sort() ==
+             ["__entry__", "defaults"]
+  end
+
   test "the participant inspector has a summary for its effective inherited selection" do
     source = %{
       "defaults" => %{
@@ -97,7 +110,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
         }
       },
       "participants" => %{
-        "assistant" => %{"type" => "agent", "capabilities" => %{}}
+        "assistant" => %{"type" => "agent", "model_type" => "llm", "capabilities" => %{}}
       }
     }
 
@@ -138,6 +151,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
         "participants" => %{
           "host" => %{
             "type" => "agent",
+            "model_type" => "llm",
             "capabilities" => %{
               "text_to_speech" => %{
                 "provider" => "zenmux",
@@ -163,6 +177,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaryIdentityTest do
       "participants" => %{
         "assistant" => %{
           "type" => "agent",
+          "model_type" => "llm",
           "capabilities" => %{
             "text_to_speech" => %{
               "provider" => "rime",

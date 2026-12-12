@@ -39,6 +39,52 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
     assert_started(decoded)
   end
 
+  test "stored plans must match the current schema at the root and on participants" do
+    {_flow, plan} = compile_entry_flow(%{type: "none"})
+    caller = plan.participants["caller"]
+
+    for obsolete <- [
+          Map.put(plan, :opening_audio, nil),
+          %{plan | schema_version: "20260915.01"},
+          put_in(
+            plan.participants["caller"].capabilities,
+            Map.put(caller.capabilities, :output_speech_to_text, nil)
+          ),
+          put_in(plan.participants["caller"], Map.delete(caller, :opening_voice_path)),
+          put_in(
+            plan.participants["caller"].connection,
+            Map.delete(caller.connection, :caller_id)
+          )
+        ] do
+      assert {:error, :invalid_stored_call_plan} =
+               obsolete |> :erlang.term_to_binary() |> ResolvedPlanCodec.decode()
+    end
+  end
+
+  test "current plans round-trip pinned direction, caller ID, instructions and policy" do
+    {_flow, plan} = compile_entry_flow(%{type: "none"})
+    caller = plan.participants["caller"]
+    {:ok, protocol} = Vxpipe.CallEngine.AgentProtocol.capture()
+
+    bound = %{
+      caller
+      | outbound_from: "+15550001201",
+        connection: %{caller.connection | mode: :dial, caller_id: %{type: :incoming_number}}
+    }
+
+    plan = %{
+      plan
+      | direction: :outgoing,
+        ring_timeout_ms: 5_000,
+        agent_protocol: protocol,
+        tenant_timezone: "America/Argentina/Buenos_Aires",
+        transfer_policy: %{plan.transfer_policy | recovery_destination: "staff"},
+        participants: Map.put(plan.participants, "caller", bound)
+    }
+
+    assert {:ok, ^plan} = plan |> ResolvedPlanCodec.encode() |> ResolvedPlanCodec.decode()
+  end
+
   test "equal inherited and override voices keep distinct paths through pin and codec" do
     opening = %{type: "text", text: "Hello."}
     voice = %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}

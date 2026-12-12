@@ -183,7 +183,7 @@ defmodule Vxpipe.Persistence.TelephonyFlowCredentialsTest do
     end
   end
 
-  test "every shared-alias participant is checked and historical plans are never repinned",
+  test "every participant sharing a service alias must match its pinned reference",
        data do
     register(data.tenant.key, data.options)
     input = source()
@@ -206,12 +206,6 @@ defmodule Vxpipe.Persistence.TelephonyFlowCredentialsTest do
       plan = %{call.plan | participants: Map.put(call.plan.participants, "phone", bad_phone)}
       assert_rejected_plan(published, plan, data.options)
     end
-
-    legacy_phone = Map.delete(phone, :telephony_service)
-    legacy = %{call.plan | participants: Map.put(call.plan.participants, "phone", legacy_phone)}
-    encoded = :erlang.term_to_binary(legacy, [:deterministic])
-    assert {:ok, ^legacy} = Vxpipe.Persistence.ResolvedPlanCodec.decode(encoded)
-    assert_rejected_plan(published, legacy, data.options)
   end
 
   test "service lookup and encryption failures authorize no write or callback", data do
