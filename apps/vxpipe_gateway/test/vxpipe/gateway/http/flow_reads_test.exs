@@ -7,6 +7,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
   alias Vxpipe.Calls.{FlowRevision, FlowSummary, Tenant}
   alias Vxpipe.Gateway.HTTP.Endpoint
 
+  @schema_version Vxpipe.CallEngine.Flow.schema_version()
   @tenant "AAAAAAAAAAAAAAAA"
   @other "BBBBBBBBBBBBBBBB"
   @path "/api/tenants/#{@tenant}/flows"
@@ -43,7 +44,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       assert_received {:fetch_revision, @tenant, "example", ^expected}
       result = JSON.decode!(response.resp_body)["flow"]
       assert result["flow_id"] == "example"
-      assert result["source"] == %{"schema_version" => "20261004.01", "name" => "Portable"}
+      assert result["source"] == %{"schema_version" => @schema_version, "name" => "Portable"}
       assert result["revision"] == expected
       assert result["latest_revision"] == 3
       assert result["published_revision"] == 2
@@ -64,7 +65,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
     source = %{
       "name" => "Portable",
-      "defaults" => %{"capabilities" => %{"text_to_speech" => selection}},
+      "defaults" => %{"model_type" => "llm", "capabilities" => %{"text_to_speech" => selection}},
       "participants" => %{
         "historical" => %{"type" => "agent"},
         "inherited" => %{"type" => "agent"},
@@ -363,10 +364,11 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
        tenant_key: tenant,
        flow_id: "voice-spec",
        revision: version,
-       schema_version: "20261004.01",
+       schema_version: @schema_version,
        source: %{
-         "schema_version" => "20261004.01",
+         "schema_version" => @schema_version,
          "name" => "Portable",
+         "defaults" => %{"model_type" => "llm"},
          "participants" => %{
            "assistant" => %{
              "type" => "agent",
@@ -399,9 +401,9 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
        tenant_key: tenant,
        flow_id: id,
        revision: version,
-       schema_version: "20261004.01",
+       schema_version: @schema_version,
        source:
-         context.revision_source || %{"schema_version" => "20261004.01", "name" => "Portable"},
+         context.revision_source || %{"schema_version" => @schema_version, "name" => "Portable"},
        source_digest: "digest",
        compiled_metadata: %{private: "private-compiled-sentinel"},
        validation_errors: [],
