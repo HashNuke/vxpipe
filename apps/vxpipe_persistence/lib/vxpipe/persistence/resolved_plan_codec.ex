@@ -168,6 +168,10 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
       |> Map.put_new(:guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})
       |> Map.put_new(:opening, nil)
       |> Map.put_new(:opening_voice_path, nil)
+      |> Map.put_new(:outbound_from, nil)
+
+  defp normalize_reference_defaults(value, Vxpipe.CallEngine.Flow.ConnectionIntent),
+    do: Map.put_new(value, :caller_id, nil)
 
   defp normalize_reference_defaults(value, Vxpipe.CallEngine.Flow.Participant),
     do: Map.put_new(value, :guardrails, %Vxpipe.CallEngine.Flow.Guardrails{})

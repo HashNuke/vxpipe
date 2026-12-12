@@ -21,6 +21,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
     :incarnation_id,
     :participant_id,
     :service_id,
+    :from,
     :to
   ]
   defstruct @enforce_keys ++
@@ -45,6 +46,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
           purpose: :initial | :transfer,
           room_owner: pid() | nil,
           attempt_id: reference() | nil,
+          from: String.t(),
           to: String.t()
         }
 
@@ -61,7 +63,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
         request.service_id
       ],
       &present?/1
-    ) and phone_number?(request.to) and valid_purpose?(request)
+    ) and phone_number?(request.from) and phone_number?(request.to) and valid_purpose?(request)
   end
 
   defp valid_purpose?(%{purpose: :transfer}), do: true

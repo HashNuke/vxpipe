@@ -368,7 +368,13 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
     plan = plan()
     callee = Map.fetch!(plan.participants, plan.entry_caller)
 
-    assert {:ok, %{__struct__: OutboundLegRequest, to: "+15550001001", purpose: :initial}} =
+    assert {:ok,
+            %{
+              __struct__: OutboundLegRequest,
+              to: "+15550001001",
+              from: "+15550001000",
+              purpose: :initial
+            }} =
              OutboundLegRequestResolver.resolve(plan, callee, "rinc-test")
 
     assert {:error, :invalid_outbound_destination} =
@@ -690,7 +696,14 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
              )
 
     assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
-    plan
+    callee_key = spec.entry_caller
+    callee = Map.fetch!(plan.participants, callee_key)
+
+    %{
+      plan
+      | participants:
+          Map.put(plan.participants, callee_key, %{callee | outbound_from: "+15550001000"})
+    }
   end
 
   defp attach(plan, room, sink \\ nil, options \\ []) do

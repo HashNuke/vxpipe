@@ -88,7 +88,12 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
   defp source do
     phone = %{
       type: "human",
-      connection: %{service: "primary-phone", mode: "dial", number: "+15550001001"}
+      connection: %{
+        service: "primary-phone",
+        mode: "dial",
+        number: "+15550001001",
+        caller_id: %{type: "number", number: "+15550009999"}
+      }
     }
 
     %{

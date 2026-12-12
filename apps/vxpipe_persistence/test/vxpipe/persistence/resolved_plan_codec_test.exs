@@ -25,6 +25,7 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
         "caller" => %{
           __struct__: Vxpipe.CallEngine.ResolvedCallPlan.Participant,
           definition_key: "caller",
+          connection: nil,
           telephony_service: %{
             __struct__: Vxpipe.CallEngine.Telephony.ServiceReference,
             tenant_id: "tenant",
@@ -85,6 +86,28 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodecTest do
     assert plan.wait_sounds.__struct__ == Vxpipe.CallEngine.Flow.WaitSounds
     assert plan.transfer_policy.__struct__ == Vxpipe.CallEngine.Flow.TransferPolicy
     caller = Map.fetch!(plan.participants, "caller")
+    assert caller.outbound_from == nil
+
+    bound = %{
+      caller
+      | outbound_from: "+15550001201",
+        connection: %Vxpipe.CallEngine.Flow.ConnectionIntent{
+          mode: :dial,
+          service: "phone",
+          admission: :transfer,
+          caller_id: %{type: :incoming_number}
+        }
+    }
+
+    plan = put_in(plan.participants["caller"], bound)
+
+    assert {:ok, decoded} =
+             plan
+             |> Vxpipe.Persistence.ResolvedPlanCodec.encode()
+             |> Vxpipe.Persistence.ResolvedPlanCodec.decode()
+
+    assert decoded.participants["caller"].outbound_from == "+15550001201"
+    assert decoded.participants["caller"].connection.caller_id == %{type: :incoming_number}
     assert caller.telephony_service.credential_owner == nil
     assert caller.telephony_service.credential_name == nil
     assert caller.telephony_service.credential_id == "credential"

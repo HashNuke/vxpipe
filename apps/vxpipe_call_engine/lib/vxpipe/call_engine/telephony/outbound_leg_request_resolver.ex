@@ -33,6 +33,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequestResolver do
         participant_id: participant.participant_id,
         service_id: service,
         service_reference: participant.telephony_service,
+        from: participant.outbound_from,
         to: number,
         purpose: purpose,
         dtmf_source: ResolvedCallPlan.dtmf_source(plan),

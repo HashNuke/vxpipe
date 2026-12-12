@@ -5,18 +5,11 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
   alias Vxpipe.CallEngine.Telephony.ServiceReference
   alias Vxpipe.Calls.TelephonyServices
 
+  @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
+
   def pin(%ResolvedCallPlan{} = plan, options) do
-    with {:ok, references} <- resolve_references(plan, options) do
-      participants =
-        Map.new(plan.participants, fn
-          {ref, %{connection: %{service: name}} = participant} when is_binary(name) ->
-            {ref, %{participant | telephony_service: Map.fetch!(references, name)}}
-
-          participant ->
-            participant
-        end)
-
-      {:ok, %{plan | participants: participants}}
+    with {:ok, services} <- resolve_services(plan, options) do
+      bind_participants(plan, services, Keyword.get(options, :draft_validation, false))
     end
   end
 
@@ -45,34 +38,51 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
     end
   end
 
-  defp resolve_references(plan, options) do
+  defp resolve_services(plan, options) do
     plan
     |> service_participants()
     |> Enum.uniq_by(fn {_ref, participant} -> participant.connection.service end)
-    |> Enum.reduce_while({:ok, %{}}, fn {ref, participant}, {:ok, references} ->
+    |> Enum.reduce_while({:ok, %{}}, fn {ref, participant}, {:ok, services} ->
       name = participant.connection.service
 
       case TelephonyServices.resolve(plan.tenant_id, name, options) do
-        {:ok, snapshot} ->
-          requirement = %{outbound_required?: outbound_required?(plan, ref)}
-
-          case TelephonyServices.check_requirement(snapshot.service, requirement) do
-            :ok ->
-              {:cont,
-               {:ok, Map.put(references, name, TelephonyServices.reference(snapshot.service))}}
-
-            {:error, :telephony_caller_id_missing} ->
-              {:halt, caller_id_missing(service_path(ref))}
-
-            {:error, _reason} ->
-              {:halt, unavailable(service_path(ref))}
-          end
-
-        {:error, _reason} ->
-          {:halt, unavailable(service_path(ref))}
+        {:ok, snapshot} -> {:cont, {:ok, Map.put(services, name, snapshot.service)}}
+        {:error, _} -> {:halt, unavailable(service_path(ref))}
       end
     end)
   end
+
+  defp bind_participants(plan, services, draft?) do
+    Enum.reduce_while(service_participants(plan), {:ok, plan}, fn {key, participant},
+                                                                  {:ok, bound} ->
+      service = Map.fetch!(services, participant.connection.service)
+
+      from =
+        if outbound_required?(plan, key),
+          do: service.outbound_number,
+          else: participant.outbound_from
+
+      cond do
+        participant.connection.mode != :dial or valid_number?(from) or
+            (draft? and not outbound_required?(plan, key)) ->
+          participant = %{
+            participant
+            | telephony_service: TelephonyServices.reference(service),
+              outbound_from: from
+          }
+
+          {:cont, {:ok, %{bound | participants: Map.put(bound.participants, key, participant)}}}
+
+        outbound_required?(plan, key) ->
+          {:halt, caller_id_missing(service_path(key))}
+
+        true ->
+          {:halt, caller_id_missing(caller_id_path(key))}
+      end
+    end)
+  end
+
+  defp valid_number?(number), do: is_binary(number) and Regex.match?(@phone_number, number)
 
   defp pinned_requirements(plan) do
     plan
@@ -116,6 +126,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
   defp outbound_required?(plan, ref), do: plan.direction == :outgoing and plan.entry_caller == ref
 
   defp service_path(ref), do: ["participants", ref, "connection", "service"]
+  defp caller_id_path(ref), do: ["participants", ref, "connection", "caller_id"]
 
   defp unavailable(path) do
     {:error,
