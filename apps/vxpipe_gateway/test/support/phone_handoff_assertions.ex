@@ -69,19 +69,30 @@ defmodule Vxpipe.Gateway.PhoneHandoffAssertions do
     end
   end
 
-  def finish_private_briefing(socket, leg_id, finish, press_one) do
+  def finish_private_briefing(socket, binding, finish, press_one) do
+    leg_id = binding.client_state_leg_id
     drain_output(socket)
     :ok = TestTelephonySocket.automatic_marks(socket, false)
     finish.()
     mark = briefing_mark(socket, false, System.monotonic_time(:millisecond) + 2_000)
     :ok = TestTelephonySocket.acknowledge_mark(socket, "obsolete-briefing-mark")
     assert {:ok, %{transfer_acceptance_ready?: false}} = MediaSupervisor.snapshot(leg_id)
-    assert {:ok, _} = press_one.()
 
-    assert {:ok, %{attachment: %{admission: :transfer_preparation}}} =
-             MediaSupervisor.snapshot(leg_id)
+    # Deliver the early key to a busy leg and let the carrier echo the briefing
+    # mark before the leg processes it. The next press must still be the first eligible one.
+    :ok = :sys.suspend(binding.leg)
 
-    :ok = TestTelephonySocket.acknowledge_mark(socket, mark)
+    try do
+      assert {:ok, _} = press_one.()
+      :ok = TestTelephonySocket.acknowledge_mark(socket, mark)
+
+      assert {:ok, %{attachment: %{admission: :transfer_preparation}}} =
+               MediaSupervisor.snapshot(leg_id)
+    after
+      :ok = :sys.resume(binding.leg)
+    end
+
+    _ = :sys.get_state(binding.leg)
     :ok = TestTelephonySocket.automatic_marks(socket, true)
   end
 

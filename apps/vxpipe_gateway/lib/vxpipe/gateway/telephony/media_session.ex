@@ -259,7 +259,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
   end
 
   def handle_call(
-        {:event, source, %Event{kind: :dtmf, stream_id: stream, digit: digit}},
+        {:event, source,
+         %Event{kind: :dtmf, stream_id: stream, digit: digit, briefing_receipt: receipt}},
         _from,
         %{socket_owner: source, stream_id: stream} = state
       ) do
@@ -267,7 +268,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
       MapSet.member?(state.reported_transfer_controls, :accept) ->
         {:reply, {:ok, :staff_keypad}, state}
 
-      digit == "1" ->
+      # The leg dispatches keypad events asynchronously. Only a key received
+      # by the socket after this briefing played can accept the transfer.
+      digit == "1" and is_reference(receipt) and state.briefing_mark == {:acknowledged, receipt} ->
         TransferControl.reply(:accept, state)
 
       true ->
@@ -353,7 +356,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
 
   def handle_info({:vxpipe_playback_ack, mark, :ok}, %{briefing_mark: mark} = state)
       when is_reference(mark),
-      do: {:noreply, %{state | briefing_mark: :acknowledged, transfer_acceptance_ready?: true}}
+      do:
+        {:noreply,
+         %{state | briefing_mark: {:acknowledged, mark}, transfer_acceptance_ready?: true}}
 
   def handle_info({:vxpipe_playback_ack, mark, {:error, _reason}}, %{briefing_mark: mark} = state)
       when is_reference(mark),
