@@ -50,7 +50,7 @@ ownership, directory validation and publication.
   timing and usage without logging credentials or call content.
 - **Acceptance.** Run the common speech conformance and encoded-wire fixtures
   and a saved-room test. Check media formats and pacing on supported carrier
-  routes. Run Lean for source-cutover and speech state-machine changes.
+  routes. Verify every behavior change with `bin/verify-lynx`.
   [Speech and media runtime](speech-runtime.md)
 
 ## Provider-specific deviations

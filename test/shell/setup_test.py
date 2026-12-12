@@ -100,23 +100,45 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), str(ports["console"]))
         self.assertEqual((self.root / ".vxpipe/worktree.json").read_bytes(), metadata)
 
-    def test_optional_setup_checks_tools_and_runs_requested_steps(self):
-        missing = self.setup("--with-lean")
+    def test_verify_lynx_requires_pinned_toolchain_and_runs_all_laws(self):
+        shutil.copy(REPOSITORY / "lean-toolchain", self.root)
+        self.environment["HOME"] = str(self.base)
+        missing = self.launch("verify-lynx")
         self.assertNotEqual(missing.returncode, 0)
-        self.assertIn("lake", missing.stdout)
-        self.assertFalse((self.root / ".vxpipe").exists())
-        (self.root / "verification").mkdir()
-        (self.root / "verification/lean-toolchain").write_text("leanprover/lean4:v4.34.1\n")
+        self.assertIn("install elan", missing.stdout)
+        self.tool("elan", "exit 1")
         self.tool("lake", "exit 0")
-        self.tool("elan", '[[ "$PWD" == */verification ]] && [[ "$*" == "run leanprover/lean4:v4.34.1 lake build" ]]')
-        result = self.setup("--with-lean")
+        missing = self.launch("verify-lynx")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("elan toolchain install leanprover/lean4:v4.36.0", missing.stdout)
+        self.tool("elan", '[[ "$*" == "which lean" && "$ELAN_TOOLCHAIN" == "leanprover/lean4:v4.36.0" ]]')
+        for app in ("first", "second"):
+            (self.root / "apps" / app / "test/laws").mkdir(parents=True)
+        self.tool("mix", '[[ "$PWD" == */checkout && "$*" == "test --only laws apps/first/test/laws apps/second/test/laws" ]] || exit 1\nexit 7')
+        self.assertEqual(self.launch("verify-lynx").returncode, 7)
+
+    def test_optional_setup_checks_tools_and_runs_requested_steps(self):
+        self.environment["HOME"] = str(self.base)
+        shutil.copy(REPOSITORY / "lean-toolchain", self.root)
+        missing = self.setup("--with-lynx")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("elan", missing.stdout)
+        self.assertFalse((self.root / ".vxpipe").exists())
+        self.tool("elan", """
+if [[ "$*" == "toolchain install leanprover/lean4:v4.36.0" ]]; then
+    echo installed > "$HOME/installed"
+else
+    [[ "$*" == "which lean" && -f "$HOME/installed" ]]
+fi""")
+        self.tool("lake", '[[ "$*" == "--dir deps/lynx/Lean build Lynx Lynx.Runner" ]]')
+        result = self.setup("--with-lynx")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("Astro", result.stdout)
-        self.assertIn("Completed Lean build", result.stdout)
-        self.tool("elan", "exit 3")
-        failed = self.setup("--with-lean")
+        self.assertIn("Completed Lynx laws", result.stdout)
+        self.tool("lake", "exit 3")
+        failed = self.setup("--with-lynx")
         self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("Lean build failed", failed.stdout)
+        self.assertIn("Lynx laws failed", failed.stdout)
         self.assertNotIn("Ready", failed.stdout)
 
     def test_help_is_read_only(self):
@@ -363,7 +385,7 @@ assert not list((root / '.vxpipe').glob('.worktree.json.*'))
     def test_symlinked_mutable_output_is_refused(self):
         shared = self.base / "shared"
         shared.mkdir()
-        for name in ("deps", "_build", "node_modules", "packages/core/dist", "apps/vxpipe_console/assets/node_modules", "verification/.lake"):
+        for name in ("deps", "_build", "node_modules", "packages/core/dist", "apps/vxpipe_console/assets/node_modules"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.symlink_to(shared, target_is_directory=True)

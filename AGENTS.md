@@ -1,7 +1,7 @@
 # Vxpipe
 
 Run `bin/setup` in each checkout/worktree for dependencies, assets, local secrets
-and isolated databases/ports. Safe to rerun; optional `--with-lean`.
+and isolated databases/ports. Safe to rerun; optional `--with-lynx`.
 
 ## Related repositories
 
@@ -229,16 +229,11 @@ mix test
 mix deps.unlock --check-unused
 ```
 
-For changes to a source-cutover or speech state machine, also run the Lean
-verification lane from the umbrella root:
-
-```shell
-bin/verify-lean
-```
-
-It builds the Lean models under `verification/`, fails on oracle drift, and
-replays the modelled transitions against the Elixir implementation. See
-[formal verification](docs/en/development/testing.md#formal-verification).
+Every behavior change must be verified with Lynx. Add or update the relevant
+laws under the owning app’s `test/laws/`, demonstrate failure on a mutation
+or an unsafe counterexample, and run `bin/verify-lynx` from the umbrella root.
+Keep runtime tests for integration boundaries and document any model assumptions.
+See [formal verification](docs/en/development/testing.md#formal-verification).
 
 For documentation-only changes, verify the changed documentation and use
 proportionate checks when it changes generated configuration.

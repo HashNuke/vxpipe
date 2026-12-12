@@ -21,7 +21,7 @@ bin/dev
 Run setup in each checkout/worktree. It fetches the locked dependencies, builds assets,
 creates local secrets and migrates isolated development and test databases.
 Rerunning preserves existing local configuration and data.
-Use `bin/setup --with-lean` when working on the formal verification lane.
+Use `bin/setup --with-lynx` when working on the formal verification lane.
 
 Setup prints Console and Storybook URLs. `bin/dev` loads the checkout's `.env` and
 starts the umbrella with frontend rebuilds. Restart after backend/runtime config
