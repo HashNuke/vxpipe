@@ -4,12 +4,26 @@ import { participant } from "./edits";
 import { useState } from "react";
 import { PhoneConnectionDialog } from "./phone-connection-dialog";
 import { useIssueField } from "./issue-context";
+import { isTransferDestination } from "./transfer-destination";
 import type { InspectorProps, NamedService, PhoneNumberLoader } from "./inspectorTypes";
 import type { Connection } from "./types";
 
+function incomingNumberFor(service: string, source: InspectorProps["document"]["source"]): string | undefined {
+  const callerKey = source.incoming_call?.caller;
+  if (!callerKey) return undefined;
+  const caller = source.participants[callerKey];
+  if (!caller || caller.type !== "human") return undefined;
+  const connection = caller.connection;
+  if (connection.service !== service || connection.service === "web" || connection.mode !== "receive") return undefined;
+  if (connection.admission !== undefined && connection.admission !== "start_call") return undefined;
+  return typeof connection.number === "string" && /^\+[1-9][0-9]{1,14}$/.test(connection.number) ? connection.number : undefined;
+}
+
 export function ConnectionFields({ document, onChange, issues, participantKey, services, loadNumbers }: InspectorProps & { participantKey: string; services: NamedService[]; loadNumbers?: PhoneNumberLoader }) {
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [callerIdOpen, setCallerIdOpen] = useState(false);
   const path = ["participants", participantKey, "connection"];
+  const callerIdPath = [...path, "caller_id"];
   const { ref, errors } = useIssueField(path, issues, false);
   const target = participant(document.source, participantKey);
   if (target.type !== "human") return null;
@@ -17,6 +31,8 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
   const outgoing = document.source.outgoing_call?.callee === participantKey;
   const incoming = (document.source.incoming_call?.caller ?? document.source.entry_caller) === participantKey;
   const web = connection.service === "web";
+  const transferDestination = isTransferDestination(document.source, participantKey);
+  const showCallerId = transferDestination && !web && connection.mode === "dial" && !outgoing && !incoming;
   const selectedService = services.find((item) => item.key === connection.service);
   const serviceName = selectedService?.provider === "twilio" ? "Twilio" : selectedService?.provider === "telnyx" ? "Telnyx" : selectedService?.name ?? connection.service;
   const numberSource = connection.number_from_variable ? "variable" : Object.hasOwn(connection, "number") || !outgoing ? "fixed" : "request";
@@ -24,6 +40,9 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
   const reference = connection.number_from_variable;
   const section = reference && Object.hasOwn(sections, reference.section) ? sections[reference.section] : undefined;
   const variables = Object.entries(section?.schema.properties ?? {}).filter(([, schema]) => schema.type === "string" || (Array.isArray(schema.type) && schema.type.includes("string")));
+  const callerId = connection.caller_id;
+  const callerIdChoice = callerId?.type === "incoming_number" ? "incoming_number" : callerId?.type === "number" ? "number" : "";
+  const incomingNumber = incomingNumberFor(connection.service, document.source);
   function change(edit: (next: Connection) => void) {
     onChange(editSource(document, (source) => {
       const target = participant(source, participantKey);
@@ -32,23 +51,36 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
   }
   return <div ref={ref} tabIndex={-1} data-field-path={JSON.stringify(path)} className="outline-none focus-visible:ring-2 focus-visible:ring-ring"><fieldset disabled={document.readOnly} className="space-y-4">
     <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Connection</legend><div className="grid grid-cols-2 gap-2">
-      <label className={`flex items-center gap-2 rounded-md border p-2.5 text-sm ${web ? "border-primary bg-primary/10" : "border-border"} ${outgoing ? "opacity-50" : "cursor-pointer"}`}><input type="radio" name={`connection-${participantKey}`} aria-label="Web" checked={web} disabled={document.readOnly || outgoing} onChange={() => change((next) => { next.service = "web"; next.mode = "receive"; next.admission = incoming ? "start_call" : "transfer"; delete next.number; delete next.number_from_variable; })} className="accent-primary" /><span className="min-w-0"><span className="block font-medium">Web</span><span className="block text-xs text-muted-foreground">WebRTC</span></span></label>
+      <label className={`flex items-center gap-2 rounded-md border p-2.5 text-sm ${web ? "border-primary bg-primary/10" : "border-border"} ${outgoing ? "opacity-50" : "cursor-pointer"}`}><input type="radio" name={`connection-${participantKey}`} aria-label="Web" checked={web} disabled={document.readOnly || outgoing} onChange={() => change((next) => { next.service = "web"; next.mode = "receive"; next.admission = incoming ? "start_call" : "transfer"; delete next.number; delete next.number_from_variable; delete next.caller_id; })} className="accent-primary" /><span className="min-w-0"><span className="block font-medium">Web</span><span className="block text-xs text-muted-foreground">WebRTC</span></span></label>
       <label className={`flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm ${!web ? "border-primary bg-primary/10" : "border-border"}`}><input type="radio" name={`connection-${participantKey}`} aria-label="Phone" checked={!web} disabled={document.readOnly} onChange={() => {}} onClick={() => setPhoneOpen(true)} className="accent-primary" /><span className="min-w-0"><span className="block font-medium">Phone</span><span className="block truncate text-xs text-muted-foreground">{web ? "—" : `${serviceName} · ${connection.number || "—"}`}</span></span></label>
     </div></fieldset>
-    {phoneOpen && !document.readOnly && <PhoneConnectionDialog services={services} currentService={connection.service} currentNumber={connection.number} incoming={incoming} loadNumbers={loadNumbers} onCancel={() => setPhoneOpen(false)} onSelect={(service, number) => {
-      change((next) => { next.service = service; next.mode = incoming ? "receive" : "dial"; next.admission = incoming || outgoing ? "start_call" : "transfer"; if (incoming) { next.number = number; delete next.number_from_variable; } else if (!outgoing && next.number === undefined && !next.number_from_variable) next.number = ""; });
-      setPhoneOpen(false);
+    {phoneOpen && !document.readOnly && <PhoneConnectionDialog services={services} currentService={connection.service} currentNumber={incoming ? connection.number : undefined} incoming={incoming} loadNumbers={loadNumbers}
+      staffCallerId={!incoming && !outgoing ? { current: connection.caller_id, incomingNumber: (service) => incomingNumberFor(service, document.source) } : undefined}
+      onCancel={() => setPhoneOpen(false)} onSelect={(service, number, choice) => {
+        change((next) => {
+          next.service = service; next.mode = incoming ? "receive" : "dial"; next.admission = incoming || outgoing ? "start_call" : "transfer";
+          if (incoming) { next.number = number; delete next.number_from_variable; }
+          else if (!outgoing && next.number === undefined && !next.number_from_variable) next.number = "";
+          if (choice) next.caller_id = choice; else delete next.caller_id;
+        });
+        setPhoneOpen(false);
+      }} />}
+    {callerIdOpen && !document.readOnly && showCallerId && <PhoneConnectionDialog services={services} currentService={connection.service} currentNumber={callerId?.type === "number" ? callerId.number : undefined} incoming={false} callerIdMode loadNumbers={loadNumbers} onCancel={() => setCallerIdOpen(false)} onSelect={(service, number) => {
+      change((next) => {
+        if (typeof number === "string" && number) next.caller_id = { type: "number", number };
+      });
+      setCallerIdOpen(false);
     }} />}
     <p className="text-xs text-muted-foreground">{incoming ? "This connection accepts the caller and starts the call." : outgoing ? "The selected phone service dials the callee." : web ? "This person joins over the web when a transfer invites them." : "The selected phone service dials this person for a transfer."}</p>
     {!web && <>
-      {!incoming && <ChoiceField label="Number source" path={path} value={numberSource} issues={issues} disabled={document.readOnly}
+      {!incoming && <ChoiceField label={showCallerId ? "Call to" : "Number source"} path={path} value={numberSource} issues={issues} disabled={document.readOnly}
         choices={[{ value: "fixed", label: "Fixed number" }, outgoing ? { value: "request", label: "Outgoing request (to)" } : { value: "variable", label: "Call variable" }]}
         onChange={(mode) => change((next) => {
           delete next.number; delete next.number_from_variable;
           if (mode === "fixed") next.number = "";
           else if (mode === "variable") next.number_from_variable = { section: "", variable: "" };
         })} />}
-      {numberSource === "fixed" && !incoming && <TextField label="Phone number" path={[...path, "number"]} value={connection.number ?? ""} issues={issues} disabled={document.readOnly} hint="Use the full international number, for example +15550001000."
+      {numberSource === "fixed" && !incoming && <TextField label="Phone number" path={[...path, "number"]} value={connection.number ?? ""} issues={issues} disabled={document.readOnly} hint="Use the full international number, for example +15550001000. "
         onChange={(number) => change((next) => { next.number = number; })} />}
       {numberSource === "request" && <p className="text-xs text-muted-foreground">Each outgoing call request must supply its destination.</p>}
       {numberSource === "variable" && <>
@@ -59,6 +91,36 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
           choices={[{ value: "", label: "Choose a string variable" }, ...variables.map(([key]) => ({ value: key, label: key }))]}
           onChange={(variable) => change((next) => { next.number_from_variable = { section: reference?.section ?? "", variable }; })}
           hint="The variable must contain an international phone number. Agents cannot have write access to its section." />
+      </>}
+      {showCallerId && <>
+        <ChoiceField label="Call from" path={callerIdPath} value={callerIdChoice} issues={issues} disabled={document.readOnly}
+          choices={[
+            { value: "", label: "Choose caller ID" },
+            { value: "incoming_number", label: incomingNumber ? `Same as incoming number (${incomingNumber})` : "Same as incoming number" },
+            { value: "number", label: "Another number" },
+          ]}
+          onChange={(mode) => change((next) => {
+            if (mode === "incoming_number") next.caller_id = { type: "incoming_number" };
+            else if (mode === "number") {
+              const current = next.caller_id;
+              if (current?.type !== "number" || !current.number) next.caller_id = { type: "number", number: "" };
+            } else delete next.caller_id;
+          })} />
+        {callerIdChoice === "number" && <>
+          {callerId?.type === "number" && callerId.number ? (
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 truncate text-sm font-medium" aria-label="Selected caller ID number">{callerId.number}</p>
+              <button type="button" className="shrink-0 rounded-md border px-2 py-1 text-xs font-medium" disabled={document.readOnly} onClick={() => setCallerIdOpen(true)}>Choose number</button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button type="button" className="rounded-md border px-2 py-1 text-xs font-medium" disabled={document.readOnly} onClick={() => setCallerIdOpen(true)}>Choose number</button>
+              <p className="text-xs text-muted-foreground">Pick from {serviceName} numbers, including assigned inbound numbers.</p>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">Dial from a number the author picked. It must be an exact E.164 match in the selected service’s inventory.</p>
+        </>}
+        {callerIdChoice === "incoming_number" && <p className="text-xs text-muted-foreground">Dial from the number this flow answers on. Changing the flow’s incoming number moves every staff leg with it.</p>}
       </>}
     </>}
     {errors.map((issue, index) => <p key={index} className="text-xs text-destructive">{issue.reason}</p>)}

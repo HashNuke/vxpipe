@@ -9,6 +9,11 @@ export type InspectorProps = {
 export type NamedService = { key: string; name: string; provider?: "twilio" | "telnyx" };
 export type PhoneNumber = { id: string; number: string; name: string; available: boolean; assignedTo: string[] };
 export type PhoneNumberPage = { numbers: PhoneNumber[]; nextPage: string | null };
+/**
+ * Authorized number inventory for the editor. Used for incoming assignment
+ * and for caller-ID mode on transfer dial legs. In caller-ID mode assigned
+ * inbound numbers stay selectable (`available: false` still lists).
+ */
 export type PhoneNumberLoader = (service: string, search: string, page: string | null, signal: AbortSignal) => Promise<PhoneNumberPage>;
 export type EditorLookups = {
   phoneNumbers?: PhoneNumberLoader;

@@ -9,7 +9,6 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
 import type { CatalogCapability, ModelCatalog } from "../modelCatalog";
 import { ConnectionFields } from "./connection-fields";
-import { DurationField } from "./editor-fields";
 import { editSource } from "./editSource";
 import { participant } from "./edits";
 import { HumanInspectorTabs, type HumanInspectorTab } from "./human-inspector-tabs";
@@ -38,10 +37,6 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
       <ConnectionFields {...props} participantKey={participantKey} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />
       {transferDestination && <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />}
-      <section className="space-y-3 rounded-md border border-border bg-muted/30 p-3" aria-label="Transfer timing">
-        <DurationField label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={document.readOnly} value={document.source.transfer_policy?.attempt_timeout_ms} hint="Applies to all transfers in this call. 1–120 seconds; leave blank for the runtime default."
-          onChange={(value) => onChange(editSource(document, (source) => { source.transfer_policy ??= {}; if (value === undefined) delete source.transfer_policy.attempt_timeout_ms; else source.transfer_policy.attempt_timeout_ms = value; }))} />
-      </section>
     </div>} data={<KeypadSection key={participantKey} {...props} participantKey={participantKey} />} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} kinds={voiceKinds} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
     </ParticipantSource>
     <Dialog open={deleting} onOpenChange={setDeleting}><DialogContent><DialogHeader><DialogTitle>Delete {effectiveParticipantName(document.source, participantKey)}?</DialogTitle><DialogDescription>Remove this participant and its references from transfers, routes and overrides. If it handles incoming calls, choose a new handler before saving.</DialogDescription></DialogHeader><DialogFooter>

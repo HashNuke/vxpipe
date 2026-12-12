@@ -98,11 +98,11 @@ test("human destinations switch between phone, string variable and web without s
     fireEvent.click(await screen.findByRole("radio", { name: /Reception/ }));
     fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   } else fireEvent.click(screen.getByRole("button", { name: "Use service" }));
-  await choose("Number source", "Call variable");
+  await choose("Call to", "Call variable");
   await choose("Variable section", "appointment");
   await choose("Phone variable", "date");
   expect(saved().participants.specialist.connection).toEqual({ service: "phone", mode: "dial", admission: "transfer", number_from_variable: { section: "appointment", variable: "date" } });
-  await choose("Number source", "Fixed number");
+  await choose("Call to", "Fixed number");
   expect(saved().participants.specialist.connection).not.toHaveProperty("number_from_variable");
   fireEvent.click(screen.getByRole("radio", { name: "Web" }));
   expect(saved().participants.specialist.connection).toEqual({ service: "web", mode: "receive", admission: "transfer" });
@@ -122,9 +122,8 @@ test("human name edits keep refs, expose duplicates and preserve saved fields", 
   expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description });
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Private briefing" }), { target: { value: "A caller needs your help." } });
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" }), { target: { value: "25.6" } });
   expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description, transfer_notice: "A caller needs your help." });
-  expect(saved().transfer_policy).toEqual({ attempt_timeout_ms: 25600 });
+  expect(screen.queryByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" })).not.toBeInTheDocument();
 });
 test("deleting a human destination confirms removal and cleans transfer references", async () => {
   render(<Harness />);

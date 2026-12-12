@@ -16,16 +16,16 @@ function HumanInspectorStory({ theme, initial, initialTab = "connection" }: Prop
   const [document, onChange] = useState(initial);
   const [participantKey, onRenamed] = useState("specialist");
   const [tab, onTabChange] = useState(initialTab);
-  const props = { document, onChange, issues: validateSource(document.source), catalog: modelCatalogFixture, lookups: { phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }, tab, onTabChange };
+  const props = { document, onChange, issues: validateSource(document.source), catalog: modelCatalogFixture, lookups: { phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }, { key: "twilio", name: "Twilio", provider: "twilio" as const }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }, tab, onTabChange };
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
     {Object.hasOwn(document.source.participants, participantKey) ? <HumanInspector {...props} participantKey={participantKey} onRenamed={onRenamed} /> : <p className="p-4 text-sm text-muted-foreground">Participant removed.</p>}
   </div></main></EditorTheme>;
 }
 const phone = structuredClone(editorFixture);
-phone.source.participants.specialist = { type: "human", description: "Appointment specialist", connection: { service: "telnyx", mode: "dial", admission: "transfer", number: "+15550001000" }, transfer_notice: "Please help this caller with their appointment." };
+phone.source.participants.specialist = { type: "human", description: "Appointment specialist", connection: { service: "telnyx", mode: "dial", admission: "transfer", number: "+15550001000", caller_id: { type: "number", number: "+15550003000" } }, transfer_notice: "Please help this caller with their appointment." };
 const variable = structuredClone(phone);
 variable.source.call_variables = { sections: { routing: { schema: { type: "object", properties: { support_phone: { type: "string" } } } } } };
-variable.source.participants.specialist = { ...phone.source.participants.specialist, connection: { service: "telnyx", mode: "dial", number_from_variable: { section: "routing", variable: "support_phone" } } };
+variable.source.participants.specialist = { ...phone.source.participants.specialist, connection: { service: "telnyx", mode: "dial", number_from_variable: { section: "routing", variable: "support_phone" }, caller_id: { type: "number", number: "+15550003000" } } };
 variable.source.participants.intake = { type: "agent", prompt: "Help the caller.", transfers: ["specialist"], variable_permissions: { routing: ["read"] } };
 const overrides = structuredClone(phone);
 overrides.source.defaults = { model_type: "llm", capabilities: {
@@ -52,6 +52,7 @@ export const HumanInspectorDefault: Story = { play: async ({ canvasElement }) =>
   await expect(canvas.findByLabelText("Private briefing")).resolves.toBeInTheDocument();
   await expect(canvas.findByRole("button", { name: "About private briefing" })).resolves.toBeVisible();
   await expect(canvas.findByText("Automatically added at the end: “Please press 1 to connect the call”.")).resolves.toBeVisible();
+  await expect(canvas.findByLabelText("Call from")).resolves.toBeVisible();
 } };
 export const WebDestination: Story = { args: { initial: editorFixture }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
@@ -59,6 +60,9 @@ export const WebDestination: Story = { args: { initial: editorFixture }, play: a
   await expect(canvas.findByRole("button", { name: "About private briefing" })).resolves.toBeVisible();
   expect(canvas.queryByText(/Automatically added at the end/)).toBeNull();
 } };
+const inboundPhone = structuredClone(editorFixture);
+inboundPhone.source.participants.caller = {type: "human", connection: {service: "telnyx", mode: "receive", admission: "start_call", number: "+15550001000"}};
+export const IncomingNumberCallerId: Story = {args: {initial: inboundPhone}};
 export const VariableDestination: Story = { args: { initial: variable } };
 export const VoiceAndModel: Story = { name: "Models", args: { initial: overrides, initialTab: "voice" } };
 export const Presence: Story = { name: "Media", args: { initial: overrides, initialTab: "presence" } };

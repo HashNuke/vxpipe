@@ -10,7 +10,7 @@ import { validateSource } from "./validation";
 import { editedKeys, participantRenames, snapshotKeys, type ParticipantKeys, type ParticipantRenames } from "./participant-renames";
 import type { OpenedVoiceSummaries, VoiceSummaries } from "./voice-summaries";
 import type { ModelCatalog } from "../modelCatalog";
-import { isDraftIssueCode } from "./draft-issues";
+import { isDraftIssueCode, isPublishBlockingIssue } from "./draft-issues";
 import { voiceSelectionIssues } from "./voice-validation";
 
 export type SavedRevision = { flowId: string; revision: number; publishedRevision: number | null; publication?: FlowPublication };
@@ -92,7 +92,9 @@ function startAction(state: EditorState, action: EditorRequest["action"], catalo
   if (state.pending || state.document.readOnly || state.feedback.authoringDisabled || state.feedback.sessionExpired ||
     ((action === "save" || publishAfterSave) && state.feedback.saveDisabled)) return state;
   const issues = [...state.clientIssues, ...voiceSelectionIssues(state.document.source, catalog)];
-  const blocking = action === "save" ? issues.filter((issue) => isDraftIssueCode(issue.code) === false) : issues;
+  const blocking = action === "save"
+    ? issues.filter((issue) => isDraftIssueCode(issue.code) === false)
+    : issues.filter(isPublishBlockingIssue);
   if (blocking.length) return { ...state,
     feedback: applyActionResult(state.feedback, state.document.source, action, { clientIssues: blocking }) };
   const saving = publishAfterSave || action === "save";

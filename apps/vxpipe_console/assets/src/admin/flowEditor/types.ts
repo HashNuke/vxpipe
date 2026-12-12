@@ -15,12 +15,14 @@ export type CapabilitySelection = {
   vad?: boolean;
 };
 export type Capabilities = Partial<Record<CatalogCapability, CapabilitySelection>>;
+export type CallerId = { type: "incoming_number" } | { type: "number"; number: string };
 export type Connection = {
   service: string;
   mode: "receive" | "dial";
   admission?: "start_call" | "transfer";
   number?: string;
   number_from_variable?: { section: string; variable: string };
+  caller_id?: CallerId;
 };
 export type FirstMessage = { mode: "wait_for_input" | "agent_speaks_first" } | { mode: "fixed_text"; text: string };
 type LegacyFirstMessage = { mode: "generated" } | { mode: "fixed"; text: string };
