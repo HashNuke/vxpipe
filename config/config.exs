@@ -9,6 +9,10 @@
 # move said applications out of the umbrella.
 import Config
 
+if config_env() != :test do
+  config :vxpipe_calls, :number_reader, {Vxpipe.Gateway.PhoneNumberCatalog, :read}
+end
+
 # Rust/LLVM stripping can misalign Mach-O string tables rejected by macOS 27.
 # Rustler builds Ortex in Cargo's release profile in every Mix environment.
 # Keep release optimization and bypass only the affected stripping step.

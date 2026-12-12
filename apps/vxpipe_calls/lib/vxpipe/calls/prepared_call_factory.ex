@@ -5,6 +5,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
+    FlowCallerIds,
     FlowCredentials,
     FlowRevision,
     PreparedCall,
@@ -22,6 +23,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
            ),
          {:ok, flow} <- outgoing_destination(flow, Keyword.get(options, :outgoing_to)),
          :ok <- FlowCredentials.check(flow, revision.tenant_key, options),
+         {:ok, references} <- FlowCallerIds.prepare(flow, revision.tenant_key, options),
          {:ok, invocation} <- invocation(revision, initial_variables, transport, options),
          {:ok, plan} <-
            CallPlanCompiler.compile(
@@ -33,6 +35,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
                Map.get(revision.compiled_metadata, "agent_protocol")
              )
            ),
+         :ok <- FlowCallerIds.verify_plan(plan, references),
          {:ok, plan} <- FlowCredentials.pin(flow, plan, options),
          {:ok, plan} <- Vxpipe.CallEngine.prepare_call_audio(plan, options) do
       {:ok, prepared_call(plan, revision.routes, initial_variables, options)}

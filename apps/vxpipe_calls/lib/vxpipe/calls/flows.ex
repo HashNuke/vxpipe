@@ -11,6 +11,7 @@ defmodule Vxpipe.Calls.Flows do
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
+    FlowCallerIds,
     FlowCredentials,
     FlowGuardrailIds,
     FlowKeySequence,
@@ -68,33 +69,50 @@ defmodule Vxpipe.Calls.Flows do
     with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, revision]),
-         :ok <- publishable(stored),
-         :ok <- validate_voice_requirements(stored.source, options),
-         {:ok, flow} <-
-           Flow.new(stored.source, resource_id: flow_id, revision: revision) do
-      warnings = recording_warnings(flow, options)
+         {:ok, flow} <- Flow.new(stored.source, resource_id: flow_id, revision: revision),
+         {:ok, current, references} <- FlowCallerIds.check(flow, tenant_key, options) do
+      errors =
+        Enum.reject(stored.validation_errors, &FlowCallerIds.stored_issue?/1) ++
+          Enum.map(current, &Error.to_public/1)
 
-      with {:ok, published} <-
-             FlowCredentials.with_active(
-               flow,
-               tenant_key,
-               Keyword.merge(options,
-                 outbound_number_required?: true,
-                 telephony_publication?: true
-               ),
-               fn ->
-                 Repositories.call(repository, :publish_revision, [
-                   tenant_key,
-                   flow_id,
-                   revision,
-                   now(options)
-                 ])
-               end
-             ) do
-        {:ok, %{published | validation_warnings: warnings}}
+      if errors != [] and errors == stored.validation_errors and references == %{} do
+        {:error, {:flow_not_publishable, errors}}
+      else
+        publish_checked(repository, flow, stored, errors, references, options)
       end
     end
   end
+
+  defp publish_checked(repository, flow, stored, errors, references, options) do
+    lock_options =
+      Keyword.merge(options,
+        outbound_number_required?: errors == [],
+        telephony_publication?: errors == [],
+        caller_id_service_references: references
+      )
+
+    with :ok <- validate_voice_requirements(stored.source, options),
+         {:ok, result} <-
+           FlowCredentials.with_active(flow, stored.tenant_key, lock_options, fn ->
+             identity = [stored.tenant_key, stored.flow_id, stored.revision]
+
+             with :ok <- refresh_errors(repository, identity, references, errors) do
+               if errors == [],
+                 do: Repositories.call(repository, :publish_revision, identity ++ [now(options)]),
+                 else: {:ok, {:blocked, errors}}
+             end
+           end) do
+      case result do
+        {:blocked, errors} -> {:error, {:flow_not_publishable, errors}}
+        published -> {:ok, %{published | validation_warnings: recording_warnings(flow, options)}}
+      end
+    end
+  end
+
+  defp refresh_errors(_repository, _identity, refs, _errors) when map_size(refs) == 0, do: :ok
+
+  defp refresh_errors(repository, identity, _refs, errors),
+    do: Repositories.call(repository, :update_validation_errors, identity ++ [errors])
 
   @spec resolve_route(String.t(), String.t(), keyword()) ::
           {:ok, ParticipantRoute.t()} | {:error, term()}
@@ -291,6 +309,7 @@ defmodule Vxpipe.Calls.Flows do
            Flow.new(source, resource_id: flow_id, revision: revision_number),
          :ok <- preserve_direction(predecessor, flow),
          :ok <- FlowCredentials.check(flow, tenant_key, options),
+         {:ok, caller_id_issues, references} <- FlowCallerIds.check(flow, tenant_key, options),
          {:ok, protocol} <- Vxpipe.CallEngine.AgentProtocol.capture(),
          {:ok, validation_errors, validation_warnings} <-
            validate_draft(
@@ -309,7 +328,7 @@ defmodule Vxpipe.Calls.Flows do
         source: source,
         source_digest: source_digest(source),
         compiled_metadata: Map.put(compiled_metadata(flow), "agent_protocol", protocol),
-        validation_errors: validation_errors,
+        validation_errors: validation_errors ++ Enum.map(caller_id_issues, &Error.to_public/1),
         validation_warnings: validation_warnings,
         routes: routes,
         telephony_routes: telephony_routes,
@@ -319,6 +338,8 @@ defmodule Vxpipe.Calls.Flows do
 
       renames =
         FlowVoiceSummaries.normalize_renames(Keyword.get(options, :participant_renames))
+
+      options = Keyword.put(options, :caller_id_service_references, references)
 
       FlowCredentials.with_active(flow, tenant_key, options, fn ->
         Repositories.call(repository, :insert_revision, [tenant_key, revision, routes, renames])
@@ -606,11 +627,6 @@ defmodule Vxpipe.Calls.Flows do
       _error -> {:error, :invalid_flow_source}
     end
   end
-
-  defp publishable(%FlowRevision{validation_errors: []}), do: :ok
-
-  defp publishable(%FlowRevision{validation_errors: errors}),
-    do: {:error, {:flow_not_publishable, errors}}
 
   defp now(options), do: Keyword.get_lazy(options, :now, &DateTime.utc_now/0)
 

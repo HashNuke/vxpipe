@@ -321,6 +321,18 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
     end
   end
 
+  def update_validation_errors(agent, tenant_key, flow_id, number, errors) do
+    Agent.get_and_update(agent, fn state ->
+      with {:ok, revisions} <- Map.fetch(state.flows, {tenant_key, flow_id}),
+           {:ok, revision} <- Map.fetch(revisions, number) do
+        revised = Map.put(revisions, number, %{revision | validation_errors: errors})
+        {:ok, %{state | flows: Map.put(state.flows, {tenant_key, flow_id}, revised)}}
+      else
+        :error -> {{:error, :not_found}, state}
+      end
+    end)
+  end
+
   def publish_revision(agent, tenant_key, flow_id, revision_number, published_at) do
     Agent.get_and_update(agent, fn state ->
       with {:ok, revisions} <- Map.fetch(state.flows, {tenant_key, flow_id}),

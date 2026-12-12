@@ -224,6 +224,16 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   @impl true
+  def update_validation_errors(repo, tenant_key, flow_id, number, errors) do
+    with {:ok, {_flow, revision, _timezone}} <-
+           fetch_stored_revision(repo, tenant_key, flow_id, number),
+         {:ok, _updated} <-
+           repo.update(Ecto.Changeset.change(revision, validation_errors: errors)) do
+      :ok
+    end
+  end
+
+  @impl true
   def publish_revision(repo, tenant_key, flow_id, revision_number, published_at) do
     multi =
       Multi.new()

@@ -80,8 +80,20 @@ saved telephony service and an E.164 number.
 An outgoing callee is human with a phone dial connection; its handler is an agent.
 The destination is a fixed E.164 `number`, or the call-creation request's `to` when
 the flow omits a number. The initial destination cannot come from a call variable.
-The saved service owns caller ID and credentials. Ring timeout defaults to 30
+The initial outgoing leg uses the saved service’s outbound caller ID. Ring timeout defaults to 30
 seconds and accepts 5–60 seconds. See [Telephony](telephony.md).
+
+For a staff phone transfer, open the participant’s **Connection** tab. **Call to**
+sets the destination. **Call from** sets the caller ID for that staff leg. Choose
+**Same as incoming number** for a fixed incoming phone number on the same
+service, or **Another number** from that service’s voice inventory. A number
+already assigned to an inbound route can also be a caller ID. Each staff
+participant can have its own number.
+
+In flow JSON, set `connection.caller_id` to `{"type":"incoming_number"}` or
+`{"type":"number","number":"+15550001201"}` on the staff dial connection.
+Saving, publishing and preparing a call each check the carrier inventory. If a
+number becomes available after saving, retry Publish on the same revision.
 
 ## Models and speech
 

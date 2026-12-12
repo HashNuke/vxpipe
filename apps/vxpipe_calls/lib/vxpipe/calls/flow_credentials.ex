@@ -142,19 +142,26 @@ defmodule Vxpipe.Calls.FlowCredentials do
       flow
       |> service_requirements()
       |> Enum.reduce_while(:ok, fn requirement, :ok ->
-        case TelephonyServices.resolve(tenant_key, requirement.name, options) do
-          {:ok, snapshot} ->
-            if ProviderCredential.allowed_owner?(
-                 snapshot.credential.credential,
-                 Keyword.get(options, :service_authoring_owner)
-               ),
-               do: {:cont, :ok},
-               else: {:halt, forbidden(requirement.path)}
-
-          {:error, _reason} ->
-            {:halt, unavailable(requirement.path)}
+        case authorized_snapshot(tenant_key, requirement.name, requirement.path, options) do
+          {:ok, _snapshot} -> {:cont, :ok}
+          error -> {:halt, error}
         end
       end)
+    end
+  end
+
+  def authorized_snapshot(tenant, name, path, options) do
+    case TelephonyServices.resolve(tenant, name, options) do
+      {:ok, snapshot} ->
+        if ProviderCredential.allowed_owner?(
+             snapshot.credential.credential,
+             Keyword.get(options, :service_authoring_owner)
+           ),
+           do: {:ok, snapshot},
+           else: forbidden(path)
+
+      {:error, _} ->
+        unavailable(path)
     end
   end
 
@@ -184,6 +191,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
         requirements =
           Enum.map(requirements, fn requirement ->
             requirement
+            |> pin_caller_id_service(Keyword.get(options, :caller_id_service_references, %{}))
             |> authoring_requirement(options)
             |> Map.put(:publishing?, Keyword.get(options, :telephony_publication?, false))
           end)
@@ -253,6 +261,12 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
+  defp pin_caller_id_service(%{name: name} = requirement, references)
+       when is_map_key(references, name),
+       do: Map.put(requirement, :reference, Map.fetch!(references, name))
+
+  defp pin_caller_id_service(requirement, _references), do: requirement
+
   defp authoring_requirement(requirement, options) do
     case Keyword.get(options, :service_authoring_owner) do
       nil -> requirement
@@ -284,7 +298,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
      )}
   end
 
-  defp unavailable(path, consumers \\ []) do
+  def unavailable(path, consumers \\ []) do
     {:error,
      Error.new(
        :provider_credential_unavailable,

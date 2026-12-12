@@ -7,14 +7,15 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
   @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
 
   @enforce_keys [:service, :mode, :admission]
-  defstruct @enforce_keys ++ [number: nil, number_from_variable: nil]
+  defstruct @enforce_keys ++ [number: nil, number_from_variable: nil, caller_id: nil]
 
   @type t :: %__MODULE__{
           service: :web | String.t(),
           mode: :receive | :dial,
           admission: :start_call | :transfer,
           number: nil | String.t(),
-          number_from_variable: nil | NumberFromVariable.t()
+          number_from_variable: nil | NumberFromVariable.t(),
+          caller_id: nil | %{type: :incoming_number} | %{type: :number, number: String.t()}
         }
 
   def new(value, path, options \\ []) do
@@ -24,7 +25,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
     with {:ok, input} <-
            FlowValidation.normalize_map(
              value,
-             [:service, :mode, :admission, :number, :number_from_variable],
+             [:service, :mode, :admission, :number, :number_from_variable, :caller_id],
              code,
              message,
              path
@@ -43,14 +44,16 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
            ),
          {:ok, admission} <- admission(input, mode, code, message, path, options),
          {:ok, number, number_from_variable} <-
-           destination(input, service, mode, code, message, path, options) do
+           destination(input, service, mode, code, message, path, options),
+         {:ok, caller_id} <- caller_id(input, mode, code, message, path ++ ["caller_id"], options) do
       {:ok,
        %__MODULE__{
          service: service,
          mode: mode,
          admission: admission,
          number: number,
-         number_from_variable: number_from_variable
+         number_from_variable: number_from_variable,
+         caller_id: caller_id
        }}
     end
   end
@@ -193,6 +196,60 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
                NumberFromVariable.new(source_input, path ++ ["number_from_variable"]) do
           {:ok, nil, source}
         end
+    end
+  end
+
+  defp caller_id(input, mode, code, message, path, options) do
+    case Map.fetch(input, :caller_id) do
+      :error ->
+        {:ok, nil}
+
+      {:ok, _value} when mode == :receive ->
+        FlowValidation.invalid(code, message, path, "is not supported for receive connections")
+
+      {:ok, value} ->
+        if Keyword.get(options, :outgoing_callee?, false),
+          do:
+            FlowValidation.invalid(
+              code,
+              message,
+              path,
+              "is not supported for the initial outgoing callee"
+            ),
+          else: parse_caller_id(value, code, message, path)
+    end
+  end
+
+  defp parse_caller_id(value, code, message, path) do
+    with {:ok, input} <-
+           FlowValidation.normalize_map(value, [:type, :number], code, message, path),
+         {:ok, type} <- FlowValidation.fetch(input, :type, code, message, path),
+         {:ok, type} <-
+           FlowValidation.enum(
+             type,
+             [incoming_number: "incoming_number", number: "number"],
+             code,
+             message,
+             path ++ ["type"]
+           ) do
+      case {type, Map.fetch(input, :number)} do
+        {:incoming_number, :error} ->
+          {:ok, %{type: :incoming_number}}
+
+        {:incoming_number, _} ->
+          FlowValidation.invalid(
+            code,
+            message,
+            path ++ ["number"],
+            "must not be combined with type incoming_number"
+          )
+
+        {:number, {:ok, number}} when is_binary(number) ->
+          {:ok, %{type: :number, number: number}}
+
+        {:number, _} ->
+          FlowValidation.invalid(code, message, path ++ ["number"], "must be a string")
+      end
     end
   end
 
