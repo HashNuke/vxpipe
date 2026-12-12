@@ -66,6 +66,13 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       registries: %{host_tools: %{}}
     ]
 
+    options =
+      if context[:live_providers] do
+        options
+      else
+        Keyword.put(options, :number_reader, &synthetic_inventory/2)
+      end
+
     %{options: options}
   end
 
@@ -2157,6 +2164,16 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     GenServer.stop(authority, :shutdown, 5_000)
   catch
     :exit, {:noproc, _call} -> :ok
+  end
+
+  defp synthetic_inventory(snapshot, %{search: search, page: nil}) do
+    numbers =
+      for {endpoint, number} <- synthetic_settings().numbers,
+          number == search,
+          endpoint in [snapshot.service.provider, snapshot.service.provider <> "-b"],
+          do: %{number: number}
+
+    {:ok, %{numbers: numbers, next_page: nil}}
   end
 
   defp synthetic_settings do
