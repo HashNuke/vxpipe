@@ -341,38 +341,6 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
              %{"USD" => {"0.00032346", 2}, "EUR" => {"0.00310007", 1}}
   end
 
-  test "historical output recognition survives archive replay and appears in usage reports",
-       context do
-    original =
-      observation("historical-output", "recognizer-attempt", 6_300, 1, :final,
-        component: "recognition_audio",
-        unit: :milliseconds,
-        provenance: :locally_measured
-      )
-
-    historical = %{original | capability: :output_speech_to_text, outcome: :failed}
-    fact = engine_fact(historical, 1)
-    assert :ok = EctoStorage.write(context.options, fact)
-    assert :ok = EctoStorage.write(context.options, fact)
-
-    assert {:ok, [persisted]} = UsageStore.fetch_usage_observations(Repo, @tenant_key, @call_id)
-    assert persisted.capability == :output_speech_to_text
-    assert persisted.provider == historical.provider
-    assert persisted.outcome == :failed
-    assert persisted.measurement.quantity == 6_300
-    assert persisted.measurement.unit == :milliseconds
-    assert persisted.measurement.provenance == :locally_measured
-
-    assert {:ok, report} =
-             Vxpipe.Calls.fetch_usage_report(context.principal, @call_id, context.options)
-
-    assert [amount] = report.amounts
-    assert amount.capability == :output_speech_to_text
-    assert amount.quantity == 6_300
-    assert amount.provider == historical.provider
-    assert Repo.aggregate(UsageObservation, :count) == 1
-  end
-
   test "delayed billing enrichment commits after call end and cannot revive a purged call",
        context do
     source = observation("usage-before-end", "model-attempt-ended", 160, 1, :final)
@@ -480,6 +448,7 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
 
     plan =
       struct(ResolvedCallPlan,
+        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
         participants: %{"caller" => struct(Participant, telephony_service: reference)}
       )
 

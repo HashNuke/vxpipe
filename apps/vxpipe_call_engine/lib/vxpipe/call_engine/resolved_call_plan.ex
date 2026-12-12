@@ -112,6 +112,9 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   def ensure_data_loaded!,
     do: Enum.each(@data_modules ++ @briefing_tag_modules, &Code.ensure_loaded!/1)
 
+  @doc false
+  def data_module?(module), do: module in @data_modules or module in @briefing_tag_modules
+
   @doc "Participants with ordinary media, connection and inspection roles."
   def room_participants(plan), do: Map.delete(plan.participants, "__entry__")
 

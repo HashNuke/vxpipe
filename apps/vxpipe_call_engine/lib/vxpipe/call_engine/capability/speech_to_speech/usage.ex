@@ -6,9 +6,6 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Usage do
   carrying the locally measured egress duration. Only locally measured
   quantities are reported; provider-reported token counts are never inferred
   from audio bytes.
-
-  Historical `:output_speech_to_text` observations remain readable through
-  `Vxpipe.CallEngine.Usage.Observation`; this module no longer emits them.
   """
 
   alias Vxpipe.CallEngine.Id

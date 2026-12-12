@@ -610,7 +610,6 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   defp capability_name(:speech_to_text), do: "STT"
   defp capability_name(:text_to_speech), do: "TTS"
   defp capability_name(:speech_to_speech), do: "STS"
-  defp capability_name(:output_speech_to_text), do: "Agent STT"
   defp capability_name(:tool), do: "Tool"
   defp capability_name(:telephony), do: "Telephony"
 
