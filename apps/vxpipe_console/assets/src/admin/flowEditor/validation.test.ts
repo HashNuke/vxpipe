@@ -71,6 +71,12 @@ test.each([
   expect(validateSource(changed(fixture.bases.incoming, [{ path, value }]))).toContainEqual({ code: "invalid_flow", path, reason });
 });
 
+test("a notice on a start-call human cannot block saving the draft", () => {
+  const path = ["participants", "caller", "transfer_notice"];
+  const source = changed(fixture.bases.incoming, [{ path, value: "{{ unclosed" }]);
+  expect(validateSource(source)).toEqual([]);
+});
+
 test("briefing interpolation accepts quoted tag delimiters and flags bare undeclared names", () => {
   const path = ["participants", "support", "transfer_notice"];
   for (const value of ["{{ '{%' }}", "{{ false }}", "{{ 1.5 }}"]) {

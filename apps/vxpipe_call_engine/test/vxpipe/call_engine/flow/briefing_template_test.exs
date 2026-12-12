@@ -3,16 +3,19 @@ defmodule Vxpipe.CallEngine.Flow.BriefingTemplateTest do
   alias Vxpipe.CallEngine.Flow
   alias Vxpipe.CallEngine.Flow.BriefingTemplate
 
-  defp flow(notice) do
+  defp flow(notice, owner \\ "staff") do
     source = %{
       schema_version: Flow.schema_version(),
-      incoming_call: %{caller: "staff", handled_by: "agent"},
+      incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{model_type: "llm", capabilities: %{}},
       participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
         "staff" => %{
           type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"},
-          transfer_notice: notice
+          connection: %{service: "web", mode: "receive", admission: "transfer"}
         },
         "agent" => %{type: "agent", prompt: String.duplicate("instructions ", 10)}
       },
@@ -38,7 +41,16 @@ defmodule Vxpipe.CallEngine.Flow.BriefingTemplateTest do
       }
     }
 
-    Flow.new(source, resource_id: "support", revision: 1)
+    Flow.new(put_in(source, [:participants, owner, :transfer_notice], notice),
+      resource_id: "support",
+      revision: 1
+    )
+  end
+
+  test "a hidden starting caller notice never becomes a runtime briefing" do
+    assert {:ok, flow} = flow("{{ unclosed", "caller")
+    assert flow.participants["caller"].transfer_notice == nil
+    assert flow.participants["caller"].briefing_template == nil
   end
 
   for invalid <- [

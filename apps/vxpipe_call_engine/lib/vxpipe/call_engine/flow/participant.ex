@@ -337,7 +337,7 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
            ConnectionIntent.new(connection_input, path ++ ["connection"], options),
          {:ok, transfer_notice} <-
            FlowValidation.optional_string(
-             Map.get(input, :transfer_notice),
+             if(connection.admission == :transfer, do: Map.get(input, :transfer_notice)),
              code,
              message,
              path ++ ["transfer_notice"],
