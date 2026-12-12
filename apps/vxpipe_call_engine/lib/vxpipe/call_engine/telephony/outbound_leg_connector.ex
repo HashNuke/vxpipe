@@ -19,7 +19,8 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegConnector do
   @callback owner(context(), connection_reference()) :: {:ok, pid()} | {:error, term()}
 
   @spec connect(term(), OutboundLegRequest.t(), timeout()) ::
-          {:ok, OutboundLegHandle.t()} | {:error, :outbound_connection_unavailable}
+          {:ok, OutboundLegHandle.t()}
+          | {:error, :caller_id_rejected | :outbound_connection_unavailable}
   def connect({connector, context}, %OutboundLegRequest{} = request, timeout)
       when is_atom(connector) and is_integer(timeout) and timeout > 0 do
     with true <- Code.ensure_loaded?(connector),
@@ -37,6 +38,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegConnector do
          submission_status: status
        }}
     else
+      {:error, :caller_id_rejected} = rejection -> rejection
       _unavailable -> {:error, :outbound_connection_unavailable}
     end
   catch
@@ -49,6 +51,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegConnector do
 
   defp submission({:ok, reference}), do: {:ok, reference, :accepted}
   defp submission({:ok, reference, :unknown}), do: {:ok, reference, :unknown}
+  defp submission({:error, :caller_id_rejected} = failure), do: failure
   defp submission(_failure), do: {:error, :outbound_connection_unavailable}
 
   @spec disconnect(OutboundLegHandle.t()) :: :ok

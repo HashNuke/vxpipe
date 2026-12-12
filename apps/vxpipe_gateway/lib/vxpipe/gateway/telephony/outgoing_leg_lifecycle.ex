@@ -200,6 +200,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegLifecycle do
     proof =
       cond do
         state.status == :ended -> :carrier_ended
+        state.result == {:error, :caller_id_rejected} -> :not_submitted
         not state.dial_dispatched? -> :not_submitted
         true -> :unknown
       end

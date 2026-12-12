@@ -15,6 +15,9 @@ defmodule Vxpipe.CallEngine.TestOutboundLegConnector do
     end
 
     cond do
+      is_map(context) and Map.get(context, :result) == :caller_id_rejected ->
+        {:error, :caller_id_rejected}
+
       is_map(context) and Map.get(context, :result) == :failed ->
         {:error, :test_submission_failed}
 

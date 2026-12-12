@@ -25,7 +25,9 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
       when provider in [:telnyx, :twilio] and is_pid(observer) do
     plan = compile_plan(provider, options)
     service_options = service_options(provider, plan.tenant_id, credential, observer, options)
+
     plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, service_options)
+
     caller = Map.fetch!(plan.participants, "caller")
 
     registry =
@@ -144,6 +146,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
               connection: %{
                 service: "primary-phone",
                 mode: "dial",
+                caller_id: Keyword.get(options, :staff_caller_id, %{type: "incoming_number"}),
                 number: "+15550001002"
               },
               transfer_notice: "This call is recorded."
@@ -261,7 +264,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
       public_key: Base.encode64(public_key),
       api_key:
         "#{Keyword.get(options, :command_mode, "observer")}:#{:erlang.pid_to_list(observer)}",
-      outbound_number: "+15550001000",
+      outbound_number: Keyword.get(options, :outbound_number, "+15550001000"),
       public_base_url: "https://voice.example.test",
       adapter: Vxpipe.Gateway.TestTelephonyAdapter
     ]

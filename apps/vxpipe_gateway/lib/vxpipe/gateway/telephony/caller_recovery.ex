@@ -280,7 +280,7 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecovery do
     end
   end
 
-  defp recovery_destination(state) do
+  def recovery_destination(state) do
     plan = state.claim.call.plan
     caller = Map.fetch!(plan.participants, state.claim.participant_ref)
 
@@ -289,13 +289,14 @@ defmodule Vxpipe.Gateway.Telephony.CallerRecovery do
            target
          when is_binary(to) <- Map.get(plan.participants, key),
          true <- service != nil and service == caller.telephony_service,
+         from when is_binary(from) <- target.outbound_from,
          true <-
-           is_binary(state.service.outbound_number) and
-             to not in [
-               state.initial_event.from,
-               state.initial_event.to,
-               state.service.outbound_number
-             ] do
+           to not in [
+             state.initial_event.from,
+             state.initial_event.to,
+             from,
+             state.service.outbound_number
+           ] do
       target
     else
       _ -> nil

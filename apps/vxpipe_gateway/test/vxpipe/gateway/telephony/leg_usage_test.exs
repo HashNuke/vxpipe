@@ -109,6 +109,7 @@ defmodule Vxpipe.Gateway.Telephony.LegUsageTest do
       incarnation_id: "rinc-usage",
       participant_id: "participant-usage",
       service_id: "telnyx-primary",
+      from: "+15550001000",
       to: "+15550001001"
     }
 

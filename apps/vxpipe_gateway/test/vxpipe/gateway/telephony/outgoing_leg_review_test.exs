@@ -85,7 +85,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegReviewTest do
       "CallSid" => "CA00000000000000000000000000000001",
       "CallStatus" => "in-progress",
       "Direction" => "outbound-api",
-      "From" => service.outbound_number,
+      "From" => request.from,
       "To" => request.to,
       "SequenceNumber" => "1"
     }
@@ -234,7 +234,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegReviewTest do
       answered()
       | kind: :outgoing,
         leg_id: c.leg_id,
-        from: service.outbound_number,
+        from: request.from,
         to: request.to
     }
 
@@ -267,6 +267,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegReviewTest do
       participant_id: "participant-support",
       service_id: "telnyx-primary",
       service_reference: Vxpipe.Gateway.TestTelephonyServiceRepository.reference(options([])),
+      from: "+15550001000",
       to: "+15550001001"
     }
   end

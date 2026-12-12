@@ -103,6 +103,8 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
         )
 
         [
+          outbound_number: Map.get(context, :outbound_number, "+15550001000"),
+          staff_caller_id: Map.get(context, :staff_caller_id, %{type: "incoming_number"}),
           caller_vad: context[:caller_vad] == true,
           background_tool: context[:background_tool] == true,
           caller_stt: if(context[:caller_recovery], do: :scribe, else: :default),
@@ -806,32 +808,42 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     assert_receive {:test_telephony_end_leg, _}, 2_000
   end
 
-  @tag initial_outcome: :ready, caller_recovery: true, recovery_transfer: true
-  test "a configured fallback journals and announces the handoff before submitting one linked dial",
-       context do
-    {speech, _} = start_recovery_call(context)
-    exhaust_recognition(speech)
-    assert_receive {:test_transfer_announcement, "inbound-call-control", id}, 2_000
-    refute_received {:test_linked_dial, _}
+  for {choice, expected} <- [
+        {%{type: "incoming_number"}, "+15550001000"},
+        {%{type: "number", number: "+15550001201"}, "+15550001201"}
+      ] do
+    @tag initial_outcome: :ready,
+         caller_recovery: true,
+         recovery_transfer: true,
+         outbound_number: nil,
+         staff_caller_id: choice
+    test "a #{choice.type} caller ID submits one linked dial without a service default",
+         context do
+      {speech, _} = start_recovery_call(context)
+      exhaust_recognition(speech)
+      assert_receive {:test_transfer_announcement, "inbound-call-control", id}, 2_000
+      refute_received {:test_linked_dial, _}
 
-    for _duplicate <- 1..2 do
-      assert post_fixture(context, "call-playback-ended", %{
-               "status" => "completed",
-               "client_state" => Base.encode64(id)
-             }).status == 200
+      for _duplicate <- 1..2 do
+        assert post_fixture(context, "call-playback-ended", %{
+                 "status" => "completed",
+                 "client_state" => Base.encode64(id)
+               }).status == 200
+      end
+
+      assert_receive {:test_wait_music, "inbound-call-control", _}, 2_000
+      assert_receive {:test_linked_dial, request}, 2_000
+      assert request.from == unquote(expected)
+      assert request.to == "+15550001002"
+      assert request.caller == "inbound-call-control"
+
+      assert {:caller_recovery, :transfer_requested, request.id} in TelephonyHarnessBackend.operations(
+               context.backend
+             )
+
+      refute_received {:test_linked_dial, _}
+      refute_received {:test_telephony_end_leg, _}
     end
-
-    assert_receive {:test_wait_music, "inbound-call-control", _}, 2_000
-    assert_receive {:test_linked_dial, request}, 2_000
-    assert request.to == "+15550001002"
-    assert request.caller == "inbound-call-control"
-
-    assert {:caller_recovery, :transfer_requested, request.id} in TelephonyHarnessBackend.operations(
-             context.backend
-           )
-
-    refute_received {:test_linked_dial, _}
-    refute_received {:test_telephony_end_leg, _}
   end
 
   @tag initial_outcome: :ready,

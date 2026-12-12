@@ -65,6 +65,7 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
               connection: %{
                 service: "primary-phone",
                 mode: "dial",
+                caller_id: %{type: "number", number: "+15550001000"},
                 number: "+15550001001"
               },
               capabilities: %{
@@ -105,8 +106,8 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
         host_tools: %{}
       })
 
-    Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(
-      plan,
+    plan
+    |> Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(
       service(provider, plan.tenant_id, self(), [])
     )
   end

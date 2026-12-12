@@ -173,6 +173,8 @@ defmodule Vxpipe.Providers.Telnyx.Adapter do
     {:ok, %Submission{status: :accepted, provider_call_control_id: call_control_id}}
   end
 
+  defp submission(:caller_id_rejected, _control), do: {:error, :caller_id_rejected}
+
   defp submission({:rejected, status}, _call_control_id),
     do: {:error, {:telnyx_command_rejected, status}}
 

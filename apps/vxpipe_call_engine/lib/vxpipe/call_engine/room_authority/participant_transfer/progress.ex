@@ -41,6 +41,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Progress do
     :ok
   end
 
+  defp public_reason(:caller_id_rejected), do: :caller_id_rejected
   defp public_reason(:deadline_elapsed), do: :timeout
   defp public_reason(:destination_connection_unavailable), do: :destination_disconnected
   defp public_reason(:destination_speech_to_text_unavailable), do: :speech_to_text_unavailable
