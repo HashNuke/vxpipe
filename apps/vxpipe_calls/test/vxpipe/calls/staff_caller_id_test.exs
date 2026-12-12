@@ -194,6 +194,27 @@ defmodule Vxpipe.Calls.StaffCallerIdTest do
     assert prepared == [@first, @second]
   end
 
+  test "changing the incoming route moves future symbolic legs and preserves already prepared calls",
+       ctx do
+    Agent.update(ctx.inventory, fn _ -> MapSet.new([@first, @second]) end)
+
+    assert {:ok, first} =
+             FlowAuthoring.save(ctx.actor, ctx.tenant, phone_source(@first), ctx.options)
+
+    assert {:ok, original} = publish(ctx, first)
+    assert {:ok, prior_call} = PreparedCallFactory.build(original, %{}, :telephony, ctx.options)
+    options = Keyword.merge(ctx.options, flow_id: first.flow_id, base_revision: first.revision)
+
+    assert {:ok, updated} =
+             FlowAuthoring.save(ctx.actor, ctx.tenant, phone_source(@second), options)
+
+    assert updated.revision == first.revision + 1
+    assert {:ok, published} = publish(ctx, updated)
+    assert {:ok, next_call} = PreparedCallFactory.build(published, %{}, :telephony, ctx.options)
+    assert prior_call.plan.participants["one"].outbound_from == @first
+    assert next_call.plan.participants["one"].outbound_from == @second
+  end
+
   test "outgoing flows can only use explicit staff numbers", ctx do
     source =
       source()
