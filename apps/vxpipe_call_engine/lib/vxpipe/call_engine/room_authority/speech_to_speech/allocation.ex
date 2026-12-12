@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Allocation do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{RoomCapabilitySupervisor, SpeechToSpeechRuntime}
+  alias Vxpipe.CallEngine.{ParticipantCapabilitySupervisor, SpeechToSpeechRuntime}
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech, as: Capability
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.RoomAuthority.{FirstMessage, SpeechToSpeech.ToolStartup}
@@ -21,6 +21,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Allocation do
   end
 
   def start(state, connection, runtime, {effective, revision}, options \\ []) do
+    participant =
+      Keyword.get_lazy(options, :participant_supervisor, fn ->
+        Map.get(state.participant_supervisors, runtime.participant_id)
+      end)
+
     deadline =
       Keyword.get_lazy(options, :deadline, fn -> ToolStartup.deadline(state, runtime) end)
 
@@ -66,7 +71,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Allocation do
       ]
 
     with {:ok, capability} <-
-           RoomCapabilitySupervisor.start_speech_to_speech(
+           ParticipantCapabilitySupervisor.start_speech_to_speech(
+             participant,
              state.snapshot.incarnation_id,
              capability_options
            ),

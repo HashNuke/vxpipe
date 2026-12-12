@@ -89,8 +89,9 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
     capability =
-      CallEngine.RoomCapabilitySupervisor.whereis_speech_to_speech(
-        room.incarnation_id,
+      CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        plan.tenant_id,
+        plan.room_id,
         agent.participant_id
       )
 

@@ -50,12 +50,20 @@ defmodule Vxpipe.CallEngine.JoinParticipantTest do
     assert {:ok, ^participant} =
              CallEngine.participant_snapshot(command.tenant_id, room.room_id, participant_id)
 
-    key = {:participant_supervisor, command.tenant_id, room.room_id, participant_id}
-    assert [{supervisor, ^participant}] = Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key)
-    monitor = Process.monitor(supervisor)
-    assert [] = Supervisor.which_children(supervisor)
+    assert {:ok, owner, ^participant} =
+             Vxpipe.CallEngine.ParticipantSupervisor.lookup(
+               command.tenant_id,
+               room.room_id,
+               participant_id
+             )
 
-    assert :ok = RoomParticipantSupervisor.stop_participant(room.incarnation_id, supervisor)
+    supervisor = GenServer.whereis(owner)
+    monitor = Process.monitor(supervisor)
+
+    assert [{Vxpipe.CallEngine.ParticipantCapabilitySupervisor, _, :supervisor, _}] =
+             Supervisor.which_children(owner)
+
+    assert :ok = RoomParticipantSupervisor.stop_participant(room.incarnation_id, owner)
     assert_receive {:DOWN, ^monitor, :process, ^supervisor, :shutdown}
 
     assert {:error,
@@ -98,7 +106,7 @@ defmodule Vxpipe.CallEngine.JoinParticipantTest do
 
     assert {:ok, participant} = CallEngine.join_participant(command)
 
-    assert [{participant_supervisor, ^participant}] =
+    assert [{participant_supervisor, {_generation, ^participant}}] =
              Registry.lookup(
                Vxpipe.CallEngine.RoomRegistry,
                {:participant_supervisor, "tenant-demo", room_id, participant_id}

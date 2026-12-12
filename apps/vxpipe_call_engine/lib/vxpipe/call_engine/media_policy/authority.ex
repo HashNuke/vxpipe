@@ -34,7 +34,7 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
 
   @spec whereis(String.t()) :: pid() | nil
   def whereis(incarnation_id) when is_binary(incarnation_id) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, registry_key(incarnation_id)) do
+    case Vxpipe.CallEngine.ProcessNames.entries(registry_key(incarnation_id)) do
       [{server, _value}] -> server
       [] -> nil
     end
@@ -730,7 +730,7 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
     options
     |> Keyword.fetch!(:incarnation_id)
     |> registry_key()
-    |> then(&{:via, Registry, {Vxpipe.CallEngine.RoomRegistry, &1}})
+    |> Vxpipe.CallEngine.ProcessNames.name()
   end
 
   defp registry_key(incarnation_id), do: {:media_policy_authority, incarnation_id}

@@ -82,6 +82,7 @@ defmodule Vxpipe.CallEngine.EntryStartCallFallbackTest do
                )
 
       assert_receive {:vxpipe_connection_unavailable, :participant_unavailable}, 1_000
+      refute_received {:vxpipe_connection_unavailable, :speech_to_text_unavailable}
 
       case @outcome do
         :mapped ->

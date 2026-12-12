@@ -480,7 +480,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     end
   end
 
-  for failure <- [:kill, :unavailable] do
+  for failure <- [:kill, :unavailable, :source_disconnect] do
     @private_speech_failure failure
     @tag capture_log: true
     test "private speech stays closed and #{@private_speech_failure} fails only the transfer" do
@@ -505,6 +505,12 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       )
 
       source = AgentActivationSupervisor.whereis_child(reception.activation_id, :session)
+
+      if @private_speech_failure == :source_disconnect do
+        peer = attachment_command(plan, room, caller, "other-source")
+        assert {:ok, _} = TestTransferConnection.attach(peer, nil)
+      end
+
       begin_transfer(plan, room, caller, "private-speech-cancelled")
       assert_receive {:test_tts_transport_started, briefing_tts, _}, 2_000
 
@@ -534,6 +540,12 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
       capability_monitor = Process.monitor(capability)
       ingress_monitor = Process.monitor(ingress)
+
+      caller_speech =
+        Map.fetch!(:sys.get_state(authority).connections, "caller-connection").speech_to_text
+
+      assert is_pid(caller_speech.capability)
+      assert_private_owner(pending, capability)
       speech = :sys.get_state(capability)
       assert speech.private_allocation.owner == pending.task.pid
       assert speech.private_allocation.attempt_id == attempt_id
@@ -585,8 +597,21 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       assert :sys.get_state(ingress).opening_input_admission == :closed
 
       case @private_speech_failure do
-        :kill -> Process.exit(capability, :kill)
-        :unavailable -> SpeechToText.fail(capability, :media_overloaded)
+        :kill ->
+          Process.exit(capability, :kill)
+
+        :unavailable ->
+          SpeechToText.fail(capability, :media_overloaded)
+
+        :source_disconnect ->
+          :ok = :sys.suspend(authority)
+
+          try do
+            stop_supervised!({TestTransferConnection, "other-source"})
+            SpeechToText.fail(capability, :media_overloaded)
+          after
+            :sys.resume(authority)
+          end
       end
 
       assert_receive {:DOWN, ^capability_monitor, :process, ^capability, _reason}, 2_000
@@ -598,7 +623,15 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
       assert_receive {:vxpipe_connection_unavailable, :transfer_failed}, 2_000
       assert AgentActivationSupervisor.whereis_child(reception.activation_id, :session) == source
-      assert :sys.get_state(authority).pending_participant_transfer == nil
+      recovered = :sys.get_state(authority)
+      assert recovered.pending_participant_transfer == nil
+
+      assert Map.fetch!(recovered.connections, "caller-connection").speech_to_text ==
+               caller_speech
+
+      assert {:ok, _, :ready} = SpeechToText.readiness(caller_speech.capability)
+      refute Map.has_key?(recovered.connections, "other-source")
+      refute_received {:vxpipe_connection_unavailable, :speech_to_text_unavailable}
 
       assert {:error, %Vxpipe.CallEngine.Error{code: :participant_transfer_rejected}} =
                Vxpipe.CallEngine.RoomAuthority.prepare_transfer_speech_to_text(
@@ -1702,33 +1735,43 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
           :sys.resume(authority)
         end
       else
-        worker = scope.worker.pid
-        assert :erlang.suspend_process(worker)
+        assert {:ok, command} =
+                 CallEngine.Command.JoinParticipant.new(
+                   tenant_id: plan.tenant_id,
+                   actor_id: plan.actor_id,
+                   room_id: plan.room_id,
+                   participant_id: support.participant_id,
+                   role: :human,
+                   deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+                 )
+
+        # Queue re-admission before the private STT DOWN can cancel the prepared policy.
+        :ok = :sys.suspend(authority)
+        request = :gen_server.send_request(authority, {:join_participant, command, nil})
 
         try do
           participant = participant_supervisor(plan, support.participant_id)
           monitor = Process.monitor(participant)
+
+          {_, speech, _, _} =
+            List.keyfind(
+              Supervisor.which_children(participant),
+              CallEngine.ParticipantCapabilitySupervisor,
+              0
+            )
+
+          speech_monitor = Process.monitor(speech)
           Process.exit(participant, :kill)
           assert_receive {:DOWN, ^monitor, :process, ^participant, :killed}, 1_000
-
-          assert {:ok, command} =
-                   CallEngine.Command.JoinParticipant.new(
-                     tenant_id: plan.tenant_id,
-                     actor_id: plan.actor_id,
-                     room_id: plan.room_id,
-                     participant_id: support.participant_id,
-                     role: :human,
-                     deadline: DateTime.add(DateTime.utc_now(), 5, :second)
-                   )
-
-          assert {:error, %Vxpipe.CallEngine.Error{code: :room_start_failed}} =
-                   CallEngine.join_participant(command)
-
-          assert PolicyAuthority.snapshot(policy) == base
+          assert_receive {:DOWN, ^speech_monitor, :process, ^speech, _}, 1_000
         after
-          :erlang.resume_process(worker)
+          :sys.resume(authority)
         end
 
+        assert {:reply, {:error, %Vxpipe.CallEngine.Error{code: :room_start_failed}}} =
+                 :gen_server.receive_response(request, 1_000)
+
+        assert PolicyAuthority.snapshot(policy) == base
         assert :ok = GenServer.call(caller_sink, :complete_drain)
       end
 
@@ -1753,6 +1796,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       assert PolicyAuthority.snapshot(policy) == base
       refute_receive {:DOWN, ^source_monitor, :process, ^source, _}, 0
     end
+  end
+
+  defp assert_private_owner(pending, capability) do
+    owner = pending.preparation.participant.participant_supervisor
+    tree = CallEngine.Capability.SpeechToText.ConnectionTree.parent(capability)
+    CallEngine.SpeechOwnership.assert_owned(owner, tree)
+    owner
   end
 
   test "activates a destination's configured STT only after acceptance and reuses it" do
@@ -1814,6 +1864,9 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
              )
 
     assert_receive {:test_stt_transport_started, transport, _}, 2_000
+    staged = :sys.get_state(room_authority(plan))
+    private = Map.fetch!(staged.connections, "support-connection").speech_to_text
+    owner = assert_private_owner(pending, private.capability)
 
     TestSpeechToTextTransport.deliver(
       transport,
@@ -1824,6 +1877,13 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                    2_000
 
     assert_receive {:DOWN, ^phase_monitor, :process, ^phase, :normal}, 2_000
+    committed = :sys.get_state(room_authority(plan))
+    assert Map.fetch!(committed.participant_supervisors, support.participant_id) == owner
+
+    assert Map.fetch!(committed.connections, "support-connection").speech_to_text.capability ==
+             private.capability
+
+    assert ^owner = assert_private_owner(pending, private.capability)
 
     command = attachment_command(plan, room, support, "support-connection")
 
@@ -2286,6 +2346,8 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
     authority = room_authority(plan)
     pending = :sys.get_state(authority).pending_participant_transfer
+    supervisor = participant_supervisor(plan, support.participant_id)
+    supervisor_monitor = Process.monitor(supervisor)
     phase = pending.task.pid
     phase_monitor = Process.monitor(phase)
     assert {:ok, scope} = Phase.scope(phase)
@@ -2310,6 +2372,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                     }},
                    2_000
 
+    assert_receive {:DOWN, ^supervisor_monitor, :process, ^supervisor, _}, 1_000
     assert_receive {:vxpipe_connection_unavailable, :transfer_failed}, 2_000
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :participant_transfer_rejected}} =

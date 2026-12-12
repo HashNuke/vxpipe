@@ -126,12 +126,11 @@ defmodule Vxpipe.CallEngine.Entry.CapabilitySupervisor do
   end
 
   defp via(activation_id) do
-    {:via, Registry,
-     {Vxpipe.CallEngine.RoomRegistry, {:entry_capability_supervisor, activation_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({:entry_capability_supervisor, activation_id})
   end
 
   defp entry_text_to_speech_ref(activation_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:entry_text_to_speech, activation_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({:entry_text_to_speech, activation_id})
   end
 
   defp text_to_speech_usage(%TextToSpeechRuntime{} = runtime) do

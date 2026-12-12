@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   alias Vxpipe.CallEngine.{
     CallLifecycle,
     CallVariables,
+    ParticipantCapabilitySupervisor,
     PlanStartup,
     ResolvedCallPlan,
     RoomCapabilitySupervisor,
@@ -183,7 +184,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
       runtime,
       participant_id,
       state.snapshot.incarnation_id,
-      self()
+      self(),
+      Map.get(state.participant_supervisors, participant_id)
     )
   end
 
@@ -191,9 +193,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
           nil | TextToSpeechRuntime.t(),
           String.t(),
           String.t(),
-          pid()
+          pid(),
+          pid() | nil
         ) :: {:ok, nil | map()} | {:error, :text_to_speech_start_failed}
-  def prepare_text_to_speech(nil, _participant_id, incarnation_id, owner)
+  def prepare_text_to_speech(nil, _participant_id, incarnation_id, owner, _participant)
       when is_binary(incarnation_id) and is_pid(owner),
       do: {:ok, nil}
 
@@ -201,12 +204,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
         %TextToSpeechRuntime{} = runtime,
         participant_id,
         incarnation_id,
-        owner
+        owner,
+        participant
       )
       when is_binary(incarnation_id) and is_pid(owner) do
     format = Vxpipe.CallEngine.Media.RoomFormat.for_incarnation(incarnation_id)
 
-    case RoomCapabilitySupervisor.start_text_to_speech(
+    case ParticipantCapabilitySupervisor.start_text_to_speech(
+           participant,
            incarnation_id,
            owner,
            participant_id,
@@ -218,6 +223,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
          ) do
       {:ok, capability} ->
         text_to_speech_capability = %{
+          participant_supervisor: participant,
           activation_id: usage_activation(runtime, participant_id),
           asset_cache_identity: Map.put(runtime.asset_cache_identity, "room_format", format),
           monitor: nil,
@@ -235,13 +241,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   @spec discard_text_to_speech(nil | map(), State.t()) :: :ok | {:error, term()}
   def discard_text_to_speech(nil, %State{}), do: :ok
 
-  def discard_text_to_speech(capability, %State{} = state) when is_map(capability) do
+  def discard_text_to_speech(capability, %State{}) when is_map(capability) do
     if is_reference(capability.monitor), do: Process.demonitor(capability.monitor, [:flush])
 
-    RoomCapabilitySupervisor.stop_capability(
-      state.snapshot.incarnation_id,
-      capability.pid
-    )
+    ParticipantCapabilitySupervisor.stop_text_to_speech(capability.pid)
   end
 
   @spec activate_text_to_speech(nil | map()) :: nil | map()

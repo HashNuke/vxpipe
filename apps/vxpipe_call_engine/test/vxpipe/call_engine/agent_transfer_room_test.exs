@@ -57,6 +57,85 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     :ok
   end
 
+  @tag capture_log: true
+  test "retiring an agent releases its TTS before its participant stops" do
+    configure_text_to_speech(ready_on_start: true)
+    plan = compile_plan(text_to_speech: true)
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    attach_caller(plan, room, Map.fetch!(plan.participants, "caller"))
+    authority = room_authority(plan)
+    state = :sys.get_state(authority)
+    assert state.startup_ready?
+    agent = state.text_to_speech_capability.participant_id
+    voice = state.text_to_speech_capability.pid
+    monitor = Process.monitor(voice)
+
+    :sys.replace_state(authority, fn state ->
+      CallEngine.RoomAuthority.ParticipantLifecycle.retire(agent, state)
+    end)
+
+    assert_receive {:DOWN, ^monitor, :process, ^voice, _}, 2_000
+    # The text agent's own departure notice, and no second one from its voice.
+    assert_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 2_000
+    refute_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 300
+    assert :sys.get_state(authority).text_to_speech_capability == nil
+  end
+
+  test "unexpected agent loss after startup records the crash and tells the caller" do
+    configure_text_to_speech(ready_on_start: true)
+    plan = compile_plan(text_to_speech: true)
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    attach_caller(plan, room, Map.fetch!(plan.participants, "caller"))
+    authority = room_authority(plan)
+    state = :sys.get_state(authority)
+    assert state.startup_ready?
+    agent = state.text_to_speech_capability.participant_id
+    voice = state.text_to_speech_capability.pid
+    monitor = Process.monitor(voice)
+    Process.exit(GenServer.whereis(Map.fetch!(state.participant_supervisors, agent)), :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^voice, _}, 2_000
+
+    assert_receive {:test_archive_fact,
+                    %Fact{
+                      kind: :participant_left,
+                      participant_id: ^agent,
+                      payload: %{"reason" => reason}
+                    }},
+                   2_000
+
+    assert reason == "killed"
+    # One notice. The dead agent's queued TTS DOWN must not repeat it.
+    assert_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 2_000
+    refute_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 300
+    after_loss = :sys.get_state(authority)
+    refute Map.has_key?(after_loss.participant_supervisors, agent)
+    assert after_loss.text_to_speech_capability == nil
+    refute_received {:vxpipe_connection_unavailable, :call_start_failed}
+    refute_received {:vxpipe_connection_unavailable, :participant_unavailable}
+  end
+
+  @tag capture_log: true
+  test "unexpected destination agent loss during initial voice readiness fails Entry" do
+    configure_text_to_speech()
+    plan = compile_plan(text_to_speech: true)
+    {:ok, room} = CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+    attach_caller_connection(plan, room, Map.fetch!(plan.participants, "caller"))
+    assert_receive {:test_tts_transport_started, _, _}, 2_000
+    authority = room_authority(plan)
+    monitor = Process.monitor(authority)
+    refute :sys.get_state(authority).startup_ready?
+    agent = Map.fetch!(plan.participants, "reception").participant_id
+    key = {:participant_supervisor, plan.tenant_id, plan.room_id, agent}
+    assert [{participant, _}] = Registry.lookup(CallEngine.RoomRegistry, key)
+    Process.exit(participant, :kill)
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   5_000
+
+    refute_received {:test_archive_fact, %Fact{kind: :participant_left, participant_id: ^agent}}
+  end
+
   test "caller keypad writes under the active activation, then transfers and switches actions" do
     plan = compile_plan(keypad: true)
     caller = Map.fetch!(plan.participants, "caller")
@@ -1325,19 +1404,17 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
     send(blocked_preparer, :release_test_agent_runtime_model)
     assert_receive {:DOWN, ^worker_monitor, :process, _worker, :normal}, 2_000
 
-    destination_key =
-      {:participant_supervisor, plan.tenant_id, plan.room_id, billing.participant_id}
+    assert {:ok, destination, _snapshot} =
+             CallEngine.ParticipantSupervisor.lookup(
+               plan.tenant_id,
+               plan.room_id,
+               billing.participant_id
+             )
 
-    assert [{destination_supervisor, _value}] =
-             Registry.lookup(Vxpipe.CallEngine.RoomRegistry, destination_key)
-
+    destination_supervisor = GenServer.whereis(destination)
     destination_monitor = Process.monitor(destination_supervisor)
 
-    assert :ok =
-             RoomParticipantSupervisor.stop_participant(
-               room.incarnation_id,
-               destination_supervisor
-             )
+    assert :ok = RoomParticipantSupervisor.stop_participant(room.incarnation_id, destination)
 
     assert_receive {:DOWN, ^destination_monitor, :process, ^destination_supervisor, :shutdown},
                    2_000
@@ -1506,6 +1583,19 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
         )
 
         %{text_to_speech_capability: %{pid: restored_capability}} = :sys.get_state(authority)
+        state = :sys.get_state(authority)
+
+        participant =
+          Map.fetch!(
+            state.participant_supervisors,
+            state.text_to_speech_capability.participant_id
+          )
+
+        Vxpipe.CallEngine.SpeechOwnership.assert_owned(
+          participant,
+          Vxpipe.CallEngine.Capability.TextToSpeech.Tree.parent(restored_capability)
+        )
+
         restored_monitor = Process.monitor(restored_capability)
         TestTextToSpeechTransport.disconnect(restored_transport, :test_disconnect)
 

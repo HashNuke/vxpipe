@@ -2,7 +2,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, RemoteMCPFixture, RoomCapabilitySupervisor}
+
+  alias Vxpipe.CallEngine.{
+    CallInvocation,
+    Flow,
+    RemoteMCPFixture,
+    ParticipantCapabilitySupervisor
+  }
+
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.AttachConnection
@@ -665,7 +672,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
     end
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent.participant_id
+      )
 
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
     Map.merge(scene, %{room: room, capability: capability, authority: authority})

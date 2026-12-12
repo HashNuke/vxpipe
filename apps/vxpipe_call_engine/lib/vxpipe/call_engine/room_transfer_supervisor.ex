@@ -37,7 +37,7 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
           %{
             required(:attempt_id) => String.t(),
             required(:deadline_ms) => integer(),
-            optional(:retiring_destination) => pid() | nil
+            optional(:retiring_destination) => Vxpipe.CallEngine.ParticipantSupervisor.ref() | nil
           }
         ) ::
           {:ok, Task.t()} | {:error, :unavailable}
@@ -89,7 +89,14 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
   # A keypad return can arrive before the previous transfer tool has retired its agent.
   defp await_retirement(nil, _deadline), do: :ok
 
-  defp await_retirement(pid, deadline) do
+  defp await_retirement(participant, deadline) do
+    case GenServer.whereis(participant) do
+      nil -> :ok
+      pid -> await_down(pid, deadline)
+    end
+  end
+
+  defp await_down(pid, deadline) do
     monitor = Process.monitor(pid)
 
     receive do
@@ -115,7 +122,7 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
     Task.Supervisor.async(via(incarnation_id), work)
   end
 
-  def retire_participant(incarnation_id, participant) when is_pid(participant) do
+  def retire_participant(incarnation_id, participant) do
     case Task.Supervisor.start_child(via(incarnation_id), fn ->
            Vxpipe.CallEngine.RoomParticipantSupervisor.stop_participant(
              incarnation_id,
@@ -130,11 +137,16 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
   end
 
   defp force_retirement(participant) do
-    Process.exit(participant, :kill)
+    case GenServer.whereis(participant) do
+      nil -> :ok
+      pid -> Process.exit(pid, :kill)
+    end
+
     :ok
   end
 
-  def recover(pending, %Runtime{} = runtime, restore_speech?) when is_boolean(restore_speech?) do
+  def recover(pending, %Runtime{} = runtime, restore_speech?, participant)
+      when is_boolean(restore_speech?) do
     deadline =
       System.monotonic_time(:millisecond) + @recovery_timeout_ms
 
@@ -155,7 +167,8 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
                    source_text_to_speech,
                    pending.request.source_participant_id,
                    scope.incarnation_id,
-                   scope.authority
+                   scope.authority,
+                   participant
                  ) do
             {:handoff, :recover, %{request: pending.request, text_to_speech: capability}}
           end
@@ -174,6 +187,6 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
     do: Runtime.source_text_to_speech(runtime, request)
 
   defp via(incarnation_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:transfer_supervisor, incarnation_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({:transfer_supervisor, incarnation_id})
   end
 end

@@ -79,7 +79,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
     case ParticipantLifecycle.prepare(
            destination.command,
            request.incarnation_id,
-           agent_activation: destination.agent_activation
+           agent_activation: destination.agent_activation,
+           generation: request.destination_generation
          ) do
       {:ok, %ParticipantPreparation{} = participant} ->
         prepare_text_to_speech(
@@ -108,7 +109,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
            destination.text_to_speech,
            destination.participant.participant_id,
            request.incarnation_id,
-           owner
+           owner,
+           participant.participant_supervisor
          ) do
       {:ok, text_to_speech} ->
         {:ok,

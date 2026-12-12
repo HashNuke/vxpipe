@@ -95,7 +95,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           pending_agent_teardowns: %{optional(pid()) => map()},
           pending_connection_promotions: %{optional(String.t()) => map()},
           participant_monitors: %{optional(reference()) => String.t()},
-          participant_supervisors: %{optional(String.t()) => pid()},
+          participant_supervisors: %{
+            optional(String.t()) => Vxpipe.CallEngine.ParticipantSupervisor.ref()
+          },
           participant_ids: MapSet.t(String.t()),
           participant_roles: %{optional(String.t()) => atom()},
           readiness_options: keyword(),

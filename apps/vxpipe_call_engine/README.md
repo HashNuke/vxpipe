@@ -140,8 +140,15 @@ restarting authoritative state.
 The next slice accepts `Vxpipe.CallEngine.Command.JoinParticipant` for a live
 room. The room authority serializes admission and starts each temporary
 participant supervisor under the room incarnation's dynamic participant supervisor.
-The participant supervisor registers its immutable public snapshot in the room
-registry, where callers can read its domain identity and state directly.
+The participant supervisor registers its immutable snapshot in the room
+registry. A public lookup checks that the room has committed that exact
+supervisor, so a private transfer destination stays hidden until handoff.
+
+Each participant has a `ParticipantCapabilitySupervisor` for temporary speech
+trees. The human owns connection STT and any private briefing voice. The agent
+owns conversational TTS or native STS. Entry keeps its dedicated opening
+supervisor. See [speech ownership](../../docs/en/development/speech-runtime.md#ownership-and-startup)
+for handoff and retirement behavior.
 
 Development rooms can also resolve a deterministic text agent. Its agent
 participant uses the normal participant supervisor, while its responder runs as
@@ -263,7 +270,7 @@ Public tool events are hidden by default and are filtered to configured metadata
 detail at the gateway before delivery. The trusted Console sample selects full visibility and
 prefills a synthetic read-only order so this path can be exercised on the shared Phoenix port.
 
-Flow-driven agent participants run through the standalone `Vxpipe.AgentRuntime`; the Call
+Flow-driven LLM agents run through the standalone `Vxpipe.AgentRuntime`; the Call
 Engine no longer starts or depends on Jido. Each activation owns one request supervisor,
 coordinator, `Tool.InvocationSupervisor`, invocation registry, and Agent Runtime Session under one
 bounded one-for-all restart budget. A participant supervisor owns that activation unit, so

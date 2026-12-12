@@ -5,9 +5,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.RoomSupervisor do
 
   def address(identity, role) when role in [:supervisor, :service, :workers, :runner],
     do:
-      {:via, Registry,
-       {Vxpipe.CallEngine.RoomRegistry,
-        {:diagnostics, role, identity.tenant_id, identity.room_id, identity.incarnation_id}}}
+      Vxpipe.CallEngine.ProcessNames.name(
+        {:diagnostics, role, identity.tenant_id, identity.room_id, identity.incarnation_id}
+      )
 
   def options(identity, room, settings) do
     settings

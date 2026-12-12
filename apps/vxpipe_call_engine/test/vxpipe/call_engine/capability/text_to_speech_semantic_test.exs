@@ -11,7 +11,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechSemanticTest do
   alias Vxpipe.CallEngine.SpeechTTSCancellationProbe
   alias Vxpipe.CallEngine.TestAudioOutputSink
   alias Vxpipe.CallEngine.TextToSpeechRequest
-  alias Vxpipe.CallEngine.RoomCapabilitySupervisor
+  alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor
   alias Vxpipe.CallEngine.Usage.ProviderContext
   alias Vxpipe.CallEngine.Provider.MorseCodeTTS.Session, as: MorseSession
 
@@ -345,15 +345,16 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechSemanticTest do
     assert_receive {:DOWN, ^monitor, :process, ^capability, :provider_failed}
   end
 
-  test "room and capability supervisors never retain private provider initialization" do
+  test "participant and capability supervisors never retain private provider initialization" do
     sentinel = "tts-tree-private-init-sentinel"
     incarnation_id = "incarnation-private-#{System.unique_integer([:positive])}"
 
-    room_supervisor =
-      start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation_id})
+    participant =
+      Vxpipe.CallEngine.SpeechOwnership.start_participant(incarnation_id, "agent-private")
 
     assert {:ok, capability} =
-             RoomCapabilitySupervisor.start_text_to_speech(
+             ParticipantCapabilitySupervisor.start_text_to_speech(
+               participant,
                incarnation_id,
                self(),
                "agent-private",
@@ -364,7 +365,9 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechSemanticTest do
 
     tree = Tree.parent(capability)
 
-    for process <- [room_supervisor, tree] do
+    supervisor = Vxpipe.CallEngine.SpeechOwnership.assert_owned(participant, tree)
+
+    for process <- [participant, supervisor, tree] do
       refute inspect(:sys.get_status(process), limit: :infinity, printable_limit: :infinity) =~
                sentinel
     end

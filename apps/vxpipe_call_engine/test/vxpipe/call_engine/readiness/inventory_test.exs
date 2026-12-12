@@ -684,14 +684,19 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
   test "captures supervised participant TTS even when it is outside the active room handle",
        context do
     alias Vxpipe.CallEngine.Provider.MorseCodeTTS.Session, as: MorseTTSSession
-    alias Vxpipe.CallEngine.{RoomAuthority, RoomCapabilitySupervisor}
+    alias Vxpipe.CallEngine.{RoomAuthority, ParticipantCapabilitySupervisor}
     room = start_room(context.plan)
     assert {:ok, captured} = RoomInventory.capture(room.room, current_candidate(room.policy))
     incarnation = captured.identity.incarnation_id
     participant_id = context.ids["two"]
 
     assert {:ok, tts} =
-             RoomCapabilitySupervisor.start_text_to_speech(
+             ParticipantCapabilitySupervisor.start_text_to_speech(
+               Vxpipe.CallEngine.SpeechOwnership.start_participant(
+                 captured.identity.room_id,
+                 participant_id,
+                 captured.identity.tenant_id
+               ),
                incarnation,
                room.room,
                participant_id,

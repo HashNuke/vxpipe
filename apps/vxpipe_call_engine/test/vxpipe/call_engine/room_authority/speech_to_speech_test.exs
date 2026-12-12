@@ -843,14 +843,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
   end
 
   defp start_transfer_provider(kind) do
-    alias Vxpipe.CallEngine.RoomCapabilitySupervisor
+    alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor
     alias Vxpipe.CallEngine.Speech.Session
     alias Vxpipe.CallEngine.TestAudioOutputSink
     alias Vxpipe.CallEngine.TestGPTLiveTransport
     alias Vxpipe.Providers.OpenAI.{GPTLive, GPTLiveSession}
 
     incarnation = "sts-transfer-#{System.unique_integer([:positive])}"
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation}, id: make_ref())
+    owner = Vxpipe.CallEngine.SpeechOwnership.start_participant(incarnation, @agent)
     sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: make_ref())
 
     {provider_spec, provider_private} =
@@ -866,7 +866,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
       end
 
     assert {:ok, capability} =
-             RoomCapabilitySupervisor.start_speech_to_speech(
+             ParticipantCapabilitySupervisor.start_speech_to_speech(
+               owner,
                incarnation,
                owner: self(),
                agent_id: @agent,
@@ -903,7 +904,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
 
     assert_receive {:vxpipe_sts_ready, ^capability}, 5_000
     provider = Session.provider(:sys.get_state(capability).session)
-    {state(incarnation) |> bind_capability(capability, @agent), capability, provider, wire}
+    state = %{state(incarnation) | participant_supervisors: %{@agent => owner}}
+    {bind_capability(state, capability, @agent), capability, provider, wire}
   end
 
   defp change_gpt_live_hold(state, wire, held?) do

@@ -6,6 +6,7 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.CallEngine.Participant.Snapshot
   alias Vxpipe.CallEngine.ParticipantSupervisor
+  alias Vxpipe.CallEngine.ProcessNames
 
   def start_link(options) do
     incarnation_id = Keyword.fetch!(options, :incarnation_id)
@@ -32,17 +33,20 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
   end
 
   defp start_snapshot(snapshot, options) do
+    generation = Keyword.get_lazy(options, :generation, &ParticipantSupervisor.new_generation/0)
+
     participant_options =
       options
       |> Keyword.take([:agent_activation, :entry_run])
       |> Keyword.put(:snapshot, snapshot)
+      |> Keyword.put(:generation, generation)
 
     case DynamicSupervisor.start_child(
            via(snapshot.incarnation_id),
            {ParticipantSupervisor, participant_options}
          ) do
-      {:ok, participant_supervisor} ->
-        {:ok, participant_supervisor, snapshot}
+      {:ok, _pid} ->
+        {:ok, ParticipantSupervisor.ref(snapshot, generation), snapshot}
 
       {:error, {:already_started, _pid}} ->
         {:error, :participant_already_exists}
@@ -57,24 +61,39 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
     end
   end
 
-  def stop_participant(incarnation_id, participant_supervisor)
-      when is_pid(participant_supervisor) do
-    DynamicSupervisor.terminate_child(via(incarnation_id), participant_supervisor)
-  end
-
-  @spec stop_participant_by_id(String.t(), String.t(), String.t(), String.t()) ::
-          :ok | {:error, term()}
-  def stop_participant_by_id(incarnation_id, tenant_id, room_id, participant_id) do
-    key = {:participant_supervisor, tenant_id, room_id, participant_id}
-
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, key) do
-      [{participant_supervisor, _value}] ->
-        stop_participant(incarnation_id, participant_supervisor)
-
-      [] ->
+  @doc """
+  Stops the exact participant generation named by `participant`. A missing
+  holder means that generation has already gone, so the stop succeeds without
+  touching any later holder of the same participant ID.
+  """
+  def stop_participant(incarnation_id, participant) do
+    case GenServer.whereis(participant) do
+      nil ->
         :ok
+
+      pid ->
+        # Children can report DOWN while the participant is still shutting down.
+        # Mark this exact generation until the synchronous termination has finished.
+        key = retiring_key(participant)
+        _ = ProcessNames.register(key, nil)
+
+        try do
+          case DynamicSupervisor.terminate_child(via(incarnation_id), pid) do
+            {:error, :not_found} -> :ok
+            result -> result
+          end
+        after
+          ProcessNames.unregister(key)
+        end
     end
   end
+
+  def retiring?(participant) do
+    ProcessNames.whereis(retiring_key(participant)) != nil or
+      GenServer.whereis(participant) == nil
+  end
+
+  defp retiring_key(participant), do: {:retiring_participant, ProcessNames.key(participant)}
 
   defp already_started?({:already_started, pid}) when is_pid(pid), do: true
 
@@ -87,6 +106,6 @@ defmodule Vxpipe.CallEngine.RoomParticipantSupervisor do
   defp already_started?(_value), do: false
 
   defp via(incarnation_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {:participant_supervisor, incarnation_id}}}
+    Vxpipe.CallEngine.ProcessNames.name({:participant_supervisor, incarnation_id})
   end
 end

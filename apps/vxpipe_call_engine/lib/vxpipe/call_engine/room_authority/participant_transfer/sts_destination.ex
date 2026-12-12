@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
   @moduledoc "Private preparation of the receiving agent's STS allocation during a handoff."
 
-  alias Vxpipe.CallEngine.{RoomCapabilitySupervisor, STSInputHandle}
+  alias Vxpipe.CallEngine.{ParticipantCapabilitySupervisor, STSInputHandle}
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Capability.SpeechToText
   alias Vxpipe.CallEngine.MediaPolicy.Authority
@@ -17,6 +17,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
     :input_handle,
     :ingress,
     :participant_id,
+    :participant_supervisor,
     :runtime,
     :first_message,
     :scope,
@@ -56,11 +57,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
              destination.speech_to_speech,
              policy,
              deadline: pending.deadline_ms,
+             participant_supervisor: preparation.participant.participant_supervisor,
              private_destination?: true
            ) do
       {:ok,
        %__MODULE__{
          pid: pid,
+         participant_supervisor: preparation.participant.participant_supervisor,
          monitor: Process.monitor(pid),
          connection: connection.pid,
          connection_id: request.connection_id,
@@ -213,7 +216,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.STSDestination do
       ])
     end
 
-    RoomCapabilitySupervisor.stop_capability(state.snapshot.incarnation_id, staged.pid)
+    ParticipantCapabilitySupervisor.stop_speech_to_speech(staged.pid)
+
     :ok
   end
 end

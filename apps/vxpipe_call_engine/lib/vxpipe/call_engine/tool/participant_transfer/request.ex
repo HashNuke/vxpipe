@@ -24,7 +24,13 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
     :reason
   ]
   defstruct @enforce_keys ++
-              [trigger: :model, announcement: nil, request_origin: nil, transfer_admission: nil]
+              [
+                trigger: :model,
+                announcement: nil,
+                request_origin: nil,
+                transfer_admission: nil,
+                destination_generation: nil
+              ]
 
   @type t :: %__MODULE__{
           tenant_id: String.t(),
@@ -46,7 +52,8 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           announcement: nil | String.t(),
           request_origin: nil | :caller | :engine | :sts | :entry,
           reason: nil | String.t(),
-          transfer_admission: nil | map()
+          transfer_admission: nil | map(),
+          destination_generation: nil | pos_integer()
         }
 
   @spec new(Binding.t(), map(), Context.t()) :: {:ok, t()} | {:error, :rejected}

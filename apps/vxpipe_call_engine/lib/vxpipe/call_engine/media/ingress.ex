@@ -18,7 +18,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
     do: GenServer.start_link(__MODULE__, options, Keyword.take(options, [:name]))
 
   def address(capability),
-    do: {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {__MODULE__, capability}}}
+    do: Vxpipe.CallEngine.ProcessNames.name({__MODULE__, capability})
 
   def endpoint_barrier(capability, token) do
     case GenServer.whereis(address(capability)) do

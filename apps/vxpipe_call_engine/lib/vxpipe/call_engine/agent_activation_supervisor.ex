@@ -74,7 +74,7 @@ defmodule Vxpipe.CallEngine.AgentActivationSupervisor do
   end
 
   defp via(activation_id, role) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, registry_key(activation_id, role)}}
+    Vxpipe.CallEngine.ProcessNames.name(registry_key(activation_id, role))
   end
 
   defp registry_key(activation_id, role), do: {:agent_activation, activation_id, role}

@@ -57,7 +57,7 @@ defmodule Vxpipe.CallEngine.EntryCapabilitySupervisorTest do
 
   test "a human has no opening subtree" do
     participant = start_supervised!({ParticipantSupervisor, snapshot: snapshot(:human)})
-    assert Supervisor.which_children(participant) == []
+    refute List.keymember?(Supervisor.which_children(participant), CapabilitySupervisor, 0)
   end
 
   defp snapshot(role) do

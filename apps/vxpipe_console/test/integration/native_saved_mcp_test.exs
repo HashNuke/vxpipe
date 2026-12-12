@@ -110,8 +110,9 @@ defmodule Vxpipe.Console.Integration.NativeSavedMCPTest do
     agent = Map.fetch!(active.call.plan.participants, "assistant")
 
     capability =
-      CallEngine.RoomCapabilitySupervisor.whereis_speech_to_speech(
-        active.call.incarnation_id,
+      CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        active.call.tenant_id,
+        active.call.room_id,
         agent.participant_id
       )
 

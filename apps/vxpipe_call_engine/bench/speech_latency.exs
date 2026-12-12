@@ -122,11 +122,7 @@ defmodule Vxpipe.CallEngine.SpeechLatencyBench do
         release_start(held)
         Enum.each(jobs, &send(&1.pid, {:finish, gate}))
         Enum.each(jobs, &Task.await(&1, 5_000))
-
-        Enum.each(rooms, fn
-          {:scope, id, _scope} -> stop_supervised!(id)
-          {incarnation, _supervisor} -> stop_supervised!({RoomCapabilitySupervisor, incarnation})
-        end)
+        Enum.each(rooms, fn {:scope, id, _scope} -> stop_supervised!(id) end)
       end
 
     assert length(samples) == count * @measured_rounds

@@ -7,7 +7,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
   alias Vxpipe.CallEngine.Tool.Context
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
-  alias Vxpipe.CallEngine.RoomAuthority.{SpeechToSpeech, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{ParticipantLifecycle, SpeechToSpeech, State}
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{
     Authorizer,
@@ -103,6 +103,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
 
   defp start_preparation(request, from, deadline_ms, state) do
     attempt_id = Vxpipe.CallEngine.Id.generate(:transfer_attempt)
+    # Reserve the destination's participant generation before the worker exists,
+    # so cancellation can name exactly this attempt's participant.
+    request = %{
+      request
+      | destination_generation: Vxpipe.CallEngine.ParticipantSupervisor.new_generation()
+    }
 
     destination =
       Map.fetch!(
@@ -365,18 +371,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
       {%{participant_id: ^source_id, participant_supervisor: supervisor} = retiring, pending} ->
         if monitor = Map.get(retiring, :speech_monitor) do
           Process.demonitor(monitor, [:flush])
-
-          Vxpipe.CallEngine.RoomCapabilitySupervisor.stop_capability(
-            state.snapshot.incarnation_id,
-            capability
-          )
         end
 
-        _ =
-          RoomTransferSupervisor.retire_participant(
-            state.snapshot.incarnation_id,
-            supervisor
-          )
+        state =
+          ParticipantLifecycle.release_and_retire(state, source_id, supervisor, stop: :async)
 
         %{state | pending_agent_teardowns: pending}
 

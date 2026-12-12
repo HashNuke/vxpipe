@@ -41,10 +41,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToText.ConnectionTree do
   end
 
   def parent(capability) when is_pid(capability) do
-    case Registry.lookup(
-           Vxpipe.CallEngine.RoomRegistry,
-           {__MODULE__, :parent, capability}
-         ) do
+    case Vxpipe.CallEngine.ProcessNames.entries({__MODULE__, :parent, capability}) do
       [{tree, nil}] -> tree
       [] -> nil
     end
@@ -55,8 +52,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToText.ConnectionTree do
     incarnation_id = Keyword.fetch!(options, :incarnation_id)
     connection_id = Keyword.fetch!(options, :connection_id)
     scope_name = address(incarnation_id, connection_id, :scope)
-    capability_name = address(incarnation_id, connection_id, :capability)
     capability_options = Keyword.fetch!(options, :capability_options)
+    capability_name = speech_name(capability_options)
     ingress_options = Keyword.fetch!(options, :ingress_options)
 
     children = [
@@ -94,9 +91,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToText.ConnectionTree do
            |> Keyword.put(:name, capability_name)
            |> Keyword.put(:provider_private, private)
            |> SpeechToText.start_link(),
-         {:ok, _owner} <-
-           Registry.register(
-             Vxpipe.CallEngine.RoomRegistry,
+         :ok <-
+           Vxpipe.CallEngine.ProcessNames.register(
              {__MODULE__, :parent, capability},
              nil
            ) do
@@ -117,8 +113,16 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToText.ConnectionTree do
     end
   end
 
+  defp speech_name(capability_options) do
+    Vxpipe.CallEngine.ProcessNames.name(
+      {:speech, Keyword.fetch!(capability_options, :tenant_id),
+       Keyword.fetch!(capability_options, :room_id),
+       Keyword.fetch!(capability_options, :participant_id), :stt,
+       Keyword.fetch!(capability_options, :connection_id)}
+    )
+  end
+
   defp address(incarnation_id, connection_id, kind) do
-    {:via, Registry,
-     {Vxpipe.CallEngine.RoomRegistry, {__MODULE__, incarnation_id, connection_id, kind}}}
+    Vxpipe.CallEngine.ProcessNames.name({__MODULE__, incarnation_id, connection_id, kind})
   end
 end

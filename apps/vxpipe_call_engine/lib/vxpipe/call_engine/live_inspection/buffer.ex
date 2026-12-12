@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.LiveInspection.Buffer do
 
   @spec port(String.t(), String.t()) :: {:ok, Port.t()} | {:error, :unavailable}
   def port(tenant_id, call_id) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, registry_key(tenant_id, call_id)) do
+    case Vxpipe.CallEngine.ProcessNames.entries(registry_key(tenant_id, call_id)) do
       [{buffer, _value}] -> port(buffer)
       [] -> {:error, :unavailable}
     end
@@ -52,7 +52,7 @@ defmodule Vxpipe.CallEngine.LiveInspection.Buffer do
 
   @spec snapshot(String.t(), String.t()) :: {:ok, Snapshot.t()} | {:error, :call_not_live}
   def snapshot(tenant_id, call_id) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, registry_key(tenant_id, call_id)) do
+    case Vxpipe.CallEngine.ProcessNames.entries(registry_key(tenant_id, call_id)) do
       [{buffer, _value}] -> {:ok, GenServer.call(buffer, :snapshot, @call_timeout)}
       [] -> {:error, :call_not_live}
     end
@@ -171,7 +171,7 @@ defmodule Vxpipe.CallEngine.LiveInspection.Buffer do
   end
 
   defp via(tenant_id, call_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, registry_key(tenant_id, call_id)}}
+    Vxpipe.CallEngine.ProcessNames.name(registry_key(tenant_id, call_id))
   end
 
   defp registry_key(tenant_id, call_id), do: {:live_inspection, tenant_id, call_id}

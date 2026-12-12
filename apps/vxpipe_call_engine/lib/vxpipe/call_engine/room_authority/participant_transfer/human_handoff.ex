@@ -624,9 +624,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     end
 
     Phase.cancel(pending)
-    discard_preparation(pending, state)
-    Cleanup.discard_destination(pending.request)
     state = ConnectionLifecycle.discard_transfer(pending.attempt_id, :transfer_failed, state)
+    discard_preparation(pending, state)
 
     cond do
       pending.request.source_flow_key == "__entry__" ->
@@ -653,7 +652,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     case Vxpipe.CallEngine.RoomTransferSupervisor.recover(
            pending,
            state.participant_transfer_runtime,
-           restore_speech?
+           restore_speech?,
+           Map.get(state.participant_supervisors, pending.request.source_participant_id)
          ) do
       {:ok, task, deadline} ->
         timer =

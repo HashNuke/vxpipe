@@ -4,7 +4,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
   alias Vxpipe.CallEngine.Archive.Recorder, as: ArchiveRecorder
   alias Vxpipe.CallEngine.Media.Ingress
   alias Vxpipe.CallEngine.MediaPolicy.Authority, as: MediaPolicyAuthority
-  alias Vxpipe.CallEngine.{Error, RoomCapabilitySupervisor}
+
+  alias Vxpipe.CallEngine.{
+    ConnectionSpeechPreparation,
+    Error,
+    ParticipantCapabilitySupervisor,
+    RoomParticipantSupervisor
+  }
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     Entry,
@@ -189,7 +195,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
         {:ready, connection.speech_to_text.ingress}
 
       true ->
-        {:start, connection.role, selected_speech_to_text_runtime(command.participant_id, state)}
+        {:start, connection.role,
+         ConnectionSpeechPreparation.select(command.participant_id, state)}
     end
   end
 
@@ -268,7 +275,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
     end
   end
 
-  def clear_speech_to_text_for_cutover(connection_id, %State{} = state),
+  @doc "Releases one connection's STT binding without notifying it."
+  def release_speech_to_text(connection_id, %State{} = state),
     do: clear_speech_to_text(connection_id, false, state)
 
   @spec authorized_speech_to_text(pid(), map(), State.t()) ::
@@ -360,6 +368,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
       admission: :main,
       actor_id: command.actor_id,
       attach_command: command,
+      # Identifies this binding; a reattachment by the same subscriber gets a new one.
+      attachment: make_ref(),
       participant_id: command.participant_id,
       pid: subscriber,
       output_sink: output_sink,
@@ -381,7 +391,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
     state = hold_new_connection(state, connection)
     state = SpeechToSpeech.maybe_start(state, Map.put(connection, :attach_command, command))
     if state.startup_ready?, do: send(subscriber, {:vxpipe_call_ready, room_monitor})
-    runtime = selected_speech_to_text_runtime(command.participant_id, state)
+    runtime = ConnectionSpeechPreparation.select(command.participant_id, state)
 
     {input_mode, output_mode} = media_modes(role, state)
     {:reply, {:ok, role, runtime, :main, input_mode, output_mode, nil}, state}
@@ -431,6 +441,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
       admission: :transfer_preparation,
       actor_id: command.actor_id,
       attach_command: command,
+      attachment: make_ref(),
       participant_id: command.participant_id,
       pid: subscriber,
       output_sink: output_sink,
@@ -452,27 +463,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
 
   defp media_modes(:monitor, _state), do: {:disabled, :full_mix}
   defp media_modes(_role, _state), do: {:enabled, :mix_minus}
-
-  defp selected_speech_to_text_runtime(participant_id, state) do
-    planned_connection_runtime(participant_id, state.participant_transfer_runtime)
-  end
-
-  defp planned_connection_runtime(_participant_id, nil), do: nil
-
-  defp planned_connection_runtime(participant_id, runtime) do
-    plan = runtime.plan
-
-    case Enum.find(Map.values(plan.participants), &(&1.participant_id == participant_id)) do
-      %{kind: :human} = participant ->
-        # Every new speech process resolves current tenant credentials. Established
-        # processes retain their activation snapshot through the :ready branch above.
-        if participant.capabilities.speech_to_text != nil,
-          do: {:planned, runtime, participant}
-
-      _other ->
-        nil
-    end
-  end
 
   defp authorize_speech_to_text_binding(command, caller, subscriber, state) do
     connection = Map.get(state.connections, command.connection_id)
@@ -557,7 +547,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
     ingress_monitor = Process.monitor(ingress)
     connection = Map.fetch!(state.connections, command.connection_id)
 
+    participant =
+      case connection.admission do
+        :main ->
+          Map.get(state.participant_supervisors, command.participant_id)
+
+        :transfer_preparation ->
+          state.pending_participant_transfer.preparation.participant.participant_supervisor
+      end
+
     speech_to_text = %{
+      participant_supervisor: participant,
       capability: capability,
       capability_monitor: capability_monitor,
       ingress: ingress,
@@ -664,11 +664,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
       )
 
       :ok =
-        RoomCapabilitySupervisor.stop_speech_to_text(
-          state.snapshot.incarnation_id,
-          speech_to_text.capability,
-          speech_to_text.ingress
-        )
+        ParticipantCapabilitySupervisor.stop_speech_to_text(speech_to_text.capability)
 
       connection = %{connection | speech_to_text: nil}
 
@@ -676,6 +672,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
         state.speech_to_text_monitors
         |> Map.delete(speech_to_text.capability_monitor)
         |> Map.delete(speech_to_text.ingress_monitor)
+
+      notify? =
+        notify? and not RoomParticipantSupervisor.retiring?(speech_to_text.participant_supervisor)
 
       if notify? do
         send(connection.pid, {:vxpipe_connection_unavailable, :speech_to_text_unavailable})

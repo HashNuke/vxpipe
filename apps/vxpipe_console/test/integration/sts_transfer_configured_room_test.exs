@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
   alias Vxpipe.{CallEngine, Calls}
 
   alias Vxpipe.CallEngine.{
-    RoomCapabilitySupervisor,
+    ParticipantCapabilitySupervisor,
     TestAudioOutputSink,
     TestCallStartup,
     TestTransferConnection
@@ -114,7 +114,13 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
     assert {:ok, %{format: %{sample_rate: 16_000}}} =
              CallEngine.speech_to_speech_input_configuration(attachment)
 
-    gemini = RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, source)
+    gemini =
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        source
+      )
+
     monitor = Process.monitor(gemini)
 
     microphone =

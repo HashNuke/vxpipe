@@ -40,7 +40,7 @@ defmodule Vxpipe.CallEngine.RoomMixer do
 
   @spec whereis(String.t()) :: pid() | nil
   def whereis(incarnation_id) when is_binary(incarnation_id) do
-    case Registry.lookup(Vxpipe.CallEngine.RoomRegistry, registry_key(incarnation_id)) do
+    case Vxpipe.CallEngine.ProcessNames.entries(registry_key(incarnation_id)) do
       [{server, _value}] -> server
       [] -> nil
     end
@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.RoomMixer do
   @doc false
   @spec ref(String.t()) :: GenServer.server()
   def ref(incarnation_id) when is_binary(incarnation_id) do
-    {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, registry_key(incarnation_id)}}
+    Vxpipe.CallEngine.ProcessNames.name(registry_key(incarnation_id))
   end
 
   @spec push(GenServer.server(), NormalizedFrame.t()) :: :ok | {:error, term()}

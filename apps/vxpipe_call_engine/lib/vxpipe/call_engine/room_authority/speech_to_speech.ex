@@ -38,7 +38,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
       agent_fields: 3
     ]
 
-  alias Vxpipe.CallEngine.{Error, Id, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{Error, Id, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Snapshot}
 
   alias Vxpipe.CallEngine.RoomAuthority.{
@@ -63,6 +63,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
       | speech_to_speech_capability: %{
           pid: capability,
           participant_id: agent_id,
+          participant_supervisor: Map.get(state.participant_supervisors, agent_id),
           activation_id: activation_id,
           provider_ready?: false,
           tools_ready?: true,
@@ -517,10 +518,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
       do: Process.demonitor(state.speech_to_speech_monitor, [:flush])
 
     _ =
-      RoomCapabilitySupervisor.stop_capability(
-        state.snapshot.incarnation_id,
-        state.speech_to_speech_capability.pid
-      )
+      ParticipantCapabilitySupervisor.stop_speech_to_speech(state.speech_to_speech_capability.pid)
 
     %{
       state
@@ -613,7 +611,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
       end)
       |> Map.put(:speech_to_speech_policy_revision, revision)
     else
-      _unavailable -> state
+      {:error, _reason} ->
+        runtime = state.speech_to_speech_runtime
+
+        send(
+          self(),
+          {:vxpipe_sts_start_failed, runtime.activation_id,
+           connection.attach_command.connection_id, Map.get(connection, :attachment)}
+        )
+
+        state
+
+      _not_applicable ->
+        state
     end
   end
 

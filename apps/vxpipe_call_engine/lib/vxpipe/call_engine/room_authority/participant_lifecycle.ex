@@ -7,14 +7,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
   alias Vxpipe.CallEngine.{
     Error,
     ParticipantSupervisor,
-    RoomCapabilitySupervisor,
-    RoomParticipantSupervisor
+    RoomParticipantSupervisor,
+    RoomTransferSupervisor
   }
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     AgentOutput,
     ConnectionLifecycle,
     ParticipantPreparation,
+    ParticipantSpeech,
     State,
     TextCapability
   }
@@ -96,7 +97,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
   def commit(%ParticipantPreparation{} = preparation, %State{} = state, policy) do
     participant = preparation.snapshot
     participant_supervisor = preparation.participant_supervisor
-    monitor = Process.monitor(participant_supervisor)
+    # The monitor holds the resolved PID only for this generation's lifetime.
+    monitor = monitor_participant(participant_supervisor)
 
     with true <-
            ParticipantSupervisor.registered?(
@@ -116,6 +118,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
       {:error, :media_policy_unavailable} = error ->
         Process.demonitor(monitor, [:flush])
         error
+    end
+  end
+
+  defp monitor_participant(participant_supervisor) do
+    case GenServer.whereis(participant_supervisor) do
+      pid when is_pid(pid) -> Process.monitor(pid)
+      nil -> make_ref()
     end
   end
 
@@ -170,12 +179,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
         {monitor, ^participant_id} ->
           Process.demonitor(monitor, [:flush])
           supervisor = Map.fetch!(state.participant_supervisors, participant_id)
-          state = remove(monitor, :participant_unavailable, state)
-
-          :ok =
-            RoomParticipantSupervisor.stop_participant(state.snapshot.incarnation_id, supervisor)
-
-          state
+          release_and_retire(state, participant_id, supervisor, monitor: monitor)
 
         nil ->
           state
@@ -185,9 +189,59 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
     %{state | held_participant_ids: MapSet.delete(state.held_participant_ids, participant_id)}
   end
 
+  @doc """
+  The one retirement sequence for a participant generation: release its speech
+  bindings first, optionally drop its room bookkeeping, then stop exactly that
+  generation. `stop: :async` hands the stop to the transfer supervisor.
+  """
+  @spec release_and_retire(State.t(), String.t(), ParticipantSupervisor.ref(), keyword()) ::
+          State.t()
+  def release_and_retire(%State{} = state, participant_id, participant, options \\ []) do
+    {state, _agent_speech?} = ParticipantSpeech.release(state, participant_id, participant)
+
+    state =
+      case Keyword.get(options, :monitor) do
+        nil -> state
+        monitor -> remove(monitor, :participant_unavailable, state)
+      end
+
+    incarnation_id = state.snapshot.incarnation_id
+
+    case Keyword.get(options, :stop, :sync) do
+      :sync ->
+        :ok = RoomParticipantSupervisor.stop_participant(incarnation_id, participant)
+
+      :async ->
+        _ = RoomTransferSupervisor.retire_participant(incarnation_id, participant)
+    end
+
+    state
+  end
+
+  defp text_agent?(%State{text_capability: %{participant_id: id}}, id), do: true
+  defp text_agent?(_state, _participant_id), do: false
+
   @spec remove(reference(), term(), State.t()) :: State.t()
   def remove(monitor, reason, %State{} = state) do
     {participant_id, participant_monitors} = Map.pop(state.participant_monitors, monitor)
+
+    # After an unexpected exit, the participant's speech DOWNs may still be
+    # queued. Release this generation's bindings now; there is nothing to stop.
+    # Before startup is ready, TTS and STS loss stays a startup failure.
+    {state, agent_speech?} =
+      case Map.fetch(state.participant_supervisors, participant_id) do
+        {:ok, participant} ->
+          ParticipantSpeech.release(state, participant_id, participant,
+            agent_speech?: state.startup_ready?
+          )
+
+        :error ->
+          {state, false}
+      end
+
+    # The text agent's departure below already tells connections.
+    if agent_speech? and not text_agent?(state, participant_id),
+      do: notify_connections(state.connections, :agent_unavailable)
 
     if MapSet.member?(state.committed_departures, participant_id) do
       snapshot = MediaPolicyAuthority.snapshot(state.media_policy_authority)
@@ -212,15 +266,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
       TextCapability.stop(state)
     end
 
-    if state.text_to_speech_capability != nil and
-         state.text_to_speech_capability.participant_id == participant_id do
-      _ =
-        RoomCapabilitySupervisor.stop_capability(
-          state.snapshot.incarnation_id,
-          state.text_to_speech_capability.pid
-        )
-    end
-
     state = %{
       state
       | participant_monitors: participant_monitors,
@@ -236,6 +281,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
     %{state | archive_recorder: archive_recorder}
   end
 
+  # Losing private STT releases the prepared policy before the room necessarily
+  # handles DOWN. Keep the staged identity reserved until that attempt unwinds.
+  defp admit(
+         %{participant_id: id} = command,
+         %{
+           pending_participant_transfer: %{
+             preparation: %{
+               participant: %ParticipantPreparation{
+                 snapshot: %{participant_id: id},
+                 participant_supervisor: supervisor
+               }
+             }
+           }
+         } = state
+       ) do
+    if ParticipantSupervisor.registered?(command.tenant_id, command.room_id, id, supervisor),
+      do: {:reply, {:error, already_exists(id)}, state},
+      else: admission_failed(state)
+  end
+
   defp admit(command, state) do
     case start(command, state) do
       {:ok, participant, state} ->
@@ -245,14 +310,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
         {:reply, {:error, already_exists(command.participant_id)}, state}
 
       {:error, _reason} ->
-        {:reply,
-         {:error,
-          Error.new(
-            :room_start_failed,
-            "The participant could not be admitted.",
-            retryable: true
-          )}, state}
+        admission_failed(state)
     end
+  end
+
+  defp admission_failed(state) do
+    {:reply,
+     {:error,
+      Error.new(
+        :room_start_failed,
+        "The participant could not be admitted.",
+        retryable: true
+      )}, state}
   end
 
   defp notify_connections(connections, reason) do

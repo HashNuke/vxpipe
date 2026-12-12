@@ -326,7 +326,7 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
   defp room_authority(options) do
     with tenant when is_binary(tenant) and tenant != "" <- Keyword.get(options, :tenant_id),
          room when is_binary(room) and room != "" <- Keyword.get(options, :room_id) do
-      {:via, Registry, {Vxpipe.CallEngine.RoomRegistry, {tenant, room}}}
+      Vxpipe.CallEngine.ProcessNames.name({tenant, room})
     else
       _missing -> nil
     end

@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
   alias Vxpipe.CallEngine.PlanStartup.HumanDestination
   alias Vxpipe.CallEngine.ResolvedCallPlan.Participant
   alias Vxpipe.CallEngine.RoomCapabilitySupervisor
-  alias Vxpipe.CallEngine.RoomAuthority.Startup
+  alias Vxpipe.CallEngine.RoomAuthority.{ParticipantLifecycle, Startup}
   alias Vxpipe.CallEngine.Telephony.{OutboundLegConnector, OutboundLegRequestResolver}
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{HumanPreparation, Runtime}
@@ -15,6 +15,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
   @type failure_reason ::
           :caller_id_rejected
           | :destination_connection_unavailable
+          | :destination_participant_unavailable
           | :destination_plan_unavailable
           | :destination_text_to_speech_unavailable
 
@@ -34,36 +35,53 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
     with {:ok, %HumanDestination{} = destination} <-
            PlanStartup.human_destination(runtime.plan, participant, runtime.startup_options),
          {:ok, voice} <- Runtime.destination_text_to_speech(runtime, participant),
-         owner = Keyword.fetch!(runtime.startup_options, :owner),
-         {:ok, capability} <-
-           Startup.prepare_text_to_speech(
-             voice,
-             participant.participant_id,
-             request.incarnation_id,
-             owner
-           ) do
-      result =
-        with :ok <- await_text_to_speech(capability, request, deadline_ms),
-             {:ok, leg} <-
-               prepare_connection(runtime, participant, request.incarnation_id, deadline_ms) do
+         {:ok, prepared} <- prepare_participant(destination, request) do
+      case prepare_voice_and_leg(runtime, request, participant, voice, deadline_ms, prepared) do
+        {:ok, capability, leg} ->
           {:ok,
            %HumanPreparation{
              destination: destination,
+             participant: prepared,
              outbound_leg: leg,
              text_to_speech: capability
            }}
-        end
 
-      case result do
-        {:ok, _preparation} ->
-          result
-
-        {:error, reason} ->
-          _ = RoomCapabilitySupervisor.stop_capability(request.incarnation_id, capability.pid)
-          {:error, reason}
+        {:error, _reason} = error ->
+          _ = ParticipantLifecycle.discard(prepared, request.incarnation_id)
+          error
       end
     else
       {:error, %Vxpipe.CallEngine.Error{}} -> {:error, :destination_plan_unavailable}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp prepare_participant(destination, request) do
+    case ParticipantLifecycle.prepare(destination.command, request.incarnation_id,
+           generation: request.destination_generation
+         ) do
+      {:ok, participant} -> {:ok, participant}
+      {:error, _reason} -> {:error, :destination_participant_unavailable}
+    end
+  end
+
+  defp prepare_voice_and_leg(runtime, request, participant, voice, deadline_ms, prepared) do
+    owner = Keyword.fetch!(runtime.startup_options, :owner)
+    incarnation_id = request.incarnation_id
+
+    with {:ok, capability} <-
+           Startup.prepare_text_to_speech(
+             voice,
+             participant.participant_id,
+             incarnation_id,
+             owner,
+             prepared.participant_supervisor
+           ) do
+      with :ok <- await_text_to_speech(capability, request, deadline_ms),
+           {:ok, leg} <- prepare_connection(runtime, participant, incarnation_id, deadline_ms) do
+        {:ok, capability, leg}
+      end
+    else
       {:error, _reason} -> {:error, :destination_text_to_speech_unavailable}
     end
   end

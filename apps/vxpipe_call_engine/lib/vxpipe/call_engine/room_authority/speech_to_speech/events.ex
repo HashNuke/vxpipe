@@ -113,6 +113,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
     end
   end
 
+  # A synchronous start failure has no capability PID. Fence it to the same
+  # activation and attachment, and ignore it if a replacement has already started
+  # or the connection was attached again, even by the same subscriber.
+  def handle(
+        {:vxpipe_sts_start_failed, activation, id, attachment},
+        %{
+          speech_to_speech_capability: nil,
+          speech_to_speech_runtime: %{activation_id: activation}
+        } = state
+      ) do
+    case Map.get(state.connections, id) do
+      %{attachment: ^attachment} ->
+        StartupReadiness.reply({:error, :speech_to_speech_unavailable}, state)
+
+      _stale ->
+        {:noreply, state}
+    end
+  end
+
   def handle({:vxpipe_sts_unavailable, capability, reason}, state) do
     if SpeechToSpeech.current?(state, capability) and not state.speech_to_speech_ready? do
       StartupReadiness.reply({:error, :speech_to_speech_unavailable}, state)

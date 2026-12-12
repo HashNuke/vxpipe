@@ -874,7 +874,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
   end
 
   test "the native provider receives only the private denial lines and archives one correlated dispatch" do
-    alias Vxpipe.CallEngine.{Capability.SpeechToSpeech, RoomCapabilitySupervisor}
+    alias Vxpipe.CallEngine.{Capability.SpeechToSpeech, ParticipantCapabilitySupervisor}
     plan = guarded_plan(true, :native_transfer)
 
     {room, _identity} =
@@ -884,7 +884,14 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       )
 
     agent = plan.participants["agent"].participant_id
-    capability = RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent)
+
+    capability =
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent
+      )
+
     1 = :erlang.trace(capability, true, [:receive])
     assert :ok = SpeechToSpeech.push_text(capability, ~s(TOOL transfer {"destination":"billing"}))
     assert_receive {:gate, http, ^agent, ""}, 2000
@@ -1104,7 +1111,11 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
     agent = plan.participants["agent"].participant_id
 
     capability =
-      CallEngine.RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent)
+      CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent
+      )
 
     assert :ok =
              CallEngine.Capability.SpeechToSpeech.push_text(

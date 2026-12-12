@@ -1,7 +1,15 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPreparerTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{
+    CallInvocation,
+    Flow,
+    FlowCompiler,
+    ParticipantCapabilitySupervisor,
+    RoomCapabilitySupervisor,
+    RoomParticipantSupervisor,
+    RoomRegistry
+  }
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{
     Cleanup,
@@ -65,7 +73,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
     runtime = %Runtime{plan: plan, startup_options: startup_options()}
 
     incarnation = unique_id("rinc-voice-missing")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    start_room_supervisors(incarnation)
     request = %{request | incarnation_id: incarnation}
 
     assert {:error, :destination_text_to_speech_unavailable} =
@@ -78,18 +86,44 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
 
     refute_received {:test_outbound_leg_connect, _, _, _}
 
-    assert RoomCapabilitySupervisor.whereis_text_to_speech(
-             incarnation,
+    assert ParticipantCapabilitySupervisor.whereis_text_to_speech(
+             request.tenant_id,
+             request.room_id,
              destination.participant_id
            ) ==
              nil
+  end
+
+  test "a voice startup conflict discards only the new participant" do
+    plan = compile_plan()
+    staff = Map.fetch!(plan.participants, "human-support")
+    incarnation = unique_id("rinc-voice-conflict")
+    participants = start_room_supervisors(incarnation)
+    request = %{request(plan, staff) | incarnation_id: incarnation}
+    runtime = %Runtime{plan: plan, startup_options: startup_options()}
+
+    key = {:speech, request.tenant_id, request.room_id, staff.participant_id, :tts}
+    assert {:ok, _} = Registry.register(RoomRegistry, key, nil)
+    deadline = System.monotonic_time(:millisecond) + 2_000
+
+    assert {:error, :destination_text_to_speech_unavailable} =
+             HumanDestinationPreparer.prepare(request, runtime, staff, deadline)
+
+    assert DynamicSupervisor.which_children(participants) == []
+
+    assert ParticipantCapabilitySupervisor.whereis_text_to_speech(
+             request.tenant_id,
+             request.room_id,
+             staff.participant_id
+           ) ==
+             self()
   end
 
   test "a destination voice that disconnects before readiness never starts the dial" do
     plan = compile_plan()
     staff = Map.fetch!(plan.participants, "human-support")
     incarnation = unique_id("rinc-voice-failure")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    start_room_supervisors(incarnation)
     request = %{request(plan, staff) | incarnation_id: incarnation}
 
     options =
@@ -110,12 +144,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
       Task.async(fn -> HumanDestinationPreparer.prepare(request, runtime, staff, deadline) end)
 
     assert_receive {:test_tts_transport_started, transport, _}, 1_000
+    assert [{pid, _}] = supervisors(request)
+    monitor = Process.monitor(pid)
     Vxpipe.CallEngine.TestTextToSpeechTransport.disconnect(transport, :test_disconnect)
     assert {:error, :destination_text_to_speech_unavailable} = Task.await(task)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, _}
     refute_received {:test_outbound_leg_connect, _, _, _}
 
     assert is_nil(
-             RoomCapabilitySupervisor.whereis_text_to_speech(incarnation, staff.participant_id)
+             ParticipantCapabilitySupervisor.whereis_text_to_speech(
+               request.tenant_id,
+               request.room_id,
+               staff.participant_id
+             )
            )
   end
 
@@ -123,7 +164,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
     plan = compile_plan()
     destination = Map.fetch!(plan.participants, "human-support")
     incarnation = unique_id("rinc-dial-fail")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    participants = start_room_supervisors(incarnation)
 
     request = %{request(plan, destination) | incarnation_id: incarnation}
 
@@ -148,9 +189,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
 
     assert_receive {:test_tts_transport_started, _pid, _conn}, 2_000
     assert_receive {:test_outbound_leg_connect, _, _, _}, 2_000
+    assert DynamicSupervisor.which_children(participants) == []
 
-    assert RoomCapabilitySupervisor.whereis_text_to_speech(
-             incarnation,
+    assert ParticipantCapabilitySupervisor.whereis_text_to_speech(
+             request.tenant_id,
+             request.room_id,
              destination.participant_id
            ) ==
              nil
@@ -160,9 +203,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
     plan = compile_plan()
     destination = Map.fetch!(plan.participants, "human-support")
     incarnation = unique_id("rinc-cancel")
-    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    start_room_supervisors(incarnation)
 
-    request = %{request(plan, destination) | incarnation_id: incarnation}
+    request = %{
+      request(plan, destination)
+      | incarnation_id: incarnation,
+        destination_generation: Vxpipe.CallEngine.ParticipantSupervisor.new_generation()
+    }
 
     blocking_connector =
       {Vxpipe.CallEngine.TestOutboundLegConnector, %{observer: self(), block?: true}}
@@ -185,12 +232,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
     assert_receive {:test_tts_transport_started, _pid, _conn}, 2_000
     assert_receive {:test_outbound_leg_connect, connector_task, _, _}, 2_000
 
-    # Simulate room cancellation while the dial is still pending: the voice is
-    # already a room child but its pid has not reached the room.
-    :ok = Cleanup.discard_destination(request)
+    assert [{pid, _}] = supervisors(request)
+    monitor = Process.monitor(pid)
 
-    assert RoomCapabilitySupervisor.whereis_text_to_speech(
-             incarnation,
+    # Simulate room cancellation while the dial is still pending: the voice is
+    # already a participant child but its pid has not reached the room.
+    :ok = Cleanup.discard_destination(request)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, _}
+
+    assert ParticipantCapabilitySupervisor.whereis_text_to_speech(
+             request.tenant_id,
+             request.room_id,
              destination.participant_id
            ) ==
              nil
@@ -208,9 +260,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
         |> Keyword.put(:outbound_leg_connector, working_connector)
     }
 
+    # A retry is a new attempt with its own reserved generation.
+    retry_request = %{
+      request
+      | destination_generation: Vxpipe.CallEngine.ParticipantSupervisor.new_generation()
+    }
+
     assert {:ok, preparation} =
              HumanDestinationPreparer.prepare(
-               request,
+               retry_request,
                retry_runtime,
                destination,
                System.monotonic_time(:millisecond) + 2_000
@@ -221,7 +279,96 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
     assert preparation.text_to_speech
     assert preparation.text_to_speech.participant_id == destination.participant_id
 
+    assert [{retry_pid, _}] = supervisors(request)
+    refute is_pid(preparation.participant.participant_supervisor)
+    assert GenServer.whereis(preparation.participant.participant_supervisor) == retry_pid
+    voice = preparation.text_to_speech.pid
+
+    assert voice ==
+             Vxpipe.CallEngine.ProcessNames.whereis(
+               {:speech, request.tenant_id, request.room_id, destination.participant_id, :tts}
+             )
+
+    tree = Vxpipe.CallEngine.Capability.TextToSpeech.Tree.parent(voice)
+    Vxpipe.CallEngine.SpeechOwnership.assert_owned(retry_pid, tree)
+    voice_monitor = Process.monitor(voice)
+    # Both names are occupied. Participant preparation must fail before voice startup.
+    assert {:error, :destination_participant_unavailable} =
+             HumanDestinationPreparer.prepare(request, retry_runtime, destination, deadline)
+
+    assert [{^retry_pid, _}] = supervisors(request)
+    retry_monitor = Process.monitor(retry_pid)
+
+    state =
+      struct(Vxpipe.CallEngine.RoomAuthority.State, snapshot: %{incarnation_id: incarnation})
+
+    # The first attempt's late discard cannot reach the retry's participant.
     :ok = Cleanup.discard_destination(request)
+    refute_received {:DOWN, ^retry_monitor, :process, ^retry_pid, _}
+    :ok = Cleanup.discard_destination(retry_request)
+    assert_receive {:DOWN, ^voice_monitor, :process, ^voice, _}
+    :ok = Cleanup.discard(preparation, state)
+    assert_receive {:DOWN, ^retry_monitor, :process, ^retry_pid, _}
+  end
+
+  test "a delayed destination discard stops only the attempt's own participant generation" do
+    plan = compile_plan()
+    staff = Map.fetch!(plan.participants, "human-support")
+    incarnation = unique_id("rinc-discard-generation")
+    start_room_supervisors(incarnation)
+    generation = Vxpipe.CallEngine.ParticipantSupervisor.new_generation()
+
+    attempt = %{
+      request(plan, staff)
+      | incarnation_id: incarnation,
+        destination_generation: generation
+    }
+
+    assert {:ok, command} =
+             Vxpipe.CallEngine.Command.JoinParticipant.new(
+               tenant_id: attempt.tenant_id,
+               actor_id: "actor-test",
+               room_id: attempt.room_id,
+               participant_id: attempt.destination_participant_id,
+               role: :human,
+               deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+             )
+
+    # The attempt's worker never published a handle. Another attempt took the ID.
+    assert {:ok, other, _} = RoomParticipantSupervisor.start_participant(incarnation, command)
+
+    other_pid = GenServer.whereis(other)
+    other_monitor = Process.monitor(other_pid)
+    :ok = Cleanup.discard_destination(attempt)
+    refute_received {:DOWN, ^other_monitor, :process, ^other_pid, _}
+    assert GenServer.whereis(other) == other_pid
+    assert :ok = RoomParticipantSupervisor.stop_participant(incarnation, other)
+    assert_receive {:DOWN, ^other_monitor, :process, ^other_pid, :shutdown}
+
+    # The attempt's own generation is stopped, including when it published no handle.
+    assert {:ok, own, _} =
+             RoomParticipantSupervisor.start_participant(incarnation, command,
+               generation: generation
+             )
+
+    own_pid = GenServer.whereis(own)
+    own_monitor = Process.monitor(own_pid)
+    :ok = Cleanup.discard_destination(attempt)
+    assert_receive {:DOWN, ^own_monitor, :process, ^own_pid, :shutdown}
+  end
+
+  defp start_room_supervisors(incarnation) do
+    participants = start_supervised!({RoomParticipantSupervisor, incarnation_id: incarnation})
+    start_supervised!({RoomCapabilitySupervisor, incarnation_id: incarnation})
+    participants
+  end
+
+  defp supervisors(request) do
+    Registry.lookup(
+      RoomRegistry,
+      {:participant_supervisor, request.tenant_id, request.room_id,
+       request.destination_participant_id}
+    )
   end
 
   defp compile_plan do

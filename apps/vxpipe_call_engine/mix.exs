@@ -23,7 +23,8 @@ defmodule Vxpipe.CallEngine.MixProject do
   def application do
     [
       extra_applications: [:crypto, :logger],
-      mod: {Vxpipe.CallEngine.Application, []}
+      mod: {Vxpipe.CallEngine.Application, []},
+      env: [process_names: [adapter: Vxpipe.CallEngine.ProcessNames.RegistryAdapter]]
     ]
   end
 

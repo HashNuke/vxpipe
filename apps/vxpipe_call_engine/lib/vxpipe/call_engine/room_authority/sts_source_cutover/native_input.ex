@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover.NativeInput do
     case Map.get(state.connections, connection_id) do
       %{speech_to_text: %{capability: capability}} = connection ->
         old_generation = generation(capability)
-        state = ConnectionLifecycle.clear_speech_to_text_for_cutover(connection_id, state)
+        state = ConnectionLifecycle.release_speech_to_text(connection_id, state)
         current = Map.fetch!(state.connections, connection_id)
         start? = selected?(current.participant_id, state)
         demanded? = demanded?(state, current.participant_id)

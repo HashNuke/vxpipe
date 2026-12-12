@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
     AgentActivationSupervisor,
     CallVariables,
     ResolvedCallPlan,
-    RoomCapabilitySupervisor,
+    ParticipantCapabilitySupervisor,
     RoomRecording
   }
 
@@ -129,8 +129,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ReadinessBinding do
        %{
          model_inference: model,
          text_to_speech:
-           RoomCapabilitySupervisor.whereis_text_to_speech(
-             state.snapshot.incarnation_id,
+           ParticipantCapabilitySupervisor.whereis_text_to_speech(
+             state.snapshot.tenant_id,
+             state.snapshot.room_id,
              participant.participant_id
            ),
          speech_to_speech:

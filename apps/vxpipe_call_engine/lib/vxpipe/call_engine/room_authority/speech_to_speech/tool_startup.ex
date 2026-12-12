@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ToolStartup do
   alias Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.{Evidence, OriginRecovery}
-  alias Vxpipe.CallEngine.RoomCapabilitySupervisor
+  alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor
 
   def deadline(_state, %{remote_mcp: nil}), do: nil
 
@@ -35,7 +35,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ToolStartup do
       {:ok, capability, %{runtime | tool_registry: registry}, deadline, owner}
     else
       _failed ->
-        RoomCapabilitySupervisor.stop_capability(state.snapshot.incarnation_id, capability)
+        ParticipantCapabilitySupervisor.stop_speech_to_speech(capability)
         {:error, :tool_binding_unavailable}
     end
   end

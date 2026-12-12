@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
 
   alias Vxpipe.CallEngine.Event.{
@@ -377,8 +377,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
              CallEngine.speech_to_speech_input_configuration(attachment)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(
-        opened.incarnation_id,
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        plan.tenant_id,
+        plan.room_id,
         agent.participant_id
       )
 

@@ -3,7 +3,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
   @moduletag :capture_log
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomCapabilitySupervisor}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTenantCredentialSource}
   alias Vxpipe.CallEngine.{TestElevenLabsRealtimeAPI, TestTransferConnection}
   alias Vxpipe.CallEngine.TestElevenLabsRealtimeRoomPing
@@ -230,15 +230,23 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
         activation_id: "sales-activation"
     }
 
+    participant =
+      CallEngine.SpeechOwnership.start_participant(
+        room.snapshot.incarnation_id,
+        destination.participant_id
+      )
+
     assert {:ok, capability, _, _, _} =
              RoomSpeechToSpeech.Allocation.start(
                room,
                connection,
                destination,
                {base.effective, base.revision},
+               participant_supervisor: participant,
                private_destination?: true
              )
 
+    CallEngine.SpeechOwnership.assert_sts(participant, capability)
     assert_receive {:realtime_wire, wire}
     config = Keyword.fetch!(destination.provider_private, :config)
 
@@ -559,7 +567,11 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
     assert format == Map.delete(track, :track_id)
 
     capability =
-      RoomCapabilitySupervisor.whereis_speech_to_speech(room.incarnation_id, agent.participant_id)
+      ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+        room.tenant_id,
+        room.room_id,
+        agent.participant_id
+      )
 
     context = %{
       authority: authority,

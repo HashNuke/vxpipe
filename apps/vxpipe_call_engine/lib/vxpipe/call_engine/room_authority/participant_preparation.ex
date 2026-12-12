@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantPreparation do
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
-          participant_supervisor: pid(),
+          participant_supervisor: Vxpipe.CallEngine.ParticipantSupervisor.ref(),
           snapshot: Snapshot.t(),
           activation_id: nil | String.t()
         }
