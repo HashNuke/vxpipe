@@ -37,6 +37,11 @@ defmodule Vxpipe.Gateway.MixProject do
       {:cors_plug, "~> 3.0"},
       {:mcp_house, "~> 0.6.0"},
       {:jsv, "~> 0.28.2"},
+      # Skip the Lynx Lake alias for plain tests. bin/verify-lynx builds the prover.
+      {:lynx, "~> 0.2.0",
+       only: :test,
+       compile:
+         "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
       {:ex_sctp, "~> 0.1.3"},
       {:ex_webrtc, "~> 0.17.0"},
       {:membrane_opus_plugin, "~> 0.21.0"},

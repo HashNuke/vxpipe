@@ -316,6 +316,7 @@ defmodule Vxpipe.PlatformMCPFixture do
 
       try do
         :ok = Vxpipe.CallEngine.TestCallStartup.await_prepared(plan)
+        :ok = attach_caller(host, plan, room)
         activation = Map.fetch!(plan.participants, "assistant").activation_id
 
         sessions =
@@ -388,6 +389,32 @@ defmodule Vxpipe.PlatformMCPFixture do
   defp command(%{"action" => "advance_idle_clock"}, context) do
     :ok = :atomics.add(context.clock_offset, 1, 2000)
     %{advanced: true}
+  end
+
+  # Start the embedded caller under the fixture host, outside ExUnit.
+  defp attach_caller(host, plan, room) do
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+    {:ok, command} =
+      Vxpipe.CallEngine.Command.AttachConnection.new(
+        tenant_id: plan.tenant_id,
+        actor_id: plan.actor_id,
+        room_id: plan.room_id,
+        incarnation_id: room.incarnation_id,
+        participant_id: caller.participant_id,
+        connection_id: "caller-#{plan.room_id}",
+        deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+      )
+
+    {:ok, connection} =
+      DynamicSupervisor.start_child(
+        host,
+        {Vxpipe.CallEngine.TestTransferConnection,
+         command: command, output: nil, observer: self()}
+      )
+
+    {:ok, _attachment} = GenServer.call(connection, :attach)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
   end
 
   defp outbound_source do
