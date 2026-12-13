@@ -2,7 +2,7 @@
 title: Install with Docker
 description: Run Vxpipe on your server using Docker and PostgreSQL.
 sidebar:
-  order: 1
+  order: 3
 ---
 
 Run Vxpipe behind a public HTTPS reverse proxy. Use PostgreSQL for persistent
@@ -40,7 +40,7 @@ openssl rand -base64 32
 
 Use the first output for `SECRET_KEY_BASE` and the second inside the keyring JSON.
 Keep these values across deployments and back up the keyring separately from
-PostgreSQL. See [Configuration](../configuration.md) for object storage and other
+PostgreSQL. See [deployment settings](../operations.md#deployment-settings) for object storage and other
 optional settings. Add provider credentials through Console after startup.
 
 ## Migrate the database
@@ -90,7 +90,7 @@ reverse proxy at `http://127.0.0.1:4000`. If the proxy runs in Docker, connect b
 containers to a shared network and use the application container's port.
 
 Check `https://voice.example.com/healthz`, then open the Console and
-[create your first account](../administration.md#first-account). The health endpoint
+[create your first account](../roles-and-tenants.md#first-account). The health endpoint
 checks the HTTP handler; verify a real call to check providers and media.
 
 Telephony requires reachable HTTPS/WSS callbacks. Browser calls also require a
@@ -104,4 +104,4 @@ encryption keys. Follow the release's schema compatibility instructions when
 rolling back.
 
 Live calls belong to the running application process. Let active calls finish
-before replacing it. See [Operations](../operations.md) for inspection and recovery.
+before replacing it. See [Operations](../operations.md#backup-restart-and-retention) for backup and recovery.

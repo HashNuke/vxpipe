@@ -188,7 +188,7 @@ still contains no WebRTC or RTVI types.
 
 The flow-driven compiler's current schema is `20260915.01`. It selects upstream
 providers and provider-local models inline, with tenant credentials supplied at capability
-creation through an injected source. See [inline selections](../../docs/en/usage/configuration.md). It retains web human transfer
+creation through an injected source. See [inline selections](../../docs/en/usage/flows/telephony-and-models.md#models-and-speech). It retains web human transfer
 destinations alongside the normal call-wide `media_policy` and each participant's optional
 `while_present` contribution. A human transfer destination uses an exact web
 `receive`/`transfer` connection intent, may configure one fixed `transfer_notice`, and makes the

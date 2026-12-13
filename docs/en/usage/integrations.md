@@ -5,8 +5,10 @@ sidebar:
   order: 6
 ---
 
-Open a tenant's **Integrations** to see its connected services, browse categories
-or search the public directory. Tenants can use shared platform connections for native AI, telephony and custom MCP servers.
+Select **Services** in a tenant's navigation to open its **Integrations** page.
+It shows connected integrations, the **AI models** and **Telephony** categories,
+and a search of the public directory. Superadmins and platform service writers
+manage shared connections the same way from the installation's **Services**. Tenants can use shared platform connections for native AI, telephony and custom MCP servers.
 
 ## Native AI, speech and telephony
 
@@ -75,7 +77,7 @@ Use **Refresh tools** for an immediate refresh. Background jobs also refresh sta
 catalogs: the default expiry is one hour, with a sweep every minute. Scheduling
 within the last 30 minutes suppresses another job; after that window a stale
 catalog is eligible again unless matching work is still queued/running/retryable.
-These intervals are [application settings](configuration.md#application-settings).
+These intervals are [application settings](operations.md#application-settings).
 
 A failed refresh keeps the last complete catalog and its old freshness time.
 New tools are not automatically added to an agent. Select them explicitly and
@@ -99,6 +101,6 @@ native services remain available, and tenant operators can still configure a cus
 MCP. An unavailable connection-status read is shown as unknown, not as permission
 to create a duplicate.
 
-See [Agents, tools and MCPs](agents-and-tools.md) to select tools for a participant.
+See [Calling tools](flows/calling-tools.md#select-mcp-tools) to select tools for a participant, and [Configuring telephony and models](flows/telephony-and-models.md) to use a connected AI or telephony service in a flow.
 
 In a saved MCP connection, the **Authentication** tab shows a fixed mask for each saved credential. Basic authentication shows a username and password. Bearer authentication shows a token. Custom headers have numbered masks, and listed API-key integrations show an API key. OAuth shows the saved client credentials and tokens available for that grant. Anonymous connections have no credential rows. The API returns field identifiers for these masks. Secret values, partial values, and custom header names stay private.

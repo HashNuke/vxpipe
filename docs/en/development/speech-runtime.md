@@ -164,7 +164,7 @@ it unconfirmed rather than fabricating terminal evidence. Accepted historical
 summaries may persist after capture stops. Diagnostics stores no raw PCM or
 transcript text, and its records cascade with call deletion.
 
-See [operator interpretation](../usage/operations.md#passive-latency-diagnostics),
+See [operator interpretation](../usage/call-details.md#passive-latency-diagnostics),
 [resource limits and authority rules](https://github.com/HashNuke/notes/blob/main/vxpipe/docs/design/latency-diagnostics-runtime-limits.md)
 and the [measurement plan](https://github.com/HashNuke/notes/blob/main/vxpipe/docs/design/latency-diagnostics-measurement-plan.md).
 In-process dirty-scheduler inference does not isolate native crashes or establish
