@@ -1,8 +1,8 @@
 ---
-title: Agents, tools and MCPs
+title: Calling tools
 description: Give LLM and speech-to-speech agents the same controlled tool behavior.
 sidebar:
-  order: 9
+  order: 4
 ---
 
 LLM-backed and native speech-to-speech agents use the same Vxpipe tool execution
@@ -31,9 +31,15 @@ entries belong inside an agent's `tools` map:
 }
 ```
 
+Transfer and variable tools are derived from their respective permissions. A
+prompt cannot grant access to an unselected tool or destination.
+
+## Platform tools
+
 `get_current_time` keeps working for existing flows. New flows can use the
 `get_datetime` alias for the same operation. Both return the current date and
-time in the configured tenant timezone. Tenants default to UTC. Regional zones follow daylight saving time where applicable.
+time in the configured [tenant timezone](../roles-and-tenants.md#tenant-name-and-timezone).
+Tenants default to UTC. Regional zones follow daylight saving time where applicable.
 
 Agents with a dedicated TTS voice can give the caller a short announcement before
 hangup or transfer. For example, an agent can invoke `end_call` with
@@ -43,20 +49,23 @@ sentence in the tool argument once. The call plays it in the current voice and
 ignores caller interruptions until playback drains. Omitting the argument requests
 immediate action. Native speech-to-speech agents use their existing tool schemas.
 
-Every transfer to an agent starts a fresh conversation, including a return to an
-earlier agent. The destination receives its own instructions and the Call Variables
-sections it can read. This also applies to older publications and prepared plans.
-Transfers to humans speak the transfer reason followed by the staff member's
-[private briefing](telephony.md#private-briefings).
+When the agent determines that the caller's purpose is outside its remit and
+there is no applicable handoff, the shared instructions direct it to invoke the
+configured hangup tool in that turn. The same instruction applies when the
+caller confirms they are finished. Configure a platform hangup binding for
+agents that should end calls themselves.
 
-On phone calls, an agent's [keypad actions](flows.md#keypad-actions) let the
-caller press a key to transfer or set a boolean variable without a tool call.
+## Transfers
 
-Transfer and variable tools are derived from their respective permissions. A
-prompt cannot grant access to an unselected tool or destination.
+The transfer tool offers only the destinations in the agent's **Transfers** list.
+See [Transfer to agents](transfers.md) for allowed destinations, private
+briefings and recovery. On phone calls, an agent's [keypad actions](keypad-menus.md)
+let the caller press a key to transfer or set a boolean variable without a tool call.
+
+## Call variables
 
 The shared agent instructions limit caller intake to named fields in writable
-Call Variables sections. Agents can answer service questions without a form.
+[Call Variables](variables.md) sections. Agents can answer service questions without a form.
 For a configured form, the agent can see the writable schemas and current
 values, ask for missing fields, and save answers through the variable tools.
 Calling `read_variables` with no arguments reads the agent's permitted sections.
@@ -73,11 +82,7 @@ Each write applies to the current section, including corrections made later in t
 On a validation error, the tool returns `error.details.expected_schema` for the
 arguments the agent can submit. A rejected write leaves the stored answers intact.
 
-When the agent determines that the caller's purpose is outside its remit and
-there is no applicable handoff, the shared instructions direct it to invoke the
-configured hangup tool in that turn. The same instruction applies when the
-caller confirms they are finished. Configure a platform hangup binding for
-agents that should end calls themselves.
+## Shared instructions
 
 At agent activation, Vxpipe loads the deployed shared instructions and combines
 them with the agent prompt from the flow. This also applies to previously
@@ -87,7 +92,7 @@ part of the saved protocol revision.
 
 ## Select MCP tools
 
-Use a platform connection inherited by the tenant, or [connect the server](integrations.md#connect-an-mcp) with the tenant’s own account.
+Use a platform connection inherited by the tenant, or [connect the server](../integrations.md#connect-an-mcp) with the tenant’s own account.
 Select the required tool from its cached catalog. The published/prepared plan
 pins the tool's descriptor and connection identity, without storing credentials
 in the flow or model input.
@@ -159,5 +164,5 @@ undo an action already accepted by an external server. A late result from a
 retired activation cannot gain authority in a replacement activation. Successful
 transfer or hangup can retire the source before a final spoken response.
 
-See [Agent runtime](../development/agents-and-mcp.md) for ownership and completion
-contracts, and [Operations](operations.md) for catalog and authorization failures.
+See [Agent runtime](../../development/agents-and-mcp.md) for ownership and completion
+contracts, and [Call details](../call-details.md#common-failures) for catalog and authorization failures.

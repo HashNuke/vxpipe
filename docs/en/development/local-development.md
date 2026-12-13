@@ -65,7 +65,7 @@ MIX_ENV=prod mix release vxpipe
 Build it before assembling the release so OAuth pages load the matching assets
 after deployment, even when a browser has cached an earlier bundle.
 
-Supply the [runtime configuration](../usage/configuration.md) through your service
+Supply the [runtime configuration](../usage/operations.md#deployment-settings) through your service
 manager or container environment. The release does not load `.env` automatically.
 Create the PostgreSQL database first, then apply its migrations before starting:
 

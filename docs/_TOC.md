@@ -1,7 +1,7 @@
 # Documentation table of contents
 
-The handbook has **30 English pages** under `en/`. Getting started and Fish Audio
-are at the root, with 11 pages under `usage/` and 17 under `development/`.
+The handbook has **35 English pages** under `en/`. Getting started is at the root,
+with 17 pages under `usage/` (9 of them under `usage/flows/`) and 17 under `development/`.
 Architecture belongs in development.
 `locales.json` selects `en` as the default; future translations mirror these paths.
 
@@ -12,17 +12,23 @@ acceptance progress live in the [handbook milestone](https://github.com/HashNuke
 ## Usage
 
 - [Getting started](en/index.md)
-- [Install with Docker](en/usage/install/docker.md)
 - [Install on Railway](en/usage/install/railway.md)
-- [Core concepts](en/usage/concepts.md)
-- [Configuration](en/usage/configuration.md)
-- [Accounts, tenants and access](en/usage/administration.md)
+- [Install with Docker](en/usage/install/docker.md)
+- [Flows](en/usage/flows/index.md)
+  - [Configuring telephony and models](en/usage/flows/telephony-and-models.md)
+  - [Variables](en/usage/flows/variables.md)
+  - [Calling tools](en/usage/flows/calling-tools.md)
+  - [Transfer to agents](en/usage/flows/transfers.md)
+  - [Keypad menus](en/usage/flows/keypad-menus.md)
+  - [Recording](en/usage/flows/recording.md)
+  - [Guardrails](en/usage/flows/guardrails.md)
+  - [Opening audio](en/usage/flows/opening-audio.md)
+- [Call details](en/usage/call-details.md)
 - [Integrations and credentials](en/usage/integrations.md)
-- [Flows and variables](en/usage/flows.md)
-- [Telephony and transfers](en/usage/telephony.md)
-- [Agents, tools and MCPs](en/usage/agents-and-tools.md)
-- [HTTP API and platform MCP](en/usage/api-and-mcp.md)
-- [Operations and troubleshooting](en/usage/operations.md)
+- [Roles and tenants](en/usage/roles-and-tenants.md)
+- [Platform MCP](en/usage/platform-mcp.md)
+- [Platform API](en/usage/platform-api.md)
+- [Configuration and operations](en/usage/operations.md)
 
 ## Development
 
@@ -31,6 +37,8 @@ acceptance progress live in the [handbook milestone](https://github.com/HashNuke
 - [Call runtime and lifecycle](en/development/call-runtime.md)
 - [Speech and media runtime](en/development/speech-runtime.md)
 - [Agent runtime, tools and outbound MCP](en/development/agents-and-mcp.md)
+- [Platform MCP client identification](en/development/platform-mcp-clients.md)
+- [Flow publications](en/development/flow-publications.md)
 - [Identity, persistence and security boundaries](en/development/security-and-persistence.md)
 - [Adding providers and integrations](en/development/providers-and-integrations.md)
 - [AI model integration setup](en/development/ai-model-integration-checklist.md)

@@ -1,13 +1,13 @@
 ---
-title: HTTP API and platform MCP
-description: Authenticate external clients, author flows and create or control calls.
+title: Platform API
+description: Authenticate HTTP clients, author flows and create, join or end calls.
 sidebar:
-  order: 10
+  order: 9
 ---
 
 The product HTTP API lives under `/api`. Console uses the same product operations
-as external clients. Platform MCP at `/mcp` invokes those underlying Elixir
-operations directly, with its own protocol and OAuth authentication.
+as external clients. [Platform MCP](platform-mcp.md) at `/mcp` invokes those
+underlying operations directly, with its own protocol and OAuth authentication.
 
 ## Authentication
 
@@ -49,7 +49,7 @@ In the tables below, `T` means `/api/tenants/:tenant_key`.
 
 For example, an update based on revision 3 sends `{"source": …, "base_revision": 3}`. The MCP `update_flow` tool accepts the same revision alongside `flow_definition`. The base revision is required when adding, editing or removing numbered participants, or advancing the allocation counter. A missing required base or stale revision returns 409. Reload the latest flow and reapply the edit using the new revision. For new participants, allocate above the source’s `participant_key_sequence`, any occupied key from `p1` through `p9007199254740991` without leading zeroes, and any `participant_key_floor` returned on a legacy flow read. Include the new maximum in the source. Keep the counter when deleting a participant.
 
-Flow updates replace the authored source. Preserve the agent’s `prompt` and `prompt_mentions` together during unrelated edits. A selected participant stores a qualified token such as `@participant:p5`. A selected tool stores `@tool:<local alias>` and the underlying target identity. For example, an MCP target carries `{"type":"mcp","integration":"tasks","tool":"create_tasks"}`, where `tasks` is the configured connection ID. Its display name can change independently. Mentions grant no tools or permissions. See the [flow prompt source example](flows.md#participant-names-and-prompt-mentions).
+Flow updates replace the authored source. Preserve the agent’s `prompt` and `prompt_mentions` together during unrelated edits. A selected participant stores a qualified token such as `@participant:p5`. A selected tool stores `@tool:<local alias>` and the underlying target identity. For example, an MCP target carries `{"type":"mcp","integration":"tasks","tool":"create_tasks"}`, where `tasks` is the configured connection ID. Its display name can change independently. Mentions grant no tools or permissions. See the [flow prompt source example](flows/index.md#participant-names-and-prompt-mentions).
 
 
 Tenant discovery accepts all three key types. Flow/catalog reads and writes need
@@ -253,7 +253,7 @@ MCP grant:
 | Password reset | `POST /api/users/:id/reset-password`. |
 | Connected external MCP clients | `GET /api/account/connections`, `DELETE /api/account/connections/:id`. |
 
-Flows using schema `20261128.01` can set `defaults.capabilities.decisions` with `provider`, `model` and `credential_name`. Each `participants.<key>.guardrails` object can contain ordered `before_turn`, `after_turn` and `before_outgoing_transfer` arrays. Omit `id` for a new question. Saving returns the generated IDs in the source. Send the existing ID when updating that question. See [Participant guardrails](flows.md#participant-guardrails).
+Flows using schema `20261128.01` can set `defaults.capabilities.decisions` with `provider`, `model` and `credential_name`. Each `participants.<key>.guardrails` object can contain ordered `before_turn`, `after_turn` and `before_outgoing_transfer` arrays. Omit `id` for a new question. Saving returns the generated IDs in the source. Send the existing ID when updating that question. See [Guardrails](flows/guardrails.md).
 
 Credential create/test input is `{provider,name?,values}`; replacement is
 `{provider,values}`. Values follow the provider's closed schema, never appear in
@@ -263,7 +263,7 @@ observed generation; refresh uses `{generation,refresh_tools:true}`. See
 
 The authorized call-detail artifact includes a `decisions` array of private evaluation, question-result, feedback-dispatch and physical-attempt facts. Join their payloads by `evaluation_id` within the same call incarnation and participant activation. Match a Decisions usage observation by its `attempt_id` and recorded owner, turn or tool invocation. A transfer can have a tool invocation ID without a source turn. Historical clients should accept a missing array.
 
-The authorized `GET /api/tenants/:tenant_key/calls/:call_id/inspection` response groups those facts into versioned `guardrails` entries. Each entry contains an evaluation, ordered question results and physical attempts. The optional `message_id` identifies the owning transcript entry. Check `content_unavailable` before rendering private details, and treat an absent token count, cost or actual model as unknown. [Inspect a guardrail failure](operations.md#inspect-a-guardrail-failure).
+The authorized `GET /api/tenants/:tenant_key/calls/:call_id/inspection` response groups those facts into versioned `guardrails` entries. Each entry contains an evaluation, ordered question results and physical attempts. The optional `message_id` identifies the owning transcript entry. Check `content_unavailable` before rendering private details, and treat an absent token count, cost or actual model as unknown. [Inspect a guardrail failure](call-details.md#inspect-a-guardrail-failure).
 
 Call inspection is PostgreSQL-backed and reports archive completeness honestly.
 The call-level `GET T/calls/:call_id/recording.mka` download requires a Console
@@ -274,71 +274,3 @@ API-key grant) and streams `audio/x-matroska` as an attachment named
 reads do not grant control over a live participant. The source of truth for exact
 fields and authorization is the [Console router](../../../apps/vxpipe_console/lib/vxpipe/console/router.ex)
 and [Gateway HTTP adapters](../../../apps/vxpipe_gateway/lib/vxpipe/gateway/http).
-
-## Connect an external MCP client
-
-Platform MCP access tokens last 60 minutes by default. Set
-`VXPIPE_MCP_ACCESS_TOKEN_TTL_SECONDS` to an integer from `1` to `86400` to change
-the lifetime of newly issued tokens, including tokens issued by refresh. Restart
-the application after changing this runtime setting. Existing tokens retain their
-original expiry. The authorization grant lasts 30 days; access tokens are capped
-by the grant's remaining lifetime, and refreshing does not extend that grant.
-
-Clients should refresh expired access tokens without another browser login,
-persist each replacement refresh token, and serialize refreshes for a shared
-credential. Reusing an already consumed refresh token revokes the authorization,
-including its replacement tokens. MCP session IDs are separate from OAuth
-credentials: after a deployment loses an in-memory session, initialize a new
-session using the existing authorization.
-
-Configure an OAuth-capable MCP client with `https://YOUR_HOST/mcp`. Complete
-Console login and consent. Do not attach a static Vxpipe API key. The client acts
-within the user's current role, tenant access and approved grant.
-
-Clients can identify themselves with a hosted Client ID Metadata Document (CIMD)
-or use dynamic client registration (DCR). Vxpipe advertises both in its OAuth
-discovery document. Native clients may choose an available port for a registered
-literal-loopback callback; the callback host, path and query must still match.
-The consent page shows the client name, optional website/logo, signed-in account,
-permissions and tenant scope. Expand **Connection details** to inspect the exact
-client ID and return address. Branding does not mean Vxpipe endorses the client.
-Allow or deny redirects directly to the client's callback in the same tab.
-After approval, the client exchanges its authorization code to finish connecting.
-Approved access lasts 30 days and can be revoked earlier.
-
-For `codex mcp login vxpipe --no-browser`, copy the full callback URL from the
-address bar into Codex after approving, even if that page cannot load. Treat the
-callback URL as a credential; do not share or log it.
-
-The tool catalog exposes:
-
-- Tenants: `list_tenants`, `get_tenant`.
-- Flows/catalogs: `list_flows`, `get_flow`, `create_flow`,
-  `update_flow`, `publish_flow_revision`, `list_services`,
-  `list_provider_models`.
-- Calls: `create_call`, `create_join_token`, `hangup_call`.
-- Accounts: `list_users`, `create_user`, `update_user`, `disable_user`,
-  `list_role_options`.
-
-`list_services` lists saved, connected services for the requested `tenant_key`,
-including tenant-owned and inherited MCP connections. It requires `flows.read` for that tenant;
-inherited platform services additionally require `platform_services.read`.
-Unconfigured providers are excluded. The optional `capability` filter accepts the
-speech/model capabilities, `telephony`, or `tools`; paging applies after visibility
-and capability filtering. Results contain public names, source, capabilities and
-flow identifiers, never credentials or tokens. For native providers, `service`
-and `provider_id` identify the provider (for example, `telnyx`); `credential_name`
-identifies its saved credential binding. For MCPs, `service` is the saved connection
-ID used in a tool's `integration` field.
-
-Discovery filters tools by permission, and each invocation rechecks authority.
-MCP uses `flow_definition` where HTTP uses `source`; both reach the same
-authoring workflow. Open **Settings → Your connections** (`/account/connections`)
-to review authorized clients. Choose **Revoke access**, then confirm the named
-client to revoke its grant. Other connections remain unchanged. Every signed-in
-user can access this page and **Your account** (`/account`), even without
-administrative permissions or tenant assignments. Your account manages your own
-email and password; changing your password signs out your sessions.
-
-This inbound platform endpoint is separate from
-[tenant MCP connections used inside calls](agents-and-tools.md).

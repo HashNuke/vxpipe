@@ -1,8 +1,8 @@
 ---
-title: Accounts, tenants and access
+title: Roles and tenants
 description: Set up accounts, tenant permissions and machine access.
 sidebar:
-  order: 5
+  order: 7
 ---
 
 ## First account
@@ -49,11 +49,7 @@ matches the tenant so daylight saving changes apply on the correct dates.
 
 Database timestamps use UTC. Tenant pages display each instant in the selected
 timezone, and voice agents’ `get_datetime` tool returns the current time in that
-zone. The default is UTC.
-
-Incoming
-phone calls show the caller’s number and outgoing calls show the dialed number.
-WebRTC calls show **Web call**. In **Call Info**, the call ID appears below the flow name and revision. Use the copy icon beside it to copy the full ID.
+zone. The default is UTC. [Call details](call-details.md) shows call times in this zone.
 
 ## Passwords and recovery
 
@@ -89,4 +85,4 @@ the actor possesses. Provider credentials are separate: they authorize Vxpipe to
 call an external service. API keys authorize an external client to call Vxpipe.
 
 Platform MCP uses browser OAuth consent, not static API keys. See
-[HTTP API and platform MCP](api-and-mcp.md).
+[Platform MCP](platform-mcp.md).

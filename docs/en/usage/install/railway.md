@@ -40,7 +40,7 @@ Use the first output for `SECRET_KEY_BASE` and the second inside the keyring JSO
 Keep the values stable across deployments.
 
 Vxpipe reads `PORT` and binds to `0.0.0.0` for a public hostname. If setting a fixed
-port, make Railway's target port match. See [Configuration](../configuration.md)
+port, make Railway's target port match. See [deployment settings](../operations.md#deployment-settings)
 for object storage and other optional settings. Provider credentials are saved
 through Console after startup.
 
@@ -73,7 +73,7 @@ Set the [healthcheck path](https://docs.railway.com/deployments/healthchecks) to
 `/healthz`. It returns HTTP 200 when the HTTP handler is running; it does not test
 PostgreSQL, provider authorization or call readiness.
 
-Open the Console and [create your first account](../administration.md#first-account).
+Open the Console and [create your first account](../roles-and-tenants.md#first-account).
 Before accepting callers, check account setup, credential saving, a published flow, bidirectional audio, a tool invocation, transfers and hangup.
 
 ## Restart and recovery
@@ -84,4 +84,4 @@ recoverable; preserve object storage across application replacements.
 
 Use the image version with its matching database schema. Follow the release's
 rollback instructions when a database migration cannot be reversed safely. See
-[Operations](../operations.md).
+[Operations](../operations.md#backup-restart-and-retention).
