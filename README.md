@@ -3,35 +3,40 @@
 ![Beta](https://img.shields.io/badge/status-beta-yellow)
 [![Apache 2.0 license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-**Build AI voice agents that answer calls, use your tools, and bring in your team.**
+## Give your AI agents a phone number.
 
-With Vxpipe, customers can call from their browser or by phone. Give your agent
-access to an order lookup tool, for example, and it can check a delivery date.
-If the caller needs more help, the agent can privately brief a teammate before
-handing over the call.
+Let customers book a demo at midnight, reschedule a delivery on the go, or
+reach a specialist without telling their story twice.
+
+**Vxpipe is an open-source voice AI platform you can host yourself.** Connect
+a phone number or take calls in the browser. Pick a voice, give your agent
+access to your tools, and decide when a teammate should jump in.
+
+You choose the providers. You control where recordings live.
+**Vxpipe charges no per-minute platform fee.**
 
 ## Features
 
-- [Inbound and outbound call flows](docs/en/usage/flows/index.md)
-- [Choice of voices and speech models](docs/en/usage/flows/telephony-and-models.md)
-- [Phone keypad menus for call routing](docs/en/usage/flows/keypad-menus.md)
-- [In-call access to your tools via MCP](docs/en/usage/flows/calling-tools.md)
-- [Transfers to AI agents or teammates](docs/en/usage/flows/transfers.md)
-- [Guardrails for caller input, replies, and transfers](docs/en/usage/flows/guardrails.md)
-- [Call recordings, transcripts, and tool results](docs/en/usage/call-details.md)
+- 📞 Inbound and outbound calls with Twilio and Telnyx
+- 🎙️ Browser calls with real-time voice and interruption handling
+- 🧠 Native speech-to-speech or your choice of speech and language models
+- 🛠️ Live access to your business tools through MCP
+- 🤝 AI and human handoffs with private briefings
+- 🛡️ Guardrails for replies and transfers
+- 🎧 Call recordings, transcripts, and tool history
 
 ## Get started
 
-[Deploy on Railway](docs/en/usage/install/railway.md) or
-[install with Docker on your own server](docs/en/usage/install/docker.md).
+[Deploy on Railway](https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/install/railway/) or
+[install with Docker on your own server](https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/install/docker/).
 
-Follow the [getting started guide](docs/en/index.md) to connect your providers
+Follow the [getting started guide](https://vxpipe-web.akash-98c.workers.dev/en/docs/) to connect your providers
 and build your first call flow.
 
 ## For developers
 
-- **[Development workflow](docs/en/development/local-development.md)** — source setup, local tools and contributing.
-- **[Architecture](docs/en/development/architecture.md)** — application boundaries and reusable Elixir components.
+- **[Development workflow](https://vxpipe-web.akash-98c.workers.dev/en/docs/development/local-development/)** — source setup, local tools and contributing.
+- **[Architecture](https://vxpipe-web.akash-98c.workers.dev/en/docs/development/architecture/)** — application boundaries and reusable Elixir components.
 
 ## License
 
