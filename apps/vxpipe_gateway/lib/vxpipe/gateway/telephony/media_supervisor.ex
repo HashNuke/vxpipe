@@ -91,7 +91,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSupervisor do
   end
 
   defp start_connection(supervisor, actor_id, binding, socket_owner, stream_id) do
-    with {:ok, media_pipelines} <- MediaPipelineSet.resolve(binding.provider) do
+    with {:ok, media_pipelines} <- MediaPipelineSet.resolve(binding) do
       options = [
         actor_id: actor_id,
         connection_id: binding.client_state_leg_id,

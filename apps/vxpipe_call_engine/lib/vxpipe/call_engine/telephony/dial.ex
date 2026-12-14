@@ -6,18 +6,16 @@ defmodule Vxpipe.CallEngine.Telephony.Dial do
     :leg_id,
     :from,
     :to,
-    :callback_url,
-    :media_url,
     :answering_machine_detection
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [callback_url: nil, media_url: nil]
 
   @type t :: %__MODULE__{
           leg_id: String.t(),
           from: String.t(),
           to: String.t(),
-          callback_url: String.t(),
-          media_url: String.t(),
+          callback_url: String.t() | nil,
+          media_url: String.t() | nil,
           answering_machine_detection: :disabled | :detect
         }
 end

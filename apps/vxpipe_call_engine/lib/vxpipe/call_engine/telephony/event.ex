@@ -39,6 +39,8 @@ defmodule Vxpipe.CallEngine.Telephony.Event do
   @enforce_keys [:kind, :provider, :provider_call_control_id]
   defstruct @enforce_keys ++
               [
+                connection_type: nil,
+                remote_attempt_id: nil,
                 provider_event_id: nil,
                 provider_connection_id: nil,
                 provider_call_leg_id: nil,
@@ -79,9 +81,13 @@ defmodule Vxpipe.CallEngine.Telephony.Event do
   @type t :: %__MODULE__{
           kind: kind(),
           provider: atom(),
+          connection_type: String.t() | nil,
+          remote_attempt_id: String.t() | nil,
           provider_event_id: nil | String.t(),
           provider_connection_id: nil | String.t(),
-          provider_call_control_id: String.t(),
+          provider_call_control_id: String.t() | nil,
+          connection_type: String.t() | nil,
+          remote_attempt_id: String.t() | nil,
           provider_call_leg_id: nil | String.t(),
           provider_call_session_id: nil | String.t(),
           leg_id: nil | String.t(),
@@ -106,7 +112,7 @@ defmodule Vxpipe.CallEngine.Telephony.Event do
   @spec valid?(t()) :: boolean()
   def valid?(%__MODULE__{} = event) do
     event.kind in @kinds and is_atom(event.provider) and
-      present?(event.provider_call_control_id) and valid_time_provenance?(event) and
+      identified?(event) and valid_time_provenance?(event) and
       valid_kind?(event)
   end
 
@@ -124,20 +130,20 @@ defmodule Vxpipe.CallEngine.Telephony.Event do
   defp valid_kind?(%__MODULE__{kind: :incoming} = event),
     do:
       present?(event.from) and present?(event.to) and present?(event.provider_connection_id) and
-        webhook_identified?(event)
+        lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{kind: :outgoing} = event),
     do:
       present?(event.leg_id) and present?(event.from) and present?(event.to) and
-        present?(event.provider_connection_id) and webhook_identified?(event)
+        present?(event.provider_connection_id) and lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{kind: kind} = event) when kind in [:answered, :bridged],
-    do: webhook_identified?(event)
+    do: lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{kind: :recovery_playback_ended} = event),
     do:
       present?(event.playback_id) and event.playback_outcome in [:completed, :failed, :unknown] and
-        webhook_identified?(event)
+        lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{kind: :media_started} = event),
     do: present?(event.stream_id)
@@ -148,17 +154,26 @@ defmodule Vxpipe.CallEngine.Telephony.Event do
   end
 
   defp valid_kind?(%__MODULE__{kind: :dtmf, digit: digit} = event),
-    do: is_binary(digit) and Regex.match?(@dtmf, digit) and webhook_identified?(event)
+    do: is_binary(digit) and Regex.match?(@dtmf, digit) and lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{kind: :answering_machine, answering_machine: result} = event),
-    do: result in @answering_machine_results and webhook_identified?(event)
+    do: result in @answering_machine_results and lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{kind: :ended, end_reason: reason} = event),
-    do: reason in @end_reasons and webhook_identified?(event)
+    do: reason in @end_reasons and lifecycle_identified?(event)
 
   defp valid_kind?(%__MODULE__{}), do: false
 
-  defp webhook_identified?(event) do
+  defp identified?(%{connection_type: nil, remote_attempt_id: nil} = event),
+    do: present?(event.provider_call_control_id)
+
+  defp identified?(event),
+    do: present?(event.connection_type) and present?(event.remote_attempt_id)
+
+  defp lifecycle_identified?(%{remote_attempt_id: attempt} = event) when is_binary(attempt),
+    do: match?(%DateTime{}, event.occurred_at)
+
+  defp lifecycle_identified?(event) do
     present?(event.provider_event_id) and present?(event.provider_call_leg_id) and
       match?(%DateTime{}, event.occurred_at)
   end

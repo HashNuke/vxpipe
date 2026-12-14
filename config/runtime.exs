@@ -7,6 +7,11 @@ nonempty_env = fn name ->
   end
 end
 
+# Enable the extended plan only once every reader understands both shapes.
+config :vxpipe_calls,
+       :write_telephony_connection_types,
+       config_env() == :test or nonempty_env.("VXPIPE_WRITE_TELEPHONY_CONNECTION_TYPES") == "true"
+
 if rate = nonempty_env.("VXPIPE_ROOM_SAMPLE_RATE") do
   sample_rate =
     case rate do

@@ -12,7 +12,7 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivationContext do
           binding: MediaBinding.t(),
           service: ConfiguredService.t(),
           media_admission: GenServer.server(),
-          media_url: String.t(),
+          media_url: String.t() | nil,
           request: Answer.t(),
           usage: LegUsage.t() | nil
         }

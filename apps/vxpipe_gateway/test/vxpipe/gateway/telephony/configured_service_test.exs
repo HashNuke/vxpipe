@@ -5,6 +5,52 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredServiceTest do
   alias Vxpipe.Providers.Telnyx.Adapter
   alias Vxpipe.Providers.Twilio.Adapter, as: TwilioAdapter
 
+  test "a second Telnyx connection needs neither a public URL nor webhook callbacks" do
+    options =
+      valid_options()
+      |> Keyword.drop([:public_base_url, :api_key, :public_key])
+      |> Keyword.put(:connection_type, :memory)
+
+    assert {:ok, service} = ConfiguredService.new(options)
+    assert service.identity.connection_type == :memory
+    assert service.public_base_url == nil
+    refute function_exported?(service.adapter, :verify_webhook, 2)
+
+    for feature <- [:detection, :keypad, :playback, :transfer, :recovery] do
+      assert {:error, :invalid_telephony_service_configuration} =
+               ConfiguredService.new(Keyword.put(options, :required_capabilities, [feature]))
+    end
+
+    assert {:error, :invalid_telephony_service_configuration} =
+             ConfiguredService.new(Keyword.put(options, :answering_machine_detection, :detect))
+  end
+
+  test "legacy carrier defaults are fixed and explicit cross-carrier types fail closed" do
+    for {options, type, wrong} <- [
+          {valid_options(), :call_control, :media_streams},
+          {valid_twilio_options(), :media_streams, :call_control}
+        ] do
+      assert {:ok, service} = ConfiguredService.new(options)
+      assert service.identity.connection_type == type
+      assert {:ok, ^service} = ConfiguredService.new(Keyword.put(options, :connection_type, type))
+
+      for unknown <- [wrong, :unknown, nil] do
+        assert {:error, :invalid_telephony_service_configuration} =
+                 ConfiguredService.new(Keyword.put(options, :connection_type, unknown))
+      end
+    end
+  end
+
+  test "only Telnyx supports carrier playback and caller recovery" do
+    for feature <- [:playback, :recovery] do
+      assert {:ok, _} =
+               ConfiguredService.new([required_capabilities: [feature]] ++ valid_options())
+
+      assert {:error, :invalid_telephony_service_configuration} =
+               ConfiguredService.new([required_capabilities: [feature]] ++ valid_twilio_options())
+    end
+  end
+
   test "rejects application-scoped carrier credentials" do
     for options <- [valid_options(), valid_twilio_options()] do
       assert {:error, :invalid_telephony_service_configuration} =

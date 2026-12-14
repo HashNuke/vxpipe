@@ -48,6 +48,9 @@ defmodule Vxpipe.Gateway.Telephony.InitialLegLifecycle do
   def hold_media?(%{initial: %{detection: :pending}}), do: true
   def hold_media?(_state), do: false
 
+  def owner_lost(%{initial: nil}), do: :ok
+  def owner_lost(state), do: report(state, {:ended, :failed})
+
   def cancellation_reason(%{initial: nil}), do: :transfer_cancelled
   def cancellation_reason(_initial), do: :call_cancelled
 

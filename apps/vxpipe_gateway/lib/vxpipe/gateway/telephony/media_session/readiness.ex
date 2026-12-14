@@ -2,7 +2,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession.Readiness do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Readiness.Resource
-  alias Vxpipe.Gateway.Telephony.SocketReadiness
+  alias Vxpipe.Gateway.Telephony.TransportReadiness
 
   def readiness(session, direction) do
     with {:ok, binding, socket, status} <- observe(session),
@@ -45,7 +45,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession.Readiness do
     session = server(session)
 
     with {:ok, binding} <- GenServer.call(session, :readiness_binding, 1_000),
-         {:ok, socket} <- SocketReadiness.snapshot(binding.socket_owner),
+         {:ok, socket} <- TransportReadiness.snapshot(binding.socket_owner),
          {:ok, ^binding} <- GenServer.call(session, :readiness_binding, 1_000) do
       if valid_socket?(socket, binding),
         do: {:ok, binding, socket, socket.status},
@@ -70,7 +70,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession.Readiness do
        )
        when status in [:preparing, :ready, :failed] do
     Resource.bound?(resource) and resource.instance == binding.socket_owner and
-      resource.adapter == SocketReadiness and resource.scope == binding.resource.scope and
+      resource.adapter == TransportReadiness and resource.scope == binding.resource.scope and
       resource.binding == binding.resource.binding and identity == binding.identity and
       provider == binding.provider and stream == binding.stream_id and track == stream
   end

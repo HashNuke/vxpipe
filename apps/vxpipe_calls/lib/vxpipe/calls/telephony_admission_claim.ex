@@ -28,7 +28,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionClaim do
     :provider_call_session_id,
     :accepted_at
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [connection_type: nil, remote_attempt_id: nil]
 
   @type t :: %__MODULE__{
           call: PreparedCall.t(),
@@ -37,10 +37,12 @@ defmodule Vxpipe.Calls.TelephonyAdmissionClaim do
           provider: atom(),
           service: String.t(),
           service_id: String.t() | nil,
-          provider_event_id: String.t(),
+          connection_type: String.t() | nil,
+          remote_attempt_id: String.t() | nil,
+          provider_event_id: String.t() | nil,
           provider_connection_id: String.t(),
-          provider_call_control_id: String.t(),
-          provider_call_leg_id: String.t(),
+          provider_call_control_id: String.t() | nil,
+          provider_call_leg_id: String.t() | nil,
           provider_call_session_id: nil | String.t(),
           accepted_at: DateTime.t()
         }
@@ -55,6 +57,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionClaim do
           participant_id == claim.participant_id and reference.tenant_id == claim.call.tenant_key and
           reference.service_id == id and reference.name == claim.service and
           reference.provider == Atom.to_string(provider) and
+          matching_connection?(claim, reference) and
           reference.provider_connection_id == claim.provider_connection_id
 
       _unbound ->
@@ -64,12 +67,35 @@ defmodule Vxpipe.Calls.TelephonyAdmissionClaim do
 
   def valid_service?(_claim), do: false
 
+  defp matching_connection?(claim, reference) do
+    with {:ok, connection} <-
+           Vxpipe.Providers.TelephonyConnection.stored(
+             reference.provider,
+             Map.get(reference, :connection_type),
+             []
+           ) do
+      valid_attempt?(connection.transport, connection.type, claim)
+    else
+      _ -> false
+    end
+  end
+
+  defp valid_attempt?(:web, _, claim),
+    do: is_nil(claim.connection_type) and is_nil(claim.remote_attempt_id)
+
+  defp valid_attempt?(:direct, type, claim) do
+    claim.connection_type == Atom.to_string(type) and is_binary(claim.remote_attempt_id) and
+      byte_size(claim.remote_attempt_id) in 1..128
+  end
+
   @doc "Compares stable carrier identity; retry-generated call and participant IDs are not identity."
   def same_leg?(%__MODULE__{} = left, %__MODULE__{} = right) do
     left.call.tenant_key == right.call.tenant_key and
       Enum.all?(
         [
           :service_id,
+          :connection_type,
+          :remote_attempt_id,
           :service,
           :provider,
           :provider_connection_id,

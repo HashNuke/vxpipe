@@ -8,6 +8,9 @@ defmodule Vxpipe.Gateway.Telephony.IngressRegistration do
   def register(service, provider_leg, kind) do
     keys =
       case service.identity do
+        _ when service.transport == :direct ->
+          []
+
         %{
           provider: :telnyx,
           service_reference: %{credential_name: "telnyx"}

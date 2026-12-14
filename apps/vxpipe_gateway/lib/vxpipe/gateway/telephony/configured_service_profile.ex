@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.Telephony.ConfiguredServiceProfile do
   @moduledoc false
 
-  alias Vxpipe.Providers.Registry
+  alias Vxpipe.Providers.TelephonyConnection
 
   @derive {Inspect, only: [:provider, :provider_connection_id, :adapter]}
   @enforce_keys [
@@ -21,25 +21,19 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredServiceProfile do
           verifier_options: keyword()
         }
 
-  @spec new(keyword()) :: {:ok, t()} | {:error, :invalid_telephony_service_configuration}
-  def new(options) when is_list(options) do
-    case Keyword.get(options, :provider) do
-      :telnyx ->
-        with {:ok, profile} <- Registry.resolve_capability("telnyx", :telephony) do
-          profile.new(options)
-        else
-          {:error, _reason} -> {:error, :invalid_telephony_service_configuration}
-        end
+  def new(options) do
+    provider = Keyword.fetch!(options, :provider)
+    type = Keyword.fetch!(options, :connection_type)
+    required = Keyword.fetch!(options, :required_capabilities)
 
-      :twilio ->
-        with {:ok, profile} <- Registry.resolve_capability("twilio", :telephony) do
-          profile.new(options)
-        else
-          {:error, _reason} -> {:error, :invalid_telephony_service_configuration}
-        end
+    features =
+      if options[:answering_machine_detection] == :detect,
+        do: [:detection | required],
+        else: required
 
-      _unsupported ->
-        {:error, :invalid_telephony_service_configuration}
+    with {:ok, connection} <- TelephonyConnection.resolve(provider, type, features),
+         {:ok, %__MODULE__{provider: ^provider} = profile} <- connection.profile.new(options) do
+      {:ok, profile, connection}
     end
   end
 end

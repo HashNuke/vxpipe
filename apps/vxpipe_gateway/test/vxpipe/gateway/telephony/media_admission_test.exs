@@ -23,6 +23,17 @@ defmodule Vxpipe.Gateway.Telephony.MediaAdmissionTest do
     }
   end
 
+  test "the socket boundary refuses direct attachments even with valid carrier IDs", c do
+    direct = %{c.binding | direct_profile: Vxpipe.Gateway.MemoryConnection}
+    assert {:error, :invalid_media_binding} = MediaAdmission.issue(c.server, direct, 1_000)
+
+    assert {:error, :invalid_media_reservation} =
+             MediaAdmission.reserve(c.server, "ingress-primary", c.leg, 1_000, %{
+               twilio_service()
+               | transport: :direct
+             })
+  end
+
   test "issues one opaque token and consumes it once for the exact ingress", context do
     assert {:ok, token} = MediaAdmission.issue(context.server, context.binding, 60_000)
     assert is_binary(token)

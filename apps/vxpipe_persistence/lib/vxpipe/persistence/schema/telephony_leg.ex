@@ -6,6 +6,8 @@ defmodule Vxpipe.Persistence.Schema.TelephonyLeg do
 
   schema "telephony_legs" do
     field(:provider, :string)
+    field(:connection_type, :string)
+    field(:remote_attempt_id, :string)
     field(:service, :string)
     field(:service_id, Ecto.UUID)
     field(:provider_event_id, :string)
@@ -29,6 +31,8 @@ defmodule Vxpipe.Persistence.Schema.TelephonyLeg do
   def changeset(leg, attributes) do
     leg
     |> cast(attributes, [
+      :connection_type,
+      :remote_attempt_id,
       :provider,
       :service,
       :service_id,
@@ -49,10 +53,7 @@ defmodule Vxpipe.Persistence.Schema.TelephonyLeg do
       :provider,
       :service,
       :service_id,
-      :provider_event_id,
       :provider_connection_id,
-      :provider_call_control_id,
-      :provider_call_leg_id,
       :participant_ref,
       :participant_id,
       :state,
@@ -60,6 +61,8 @@ defmodule Vxpipe.Persistence.Schema.TelephonyLeg do
       :tenant_id,
       :call_id
     ])
+    |> validate_identity()
+    |> unique_constraint(:remote_attempt_id, name: :telephony_direct_attempt_index)
     |> validate_inclusion(:provider, ["telnyx", "twilio"])
     |> validate_inclusion(:state, ["admitting", "active", "ended"])
     |> validate_lengths()
@@ -85,10 +88,24 @@ defmodule Vxpipe.Persistence.Schema.TelephonyLeg do
     change(leg, state: "ended")
   end
 
+  defp validate_identity(changeset) do
+    if get_field(changeset, :connection_type) do
+      validate_required(changeset, [:remote_attempt_id])
+    else
+      validate_required(changeset, [
+        :provider_event_id,
+        :provider_call_control_id,
+        :provider_call_leg_id
+      ])
+    end
+  end
+
   defp validate_lengths(changeset) do
     Enum.reduce(
       [
         :service,
+        :connection_type,
+        :remote_attempt_id,
         :provider_event_id,
         :provider_connection_id,
         :provider_call_control_id,

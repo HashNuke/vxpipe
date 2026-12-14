@@ -2,9 +2,10 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
   @moduledoc false
 
   alias Vxpipe.CallEngine.{Flow, ResolvedCallPlan}
+  alias Vxpipe.Calls.TelephonyPlanEncoding
 
   @spec encode(ResolvedCallPlan.t()) :: binary()
-  def encode(%ResolvedCallPlan{} = plan), do: :erlang.term_to_binary(plan, [:deterministic])
+  def encode(%ResolvedCallPlan{} = plan), do: TelephonyPlanEncoding.encode(plan)
 
   @spec decode(binary()) :: {:ok, ResolvedCallPlan.t()} | {:error, :invalid_stored_call_plan}
   def decode(encoded) when is_binary(encoded) do
@@ -13,6 +14,8 @@ defmodule Vxpipe.Persistence.ResolvedPlanCodec do
     with %ResolvedCallPlan{schema_version: version} = plan <-
            :erlang.binary_to_term(encoded, [:safe]),
          true <- Flow.supported_schema_version?(version),
+         %{participants: participants} when is_map(participants) or is_nil(participants) <- plan,
+         plan <- TelephonyPlanEncoding.upgrade(plan),
          true <- current_fields?(plan) do
       {:ok, plan}
     else

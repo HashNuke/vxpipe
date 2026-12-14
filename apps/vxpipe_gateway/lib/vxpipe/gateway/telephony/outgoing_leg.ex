@@ -7,6 +7,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
 
   alias Vxpipe.Gateway.Telephony.{
     DialSupervisor,
+    DirectOwner,
     EndCommandRetry,
     MediaAdmission,
     MediaBinding,
@@ -71,6 +72,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
            Keyword.fetch!(options, :request),
            Keyword.fetch!(options, :service)
          ),
+       direct_owner: nil,
        pending_media: nil,
        dial_worker: nil,
        dial_result_received?: false,
@@ -148,7 +150,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
            state.usage
          ) do
       {:ok, dial, usage} ->
-        state = %{state | usage: usage, media_reserved?: true}
+        state = %{state | usage: usage, media_reserved?: state.service.transport == :web}
 
         case DialSupervisor.submit(self(), state.service, dial) do
           {:ok, worker, monitor} ->
@@ -174,6 +176,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
     case adopt_submission(state, submission) do
       {:ok, binding} ->
         state
+        |> attach_direct(submission, binding)
         |> succeed(:accepted, binding)
         |> OutgoingLegLifecycle.adopted()
         |> replay_early_events()
@@ -199,6 +202,12 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
        do: state |> succeed(:unknown, nil) |> OutgoingLegLifecycle.adopted() |> continue()
 
   defp submitted({:error, reason}, state), do: {:noreply, fail(state, reason, :failed)}
+
+  defp attach_direct(%{service: %{transport: :direct}} = state, %{owner: owner}, binding) do
+    %{state | direct_owner: DirectOwner.attach(owner, :outgoing, binding)}
+  end
+
+  defp attach_direct(state, _, _), do: state
 
   defp identify_submission(state, submission) do
     %{
@@ -228,6 +237,13 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
   def handle_call(:await, from, state) do
     {:noreply, %{state | waiters: [from | state.waiters]}}
   end
+
+  def handle_call({:event, _}, _, %{service: %{transport: :direct}, direct_owner: nil} = state),
+    do: {:reply, {:error, :telephony_leg_mismatch}, state}
+
+  def handle_call({:event, _}, {source, _}, %{direct_owner: {owner, _}} = state)
+      when owner != source,
+      do: {:reply, {:error, :telephony_leg_mismatch}, state}
 
   def handle_call(:disconnect, _from, state) do
     {:reply, :ok,
@@ -418,6 +434,25 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
     {:noreply, OutgoingLegLifecycle.cancel(state, InitialLegLifecycle.cancellation_reason(state))}
   end
 
+  def handle_info(
+        {:DOWN, monitor, :process, owner, _},
+        %{direct_owner: {owner, monitor}, status: :accepted} = state
+      ) do
+    InitialLegLifecycle.owner_lost(state)
+    if state.cleanup, do: DirectOwner.cleanup_deadline()
+    state |> fail(:connection_owner_lost, :unknown) |> continue()
+  end
+
+  def handle_info(
+        {:direct_end_timeout, ref},
+        %{direct_owner: {_, ref}, status: :accepted} = state
+      ) do
+    InitialLegLifecycle.owner_lost(state)
+    {:stop, :normal, fail(state, :connection_end_timeout, :unknown)}
+  end
+
+  def handle_info(:direct_cleanup_timeout, state), do: {:stop, :normal, state}
+
   def handle_info({:outgoing_dial_result, worker, result}, %{dial_worker: {worker, _}} = state) do
     submitted(result, %{state | dial_result_received?: true})
   end
@@ -531,7 +566,11 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
        do: {:error, :telephony_leg_mismatch}
 
   defp register_and_bind(state, %MediaBinding{} = binding) do
-    key = IngressIdentity.leg_key(state.service.identity, binding.provider_call_leg_id)
+    key =
+      IngressIdentity.leg_key(
+        state.service.identity,
+        binding.remote_attempt_id || binding.provider_call_leg_id
+      )
 
     case Registry.register(Vxpipe.Gateway.Telephony.LegRegistry, key, {:outgoing, state.service}) do
       {:ok, _owner} ->
@@ -581,7 +620,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
         {:reply, result, state}
 
       {:stop, result} ->
-        MediaAdmission.revoke(state.media_admission, self())
+        if state.media_reserved?, do: MediaAdmission.revoke(state.media_admission, self())
         state = state |> observe_usage(event) |> InitialLegLifecycle.observe(event)
 
         reply(
@@ -643,6 +682,8 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
   defp release_pending_media(state), do: {:ok, state}
 
   defp bind_registered(%{cancel_reason: reason}, _keys, _binding) when not is_nil(reason), do: :ok
+
+  defp bind_registered(%{service: %{transport: :direct}}, _keys, _binding), do: :ok
 
   defp bind_registered(state, keys, binding) do
     case MediaAdmission.bind(state.media_admission, binding) do

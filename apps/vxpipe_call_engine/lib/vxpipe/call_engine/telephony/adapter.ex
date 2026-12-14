@@ -30,7 +30,11 @@ defmodule Vxpipe.CallEngine.Telephony.Adapter do
               submission_result()
   @callback dial_recovery_peer(config(), map()) :: submission_result()
   @callback stop_recovery_wait(config(), String.t(), String.t()) :: submission_result()
-  @optional_callbacks stop_recovery_wait: 3,
+  @optional_callbacks verify_webhook: 2,
+                      decode_webhook: 2,
+                      decode_media_message: 2,
+                      send_media: 2,
+                      stop_recovery_wait: 3,
                       play_recovery_prompt: 3,
                       play_recovery_prompt: 4,
                       dial_recovery_peer: 2
@@ -56,7 +60,7 @@ defmodule Vxpipe.CallEngine.Telephony.Adapter do
   @spec send_media(module(), config(), SendMedia.t()) ::
           :ok | {:error, error_reason() | :invalid_adapter_response}
   def send_media(adapter, config, %SendMedia{} = request) when is_atom(adapter) do
-    case adapter.send_media(config, request) do
+    case optional(adapter, :send_media, config, request) do
       :ok -> :ok
       {:error, _reason} = error -> error
       _other -> {:error, :invalid_adapter_response}
@@ -74,7 +78,7 @@ defmodule Vxpipe.CallEngine.Telephony.Adapter do
           {:ok, Event.t()} | :ignore | {:error, error_reason() | :invalid_adapter_response}
   def ingest_webhook(adapter, config, %Webhook{} = webhook) when is_atom(adapter) do
     with :ok <- verify_webhook(adapter, config, webhook) do
-      adapter.decode_webhook(config, webhook)
+      optional(adapter, :decode_webhook, config, webhook)
       |> validate_event()
     end
   end
@@ -83,12 +87,18 @@ defmodule Vxpipe.CallEngine.Telephony.Adapter do
           {:ok, Event.t()} | :ignore | {:error, error_reason() | :invalid_adapter_response}
   def decode_media_message(adapter, config, message)
       when is_atom(adapter) and is_binary(message) do
-    adapter.decode_media_message(config, message)
+    optional(adapter, :decode_media_message, config, message)
     |> validate_event()
   end
 
+  defp optional(adapter, operation, config, request) do
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, operation, 2),
+      do: apply(adapter, operation, [config, request]),
+      else: {:error, :unsupported_transport}
+  end
+
   defp verify_webhook(adapter, config, webhook) do
-    case adapter.verify_webhook(config, webhook) do
+    case optional(adapter, :verify_webhook, config, webhook) do
       :ok -> :ok
       {:error, _reason} = error -> error
       _other -> {:error, :invalid_adapter_response}

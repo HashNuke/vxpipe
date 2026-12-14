@@ -51,6 +51,8 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
         provider: event.provider,
         service: service,
         service_id: participant.telephony_service.service_id,
+        connection_type: event.connection_type,
+        remote_attempt_id: event.remote_attempt_id,
         provider_event_id: event.provider_event_id,
         provider_connection_id: event.provider_connection_id,
         provider_call_control_id: event.provider_call_control_id,
@@ -113,6 +115,15 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
   end
 
   def mark_failed(_claim, _reason, _options), do: {:error, :invalid_telephony_call_failure}
+
+  defp incoming_event(%{connection_type: type} = event) when not is_nil(type) do
+    if Event.valid?(event) and is_nil(event.provider_event_id) and
+         is_nil(event.provider_call_leg_id) and
+         optional_identifier?(event.provider_call_control_id) and
+         optional_identifier?(event.provider_call_session_id),
+       do: :ok,
+       else: {:error, :invalid_incoming_telephony_event}
+  end
 
   defp incoming_event(event) do
     required = [

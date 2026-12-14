@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.Telephony.MediaBinding do
-  @moduledoc "An exact live telephony leg authorized to claim one provider media socket."
+  @moduledoc "An exact live telephony leg and its authorized media transport."
 
   @derive {Inspect,
            only: [
@@ -28,10 +28,22 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
     :client_state_leg_id,
     :leg
   ]
-  defstruct @enforce_keys ++ [cleanup_binding: nil, caller_recovery?: false, from: nil, to: nil]
+  defstruct @enforce_keys ++
+              [
+                direct_profile: nil,
+                remote_attempt_id: nil,
+                connection_type: nil,
+                cleanup_binding: nil,
+                caller_recovery?: false,
+                from: nil,
+                to: nil
+              ]
 
   @type t :: %__MODULE__{
           provider: atom(),
+          direct_profile: module() | nil,
+          remote_attempt_id: String.t() | nil,
+          connection_type: String.t() | nil,
           service_id: String.t(),
           ingress_key: String.t(),
           tenant_id: String.t(),
@@ -40,8 +52,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
           incarnation_id: String.t(),
           participant_id: String.t(),
           provider_connection_id: String.t(),
-          provider_call_control_id: String.t(),
-          provider_call_leg_id: String.t(),
+          provider_call_control_id: String.t() | nil,
+          provider_call_leg_id: String.t() | nil,
           provider_call_session_id: nil | String.t(),
           client_state_leg_id: String.t(),
           leg: pid(),
@@ -64,14 +76,20 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
           binding.incarnation_id,
           binding.participant_id,
           binding.provider_connection_id,
-          binding.provider_call_control_id,
-          binding.provider_call_leg_id,
           binding.client_state_leg_id
         ],
         &present?/1
-      ) and optional_identifier?(binding.provider_call_session_id) and
+      ) and valid_transport?(binding) and optional_identifier?(binding.provider_call_session_id) and
       match?({:ok, _}, cleanup_binding(binding))
   end
+
+  defp valid_transport?(%{direct_profile: nil} = binding),
+    do:
+      is_nil(binding.remote_attempt_id) and is_nil(binding.connection_type) and
+        present?(binding.provider_call_control_id) and present?(binding.provider_call_leg_id)
+
+  defp valid_transport?(binding),
+    do: present?(binding.remote_attempt_id) and present?(binding.connection_type)
 
   @doc false
   def cleanup_binding(%__MODULE__{cleanup_binding: nil}), do: {:ok, nil}
@@ -93,6 +111,12 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
   @spec matches_event?(t(), Vxpipe.CallEngine.Telephony.Event.t()) :: boolean()
   def matches_event?(%__MODULE__{} = binding, %Vxpipe.CallEngine.Telephony.Event{} = event) do
     Vxpipe.CallEngine.Telephony.Event.valid?(event) and event.provider == binding.provider and
+      Vxpipe.Gateway.Telephony.ConnectionIdentity.same?(
+        binding.connection_type,
+        binding.remote_attempt_id,
+        event.connection_type,
+        event.remote_attempt_id
+      ) and
       event.provider_connection_id == binding.provider_connection_id and
       event.provider_call_control_id == binding.provider_call_control_id and
       event.provider_call_leg_id == binding.provider_call_leg_id and

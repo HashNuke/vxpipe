@@ -118,7 +118,11 @@ defmodule Vxpipe.Gateway.TestTelephonyServiceRepository do
         else: service
 
     %ResolvedTelephonyService{
-      service: %{service | id: id({tenant, name, :service})},
+      service: %{
+        service
+        | id: id({tenant, name, :service}),
+          connection_type: Keyword.get(options, :connection_type)
+      },
       credential: %ResolvedProviderCredential{
         credential: %ProviderCredential{
           id: credential_id,

@@ -3,12 +3,18 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
 
   use GenServer
 
+  import Vxpipe.Gateway.Telephony.CallIngressBackend,
+    only: [call_backend: 3, dispatch_start_event: 3]
+
+  import Vxpipe.Gateway.Telephony.IncomingLegIdentity, only: [matching_event: 2, start_time: 2]
+
   alias Vxpipe.CallEngine.Room.Snapshot, as: RoomSnapshot
-  alias Vxpipe.CallEngine.Telephony.{Event, Submission}
+  alias Vxpipe.CallEngine.Telephony.Event
   alias Vxpipe.Calls.TelephonyAdmissionClaim
 
   alias Vxpipe.Gateway.Telephony.{
     CarrierCleanup,
+    DirectOwner,
     CallerRecovery,
     CallerRecoveryJournal,
     ConfiguredService,
@@ -27,7 +33,7 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   def start_link(options) do
     service = Keyword.fetch!(options, :service)
     event = Keyword.fetch!(options, :event)
-    GenServer.start_link(__MODULE__, options, name: via(service, event))
+    GenServer.start_link(__MODULE__, options, name: IngressIdentity.via(service, event))
   end
 
   def child_spec(options) do
@@ -35,7 +41,7 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
     event = Keyword.fetch!(options, :event)
 
     %{
-      id: {__MODULE__, key(service.identity, event)},
+      id: {__MODULE__, IngressIdentity.key(service.identity, event)},
       start: {__MODULE__, :start_link, [options]},
       restart: :temporary
     }
@@ -74,6 +80,7 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
 
     state = %{
       activation: nil,
+      direct_owner: nil,
       recovery: nil,
       recovery_journal: nil,
       recovery_end_retry?: false,
@@ -121,6 +128,13 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   end
 
   @impl true
+  def handle_call({:event, _}, _, %{service: %{transport: :direct}, direct_owner: nil} = state),
+    do: {:reply, {:error, :telephony_leg_mismatch}, state}
+
+  def handle_call({:event, _}, {source, _}, %{direct_owner: {owner, _}} = state)
+      when owner != source,
+      do: {:reply, {:error, :telephony_leg_mismatch}, state}
+
   def handle_call({:event, %Event{kind: :recovery_playback_ended} = event}, _from, state) do
     with :ok <- matching_event(state.claim, event),
          %{id: id} when id == event.playback_id <- state.recovery do
@@ -135,16 +149,7 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   end
 
   def handle_call({:await_incoming, service, event}, from, state) do
-    fields = [
-      :provider,
-      :provider_connection_id,
-      :provider_call_control_id,
-      :provider_call_leg_id,
-      :provider_call_session_id
-    ]
-
-    if state.service == service and
-         Map.take(event, fields) == Map.take(state.initial_event, fields) do
+    if state.service == service and matching_event(state.initial_event, event) == :ok do
       handle_call(:await, from, state)
     else
       {:reply, {:error, :telephony_leg_mismatch}, state}
@@ -281,6 +286,30 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
       :unhandled -> handle_leg_info(message, state)
     end
   end
+
+  defp handle_leg_info(
+         {:DOWN, monitor, :process, owner, _},
+         %{direct_owner: {owner, monitor}, carrier_ended?: false} = state
+       ) do
+    binding = state.activation.binding
+    Vxpipe.CallEngine.end_call(binding.tenant_id, binding.room_id, binding.incarnation_id)
+    state = store_final(%{state | usage: LegUsage.fail(state.usage, :unknown)})
+    # A missing peer cannot attest that the carrier ended. Leave the tracker unacknowledged.
+    if state.cleanup do
+      DirectOwner.cleanup_deadline()
+      {:noreply, terminal_end(%{state | status: :failed, end_requested?: true})}
+    else
+      {:stop, :normal, state}
+    end
+  end
+
+  defp handle_leg_info(
+         {:direct_end_timeout, ref},
+         %{direct_owner: {_, ref}, carrier_ended?: false} = state
+       ),
+       do: {:stop, :normal, store_final(%{state | usage: LegUsage.fail(state.usage, :unknown)})}
+
+  defp handle_leg_info(:direct_cleanup_timeout, state), do: {:stop, :normal, state}
 
   defp handle_leg_info(:retire, state), do: maybe_retire(%{state | retire?: true})
 
@@ -579,7 +608,7 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   defp prepare_call(state) do
     case call_backend(state.backend, :prepare_incoming, [state.incoming_identity]) do
       {:ok, prepared} ->
-        activation = prepared_activation(prepared)
+        activation = IncomingLegActivationResult.prepared(prepared)
 
         state = %{
           state
@@ -600,30 +629,29 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
     end
   end
 
-  defp prepared_activation(%IncomingLegActivationContext{} = prepared) do
-    %IncomingLegActivationResult{
-      binding: prepared.binding,
-      media_url: prepared.media_url,
-      service: prepared.service,
-      usage: prepared.usage,
-      submission: %Submission{
-        status: :unknown,
-        provider_call_control_id: prepared.binding.provider_call_control_id
-      }
-    }
-  end
-
-  defp prepared_activation(custom), do: custom
-
   defp answer_result(%{carrier_ended?: true} = state, _result),
     do: reply_waiters(state, :ok)
 
+  defp answer_result(
+         %{service: %{transport: :direct}} = state,
+         {:ok, %{submission: %{owner: owner, status: status}}}
+       )
+       when not is_pid(owner) or status != :accepted, do: close(state, :answer_submission_failed)
+
   defp answer_result(state, {:ok, activation}) do
-    usage = identify_submission(state.usage, activation)
+    usage = IncomingLegActivationResult.identify_submission(state.usage, activation)
     state = %{state | usage: usage}
 
     if state.status in [:answering, :running] do
-      reply_waiters(%{state | activation: activation}, activation_result(activation))
+      state = %{state | activation: activation}
+
+      if state.service.transport == :direct do
+        owner = activation.submission.owner
+        peer = DirectOwner.attach(owner, :incoming, activation.binding)
+        reply_waiters(%{state | direct_owner: peer}, :ok)
+      else
+        reply_waiters(state, IncomingLegActivationResult.activation_result(activation))
+      end
     else
       # An answer accepted after cancellation still belongs to this carrier leg.
       retry_end(reply_waiters(state, :ok))
@@ -631,17 +659,12 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   end
 
   defp answer_result(%{status: :running} = state, _failure),
-    do: reply_waiters(state, activation_result(state.activation))
+    do: reply_waiters(state, IncomingLegActivationResult.activation_result(state.activation))
 
   defp answer_result(%{status: :closing} = state, _failure),
     do: retry_end(reply_waiters(state, :ok))
 
   defp answer_result(state, _failure), do: close(state, :answer_submission_failed)
-
-  defp identify_submission(usage, %IncomingLegActivationResult{submission: submission}),
-    do: LegUsage.identify(usage, submission)
-
-  defp identify_submission(usage, _custom), do: usage
 
   defp project_started(state, event) do
     with {:ok, claim} <-
@@ -692,6 +715,11 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   defp request_end(%{end_worker: worker} = state) when not is_nil(worker), do: state
   defp request_end(%{end_requested?: true} = state), do: state
 
+  defp request_end(%{direct_owner: {_, _} = peer} = state) do
+    DirectOwner.request_end(peer, state.activation.binding, state.end_reason)
+    %{state | end_requested?: true}
+  end
+
   defp request_end(state) do
     state = CallerRecovery.journal(state, :hangup_requested)
 
@@ -731,6 +759,8 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
         end_retry?: false
     }
 
+  defp revoke_media(%{service: %{transport: :direct}} = state), do: state
+
   defp revoke_media(%{prepared: %IncomingLegActivationContext{} = prepared} = state) do
     MediaAdmission.revoke(prepared.media_admission, self())
     state
@@ -742,11 +772,6 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
     Enum.each(state.waiters, &GenServer.reply(&1, result))
     %{state | result: result, waiters: []}
   end
-
-  defp activation_result(%IncomingLegActivationResult{media_url: media_url}),
-    do: {:ok, media_url}
-
-  defp activation_result(_custom_activation), do: :ok
 
   defp observe_usage(state, event) do
     store_final(%{state | usage: LegUsage.observe(state.usage, event)})
@@ -762,38 +787,4 @@ defmodule Vxpipe.Gateway.Telephony.Leg do
   end
 
   defp store_final(state), do: state
-
-  defp start_time(%Event{occurred_at: %DateTime{} = occurred_at}, _clock), do: occurred_at
-  defp start_time(%Event{kind: :media_started}, clock), do: clock.()
-
-  defp dispatch_start_event(_state, _source, %Event{kind: :answered}), do: :ok
-
-  defp dispatch_start_event(state, source, %Event{kind: :media_started} = event) do
-    call_backend(state.backend, :handle_live_event, [state.claim, state.activation, source, event])
-  end
-
-  defp matching_event(claim, event) do
-    if event.provider == claim.provider and
-         event.provider_connection_id == claim.provider_connection_id and
-         event.provider_call_control_id == claim.provider_call_control_id and
-         event.provider_call_leg_id == claim.provider_call_leg_id and
-         event.provider_call_session_id == claim.provider_call_session_id,
-       do: :ok,
-       else: {:error, :telephony_leg_mismatch}
-  end
-
-  defp call_backend({module, context}, function, arguments) do
-    apply(module, function, [context | arguments])
-  rescue
-    _exception -> {:error, :telephony_call_backend_failed}
-  catch
-    _kind, _reason -> {:error, :telephony_call_backend_failed}
-  end
-
-  defp via(service, event) do
-    {:via, Registry,
-     {Vxpipe.Gateway.Telephony.LegRegistry, key(service.identity, event), {:incoming, service}}}
-  end
-
-  defp key(identity, event), do: IngressIdentity.leg_key(identity, event.provider_call_leg_id)
 end

@@ -68,6 +68,15 @@ defmodule Vxpipe.CallEngine.Telephony.AdapterTest do
     assert_receive {:fake_telephony, :end_leg, ^ending}
   end
 
+  test "a command-only adapter declines optional web operations" do
+    hook = %Webhook{headers: %{}, body: "", received_at: 1_789_120_000}
+    leg = %LegReference{leg_id: "direct", provider_call_control_id: nil}
+    media = %SendMedia{leg: leg, frame: mixed_frame()}
+    assert {:error, :unsupported_transport} = Adapter.ingest_webhook(__MODULE__, [], hook)
+    assert {:error, :unsupported_transport} = Adapter.decode_media_message(__MODULE__, [], "")
+    assert {:error, :unsupported_transport} = Adapter.send_media(__MODULE__, [], media)
+  end
+
   test "verifies raw webhook bytes before decoding a provider-neutral event" do
     config = %{observer: self(), signature: "valid"}
     event = event(:incoming, from: "+15550001001", to: "+15550001000")

@@ -104,7 +104,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaAdmission do
   @impl true
   def handle_call({:issue, binding, ttl_ms, service}, _from, state) do
     with {:ok, authentication} <- authentication_service(service),
-         true <- MediaBinding.valid?(binding) and matching_service?(binding, authentication) do
+         true <-
+           is_nil(binding.direct_profile) and MediaBinding.valid?(binding) and
+             matching_service?(binding, authentication) do
       issue_binding(binding, ttl_ms, authentication, state)
     else
       _invalid -> {:reply, {:error, :invalid_media_binding}, state}
@@ -255,7 +257,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaAdmission do
 
   defp bind_entry(binding, state) do
     cond do
-      not MediaBinding.valid?(binding) ->
+      not is_nil(binding.direct_profile) or not MediaBinding.valid?(binding) ->
         {:reply, {:error, :invalid_media_binding}, state}
 
       true ->
@@ -332,6 +334,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaAdmission do
     end
   end
 
+  defp authentication_service(%ConfiguredService{transport: :direct}), do: :error
   defp authentication_service(nil), do: {:ok, nil}
   defp authentication_service(%ConfiguredService{identity: %{provider: :telnyx}}), do: {:ok, nil}
 

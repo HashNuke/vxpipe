@@ -18,6 +18,37 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivationTest do
     %{admission: admission, claim: TestTelephonyCallBackend.claim(backend), leg: leg}
   end
 
+  test "direct answer bypasses socket admission and webhook endpoints", context do
+    assert {:ok, service} =
+             ConfiguredService.new(
+               id: "primary-phone",
+               ingress_key: "ingress_telnyx_primary",
+               scope: {:tenant, "AAAAAAAAAAAAAAAA"},
+               provider: :telnyx,
+               provider_connection_id: "voice-application-1",
+               connection_type: :memory
+             )
+
+    assert {:error, :telephony_service_mismatch} =
+             IncomingLegActivation.identify(service, context.claim, "inc", context.leg)
+
+    claim = %{
+      context.claim
+      | connection_type: "memory",
+        remote_attempt_id: "attempt",
+        provider_call_leg_id: nil,
+        provider_event_id: nil
+    }
+
+    assert {:ok, prepared} =
+             IncomingLegActivation.prepare(service, claim, "inc", context.leg,
+               media_admission: :forbidden
+             )
+
+    assert is_nil(prepared.request.media_url)
+    assert {:ok, %{submission: %{status: :accepted}}} = IncomingLegActivation.submit(prepared)
+  end
+
   test "identity retains one usage attempt before media preparation", context do
     assert {:ok, identity} =
              IncomingLegActivation.identify(
