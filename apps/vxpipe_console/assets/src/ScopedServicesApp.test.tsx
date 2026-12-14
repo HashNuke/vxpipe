@@ -441,12 +441,19 @@ test("platform save failure appears once in the open credential form", async () 
 
   render(<App csrfToken="csrf-example" fetchImpl={withAdminSession(fetchImpl)} />);
   await screen.findByRole("heading", { name: "Platform Integrations" });
-  fireEvent.click(await screen.findByRole("button", { name: "Connect Rime" }));
-  await screen.findByLabelText("API key");
-  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic-rime" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const connect = await screen.findByRole("button", { name: "Connect Rime" });
+  // Let the settings request and the editor's initial field reset finish before typing.
+  await act(async () => { fireEvent.click(connect); });
+  const editor = within(await screen.findByRole("dialog", { name: "Rime" }));
+  const key = await editor.findByLabelText("API key");
+  fireEvent.change(key, { target: { value: "synthetic-rime" } });
+  fireEvent.click(editor.getByRole("button", { name: "Save" }));
 
-  expect(await within(screen.getByRole("dialog", { name: "Rime" })).findByRole("alert"))
+  expect(fetchImpl).toHaveBeenCalledWith("/api/platform/credentials", expect.objectContaining({
+    method: "POST",
+    body: JSON.stringify({ provider: "rime", name: "rime", values: { api_key: "synthetic-rime" } }),
+  }));
+  expect(await editor.findByRole("alert"))
     .toHaveTextContent("Credentials could not be saved");
   expect(screen.queryByRole("alert", { name: "Notification" })).not.toBeInTheDocument();
   expect(screen.getByRole("dialog", { name: "Rime" })).toBeVisible();
