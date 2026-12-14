@@ -223,4 +223,3 @@ for implementation boundaries and test lanes.
 
 Use call IDs and bounded error codes when correlating logs. Avoid copying caller
 data, raw transcripts, tokens, headers or credential envelopes into diagnostics.
-
