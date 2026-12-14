@@ -4,7 +4,7 @@ defmodule Vxpipe.Providers.Twilio.TelephonyMediaSocket do
   @behaviour WebSock
 
   alias Vxpipe.CallEngine.Telephony.Event
-  alias Vxpipe.Gateway.Telephony.SocketReadiness
+  alias Vxpipe.Gateway.Telephony.TransportReadiness
   alias Vxpipe.Gateway.Telephony.MediaCleanup
   alias Vxpipe.Gateway.Telephony.{MediaBinding, PlaybackMarks, SocketDispatch, SourceEpoch}
   alias Vxpipe.Providers.Twilio.MediaDecoder
@@ -16,7 +16,7 @@ defmodule Vxpipe.Providers.Twilio.TelephonyMediaSocket do
       binding: binding,
       room_monitor: nil,
       cleanup_monitor: nil,
-      readiness_resource: SocketReadiness.new(binding),
+      readiness_resource: TransportReadiness.new(binding),
       clock: clock,
       media_clock: Map.get(options, :media_clock, fn -> System.monotonic_time(:millisecond) end),
       source_epoch: make_ref(),
@@ -68,7 +68,7 @@ defmodule Vxpipe.Providers.Twilio.TelephonyMediaSocket do
 
   @impl true
   def handle_info({:vxpipe_phone_readiness, receiver, reference}, state) do
-    :ok = SocketReadiness.reply(state, receiver, reference)
+    :ok = TransportReadiness.reply(state, receiver, reference)
     {:ok, state}
   end
 

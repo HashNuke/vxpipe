@@ -21,7 +21,7 @@ defmodule Vxpipe.Calls.TelephonyService do
   @derive {Inspect, only: [:id, :tenant_key, :name, :provider, :credential_id]}
   defstruct @enforce_keys ++
               Keyword.keys(@attributes) ++
-              [:credential_owner, :application_owner, :inserted_at, :updated_at]
+              [:connection_type, :credential_owner, :application_owner, :inserted_at, :updated_at]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -29,6 +29,7 @@ defmodule Vxpipe.Calls.TelephonyService do
           name: String.t(),
           ingress_key: String.t(),
           provider: String.t(),
+          connection_type: String.t() | nil,
           provider_connection_id: String.t() | nil,
           application_owner: :platform | {:tenant, String.t()} | nil,
           credential_id: String.t() | nil,
@@ -65,11 +66,31 @@ defmodule Vxpipe.Calls.TelephonyService do
 
   def new(_tenant_key, _input), do: {:error, :invalid_telephony_service}
 
+  def connection(%__MODULE__{} = service) do
+    required = if service.answering_machine_detection == :detect, do: [:detection], else: []
+
+    with {:ok, connection} <-
+           Vxpipe.Providers.TelephonyConnection.stored(
+             service.provider,
+             service.connection_type,
+             required
+           ) do
+      if connection.transport == :web or connection_writes?(),
+        do: {:ok, connection},
+        else: {:error, :unsupported_telephony_connection}
+    end
+  end
+
+  def connection_writes? do
+    Application.get_env(:vxpipe_calls, :write_telephony_connection_types, false)
+  end
+
   @doc false
   def validate(%__MODULE__{} = service) do
     if ProviderAuth.tenant_key(service.tenant_key) == :ok and
          identifier(service.name) == :ok and identifier(service.ingress_key) == :ok and
-         uuid?(service.id) and credential_binding?(service) and provider_metadata?(service) and
+         uuid?(service.id) and match?({:ok, _}, connection(service)) and
+         credential_binding?(service) and provider_metadata?(service) and
          phone_number?(service.outbound_number) and
          service.answering_machine_detection in [:disabled, :detect] and
          timer?(service.media_token_ttl_ms, 1) and timer?(service.webhook_tolerance_seconds, 0),

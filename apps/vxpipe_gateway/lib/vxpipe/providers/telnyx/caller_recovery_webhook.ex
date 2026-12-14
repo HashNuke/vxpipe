@@ -32,7 +32,7 @@ defmodule Vxpipe.Providers.Telnyx.CallerRecoveryWebhook do
   defp verification_key(%{credential_owner: nil, credential_name: nil} = reference, options) do
     with {:ok, snapshot} <-
            TelephonyServices.resolve(reference.tenant_id, reference.name, options),
-         true <- TelephonyServices.reference(snapshot.service) == reference do
+         true <- TelephonyServices.matches?(snapshot.service, reference) do
       {:ok, snapshot.service.public_key}
     end
   end

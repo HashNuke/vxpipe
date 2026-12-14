@@ -19,7 +19,15 @@ defmodule Vxpipe.Calls.TelephonyServices do
 
   @doc "Projects stable, non-secret identity for a prepared plan or locked comparison."
   def reference(%TelephonyService{} = service) do
+    {:ok, connection} = TelephonyService.connection(service)
+
+    reference(service, connection, TelephonyService.connection_writes?())
+  end
+
+  defp reference(service, connection, write?) do
     %ServiceReference{
+      connection_type: if(write?, do: Atom.to_string(connection.type)),
+      configuration_revision: if(write?, do: revision(service, connection.type)),
       tenant_id: service.tenant_key,
       service_id: service.id,
       name: service.name,
@@ -30,6 +38,40 @@ defmodule Vxpipe.Calls.TelephonyServices do
       application_owner: service.application_owner,
       credential_name: service.credential_name
     }
+  end
+
+  # Fingerprint the effective routing and media policy, independent of credential rotation.
+  defp revision(service, type) do
+    fields =
+      {type, service.ingress_key, service.answering_machine_detection, service.media_token_ttl_ms,
+       service.webhook_tolerance_seconds}
+
+    :crypto.hash(:sha256, :erlang.term_to_binary(fields)) |> Base.url_encode64(padding: false)
+  end
+
+  def matches?(service, %ServiceReference{} = expected) do
+    with {:ok, connection} <- TelephonyService.connection(service) do
+      matches_reference?(service, reference(service, connection, true), expected)
+    else
+      _ -> false
+    end
+  end
+
+  def matches?(_, _), do: false
+
+  defp matches_reference?(service, current, expected) do
+    case Map.fetch(expected, :configuration_revision) do
+      {:ok, revision} when is_binary(revision) ->
+        current == expected
+
+      _ ->
+        {:ok, default} = Vxpipe.Providers.TelephonyConnection.stored(service.provider, nil, [])
+        fields = [:connection_type, :configuration_revision]
+
+        current.connection_type in [nil, Atom.to_string(default.type)] and
+          Map.get(expected, :connection_type) == nil and
+          Map.drop(current, fields) == Map.drop(expected, fields)
+    end
   end
 
   @doc """
@@ -53,7 +95,7 @@ defmodule Vxpipe.Calls.TelephonyServices do
 
   defp reference_matches?(service, requirement) do
     case Map.fetch(requirement, :reference) do
-      {:ok, expected} -> reference(service) == expected
+      {:ok, expected} -> matches?(service, expected)
       :error -> true
     end
   end

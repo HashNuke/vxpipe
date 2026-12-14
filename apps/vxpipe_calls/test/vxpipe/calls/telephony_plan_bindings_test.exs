@@ -38,7 +38,11 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
 
     assert %{telephony_service: reference} = Map.fetch!(plan.participants, "phone")
 
+    assert is_binary(reference.configuration_revision)
+
     assert Map.from_struct(reference) == %{
+             connection_type: "call_control",
+             configuration_revision: reference.configuration_revision,
              tenant_id: data.tenant,
              service_id: service.id,
              name: service.name,
@@ -57,6 +61,37 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
     assert_received {:service_resolution, tenant, "primary-phone"}
     assert tenant == data.tenant
     refute_received {:service_resolution, _, _}
+  end
+
+  test "locked bindings fence configuration edits while still accepting historical default pins",
+       data do
+    alias Vxpipe.Calls.TelephonyServices
+    service = data.snapshot.service
+    pin = TelephonyServices.reference(service)
+    edited = %{service | media_token_ttl_ms: 99_000}
+    refute TelephonyServices.meets_requirement?(edited, %{reference: pin})
+
+    legacy = Map.drop(pin, [:connection_type, :configuration_revision])
+    assert TelephonyServices.meets_requirement?(service, %{reference: legacy})
+    direct = struct!(service, connection_type: "memory")
+    refute TelephonyServices.meets_requirement?(direct, %{reference: legacy})
+    refute TelephonyServices.meets_requirement?(direct, %{reference: pin})
+  end
+
+  test "a transfer destination needs transfer support before a call starts", data do
+    assert {:ok, flow} = flow(source())
+    service = %{data.snapshot.service | connection_type: "memory"}
+    bindings = %{{data.tenant, service.name} => %{data.snapshot | service: service}}
+
+    options =
+      Keyword.put(
+        data.options,
+        :telephony_service_repository,
+        {TestTelephonyServiceRepository, bindings}
+      )
+
+    assert {:error, %{code: :provider_credential_unavailable}} =
+             CallPlanCompiler.compile(flow, data.invocation, options)
   end
 
   test "host compilation cannot borrow a service from another tenant", data do

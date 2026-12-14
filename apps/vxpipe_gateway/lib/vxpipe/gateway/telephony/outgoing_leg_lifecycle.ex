@@ -8,6 +8,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegLifecycle do
     CarrierCleanup,
     ConfiguredService,
     DialSupervisor,
+    DirectOwner,
     EndCommandRetry,
     LegUsage,
     MediaAdmission,
@@ -73,9 +74,15 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegLifecycle do
 
   defp request_end(%{commands_drained?: false} = state), do: terminal_end(state)
   defp request_end(%{status: :ended} = state), do: terminal_end(state)
-  defp request_end(%{carrier_control_id: nil} = state), do: state
   defp request_end(%{end_worker: worker} = state) when not is_nil(worker), do: state
   defp request_end(%{end_requested?: true} = state), do: state
+
+  defp request_end(%{direct_owner: {_, _} = peer} = state) do
+    DirectOwner.request_end(peer, state.binding, state.cancel_reason)
+    %{state | end_requested?: true}
+  end
+
+  defp request_end(%{carrier_control_id: nil} = state), do: state
 
   defp request_end(state) do
     state = %{state | end_command_retry: EndCommandRetry.cancel(state.end_command_retry)}

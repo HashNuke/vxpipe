@@ -14,6 +14,8 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
   def from_submission(
         %Submission{
           status: :accepted,
+          owner: owner,
+          remote_attempt_id: attempt,
           provider_call_control_id: call_control_id,
           provider_call_leg_id: call_leg_id,
           provider_call_session_id: call_session_id
@@ -23,11 +25,25 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
         service,
         leg
       ) do
-    if Enum.all?([call_control_id, call_leg_id], &present?/1) and
-         optional_identifier?(call_session_id) do
-      {:ok, binding(leg_id, request, service, leg, call_control_id, call_leg_id, call_session_id)}
-    else
-      {:error, :incomplete_provider_identity}
+    binding =
+      binding(leg_id, request, service, leg, call_control_id, call_leg_id, call_session_id)
+
+    cond do
+      service.transport == :direct and is_pid(owner) and present?(attempt) and
+          byte_size(attempt) <= 128 ->
+        {:ok,
+         %{
+           binding
+           | connection_type: Atom.to_string(service.identity.connection_type),
+             remote_attempt_id: attempt
+         }}
+
+      service.transport == :web and Enum.all?([call_control_id, call_leg_id], &present?/1) and
+          optional_identifier?(call_session_id) ->
+        {:ok, binding}
+
+      true ->
+        {:error, :incomplete_provider_identity}
     end
   end
 
@@ -79,6 +95,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
   defp binding(leg_id, request, service, leg, call_control_id, call_leg_id, call_session_id) do
     %MediaBinding{
       provider: service.identity.provider,
+      direct_profile: if(service.transport == :direct, do: service.adapter),
       service_id: service.identity.service_id,
       ingress_key: service.identity.ingress_key,
       tenant_id: request.tenant_id,

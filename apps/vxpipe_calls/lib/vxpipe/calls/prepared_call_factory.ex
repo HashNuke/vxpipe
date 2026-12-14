@@ -118,7 +118,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
 
   defp plan_digest(plan) do
     plan
-    |> :erlang.term_to_binary([:deterministic])
+    |> Vxpipe.Calls.TelephonyPlanEncoding.encode()
     |> then(&:crypto.hash(:sha256, &1))
   end
 

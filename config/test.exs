@@ -33,3 +33,7 @@ config :vxpipe_console, Vxpipe.Console.Endpoint,
   secret_key_base: String.duplicate("test-only-", 8)
 
 config :vxpipe_console, :operator_login_secret, String.duplicate("test-operator-only-", 4)
+
+config :vxpipe_providers, :additional_telephony_connections, %{
+  {:telnyx, :memory} => {Vxpipe.Gateway.MemoryConnection, :direct, []}
+}

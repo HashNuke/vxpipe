@@ -79,4 +79,17 @@ defmodule Vxpipe.Gateway.Telephony.CallIngressBackend do
 
   @callback handle_live_event(context(), TelephonyAdmissionClaim.t(), term(), pid(), Event.t()) ::
               :ok | {:error, term()}
+  def dispatch_start_event(_state, _source, %Event{kind: :answered}), do: :ok
+
+  def dispatch_start_event(state, source, %Event{kind: :media_started} = event) do
+    call_backend(state.backend, :handle_live_event, [state.claim, state.activation, source, event])
+  end
+
+  def call_backend({module, context}, function, arguments) do
+    apply(module, function, [context | arguments])
+  rescue
+    _exception -> {:error, :telephony_call_backend_failed}
+  catch
+    _kind, _reason -> {:error, :telephony_call_backend_failed}
+  end
 end

@@ -6,6 +6,6 @@ defmodule Vxpipe.CallEngine.Telephony.LegReference do
 
   @type t :: %__MODULE__{
           leg_id: String.t(),
-          provider_call_control_id: String.t()
+          provider_call_control_id: String.t() | nil
         }
 end

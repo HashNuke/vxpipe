@@ -426,7 +426,7 @@ defmodule Vxpipe.Providers.Telnyx.TelephonyMediaSocketTest do
 
     request =
       Task.Supervisor.async_nolink(tasks, fn ->
-        Vxpipe.Gateway.Telephony.SocketReadiness.snapshot(socket_pid)
+        Vxpipe.Gateway.Telephony.TransportReadiness.snapshot(socket_pid)
       end)
 
     assert_receive {:vxpipe_phone_readiness, receiver, reference}
@@ -460,7 +460,7 @@ defmodule Vxpipe.Providers.Telnyx.TelephonyMediaSocketTest do
 
     request =
       Task.Supervisor.async_nolink(tasks, fn ->
-        Vxpipe.Gateway.Telephony.SocketReadiness.snapshot(socket_pid)
+        Vxpipe.Gateway.Telephony.TransportReadiness.snapshot(socket_pid)
       end)
 
     assert_receive {:vxpipe_phone_readiness, receiver, reference}

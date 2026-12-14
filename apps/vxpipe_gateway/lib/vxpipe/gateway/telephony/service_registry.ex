@@ -64,6 +64,7 @@ defmodule Vxpipe.Gateway.Telephony.ServiceRegistry do
            ),
          true <- snapshot.service.ingress_key == ingress and candidate.ingress_key == ingress,
          true <- same_binding?(snapshot.service, candidate),
+         {:ok, %{transport: :web}} <- TelephonyService.connection(snapshot.service),
          {:ok, service} <- configure(registry, snapshot) do
       {:ok, service}
     else
@@ -87,7 +88,7 @@ defmodule Vxpipe.Gateway.Telephony.ServiceRegistry do
         %ServiceReference{tenant_id: tenant, name: name} = reference
       ) do
     with {:ok, snapshot} <- TelephonyServices.resolve(tenant, name, registry.repository_options),
-         true <- TelephonyServices.reference(snapshot.service) == reference,
+         true <- TelephonyServices.matches?(snapshot.service, reference),
          {:ok, service} <- configure(registry, snapshot) do
       {:ok, service}
     else
@@ -132,13 +133,19 @@ defmodule Vxpipe.Gateway.Telephony.ServiceRegistry do
     do: TelephonyServices.reference(resolved) == TelephonyServices.reference(candidate)
 
   def configure(registry, snapshot) do
-    with {:ok, origin} <-
-           Vxpipe.Gateway.HTTP.PublicOrigin.current(
-             registry.public_base_url,
-             registry.public_url_provider
-           ) do
+    with {:ok, connection} <- TelephonyService.connection(snapshot.service),
+         {:ok, origin} <- origin(connection.transport, registry) do
       ConfiguredService.from_snapshot(snapshot, origin, registry.adapters)
     end
+  end
+
+  defp origin(:direct, _registry), do: {:ok, nil}
+
+  defp origin(:web, registry) do
+    Vxpipe.Gateway.HTTP.PublicOrigin.current(
+      registry.public_base_url,
+      registry.public_url_provider
+    )
   end
 
   defp validate_options!(options, allowed) do

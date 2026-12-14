@@ -4,7 +4,7 @@ defmodule Vxpipe.Providers.Telnyx.TelephonyMediaSocket do
   @behaviour WebSock
 
   alias Vxpipe.CallEngine.Telephony.Event
-  alias Vxpipe.Gateway.Telephony.SocketReadiness
+  alias Vxpipe.Gateway.Telephony.TransportReadiness
   alias Vxpipe.Gateway.Telephony.MediaCleanup
   alias Vxpipe.Gateway.Telephony.MediaBinding
   alias Vxpipe.Gateway.Telephony.PlaybackMarks
@@ -23,7 +23,7 @@ defmodule Vxpipe.Providers.Telnyx.TelephonyMediaSocket do
       media_clock: Map.get(options, :media_clock, fn -> System.monotonic_time(:millisecond) end),
       source_epoch: make_ref(),
       source_gate: SourceEpoch.new(),
-      readiness_resource: SocketReadiness.new(binding),
+      readiness_resource: TransportReadiness.new(binding),
       decoder_options: decoder_options(binding),
       leg_monitor: monitor,
       playback_marks: %PlaybackMarks{},
@@ -75,7 +75,7 @@ defmodule Vxpipe.Providers.Telnyx.TelephonyMediaSocket do
 
   @impl true
   def handle_info({:vxpipe_phone_readiness, receiver, reference}, state) do
-    :ok = SocketReadiness.reply(state, receiver, reference)
+    :ok = TransportReadiness.reply(state, receiver, reference)
     {:ok, state}
   end
 

@@ -23,6 +23,14 @@ defmodule Vxpipe.Gateway.Telephony.LegSupervisor do
   @spec start(module(), ConfiguredService.t(), Event.t(), {module(), term()}, function()) ::
           {:ok, pid()} | {:error, term()}
   def start(supervisor \\ __MODULE__, service, event, backend, clock) do
+    if Vxpipe.Gateway.Telephony.ConnectionIdentity.matches?(service, event) do
+      start_incoming(supervisor, service, event, backend, clock)
+    else
+      {:error, :telephony_service_mismatch}
+    end
+  end
+
+  defp start_incoming(supervisor, service, event, backend, clock) do
     options = [service: service, event: event, backend: backend, clock: clock]
 
     case DynamicSupervisor.start_child(supervisor, {Leg, options}) do
@@ -111,7 +119,7 @@ defmodule Vxpipe.Gateway.Telephony.LegSupervisor do
   end
 
   def dispatch(identity, %Event{} = event, timeout) do
-    case lookup_entry(identity, event.provider_call_leg_id) do
+    case lookup_entry(identity, event.remote_attempt_id || event.provider_call_leg_id) do
       {:ok, leg, kind} -> dispatch_owner({kind, leg}, identity, event, timeout)
       {:error, :leg_not_found} -> dispatch_unbound_outgoing(identity, event, timeout)
     end

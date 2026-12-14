@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.TestTelephonySocket do
   use GenServer
 
-  alias Vxpipe.Gateway.Telephony.{OutgoingLeg, PlaybackMarks, SocketReadiness}
+  alias Vxpipe.Gateway.Telephony.{OutgoingLeg, PlaybackMarks, TransportReadiness}
 
   def start_link(options) do
     GenServer.start_link(__MODULE__, Keyword.fetch!(options, :observer))
@@ -107,7 +107,7 @@ defmodule Vxpipe.Gateway.TestTelephonySocket do
     readiness = %{
       binding: binding,
       stream_id: stream_id,
-      readiness_resource: SocketReadiness.new(binding)
+      readiness_resource: TransportReadiness.new(binding)
     }
 
     {:reply, :ok, %{state | readiness: readiness}}
@@ -148,7 +148,7 @@ defmodule Vxpipe.Gateway.TestTelephonySocket do
 
   def handle_info({:vxpipe_phone_readiness, receiver, reference}, %{readiness: readiness} = state)
       when not is_nil(readiness) do
-    SocketReadiness.reply(readiness, receiver, reference)
+    TransportReadiness.reply(readiness, receiver, reference)
     {:noreply, state}
   end
 

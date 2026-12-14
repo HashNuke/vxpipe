@@ -377,7 +377,7 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
   end
 
   defp assert_machine_transfer_failure(provider) when provider in [:telnyx, :twilio] do
-    plan = PhoneTransferScenario.compile_plan(provider)
+    plan = PhoneTransferScenario.compile_plan(provider, answering_machine_detection: :detect)
     caller = Map.fetch!(plan.participants, "caller")
     reception = Map.fetch!(plan.participants, "reception")
     leg_id = PhoneTransferScenario.unique_id("outbound-machine-leg")

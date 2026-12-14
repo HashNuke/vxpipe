@@ -48,6 +48,146 @@ defmodule Vxpipe.Persistence.TelephonyCallStoreTest do
     %{tenant: tenant, options: options}
   end
 
+  test "rolling deploys retain the legacy plan shape until all readers upgrade", context do
+    alias Vxpipe.Persistence.ResolvedPlanCodec
+    key = :write_telephony_connection_types
+    prior = Application.fetch_env(:vxpipe_calls, key)
+
+    on_exit(fn ->
+      case prior do
+        {:ok, value} -> Application.put_env(:vxpipe_calls, key, value)
+        :error -> Application.delete_env(:vxpipe_calls, key)
+      end
+    end)
+
+    Application.put_env(:vxpipe_calls, key, false)
+    scope = {:tenant, context.tenant.key}
+
+    assert {:ok, claim} =
+             Calls.claim_incoming_telephony(
+               scope,
+               "primary-phone",
+               incoming_event(),
+               context.options
+             )
+
+    row = Repo.one!(Call)
+    old = :erlang.binary_to_term(row.resolved_plan, [:safe])
+    ref = Map.fetch!(old.participants, claim.participant_ref).telephony_service
+    refute Map.has_key?(ref, :connection_type)
+    refute Map.has_key?(ref, :configuration_revision)
+    assert row.plan_digest == :crypto.hash(:sha256, row.resolved_plan)
+
+    Application.put_env(:vxpipe_calls, key, true)
+    assert {:ok, plan} = ResolvedPlanCodec.decode(row.resolved_plan)
+
+    assert Map.fetch!(plan.participants, claim.participant_ref).telephony_service.connection_type ==
+             nil
+
+    assert {:duplicate, replay} =
+             Calls.claim_incoming_telephony(
+               scope,
+               "primary-phone",
+               incoming_event(),
+               context.options
+             )
+
+    assert replay.call.id == claim.call.id
+
+    {module, bindings} = Keyword.fetch!(context.options, :telephony_service_repository)
+    assert {:ok, snapshot} = module.resolve(bindings, context.tenant.key, "primary-phone")
+    extended = Vxpipe.Calls.TelephonyServices.reference(snapshot.service)
+    assert extended.connection_type == "call_control"
+    Application.put_env(:vxpipe_calls, key, false)
+    assert Vxpipe.Calls.TelephonyServices.matches?(snapshot.service, extended)
+
+    refute Vxpipe.Calls.TelephonyServices.matches?(
+             %{snapshot.service | media_token_ttl_ms: 99_000},
+             extended
+           )
+
+    assert {:error, _} =
+             Vxpipe.Calls.TelephonyService.connection(%{
+               snapshot.service
+               | connection_type: "memory"
+             })
+
+    malformed =
+      update_in(
+        old.participants[claim.participant_ref].telephony_service,
+        &Map.delete(&1, :credential_id)
+      )
+
+    assert {:error, :invalid_stored_call_plan} =
+             ResolvedPlanCodec.decode(:erlang.term_to_binary(malformed))
+  end
+
+  test "direct attempts are scoped separately and replay the original revision after an edit",
+       context do
+    scope = {:tenant, context.tenant.key}
+    name = "primary-phone"
+
+    assert {:ok, web} =
+             Calls.claim_incoming_telephony(scope, name, incoming_event(), context.options)
+
+    {module, bindings} = Keyword.fetch!(context.options, :telephony_service_repository)
+    key = {context.tenant.key, name}
+    stored = Map.fetch!(bindings, key)
+    direct = struct!(stored.service, connection_type: "memory")
+
+    options = fn service ->
+      context.options
+      |> Keyword.put(
+        :telephony_service_repository,
+        {module, Map.put(bindings, key, %{stored | service: service})}
+      )
+      |> Keyword.put(:call_id_generator, &Vxpipe.Calls.PublicId.uuid/0)
+      |> Keyword.put(:room_id_generator, &Vxpipe.Calls.PublicId.uuid/0)
+    end
+
+    event =
+      struct!(incoming_event(),
+        connection_type: "memory",
+        remote_attempt_id: incoming_event().provider_call_leg_id,
+        provider_call_leg_id: nil,
+        provider_event_id: nil,
+        provider_call_control_id: nil,
+        provider_call_session_id: nil
+      )
+
+    assert {:error, :telephony_service_mismatch} =
+             Calls.claim_incoming_telephony(scope, name, event, context.options)
+
+    assert {:ok, claim} = Calls.claim_incoming_telephony(scope, name, event, options.(direct))
+    assert claim.call.id != web.call.id
+
+    assert {:duplicate, replay} =
+             Calls.claim_incoming_telephony(
+               scope,
+               name,
+               event,
+               options.(%{direct | media_token_ttl_ms: 99_000})
+             )
+
+    assert replay.call.id == claim.call.id
+    assert replay.call.plan == claim.call.plan
+    assert replay.provider_call_leg_id == nil
+
+    assert {:ok, _} =
+             Calls.mark_incoming_telephony_started(
+               replay,
+               "direct-room",
+               @started_at,
+               options.(direct)
+             )
+
+    assert {:duplicate, old} =
+             Calls.claim_incoming_telephony(scope, name, incoming_event(), context.options)
+
+    assert old.call.id == web.call.id
+    assert Repo.aggregate(TelephonyLeg, :count) == 2
+  end
+
   test "persists the call and initial provider leg atomically and deduplicates retries",
        context do
     event = incoming_event()

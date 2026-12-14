@@ -63,6 +63,9 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
           else: participant.outbound_from
 
       cond do
+        not supports_participant?(plan, key, participant, service) ->
+          {:halt, unavailable(service_path(key))}
+
         participant.connection.mode != :dial or valid_number?(from) or
             (draft? and not outbound_required?(plan, key)) ->
           participant = %{
@@ -79,6 +82,23 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
         true ->
           {:halt, caller_id_missing(caller_id_path(key))}
       end
+    end)
+  end
+
+  defp supports_participant?(plan, key, participant, service) do
+    with {:ok, connection} <- Vxpipe.Calls.TelephonyService.connection(service) do
+      (participant.connection.admission != :transfer or :transfer in connection.capabilities) and
+        (:keypad in connection.capabilities or not keypad_required?(plan, key))
+    else
+      _ -> false
+    end
+  end
+
+  defp keypad_required?(plan, key) do
+    source = if key == plan.entry_caller, do: :caller, else: key
+
+    Enum.any?(plan.participants, fn {_, owner} ->
+      Enum.any?(owner.keypad_actions, &(&1.pressed_by == source))
     end)
   end
 

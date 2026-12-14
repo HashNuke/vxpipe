@@ -11,6 +11,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaPipelineSet do
           room_ingress: module()
         }
 
+  def resolve(%{direct_profile: nil, provider: provider}), do: resolve(provider)
+  def resolve(%{direct_profile: profile}), do: profile.media_pipelines()
+
   @spec resolve(atom()) :: {:ok, t()} | {:error, :unsupported_media_provider}
   def resolve(:telnyx) do
     pipeline_set(

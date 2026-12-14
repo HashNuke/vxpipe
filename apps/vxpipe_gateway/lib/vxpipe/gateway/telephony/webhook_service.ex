@@ -69,8 +69,11 @@ defmodule Vxpipe.Gateway.Telephony.WebhookService do
 
   defp lookup(key) do
     case Registry.lookup(Vxpipe.Gateway.Telephony.LegRegistry, key) do
-      [{owner, {kind, %ConfiguredService{} = service}}] -> {:ok, service, {kind, owner}}
-      [] -> :not_found
+      [{owner, {kind, %ConfiguredService{transport: :web} = service}}] ->
+        {:ok, service, {kind, owner}}
+
+      _ ->
+        :not_found
     end
   end
 

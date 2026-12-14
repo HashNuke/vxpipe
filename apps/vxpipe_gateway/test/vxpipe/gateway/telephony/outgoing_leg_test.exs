@@ -24,6 +24,139 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     %{leg_id: leg_id, media_admission: media_admission}
   end
 
+  def public_url, do: raise("direct transport tried to resolve an HTTP callback")
+
+  test "direct connector dials and terminates without a public origin or socket reservation", c do
+    options = service_options(self(), connection_type: "memory", public_base_url: nil)
+    repository = Vxpipe.Gateway.TestTelephonyServiceRepository
+
+    registry =
+      repository.registry(enabled: true, services: [options], public_url_provider: __MODULE__)
+
+    assert {:error, :service_not_found} = ServiceRegistry.fetch(registry, options[:ingress_key])
+
+    request = %{
+      request()
+      | service_reference: repository.reference(options),
+        purpose: :initial,
+        room_owner: self(),
+        attempt_id: make_ref()
+    }
+
+    config = [leg_id: fn -> c.leg_id end, media_admission: :forbidden, service_registry: registry]
+
+    assert {:ok, %OutgoingLegReference{leg: leg}} =
+             OutgoingLegConnector.connect(config, request, 2_000)
+
+    assert_receive {:memory_dial, %Dial{media_url: nil, callback_url: nil}}
+    monitor = Process.monitor(leg)
+
+    assert {:error, :telephony_leg_mismatch} =
+             OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
+
+    assert :ok = OutgoingLeg.disconnect(leg, 1_000)
+    assert :ok = OutgoingLeg.disconnect(leg, 1_000)
+    assert_receive {:telephony_end, ^leg, "outbound-attempt", _}, 1_000
+    refute_received {:telephony_end, ^leg, _, _}
+    assert :ok = OutgoingLeg.dispatch(leg, direct_event(ended_event(:hangup)), 1_000)
+    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 2_000
+  end
+
+  test "a late direct acceptance after cancellation ends once without redial", c do
+    observer = self()
+
+    options =
+      service_options(observer,
+        connection_type: "memory",
+        api_key: "hold:#{:erlang.pid_to_list(observer)}",
+        public_base_url: nil
+      )
+
+    repository = Vxpipe.Gateway.TestTelephonyServiceRepository
+    registry = repository.registry(enabled: true, services: [options])
+
+    request = %{
+      request()
+      | service_reference: repository.reference(options),
+        purpose: :initial,
+        room_owner: observer,
+        attempt_id: make_ref()
+    }
+
+    config = [leg_id: fn -> c.leg_id end, media_admission: :forbidden, service_registry: registry]
+
+    assert {:error, _} =
+             OutgoingLegConnector.connect(config, %{request | tenant_id: "other-tenant"}, 1_000)
+
+    refute_received {:pending_direct, _}
+
+    start_supervised!(
+      {Task,
+       fn ->
+         send(observer, {:direct_result, OutgoingLegConnector.connect(config, request, 250)})
+       end}
+    )
+
+    assert_receive {:pending_direct, worker}, 1_000
+    assert_receive {:direct_result, {:ok, %{leg: leg} = reference, :unknown}}, 1_000
+    monitor = Process.monitor(leg)
+    assert :ok = OutgoingLegConnector.disconnect(config, reference)
+    send(worker, :accept_direct)
+    assert_receive {:memory_dial, _}, 1_000
+    assert_receive {:telephony_end, ^leg, "outbound-attempt", :call_cancelled}, 1_000
+    assert :ok = OutgoingLeg.dispatch(leg, direct_event(ended_event(:hangup)), 1_000)
+    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 2_000
+    refute_received {:memory_dial, _}
+    refute_received {:telephony_end, _, _, _}
+  end
+
+  test "direct peer loss fences the connection and reports an uncertain end once", c do
+    {peer, leg, monitor} = connect_peer(c)
+
+    assert {:error, :telephony_leg_mismatch} =
+             OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
+
+    Process.exit(peer, :kill)
+    assert_receive {:vxpipe_outbound_leg, _, ^leg, {:ended, :failed}}, 2_000
+    refute_received {:memory_dial, _}
+    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 2_000
+  end
+
+  test "unacknowledged direct hangup fails within the five second deadline", c do
+    {_peer, leg, monitor} = connect_peer(c)
+    assert :ok = OutgoingLeg.disconnect(leg, 1_000)
+    assert_receive {:telephony_end, ^leg, "outbound-attempt", :call_cancelled}, 1_000
+    assert_receive {:vxpipe_outbound_leg, _, ^leg, {:ended, :failed}}, 6_000
+    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 1_000
+    refute_received {:memory_dial, _}
+  end
+
+  defp connect_peer(c) do
+    peer = start_supervised!({Vxpipe.Gateway.MemoryPeer, self()}, restart: :temporary)
+    options = service_options(peer, connection_type: "memory", public_base_url: nil)
+    repository = Vxpipe.Gateway.TestTelephonyServiceRepository
+    registry = repository.registry(enabled: true, services: [options])
+
+    request = %{
+      request()
+      | service_reference: repository.reference(options),
+        purpose: :initial,
+        room_owner: self(),
+        attempt_id: make_ref()
+    }
+
+    config = [leg_id: fn -> c.leg_id end, media_admission: :forbidden, service_registry: registry]
+
+    assert {:ok, %OutgoingLegReference{leg: leg}} =
+             OutgoingLegConnector.connect(config, request, 2_000)
+
+    assert_receive {:memory_dial, %Dial{media_url: nil, callback_url: nil}}
+    monitor = Process.monitor(leg)
+    assert_receive {:attached, %{leg: ^leg}}
+
+    {peer, leg, monitor}
+  end
+
   test "managed connector propagates exact membership into media and waits for final storage",
        c do
     managed = managed_room()
@@ -885,11 +1018,52 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert_receive {:vxpipe_outbound_leg, ^token, ^leg, :answered}, 1_000
   end
 
-  test "initial media joins the outgoing callee and forwards only matching stream DTMF",
-       context do
+  test "direct outgoing room sends its opening and receives a peer frame", c do
+    alias Vxpipe.Gateway.{MemoryPeer, Telephony.MediaSupervisor}
+    peer = start_supervised!({MemoryPeer, self()})
+    options = service_options(peer, connection_type: "memory", public_base_url: nil)
+
+    {plan, _room} =
+      initial_room(%{c | media_admission: :forbidden}, options, %{mode: "fixed", text: "E"})
+
+    assert_receive {:memory_dial, _}, 2_000
+    assert_receive {:attached, binding}, 2_000
+    assert :ok = MemoryPeer.dispatch(peer, direct_event(lifecycle_event(:answered, [])))
+    start = direct_event(lifecycle_event(:media_started, stream_id: "direct"))
+    assert :ok = MemoryPeer.dispatch(peer, start)
+    assert_receive {:memory_audio, %{payload: audio}}, 4_000
+    assert byte_size(audio) > 0
+    assert :ok = Vxpipe.CallEngine.TestCallStartup.await_open(plan)
+    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot(c.leg_id)
+    encoder = Membrane.Opus.Encoder.Native.create(16_000, 1, 2_048, -1_000, 3_001)
+
+    assert {:ok, payload} =
+             Membrane.Opus.Encoder.Native.encode_packet(
+               encoder,
+               :binary.copy(<<0::16>>, 320),
+               320
+             )
+
+    packet = %Vxpipe.CallEngine.Telephony.MediaPacket{
+      payload: payload,
+      codec: :opus,
+      sample_rate: 16_000,
+      channels: 1,
+      sequence_number: 1,
+      timestamp: 0
+    }
+
+    assert :ok =
+             MemoryPeer.dispatch(peer, %{start | kind: :media, media: packet, sequence_number: 1})
+
+    monitor = Process.monitor(binding.leg)
+    assert :ok = MemoryPeer.dispatch(peer, direct_event(ended_event(:hangup)))
+    assert_receive {:DOWN, ^monitor, :process, _, :normal}, 2_000
+  end
+
+  defp initial_room(context, options, opening) do
     alias Vxpipe.CallEngine
     alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
-    alias Vxpipe.Gateway.{TestTelephonySocket, Telephony.MediaSupervisor}
     id = System.unique_integer([:positive, :monotonic])
 
     assert {:ok, spec} =
@@ -923,7 +1097,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
                    "assistant" => %{
                      type: "agent",
                      prompt: "Help.",
-                     first_message: %{mode: "wait_for_input"},
+                     first_message: opening,
                      tools: %{},
                      transfers: []
                    }
@@ -952,10 +1126,10 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     registry =
       Vxpipe.Gateway.TestTelephonyServiceRepository.registry(
         enabled: true,
-        services: [service_options(self())]
+        services: [options]
       )
 
-    plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, service_options(self()))
+    plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, options)
 
     plan = %{
       plan
@@ -980,6 +1154,14 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
                   ]}
              )
 
+    {plan, room}
+  end
+
+  test "initial media joins the outgoing callee and forwards only matching stream DTMF",
+       context do
+    alias Vxpipe.CallEngine
+    alias Vxpipe.Gateway.{TestTelephonySocket, Telephony.MediaSupervisor}
+    {plan, room} = initial_room(context, service_options(self()), %{mode: "wait_for_input"})
     assert_receive {:test_telephony_dial, dial}, 2_000
     assert {:ok, leg} = LegSupervisor.lookup_outgoing(context.leg_id)
     assert :ok = OutgoingLeg.await(leg, 1_000)
@@ -1871,4 +2053,14 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
       do: MediaAdmission.consume(media_admission, "outbound_ingress", token, service),
       else: MediaAdmission.consume(media_admission, "outbound_ingress", token)
   end
+
+  defp direct_event(event),
+    do: %{
+      event
+      | connection_type: "memory",
+        remote_attempt_id: "outbound-attempt",
+        provider_call_control_id: nil,
+        provider_call_leg_id: nil,
+        provider_call_session_id: nil
+    }
 end

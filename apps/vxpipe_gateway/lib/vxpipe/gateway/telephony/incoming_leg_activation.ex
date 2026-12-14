@@ -80,10 +80,7 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivation do
       ) do
     media_admission = Keyword.get(options, :media_admission, MediaAdmission)
 
-    with {:ok, token} <-
-           MediaAdmission.issue(media_admission, binding, service.media_token_ttl_ms, service) do
-      media_url = ProviderEndpoint.media_url(service, token)
-
+    with {:ok, media_url} <- ProviderEndpoint.prepare_answer(service, binding, media_admission) do
       {:ok,
        %IncomingLegActivationContext{
          binding: binding,
@@ -125,7 +122,10 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivation do
 
       {:error, reason} ->
         retained = %{prepared | usage: LegUsage.fail(prepared.usage, :failed)}
-        :ok = MediaAdmission.revoke(prepared.media_admission, prepared.binding.leg)
+
+        if service.transport == :web,
+          do: MediaAdmission.revoke(prepared.media_admission, prepared.binding.leg)
+
         reason = if is_atom(reason) or is_tuple(reason), do: reason, else: :activation_failed
         {:error, reason, retained}
     end
@@ -134,7 +134,8 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivation do
   defp matching_service(service, claim) do
     identity = service.identity
 
-    if identity.provider == claim.provider and
+    if Vxpipe.Gateway.Telephony.ConnectionIdentity.matches?(service, claim) and
+         identity.provider == claim.provider and
          identity.service_id == claim.service and
          identity.provider_connection_id == claim.provider_connection_id and
          matching_scope?(identity.scope, claim.call.tenant_key) do
@@ -162,6 +163,9 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivation do
   defp binding(service, claim, incarnation_id, client_state_leg_id, leg) do
     %MediaBinding{
       provider: claim.provider,
+      direct_profile: if(service.transport == :direct, do: service.adapter),
+      remote_attempt_id: claim.remote_attempt_id,
+      connection_type: claim.connection_type,
       service_id: service.identity.service_id,
       ingress_key: service.identity.ingress_key,
       tenant_id: claim.call.tenant_key,
@@ -175,7 +179,7 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivation do
       provider_call_session_id: claim.provider_call_session_id,
       client_state_leg_id: client_state_leg_id,
       leg: leg,
-      caller_recovery?: caller_recovery?(claim)
+      caller_recovery?: :recovery in service.capabilities and caller_recovery?(claim)
     }
   end
 

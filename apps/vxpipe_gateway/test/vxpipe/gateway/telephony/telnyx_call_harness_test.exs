@@ -201,6 +201,158 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     }
   end
 
+  test "direct inbound attempt attaches once, exchanges audio and ends without socket claims" do
+    direct_inbound(:hangup)
+  end
+
+  test "direct owner crash releases incoming room, media and leg" do
+    direct_inbound(:owner_lost)
+  end
+
+  defp direct_inbound(ending) do
+    alias Vxpipe.Gateway.{MemoryPeer, TestTelephonyServiceRepository}
+    alias Vxpipe.CallEngine.Telephony.{Event, MediaPacket}
+    peer = start_supervised!({MemoryPeer, self()}, restart: :temporary)
+
+    scenario =
+      TelnyxCallScenario.build(
+        peer,
+        :binary.copy(<<1>>, 32),
+        :forbidden,
+        "memory-in",
+        "memory-out"
+      )
+
+    options =
+      Keyword.merge(scenario.service_options, connection_type: "memory", public_base_url: nil)
+
+    service = TestTelephonyServiceRepository.configured(options)
+    plan = TestTelephonyServiceRepository.pin_plan(scenario.plan, options)
+
+    claim = %{
+      scenario.claim
+      | call: %{scenario.claim.call | plan: plan},
+        connection_type: "memory",
+        remote_attempt_id: "attempt",
+        provider_call_leg_id: nil,
+        provider_event_id: nil,
+        provider_call_control_id: nil,
+        provider_call_session_id: nil
+    }
+
+    backend =
+      start_supervised!(
+        {TelephonyHarnessBackend,
+         claim: claim,
+         runtime_options:
+           Keyword.put(
+             scenario.runtime_options,
+             :service_registry,
+             TestTelephonyServiceRepository.registry(enabled: true, services: [options])
+           )},
+        id: :memory
+      )
+
+    ingress = [backend: TelephonyHarnessBackend.backend(backend)]
+
+    event = %Event{
+      kind: :incoming,
+      provider: :telnyx,
+      provider_call_control_id: nil,
+      provider_connection_id: claim.provider_connection_id,
+      connection_type: "memory",
+      remote_attempt_id: "attempt",
+      from: "+15550001001",
+      to: "+15550001000",
+      occurred_at: DateTime.utc_now()
+    }
+
+    on_exit(fn ->
+      stop_room(plan.tenant_id, plan.room_id)
+      LegSupervisor.stop(service.identity, "attempt")
+    end)
+
+    assert :ok = CallIngress.handle_event(ingress, service, event, nil)
+    assert_receive {:attached, binding}, 2_000
+    assert :ok = CallIngress.handle_event(ingress, service, event, nil)
+
+    edited =
+      TestTelephonyServiceRepository.configured(Keyword.put(options, :media_token_ttl_ms, 90_000))
+
+    assert {:error, :telephony_leg_mismatch} =
+             CallIngress.handle_event(ingress, edited, event, nil)
+
+    refute_received {:attached, _}
+    start = %{event | kind: :media_started, stream_id: "direct"}
+
+    assert {:error, :telephony_leg_mismatch} =
+             MemoryPeer.dispatch(peer, %{start | remote_attempt_id: "other"})
+
+    assert :ok = MemoryPeer.dispatch(peer, start)
+    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot("memory-in")
+    assert_receive {:test_stt_transport_started, speech, _}, 3_000
+
+    TestSpeechToTextTransport.deliver(
+      speech,
+      ~s({"type":"Connected","request_id":"direct","sequence_id":0})
+    )
+
+    assert_receive {:test_tts_transport_started, voice, _}, 3_000
+
+    TestTextToSpeechTransport.deliver_control(
+      voice,
+      ~s({"type":"Connected","request_id":"direct"})
+    )
+
+    assert :ok = Vxpipe.CallEngine.TestCallStartup.await_open(plan)
+    encoder = Membrane.Opus.Encoder.Native.create(16_000, 1, 2_048, -1_000, 3_001)
+
+    assert {:ok, payload} =
+             Membrane.Opus.Encoder.Native.encode_packet(
+               encoder,
+               :binary.copy(<<0::16>>, 320),
+               320
+             )
+
+    packet = %MediaPacket{
+      payload: payload,
+      codec: :opus,
+      sample_rate: 16_000,
+      channels: 1,
+      sequence_number: 1,
+      timestamp: 0
+    }
+
+    assert :ok =
+             MemoryPeer.dispatch(peer, %{start | kind: :media, media: packet, sequence_number: 1})
+
+    assert_receive {:test_stt_audio, ^speech, ^payload}, 2_000
+    assert_receive {:memory_audio, %{payload: audio}}, 2_000
+    assert byte_size(audio) > 0
+    monitor = Process.monitor(binding.leg)
+    assert {:ok, %{connection: connection}} = MediaSupervisor.snapshot("memory-in")
+    media_ref = Process.monitor(connection)
+
+    assert {:ok, room_ref} =
+             Vxpipe.CallEngine.monitor_room(
+               binding.tenant_id,
+               binding.room_id,
+               binding.incarnation_id
+             )
+
+    case ending do
+      :hangup ->
+        assert :ok = MemoryPeer.dispatch(peer, %{event | kind: :ended, end_reason: :hangup})
+
+      :owner_lost ->
+        Process.exit(peer, :kill)
+    end
+
+    assert_receive {:DOWN, ^monitor, :process, _, :normal}, 3_000
+    assert_receive {:DOWN, ^media_ref, :process, ^connection, _}, 3_000
+    assert_receive {:DOWN, ^room_ref, :process, _, _}, 3_000
+  end
+
   @tag initial_outcome: :ready
   test "room death during a blocked incoming answer retains the carrier owner until ended",
        context do

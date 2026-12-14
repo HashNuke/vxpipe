@@ -47,7 +47,8 @@ defmodule Vxpipe.Providers.Telnyx.WebhookSelection do
              selection.registry.repository_options
            ),
          :ok <- matching_selection(selection, snapshot),
-         {:ok, service} <- ServiceRegistry.configure(selection.registry, snapshot),
+         {:ok, %{transport: :web} = service} <-
+           ServiceRegistry.configure(selection.registry, snapshot),
          :ok <- WebhookVerifier.verify(webhook, service.verifier_options) do
       {:ok, service, nil}
     else

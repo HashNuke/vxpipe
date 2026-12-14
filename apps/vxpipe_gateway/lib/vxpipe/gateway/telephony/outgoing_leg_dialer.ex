@@ -6,7 +6,6 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
   alias Vxpipe.Gateway.Telephony.{
     ConfiguredService,
     LegUsage,
-    MediaAdmission,
     ProviderEndpoint
   }
 
@@ -28,22 +27,12 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
         ) :: {:ok, Dial.t(), LegUsage.t() | nil} | {:error, term(), LegUsage.t() | nil}
   def prepare(leg_id, request, service, media_admission, leg, usage)
       when is_binary(leg_id) and is_pid(leg) do
-    case reserve(media_admission, service, leg) do
-      {:ok, token} -> {:ok, dial_request(leg_id, request, service, token), usage}
+    dial = dial_request(leg_id, request, service)
+
+    case ProviderEndpoint.prepare_dial(service, dial, media_admission, leg) do
+      {:ok, prepared} -> {:ok, prepared, usage}
       {:error, reason} -> {:error, reason, usage}
     end
-  end
-
-  defp reserve(media_admission, service, leg) do
-    MediaAdmission.reserve(
-      media_admission,
-      service.identity.ingress_key,
-      leg,
-      service.media_token_ttl_ms,
-      service
-    )
-  catch
-    :exit, _reason -> {:error, :media_admission_unavailable}
   end
 
   defp validate(leg_id, %OutboundLegRequest{} = request, %ConfiguredService{} = service) do
@@ -51,6 +40,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
 
     if valid_leg_id?(leg_id) and OutboundLegRequest.valid?(request) and
          identity.provider in [:telnyx, :twilio] and
+         (request.purpose == :initial or :transfer in service.capabilities) and
          identity.service_id == request.service_id and
          matching_scope?(identity.scope, request.tenant_id) do
       :ok
@@ -65,13 +55,11 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
   defp valid_leg_id?(leg_id),
     do: is_binary(leg_id) and byte_size(leg_id) > 0 and byte_size(leg_id) <= 128
 
-  defp dial_request(leg_id, request, service, token) do
+  defp dial_request(leg_id, request, service) do
     %Dial{
       leg_id: leg_id,
       from: request.from,
       to: request.to,
-      callback_url: ProviderEndpoint.event_url(service, leg_id),
-      media_url: ProviderEndpoint.media_url(service, token),
       answering_machine_detection: service.answering_machine_detection
     }
   end

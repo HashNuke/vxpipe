@@ -243,6 +243,8 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
       tenant_id: tenant.id,
       call_id: call.id,
       provider: Atom.to_string(claim.provider),
+      connection_type: claim.connection_type,
+      remote_attempt_id: claim.remote_attempt_id,
       service: claim.service,
       service_id: claim.service_id,
       provider_event_id: claim.provider_event_id,
@@ -255,6 +257,13 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
       state: "admitting",
       accepted_at: claim.accepted_at
     })
+  end
+
+  defp existing_claim(repo, %{remote_attempt_id: id} = claim) when is_binary(id) do
+    case fetch_claim(repo, claim, :remote_attempt_id, id) do
+      nil -> :none
+      existing -> duplicate_outcome(existing, claim)
+    end
   end
 
   defp existing_claim(repo, claim) do
@@ -314,7 +323,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
       )
 
     query =
-      if claim.provider == :telnyx do
+      if claim.provider == :telnyx and is_nil(claim.connection_type) do
         from(leg in query, where: leg.provider_connection_id == ^claim.provider_connection_id)
       else
         from([leg, _call, tenant] in query,
@@ -323,6 +332,11 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
               leg.service_id == ^claim.service_id
         )
       end
+
+    query =
+      if claim.connection_type,
+        do: from(leg in query, where: leg.connection_type == ^claim.connection_type),
+        else: query
 
     case repo.one(query) do
       nil -> nil
@@ -382,13 +396,22 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
           tenant.key == ^claim.call.tenant_key and leg.tenant_id == tenant.id and
             leg.service_id == ^claim.service_id and
             leg.provider == ^Atom.to_string(claim.provider) and
-            leg.service == ^claim.service and
-            leg.provider_call_leg_id == ^claim.provider_call_leg_id,
+            leg.service == ^claim.service,
         lock: "FOR UPDATE",
         select: {leg, call, {tenant, flow, revision}}
       )
 
-    repo.one(query)
+    if claim.connection_type do
+      repo.one(
+        from(leg in query,
+          where:
+            leg.connection_type == ^claim.connection_type and
+              leg.remote_attempt_id == ^claim.remote_attempt_id
+        )
+      )
+    else
+      repo.one(from(leg in query, where: leg.provider_call_leg_id == ^claim.provider_call_leg_id))
+    end
   end
 
   defp matching_claim(leg, call, {tenant, _flow, _revision}, claim) do
@@ -455,6 +478,8 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
           participant_ref: leg.participant_ref,
           participant_id: leg.participant_id,
           provider: stored_provider(leg.provider),
+          connection_type: leg.connection_type,
+          remote_attempt_id: leg.remote_attempt_id,
           service: leg.service,
           service_id: leg.service_id,
           provider_event_id: leg.provider_event_id,

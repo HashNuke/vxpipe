@@ -20,16 +20,18 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
     :public_base_url,
     :verifier_options
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [transport: :web, capabilities: []]
 
   @type t :: %__MODULE__{
           identity: IngressIdentity.t(),
+          transport: :web | :direct,
+          capabilities: [atom()],
           adapter: module(),
           adapter_options: keyword(),
           answering_machine_detection: :disabled | :detect,
           media_token_ttl_ms: pos_integer(),
           outbound_number: nil | String.t(),
-          public_base_url: String.t(),
+          public_base_url: String.t() | nil,
           verifier_options: keyword()
         }
 
@@ -41,6 +43,8 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
              ingress_key: nil,
              scope: nil,
              provider: nil,
+             connection_type: :default,
+             required_capabilities: [],
              provider_connection_id: nil,
              public_key: nil,
              api_key: nil,
@@ -56,17 +60,20 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
          {:ok, service_id} <- identifier(Keyword.fetch!(options, :id)),
          {:ok, ingress_key} <- identifier(Keyword.fetch!(options, :ingress_key)),
          {:ok, scope} <- scope(Keyword.fetch!(options, :scope)),
-         {:ok, profile} <- ConfiguredServiceProfile.new(options),
+         true <- is_list(options[:required_capabilities]),
+         {:ok, profile, connection} <- ConfiguredServiceProfile.new(options),
          {:ok, outbound_number} <-
            optional_phone_number(Keyword.fetch!(options, :outbound_number)),
          {:ok, public_base_url} <-
-           normalize_public_base_url(Keyword.fetch!(options, :public_base_url)),
+           origin(connection.transport, Keyword.fetch!(options, :public_base_url)),
          {:ok, answering_machine_detection} <-
            answering_machine_detection(Keyword.fetch!(options, :answering_machine_detection)),
          {:ok, media_token_ttl_ms} <-
            positive_integer(Keyword.fetch!(options, :media_token_ttl_ms)) do
       {:ok,
        %__MODULE__{
+         transport: connection.transport,
+         capabilities: connection.capabilities,
          adapter: profile.adapter,
          adapter_options: profile.adapter_options,
          answering_machine_detection: answering_machine_detection,
@@ -75,6 +82,7 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
            ingress_key: ingress_key,
            scope: scope,
            provider: profile.provider,
+           connection_type: connection.type,
            provider_connection_id: profile.provider_connection_id
          },
          media_token_ttl_ms: media_token_ttl_ms,
@@ -131,11 +139,15 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
       adapter: Map.get(adapters, provider)
     ]
 
-    with {:ok, service} <- new(options ++ authentication) do
+    with {:ok, connection} <- Vxpipe.Calls.TelephonyService.connection(stored),
+         {:ok, service} <- new([connection_type: connection.type] ++ options ++ authentication) do
       identity = %{service.identity | service_reference: TelephonyServices.reference(stored)}
       {:ok, %{service | identity: identity}}
     end
   end
+
+  defp origin(:direct, _value), do: {:ok, nil}
+  defp origin(:web, value), do: normalize_public_base_url(value)
 
   defp identifier(value) do
     with {:ok, value} <- bounded_string(value, @maximum_identifier_bytes),

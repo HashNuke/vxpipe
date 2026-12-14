@@ -22,7 +22,7 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
   @twilio_call_sid "CA00000000000000000000000000000001"
   @twilio_stream_sid "MZ00000000000000000000000000000001"
 
-  def compile_plan(provider \\ :telnyx) do
+  def compile_plan(provider \\ :telnyx, overrides \\ []) do
     {:ok, flow} =
       Flow.new(
         %{
@@ -108,7 +108,7 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
 
     plan
     |> Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(
-      service(provider, plan.tenant_id, self(), [])
+      service(provider, plan.tenant_id, self(), overrides)
     )
   end
 

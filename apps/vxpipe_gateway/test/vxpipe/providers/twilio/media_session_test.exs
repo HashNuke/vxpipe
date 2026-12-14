@@ -402,7 +402,7 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
          state = %{
            binding: binding,
            stream_id: @stream_sid,
-           readiness_resource: Vxpipe.Gateway.Telephony.SocketReadiness.new(binding)
+           readiness_resource: Vxpipe.Gateway.Telephony.TransportReadiness.new(binding)
          }
 
          socket_loop(observer, state)
@@ -446,7 +446,7 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
         socket_loop(observer, state)
 
       {:vxpipe_phone_readiness, receiver, reference} ->
-        Vxpipe.Gateway.Telephony.SocketReadiness.reply(state, receiver, reference)
+        Vxpipe.Gateway.Telephony.TransportReadiness.reply(state, receiver, reference)
         socket_loop(observer, state)
 
       {:test_stream, stream, sender} ->
