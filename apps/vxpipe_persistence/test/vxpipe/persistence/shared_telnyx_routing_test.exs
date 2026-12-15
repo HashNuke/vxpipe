@@ -449,6 +449,33 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
 
     assert bound.call.incarnation_id == "sip-room"
     assert {:ok, :admit, _} = Calls.bind_call_admission(claim, "sip-room", options)
+
+    assert {:ok, _} =
+             Calls.mark_incoming_telephony_started(bound, "sip-room", DateTime.utc_now(), options)
+
+    binding = %{
+      tenant_key: tenant,
+      call_id: bound.call.id,
+      room_id: bound.call.room_id,
+      incarnation_id: "sip-room"
+    }
+
+    assert {:error, :call_incarnation_mismatch} =
+             Calls.complete_call_cleanup(
+               %{binding | incarnation_id: "stale"},
+               DateTime.utc_now(),
+               options
+             )
+
+    leg = Repo.get_by!(Vxpipe.Persistence.Schema.TelephonyLeg, remote_attempt_id: "sip-attempt")
+    assert leg.state == "active"
+    assert {:ok, _} = Calls.complete_call_cleanup(binding, DateTime.utc_now(), options)
+    assert Repo.reload!(leg).state == "ended"
+
+    assert {:duplicate, after_cleanup} =
+             Calls.claim_incoming_telephony({:tenant, tenant}, "support", event, options)
+
+    assert after_cleanup.call.id == claim.call.id
   end
 
   defp register_sip(tenant, options, api \\ "telnyx", name \\ "support") do
