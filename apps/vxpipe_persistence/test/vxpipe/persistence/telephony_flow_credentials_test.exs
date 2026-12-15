@@ -132,7 +132,7 @@ defmodule Vxpipe.Persistence.TelephonyFlowCredentialsTest do
     assert stored.flow_revision == published.revision
 
     assert stored.plan_digest ==
-             :crypto.hash(:sha256, :erlang.term_to_binary(stored.plan, [:deterministic]))
+             :crypto.hash(:sha256, Repo.one!(Vxpipe.Persistence.Schema.Call).resolved_plan)
 
     refute :erlang.term_to_binary(stored.plan) =~ "private-marker"
   end

@@ -135,11 +135,15 @@ defmodule Vxpipe.Gateway.IncomingCallAdmission do
       case activation do
         %IncomingLegActivationResult{binding: binding} -> binding.client_state_leg_id
         %IncomingLegIdentity{binding: binding} -> binding.client_state_leg_id
-        _unprepared -> event.provider_call_leg_id
+        _unprepared -> event.provider_call_leg_id || event.remote_attempt_id
       end
 
     Adapter.end_leg(service.adapter, service.adapter_options, %EndLeg{
-      leg: %LegReference{leg_id: leg_id, provider_call_control_id: event.provider_call_control_id},
+      leg: %LegReference{
+        leg_id: leg_id,
+        remote_attempt_id: event.remote_attempt_id,
+        provider_call_control_id: event.provider_call_control_id
+      },
       reason: reason
     })
   end

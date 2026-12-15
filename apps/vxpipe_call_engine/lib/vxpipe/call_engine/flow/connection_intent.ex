@@ -7,10 +7,19 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
   @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
 
   @enforce_keys [:service, :mode, :admission]
-  defstruct @enforce_keys ++ [number: nil, number_from_variable: nil, caller_id: nil]
+  defstruct @enforce_keys ++
+              [
+                connection_type: nil,
+                sip_credential_id: nil,
+                number: nil,
+                number_from_variable: nil,
+                caller_id: nil
+              ]
 
   @type t :: %__MODULE__{
           service: :web | String.t(),
+          connection_type: nil | String.t(),
+          sip_credential_id: nil | String.t(),
           mode: :receive | :dial,
           admission: :start_call | :transfer,
           number: nil | String.t(),
@@ -25,7 +34,16 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
     with {:ok, input} <-
            FlowValidation.normalize_map(
              value,
-             [:service, :mode, :admission, :number, :number_from_variable, :caller_id],
+             [
+               :service,
+               :connection_type,
+               :sip_credential_id,
+               :mode,
+               :admission,
+               :number,
+               :number_from_variable,
+               :caller_id
+             ],
              code,
              message,
              path
@@ -33,6 +51,8 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
          {:ok, service_input} <-
            FlowValidation.fetch(input, :service, code, message, path),
          {:ok, service} <- service(service_input, code, message, path),
+         {:ok, type} <- connection_type(input, service, code, message, path),
+         {:ok, login} <- sip_login(input, service, code, message, path),
          {:ok, mode_input} <- FlowValidation.fetch(input, :mode, code, message, path),
          {:ok, mode} <-
            FlowValidation.enum(
@@ -49,12 +69,59 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
       {:ok,
        %__MODULE__{
          service: service,
+         connection_type: if(login, do: "sip", else: type),
+         sip_credential_id: login,
          mode: mode,
          admission: admission,
          number: number,
          number_from_variable: number_from_variable,
          caller_id: caller_id
        }}
+    end
+  end
+
+  @doc "An explicit Flow transport constraint must match the resolved service."
+  @spec accepts_type?(nil | String.t(), String.t()) :: boolean()
+  def accepts_type?(required, actual), do: required === nil or required === actual
+
+  @doc false
+  @spec matches_login?(String.t() | nil, String.t() | nil) :: boolean()
+  def matches_login?(selected, bound), do: selected === bound
+
+  @login_id ~r/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/
+  defp sip_login(input, service, code, message, path) do
+    case Map.fetch(input, :sip_credential_id) do
+      :error ->
+        {:ok, nil}
+
+      {:ok, id} ->
+        if is_binary(service) and is_binary(id) and Regex.match?(@login_id, id),
+          do: {:ok, id},
+          else:
+            FlowValidation.invalid(
+              code,
+              message,
+              path ++ ["sip_credential_id"],
+              "must identify a saved SIP login on a telephone service"
+            )
+    end
+  end
+
+  defp connection_type(input, service, code, message, path) do
+    case Map.fetch(input, :connection_type) do
+      :error ->
+        {:ok, nil}
+
+      {:ok, "sip"} when is_binary(service) ->
+        {:ok, "sip"}
+
+      _ ->
+        FlowValidation.invalid(
+          code,
+          message,
+          path ++ ["connection_type"],
+          "must be sip on a telephone service"
+        )
     end
   end
 

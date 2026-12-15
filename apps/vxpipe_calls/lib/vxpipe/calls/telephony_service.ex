@@ -7,6 +7,7 @@ defmodule Vxpipe.Calls.TelephonyService do
     name: nil,
     ingress_key: nil,
     provider: nil,
+    connection_type: nil,
     provider_connection_id: nil,
     credential_id: nil,
     credential_name: nil,
@@ -21,7 +22,13 @@ defmodule Vxpipe.Calls.TelephonyService do
   @derive {Inspect, only: [:id, :tenant_key, :name, :provider, :credential_id]}
   defstruct @enforce_keys ++
               Keyword.keys(@attributes) ++
-              [:connection_type, :credential_owner, :application_owner, :inserted_at, :updated_at]
+              [
+                :sip_credential_id,
+                :credential_owner,
+                :application_owner,
+                :inserted_at,
+                :updated_at
+              ]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -33,6 +40,7 @@ defmodule Vxpipe.Calls.TelephonyService do
           provider_connection_id: String.t() | nil,
           application_owner: :platform | {:tenant, String.t()} | nil,
           credential_id: String.t() | nil,
+          sip_credential_id: String.t() | nil,
           credential_name: String.t() | nil,
           credential_owner: :platform | {:tenant, String.t()} | nil,
           public_key: String.t() | nil,
@@ -46,7 +54,8 @@ defmodule Vxpipe.Calls.TelephonyService do
 
   @spec new(String.t(), map()) :: {:ok, t()} | {:error, atom()}
   def new(tenant_key, input) when is_map(input) do
-    if Enum.all?(Map.keys(input), &(&1 in @input_keys)) do
+    if Enum.all?(Map.keys(input), &(&1 in @input_keys)) and
+         Map.get(input, "connection_type") in [nil, "sip"] do
       attributes =
         Map.new(@attributes, fn {key, default} ->
           {key, Map.get(input, Atom.to_string(key), default)}
@@ -90,13 +99,20 @@ defmodule Vxpipe.Calls.TelephonyService do
     if ProviderAuth.tenant_key(service.tenant_key) == :ok and
          identifier(service.name) == :ok and identifier(service.ingress_key) == :ok and
          uuid?(service.id) and match?({:ok, _}, connection(service)) and
-         credential_binding?(service) and provider_metadata?(service) and
+         credential_binding?(service) and provider_metadata?(service) and sip_binding?(service) and
          phone_number?(service.outbound_number) and
          service.answering_machine_detection in [:disabled, :detect] and
          timer?(service.media_token_ttl_ms, 1) and timer?(service.webhook_tolerance_seconds, 0),
        do: :ok,
        else: {:error, :invalid_telephony_service}
   end
+
+  defp sip_binding?(%{sip_credential_id: nil}), do: true
+
+  defp sip_binding?(%{connection_type: "sip", application_owner: nil, sip_credential_id: id}),
+    do: uuid?(id)
+
+  defp sip_binding?(_), do: false
 
   defp credential_binding?(%{credential_name: nil} = service),
     do: uuid?(service.credential_id) and is_nil(service.credential_owner)
@@ -136,6 +152,13 @@ defmodule Vxpipe.Calls.TelephonyService do
       do: true
 
   def credential_matches?(_service, _payload), do: false
+
+  defp provider_metadata?(%{connection_type: "sip"} = service) do
+    service.provider == "telnyx" and is_binary(service.outbound_number) and
+      is_nil(service.credential_name) and
+      identifier(service.provider_connection_id) == :ok and
+      Vxpipe.Providers.Telnyx.Credential.public_key?(service.public_key)
+  end
 
   defp provider_metadata?(%{provider: "telnyx", credential_name: "telnyx"} = service),
     do:

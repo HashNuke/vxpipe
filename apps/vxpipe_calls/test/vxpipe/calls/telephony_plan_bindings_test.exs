@@ -31,6 +31,14 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
     [tenant: tenant, snapshot: snapshot, invocation: invocation, options: options]
   end
 
+  test "an explicit SIP transfer cannot silently use Call Control", data do
+    input = put_in(source(), [:participants, "phone", :connection, :connection_type], "sip")
+    assert {:ok, flow} = flow(input)
+
+    assert {:error, %{code: :provider_credential_unavailable}} =
+             CallPlanCompiler.compile(flow, data.invocation, data.options)
+  end
+
   test "host compilation pins one private-free service identity for a shared alias", data do
     assert {:ok, flow} = flow(source())
     assert {:ok, plan} = CallPlanCompiler.compile(flow, data.invocation, data.options)

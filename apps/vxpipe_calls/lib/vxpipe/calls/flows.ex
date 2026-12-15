@@ -582,6 +582,8 @@ defmodule Vxpipe.Calls.Flows do
       "mode" => Atom.to_string(connection.mode),
       "service" => connection_service(connection.service)
     }
+    |> maybe_put("connection_type", connection.connection_type)
+    |> maybe_put("sip_credential_id", connection.sip_credential_id)
     |> maybe_put("number", connection.number)
     |> maybe_put("number_from_variable", number_source(connection.number_from_variable))
   end

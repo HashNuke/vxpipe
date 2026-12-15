@@ -143,8 +143,13 @@ defmodule Vxpipe.Calls.FlowCredentials do
       |> service_requirements()
       |> Enum.reduce_while(:ok, fn requirement, :ok ->
         case authorized_snapshot(tenant_key, requirement.name, requirement.path, options) do
-          {:ok, _snapshot} -> {:cont, :ok}
-          error -> {:halt, error}
+          {:ok, snapshot} ->
+            if TelephonyServices.meets_requirement?(snapshot.service, requirement),
+              do: {:cont, :ok},
+              else: {:halt, unavailable(requirement.path)}
+
+          error ->
+            {:halt, error}
         end
       end)
     end
@@ -219,10 +224,11 @@ defmodule Vxpipe.Calls.FlowCredentials do
   defp service_requirements(flow, require_outbound \\ false) do
     flow.participants
     |> Enum.flat_map(fn
-      {ref, %{connection: %{service: service}}} when is_binary(service) ->
+      {ref, %{connection: %{service: service} = connection}} when is_binary(service) ->
         [
           %{
             name: service,
+            sip_credential_id: connection.sip_credential_id,
             path: ["participants", ref, "connection", "service"],
             outbound_required?:
               require_outbound and flow.direction == :outgoing and
@@ -234,7 +240,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
         []
     end)
     |> Enum.sort_by(&{&1.name, not &1.outbound_required?, &1.path})
-    |> Enum.uniq_by(& &1.name)
+    |> Enum.uniq_by(&{&1.name, &1.sip_credential_id})
   end
 
   def resolve(tenant_key, selection, options) do

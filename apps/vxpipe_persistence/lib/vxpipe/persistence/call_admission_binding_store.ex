@@ -3,7 +3,7 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStore do
 
   import Ecto.Query
   alias Vxpipe.Calls.{AdmissionClaim, PreparedCall, TelephonyAdmissionClaim}
-  alias Vxpipe.Persistence.{CallIncarnationBinding, PreparedCallRecord}
+  alias Vxpipe.Persistence.{CallIncarnationBinding, PreparedCallRecord, TelephonyLegQuery}
   alias Vxpipe.Persistence.Schema.{Admission, Call, JoinToken, TelephonyLeg}
 
   def bind(repo, subject, incarnation), do: bind(repo, subject, incarnation, :legacy)
@@ -111,10 +111,9 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStore do
     if TelephonyAdmissionClaim.valid_service?(claim) do
       query =
         from(leg in TelephonyLeg,
-          where:
-            leg.call_id == ^call.id and leg.tenant_id == ^call.tenant_id and
-              leg.provider_call_leg_id == ^claim.provider_call_leg_id
+          where: leg.call_id == ^call.id and leg.tenant_id == ^call.tenant_id
         )
+        |> TelephonyLegQuery.for_claim(claim)
 
       case repo.one(query) do
         nil -> {:error, :telephony_leg_not_found}
@@ -139,6 +138,7 @@ defmodule Vxpipe.Persistence.CallAdmissionBindingStore do
              :provider_event_id,
              :provider_connection_id,
              :provider_call_control_id,
+             :provider_call_leg_id,
              :provider_call_session_id,
              :participant_ref,
              :participant_id,

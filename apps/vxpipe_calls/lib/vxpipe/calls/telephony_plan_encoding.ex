@@ -1,6 +1,7 @@
 defmodule Vxpipe.Calls.TelephonyPlanEncoding do
   @moduledoc "Keeps stored plan bytes and their digests compatible during the connection type rollout."
 
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
   alias Vxpipe.CallEngine.Telephony.ServiceReference
 
   def encode(plan) do
@@ -14,24 +15,39 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
 
   defp map_references(plan, operation) do
     participants =
-      Map.new(plan.participants, fn
-        {id, %{telephony_service: %ServiceReference{} = reference} = participant} ->
-          {id, %{participant | telephony_service: operation.(reference)}}
-
-        entry ->
-          entry
+      Map.new(plan.participants, fn {id, participant} ->
+        {id,
+         participant |> convert(:connection, operation) |> convert(:telephony_service, operation)}
       end)
 
     %{plan | participants: participants}
   end
 
-  defp wire_reference(%{connection_type: nil, configuration_revision: nil} = reference),
-    do: Map.drop(reference, [:connection_type, :configuration_revision])
+  defp convert(participant, key, operation) do
+    case Map.fetch(participant, key) do
+      {:ok, value} -> Map.put(participant, key, operation.(value))
+      :error -> participant
+    end
+  end
+
+  defp wire_reference(%ConnectionIntent{connection_type: nil, sip_credential_id: nil} = intent),
+    do: Map.drop(intent, [:connection_type, :sip_credential_id])
+
+  defp wire_reference(%ConnectionIntent{sip_credential_id: nil} = intent),
+    do: Map.delete(intent, :sip_credential_id)
+
+  defp wire_reference(
+         %ServiceReference{connection_type: nil, configuration_revision: nil} = reference
+       ),
+       do: Map.drop(reference, [:connection_type, :configuration_revision])
 
   defp wire_reference(reference), do: reference
 
   # Other missing or extra fields remain invalid under the codec's exact shape check.
-  defp upgrade_reference(reference)
+  defp upgrade_reference(%ConnectionIntent{} = intent),
+    do: intent |> Map.put_new(:connection_type, nil) |> Map.put_new(:sip_credential_id, nil)
+
+  defp upgrade_reference(%{__struct__: ServiceReference} = reference)
        when not is_map_key(reference, :connection_type) and
               not is_map_key(reference, :configuration_revision),
        do: Map.merge(reference, %{connection_type: nil, configuration_revision: nil})

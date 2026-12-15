@@ -203,7 +203,7 @@ reset_api
 livetests telephony:hangup --all-calls || fail 'account-wide cleanup failed'
 telnyx_empty || fail 'Telnyx left active calls on a later call/application page'
 twilio_empty || fail 'Twilio left active, ringing or queued calls'
-rg -q 'telnyx.*no active calls' "$scratch/out" || fail 'Telnyx verification missing'
+rg -q 'telnyx.*Call Control.*no active calls' "$scratch/out" || fail 'Telnyx verification missing'
 rg -q 'twilio.*no active calls' "$scratch/out" || fail 'Twilio verification missing'
 rg -q 'v3:ended|CAended.json' "$scratch/api/log" && fail 'attempted to end an already completed call'
 rg '^ARGV ' "$scratch/api/log" > "$scratch/argv"
@@ -236,7 +236,17 @@ done
 # depending on the machine's current webhook wiring or Tailscale availability.
 for command in telephony:hangup telnyx:hangup twilio:hangup; do
   reset_api
+  node="$scratch/state/vxp-test-rocksalt"
+  mkdir -p "$node"
+  echo '{"token":"ABcd1234"}' > "$node/sip-route.json"
   livetests "$command" || fail "$command machine cleanup failed"
+  if [[ "$command" == twilio:hangup ]]; then
+    [[ ! -e "$node/sip-stop-ABcd1234" ]] || fail 'Twilio stopped SIP'
+  else
+    [[ -f "$node/sip-stop-ABcd1234" ]] || fail 'SIP hangup was not requested'
+    rm "$node/sip-stop-ABcd1234"
+  fi
+  rm "$node/sip-route.json"
   if [[ "$command" != twilio:hangup ]]; then
     [[ "$(jq -r '[.[] | select(.active)] | map(.call_control_id) | join(",")' "$scratch/api/telnyx.json")" == 'v3:leg-c,v3:leg-e' ]] || fail 'default Telnyx cleanup touched other numbers or left this machine active'
   fi

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE scenario SYSTEM "sipp.dtd">
+<scenario name="Loose router">
+  <send><![CDATA[
+INVITE sip:+15550001000@[remote_ip]:[remote_port] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=z9hG4bK[call_number]invite;rport
+Via: SIP/2.0/UDP 192.0.2.1:5060;branch=z9hG4bKorig[call_number]
+From: <sip:+15550001001@[local_ip]>;tag=caller[call_number]
+To: <sip:+15550001000@[remote_ip]>
+Call-ID: [call_id]
+CSeq: 2 INVITE
+Record-Route: <sip:[local_ip]:[local_port];lr>
+Contact: <sip:+15550001001@192.0.2.1:5060>
+Max-Forwards: 70
+Content-Type: application/sdp
+Content-Length: [len]
+
+v=0
+o=- 123 1 IN IP4 127.0.0.1
+s=SIPp
+c=IN IP4 127.0.0.1
+t=0 0
+m=audio [media_port] RTP/AVP 0
+a=rtpmap:0 PCMU/8000
+a=ptime:20
+a=sendrecv
+]]></send>
+  <recv response="100" timeout="5000"/>
+  <recv response="180" timeout="5000"/>
+  <recv response="200" timeout="5000"/>
+  <send><![CDATA[
+ACK sip:+15550001000@[remote_ip]:[remote_port] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=z9hG4bK[call_number]ACK;rport
+Via: SIP/2.0/UDP 192.0.2.1:5060;branch=z9hG4bKorig[call_number]
+From: <sip:+15550001001@[local_ip]>;tag=caller[call_number]
+To: <sip:+15550001000@[remote_ip]>[peer_tag_param]
+Call-ID: [call_id]
+CSeq: 2 ACK
+Contact: <sip:+15550001001@[local_ip]:[local_port]>
+Max-Forwards: 70
+Content-Length: [len]
+
+]]></send>
+  <recv request="BYE" timeout="9000"/>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+
+]]></send>
+</scenario>

@@ -46,6 +46,7 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivationTest do
              )
 
     assert is_nil(prepared.request.media_url)
+    assert prepared.request.leg.remote_attempt_id == claim.remote_attempt_id
     assert {:ok, %{submission: %{status: :accepted}}} = IncomingLegActivation.submit(prepared)
   end
 

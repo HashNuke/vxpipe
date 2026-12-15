@@ -95,7 +95,7 @@ defmodule Vxpipe.Gateway.TestTelephonyServiceRepository do
     }
 
     attributes =
-      if provider == "telnyx",
+      if provider == "telnyx" and options[:connection_type] != "sip",
         do:
           Map.merge(attributes, %{
             "credential_name" => "telnyx",
@@ -107,7 +107,7 @@ defmodule Vxpipe.Gateway.TestTelephonyServiceRepository do
     {:ok, service} = TelephonyService.new(tenant, attributes)
 
     service =
-      if provider == "telnyx",
+      if provider == "telnyx" and options[:connection_type] != "sip",
         do: %{
           service
           | credential_id: credential_id,

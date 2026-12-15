@@ -63,19 +63,20 @@ defmodule Vxpipe.Persistence.TelnyxRouting do
   def validate_application(_repo, _service), do: :ok
 
   def publication_conflict?(repo, flow, revision) do
-    numbers =
-      from(r in TelephonyRoute,
-        join: s in TelephonyService,
-        on: s.tenant_id == r.tenant_id and s.name == r.service,
-        where:
-          r.flow_revision_id == ^revision.id and s.provider == "telnyx" and
-            s.credential_name == "telnyx" and is_nil(s.provider_connection_id),
-        select: r.number
-      )
-
     repo.exists?(
-      from([r, _service, _revision, routed_flow] in shared_routes(),
-        where: routed_flow.id != ^flow.id and r.number in subquery(numbers)
+      from([active, _, published] in published_routes(),
+        join: current in TelephonyService,
+        on: current.tenant_id == active.tenant_id and current.name == active.service,
+        join: candidate in TelephonyRoute,
+        on: candidate.flow_revision_id == ^revision.id and candidate.number == active.number,
+        join: next in TelephonyService,
+        on: next.tenant_id == candidate.tenant_id and next.name == candidate.service,
+        where:
+          published.id != ^flow.id and current.provider == "telnyx" and next.provider == "telnyx",
+        where:
+          current.connection_type == "sip" or next.connection_type == "sip" or
+            (current.credential_name == "telnyx" and is_nil(current.provider_connection_id) and
+               next.credential_name == "telnyx" and is_nil(next.provider_connection_id))
       )
     )
   end

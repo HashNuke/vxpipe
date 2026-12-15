@@ -2,6 +2,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
   @moduledoc false
 
   alias Vxpipe.CallEngine.{Error, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.Flow.ConnectionIntent
   alias Vxpipe.CallEngine.Telephony.ServiceReference
   alias Vxpipe.Calls.TelephonyServices
 
@@ -63,6 +64,12 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
           else: participant.outbound_from
 
       cond do
+        not ConnectionIntent.matches_login?(
+          participant.connection.sip_credential_id,
+          service.sip_credential_id
+        ) ->
+          {:halt, unavailable(["participants", key, "connection", "sip_credential_id"])}
+
         not supports_participant?(plan, key, participant, service) ->
           {:halt, unavailable(service_path(key))}
 
@@ -87,7 +94,11 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
 
   defp supports_participant?(plan, key, participant, service) do
     with {:ok, connection} <- Vxpipe.Calls.TelephonyService.connection(service) do
-      (participant.connection.admission != :transfer or :transfer in connection.capabilities) and
+      ConnectionIntent.accepts_type?(
+        participant.connection.connection_type,
+        Atom.to_string(connection.type)
+      ) and
+        (participant.connection.admission != :transfer or :transfer in connection.capabilities) and
         (:keypad in connection.capabilities or not keypad_required?(plan, key))
     else
       _ -> false
@@ -115,6 +126,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
         when tenant == plan.tenant_id ->
           requirement = %{
             name: name,
+            sip_credential_id: participant.connection.sip_credential_id,
             path: service_path(ref),
             reference: reference,
             outbound_required?: outbound_required?(plan, ref)

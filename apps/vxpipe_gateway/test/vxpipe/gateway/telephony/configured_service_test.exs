@@ -5,6 +5,46 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredServiceTest do
   alias Vxpipe.Providers.Telnyx.Adapter
   alias Vxpipe.Providers.Twilio.Adapter, as: TwilioAdapter
 
+  test "Telnyx SIP scopes the direct adapter to the tenant and trunk without HTTP secrets" do
+    options =
+      Keyword.merge(valid_options(), connection_type: :sip, required_capabilities: [:transfer])
+
+    assert {:ok, service} = ConfiguredService.new(options)
+    assert service.transport == :direct
+    assert service.identity.connection_type == :sip
+    assert service.public_base_url == nil
+    assert service.verifier_options == []
+
+    assert service.adapter_options == [
+             tenant: "tenantkey1234567",
+             trunk: "voice-application-1",
+             service: "telnyx-primary",
+             from: "+15550001000"
+           ]
+
+    for feature <- [:detection, :playback, :recovery] do
+      assert {:error, :invalid_telephony_service_configuration} =
+               ConfiguredService.new(Keyword.put(options, :required_capabilities, [feature]))
+    end
+  end
+
+  test "a stored SIP binding resolves without borrowing a Call Control application" do
+    snapshot = Vxpipe.Gateway.TestTelephonyServiceRepository.snapshot(valid_options())
+
+    stored = %{
+      snapshot.service
+      | connection_type: "sip",
+        credential_name: nil,
+        credential_owner: nil,
+        application_owner: nil
+    }
+
+    assert {:ok, service} = ConfiguredService.from_snapshot(%{snapshot | service: stored}, nil)
+    assert service.identity.service_reference.connection_type == "sip"
+    refute Keyword.has_key?(service.adapter_options, :api_key)
+    assert service.public_base_url == nil
+  end
+
   test "a second Telnyx connection needs neither a public URL nor webhook callbacks" do
     options =
       valid_options()

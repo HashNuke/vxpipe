@@ -630,3 +630,13 @@ if Code.ensure_loaded?(Vxpipe.Gateway.HTTP.PublicOrigin) do
       ]
     ]
 end
+
+if trunks = nonempty_env.("VXPIPE_SIP_TRUNKS") do
+  case JSON.decode(trunks) do
+    {:ok, entries} when is_list(entries) ->
+      config :vxpipe_gateway, Vxpipe.Gateway.Application, sip_trunks: entries
+
+    _ ->
+      raise "VXPIPE_SIP_TRUNKS must be a JSON array"
+  end
+end

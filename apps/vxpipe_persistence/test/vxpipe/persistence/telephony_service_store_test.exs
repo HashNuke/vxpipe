@@ -40,6 +40,39 @@ defmodule Vxpipe.Persistence.TelephonyServiceStoreTest do
     ]
   end
 
+  test "a Telnyx SIP service survives storage and resolves only for its tenant", data do
+    input =
+      Map.merge(attributes(data.credential), %{
+        "connection_type" => "sip",
+        "answering_machine_detection" => "disabled"
+      })
+
+    assert {:ok, service} = TelephonyServices.register(data.tenant.key, input, data.options)
+    assert service.connection_type == "sip"
+
+    assert {:ok, snapshot} =
+             TelephonyServices.resolve(data.tenant.key, service.name, data.options)
+
+    assert TelephonyServices.reference(snapshot.service).connection_type == "sip"
+
+    assert {:error, :provider_credential_unavailable} =
+             TelephonyServices.resolve(data.other.key, service.name, data.options)
+
+    for invalid <- [
+          %{"connection_type" => "memory"},
+          %{"outbound_number" => nil},
+          %{"answering_machine_detection" => "detect"},
+          %{"provider" => "twilio"}
+        ] do
+      assert {:error, :invalid_telephony_service} =
+               TelephonyServices.register(
+                 data.tenant.key,
+                 Map.merge(input, invalid),
+                 data.options
+               )
+    end
+  end
+
   test "registers and reads tenant-local aliases with distinct canonical identities", data do
     assert {:ok, service} =
              TelephonyServices.register(

@@ -62,6 +62,39 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
   end
 
   @impl true
+  def sip_credentials(context, service, operation) do
+    with_repository(context, fn repo ->
+      transaction(repo, fn ->
+        TelnyxRouting.lock(repo, :read)
+        lock = if match?({:fetch, _}, operation), do: "FOR SHARE", else: "FOR UPDATE"
+
+        query =
+          from(s in TelephonyService,
+            join: t in assoc(s, :tenant),
+            where:
+              t.key == ^service.tenant_key and s.public_id == ^service.id and
+                s.name == ^service.name and s.provider == "telnyx" and s.connection_type == "sip" and
+                is_nil(s.credential_name) and not is_nil(s.credential_id)
+          )
+
+        query =
+          if lock == "FOR SHARE", do: lock(query, "FOR SHARE"), else: lock(query, "FOR UPDATE")
+
+        with %TelephonyService{} = row <- repo.one(query, @query_options),
+             current = metadata(row, service.tenant_key),
+             true <-
+               current.credential_id == service.credential_id and
+                 current.provider_connection_id == service.provider_connection_id,
+             {:ok, _} <- lock_credential(context, current) do
+          Vxpipe.Persistence.SIPCredentialStore.apply_operation(context, current, row, operation)
+        else
+          _ -> {:error, :provider_credential_unavailable}
+        end
+      end)
+    end)
+  end
+
+  @impl true
   def register(context, %Service{} = service) do
     with :ok <- Service.validate(service) do
       with_repository(context, fn repo ->
@@ -445,8 +478,14 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
 
   defp fetch_metadata(repo, query) do
     case repo.one(query, @query_options) do
-      nil -> {:error, :telephony_service_not_found}
-      {stored, tenant_key} -> {:ok, metadata(stored, tenant_key)}
+      nil ->
+        {:error, :telephony_service_not_found}
+
+      {%{sip_credential_id: id, sip_ciphertext: nil}, _} when not is_nil(id) ->
+        {:error, :provider_credential_unavailable}
+
+      {stored, tenant_key} ->
+        {:ok, metadata(stored, tenant_key)}
     end
   end
 
@@ -472,6 +511,8 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
       name: stored.name,
       ingress_key: stored.ingress_key,
       provider: stored.provider,
+      connection_type: stored.connection_type,
+      sip_credential_id: stored.sip_credential_id,
       provider_connection_id: stored.provider_connection_id,
       credential_id: stored.credential_id,
       credential_name: stored.credential_name,

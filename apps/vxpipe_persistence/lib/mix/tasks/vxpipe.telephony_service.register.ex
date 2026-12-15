@@ -17,6 +17,9 @@ defmodule Mix.Tasks.Vxpipe.TelephonyService.Register do
   the effective tenant-or-platform credential must contain its verification public_key.
   Legacy bindings instead supply credential_id. Legacy Telnyx also requires public_key;
   Twilio omits it and uses its account SID as provider_connection_id.
+  For an IP-authenticated Telnyx SIP trunk supply connection_type "sip",
+  the trunk ID as provider_connection_id, the tenant credential_id and public_key,
+  an authorized outbound_number and disabled answering machine detection.
   Optional fields are outbound_number,
   answering_machine_detection (disabled or detect), media_token_ttl_ms and
   webhook_tolerance_seconds. Legacy credentials must belong to the same tenant/provider.
