@@ -67,7 +67,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     ]
 
     options =
-      if context[:live_providers] do
+      if context[:live_providers] || context[:live_sip_mixed] do
         options
       else
         Keyword.put(options, :number_reader, &synthetic_inventory/2)
@@ -1483,19 +1483,12 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
 
   @tag :integration
   test "a SIPp call reaches the published tenant flow through the saved SIP trunk", context do
-    alias Vxpipe.Gateway.Telephony.SIP.{Configuration, Trunk}
+    alias Vxpipe.Gateway.Telephony.SIP.Trunk
     alias Vxpipe.Gateway.TestSIPCaller
 
-    fixture = ConfiguredTelephonyFixture.new(context.options, synthetic_settings())
+    fixture = sip_fixture(context)
     publication = ConfiguredTelephonyFixture.publish_sip(fixture)
     tenant = fixture.tenant.key
-    original = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
-
-    on_exit(fn -> cleanup(tenant) end)
-
-    configured = synthetic_engine_settings(original)
-    runtime = Keyword.take(configured, [:speech_to_text, :text_to_speech])
-    fixture = %{fixture | options: Keyword.put(fixture.options, :speech_runtime, runtime)}
     [peer, local] = TestSIPCaller.ports(2)
 
     config = %{
@@ -1512,13 +1505,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       "remote_media_ports" => [1024, 65535]
     }
 
-    http =
-      Vxpipe.Gateway.Application.http_options(
-        http: ConfiguredTelephonyFixture.endpoint_options(fixture),
-        managed_cleanup: [enabled: true]
-      )
-
-    [spec] = Configuration.children([config], http)
+    spec = sip_spec(fixture, config)
     trunk = start_supervised!(spec)
     assert Trunk.port(trunk) == local
 
@@ -1536,13 +1523,221 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert_receive {:DOWN, ^monitor, :process, _, _}, 5000
     assert {_, 0} = Task.await(client, 12000)
 
-    await("SIP carrier cleanup completion", 5000, fn ->
-      assert {:ok, stored} = Calls.fetch_call(tenant, call.id, fixture.options)
-      stored.gateway_cleanup_completed_at
+    assert_sip_completed(fixture, call)
+    assert_media_released(config)
+  end
+
+  @tag :live_sip_mixed
+  @tag capture_log: [level: :warning]
+  @tag timeout: 120_000
+  test "a saved SIP caller reaches a different tenant on Telnyx Call Control", context do
+    alias Vxpipe.Gateway.{TestSIPCall, TestSIPCarrier}
+    start_supervised!({Registry, keys: :unique, name: LiveTelephonyPeerSocket.Registry})
+    receiver = websocket_receiver(context)
+    publication = ConfiguredTelephonyFixture.publish_telnyx_receiver(receiver)
+    caller = ConfiguredTelephonyFixture.new_sip_caller(context.options)
+    tenant = caller.tenant.key
+    on_exit(fn -> cleanup(tenant) end)
+    refute tenant == receiver.tenant.key
+
+    TestSIPCarrier.with_published_call(tenant, "saved-sip", fn setup ->
+      # The runner always assigns the second number to SIP. Reverse the
+      # dial direction to leave the first number on the webhook application.
+      carrier = %{
+        setup
+        | origin: setup.destination,
+          destination: setup.origin,
+          config: Map.put(setup.config, "numbers", [])
+      }
+
+      ConfiguredTelephonyFixture.configure_sip(caller, carrier)
+      dial_published_sip(caller, carrier)
+      call = await_incoming_call(receiver, publication)
+      binding = await_peer_binding(receiver, call, call.plan.entry_caller)
+      assert binding.tenant_id == receiver.tenant.key
+      assert is_nil(binding.connection_type)
+      assert is_binary(binding.provider_call_control_id)
+
+      await("WebSocket media attached to the receiving room", 5_000, fn ->
+        match?(
+          {:ok, %{attachment: %{admission: :main}}},
+          MediaSupervisor.snapshot(binding.client_state_leg_id)
+        )
+      end)
+
+      monitor = monitor_call(receiver, call)
+
+      assert :ok = TestSIPCall.hangup(carrier.guard, "qa-out")
+      assert_receive {:sip_event, %{leg_id: "qa-out", kind: :ended, end_reason: :hangup}}, 5_000
+      assert_receive {:DOWN, ^monitor, :process, _, _}, 10_000
+
+      await("Call Control cleanup", 10_000, fn ->
+        {:ok, stored} = Calls.fetch_call(receiver.tenant.key, call.id, receiver.options)
+        stored.state == :ended and not is_nil(stored.gateway_cleanup_completed_at)
+      end)
+
+      assert {:ok, %{calls: []}} = Calls.list_calls(caller.principal, caller.options)
+      assert {:ok, page} = Calls.list_calls(receiver.principal, receiver.options)
+      assert Enum.map(page.calls, & &1.id) == [call.id]
+      assert_media_released(carrier.config)
     end)
   end
 
-  defp synthetic_engine_settings(original) do
+  defp websocket_receiver(context) do
+    settings = %{
+      synthetic_settings()
+      | public_url: System.fetch_env!("TELEPHONY_TEST_PUBLIC_URL"),
+        application_id: System.fetch_env!("TELNYX_APP_ID"),
+        telnyx_key: System.fetch_env!("TELNYX_API_KEY"),
+        public_key: System.fetch_env!("TELNYX_PUBLIC_KEY"),
+        account_sid: nil,
+        auth_token: nil,
+        numbers: %{"telnyx" => System.fetch_env!("TELNYX_TEST_FROM")}
+    }
+
+    track_live_calls(context, settings)
+    fixture = sip_fixture(context, true, settings)
+    start_live_endpoint(fixture, LiveTelephonyPeerSocket, true)
+  end
+
+  @tag :live_sip_restart
+  @tag capture_log: [level: :warning]
+  @tag timeout: 60_000
+  test "an active published SIP call ends once on supervised restart and releases media",
+       context do
+    exercise_published_sip(context, :restart)
+  end
+
+  @tag :live_sip_startup
+  @tag capture_log: [level: :warning]
+  @tag timeout: 60_000
+  test "a Telnyx caller hangs up during published SIP room startup", context do
+    exercise_published_sip(context, :startup)
+  end
+
+  defp exercise_published_sip(context, mode) do
+    alias Vxpipe.Gateway.TestSIPCarrier
+
+    fixture = sip_fixture(context, mode != :startup)
+    tenant = fixture.tenant.key
+
+    TestSIPCarrier.with_published_call(tenant, "saved-sip", fn carrier ->
+      publication = ConfiguredTelephonyFixture.publish_sip(fixture, carrier)
+      spec = dial_published_sip(fixture, carrier)
+      assert_receive {:test_stt_transport_started, _, _}, 6_000
+      call = await_incoming_call(fixture, publication)
+      monitor = monitor_call(fixture, call)
+      interrupt_sip_call(mode, call, spec, carrier.guard)
+      assert_receive {:sip_event, %{leg_id: "qa-out", kind: :ended}}, 5_000
+      assert_receive {:DOWN, ^monitor, :process, _, _}, 5_000
+      if mode == :restart, do: start_registered_trunk(spec)
+      assert_media_released(carrier.config)
+      history = assert_sip_completed(fixture, call)
+      assert_private_history(history, carrier.login)
+    end)
+  end
+
+  defp dial_published_sip(fixture, carrier) do
+    alias Vxpipe.Gateway.TestSIPCarrier
+    alias Vxpipe.Gateway.Telephony.ConfiguredService
+    {:ok, snapshot} = TelephonyServices.resolve(fixture.tenant.key, "saved-sip", fixture.options)
+    {:ok, service} = ConfiguredService.from_snapshot(snapshot, nil)
+    spec = sip_spec(fixture, carrier.config)
+    start_registered_trunk(spec)
+    :carrier = TestSIPCarrier.dial_room(carrier, service)
+    assert_receive {:sip_event, %{leg_id: "qa-out", kind: :answered}}, 8_000
+    spec
+  end
+
+  defp interrupt_sip_call(:restart, call, spec, _guard) do
+    assert :ok = CallEngine.TestCallStartup.await_open(call.plan)
+    # Preserve TLS for BYE while interrupting the active account.
+    stop_supervised!(spec.id)
+  end
+
+  defp interrupt_sip_call(:startup, call, _spec, guard) do
+    # Hold the recognition transport's ready signal. The call has answered
+    # but caller audio is still gated when the real caller sends BYE.
+    assert :opening_audio =
+             CallEngine.RoomAuthority.input_admission(call.tenant_key, call.room_id)
+
+    assert :ok = Vxpipe.Gateway.TestSIPCall.hangup(guard, "qa-out")
+  end
+
+  defp start_registered_trunk(spec) do
+    pid = start_supervised!(spec)
+    assert is_integer(Vxpipe.Gateway.Telephony.SIP.Trunk.port(pid))
+  end
+
+  defp sip_fixture(context, ready? \\ true, settings \\ synthetic_settings()) do
+    fixture = ConfiguredTelephonyFixture.new(context.options, settings)
+    tenant = fixture.tenant.key
+    original = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
+
+    on_exit(fn -> cleanup(tenant) end)
+
+    configured = synthetic_engine_settings(original, ready?)
+    runtime = Keyword.take(configured, [:speech_to_text, :text_to_speech])
+    %{fixture | options: Keyword.put(fixture.options, :speech_runtime, runtime)}
+  end
+
+  defp sip_spec(fixture, config) do
+    alias Vxpipe.Gateway.Telephony.SIP.Configuration
+
+    http =
+      Vxpipe.Gateway.Application.http_options(
+        http: ConfiguredTelephonyFixture.endpoint_options(fixture),
+        managed_cleanup: [enabled: true]
+      )
+
+    [spec] = Configuration.children([config], http)
+    spec
+  end
+
+  defp assert_sip_completed(fixture, call) do
+    alias Vxpipe.Persistence.Schema.{Call, TelephonyLeg, UsageObservation}
+
+    await("SIP carrier cleanup completion", 5_000, fn ->
+      stored = Repo.get_by!(Call, public_id: call.id)
+
+      stored.state == :ended and stored.gateway_cleanup_required and
+        not is_nil(stored.gateway_cleanup_completed_at)
+    end)
+
+    stored = Repo.get_by!(Call, public_id: call.id)
+    assert [%{state: "ended"}] = Repo.all_by(TelephonyLeg, call_id: stored.id)
+    usage = Repo.all_by(UsageObservation, call_id: stored.id, capability: :telephony)
+    assert [_terminal] = Enum.reject(usage, &(&1.outcome == :in_progress))
+
+    for %{measurement: measurement} when is_map(measurement) <- usage do
+      assert measurement["provenance"] == "locally_measured"
+      assert measurement["component"] in ["carrier_legs", "connection_duration"]
+    end
+
+    assert {:ok, page} = Calls.list_calls(fixture.principal, fixture.options)
+    assert Enum.map(page.calls, & &1.id) == [call.id]
+    assert {:ok, facts} = Calls.fetch_call_facts(fixture.principal, call.id, fixture.options)
+    {page, facts, usage}
+  end
+
+  defp assert_private_history(history, login) do
+    encoded = :erlang.term_to_binary(history)
+
+    if :binary.match(encoded, [login.username, login.password]) != :nomatch,
+      do: flunk("SIP login appeared in call history")
+  end
+
+  defp assert_media_released(config) do
+    alias Vxpipe.Gateway.Telephony.SIP.{Configuration, Ports}
+    options = Configuration.trunk!(config)
+
+    for port <- options[:media_ports], rem(port, 2) == 0 do
+      assert {:ok, pair} = Ports.reserve(options[:media_ip], port..(port + 1))
+      Ports.close(pair)
+    end
+  end
+
+  defp synthetic_engine_settings(original, stt_ready? \\ true) do
     original
     |> ConfiguredTelephonyFixture.engine_settings(
       wire_module: CallEngine.TestTextToSpeechTransport,
@@ -1553,7 +1748,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
       fn settings ->
         Keyword.merge(settings,
           wire_module: CallEngine.TestSpeechToTextTransport,
-          wire_options: [observer: self(), ready_on_start: true]
+          wire_options: [observer: self(), ready_on_start: stt_ready?]
         )
       end
     )
@@ -1729,12 +1924,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         |> Map.reject(fn {_endpoint, number} -> is_nil(number) end)
     }
 
-    cleanup_scope =
-      LiveTelephonyCallCleanup.open(context.carrier_cleanup, Map.values(settings.numbers))
-
-    on_exit(fn ->
-      assert :ok = LiveTelephonyCallCleanup.close(cleanup_scope, context.carrier_cleanup)
-    end)
+    track_live_calls(context, settings)
 
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
@@ -1766,6 +1956,20 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         else: ConfiguredTelephonyFixture.new(options, settings)
 
     on_exit(fn -> cleanup(fixture.tenant.key) end)
+    start_live_endpoint(fixture, media_socket, managed?)
+  end
+
+  defp track_live_calls(context, settings) do
+    cleanup_scope =
+      LiveTelephonyCallCleanup.open(context.carrier_cleanup, Map.values(settings.numbers))
+
+    on_exit(fn ->
+      assert :ok = LiveTelephonyCallCleanup.close(cleanup_scope, context.carrier_cleanup)
+    end)
+  end
+
+  defp start_live_endpoint(fixture, media_socket, managed?) do
+    settings = fixture.settings
     port = System.fetch_env!("TELEPHONY_TEST_PORT") |> String.to_integer()
 
     endpoint_options =
@@ -1777,7 +1981,9 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
         :telephony,
         &Keyword.merge(&1,
           twilio_media_socket: media_socket,
-          media_socket: media_socket
+          media_socket: media_socket,
+          usage_repository: Keyword.fetch!(fixture.options, :usage_repository),
+          call_repository: Keyword.fetch!(fixture.options, :call_repository)
         )
       )
 

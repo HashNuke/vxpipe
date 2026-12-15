@@ -148,10 +148,43 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
     %{outgoing: outgoing, incoming: incoming, to: Map.fetch!(fixture.settings.numbers, receiving)}
   end
 
-  def publish_sip(fixture) do
+  def publish_sip(fixture, carrier \\ nil) do
+    connection = configure_sip(fixture, carrier)
+
+    incoming =
+      fixture
+      |> source(:incoming, "telnyx", "telnyx")
+      |> put_in([:defaults, :capabilities, :speech_to_text, :options, :sample_rate], 8000)
+      |> update_in([:participants, "human", :connection], &Map.merge(&1, connection))
+
+    publish_source(fixture, incoming)
+  end
+
+  def publish_telnyx_receiver(fixture) do
+    publish_source(fixture, source(fixture, :incoming, "telnyx", "telnyx"))
+  end
+
+  def new_sip_caller(options) do
+    {:ok, tenant, key} = Administration.bootstrap_tenant("SIP caller", [:calls], options)
+    {:ok, principal} = Calls.authenticate(tenant.key, key.secret, :calls, options)
+
+    %__MODULE__{
+      tenant: tenant,
+      key: key,
+      principal: principal,
+      options: options,
+      settings: %{public_url: "https://telephony.example.test"}
+    }
+  end
+
+  def configure_sip(fixture, carrier) do
     key = Base.encode64(:binary.copy(<<2>>, 32))
     tenant = fixture.tenant.key
-    number = "+15550001000"
+
+    {trunk, outbound, incoming_number} =
+      if carrier,
+        do: {carrier.config["trunk"], carrier.origin, carrier.destination},
+        else: {"qa-trunk", "+15550001000", "+15550001000"}
 
     credential =
       provision(
@@ -171,29 +204,31 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
                  "provider" => "telnyx",
                  "ingress_key" => "qa-sip-in",
                  "connection_type" => "sip",
-                 "provider_connection_id" => "qa-trunk",
+                 "provider_connection_id" => trunk,
                  "credential_id" => credential.id,
                  "public_key" => key,
-                 "outbound_number" => number,
+                 "outbound_number" => outbound,
                  "answering_machine_detection" => "disabled"
                },
                fixture.options
              )
 
-    incoming =
-      fixture
-      |> source(:incoming, "telnyx", "telnyx")
-      |> put_in([:defaults, :capabilities, :speech_to_text, :options, :sample_rate], 8000)
-      |> update_in(
-        [:participants, "human", :connection],
-        &Map.merge(&1, %{
-          service: "saved-sip",
-          connection_type: "sip",
-          number: number
-        })
-      )
+    if carrier do
+      login = carrier.login
 
-    publish_source(fixture, incoming)
+      {:ok, id} =
+        Calls.SIPCredentials.put(
+          tenant,
+          "saved-sip",
+          login.username,
+          login.password,
+          fixture.options
+        )
+
+      %{service: "saved-sip", sip_credential_id: id, number: incoming_number}
+    else
+      %{service: "saved-sip", connection_type: "sip", number: incoming_number}
+    end
   end
 
   def publish_caller_recovery(fixture, key \\ "synthetic-scribe", vad? \\ false) do

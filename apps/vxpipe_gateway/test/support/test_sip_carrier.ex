@@ -36,6 +36,21 @@ defmodule Vxpipe.Gateway.TestSIPCarrier do
   end
 
   def read(login_id \\ nil) do
+    {carrier, input} = read_input("tenantkey1234567", "qa-sip")
+    options = Configuration.trunk!(carrier.config)
+    login = credential(input, login_id || options[:trunk])
+    %{carrier | config: Keyword.put(options, :credential, login)}
+  end
+
+  def with_published_call(tenant, service, run) do
+    Process.flag(:sensitive, true)
+    {carrier, input} = read_input(tenant, service)
+    %{"username" => username, "password" => password} = Map.fetch!(input, "login")
+    {:ok, login} = Vxpipe.Calls.SIPCredentials.new(username, password)
+    with_guard(Map.put(carrier, :login, login), run)
+  end
+
+  defp read_input(tenant, service) do
     assert System.get_env("VXPIPE_LIVETESTS_RUNNER") == "1"
 
     setup = IO.read(:stdio, :line)
@@ -51,44 +66,40 @@ defmodule Vxpipe.Gateway.TestSIPCarrier do
 
     assert origin != destination, "the two QA numbers must be distinct"
     # Telnyx Europe signaling and published RTP networks from https://sip.telnyx.com/
-    options =
-      Configuration.trunk!(%{
-        "tenant" => "tenantkey1234567",
-        "service" => "qa-sip",
-        "profile" => "telnyx_tls",
-        "trunk" => trunk,
-        "domain" => "sip.telnyx.eu",
-        "bind" => [ip, 25061],
-        "peers" => [["185.246.41.140", 5061], ["185.246.41.141", 5061]],
-        "numbers" => [destination],
-        "media_ip" => ip,
-        "media_ports" => [28000, 28019],
-        "remote_media_ips" => ~w(
+    config = %{
+      "tenant" => tenant,
+      "service" => service,
+      "profile" => "telnyx_tls",
+      "trunk" => trunk,
+      "domain" => "sip.telnyx.eu",
+      "bind" => [ip, 25061],
+      "peers" => [["185.246.41.140", 5061], ["185.246.41.141", 5061]],
+      "numbers" => [destination],
+      "media_ip" => ip,
+      "media_ports" => [28000, 28019],
+      "remote_media_ips" => ~w(
         36.255.198.128/25 50.114.136.128/25 50.114.144.0/21
         64.16.226.0/24 64.16.227.0/24 64.16.228.0/24 64.16.229.0/24 64.16.230.0/24
         64.16.248.0/24 64.16.249.0/24 103.115.244.128/25 103.115.247.0/24
         185.246.41.128/25 185.246.42.128/28 185.246.43.0/24
       ),
-        "remote_media_ports" => [16384, 32768]
-      })
-
-    login = credential(input, login_id || trunk)
-
-    %{
-      config: Keyword.put(options, :credential, login),
-      origin: origin,
-      destination: destination,
-      stop: stop
+      "remote_media_ports" => [16384, 32768]
     }
+
+    {%{config: config, origin: origin, destination: destination, stop: stop}, input}
   end
 
   def with_room_call(run) do
     id = Vxpipe.Calls.PublicId.uuid()
-    carrier = read(id)
+    carrier = Map.put(read(id), :login_id, id)
+    with_guard(carrier, run)
+  end
+
+  defp with_guard(carrier, run) do
     guard = start_supervised!({TestSIPCall, {self(), carrier.stop}})
 
     try do
-      run.(Map.merge(carrier, %{login_id: id, guard: guard}))
+      run.(Map.put(carrier, :guard, guard))
     catch
       kind, reason ->
         if TestSIPCall.close(guard) != :ok, do: IO.warn("SIP teardown unconfirmed")
