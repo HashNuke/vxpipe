@@ -296,6 +296,8 @@ test("tenant Telnyx stories manage multiple SIP logins separately from the Voice
   const switchTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
   switchTab("SIP credentials");
   expect(screen.getByRole("button", { name: "Remove demoSupport" })).toBeDisabled();
+  expect(screen.getByText("demoSupport").parentElement).toHaveTextContent("demoSupport (2 flows)");
+  expect(screen.getByText("demoSales").parentElement).toHaveTextContent("demoSales (unused)");
   fireEvent.click(screen.getByRole("button", { name: "Add credentials" }));
   const password = screen.getByLabelText("SIP password");
   expect(password).toHaveAttribute("type", "password");
@@ -330,6 +332,9 @@ test("SIP logins are scoped to a tenant in the Telnyx preview", () => {
 
 test("returning to SIP after cancelling the add story shows the list and drops password drafts", () => {
   renderConnected(<OnboardingStory scenario="telnyx-override" sipPreview="add" theme="light" />);
+  expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+  expect(screen.getByRole("tab", { name: "SIP credentials" })).not.toHaveFocus();
+  expect(document.activeElement).toHaveAttribute("data-telnyx-settings");
   fireEvent.click(screen.getByRole("button", { name: "Save credentials" }));
   expect(screen.getByRole("alert")).toHaveTextContent("SIP username");
   fireEvent.change(screen.getByLabelText("SIP password"), { target: { value: "temporary-demo" } });

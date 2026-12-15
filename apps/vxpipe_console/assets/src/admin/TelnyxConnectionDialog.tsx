@@ -60,7 +60,7 @@ export function TelnyxConnectionDialog({ content, formKey, wrapForm, ...props }:
 
   const form = <TelnyxConnectionForm key={formKey} {...props} onTest={testCredentials} />;
   return <SetupDialog title="Telnyx" anchorTop busy={busy} onClose={props.onClose}
-    initialFocusSelector={wrapForm ? '[role="tab"][data-state="active"]' : canEditSelected && !content ? "[data-connection-edit]"
+    initialFocusSelector={wrapForm ? '[data-telnyx-settings]' : canEditSelected && !content ? "[data-connection-edit]"
       : content || selected ? "[aria-label='Close dialog']" : undefined}
     headerContent={<ConnectionHeader name="Telnyx" scope={props.scope}
       logo={<img src={telnyxIcon} alt="" width={28} height={28} />} />}>
@@ -121,6 +121,7 @@ function TelnyxConnectionForm({
   );
 
   useEffect(() => {
+    if (bodyRef.current?.closest("[inert]")) return;
     if (credentialsChanged) fieldsRef.current?.querySelector("input")?.focus();
     else if (!inheritedCredentials && editRef.current) editRef.current.focus();
     else if (selected) bodyRef.current?.closest("[role=dialog]")
