@@ -182,6 +182,24 @@ if [[ "$*" == *live_sip* ]]; then
      answered_at:"2026-01-01T00:00:00Z", finished_at:"2026-01-01T00:00:02Z",
      hangup_cause:"NORMAL_CLEARING"}]}' > "$FAKE_API_DIR/records.json"
   echo sip >> "$FAKE_API_DIR/order"
+  if [[ "$*" == *live_sip_mixed* ]]; then
+    [[ "$*" == *vxpipe_console/test/integration/live_telephony_test.exs* ]] || exit 24
+    [[ -n "$TELEPHONY_TEST_PUBLIC_URL" && -n "$TELEPHONY_TEST_PORT" ]] || exit 25
+    jq -e --arg app "$TELNYX_APP_ID" --arg ws "$TELNYX_TEST_FROM" --arg sip "$TELNYX_TEST_TO" \
+      '.mode == "mixed" and .app == $app and .origin == $ws and .destination == $sip' <<< "$setup" >/dev/null || exit 26
+    jq -c --arg app "$TELNYX_APP_ID" '.data |= map(select(.direction=="inbound") |
+      .cli as $cli | .cli=.cld | .cld=$cli | .connection_id=$app | .is_callcontrol=true)' \
+      "$FAKE_API_DIR/records.json" > "$FAKE_API_DIR/mixed"
+    mv "$FAKE_API_DIR/mixed" "$FAKE_API_DIR/records.json"
+    echo mixed >> "$FAKE_API_DIR/order"
+  fi
+  for mode in restart startup; do
+    if [[ "$*" == *live_sip_"$mode"* ]]; then
+      [[ "$*" == *vxpipe_console/test/integration/live_telephony_test.exs* ]] || exit 22
+      jq -e --arg mode "$mode" '.mode == $mode' <<< "$setup" >/dev/null || exit 23
+      echo "$mode" >> "$FAKE_API_DIR/order"
+    fi
+  done
   if [[ "$*" == *live_sip_loss* ]]; then
     [[ "$*" == *carrier_test.exs* ]] || exit 20
     jq -e '.mode == "loss"' <<< "$setup" >/dev/null || exit 21
@@ -489,6 +507,12 @@ livetests run --only live_sip_room || fail "SIP room test failed"
 livetests run --only live_sip_loss || fail "SIP loss test failed"
 [[ "$(cat "$scratch/api/order")" == $'sip\nloss' ]] || fail "SIP loss bypassed the dedicated runner"
 [[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "SIP loss changed routing"
+for mode in restart startup mixed; do
+  : > "$scratch/api/order"
+  livetests run --only "live_sip_$mode" || fail "SIP $mode test failed"
+  [[ "$(cat "$scratch/api/order")" == $'sip\n'"$mode" ]] || fail "SIP $mode bypassed the dedicated runner"
+  [[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "SIP $mode changed routing"
+done
 # Ctrl+C reaches the foreground group. The dialog owner must still send BYE.
 touch "$scratch/api/interrupt"
 rm -f "$scratch/api/cdr-check"

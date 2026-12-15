@@ -11,7 +11,7 @@ echo '2026-01-01T00:00:00Z' > "$scratch/stop.started"
 report() { echo "$*"; }
 cleanup_error() { echo "$*" >&2; return 1; }
 cleanup_request() {
-  [[ "$1 $2" == 'telnyx GET' && "$3" == *'filter[connection_id]=123&filter[started_at][gte]=2026-01-01T00:00:00Z'* ]] || return 1
+  [[ "$1 $2" == 'telnyx GET' && "$3" == *'filter[connection_id]='"${record_id:-123}"'&filter[started_at][gte]=2026-01-01T00:00:00Z'* ]] || return 1
   echo "$records"
 }
 # Advance the polling deadline without a real carrier or wall-clock wait.
@@ -50,4 +50,14 @@ records="$(jq -c '.data += [.data[0] + {direction:"inbound"}]' <<< "$records")"
 sip_confirm_end "$scratch/stop" || { echo 'finished pre-answer cancellation was rejected'; exit 1; }
 records="$(jq -c '.data[] += {answered_at:"2026-01-01T00:00:01Z",hangup_cause:"NORMAL_CLEARING"}' <<< "$records")"
 if sip_confirm_end "$scratch/stop"; then echo 'answered call passed pre-answer cancellation'; exit 1; fi
+echo '{"origin":"+100","destination":"+200","trunk":"123","mode":"mixed","app":"456"}' > "$journal"
+record_id=456
+records="$(jq -c '.data |= map(select(.direction=="inbound") | . + {connection_id:"456",is_callcontrol:true})' <<< "$records")"
+if sip_confirm_end "$scratch/stop"; then echo 'wrong direction confirmed a SIP to WebSocket call'; exit 1; fi
+records="$(jq -c '.data[0] += {cli:"200",cld:"100"}' <<< "$records")"
+sip_confirm_end "$scratch/stop" || { echo 'finished Call Control receiver was rejected'; exit 1; }
+records="$(jq -c '.data += [.data[0]]' <<< "$records")"
+if sip_confirm_end "$scratch/stop"; then echo 'duplicate receiver passed the mixed test'; exit 1; fi
+records="$(jq -c '.data |= .[:1] | .data[0].is_callcontrol=false' <<< "$records")"
+if sip_confirm_end "$scratch/stop"; then echo 'unverified receiver passed the mixed test'; exit 1; fi
 echo 'SIP carrier record checks passed'

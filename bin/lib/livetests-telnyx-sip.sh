@@ -97,14 +97,21 @@ sip_confirm_end() {
   if [[ -f "$stop.answered" ]]; then require_answer=true; fi
   started="$(cat "$stop.started")" || return 1
   [[ "$started" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || return 1
-  path="/detail_records?filter[record_type]=sip-trunking&filter[connection_id]=$trunk&filter[started_at][gte]=$started&page[size]=100"
+  # A mixed on-net call can produce only the receiving application's record.
+  # The SIP caller independently waits for its confirmed BYE in ExUnit.
+  local record_connection="$trunk"
+  if jq -e '.mode == "mixed"' "$journal" >/dev/null; then
+    record_connection="$(jq -er '.app | strings | select(test("^[0-9]+$"))' "$journal")" || return 1
+  fi
+  path="/detail_records?filter[record_type]=sip-trunking&filter[connection_id]=$record_connection&filter[started_at][gte]=$started&page[size]=100"
   while (( SECONDS < deadline )); do
     outcome="$(cleanup_request telnyx GET "$path" | sip_ip_response |
       jq -er --argjson passed "$sip_passed" --argjson answered_call "$require_answer" --slurpfile run "$journal" '
         def digits: tostring | ltrimstr("+");
         $run[0] as $r |
         select((.meta.total_pages // 1) <= 1) | .data | arrays |
-        map(select(.connection_id==$r.trunk and
+        (if $r.mode=="mixed" then $r.app else $r.trunk end) as $connection |
+        map(select(.connection_id==$connection and
           ([.cli,.cld] | map(digits) | sort) == ([$r.origin,$r.destination] | map(digits) | sort))) |
         map(select(.answered_at != null)) as $answered |
         if length == 0 then "absent"
@@ -113,6 +120,11 @@ sip_confirm_end() {
           if ($answered|length)==0 and (map(.direction)|sort)==["inbound","outbound"] and
              all(.[]; has("answered_at")) then "ended" else "pending" end
         elif ($answered|length)==0 and ($answered_call|not) then "ended"
+        elif $r.mode=="mixed" then
+          if length==1 and ($answered|length)==1 and .[0].direction=="inbound" and
+             .[0].is_callcontrol==true and
+             (.[0].cli|digits)==($r.destination|digits) and (.[0].cld|digits)==($r.origin|digits) and
+             (($passed|not) or .[0].hangup_cause=="NORMAL_CLEARING") then "ended" else "pending" end
         elif ($answered|map(.direction)|sort)==["inbound","outbound"] and
              (($passed|not) or all($answered[]; .hangup_cause=="NORMAL_CLEARING")) then "ended"
         else "pending" end')" || return 1
@@ -209,6 +221,11 @@ run_sip() (
   id="$(jq -er .receiver.id <<< "$pair")"
   [[ "$origin" =~ ^\+1[0-9]{10}$ && "$destination" =~ ^\+1[0-9]{10}$ && "$origin" != "$destination" ]] ||
     die "expected distinct US test numbers"
+  if [[ "$1" == mixed ]]; then
+    [[ "$name" == "$telnyx_test_app" && "$app" == "$TELNYX_APP_ID" &&
+       "$origin" == "$TELNYX_TEST_FROM" && "$destination" == "$TELNYX_TEST_TO" ]] ||
+      die "mixed SIP test requires the same two numbers on the webhook test application"
+  fi
   temp="$(mktemp "$node_dir/.sip-route.XXXXXXXX")"
   token="${temp##*.}"
   jq -nc --arg mode "$1" --arg token "$token" --arg app "$app" --arg trunk "$trunk" --arg name "$name" --arg id "$id" \
@@ -226,6 +243,14 @@ run_sip() (
     tag=live_sip_room
     test_file=apps/vxpipe_gateway/test/vxpipe/gateway/telephony/telnyx_call_harness_test.exs
     report telnyx SIP 'checking encrypted incoming room, local staff transfer and hangup'
+  elif [[ "$1" == mixed ]]; then
+    tag=live_sip_mixed
+    test_file=apps/vxpipe_console/test/integration/live_telephony_test.exs
+    report telnyx SIP 'checking a SIP caller and a separate tenant receiving via Call Control'
+  elif [[ "$1" == restart || "$1" == startup ]]; then
+    tag="live_sip_$1"
+    test_file=apps/vxpipe_console/test/integration/live_telephony_test.exs
+    report telnyx SIP "checking encrypted published Flow cleanup on $1"
   elif [[ "$1" == loss ]]; then
     tag=live_sip_loss
     report telnyx SIP 'checking hangup on simulated registration expiry during an encrypted call'

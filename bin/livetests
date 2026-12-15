@@ -618,6 +618,13 @@ run_tests() {
         live_sip) run_sip test; return ;;
         live_sip_cancel) run_sip cancel; return ;;
         live_sip_room) run_sip room; return ;;
+        live_sip_mixed)
+          prepare_webhook_test skip
+          run_sip mixed
+          return
+          ;;
+        live_sip_startup) run_sip startup; return ;;
+        live_sip_restart) run_sip restart; return ;;
         live_sip_loss) run_sip loss; return ;;
       esac
     fi
@@ -648,14 +655,16 @@ run_tests() {
     exec "$mix_bin" test "${mix_arguments[@]}"
   fi
 
-  export TELEPHONY_TEST_PORT="$test_port"
-  if [[ -n "${TELEPHONY_TEST_PUBLIC_URL:-}" ]]; then
-    export_carrier_resources "$(twilio_requirement "$@")"
-    "$mix_bin" test "${mix_arguments[@]}" || status=$?
-    exit "$status"
-  fi
+  prepare_webhook_test "$(twilio_requirement "$@")"
+  "$mix_bin" test "${mix_arguments[@]}" || status=$?
+  exit "$status"
+}
 
-  export_carrier_resources "$(twilio_requirement "$@")"
+prepare_webhook_test() {
+  export TELEPHONY_TEST_PORT="$test_port"
+  export_carrier_resources "$1"
+  if [[ -n "${TELEPHONY_TEST_PUBLIC_URL:-}" ]]; then return 0; fi
+
   if tools_running; then
     public_url="https://$(node_dns)"
   else
@@ -665,9 +674,6 @@ run_tests() {
     tools_up
   fi
   export TELEPHONY_TEST_PUBLIC_URL="$public_url"
-
-  "$mix_bin" test "${mix_arguments[@]}" || status=$?
-  exit "$status"
 }
 
 command="${1:-}"

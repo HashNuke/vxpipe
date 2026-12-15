@@ -167,6 +167,28 @@ This simulates the notification while leaving TLS available for BYE.
 The runner checks that Telnyx finished both calls. A real network outage
 can prevent delivery of BYE and requires separate carrier verification.
 
+Two opt-in tests publish a tenant Flow with the temporary SIP login saved
+in an isolated database transaction. Both use simulated speech providers.
+
+- `bin/livetests run --only live_sip_restart` stops the supervised trunk
+  during an active call, allows BYE over TLS and registers the trunk again.
+- `bin/livetests run --only live_sip_startup` holds the speech recognizer
+  in startup while the caller hangs up after answer.
+
+Each checks for a single call, a closed room, released media ports, an ended
+leg and one terminal usage result. The test checks that call history excludes
+the login and that telephony measurements come from local observations.
+
+Use `bin/livetests run --only live_sip_mixed` to exercise both Telnyx
+transports at once. This test needs the webhook endpoint and two tagged
+numbers on the test application. Use the temporary number loan below if
+both numbers are assigned to QA. The second number places a SIP call to
+the first, where a different tenant receives it over Call Control and
+WebSocket. The test checks the receiving room, tenant isolation and
+teardown. The SIP owner waits for BYE confirmation. The runner checks
+the receiving application’s completed carrier record for the exact number
+pair and the Call Control cleanup checks the receiving handle independently.
+
 A separate process monitors the attached legs, requests hangup on test
 failure and enforces a 30-second deadline. Use `bin/livetests telnyx:hangup`
 or `bin/livetests telephony:hangup` to request early termination. The running
@@ -187,7 +209,7 @@ util-linux (`flock` and `setsid`) and a directly routed public
 IPv4 address. Allow outbound TLS to Telnyx Europe on 5061 and encrypted media to
 28000–28019. The test uses two active machine-tagged numbers on the same test
 or QA application. Reserve a test window. No extra credentials, SIP settings,
-number purchases or HTTP tunnel are needed for the SIP phase.
+number purchases or HTTP tunnel are needed for SIP-only tests.
 
 The webhook phase starts and stops only tools it owns and uses existing carrier resources.
 `telephony:provision` discovers/creates machine resources; number purchase requires
