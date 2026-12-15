@@ -2,6 +2,7 @@
 # Hosted catalog tests use only their live tag: --include integration must not select them.
 ExUnit.start(
   exclude: [
+    :laws,
     :integration,
     :live_providers,
     :live_long,

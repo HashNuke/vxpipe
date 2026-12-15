@@ -32,6 +32,11 @@ defmodule Vxpipe.Console.MixProject do
       {:decimal, "~> 3.1 and >= 3.1.2", override: true},
       {:bandit, "~> 1.15"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
+      # Skip the Lynx Lake alias for plain tests. bin/verify-lynx builds the prover.
+      {:lynx, "~> 0.2.0",
+       only: :test,
+       compile:
+         "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
       {:lazy_html, "~> 0.1", only: :test},
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:phoenix, "~> 1.8"},

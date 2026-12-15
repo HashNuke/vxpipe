@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { PhoneConnectionDialog } from "./phone-connection-dialog";
+import { manyStoryPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
 import { ConnectionFields } from "./connection-fields";
 import { editorFixture } from "./editorFixtures";
 import type { PhoneNumberLoader } from "./inspectorTypes";
@@ -80,9 +82,8 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
   expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("WebSocket");
   expect(screen.queryByRole("combobox", { name: "SIP credentials" })).toBeNull();
   await choose("Connection type", "SIP: demoSupport");
-  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+  expect(await screen.findByRole("radio", { name: /support/ })).toBeChecked();
   expect(screen.queryByRole("radio", { name: /office/ })).toBeNull();
-  fireEvent.click(await screen.findByRole("radio", { name: /support/ }));
   fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({
     service: "support", mode: "receive", admission: "start_call", number: "+15550000001", sip_credential_id: "11111111-1234-4321-8000-098765432100",
@@ -90,7 +91,7 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
   fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
   expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("SIP: demoSupport");
   await choose("Connection type", "WebSocket");
-  fireEvent.click(await screen.findByRole("radio", { name: /office/ }));
+  expect(await screen.findByRole("radio", { name: /office/ })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({
     service: "office", mode: "receive", admission: "start_call", number: "+15550000001",
@@ -109,4 +110,92 @@ test("a missing login on an outgoing callee cannot silently switch to Call Contr
   expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("SIP");
   expect(screen.getByRole("alert")).toHaveTextContent("unavailable");
   expect(screen.getByRole("button", { name: "Use service" })).toBeDisabled();
+});
+
+test("switching SIP logins keeps a later-page caller ID and validates it against the new service", async () => {
+  const onSelect = vi.fn();
+  const loader = vi.fn(manyStoryPhoneNumbers);
+  render(<PhoneConnectionDialog services={[storyTelnyx]} currentService="support" currentLogin={storyTelnyx.sip_credentials[0]!.id}
+    incoming={false} staffCallerId={{ incomingNumber: () => undefined }} loadNumbers={loader} onCancel={vi.fn()} onSelect={onSelect} />);
+  await choose("Call from", "Another number");
+  fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Parkside Support/ }));
+  await choose("Connection type", "SIP: demoSales");
+  expect(screen.getByRole("combobox", { name: "Call from" })).toHaveTextContent("Another number");
+  expect(await screen.findByRole("radio", { name: /Parkside Support/ })).toBeChecked();
+  expect(loader.mock.calls.at(-1)?.slice(0, 3)).toEqual(["sales", "+15550108002", null]);
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  await screen.findByRole("radio", { name: /Parkside Billing/ });
+  expect(screen.getAllByRole("radio", { name: /Parkside Support/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Use service" }));
+  expect(onSelect).toHaveBeenCalledWith("sales", "+15550108002", { type: "number", number: "+15550108002" }, storyTelnyx.sip_credentials[1]!.id);
+});
+
+test("a pending or unavailable SIP inventory cannot authorize an incoming number, but switching back restores it", async () => {
+  const item = { id: "1", number: "+15550000001", name: "Office", available: true, assignedTo: [] };
+  let finish!: () => void;
+  const loader: PhoneNumberLoader = async service => {
+    if (service === "support") await new Promise<void>(resolve => { finish = resolve; });
+    return { numbers: [{ ...item, available: service === "office" }], nextPage: null };
+  };
+  render(<Harness loader={loader} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Office/ }));
+  await choose("Connection type", "SIP: demoSupport");
+  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+  finish();
+  expect(await screen.findByRole("radio", { name: /Office/ })).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+  await choose("Connection type", "WebSocket");
+  expect(await screen.findByRole("radio", { name: /Office/ })).toBeChecked();
+});
+
+test("a number missing from the new connection stays visible and cannot be assigned", async () => {
+  const loader: PhoneNumberLoader = async service => ({
+    numbers: service === "office" ? [{ id: "1", number: "+15550000001", name: "Office", available: true, assignedTo: [] }] : [],
+    nextPage: null,
+  });
+  render(<Harness loader={loader} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Office/ }));
+  await choose("Connection type", "SIP: demoSupport");
+  expect(await screen.findByText("+15550000001 isn’t available on this connection.")).toBeVisible();
+  expect(screen.queryByText(/Please buy/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+  await choose("Connection type", "WebSocket");
+  expect(await screen.findByRole("radio", { name: /Office/ })).toBeChecked();
+});
+
+test("reopening a saved caller ID with an inventory reader requires fresh confirmation", async () => {
+  const onSelect = vi.fn();
+  const loader = vi.fn<PhoneNumberLoader>().mockResolvedValue({ numbers: [], nextPage: null });
+  render(<PhoneConnectionDialog services={[storyTelnyx]} currentService="telnyx" incoming={false}
+    staffCallerId={{ current: { type: "number", number: "+15550000001" }, incomingNumber: () => undefined }}
+    loadNumbers={loader} onCancel={vi.fn()} onSelect={onSelect} />);
+  const submit = screen.getByRole("button", { name: "Use service" });
+  expect(submit).toBeDisabled();
+  expect(await screen.findByText(/isn’t available on this connection/)).toBeVisible();
+  expect(submit).toBeDisabled();
+});
+
+test("a late exact lookup cannot authorize a different SIP login", async () => {
+  const item = { id: "1", number: "+15550000001", name: "Office", available: true, assignedTo: [] };
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const loader = vi.fn<PhoneNumberLoader>(async (service, search) => {
+    if (service === "sales") return { numbers: [], nextPage: null };
+    if (service === "support" && !search) return { numbers: [], nextPage: "2" };
+    if (service === "support") await pending;
+    return { numbers: [item], nextPage: null };
+  });
+  render(<PhoneConnectionDialog services={[storyTelnyx]} currentService="telnyx" incoming
+    loadNumbers={loader} onCancel={vi.fn()} onSelect={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("radio", { name: /Office/ }));
+  await choose("Connection type", "SIP: demoSupport");
+  await waitFor(() => expect(loader).toHaveBeenCalledWith("support", item.number, null, expect.any(AbortSignal)));
+  await choose("Connection type", "SIP: demoSales");
+  await screen.findByText(/isn’t available on this connection/);
+  await act(async () => { release(); });
+  expect(screen.queryByRole("radio", { name: /Office/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
 });
