@@ -62,7 +62,7 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
   end
 
   @impl true
-  def sip_credentials(context, service, operation) do
+  def sip_credentials(context, tenant, name, operation) do
     with_repository(context, fn repo ->
       transaction(repo, fn ->
         TelnyxRouting.lock(repo, :read)
@@ -72,8 +72,8 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
           from(s in TelephonyService,
             join: t in assoc(s, :tenant),
             where:
-              t.key == ^service.tenant_key and s.public_id == ^service.id and
-                s.name == ^service.name and s.provider == "telnyx" and s.connection_type == "sip" and
+              t.key == ^tenant and s.name == ^name and s.provider == "telnyx" and
+                s.connection_type == "sip" and
                 is_nil(s.credential_name) and not is_nil(s.credential_id)
           )
 
@@ -81,10 +81,7 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
           if lock == "FOR SHARE", do: lock(query, "FOR SHARE"), else: lock(query, "FOR UPDATE")
 
         with %TelephonyService{} = row <- repo.one(query, @query_options),
-             current = metadata(row, service.tenant_key),
-             true <-
-               current.credential_id == service.credential_id and
-                 current.provider_connection_id == service.provider_connection_id,
+             current = metadata(row, tenant),
              {:ok, _} <- lock_credential(context, current) do
           Vxpipe.Persistence.SIPCredentialStore.apply_operation(context, current, row, operation)
         else

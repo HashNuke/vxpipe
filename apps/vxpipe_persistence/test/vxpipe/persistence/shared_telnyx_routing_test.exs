@@ -295,7 +295,14 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     authority = InstallationOperator.authority()
     {:ok, _} = credential(:platform, 1, options)
     :ok = TelephonyServices.configure_platform_application("shared-app", options)
-    {:ok, service} = register_sip(tenant, options)
+    {:ok, service} = register_sip(tenant, options, "tenant-api")
+    {:ok, platform} = TelephonyServices.resolve(tenant, "telnyx", options)
+    assert platform.service.application_owner == :platform
+    {:ok, sibling} = register_sip(tenant, options, "alternate-api", "alternate")
+
+    {:ok, sibling_id} =
+      SIPCredentials.put(tenant, sibling.name, "anotherLogin", "another-password", options)
+
     {:ok, other} = register_sip(data.second.key, options)
 
     assert {:ok, id} =
@@ -320,6 +327,7 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     valid = put_in(source(), [:participants, "caller", :connection, :sip_credential_id], id)
 
     for wrong <- [
+          put_in(valid, [:participants, "caller", :connection, :sip_credential_id], sibling_id),
           put_in(valid, [:participants, "caller", :connection, :service], "telnyx"),
           put_in(valid, [:participants, "caller", :connection, :sip_credential_id], second_id),
           source()
@@ -347,6 +355,24 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
                draft.revision,
                options
              )
+
+    assert {:ok, replacement} =
+             SIPCredentials.put(tenant, service.name, "replacement", "fresh-password", options)
+
+    refute replacement == id
+    assert {:error, _} = SIPCredentials.fetch(tenant, service.name, id, options)
+
+    assert {:error, _} =
+             Calls.publish_authorized_flow(
+               authority,
+               tenant,
+               draft.flow_id,
+               draft.revision,
+               options
+             )
+
+    fresh = put_in(valid, [:participants, "caller", :connection, :sip_credential_id], replacement)
+    assert {:ok, _} = Calls.save_authorized_flow(authority, tenant, fresh, options)
   end
 
   test "a saved SIP service admits only its published tenant and replays the original call",
@@ -425,13 +451,24 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     assert {:ok, :admit, _} = Calls.bind_call_admission(claim, "sip-room", options)
   end
 
-  defp register_sip(tenant, options) do
-    {:ok, tenant_key} = credential(tenant, 2, options)
+  defp register_sip(tenant, options, api \\ "telnyx", name \\ "support") do
+    {:ok, tenant_key} =
+      ProviderCredentials.provision(
+        tenant,
+        "telnyx",
+        api,
+        "api_key",
+        %{"api_key" => "synthetic-scoped-key", "public_key" => public_key(2)},
+        options
+      )
 
     sip =
       application(tenant)
       |> Map.delete("credential_name")
       |> Map.merge(%{
+        "name" => name,
+        "ingress_key" => "phone-#{tenant}-#{name}",
+        "provider_connection_id" => "application-#{tenant}-#{name}",
         "credential_id" => tenant_key.id,
         "public_key" => public_key(2),
         "connection_type" => "sip",
