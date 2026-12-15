@@ -121,6 +121,7 @@ defmodule Vxpipe.Gateway.TestTelephonyServiceRepository do
       service: %{
         service
         | id: id({tenant, name, :service}),
+          sip_credential_id: Keyword.get(options, :sip_credential_id),
           connection_type: Keyword.get(options, :connection_type)
       },
       credential: %ResolvedProviderCredential{

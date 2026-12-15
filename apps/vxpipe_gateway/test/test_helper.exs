@@ -5,6 +5,8 @@ ExUnit.start(
     :live_sip,
     :live_sip_registration,
     :live_sip_cancel,
+    :live_sip_room,
+    :live_sip_loss,
     :laws
   ]
 )

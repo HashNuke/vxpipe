@@ -221,7 +221,15 @@ run_sip() (
   mv "$temp" "$journal"
   [[ "$(sip_number_route "$(jq -r .caller.id <<< "$pair")" "$origin")" == "$app" ]] || die "caller changed"
   sip_route "$id" "$destination" "$app" "$trunk" || die "SIP route not confirmed"
-  if [[ "$1" == cancel ]]; then
+  local test_file=apps/vxpipe_gateway/test/integration/sip/carrier_test.exs
+  if [[ "$1" == room ]]; then
+    tag=live_sip_room
+    test_file=apps/vxpipe_gateway/test/vxpipe/gateway/telephony/telnyx_call_harness_test.exs
+    report telnyx SIP 'checking encrypted incoming room, local staff transfer and hangup'
+  elif [[ "$1" == loss ]]; then
+    tag=live_sip_loss
+    report telnyx SIP 'checking hangup on simulated registration expiry during an encrypted call'
+  elif [[ "$1" == cancel ]]; then
     tag=live_sip_cancel
     report telnyx SIP 'checking caller ID and pre-answer cancellation'
   else
@@ -230,7 +238,7 @@ run_sip() (
   fi
   setup="$(jq -ce --slurpfile run "$journal" --arg stop "$node_dir/sip-stop-$token" '$run[0]+{stop:$stop,login:.login}' <<< "$login")"
   # A terminal interrupt must reach the runner without taking down the BEAM.
-  setsid --wait "$mix_bin" test --only "$tag" apps/vxpipe_gateway/test/integration/sip/carrier_test.exs 9>&- <<< "$setup" &
+  setsid --wait "$mix_bin" test --only "$tag" "$test_file" 9>&- <<< "$setup" &
   wait "$!"
   sip_passed=true
 )

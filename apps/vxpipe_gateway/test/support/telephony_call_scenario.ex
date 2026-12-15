@@ -121,12 +121,14 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
           participants: %{
             "caller" => %{
               type: "human",
-              connection: %{
-                service: "primary-phone",
-                mode: "receive",
-                admission: "start_call",
-                number: "+15550001000"
-              }
+              connection:
+                %{
+                  service: "primary-phone",
+                  mode: "receive",
+                  admission: "start_call",
+                  number: Keyword.get(options, :incoming_number, "+15550001000")
+                }
+                |> Map.merge(Keyword.get(options, :incoming_connection, %{}))
             },
             "reception" => %{
               type: "agent",
@@ -147,7 +149,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
               description: "A human support specialist",
               capabilities: staff_capabilities,
               connection: %{
-                service: "primary-phone",
+                service: Keyword.get(options, :staff_service, "primary-phone"),
                 mode: "dial",
                 caller_id: Keyword.get(options, :staff_caller_id, %{type: "incoming_number"}),
                 number: "+15550001002"
