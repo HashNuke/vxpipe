@@ -28,7 +28,9 @@ defmodule Vxpipe.Calls.TelephonyServiceRepository do
               {:put, Vxpipe.Calls.SIPCredentials.t()} | {:fetch | :revoke, String.t()}
             ) ::
               {:ok, String.t() | Vxpipe.Calls.SIPCredentials.t()} | :ok | {:error, atom()}
-  @optional_callbacks sip_credentials: 4
+  @callback sip_directory(term(), String.t(), String.t(), boolean()) ::
+              {:ok, [map()]} | {:error, atom()}
+  @optional_callbacks sip_credentials: 4, sip_directory: 4
 
   @callback register(term(), TelephonyService.t()) ::
               {:ok, TelephonyService.t()} | {:error, atom()}

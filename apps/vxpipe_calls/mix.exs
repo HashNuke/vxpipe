@@ -26,6 +26,11 @@ defmodule Vxpipe.Calls.MixProject do
   defp deps do
     [
       {:decimal, "~> 3.1 and >= 3.1.2", override: true},
+      # Skip the Lynx Lake alias for plain tests. bin/verify-lynx builds the prover.
+      {:lynx, "~> 0.2.0",
+       only: :test,
+       compile:
+         "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
       {:jason, "~> 1.4"},
       {:vxpipe_agent_runtime, in_umbrella: true},
       {:vxpipe_call_engine, in_umbrella: true},

@@ -3,7 +3,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   use GenServer
   require Logger
 
-  alias Vxpipe.Gateway.Telephony.{LegRegistry, SIP}
+  alias Vxpipe.Calls.TelephonyServices
+  alias Vxpipe.Gateway.Telephony.{LegRegistry, ServiceRegistry, SIP}
   alias Vxpipe.Gateway.Telephony.SIP.{Owner, Registration}
 
   def start_link({config, ingress}), do: GenServer.start_link(__MODULE__, {config, ingress})
@@ -78,8 +79,6 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   end
 
   defp resolve(config, ingress) do
-    alias Vxpipe.Calls.TelephonyServices
-    alias Vxpipe.Gateway.Telephony.ServiceRegistry
     trunk = config[:trunk]
 
     with {:ok, snapshot} <-

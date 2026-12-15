@@ -17,6 +17,8 @@ export type CapabilitySelection = {
 export type Capabilities = Partial<Record<CatalogCapability, CapabilitySelection>>;
 export type CallerId = { type: "incoming_number" } | { type: "number"; number: string };
 export type Connection = {
+  sip_credential_id?: string;
+  connection_type?: "sip";
   service: string;
   mode: "receive" | "dial";
   admission?: "start_call" | "transfer";

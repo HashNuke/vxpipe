@@ -14,3 +14,8 @@ export const storyPhoneNumbers: PhoneNumberLoader = async (_service, search, pag
 };
 export const emptyStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: [], nextPage: null });
 export const occupiedStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: numbers.slice(0, 3).map((item) => ({ ...item, available: false, assignedTo: ["Published flow"] })), nextPage: null });
+
+export const storyTelnyx = { key: "telnyx", name: "Telnyx", provider: "telnyx" as const, sip_credentials: [
+    { id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" },
+    { id: "22222222-1234-4321-8000-098765432100", username: "demoSales", service: "sales" },
+  ] };

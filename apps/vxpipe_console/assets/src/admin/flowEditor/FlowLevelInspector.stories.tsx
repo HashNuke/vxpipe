@@ -1,4 +1,4 @@
-import { emptyStoryPhoneNumbers, occupiedStoryPhoneNumbers, storyPhoneNumbers } from "./phone-number-fixtures";
+import { emptyStoryPhoneNumbers, occupiedStoryPhoneNumbers, storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
 import type { PhoneNumberLoader } from "./inspectorTypes";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -38,7 +38,7 @@ function CallSettingsStory({ theme, initial = editorFixture, initialTab = "conne
   const [document, onChange] = useState(initial);
   const [tab, onTabChange] = useState(initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ phoneNumbers, telephonyServices: noPhoneServices ? [] : [{ key: "telnyx", name: "Telnyx", provider: "telnyx" }] }} tab={tab} onTabChange={onTabChange} />
+    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ phoneNumbers, telephonyServices: noPhoneServices ? [] : [storyTelnyx] }} tab={tab} onTabChange={onTabChange} />
   </div></main></EditorTheme>;
 }
 const meta = { title: "Vxpipe/Console/Flow editor/components/Call settings inspector", component: CallSettingsStory, parameters: { layout: "fullscreen" }, args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } } } satisfies Meta<typeof CallSettingsStory>;
@@ -86,6 +86,18 @@ export const ChoosePhoneNumber: Story = { args: { initial: editorFixture }, play
   await expect(body.findByRole("dialog", { name: "Phone connection" })).resolves.toBeVisible();
   await expect(body.findByRole("radio", { name: /Support/ })).resolves.toBeDisabled();
 } };
+const sip = structuredClone(editorFixture);
+sip.source.participants.caller = { type: "human", connection: {
+  service: storyTelnyx.sip_credentials[0].service, sip_credential_id: storyTelnyx.sip_credentials[0].id,
+  mode: "receive", admission: "start_call", number: "+15550001000",
+} };
+export const ChooseSipNumber: Story = { name: "Choose SIP number", args: { initial: sip }, play: async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body);
+  await userEvent.click(body.getByRole("radio", { name: "Phone" }));
+  await expect(await body.findByRole("combobox", { name: "SIP credentials" })).toHaveTextContent("demoSupport");
+  await expect(await body.findByRole("radio", { name: /Reception/ })).toBeChecked();
+} };
+
 export const NoPhoneServices: Story = { args: { initial: editorFixture, noPhoneServices: true }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
   await userEvent.click(body.getByRole("radio", { name: "Phone" }));

@@ -1,3 +1,4 @@
+import { TelnyxConnectionModal } from "./TelnyxConnectionModal";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { TelnyxConnectionDialog } from "./TelnyxConnectionDialog";
@@ -152,4 +153,38 @@ test("an unsupported Telnyx test leaves a disabled Test button with a tooltip", 
   expect(await screen.findByRole("tooltip")).toHaveTextContent("Testing credentials is not supported for this integration.");
   fireEvent.click(testButton);
   expect(onTest).toHaveBeenCalledOnce();
+});
+
+test("tenant SIP credentials use the scoped API and the list never shows a password", async () => {
+  const settings = { platform_application_id: null, applications: [], webhook_urls: base.webhookUrls,
+    credential: { provider: "telnyx", name: "telnyx", source: "tenant", status: "connected", platform_available: false, saved_fields: ["api_key", "public_key"] } };
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json(settings)).mockResolvedValueOnce(Response.json({
+    ...settings, sip_credentials: [{ id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", flows: 0 }],
+  }));
+  render(<TelnyxConnectionModal scope={base.scope} csrfToken="test" fetchImpl={fetchImpl} onClose={vi.fn()} onSaved={vi.fn()} onSessionExpired={vi.fn()} />);
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "SIP credentials" }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "Add credentials" }));
+  fireEvent.change(screen.getByLabelText("SIP username"), { target: { value: "demoSupport" } });
+  fireEvent.change(screen.getByLabelText("SIP password"), { target: { value: "fixture-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save credentials" }));
+  expect(await screen.findByText("demoSupport")).toBeVisible();
+  expect(screen.getByText("(unused)")).toBeVisible();
+  expect(document.body.innerHTML).not.toContain("fixture-password");
+  expect(fetchImpl.mock.calls[1][0]).toBe("/api/tenants/Acme123456789012/telnyx-connection");
+  expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toEqual({ sip_credentials: { username: "demoSupport", password: "fixture-password" } });
+});
+
+test("an unreadable unused login can be removed without exposing edit controls", async () => {
+  const settings = { platform_application_id: null, applications: [], webhook_urls: base.webhookUrls,
+    credential: { provider: "telnyx", name: "telnyx", source: "tenant", status: "connected", platform_available: false, saved_fields: ["api_key", "public_key"] } };
+  const id = "11111111-1234-4321-8000-098765432100";
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json({ ...settings, sip_credentials: [{ id, username: null, flows: 0 }] }))
+    .mockResolvedValueOnce(Response.json(settings));
+  render(<TelnyxConnectionModal scope={base.scope} csrfToken="test" fetchImpl={fetchImpl} onClose={vi.fn()} onSaved={vi.fn()} onSessionExpired={vi.fn()} />);
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "SIP credentials" }), { button: 0 });
+  expect(screen.queryByRole("button", { name: /Edit/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Remove unavailable login/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove credentials" }));
+  expect(await screen.findByText(/No SIP logins yet/)).toBeVisible();
+  expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toEqual({ sip_credentials: { id, remove: true } });
 });

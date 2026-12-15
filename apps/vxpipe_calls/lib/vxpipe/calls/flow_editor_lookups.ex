@@ -11,6 +11,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
     ProviderCredential,
     Repositories,
     TelephonyService,
+    TelnyxSIPLogins,
     Tenant,
     UserAuthorization
   }
@@ -25,6 +26,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
          {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
          {:ok, telephony} <- list_member_services(tenant, options, privileged),
          {:ok, applications} <- list_member_applications(tenant, options, privileged),
+         {:ok, logins} <- TelnyxSIPLogins.list(tenant, bindings.bindings, :editor, options),
          {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
       names =
         bindings.bindings
@@ -48,6 +50,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
                 &%{key: &1.name, name: &1.name, provider: "telnyx"}
               ) ++ configured_telnyx(bindings.bindings, privileged))
            |> Enum.uniq_by(& &1.key)
+           |> Enum.map(&attach_logins(&1, logins))
            |> Enum.sort_by(& &1.name),
          mcp_integrations: integrations |> Map.keys() |> Enum.sort(),
          mcp_integration_labels: integrations,
@@ -64,6 +67,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
     with {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
          {:ok, telephony} <- OperatorAdministration.list_services(authority, tenant, options),
          {:ok, applications} <- OperatorTelephonyApplications.list(authority, tenant, options),
+         {:ok, logins} <- TelnyxSIPLogins.list(tenant, bindings.bindings, :editor, options),
          {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
       names =
         bindings.bindings
@@ -84,6 +88,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
                 &%{key: &1.name, name: &1.name, provider: "telnyx"}
               ) ++ configured_telnyx(bindings.bindings, true))
            |> Enum.uniq_by(& &1.key)
+           |> Enum.map(&attach_logins(&1, logins))
            |> Enum.sort_by(& &1.name),
          mcp_integrations: integrations |> Map.keys() |> Enum.sort(),
          mcp_integration_labels: integrations,
@@ -94,6 +99,11 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
   end
 
   def list(_authority, _tenant, _options), do: {:error, :installation_operator_required}
+
+  defp attach_logins(%{key: "telnyx", provider: "telnyx"} = service, [_ | _] = logins),
+    do: Map.put(service, :sip_credentials, logins)
+
+  defp attach_logins(service, _), do: service
 
   defp configured_telnyx(bindings, platform_allowed?) do
     if Enum.any?(bindings, fn binding ->

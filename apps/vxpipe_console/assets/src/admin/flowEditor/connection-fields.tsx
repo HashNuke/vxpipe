@@ -34,7 +34,9 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
   const transferDestination = isTransferDestination(document.source, participantKey);
   const showCallerId = transferDestination && !web && connection.mode === "dial" && !outgoing && !incoming;
   const selectedService = services.find((item) => item.key === connection.service);
-  const serviceName = selectedService?.provider === "twilio" ? "Twilio" : selectedService?.provider === "telnyx" ? "Telnyx" : selectedService?.name ?? connection.service;
+  const sip = connection.sip_credential_id !== undefined || connection.connection_type === "sip";
+  const login = services.flatMap(item => item.sip_credentials ?? []).find(item => item.service === connection.service && item.id === connection.sip_credential_id);
+  const serviceName = sip ? `Telnyx · SIP · ${login?.username ?? "Unavailable"}` : selectedService?.provider === "twilio" ? "Twilio" : selectedService?.provider === "telnyx" ? "Telnyx" : selectedService?.name ?? connection.service;
   const numberSource = connection.number_from_variable ? "variable" : Object.hasOwn(connection, "number") || !outgoing ? "fixed" : "request";
   const sections = document.source.call_variables?.sections ?? {};
   const reference = connection.number_from_variable;
@@ -51,13 +53,15 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
   }
   return <div ref={ref} tabIndex={-1} data-field-path={JSON.stringify(path)} className="outline-none focus-visible:ring-2 focus-visible:ring-ring"><fieldset disabled={document.readOnly} className="space-y-4">
     <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Connection</legend><div className="grid grid-cols-2 gap-2">
-      <label className={`flex items-center gap-2 rounded-md border p-2.5 text-sm ${web ? "border-primary bg-primary/10" : "border-border"} ${outgoing ? "opacity-50" : "cursor-pointer"}`}><input type="radio" name={`connection-${participantKey}`} aria-label="Web" checked={web} disabled={document.readOnly || outgoing} onChange={() => change((next) => { next.service = "web"; next.mode = "receive"; next.admission = incoming ? "start_call" : "transfer"; delete next.number; delete next.number_from_variable; delete next.caller_id; })} className="accent-primary" /><span className="min-w-0"><span className="block font-medium">Web</span><span className="block text-xs text-muted-foreground">WebRTC</span></span></label>
+      <label className={`flex items-center gap-2 rounded-md border p-2.5 text-sm ${web ? "border-primary bg-primary/10" : "border-border"} ${outgoing ? "opacity-50" : "cursor-pointer"}`}><input type="radio" name={`connection-${participantKey}`} aria-label="Web" checked={web} disabled={document.readOnly || outgoing} onChange={() => change((next) => { next.service = "web"; delete next.sip_credential_id; delete next.connection_type; next.mode = "receive"; next.admission = incoming ? "start_call" : "transfer"; delete next.number; delete next.number_from_variable; delete next.caller_id; })} className="accent-primary" /><span className="min-w-0"><span className="block font-medium">Web</span><span className="block text-xs text-muted-foreground">WebRTC</span></span></label>
       <label className={`flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm ${!web ? "border-primary bg-primary/10" : "border-border"}`}><input type="radio" name={`connection-${participantKey}`} aria-label="Phone" checked={!web} disabled={document.readOnly} onChange={() => {}} onClick={() => setPhoneOpen(true)} className="accent-primary" /><span className="min-w-0"><span className="block font-medium">Phone</span><span className="block truncate text-xs text-muted-foreground">{web ? "—" : `${serviceName} · ${connection.number || "—"}`}</span></span></label>
     </div></fieldset>
-    {phoneOpen && !document.readOnly && <PhoneConnectionDialog services={services} currentService={connection.service} currentNumber={incoming ? connection.number : undefined} incoming={incoming} loadNumbers={loadNumbers}
+    {phoneOpen && !document.readOnly && <PhoneConnectionDialog services={services} currentService={connection.service} currentLogin={sip ? connection.sip_credential_id ?? "" : undefined} currentNumber={incoming ? connection.number : undefined} incoming={incoming} loadNumbers={loadNumbers}
       staffCallerId={!incoming && !outgoing ? { current: connection.caller_id, incomingNumber: (service) => incomingNumberFor(service, document.source) } : undefined}
-      onCancel={() => setPhoneOpen(false)} onSelect={(service, number, choice) => {
+      onCancel={() => setPhoneOpen(false)} onSelect={(service, number, choice, loginId) => {
         change((next) => {
+          delete next.connection_type;
+          if (loginId) next.sip_credential_id = loginId; else delete next.sip_credential_id;
           next.service = service; next.mode = incoming ? "receive" : "dial"; next.admission = incoming || outgoing ? "start_call" : "transfer";
           if (incoming) { next.number = number; delete next.number_from_variable; }
           else if (!outgoing && next.number === undefined && !next.number_from_variable) next.number = "";
@@ -65,7 +69,7 @@ export function ConnectionFields({ document, onChange, issues, participantKey, s
         });
         setPhoneOpen(false);
       }} />}
-    {callerIdOpen && !document.readOnly && showCallerId && <PhoneConnectionDialog services={services} currentService={connection.service} currentNumber={callerId?.type === "number" ? callerId.number : undefined} incoming={false} callerIdMode loadNumbers={loadNumbers} onCancel={() => setCallerIdOpen(false)} onSelect={(service, number) => {
+    {callerIdOpen && !document.readOnly && showCallerId && <PhoneConnectionDialog services={services} currentService={connection.service} currentLogin={sip ? connection.sip_credential_id ?? "" : undefined} currentNumber={callerId?.type === "number" ? callerId.number : undefined} incoming={false} callerIdMode loadNumbers={loadNumbers} onCancel={() => setCallerIdOpen(false)} onSelect={(service, number) => {
       change((next) => {
         if (typeof number === "string" && number) next.caller_id = { type: "number", number };
       });

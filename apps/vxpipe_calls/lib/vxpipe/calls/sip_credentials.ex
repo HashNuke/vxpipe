@@ -12,9 +12,15 @@ defmodule Vxpipe.Calls.SIPCredentials do
   @type t :: %__MODULE__{username: binary(), password: binary()}
 
   def put(tenant, name, username, password, options \\ []) do
+    with {:ok, login} <- new(username, password) do
+      call(tenant, name, {:put, login}, options)
+    end
+  end
+
+  def new(username, password) do
     if is_binary(username) and Regex.match?(~r/\A[A-Za-z0-9]{4,32}\z/, username) and
          is_binary(password) and byte_size(password) in 8..128 and String.valid?(password) do
-      call(tenant, name, {:put, %__MODULE__{username: username, password: password}}, options)
+      {:ok, %__MODULE__{username: username, password: password}}
     else
       {:error, :invalid_sip_credentials}
     end

@@ -1,3 +1,4 @@
+import { sipIdentity } from "../sipCredentials";
 import { hasUnsavedQuestions, savedIdsMatch } from "./saved-question-ids";
 import { parseFlowPublication } from "../flowPublication";
 import { parseSourceJson, stringifySourceJson } from "./source-json";
@@ -124,7 +125,10 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
   async function lookups(signal: AbortSignal): Promise<EditorLookups> {
     const value = await get(`${browserBase}/flow-editor-lookups`, signal);
     if (!record(value.credential_names) || !Object.values(value.credential_names).every(names) || !names(value.mcp_integrations) ||
-      !Array.isArray(value.telephony_services) || !value.telephony_services.every((service) => record(service) && typeof service.key === "string" && typeof service.name === "string")) throw new Error("Invalid editor lookups");
+      !Array.isArray(value.telephony_services) || !value.telephony_services.every((service) => record(service) && typeof service.key === "string" && typeof service.name === "string" &&
+        (service.sip_credentials === undefined || (service.provider === "telnyx" && Array.isArray(service.sip_credentials)
+          && service.sip_credentials.every((entry: unknown) => record(entry) && Object.keys(entry).length === 3 && sipIdentity(entry)
+            && typeof entry.service === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(entry.service)))))) throw new Error("Invalid editor lookups");
     const labels = value.mcp_integration_labels;
     if (labels !== undefined && (!record(labels) || !Object.values(labels).every((label) => typeof label === "string"))) throw new Error("Invalid MCP integration labels");
     const catalog = value.tool_catalog;

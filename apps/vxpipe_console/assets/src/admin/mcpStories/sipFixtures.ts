@@ -1,5 +1,6 @@
+import type { SipLogin } from "../sipCredentials";
+export type { SipLogin };
 export type SipPreview = "saved" | "empty" | "add";
-export type SipLogin = { id: string; username: string; flows: number };
 export type SipSettings = {
   initial?: SipPreview;
   logins: SipLogin[];
