@@ -86,18 +86,6 @@ export const ChoosePhoneNumber: Story = { args: { initial: editorFixture }, play
   await expect(body.findByRole("dialog", { name: "Phone connection" })).resolves.toBeVisible();
   await expect(body.findByRole("radio", { name: /Support/ })).resolves.toBeDisabled();
 } };
-const sip = structuredClone(editorFixture);
-sip.source.participants.caller = { type: "human", connection: {
-  service: storyTelnyx.sip_credentials[0].service, sip_credential_id: storyTelnyx.sip_credentials[0].id,
-  mode: "receive", admission: "start_call", number: "+15550001000",
-} };
-export const ChooseSipNumber: Story = { name: "Choose SIP number", args: { initial: sip }, play: async ({ canvasElement }) => {
-  const body = within(canvasElement.ownerDocument.body);
-  await userEvent.click(body.getByRole("radio", { name: "Phone" }));
-  await expect(await body.findByRole("combobox", { name: "SIP credentials" })).toHaveTextContent("demoSupport");
-  await expect(await body.findByRole("radio", { name: /Reception/ })).toBeChecked();
-} };
-
 export const NoPhoneServices: Story = { args: { initial: editorFixture, noPhoneServices: true }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
   await userEvent.click(body.getByRole("radio", { name: "Phone" }));

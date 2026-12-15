@@ -77,19 +77,19 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
   render(<Harness loader={loader} />);
   fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
   fireEvent.click(await screen.findByRole("radio", { name: /office/ }));
-  expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("Call Control");
-  await choose("Connection type", "SIP");
+  expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("WebSocket");
+  expect(screen.queryByRole("combobox", { name: "SIP credentials" })).toBeNull();
+  await choose("Connection type", "SIP: demoSupport");
   expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
   expect(screen.queryByRole("radio", { name: /office/ })).toBeNull();
-  await choose("SIP credentials", "demoSupport");
   fireEvent.click(await screen.findByRole("radio", { name: /support/ }));
   fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({
     service: "support", mode: "receive", admission: "start_call", number: "+15550000001", sip_credential_id: "11111111-1234-4321-8000-098765432100",
   });
   fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
-  expect(screen.getByRole("combobox", { name: "SIP credentials" })).toHaveTextContent("demoSupport");
-  await choose("Connection type", "Call Control");
+  expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("SIP: demoSupport");
+  await choose("Connection type", "WebSocket");
   fireEvent.click(await screen.findByRole("radio", { name: /office/ }));
   fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({

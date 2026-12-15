@@ -16,8 +16,8 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
   const previous = eligible.find(item => item.sip_credentials?.some(login => login.service === currentService && login.id === currentLogin));
   const initial = currentLogin === undefined ? eligible.find(item => item.key === currentService) : previous ?? eligible.find(item => item.provider === "telnyx");
   const [parent, setParent] = useState(initial?.key ?? (currentLogin === undefined ? eligible[0]?.key : undefined) ?? "");
-  const [sip, setSip] = useState(currentLogin !== undefined);
-  const [loginId, setLoginId] = useState(previous ? currentLogin : undefined);
+  const [loginId, setLoginId] = useState(currentLogin === undefined || previous ? currentLogin : "");
+  const sip = loginId !== undefined;
   const selected = eligible.find(item => item.key === parent);
   const logins = selected?.sip_credentials ?? [];
   const login = logins.find(item => item.id === loginId);
@@ -58,7 +58,7 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
     setLoading(false); setError(false);
   }
   function chooseService(value: string) {
-    setParent(value); setSip(false); setLoginId(undefined); resetNumbers(value);
+    setParent(value); setLoginId(undefined); resetNumbers(value);
   }
   const selectable = callerIdPicker
     ? numbers.some((item) => item.number === number)
@@ -91,25 +91,22 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
     </div>
     {telnyx && <div className="grid min-w-0 gap-1.5">
       <label htmlFor={serviceId + "-type"} className="text-sm font-medium">Connection type</label>
-      <Select value={sip ? "sip" : "call_control"} disabled={callerIdMode} onValueChange={value => {
-        setSip(value === "sip"); setLoginId(undefined); resetNumbers(value === "sip" ? "" : parent);
+      <Select value={sip ? login?.id ?? "unavailable" : "websocket"} disabled={callerIdMode} onValueChange={value => {
+        const next = logins.find(item => item.id === value);
+        if (!next && value !== "websocket") return;
+        setLoginId(next?.id);
+        resetNumbers(next?.service ?? parent);
       }}>
-        <SelectTrigger id={serviceId + "-type"} className="w-full"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="call_control">Call Control</SelectItem><SelectItem value="sip">SIP</SelectItem></SelectContent>
+        <SelectTrigger id={serviceId + "-type"} className="w-full min-w-0"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="websocket">WebSocket</SelectItem>
+          {sip && !login && <SelectItem value="unavailable" disabled>SIP: Unavailable</SelectItem>}
+          {logins.map(item => <SelectItem key={item.id} value={item.id}>SIP: {item.username}</SelectItem>)}
+        </SelectContent>
       </Select>
     </div>}
     </div>
-    {sip && <div className="grid min-w-0 gap-1.5">
-      <label htmlFor={serviceId + "-sip"} className="text-sm font-medium">SIP credentials</label>
-      <Select value={login?.id ?? ""} disabled={callerIdMode || !logins.length} onValueChange={value => {
-        setLoginId(value); resetNumbers(logins.find(item => item.id === value)?.service ?? "");
-      }}>
-        <SelectTrigger id={serviceId + "-sip"} className="w-full min-w-0"><SelectValue placeholder="Choose a saved login" /></SelectTrigger>
-        <SelectContent>{logins.map(item => <SelectItem key={item.id} value={item.id}>{item.username}</SelectItem>)}</SelectContent>
-      </Select>
-      {!login && currentLogin !== undefined && !previous && <p role="alert" className="text-sm text-destructive">The saved SIP login is unavailable. Choose a new connection.</p>}
-      {!logins.length && <p className="text-sm text-muted-foreground">No SIP logins for this connection. Manage Telnyx credentials in Services.</p>}
-    </div>}
+    {sip && !login && <p role="alert" className="text-sm text-destructive">The saved SIP login is unavailable. Choose a new connection.</p>}
     {!eligible.length ? <p className="text-sm text-muted-foreground">Set up at least one telephony service to use Phone connections.</p> : <>
       {staffCallerId && service && <div className="space-y-2">
         <label id={serviceId + "-caller-label"} className="text-sm font-medium">Call from</label>
