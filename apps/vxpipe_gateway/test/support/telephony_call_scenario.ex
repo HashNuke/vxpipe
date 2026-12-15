@@ -69,6 +69,9 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
 
     caller_speech =
       case Keyword.get(options, :caller_stt, :default) do
+        :pcmu ->
+          speech_selection(:twilio)
+
         :scribe ->
           %{
             provider: "elevenlabs",
@@ -136,7 +139,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
                 },
                 text_to_speech: voice
               },
-              tools: tools,
+              tools: Keyword.get(options, :tools, tools),
               transfers: ["human-support"]
             },
             "human-support" => %{

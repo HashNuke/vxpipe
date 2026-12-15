@@ -9,6 +9,22 @@
 # move said applications out of the umbrella.
 import Config
 
+telephony_connections = %{
+  {:telnyx, :sip} => {Vxpipe.Gateway.Telephony.SIP.Profile, :direct, [:transfer]}
+}
+
+config :vxpipe_providers,
+       :additional_telephony_connections,
+       if(config_env() == :test,
+         do:
+           Map.put(
+             telephony_connections,
+             {:telnyx, :memory},
+             {Vxpipe.Gateway.MemoryConnection, :direct, []}
+           ),
+         else: telephony_connections
+       )
+
 if config_env() != :test do
   config :vxpipe_calls, :number_reader, {Vxpipe.Gateway.PhoneNumberCatalog, :read}
 end

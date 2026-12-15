@@ -24,6 +24,7 @@ while [[ $# -gt 0 ]]; do
     -X) method="$2"; shift 2 ;;
     -w|-H) shift 2 ;;
     -K) shift 2 ;;
+    --data-binary) [[ "$2" == "@/dev/fd/3" ]] || exit 6; private_body="$(cat <&3)"; shift 2 ;;
     --data) body="$2"; shift 2 ;;
     --data-urlencode) form+=("$2"); shift 2 ;;
     -*) shift ;;
@@ -44,6 +45,21 @@ if [[ "$path" != "$url" ]]; then
   grep -q 'Authorization: Bearer ' <<< "$config" || reply 401 '{"errors":[{"detail":"no auth"}]}'
   path="${path%%\?*}"
   case "$method $path" in
+    "GET /detail_records")
+      if [[ ! -e "$api/cdr-pending" ]]; then
+        touch "$api/cdr-pending"
+        reply 200 "$(jq '.data[1].finished_at=null' "$api/records.json")"
+      fi
+      touch "$api/cdr-check"
+      reply 200 "$(cat "$api/records.json")" ;;
+    "GET /credential_connections")
+      reply 200 "$(jq -c '{data:.}' "$api/telnyx/credential_connections.json")" ;;
+    "GET /credential_connections/1234567890123456789")
+      reply 200 "$(jq -c '{data:first}' "$api/telnyx/credential_connections.json")" ;;
+    "POST /credential_connections")
+      jq -e '.encrypted_media=="SRTP" and (.password|length)>=24 and (.user_name|test("^[A-Za-z0-9]{4,32}$"))' <<< "$private_body" > /dev/null || exit 5
+      jq -c '[. + {id:"1234567890123456789"}]' <<< "$private_body" > "$api/telnyx/credential_connections.json"
+      reply 201 "$(jq -c '{data:first}' "$api/telnyx/credential_connections.json")" ;;
     "GET /outbound_voice_profiles")
       name="$(query 'filter\[name\]\[contains\]')"
       reply 200 "$(jq -c --arg n "$name" '{data: [.[] | select(.name | contains($n))]}' "$api/telnyx/profiles.json")" ;;
@@ -135,6 +151,57 @@ FAKE
 
 cat > "$scratch/bin/mix" <<'MIX'
 #!/usr/bin/env bash
+if [[ "$*" == *live_sip* ]]; then
+  read -r setup || exit 9
+  jq -e --slurpfile connection "$FAKE_API_DIR/telnyx/credential_connections.json" '
+    .login.username == $connection[0][0].user_name and .login.password == $connection[0][0].password
+    and .trunk == $connection[0][0].id' <<< "$setup" >/dev/null || exit 15
+  setup="$(jq -c 'del(.login)' <<< "$setup")"
+  if [[ "$*" == *live_sip_registration* ]]; then
+    jq -e 'has("destination") | not' <<< "$setup" >/dev/null || exit 16
+    if jq -e '.mode != "register"' <<< "$setup" >/dev/null; then
+      [[ ! -e "$FAKE_API_DIR/reject-call" ]] || exit 17
+      exit 0
+    fi
+    echo registration >> "$FAKE_API_DIR/order"
+    exit "${FAKE_SIP_STATUS:-0}"
+  fi
+  jq -e --argjson setup "$setup" '
+    any(.[]; .connection_id == $setup.trunk and .phone_number == $setup.destination)
+    and any(.[]; .phone_number == $setup.origin and .connection_id != $setup.trunk)
+    and $setup.ip == "8.8.8.8"' "$FAKE_API_DIR/telnyx/numbers.json" >/dev/null || exit 10
+  if [[ -f "$FAKE_API_DIR/change-route" ]]; then
+    jq --argjson setup "$setup" 'map(if .phone_number==$setup.destination then .connection_id="foreign" else . end)' \
+      "$FAKE_API_DIR/telnyx/numbers.json" > "$FAKE_API_DIR/new"
+    mv "$FAKE_API_DIR/new" "$FAKE_API_DIR/telnyx/numbers.json"
+  fi
+  stop="$(jq -er .stop <<< "$setup")" || exit 11
+  date -u +%FT%TZ > "$stop.started"
+  jq -nc --argjson call "$setup" '{data:[("inbound","outbound") |
+    {direction:.,cli:$call.origin,cld:$call.destination,connection_id:$call.trunk,
+     answered_at:"2026-01-01T00:00:00Z", finished_at:"2026-01-01T00:00:02Z",
+     hangup_cause:"NORMAL_CLEARING"}]}' > "$FAKE_API_DIR/records.json"
+  echo sip >> "$FAKE_API_DIR/order"
+  if [[ "$*" == *live_sip_cancel* ]]; then
+    jq -e '.mode == "cancel"' <<< "$setup" >/dev/null || exit 14
+    jq -c '.data[] += {answered_at:null, hangup_cause:"ORIGINATOR_CANCEL"}' "$FAKE_API_DIR/records.json" > "$FAKE_API_DIR/cancelled"
+    mv "$FAKE_API_DIR/cancelled" "$FAKE_API_DIR/records.json"
+  fi
+  if [[ -e "$FAKE_API_DIR/interrupt" ]]; then
+    touch "$FAKE_API_DIR/connected"
+    for _ in {1..100}; do
+      if [[ -e "$stop" ]]; then
+        jq -e --argjson s "$setup" 'any(.[]; .connection_id==$s.trunk)' "$FAKE_API_DIR/telnyx/numbers.json" >/dev/null || exit 12
+        touch "$FAKE_API_DIR/disconnected"
+        exit 1
+      fi
+      sleep 0.05
+    done
+    exit 13
+  fi
+  exit "${FAKE_SIP_STATUS:-0}"
+fi
+echo regular >> "$FAKE_API_DIR/order"
 env | grep -E '^(TELNYX_APP_ID|TELNYX_TEST_FROM|TELNYX_TEST_TO|TELNYX_TEST_DESTINATION|TWILIO_TEST_FROM|TWILIO_TEST_DESTINATION)=' | sort > "$VXPIPE_LIVE_RUNNER_TEST_OUTPUT"
 MIX
 chmod +x "$scratch/bin/"*
@@ -368,6 +435,74 @@ rg -q -F "$app_id" "$scratch/out" || fail "status missing Telnyx app"
 
 # Telephony runs export the discovered resources; each number calls the other.
 printf 'TELEPHONY_TEST_PUBLIC_URL=%s\n' "$url" >> "$VXPIPE_LIVE_PROVIDERS_ENV_FILE"
+: > "$scratch/api/log"
+# A normal run exercises TLS registration without altering phone routing.
+echo '[]' > "$scratch/api/telnyx/credential_connections.json"
+
+cat > "$scratch/bin/ip" <<'STUB'
+#!/usr/bin/env bash
+echo '[{"prefsrc":"8.8.8.8"}]'
+STUB
+chmod +x "$scratch/bin/ip"
+export PATH="$scratch/bin:$PATH"
+before="$(jq -cS . "$scratch/api/telnyx/numbers.json")"
+: > "$scratch/api/order"
+livetests run --only live_sip_registration || fail "registration without a call"
+[[ "$(cat "$scratch/api/order")" == registration ]] || fail "registration did not use the test connection"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "registration changed routing"
+: > "$scratch/api/order"
+livetests run || fail "default SIP and provider run"
+[[ ! -e "$scratch/api/cdr-check" ]] || fail "registration placed a call"
+if grep -qE '(/ips|/ip_connections|password)' "$scratch/api/log"; then fail "unexpected SIP IP authorization or credentials in command line"; fi
+[[ "$(cat "$scratch/api/order")" == $'registration\nregular' ]] || fail "missing automatic SIP check"
+: > "$scratch/api/order"
+FAKE_SIP_STATUS=4 livetests run && fail "default ignored failed SIP" || [[ $? == 4 ]] || fail "wrong default status"
+[[ "$(cat "$scratch/api/order")" == $'registration\nregular' ]] || fail "SIP failure stopped remaining tests"
+touch "$scratch/api/reject-call"
+livetests run --only live_sip && fail "routed without TLS listener" || [[ $? == 17 ]] || fail "missing preflight"
+rm "$scratch/api/reject-call"
+[[ ! -e "$scratch/api/cdr-check" ]] || fail "preflight changed routing"
+FAKE_SIP_STATUS=4 livetests run apps/vxpipe_gateway/test/integration/sip/carrier_test.exs --only live_sip && fail "SIP failure ignored" || [[ $? == 4 ]] || fail "wrong SIP status"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "SIP changed routing"
+[[ "$(jq length "$scratch/api/telnyx/credential_connections.json")" == 1 ]] || fail "SIP trunk not reused"
+: > "$scratch/api/order"
+livetests run --only live_sip_cancel || fail "SIP cancellation test failed"
+[[ "$(cat "$scratch/api/order")" == sip ]] || fail "SIP cancellation bypassed the dedicated runner"
+# Ctrl+C reaches the foreground group. The dialog owner must still send BYE.
+touch "$scratch/api/interrupt"
+rm -f "$scratch/api/cdr-check"
+python3 - "$repo_root/bin/livetests" "$scratch/api" <<'PY'
+import os, pathlib, signal, subprocess, sys, time
+
+api = pathlib.Path(sys.argv[2])
+with subprocess.Popen([sys.argv[1], "run", "--only", "live_sip"], start_new_session=True) as runner:
+    deadline = time.monotonic() + 15
+    while not (api / "connected").exists():
+        if runner.poll() is not None or time.monotonic() > deadline:
+            sys.exit("fake SIP call never connected")
+        time.sleep(0.05)
+    os.killpg(runner.pid, signal.SIGINT)
+    status = runner.wait(timeout=15)
+    if not (api / "disconnected").exists():
+        sys.exit("Ctrl+C stopped SIP before the guard could hang up")
+    if status not in (130, -signal.SIGINT):
+        sys.exit(f"unexpected Ctrl+C status {status}")
+PY
+rm "$scratch/api/interrupt"
+[[ -e "$scratch/api/cdr-check" ]] || fail "interrupted SIP skipped carrier verification"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "interrupt changed routing"
+touch "$scratch/api/change-route"
+if livetests run --only live_sip; then fail "lost externally changed route"; fi
+rm "$scratch/api/change-route"
+jq -e 'any(.[]; .connection_id=="foreign")' "$scratch/api/telnyx/numbers.json" >/dev/null || fail "stole an external route"
+echo "$before" > "$scratch/api/telnyx/numbers.json"
+livetests telnyx:sip:restore || fail "journal recovery"
+jq '.[0].encrypted_media = null' "$scratch/api/telnyx/credential_connections.json" > "$scratch/t"
+mv "$scratch/t" "$scratch/api/telnyx/credential_connections.json"
+if livetests run --only live_sip; then fail "used trunk without SRTP"; fi
+jq '.[0].encrypted_media = "SRTP" | .[0].tags=["vxp-rocksalt-test-other"]'  "$scratch/api/telnyx/credential_connections.json" > "$scratch/t"
+mv "$scratch/t" "$scratch/api/telnyx/credential_connections.json"
+if livetests run --only live_sip; then fail "used trunk with unrelated tag"; fi
 : > "$scratch/api/log"
 livetests run --only live_twilio apps/vxpipe_gateway/test/integration
 grep '^ARGV' "$scratch/api/log" | grep -qvE '^ARGV GET ' && fail "run changed carrier state"

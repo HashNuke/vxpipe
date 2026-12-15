@@ -37,6 +37,7 @@ Commands:
                             Preview or move active QA numbers to this machine's
                             existing test application (QA defaults to vxpipe-<machine>-qa).
   telnyx:numbers restore    Return only the numbers saved by the last borrow.
+  telnyx:sip:restore        Recover an interrupted SIP test routing change.
   telnyx:inventory          Count account numbers and show their test eligibility and application.
   telephony:status          Show this machine's carrier resources (read-only).
   telephony:hangup [--all-calls]
@@ -577,6 +578,9 @@ carrier_credentials_present() {
   [[ -n "${TELNYX_API_KEY:-}" || -n "${TWILIO_ACCOUNT_SID:-}" ]]
 }
 
+source "$repo_root/bin/lib/livetests-telnyx-switch.sh"
+source "$repo_root/bin/lib/livetests-telnyx-sip.sh"
+
 # --- run --------------------------------------------------------------------
 
 telephony_selected() {
@@ -606,6 +610,29 @@ run_tests() {
   export VXPIPE_LIVETESTS_RUNNER=1
   cd -- "$repo_root"
 
+  local previous="" status=0
+  for argument in "$@"; do
+    if [[ "$argument" == --only=* || "$previous" == --only ]]; then
+      case "${argument#--only=}" in
+        live_sip_registration) run_sip register; return ;;
+        live_sip) run_sip test; return ;;
+        live_sip_cancel) run_sip cancel; return ;;
+      esac
+    fi
+    previous="$argument"
+  done
+
+  if [[ $# == 0 && -n "${TELNYX_API_KEY:-}" ]]; then
+    # run_sip enforces errexit internally. A conditional invocation would
+    # disable it throughout the subshell, including its provisioning steps.
+    set +e
+    run_sip register
+    status=$?
+    set -e
+    [[ ! -e "$node_dir/sip-route.json" ]] || die "restore SIP routing before running webhook tests"
+    (( status < 128 )) || exit "$status"
+  fi
+
   local mix_arguments=("$@")
   if [[ $# -eq 0 ]]; then
     mix_arguments=(--only live_providers
@@ -622,7 +649,8 @@ run_tests() {
   export TELEPHONY_TEST_PORT="$test_port"
   if [[ -n "${TELEPHONY_TEST_PUBLIC_URL:-}" ]]; then
     export_carrier_resources "$(twilio_requirement "$@")"
-    exec "$mix_bin" test "${mix_arguments[@]}"
+    "$mix_bin" test "${mix_arguments[@]}" || status=$?
+    exit "$status"
   fi
 
   export_carrier_resources "$(twilio_requirement "$@")"
@@ -636,7 +664,6 @@ run_tests() {
   fi
   export TELEPHONY_TEST_PUBLIC_URL="$public_url"
 
-  local status=0
   "$mix_bin" test "${mix_arguments[@]}" || status=$?
   exit "$status"
 }
@@ -681,8 +708,12 @@ case "$command" in
       {total: length, numbers: map({status, application: .connection_name, ending: .phone_number[-4:], area_code: .phone_number[2:5], region: .country_iso_alpha2,
         eligible: ((.tags // []) | contains([$machine, $test])), assigned: ((.connection_id // "") != "")})}'
     ;;
+  telnyx:sip:restore)
+    claim_owner
+    load_credentials
+    run_sip restore
+    ;;
   telnyx:numbers)
-    source "$repo_root/bin/lib/livetests-telnyx-switch.sh"
     switch_telnyx_numbers "$@"
     ;;
   telephony:status) telephony_status ;;

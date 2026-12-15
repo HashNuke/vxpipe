@@ -288,6 +288,187 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     assert {:ok, "shared-app"} = TelephonyServices.platform_application(data.options)
   end
 
+  test "the Flow login must belong to this exact tenant Telnyx connection", data do
+    alias Vxpipe.Calls.SIPCredentials
+    tenant = data.first.key
+    options = data.options
+    authority = InstallationOperator.authority()
+    {:ok, _} = credential(:platform, 1, options)
+    :ok = TelephonyServices.configure_platform_application("shared-app", options)
+    {:ok, service} = register_sip(tenant, options)
+    {:ok, other} = register_sip(data.second.key, options)
+
+    assert {:ok, id} =
+             SIPCredentials.put(tenant, service.name, "demoSupport", "fixture-password", options)
+
+    {:ok, second_id} =
+      SIPCredentials.put(data.second.key, other.name, "otherUser", "different-password", options)
+
+    assert {:ok, %{sip_credential_id: ^id} = public} =
+             TelephonyServices.fetch(tenant, service.name, options)
+
+    refute :erlang.term_to_binary(public) =~ "fixture-password"
+
+    assert {:ok, %{username: "demoSupport", password: "fixture-password"}} =
+             SIPCredentials.fetch(tenant, service.name, id, options)
+
+    assert {:error, _} = SIPCredentials.fetch(data.second.key, other.name, id, options)
+
+    assert {:error, _} =
+             SIPCredentials.put(data.second.key, "telnyx", "danger", "fixture-password", options)
+
+    valid = put_in(source(), [:participants, "caller", :connection, :sip_credential_id], id)
+
+    for wrong <- [
+          put_in(valid, [:participants, "caller", :connection, :service], "telnyx"),
+          put_in(valid, [:participants, "caller", :connection, :sip_credential_id], second_id),
+          source()
+        ] do
+      assert {:error, %{code: :provider_credential_unavailable}} =
+               Calls.save_authorized_flow(authority, tenant, wrong, options)
+    end
+
+    assert {:ok, draft} = Calls.save_authorized_flow(authority, tenant, valid, options)
+
+    assert {:ok, ^id} =
+             SIPCredentials.put(tenant, service.name, "demoSupport", "rotated-password", options)
+
+    assert {:ok, %{password: "rotated-password"}} =
+             SIPCredentials.fetch(tenant, service.name, id, options)
+
+    assert :ok = SIPCredentials.revoke(tenant, service.name, id, options)
+    assert {:error, _} = SIPCredentials.fetch(tenant, service.name, id, options)
+
+    assert {:error, _} =
+             Calls.publish_authorized_flow(
+               authority,
+               tenant,
+               draft.flow_id,
+               draft.revision,
+               options
+             )
+  end
+
+  test "a saved SIP service admits only its published tenant and replays the original call",
+       data do
+    alias Vxpipe.CallEngine.Telephony.Event
+    alias Vxpipe.Persistence.CallStore
+
+    tenant = data.first.key
+    options = Keyword.put(data.options, :call_repository, {CallStore, Repo})
+    {:ok, service} = register_sip(tenant, options)
+    flow = put_in(source(), [:participants, "caller", :connection, :connection_type], "sip")
+    authority = InstallationOperator.authority()
+    {:ok, draft} = Calls.save_authorized_flow(authority, tenant, flow, options)
+    assert draft.validation_errors == []
+
+    assert {:ok, _} =
+             Calls.publish_authorized_flow(
+               authority,
+               tenant,
+               draft.flow_id,
+               draft.revision,
+               options
+             )
+
+    event = %Event{
+      kind: :incoming,
+      provider: :telnyx,
+      connection_type: "sip",
+      provider_connection_id: service.provider_connection_id,
+      remote_attempt_id: "sip-attempt",
+      provider_call_control_id: nil,
+      occurred_at: DateTime.utc_now(),
+      occurred_at_provenance: :locally_measured,
+      from: "+15550001001",
+      to: "+15550001000"
+    }
+
+    {:ok, _} = register_sip(data.second.key, options)
+    publish(data, data.second.key, "+15550002000")
+
+    assert {:error, :route_unavailable} =
+             Calls.claim_incoming_telephony({:tenant, data.second.key}, "support", event, options)
+
+    assert {:error, :telephony_service_mismatch} =
+             Calls.claim_incoming_telephony(
+               {:tenant, tenant},
+               "support",
+               %{event | provider_connection_id: "another-trunk"},
+               options
+             )
+
+    assert {:ok, claim} =
+             Calls.claim_incoming_telephony({:tenant, tenant}, "support", event, options)
+
+    caller = Map.fetch!(claim.call.plan.participants, claim.participant_ref)
+    assert caller.connection.connection_type == "sip"
+    assert caller.telephony_service.connection_type == "sip"
+    assert claim.call.tenant_key == tenant
+
+    assert {:duplicate, replay} =
+             Calls.claim_incoming_telephony({:tenant, tenant}, "support", event, options)
+
+    assert replay.call.id == claim.call.id
+
+    assert {:error, :telephony_leg_not_found} =
+             Calls.bind_call_admission(
+               %{claim | remote_attempt_id: "stale-attempt"},
+               "sip-room",
+               options
+             )
+
+    assert {:ok, :admit, :new, bound} =
+             Calls.bind_managed_call_admission(claim, "sip-room", options)
+
+    assert bound.call.incarnation_id == "sip-room"
+    assert {:ok, :admit, _} = Calls.bind_call_admission(claim, "sip-room", options)
+  end
+
+  defp register_sip(tenant, options) do
+    {:ok, tenant_key} = credential(tenant, 2, options)
+
+    sip =
+      application(tenant)
+      |> Map.delete("credential_name")
+      |> Map.merge(%{
+        "credential_id" => tenant_key.id,
+        "public_key" => public_key(2),
+        "connection_type" => "sip",
+        "outbound_number" => "+15550001000"
+      })
+
+    TelephonyServices.register(tenant, sip, options)
+  end
+
+  for first <- [:sip, :web] do
+    test "an active #{first} number cannot also be published on the other transport", data do
+      {:ok, _} = credential(:platform, 1, data.options)
+      {:ok, _} = register_sip(data.first.key, data.options)
+
+      {:ok, _} =
+        TelephonyServices.register(data.second.key, application(data.second.key), data.options)
+
+      [first, second] =
+        if unquote(first) == :sip,
+          do: [data.first.key, data.second.key],
+          else: [data.second.key, data.first.key]
+
+      publish(data, first, "+15550001000")
+      authority = InstallationOperator.authority()
+      {:ok, draft} = Calls.save_authorized_flow(authority, second, source(), data.options)
+
+      assert {:error, :phone_number_in_use} =
+               Calls.publish_authorized_flow(
+                 authority,
+                 second,
+                 draft.flow_id,
+                 draft.revision,
+                 data.options
+               )
+    end
+  end
+
   defp publish(data, tenant, number) do
     source = put_in(source(), [:participants, "caller", :connection, :number], number)
 

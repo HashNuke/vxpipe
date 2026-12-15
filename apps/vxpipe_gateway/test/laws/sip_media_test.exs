@@ -1,0 +1,102 @@
+defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  alias Vxpipe.Gateway.Telephony.SIP.{Configuration, MediaNetwork, Owner, RTP, SDP, Trunk}
+  @moduletag :laws
+
+  # SDP parsing and deployment allowlists are integration boundaries.
+  laws "SIP media admission" do
+    law(deny_clear_offer(), expects: not SDP.transport_allowed?(:srtp, "RTP/AVP"))
+    law(require_secure_media(), expects: SDP.transport_allowed?(:srtp, "RTP/SAVP"))
+
+    law(reject_clear_public_signaling(media),
+      expects: not Configuration.local_transport?(false, media)
+    )
+
+    law(reject_clear_public_media(signaling),
+      expects: not Configuration.local_transport?(signaling, false),
+      proof: ~LEAN"""
+      simp [«reject_clear_public_media:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.Configuration.«local_transport?/2»]
+      rfl
+      """
+    )
+
+    law(allow_clear_loopback(), expects: Configuration.local_transport?(true, true))
+
+    law(wrong_rtcp_endpoint(port),
+      expects: not SDP.rtcp_allowed?(port, false),
+      proof: ~LEAN"""
+      simp [«wrong_rtcp_endpoint:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.SDP.«rtcp_allowed?/2»]
+      rfl
+      """
+    )
+
+    law(rtcp_outside_range(matching), expects: not SDP.rtcp_allowed?(false, matching))
+    law(allow_explicit_rtcp(), expects: SDP.rtcp_allowed?(true, true))
+
+    law(outside_media_prefix(), expects: not MediaNetwork.inside?(128, 0, 127))
+    law(last_media_address(), expects: MediaNetwork.inside?(127, 0, 127))
+    law(before_media_prefix(), expects: not MediaNetwork.inside?(127, 128, 255))
+
+    law(no_service(id), expects: not Trunk.authorized?(nil, id, nil))
+    law(no_call_control(id), expects: not Trunk.authorized?(:call_control, id, id))
+    law(no_wrong_trunk(), expects: not Trunk.authorized?(:sip, "one", "other"))
+
+    law(matching_trunk(id),
+      expects: Trunk.authorized?(:sip, id, id),
+      proof: ~LEAN"""
+      simp [«matching_trunk:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.Trunk.«authorized?/3»]
+      try rfl
+      """
+    )
+
+    law(reject_stale_attempt(leg),
+      expects: not Owner.authorized_end?(leg, "current", leg, "retired"),
+      proof: ~LEAN"""
+      simp [«reject_stale_attempt:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.Owner.«authorized_end?/4»]
+      try rfl
+      """
+    )
+
+    law(reject_different_leg(attempt),
+      expects: not Owner.authorized_end?(:current, attempt, :retired, attempt),
+      proof: ~LEAN"""
+      simp [«reject_different_leg:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.Owner.«authorized_end?/4»]
+      try rfl
+      """
+    )
+
+    law(allow_matching_owner(leg, attempt),
+      expects: Owner.authorized_end?(leg, attempt, leg, attempt),
+      proof: ~LEAN"""
+      simp [«allow_matching_owner:ensures/2», Elixir.Vxpipe.Gateway.Telephony.SIP.Owner.«authorized_end?/4»]
+      try rfl
+      """
+    )
+
+    law(reject_changed_source(stream),
+      expects: not RTP.source_allowed?(false, stream),
+      proof: ~LEAN"""
+      simp [«reject_changed_source:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.RTP.«source_allowed?/2»]
+      rfl
+      """
+    )
+
+    law(reject_outside_network(port),
+      expects: not SDP.admit?(false, port, true),
+      proof: ~LEAN"""
+      simp [«reject_outside_network:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.SDP.«admit?/3»]
+      rfl
+      """
+    )
+
+    law(reject_incompatible_audio(address),
+      expects: not SDP.admit?(address, true, false),
+      proof: ~LEAN"""
+      simp [«reject_incompatible_audio:ensures/1», Elixir.Vxpipe.Gateway.Telephony.SIP.SDP.«admit?/3»]
+      rfl
+      """
+    )
+  end
+end

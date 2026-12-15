@@ -29,6 +29,92 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
     end
   end
 
+  test "a SIP record ID selects SIP and cannot be supplied on web or replaced by credentials" do
+    alias Vxpipe.CallEngine.Flow.ConnectionIntent
+    id = "62ca306d-8a57-472f-a9f9-0919166f9c4a"
+
+    input = %{
+      "service" => "sales",
+      "mode" => "dial",
+      "number" => "+15550001000",
+      "sip_credential_id" => id
+    }
+
+    assert {:ok, %{connection_type: "sip", sip_credential_id: ^id}} =
+             ConnectionIntent.new(input, [])
+
+    for value <- [nil, "", "wrong", 1, %{"password" => "fixture"}] do
+      assert {:error, %Error{}} =
+               ConnectionIntent.new(Map.put(input, "sip_credential_id", value), [])
+    end
+
+    for field <- ["username", "password", "sip_password", "sip_username"] do
+      assert {:error, %Error{}} = ConnectionIntent.new(Map.put(input, field, "fixture"), [])
+    end
+
+    assert {:error, %Error{}} =
+             ConnectionIntent.new(
+               %{
+                 "service" => "web",
+                 "mode" => "receive",
+                 "admission" => "start_call",
+                 "sip_credential_id" => id
+               },
+               []
+             )
+  end
+
+  test "SIP can be required on both incoming and transfer participants" do
+    input =
+      base_flow()
+      |> put_in([:participants, "caller", :connection], %{
+        service: "primary-phone",
+        connection_type: "sip",
+        mode: "receive",
+        number: "+15550001000",
+        admission: "start_call"
+      })
+      |> put_in([:participants, "reception", :transfers], ["human-support"])
+      |> put_in([:participants, "human-support"], %{
+        type: "human",
+        description: "A human support specialist",
+        connection: %{
+          service: "primary-phone",
+          connection_type: "sip",
+          mode: "dial",
+          number: "+15550001001"
+        }
+      })
+
+    assert {:ok, flow} =
+             Flow.new(input, resource_id: "support", revision: 1)
+
+    assert %{
+             service: "primary-phone",
+             connection_type: "sip",
+             mode: :receive,
+             admission: :start_call,
+             number: "+15550001000",
+             number_from_variable: nil
+           } = flow.participants["caller"].connection
+
+    assert %{
+             service: "primary-phone",
+             connection_type: "sip",
+             mode: :dial,
+             admission: :transfer,
+             number: "+15550001001",
+             number_from_variable: nil
+           } = flow.participants["human-support"].connection
+
+    for type <- ["SIP", "unknown", nil, %{}] do
+      invalid = put_in(input, [:participants, "caller", :connection, :connection_type], type)
+
+      assert {:error, %Error{code: :invalid_flow}} =
+               Flow.new(invalid, resource_id: "support", revision: 1)
+    end
+  end
+
   test "accepts provider-neutral receive and literal dial connection intents" do
     input =
       base_flow()

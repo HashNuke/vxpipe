@@ -7,6 +7,10 @@ defmodule Vxpipe.Persistence.Schema.TelephonyService do
     field(:name, :string)
     field(:ingress_key, :string)
     field(:provider, :string)
+    field(:connection_type, :string)
+    field(:sip_credential_id, Ecto.UUID)
+    field(:sip_key_id, :string)
+    field(:sip_ciphertext, :binary, redact: true)
     field(:provider_connection_id, :string)
     field(:credential_id, Ecto.UUID)
     field(:credential_name, :string)
@@ -33,6 +37,7 @@ defmodule Vxpipe.Persistence.Schema.TelephonyService do
 
     service
     |> cast(attributes, [
+      :connection_type,
       :provider_connection_id,
       :outbound_number,
       :public_key,

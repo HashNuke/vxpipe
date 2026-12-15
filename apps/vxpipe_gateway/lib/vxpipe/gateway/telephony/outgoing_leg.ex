@@ -322,7 +322,10 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
       if InitialLegLifecycle.hold_media?(state) do
         {:reply, :ok, %{state | pending_media: {source, stream_id}}}
       else
-        {:reply, start_media(state, source, stream_id), state}
+        case start_media(state, source, stream_id) do
+          :ok -> monitor_transfer_room(state)
+          error -> {:reply, error, state}
+        end
       end
     else
       {:reply, {:error, :telephony_leg_mismatch}, state}
@@ -657,6 +660,29 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
 
   defp report_media_ready(_transfer, connection_id, source),
     do: MediaSupervisor.report_transfer_control(connection_id, source, :media_ready)
+
+  # Unmanaged direct transfers have no webhook socket to signal room loss.
+  # Once attached, bind their lifetime to the exact room incarnation.
+  defp monitor_transfer_room(
+         %{direct_owner: {_, _}, initial: nil, cleanup_room_monitor: nil} = state
+       ) do
+    binding = state.binding
+
+    case Vxpipe.CallEngine.monitor_room(
+           binding.tenant_id,
+           binding.room_id,
+           binding.incarnation_id
+         ) do
+      {:ok, ref} ->
+        {:reply, :ok, %{state | cleanup_room_monitor: ref}}
+
+      {:error, _} ->
+        {:reply, {:error, :room_unavailable},
+         OutgoingLegLifecycle.cancel(state, :transfer_cancelled)}
+    end
+  end
+
+  defp monitor_transfer_room(state), do: {:reply, :ok, state}
 
   defp start_media(state, source, stream_id) do
     with {:ok, _connection} <-

@@ -43,11 +43,14 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
       |> child(:downsampler, Downsampler)
       |> child(:encoder, Encoder)
       |> child(:realtimer, Membrane.Realtimer)
-      |> child(:sink, %SocketSink{
-        room_sample_rate: format.sample_rate,
-        socket_owner: Keyword.fetch!(options, :socket_owner),
-        stream_id: Keyword.fetch!(options, :stream_id)
-      })
+      |> child(
+        :sink,
+        struct!(Keyword.get(options, :sink_module, SocketSink),
+          room_sample_rate: format.sample_rate,
+          socket_owner: Keyword.fetch!(options, :socket_owner),
+          stream_id: Keyword.fetch!(options, :stream_id)
+        )
+      )
 
     {[spec: specification], state}
   end

@@ -1393,23 +1393,7 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
 
     on_exit(fn -> cleanup(fixture.tenant.key) end)
 
-    configured =
-      ConfiguredTelephonyFixture.engine_settings(original,
-        wire_module: Vxpipe.CallEngine.TestTextToSpeechTransport,
-        wire_options: [observer: self(), ready_on_start: true]
-      )
-
-    configured =
-      update_in(
-        configured,
-        [:speech_to_text, :providers, Vxpipe.Providers.Deepgram.STTSession],
-        fn settings ->
-          Keyword.merge(settings,
-            wire_module: CallEngine.TestSpeechToTextTransport,
-            wire_options: [observer: self(), ready_on_start: true]
-          )
-        end
-      )
+    configured = synthetic_engine_settings(original)
 
     Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, configured)
 
@@ -1495,6 +1479,84 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     refute_received {:test_twilio_dial, _duplicate}
     cleanup(fixture.tenant.key)
     assert_receive {:test_twilio_end_leg, _ended}, 5_000
+  end
+
+  @tag :integration
+  test "a SIPp call reaches the published tenant flow through the saved SIP trunk", context do
+    alias Vxpipe.Gateway.Telephony.SIP.{Configuration, Trunk}
+    alias Vxpipe.Gateway.TestSIPCaller
+
+    fixture = ConfiguredTelephonyFixture.new(context.options, synthetic_settings())
+    publication = ConfiguredTelephonyFixture.publish_sip(fixture)
+    tenant = fixture.tenant.key
+    original = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
+
+    on_exit(fn -> cleanup(tenant) end)
+
+    configured = synthetic_engine_settings(original)
+    runtime = Keyword.take(configured, [:speech_to_text, :text_to_speech])
+    fixture = %{fixture | options: Keyword.put(fixture.options, :speech_runtime, runtime)}
+    [peer, local] = TestSIPCaller.ports(2)
+
+    config = %{
+      "tenant" => tenant,
+      "service" => "saved-sip",
+      "trunk" => "qa-trunk",
+      "domain" => "127.0.0.1",
+      "bind" => ["127.0.0.1", local],
+      "peers" => [["127.0.0.1", peer]],
+      "numbers" => ["+15550001000"],
+      "media_ip" => "127.0.0.1",
+      "media_ports" => [28200, 28219],
+      "remote_media_ips" => ["127.0.0.1"],
+      "remote_media_ports" => [1024, 65535]
+    }
+
+    http =
+      Vxpipe.Gateway.Application.http_options(
+        http: ConfiguredTelephonyFixture.endpoint_options(fixture),
+        managed_cleanup: [enabled: true]
+      )
+
+    [spec] = Configuration.children([config], http)
+    trunk = start_supervised!(spec)
+    assert Trunk.port(trunk) == local
+
+    client = TestSIPCaller.dial(peer, local)
+    assert_receive {:test_stt_transport_started, _, _}, 6000
+    call = await_incoming_call(fixture, publication)
+    human = Map.fetch!(call.plan.participants, call.plan.entry_caller)
+    assert human.connection.connection_type == "sip"
+    assert human.telephony_service.connection_type == "sip"
+    assert call.tenant_key == tenant
+    assert call.gateway_cleanup_required
+    assert :ok = CallEngine.TestCallStartup.await_open(call.plan)
+    monitor = monitor_call(fixture, call)
+    assert :ok = CallEngine.hangup_call(tenant, call.room_id, call.incarnation_id)
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 5000
+    assert {_, 0} = Task.await(client, 12000)
+
+    await("SIP carrier cleanup completion", 5000, fn ->
+      assert {:ok, stored} = Calls.fetch_call(tenant, call.id, fixture.options)
+      stored.gateway_cleanup_completed_at
+    end)
+  end
+
+  defp synthetic_engine_settings(original) do
+    original
+    |> ConfiguredTelephonyFixture.engine_settings(
+      wire_module: CallEngine.TestTextToSpeechTransport,
+      wire_options: [observer: self(), ready_on_start: true]
+    )
+    |> update_in(
+      [:speech_to_text, :providers, Vxpipe.Providers.Deepgram.STTSession],
+      fn settings ->
+        Keyword.merge(settings,
+          wire_module: CallEngine.TestSpeechToTextTransport,
+          wire_options: [observer: self(), ready_on_start: true]
+        )
+      end
+    )
   end
 
   @tag :integration
@@ -1601,7 +1663,10 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     assert [%{id: call_id, flow_id: id, state: :admitting}] = page.calls
     assert id == pair.incoming.flow_id
     assert {:ok, call} = Calls.fetch_call(fixture.tenant.key, call_id, fixture.options)
-    monitor = monitor_call(fixture, %{call | incarnation_id: nil})
+    # The webhook binds the room before the participant opens its media socket.
+    assert {:ok, monitor} =
+             CallEngine.monitor_room(fixture.tenant.key, call.room_id, call.incarnation_id)
+
     cleanup(fixture.tenant.key)
     assert_receive {:DOWN, ^monitor, :process, _room, _reason}, 5_000
     assert_receive {:test_twilio_end_leg, _request}, 5_000

@@ -401,17 +401,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
         select: {leg, call, {tenant, flow, revision}}
       )
 
-    if claim.connection_type do
-      repo.one(
-        from(leg in query,
-          where:
-            leg.connection_type == ^claim.connection_type and
-              leg.remote_attempt_id == ^claim.remote_attempt_id
-        )
-      )
-    else
-      repo.one(from(leg in query, where: leg.provider_call_leg_id == ^claim.provider_call_leg_id))
-    end
+    repo.one(Vxpipe.Persistence.TelephonyLegQuery.for_claim(query, claim))
   end
 
   defp matching_claim(leg, call, {tenant, _flow, _revision}, claim) do

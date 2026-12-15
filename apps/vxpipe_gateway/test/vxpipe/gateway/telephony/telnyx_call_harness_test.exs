@@ -201,6 +201,208 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     }
   end
 
+  @tag :integration
+  test "SIPp reaches the incoming room through a proxy and receives the platform hangup tool BYE" do
+    {speech, client, _, _, _} = start_sip_room()
+    TestSpeechToTextTransport.deliver(speech, turn_message("StartOfTurn", 1, "Goodbye."))
+    TestSpeechToTextTransport.deliver(speech, turn_message("EndOfTurn", 2, "Goodbye.", "model"))
+    assert_receive {:test_agent_runtime_stream, provider, _}, 3000
+    {:ok, tool} = ToolCall.new(id: "finish", name: "end_call", arguments: %{})
+    {:ok, response} = ModelResponse.new(text: "", tool_calls: [tool])
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
+    assert {_, 0} = Task.await(client, 12000)
+  end
+
+  @tag :integration
+  test "the agent transfers a SIP caller to a phone after the private briefing and press 1" do
+    alias Sipper.Message
+    alias Vxpipe.Gateway.Telephony.SIP.SDP
+    {client, phone, plan, backend, briefing, ip, port, invite} = begin_sip_transfer()
+    {:ok, peer} = :inet.port(phone)
+    {:ok, media} = :gen_udp.open(0, [:binary, ip: ip, active: false])
+    {:ok, remote} = :inet.port(media)
+
+    response =
+      Message.response(invite, 200, "OK")
+      |> Message.put("To", Message.get(invite, "To") <> ";tag=staff")
+      |> Message.put("Contact", "<sip:staff@127.0.0.1:#{peer}>")
+      |> Message.set_body(SDP.description(ip, remote, 101), "application/sdp")
+
+    :ok = :gen_udp.send(phone, ip, port, Message.encode(response))
+    assert {:ok, {^ip, _, ack}} = :gen_udp.recv(phone, 0, 2000)
+    assert %{method: "ACK"} = Message.parse!(ack)
+    await_transfer_preparation(plan, System.monotonic_time(:millisecond) + 2000)
+    assert_receive {:test_tts_control, ^briefing, _}, 3000
+    finish_private_briefing(briefing)
+    assert {:ok, {^ip, local, _}} = :gen_udp.recv(media, 0, 2000)
+    assert {:ok, _} = await_transfer_state(:acceptance_ready)
+
+    digit =
+      ExRTP.Packet.new(<<1, 128, 0, 160>>,
+        payload_type: 101,
+        ssrc: 456,
+        timestamp: 640,
+        sequence_number: 4
+      )
+
+    :ok = :gen_udp.send(media, ip, local, ExRTP.Packet.encode(digit))
+    assert {:ok, _} = await_transfer_state(:main)
+    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot("sip-in")
+    room = TelephonyHarnessBackend.claim(backend).call
+    assert :ok = Vxpipe.CallEngine.hangup_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+    assert {:ok, {^ip, _, bytes}} = :gen_udp.recv(phone, 0, 3000)
+    assert %{method: "BYE"} = bye = Message.parse!(bytes)
+    :ok = :gen_udp.send(phone, ip, port, Message.encode(Message.response(bye, 200, "OK")))
+
+    assert_receive {:test_usage_observations,
+                    [
+                      %{
+                        outcome: :succeeded,
+                        measurement: %{
+                          component: "connection_duration",
+                          provenance: :locally_measured
+                        }
+                      }
+                    ]},
+                   3000
+
+    refute_received {:test_usage_observations, [%{outcome: :succeeded}]}
+    assert {_, 0} = Task.await(client, 12000)
+  end
+
+  @tag :integration
+  test "a busy SIP destination leaves the original caller in the room" do
+    alias Sipper.Message
+    {client, phone, plan, backend, _, ip, port, invite} = begin_sip_transfer()
+    {:ok, leg} = LegSupervisor.lookup_outgoing(@outgoing_leg_id)
+    monitor = Process.monitor(leg)
+    # Ensure the leg has received the monitor before the peer can end the attempt.
+    _ = :sys.get_state(leg)
+
+    response =
+      Message.response(invite, 486, "Busy Here")
+      |> Message.put("To", Message.get(invite, "To") <> ";tag=busy")
+
+    :ok = :gen_udp.send(phone, ip, port, Message.encode(response))
+    assert {:ok, {^ip, _, ack}} = :gen_udp.recv(phone, 0, 2000)
+    assert %{method: "ACK"} = Message.parse!(ack)
+    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 3000
+    assert_receive {:test_usage_observations, [%{outcome: :failed}]}, 1000
+    refute_received {:test_usage_observations, [%{outcome: :succeeded}]}
+    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot("sip-in")
+    room = TelephonyHarnessBackend.claim(backend).call
+    assert :ok = Vxpipe.CallEngine.hangup_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+    assert {_, 0} = Task.await(client, 12000)
+  end
+
+  defp begin_sip_transfer do
+    alias Sipper.Message
+    {speech, client, phone, plan, backend} = start_sip_room()
+    request_transfer(speech)
+    assert_receive {:test_tts_transport_started, briefing, _}, 3000
+
+    TestTextToSpeechTransport.deliver_control(
+      briefing,
+      ~s({"type":"Connected","request_id":"briefing-ready"})
+    )
+
+    assert {:ok, {ip, port, raw}} = :gen_udp.recv(phone, 0, 3000)
+
+    assert %{method: "INVITE", request_uri: "sip:+15550001002@127.0.0.1"} =
+             invite = Message.parse!(raw)
+
+    {client, phone, plan, backend, briefing, ip, port, invite}
+  end
+
+  defp start_sip_room do
+    alias Vxpipe.Gateway.Telephony.SIP.Trunk
+    alias Vxpipe.Gateway.TestTelephonyServiceRepository
+
+    scenario =
+      TelnyxCallScenario.build(
+        self(),
+        :binary.copy(<<1>>, 32),
+        :forbidden,
+        "sip-in",
+        @outgoing_leg_id,
+        caller_stt: :pcmu,
+        tools: %{"end_call" => %{type: "platform", tool: "hangup"}}
+      )
+
+    options =
+      Keyword.merge(scenario.service_options, connection_type: "sip", public_base_url: nil)
+
+    service = TestTelephonyServiceRepository.configured(options)
+    plan = TestTelephonyServiceRepository.pin_plan(scenario.plan, options)
+
+    claim = %{
+      scenario.claim
+      | call: %{scenario.claim.call | plan: plan},
+        connection_type: "sip",
+        remote_attempt_id: nil,
+        provider_call_leg_id: nil,
+        provider_event_id: nil,
+        provider_call_control_id: nil,
+        provider_call_session_id: nil
+    }
+
+    registry = TestTelephonyServiceRepository.registry(enabled: true, services: [options])
+
+    {connector, outgoing} = scenario.runtime_options[:outbound_leg_connector]
+    outgoing = Keyword.put(outgoing, :usage_reporter, {Vxpipe.Gateway.TestUsageReporter, self()})
+
+    runtime =
+      Keyword.merge(scenario.runtime_options,
+        service_registry: registry,
+        outbound_leg_connector: {connector, Keyword.put(outgoing, :service_registry, registry)}
+      )
+
+    backend =
+      start_supervised!(
+        {TelephonyHarnessBackend, claim: claim, runtime_options: runtime},
+        id: :sip
+      )
+
+    ip = {127, 0, 0, 1}
+    [peer] = Vxpipe.Gateway.TestSIPCaller.ports(1)
+
+    {:ok, phone} = :gen_udp.open(0, [:binary, ip: ip, active: false])
+    {:ok, destination} = :inet.port(phone)
+
+    trunk =
+      start_supervised!(
+        {Trunk,
+         service: service,
+         ip: ip,
+         port: 0,
+         domain: "127.0.0.1",
+         peers: [{ip, destination}, {ip, peer}],
+         media_ip: ip,
+         media_ports: 28000..28019,
+         remote_media_ips: [ip],
+         remote_media_ports: 1024..65535,
+         numbers: ["+15550001000"],
+         ingress: {CallIngress, backend: TelephonyHarnessBackend.backend(backend)}}
+      )
+
+    port = Trunk.port(trunk)
+    on_exit(fn -> stop_room(plan.tenant_id, plan.room_id) end)
+    client = Vxpipe.Gateway.TestSIPCaller.dial(peer, port)
+
+    assert_receive {:test_stt_transport_started, speech, _}, 8000
+
+    TestSpeechToTextTransport.deliver(
+      speech,
+      ~s({"type":"Connected","request_id":"sip","sequence_id":0})
+    )
+
+    assert_receive {:test_tts_transport_started, voice, _}, 6000
+    TestTextToSpeechTransport.deliver_control(voice, ~s({"type":"Connected","request_id":"sip"}))
+    assert :ok = Vxpipe.CallEngine.TestCallStartup.await_open(plan)
+    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot("sip-in")
+    {speech, client, phone, plan, backend}
+  end
+
   test "direct inbound attempt attaches once, exchanges audio and ends without socket claims" do
     direct_inbound(:hangup)
   end
@@ -2117,7 +2319,10 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
   defp begin_transfer(stt_transport, socket, plan) do
     Vxpipe.CallEngine.TestCallStartup.await_open(plan)
     assert_caller_audio(stt_transport, socket)
+    request_transfer(stt_transport)
+  end
 
+  defp request_transfer(stt_transport) do
     TestSpeechToTextTransport.deliver(
       stt_transport,
       turn_message("StartOfTurn", 1, "Please connect me to human support.")

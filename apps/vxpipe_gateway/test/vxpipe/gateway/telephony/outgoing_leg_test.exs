@@ -1018,6 +1018,101 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert_receive {:vxpipe_outbound_leg, ^token, ^leg, :answered}, 1_000
   end
 
+  test "a SIP room delivers the agent opening to the negotiated RTP port", c do
+    alias Vxpipe.Gateway.Telephony.SIP.SDP
+    alias Sipper.Message
+    ip = {127, 0, 0, 1}
+    {:ok, socket} = :gen_udp.open(0, [:binary, ip: ip, active: false])
+    {:ok, peer} = :inet.port(socket)
+    {:ok, media} = :gen_udp.open(0, [:binary, ip: ip, active: false])
+    {:ok, remote} = :inet.port(media)
+    options = service_options(self(), connection_type: "sip", public_base_url: nil)
+
+    config = %{
+      "tenant" => "tenantkey1234567",
+      "service" => "telnyx-primary",
+      "trunk" => "voice-application-1",
+      "domain" => "127.0.0.1",
+      "bind" => ["127.0.0.1", 25060],
+      "peers" => [["127.0.0.1", peer]],
+      "numbers" => ["+15550001000"],
+      "media_ip" => "127.0.0.1",
+      "media_ports" => [28000, 28019],
+      "remote_media_ips" => ["127.0.0.1"],
+      "remote_media_ports" => [1024, 65535]
+    }
+
+    observer = self()
+    probes = :atomics.new(1, [])
+
+    available = fn ->
+      attempt = :atomics.add_get(probes, 1, 1)
+      send(observer, {:sip_repository, attempt})
+      attempt > 1
+    end
+
+    settings = [
+      http: [
+        enabled: false,
+        telephony: Vxpipe.Gateway.TestTelephonyServiceRepository.options([options], available)
+      ],
+      sip_trunks: [config]
+    ]
+
+    specs = Vxpipe.Gateway.Application.child_specs(settings)
+
+    assert [spec] =
+             Enum.filter(specs, &match?(%{id: {Vxpipe.Gateway.Telephony.SIP.Trunk, _, _}}, &1))
+
+    listener = start_supervised!(spec)
+    assert_receive {:sip_repository, 1}, 1000
+    alias Vxpipe.Gateway.Telephony.SIP.Trunk
+    assert {:error, :unavailable} = Trunk.port(listener)
+    assert {:ok, free} = :gen_udp.open(25060, ip: ip)
+    :gen_udp.close(free)
+    {:ok, candidate} = ConfiguredService.new(Keyword.put(options, :connection_type, :sip))
+    assert {:error, :sip_trunk_unavailable} = Trunk.dial(candidate.adapter_options, nil)
+    assert_receive {:sip_repository, 2}, 3000
+    assert 25060 == Vxpipe.Gateway.Telephony.SIP.Trunk.port(listener)
+
+    assert_raise ArgumentError, fn ->
+      Vxpipe.Gateway.Application.child_specs(Keyword.put(settings, :sip_trunks, [config, config]))
+    end
+
+    assert_raise ArgumentError, fn ->
+      Vxpipe.Gateway.Application.child_specs(
+        Keyword.put(settings, :sip_trunks, [%{config | "media_ports" => [0, 65535]}])
+      )
+    end
+
+    {plan, room} =
+      initial_room(%{c | media_admission: :forbidden}, options, %{mode: "fixed", text: "E"})
+
+    assert {:ok, {^ip, port, raw}} = :gen_udp.recv(socket, 0, 3000)
+    assert %{method: "INVITE"} = invite = Message.parse!(raw)
+
+    response =
+      Message.response(invite, 200, "OK")
+      |> Message.put("To", Message.get(invite, "To") <> ";tag=peer")
+      |> Message.put("Contact", "<sip:peer@127.0.0.1:#{peer}>")
+      |> Message.set_body(SDP.description(ip, remote, 101), "application/sdp")
+
+    :ok = :gen_udp.send(socket, ip, port, Message.encode(response))
+    assert {:ok, {^ip, _, ack}} = :gen_udp.recv(socket, 0, 2000)
+    assert %{method: "ACK"} = Message.parse!(ack)
+    assert :ok = Vxpipe.CallEngine.TestCallStartup.await_open(plan)
+    assert {:ok, {^ip, _, audio}} = :gen_udp.recv(media, 0, 4000)
+    assert {:ok, %{payload_type: 0, payload: <<_::1280>>}} = ExRTP.Packet.decode(audio)
+
+    assert {:ok, %{attachment: %{admission: :main}}} =
+             Vxpipe.Gateway.Telephony.MediaSupervisor.snapshot(c.leg_id)
+
+    assert :ok = Vxpipe.CallEngine.hangup_call(plan.tenant_id, room.room_id, room.incarnation_id)
+    assert {:ok, {^ip, _, raw_bye}} = :gen_udp.recv(socket, 0, 3000)
+    assert %{method: "BYE"} = bye = Message.parse!(raw_bye)
+    :ok = :gen_udp.send(socket, ip, port, Message.encode(Message.response(bye, 200, "OK")))
+  end
+
   test "direct outgoing room sends its opening and receives a peer frame", c do
     alias Vxpipe.Gateway.{MemoryPeer, Telephony.MediaSupervisor}
     peer = start_supervised!({MemoryPeer, self()})

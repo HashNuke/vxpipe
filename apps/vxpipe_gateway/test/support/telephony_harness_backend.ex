@@ -54,6 +54,11 @@ defmodule Vxpipe.Gateway.TelephonyHarnessBackend do
     Agent.get_and_update(agent, fn state ->
       state = record(state, {:claim_incoming, event.provider_event_id})
 
+      state =
+        if event.connection_type == "sip" and not state.claimed?,
+          do: put_in(state.claim.remote_attempt_id, event.remote_attempt_id),
+          else: state
+
       cond do
         not state.available? ->
           {{:error, :repository_unavailable}, state}

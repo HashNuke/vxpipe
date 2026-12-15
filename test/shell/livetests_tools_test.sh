@@ -110,9 +110,15 @@ esac
 base="https://vxp-test-$FAKE_MACHINE.tail0000.ts.net"
 case "$url" in
   *outbound_voice_profiles*) body="{\"data\":[{\"id\":\"p1\",\"name\":\"vxp-test-$FAKE_MACHINE\"}]}" ;;
-  *call_control_applications*) body="{\"data\":[{\"id\":\"a1\",\"application_name\":\"vxp-test-$FAKE_MACHINE\",\"webhook_event_url\":\"$base/webhooks/platform/telnyx\",\"outbound\":{\"outbound_voice_profile_id\":\"p1\"}}]}" ;;
-  *phone_numbers*filter*tag*-b) body="{\"data\":[{\"id\":\"n2\",\"phone_number\":\"+13125550143\",\"connection_id\":\"a1\",\"tags\":[\"vxp-test-$FAKE_MACHINE-b\"]}]}" ;;
-  *phone_numbers*) body="{\"data\":[{\"id\":\"n1\",\"phone_number\":\"+13125550142\",\"connection_id\":\"a1\",\"tags\":[\"vxp-test-$FAKE_MACHINE\"]}]}" ;;
+  *call_control_applications*)
+    body="$(jq -nc --arg machine "$FAKE_MACHINE" --arg url "$base/webhooks/platform/telnyx" '
+      {data:[{id:"a1", application_name:("vxpipe-"+$machine+"-test"),
+              webhook_event_url:$url,webhook_api_version:"2",call_cost_in_webhooks:true,
+              outbound:{outbound_voice_profile_id:"p1"}}]}')" ;;
+  *phone_numbers*)
+    body="$(jq -nc --arg machine "$FAKE_MACHINE" '
+      {meta:{total_pages:1},data:[{id:"n1",phone_number:"+13125550142"},{id:"n2",phone_number:"+13125550143"}]
+        | map(. + {status:"active",connection_id:"a1",tags:[("vxpipe-"+$machine),("vxp-"+$machine+"-test")]})}')" ;;
   *IncomingPhoneNumbers*) body="{\"incoming_phone_numbers\":[{\"sid\":\"PN1\",\"phone_number\":\"+14155550199\",\"friendly_name\":\"vxp-test-$FAKE_MACHINE\",\"voice_url\":\"$base/api/telephony/twilio/vxp-test-twilio/voice\",\"voice_method\":\"POST\"}]}" ;;
   *) echo "unexpected $url" >&2; exit 7 ;;
 esac

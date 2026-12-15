@@ -29,6 +29,8 @@ for new calls.
 
 ### Telnyx
 
+For the planned encrypted SIP option, see [Telnyx SIP trunks](sip.md).
+
 1. Open **Telnyx** in Platform Integrations and save the API key, public key and
    Voice API application ID. Tenants can inherit this connection.
 2. Open Telnyx for a tenant to override its Voice application, or its credentials

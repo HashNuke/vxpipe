@@ -32,13 +32,22 @@ defmodule Vxpipe.Gateway.Application do
       MediaAdmission,
       DialSupervisor,
       LegSupervisor,
+      {DynamicSupervisor, strategy: :one_for_one, name: Vxpipe.Gateway.Telephony.SIP.Supervisor},
       {Registry, keys: :unique, name: Vxpipe.Gateway.Media.Registry},
       MediaSupervisor,
       {Registry, keys: :unique, name: Vxpipe.Gateway.WebRTC.Registry},
       ConnectionSupervisor
     ]
 
-    children ++ cleanup_children(settings) ++ http_children(http_options(settings))
+    http = http_options(settings)
+
+    trunks =
+      Vxpipe.Gateway.Telephony.SIP.Configuration.children(
+        Keyword.get(settings, :sip_trunks, []),
+        http
+      )
+
+    children ++ cleanup_children(settings) ++ trunks ++ http_children(http)
   end
 
   @doc "Composes the same trusted admission configuration for standalone and embedded HTTP."

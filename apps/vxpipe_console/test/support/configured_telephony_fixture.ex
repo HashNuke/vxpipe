@@ -148,6 +148,54 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
     %{outgoing: outgoing, incoming: incoming, to: Map.fetch!(fixture.settings.numbers, receiving)}
   end
 
+  def publish_sip(fixture) do
+    key = Base.encode64(:binary.copy(<<2>>, 32))
+    tenant = fixture.tenant.key
+    number = "+15550001000"
+
+    credential =
+      provision(
+        tenant,
+        "telnyx",
+        "telnyx",
+        "api_key",
+        %{"api_key" => "synthetic-tenant", "public_key" => key},
+        fixture.options
+      )
+
+    assert {:ok, _} =
+             TelephonyServices.register(
+               tenant,
+               %{
+                 "name" => "saved-sip",
+                 "provider" => "telnyx",
+                 "ingress_key" => "qa-sip-in",
+                 "connection_type" => "sip",
+                 "provider_connection_id" => "qa-trunk",
+                 "credential_id" => credential.id,
+                 "public_key" => key,
+                 "outbound_number" => number,
+                 "answering_machine_detection" => "disabled"
+               },
+               fixture.options
+             )
+
+    incoming =
+      fixture
+      |> source(:incoming, "telnyx", "telnyx")
+      |> put_in([:defaults, :capabilities, :speech_to_text, :options, :sample_rate], 8000)
+      |> update_in(
+        [:participants, "human", :connection],
+        &Map.merge(&1, %{
+          service: "saved-sip",
+          connection_type: "sip",
+          number: number
+        })
+      )
+
+    publish_source(fixture, incoming)
+  end
+
   def publish_caller_recovery(fixture, key \\ "synthetic-scribe", vad? \\ false) do
     provision(
       :platform,

@@ -100,11 +100,13 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
   def from_snapshot(snapshot, public_base_url, adapters \\ %{})
 
   def from_snapshot(
-        %ResolvedTelephonyService{service: %{provider: "telnyx", credential_name: name}},
+        %ResolvedTelephonyService{
+          service: %{provider: "telnyx", credential_name: name, connection_type: type}
+        },
         _origin,
         _adapters
       )
-      when name != "telnyx",
+      when name != "telnyx" and type != "sip",
       do: {:error, :invalid_telephony_service_configuration}
 
   def from_snapshot(%ResolvedTelephonyService{} = snapshot, public_base_url, adapters) do
@@ -112,11 +114,14 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
     payload = snapshot.credential.payload
 
     {provider, authentication} =
-      case stored.provider do
-        "telnyx" ->
+      case stored do
+        %{provider: "telnyx", connection_type: "sip"} ->
+          {:telnyx, []}
+
+        %{provider: "telnyx"} ->
           {:telnyx, [api_key: Map.fetch!(payload, "api_key")]}
 
-        "twilio" ->
+        %{provider: "twilio"} ->
           {:twilio,
            [
              account_sid: Map.fetch!(payload, "account_sid"),

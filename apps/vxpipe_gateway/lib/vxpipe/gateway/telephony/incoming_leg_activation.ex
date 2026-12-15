@@ -210,6 +210,7 @@ defmodule Vxpipe.Gateway.Telephony.IncomingLegActivation do
     %Answer{
       leg: %LegReference{
         leg_id: binding.client_state_leg_id,
+        remote_attempt_id: binding.remote_attempt_id,
         provider_call_control_id: binding.provider_call_control_id
       },
       media_url: media_url

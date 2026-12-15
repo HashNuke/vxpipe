@@ -28,6 +28,11 @@ defmodule Vxpipe.Persistence.MixProject do
 
   defp deps do
     [
+      # Skip the Lynx Lake alias for plain tests. bin/verify-lynx builds the prover.
+      {:lynx, "~> 0.2.0",
+       only: :test,
+       compile:
+         "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
       {:boruta, "== 2.3.8"},
       {:ecto_sql, "~> 3.13.5"},
       {:oban, "~> 2.24.2"},

@@ -95,7 +95,8 @@ bin/livetests run --only live_minimax
 bin/livetests run --only live_fish_audio
 ```
 
-With no selection, `bin/livetests run` runs the tests tagged `live_providers`. Live modules carry `live_providers`
+With no selection, `bin/livetests run` first checks TLS registration, refresh and removal without dialing when
+Telnyx is configured. It then runs the tests tagged `live_providers`. These modules carry `live_providers`
 and provider tags; they do not use the ordinary integration tag. A broad
 `--include integration` must not unexpectedly contact paid providers.
 
@@ -135,7 +136,44 @@ bin/livetests telephony:status
 bin/livetests run --only live_telnyx
 ```
 
-`run` starts/stops only tools it owns and does not provision carrier resources.
+With `TELNYX_API_KEY` configured, the default run and `bin/livetests run --only live_sip_registration`
+use a machine-specific credential connection with SRTP required. The runner
+creates it once and retrieves the login through the Telnyx API on each run.
+The registration check leaves phone routing unchanged.
+
+Encrypted calling is under development. The explicit `bin/livetests run --only live_sip`
+test requires an encrypted inbound listener before moving the tagged receiver to
+SIP. If that check fails, no call is placed. The planned test makes a billable
+call, checks the calling number and exchanges distinct tones through both audio
+pipelines. It interrupts both turns, verifies replacement audio at the far end
+and hangs up. Use `bin/livetests run --only live_sip_cancel` for a separate
+pre-answer cancellation check. It cancels the caller while the receiving
+side is still ringing. Both owners must exit and both carrier records must
+show that the call finished without an answer.
+
+A separate process monitors the attached legs, requests hangup on test
+failure and enforces a 30-second deadline. Use `bin/livetests telnyx:hangup`
+or `bin/livetests telephony:hangup` to request early termination. The running
+test sends the SIP hangup. Ctrl+C requests the same teardown and waits for
+the test before restoring routing. If the VM has already stopped, the CLI cannot send
+BYE on its behalf. Direct SIP calls have no Call Control ID.
+
+On exit the runner restores and verifies the original route
+and polls Telnyx call records for this trunk and number pair. Allow time for
+records to settle. An answered call requires records for both legs even if
+a later assertion fails. If an unsuccessful dial never answered and produced
+no records, the runner reports it as unconfirmed and preserves the test failure.
+If confirmation fails, inspect the trunk in Telnyx before retrying. The next SIP run retries recovery first. To retry without placing
+a call, run `bin/livetests telnyx:sip:restore`.
+
+Use a dedicated, time-synchronized Linux host with Python 3, iproute2,
+util-linux (`flock` and `setsid`) and a directly routed public
+IPv4 address. Allow outbound TLS to Telnyx Europe on 5061 and encrypted media to
+28000–28019. The test uses two active machine-tagged numbers on the same test
+or QA application. Reserve a test window. No extra credentials, SIP settings,
+number purchases or HTTP tunnel are needed for the SIP phase.
+
+The webhook phase starts and stops only tools it owns and uses existing carrier resources.
 `telephony:provision` discovers/creates machine resources; number purchase requires
 its explicit `--allow-purchase` flag and separate authorization for that expense.
 

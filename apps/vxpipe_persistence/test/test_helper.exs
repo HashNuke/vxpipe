@@ -1,4 +1,4 @@
-ExUnit.start(exclude: [:integration, :live_providers])
+ExUnit.start(exclude: [:integration, :live_providers, :laws])
 
 {:ok, _supervisor} =
   Supervisor.start_link([Vxpipe.Persistence.Repo],

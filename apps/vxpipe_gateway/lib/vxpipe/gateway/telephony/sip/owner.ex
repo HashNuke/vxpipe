@@ -1,0 +1,470 @@
+defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
+  @moduledoc "Owns a single Sipper dialog and its UDP sockets through terminal cleanup."
+  use GenServer, restart: :temporary
+
+  alias Vxpipe.CallEngine.Telephony.{Event, Submission}
+  alias Vxpipe.Gateway.Telephony.{Leg, OutgoingLeg, SourceEpoch, TransportReadiness}
+  alias Vxpipe.Gateway.Telephony.SIP.{Incoming, Jitter, Ports, RTCP, RTP, SDP, SecureMedia}
+
+  def start_link(args), do: GenServer.start_link(__MODULE__, args)
+
+  def submission({:ok, pid}) do
+    submission_for(pid, GenServer.call(pid, :attempt, 1000))
+  catch
+    :exit, _ -> {:error, :sip_admission_failed}
+  end
+
+  def submission({:error, _}), do: {:error, :sip_admission_failed}
+
+  defp submission_for(pid, attempt) do
+    {:ok,
+     %Submission{
+       status: :accepted,
+       owner: pid,
+       remote_attempt_id: attempt,
+       provider_call_control_id: nil
+     }}
+  end
+
+  @impl true
+  def init({config, dial}) do
+    Process.flag(:sensitive, true)
+
+    case Ports.reserve(config.media_ip, config.media_ports) do
+      {:ok, ports} ->
+        attempt = Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
+
+        timeout =
+          if is_struct(dial, Incoming),
+            do: max(0, dial.deadline - System.monotonic_time(:millisecond)),
+            else: 5000
+
+        Process.send_after(self(), :attach_deadline, timeout)
+
+        {:ok,
+         %{
+           attempt: attempt,
+           config: config,
+           ports: ports,
+           dial: dial,
+           direction: if(is_struct(dial, Incoming), do: :incoming, else: :outgoing),
+           handle: if(is_struct(dial, Incoming), do: dial.invitation),
+           claimed: false,
+           binding: nil,
+           account_monitor: Sipper.monitor(config.account),
+           leg_monitor: nil,
+           answers: %{},
+           rtp: nil,
+           key: if(Map.get(config, :media) == :srtp, do: SecureMedia.key()),
+           crypto: nil,
+           media_request: nil,
+           queue: %{},
+           source_gate: SourceEpoch.new(),
+           source_epoch: make_ref(),
+           briefing: nil,
+           stats: RTCP.new(),
+           stream_id: nil,
+           readiness_resource: nil,
+           ending: false
+         }}
+
+      {:error, reason} ->
+        {:stop, reason}
+    end
+  end
+
+  @impl true
+  def handle_call(:attempt, _, state), do: {:reply, state.attempt, state}
+
+  def handle_call(:decline, _, %{direction: :incoming, binding: nil} = state) do
+    result =
+      case Sipper.decline(state.handle, :declined) do
+        :ok -> submission_for(self(), state.attempt)
+        _ -> {:error, :unknown_sip_invitation}
+      end
+
+    {:stop, :normal, result, state}
+  end
+
+  def handle_call(:decline, _, state), do: {:reply, {:error, :already_attached}, state}
+
+  def handle_call(:claim, _, %{direction: :incoming, claimed: false, ending: false} = state),
+    do: {:reply, submission_for(self(), state.attempt), %{state | claimed: true}}
+
+  def handle_call(:claim, _, state), do: {:reply, {:error, :unknown_sip_invitation}, state}
+
+  @impl true
+  def handle_info({:sipper_invitation, i, :assigned}, %{handle: i} = state) do
+    case Incoming.admit(state.config, state.dial, state.attempt) do
+      {:ok, _} -> {:noreply, state}
+      _ -> decline(state)
+    end
+  end
+
+  def handle_info({:admission_failed, attempt}, %{attempt: attempt, binding: nil} = state),
+    do: decline(state)
+
+  def handle_info({:sipper_invitation, i, :connected}, %{handle: i, ending: false} = state),
+    do: connect(state, state.dial.peer)
+
+  def handle_info({:sipper_invitation, i, event}, %{handle: i} = state), do: signal(event, state)
+
+  def handle_info(
+        {:telephony_attached, direction, %{remote_attempt_id: id} = binding},
+        %{binding: nil, attempt: id, direction: direction, ending: false} = state
+      ) do
+    state = %{
+      state
+      | binding: binding,
+        leg_monitor: Process.monitor(binding.leg),
+        readiness_resource: TransportReadiness.new(binding)
+    }
+
+    submit(state)
+  end
+
+  def handle_info(:end_deadline, %{ending: true} = state), do: {:stop, :normal, state}
+
+  def handle_info(:attach_deadline, %{binding: nil} = state), do: {:stop, :normal, state}
+
+  def handle_info({:sipper_call, handle, event}, %{handle: handle} = state),
+    do: signal(event, state)
+
+  def handle_info({:telephony_end, leg, id, _}, %{binding: %{leg: current}} = state) do
+    if authorized_end?(current, state.attempt, leg, id),
+      do: hangup(state),
+      else: {:noreply, state}
+  end
+
+  def handle_info({:DOWN, ref, :process, _, _}, %{account_monitor: ref} = state),
+    do: {:stop, :normal, state}
+
+  def handle_info({:DOWN, ref, :process, _, _}, %{leg_monitor: ref} = state),
+    do: hangup(state)
+
+  def handle_info({:vxpipe_sts_source_hold, scope}, state) do
+    case SourceEpoch.hold(state.source_epoch, state.source_gate, scope) do
+      {:ok, receipt, epoch, gate} ->
+        SourceEpoch.reply(scope, :vxpipe_sts_source_hold_ack, {:ok, receipt})
+        {:noreply, %{state | source_epoch: epoch, source_gate: gate}}
+
+      {:error, reason} ->
+        SourceEpoch.reply(scope, :vxpipe_sts_source_hold_ack, {:error, reason})
+        {:noreply, state}
+    end
+  end
+
+  def handle_info({:vxpipe_sts_source_arm, scope}, state) do
+    case SourceEpoch.arm(state.source_epoch, state.source_gate, scope) do
+      {:ok, epoch, gate} ->
+        SourceEpoch.reply(scope, :vxpipe_sts_source_arm_ack, {:ok, epoch})
+        {:noreply, %{state | source_epoch: epoch, source_gate: gate}}
+
+      {:error, reason} ->
+        SourceEpoch.reply(scope, :vxpipe_sts_source_arm_ack, {:error, reason})
+        {:noreply, state}
+    end
+  end
+
+  def handle_info({:vxpipe_phone_readiness, receiver, ref}, state) do
+    TransportReadiness.reply(state, receiver, ref)
+    {:noreply, state}
+  end
+
+  def handle_info({:udp, socket, ip, port, raw}, %{ports: %{rtp: socket}, rtp: rtp} = state)
+      when not is_nil(rtp) do
+    :inet.setopts(socket, active: :once)
+
+    with true <- ip == rtp.peer.ip and port == rtp.peer.port,
+         {:ok, plain} <- SecureMedia.unprotect(state.crypto, :rtp, raw) do
+      {:noreply,
+       %{state | queue: Jitter.enqueue(rtp, state.queue, {ip, port}, plain, state.source_epoch)}}
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
+  def handle_info({:playout, deadline}, %{rtp: rtp, queue: queue} = state)
+      when not is_nil(rtp) and map_size(queue) > 0 do
+    {{source, raw, arrival, epoch}, queue} = Jitter.pop(queue, rtp.sequence, deadline)
+    state = %{state | queue: queue}
+    result = RTP.receive_packet(rtp, source, raw)
+
+    next =
+      case result do
+        {:audio, packet, next} ->
+          forward_audio(%{state | rtp: next}, %{
+            packet
+            | source_epoch: epoch,
+              received_at: System.convert_time_unit(arrival, :microsecond, :millisecond)
+          })
+
+        {:digit, digit, next} ->
+          receipt =
+            case state.briefing do
+              {mark, at} when arrival >= at -> mark
+              _ -> nil
+            end
+
+          dispatch(state, :dtmf, digit: digit, briefing_receipt: receipt)
+          %{state | rtp: next}
+
+        {:drop, next} ->
+          %{state | rtp: next}
+      end
+
+    {:noreply, %{next | stats: RTCP.observe(state.stats, next.rtp, arrival)}}
+  end
+
+  def handle_info({:udp, socket, ip, port, raw}, %{ports: %{rtcp: socket}, rtp: rtp} = state)
+      when not is_nil(rtp) do
+    :inet.setopts(socket, active: :once)
+
+    with true <-
+           ip == rtp.peer.ip and port == rtp.peer.port + 1 and
+             port in state.config.remote_media_ports,
+         {:ok, plain} <- SecureMedia.unprotect(state.crypto, :rtcp, raw) do
+      {:noreply, %{state | stats: RTCP.receive_report(state.stats, rtp.source, plain)}}
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
+  def handle_info(:report, %{rtp: rtp} = state) when not is_nil(rtp) do
+    Process.send_after(self(), :report, 2500 + :rand.uniform(5000))
+    {:noreply, report(state, false)}
+  end
+
+  def handle_info({:sip_audio, id, <<_::1280>> = audio}, %{stream_id: id, rtp: rtp} = state)
+      when not is_nil(rtp) do
+    {raw, next} = RTP.encode(rtp, audio)
+
+    case SecureMedia.protect(state.crypto, :rtp, raw) do
+      {:ok, wire} ->
+        :gen_udp.send(state.ports.rtp, rtp.peer.ip, rtp.peer.port, wire)
+        {:noreply, %{state | rtp: next}}
+
+      _ ->
+        hangup(state)
+    end
+  end
+
+  def handle_info({:vxpipe_playback_command, id, action, receiver, ref}, %{stream_id: id} = state)
+      when action in [:clear, :drain, :briefing_drain] do
+    send(receiver, {:vxpipe_playback_ack, ref, :ok})
+
+    state =
+      if action == :briefing_drain,
+        do: %{state | briefing: {ref, System.monotonic_time(:microsecond)}},
+        else: state
+
+    {:noreply, state}
+  end
+
+  def handle_info(message, %{media_request: request} = state) when not is_nil(request) do
+    case :gen_server.check_response(message, request) do
+      :no_reply -> {:noreply, state}
+      _ -> {:noreply, %{state | media_request: nil}}
+    end
+  end
+
+  def handle_info(_, state), do: {:noreply, state}
+
+  @impl true
+  def format_status(status), do: Map.new(status, fn {key, _} -> {key, :redacted} end)
+
+  defp decline(state) do
+    Sipper.decline(state.handle, :declined)
+    {:stop, :normal, state}
+  end
+
+  defp submit(%{direction: :incoming, claimed: true} = state) do
+    answer =
+      SDP.description(
+        Map.get(state.config, :advertised_media_ip, state.config.media_ip),
+        state.ports.port,
+        state.dial.peer.dtmf,
+        state.key,
+        Map.get(state.dial.peer, :tag, 1)
+      )
+
+    case Sipper.accept(state.handle, answer) do
+      :ok -> {:noreply, state}
+      _ -> finish(state, :failed)
+    end
+  end
+
+  defp submit(%{direction: :outgoing} = state) do
+    config = state.config
+    target = "sip:#{state.dial.to}@#{config.domain}"
+
+    offer =
+      SDP.description(
+        Map.get(config, :advertised_media_ip, config.media_ip),
+        state.ports.port,
+        101,
+        state.key
+      )
+
+    attempt = Sipper.prepare_call(config.account)
+
+    case Sipper.submit_call(attempt, target, [auth: :none, offer: offer], 2500) do
+      {:ok, call} ->
+        {:noreply, %{state | handle: call}}
+
+      {:error, %{kind: :admission_unknown}} ->
+        Sipper.withdraw(attempt)
+        {:stop, :normal, state}
+
+      {:error, _} ->
+        finish(state, :failed)
+    end
+  end
+
+  defp signal({:offer, _, exchange, _, _, _}, %{direction: :outgoing} = state) do
+    Sipper.reject(state.handle, exchange, :unacceptable)
+    {:noreply, state}
+  end
+
+  defp signal({:answer, leg, _, _, {"application/sdp", body}}, state) do
+    config = state.config
+
+    result =
+      SDP.negotiate(
+        body,
+        config.remote_media_ips,
+        config.remote_media_ports,
+        Map.get(config, :media, :loopback)
+      )
+
+    {:noreply, put_in(state.answers[leg], result)}
+  end
+
+  defp signal({:connected, leg}, %{ending: false} = state) do
+    case Map.fetch(state.answers, leg) do
+      {:ok, {:ok, %{tag: tag}}} when tag != 1 ->
+        hangup(state)
+
+      {:ok, {:ok, peer}} ->
+        connect(state, peer)
+
+      _ ->
+        hangup(state)
+    end
+  end
+
+  defp signal({:ended, _, :unconfirmed}, state), do: {:stop, :normal, state}
+  defp signal({:ending, _}, state), do: {:noreply, release(state)}
+
+  defp signal({:ended, _, {status, _}}, state) when status in [:unconfirmed, :failed],
+    do: {:stop, :normal, state}
+
+  defp signal({:ended, reason, _}, state), do: finish(state, end_reason(reason))
+  defp signal(_, state), do: {:noreply, state}
+
+  defp connect(state, peer) do
+    with {:ok, crypto} <- SecureMedia.open(state.key, Map.get(peer, :key)),
+         state = %{
+           state
+           | crypto: crypto,
+             key: nil,
+             rtp: RTP.new(Map.delete(peer, :key)),
+             stream_id: state.attempt,
+             answers: %{}
+         },
+         :ok <- Ports.discard_early(state.ports),
+         :ok <- dispatch(state, :answered, []),
+         :ok <- dispatch(state, :media_started, []),
+         :ok <- :inet.setopts(state.ports.rtp, active: :once),
+         :ok <- :inet.setopts(state.ports.rtcp, active: :once) do
+      Process.send_after(self(), :report, 1250 + :rand.uniform(2500))
+      {:noreply, state}
+    else
+      _ -> hangup(state)
+    end
+  end
+
+  defp end_reason(reason) when reason in [:local, :remote], do: :hangup
+  defp end_reason({:failed, %{status: 486}}), do: :busy
+  defp end_reason(:ring_timeout), do: :no_answer
+  defp end_reason(_), do: :failed
+
+  @doc false
+  def authorized_end?(leg, attempt, leg, attempt), do: true
+  def authorized_end?(_, _, _, _), do: false
+
+  defp hangup(%{ending: true} = state), do: {:noreply, state}
+
+  defp hangup(state) do
+    Sipper.hangup(state.handle)
+    {:noreply, release(state)}
+  end
+
+  defp report(%{rtp: nil} = state, _), do: state
+
+  defp report(state, final?) do
+    peer = state.rtp.peer
+
+    if (peer.port + 1) in state.config.remote_media_ports do
+      {raw, stats} = RTCP.report(state.stats, state.rtp, final?)
+
+      with {:ok, wire} <- SecureMedia.protect(state.crypto, :rtcp, raw) do
+        :gen_udp.send(state.ports.rtcp, peer.ip, peer.port + 1, wire)
+      end
+
+      %{state | stats: stats}
+    else
+      state
+    end
+  end
+
+  defp release(%{ending: true} = state), do: state
+
+  defp release(state) do
+    Process.send_after(self(), :end_deadline, 5000)
+    report(state, true)
+    Ports.close(state.ports)
+    %{state | rtp: nil, ending: true}
+  end
+
+  defp finish(%{binding: nil} = state, _), do: {:stop, :normal, state}
+
+  defp finish(state, reason) do
+    dispatch(state, :ended, end_reason: reason)
+    {:stop, :normal, state}
+  end
+
+  # Keep the owner as the authenticated sender. Only one frame may wait
+  # on the leg, so backpressure cannot block playout or queue stale speech.
+  defp forward_audio(%{media_request: nil} = state, packet) do
+    frame = event(state, :media, media: packet, sequence_number: packet.sequence_number)
+    request = :gen_server.send_request(state.binding.leg, {:event, frame})
+    %{state | media_request: request}
+  end
+
+  defp forward_audio(state, _packet), do: state
+
+  defp dispatch(state, kind, fields) do
+    module = if state.direction == :incoming, do: Leg, else: OutgoingLeg
+    module.dispatch(state.binding.leg, event(state, kind, fields), 2000)
+  end
+
+  defp event(state, kind, fields) do
+    binding = state.binding
+
+    event = %Event{
+      kind: kind,
+      provider: :telnyx,
+      connection_type: "sip",
+      remote_attempt_id: state.attempt,
+      provider_call_control_id: nil,
+      provider_connection_id: binding.provider_connection_id,
+      leg_id: binding.client_state_leg_id,
+      stream_id: state.stream_id,
+      occurred_at: DateTime.utc_now(),
+      occurred_at_provenance: :locally_measured
+    }
+
+    struct!(event, fields)
+  end
+end

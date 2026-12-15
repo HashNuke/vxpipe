@@ -42,6 +42,11 @@ defmodule Vxpipe.Gateway.MixProject do
        only: :test,
        compile:
          "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
+      {:sipper, github: "HashNuke/sipper", ref: "c2956c0d9b80301bf9bd26caa14fff96122a73a5"},
+      {:ex_libsrtp, "~> 0.7.4"},
+      {:ex_rtp, "~> 0.4.1"},
+      {:ex_rtcp, "~> 0.4.2"},
+      {:ex_sdp, "~> 1.2"},
       {:ex_sctp, "~> 0.1.3"},
       {:ex_webrtc, "~> 0.17.0"},
       {:membrane_opus_plugin, "~> 0.21.0"},

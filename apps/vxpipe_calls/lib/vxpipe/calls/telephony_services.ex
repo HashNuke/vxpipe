@@ -46,6 +46,7 @@ defmodule Vxpipe.Calls.TelephonyServices do
       {type, service.ingress_key, service.answering_machine_detection, service.media_token_ttl_ms,
        service.webhook_tolerance_seconds}
 
+    fields = if service.sip_credential_id, do: {fields, service.sip_credential_id}, else: fields
     :crypto.hash(:sha256, :erlang.term_to_binary(fields)) |> Base.url_encode64(padding: false)
   end
 
@@ -84,6 +85,7 @@ defmodule Vxpipe.Calls.TelephonyServices do
           :ok | {:error, :provider_credential_unavailable | :telephony_caller_id_missing}
   def check_requirement(%TelephonyService{} = service, requirement) do
     cond do
+      not login_matches?(service, requirement) -> {:error, :provider_credential_unavailable}
       not reference_matches?(service, requirement) -> {:error, :provider_credential_unavailable}
       caller_id_missing?(service, requirement) -> {:error, :telephony_caller_id_missing}
       true -> :ok
@@ -92,6 +94,12 @@ defmodule Vxpipe.Calls.TelephonyServices do
 
   def meets_requirement?(%TelephonyService{} = service, requirement),
     do: check_requirement(service, requirement) == :ok
+
+  defp login_matches?(service, %{sip_credential_id: selected}),
+    do:
+      Vxpipe.CallEngine.Flow.ConnectionIntent.matches_login?(selected, service.sip_credential_id)
+
+  defp login_matches?(_, _), do: true
 
   defp reference_matches?(service, requirement) do
     case Map.fetch(requirement, :reference) do

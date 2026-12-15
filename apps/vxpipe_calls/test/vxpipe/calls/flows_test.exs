@@ -790,6 +790,101 @@ defmodule Vxpipe.Calls.FlowsTest do
            ]
   end
 
+  test "SIP IDs bind to the exact tenant service on save and publish", %{
+    tenant: tenant,
+    options: options
+  } do
+    {repository, bindings} = Keyword.fetch!(options, :telephony_service_repository)
+    login = Vxpipe.Calls.PublicId.uuid()
+    other = Vxpipe.Calls.PublicId.uuid()
+
+    configured = fn id ->
+      snapshots =
+        update_in(bindings, [{tenant.key, "primary-phone"}], fn snapshot ->
+          service = struct!(snapshot.service, connection_type: "sip", sip_credential_id: id)
+          %{snapshot | service: service}
+        end)
+
+      Keyword.put(options, :telephony_service_repository, {repository, snapshots})
+    end
+
+    flow =
+      flow_input()
+      |> put_in([:participants, "assistant", :transfers], ["phone-support"])
+      |> put_in([:participants, "phone-support"], %{
+        type: "human",
+        connection: %{
+          service: "primary-phone",
+          sip_credential_id: login,
+          mode: "dial",
+          number: "+15550001001"
+        }
+      })
+
+    assert {:ok, draft} = Flows.save(tenant.key, flow, configured.(login))
+
+    assert draft.compiled_metadata["participants"]["phone-support"]["connection"][
+             "sip_credential_id"
+           ] == login
+
+    for wrong <- [options, configured.(other), configured.(nil)] do
+      assert {:error, %{code: :provider_credential_unavailable}} =
+               Flows.save(tenant.key, flow, wrong)
+
+      assert {:error, %{code: :provider_credential_unavailable}} =
+               Flows.publish(tenant.key, draft.flow_id, draft.revision, wrong)
+    end
+
+    no_login =
+      update_in(
+        flow,
+        [:participants, "phone-support", :connection],
+        &Map.delete(&1, :sip_credential_id)
+      )
+
+    assert {:error, %{code: :provider_credential_unavailable}} =
+             Flows.save(tenant.key, no_login, configured.(login))
+  end
+
+  test "keeps a SIP constraint in transfer metadata", %{
+    tenant: tenant,
+    options: options
+  } do
+    {repository, bindings} = Keyword.fetch!(options, :telephony_service_repository)
+
+    bindings =
+      update_in(bindings, [{tenant.key, "primary-phone"}], fn snapshot ->
+        %{snapshot | service: %{snapshot.service | connection_type: "sip"}}
+      end)
+
+    options = Keyword.put(options, :telephony_service_repository, {repository, bindings})
+
+    source =
+      flow_input()
+      |> put_in([:participants, "assistant", :transfers], ["phone-support"])
+      |> put_in([:participants, "phone-support"], %{
+        type: "human",
+        connection: %{
+          service: "primary-phone",
+          connection_type: "sip",
+          mode: "dial",
+          number: "+15550001001"
+        }
+      })
+
+    assert {:ok, draft} = Flows.save(tenant.key, source, options)
+
+    assert %{
+             "admission" => "transfer",
+             "connection_type" => "sip",
+             "mode" => "dial",
+             "number" => "+15550001001",
+             "service" => "primary-phone"
+           } = draft.compiled_metadata["participants"]["phone-support"]["connection"]
+
+    assert Enum.map(draft.routes, & &1.participant_ref) == ["caller"]
+  end
+
   test "stores provider-neutral phone intent metadata without creating a web join route", %{
     tenant: tenant,
     options: options
@@ -1003,7 +1098,7 @@ defmodule Vxpipe.Calls.FlowsTest do
     refute first.plan_digest == second.plan_digest
 
     assert first.plan_digest ==
-             :crypto.hash(:sha256, :erlang.term_to_binary(first.plan, [:deterministic]))
+             :crypto.hash(:sha256, Vxpipe.Calls.TelephonyPlanEncoding.encode(first.plan))
   end
 
   test "operator read selects latest or historical source with current publication metadata", %{

@@ -1,4 +1,4 @@
-# Sourced by bin/livetests only for explicit call cleanup commands.
+# Sourced by bin/livetests for explicit cleanup and SIP teardown.
 
 cleanup_error() {
   printf 'livetests: %s\n' "$*" >&2
@@ -224,7 +224,7 @@ cleanup_provider() {
     if [[ "$scope" == machine ]]; then
       numbers="$(cleanup_telnyx_numbers)" || return 1
       if [[ "$numbers" == '[]' ]]; then
-        printf 'telnyx: no active calls (machine scope; no provisioned numbers)\n'
+        printf 'telnyx Call Control: no active calls (machine scope; no provisioned numbers)\n'
         return 0
       fi
     fi
@@ -253,7 +253,9 @@ cleanup_provider() {
     fi
     count="$(jq 'length' <<< "$calls")"
     if [[ "$count" -eq 0 ]]; then
-      printf '%s: no active calls (%s scope)\n' "$provider" "$scope"
+      local label="$provider"
+      if [[ "$provider" == telnyx ]]; then label='telnyx Call Control'; fi
+      printf '%s: no active calls (%s scope)\n' "$label" "$scope"
       return 0
     fi
     [[ "$pass" -lt 4 ]] || { cleanup_error "$provider: $count active calls remain ($scope scope)"; return 1; }
@@ -294,6 +296,9 @@ hangup_calls() {
       continue
     fi
     ((configured += 1))
+    if [[ "$provider" == telnyx ]]; then
+      sip_request_hangup || failed=1
+    fi
     cleanup_provider "$provider" "$scope" || failed=1
   done
   [[ "$configured" -gt 0 ]] || die 'no telephony providers configured for cleanup'
