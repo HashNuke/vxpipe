@@ -1,7 +1,7 @@
 .setup-dialog-backdrop--anchored > .setup-dialog:has(.connection-title) {
   display: flex;
   flex-direction: column;
-  width: min(100%, 680px);
+  width: min(100%, var(--admin-dialog-width-wide));
   max-height: min(720px, calc(100dvh - var(--setup-dialog-top) - var(--setup-dialog-bottom)));
   padding: 0;
   overflow: hidden;
@@ -76,6 +76,5 @@ section > .connection-hint { margin-top: 8px; }
 .connection-loading button { margin-top: 16px; }
 .connection-selection { gap: 8px; }
 
-.setup-dialog:has(.connection-removal) { width: min(100%, 440px); }
 .connection-removal > p { font-size: 14px; overflow-wrap: anywhere; }
 .connection-removal .connection-footer { margin-top: 24px; padding: 16px 0 0; }

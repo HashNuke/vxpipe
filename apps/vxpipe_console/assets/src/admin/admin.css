@@ -41,6 +41,11 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+:root {
+  --admin-dialog-width: 32rem;
+  --admin-dialog-width-wide: 42.5rem;
+}
+
 /* Registry primitives use the same tokens locally and in body-mounted portals. */
 .vx-admin,
 body[data-admin-editor-theme] {

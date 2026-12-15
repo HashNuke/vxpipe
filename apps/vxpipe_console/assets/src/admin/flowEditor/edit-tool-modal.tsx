@@ -29,7 +29,7 @@ export function EditToolModal({ document, onChange, issues, participantKey, name
       reportFailure("Couldn't save this tool. Your changes are still here.");
     }
   }
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="sm:max-w-md">
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent>
     <DialogHeader className="text-left"><DialogTitle>Edit tool</DialogTitle><DialogDescription className="wrap-anywhere">{saved?.type === "mcp" ? `${catalog && saved.integration ? integrationLabel(catalog, saved.integration) : saved.integration} · ${saved.tool}` : saved?.tool ?? name}</DialogDescription></DialogHeader>
     <IssueAnchor path={path} issues={issues}>
       <ChoiceField label="Conversation mode" path={[...path, "conversation_mode"]} issues={issues} disabled={document.readOnly} value={mode}

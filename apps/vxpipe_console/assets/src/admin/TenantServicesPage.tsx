@@ -178,7 +178,7 @@ export function TenantServicesPage({
         </div>
         {open ? (
           <div aria-labelledby="credential-dialog-title" aria-modal="true" className="fixed inset-0 z-50 grid place-items-end bg-black/55 p-0 sm:place-items-center sm:p-6" onKeyDown={handleDialogKeyDown} ref={dialogRef} role="dialog">
-            <section className="max-h-[100dvh] w-full overflow-y-auto border border-[var(--admin-line)] bg-[var(--admin-panel)] p-5 shadow-2xl sm:max-w-lg sm:rounded-sm">
+            <section className="max-h-[100dvh] w-full overflow-y-auto border border-[var(--admin-line)] bg-[var(--admin-panel)] p-5 shadow-2xl sm:max-w-(--admin-dialog-width) sm:rounded-sm">
               <header className="mb-5 flex items-center justify-between gap-4">
                 <h2 className="text-lg font-bold" id="credential-dialog-title">{editingService ? "Edit credential" : "Connect a service"}</h2>
                 <Button aria-label="Close credential setup" onClick={closeSetup} type="button" variant="ghost"><X aria-hidden="true" className="size-4" /></Button>

@@ -657,7 +657,7 @@
   padding: 24px;
 }
 .setup-dialog {
-  width: min(100%, 480px);
+  width: min(100%, var(--admin-dialog-width));
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
   background: var(--admin-panel);
