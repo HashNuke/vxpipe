@@ -31,16 +31,18 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredServiceTest do
   test "a stored SIP binding resolves without borrowing a Call Control application" do
     snapshot = Vxpipe.Gateway.TestTelephonyServiceRepository.snapshot(valid_options())
 
-    stored = %{
-      snapshot.service
-      | connection_type: "sip",
+    stored =
+      struct!(snapshot.service,
+        connection_type: "sip",
+        sip_credential_id: "62ca306d-8a57-472f-a9f9-0919166f9c4a",
         credential_name: nil,
         credential_owner: nil,
         application_owner: nil
-    }
+      )
 
     assert {:ok, service} = ConfiguredService.from_snapshot(%{snapshot | service: stored}, nil)
     assert service.identity.service_reference.connection_type == "sip"
+    assert service.adapter_options[:sip_credential_id] == stored.sip_credential_id
     refute Keyword.has_key?(service.adapter_options, :api_key)
     assert service.public_base_url == nil
   end

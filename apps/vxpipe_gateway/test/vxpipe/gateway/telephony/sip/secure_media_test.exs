@@ -29,6 +29,21 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SecureMediaTest do
     end
   end
 
+  test "an offer may list several crypto suites but an answer must pick one" do
+    key = SecureMedia.key()
+    base = SDP.description(@ip, 18000, 101, key, 5)
+    extra = "a=crypto:2 AES_CM_128_HMAC_SHA1_32 inline:#{Base.encode64(SecureMedia.key())}\r\n"
+    offer = String.replace(base, "a=crypto:", extra <> "a=crypto:")
+    assert {:ok, %{key: ^key, tag: 5}} = SDP.negotiate(offer, [@ip], @ports, :srtp)
+    assert {:error, _} = SDP.negotiate(offer, [@ip], @ports, :srtp, :answer)
+
+    assert {:error, _} =
+             SDP.negotiate(String.replace(offer, "crypto:2", "crypto:5"), [@ip], @ports, :srtp)
+
+    assert {:error, _} =
+             SDP.negotiate(String.replace(offer, "SHA1_80", "SHA1_32"), [@ip], @ports, :srtp)
+  end
+
   test "secure SDP requires a valid media-level SRTP key and prohibits downgrade" do
     local = SecureMedia.key()
     offer = SDP.description(@ip, 18000, 101, local)

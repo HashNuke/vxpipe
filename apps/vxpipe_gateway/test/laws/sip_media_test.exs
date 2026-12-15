@@ -7,6 +7,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
 
   # SDP parsing and deployment allowlists are integration boundaries.
   laws "SIP media admission" do
+    law(no_clear_login(), expects: not Trunk.profile_allowed?(:udp, :loopback, true))
+    law(no_tls_without_login(), expects: not Trunk.profile_allowed?(:tls, :srtp, false))
+    law(no_clear_telnyx_audio(), expects: not Trunk.profile_allowed?(:tls, :loopback, true))
+    law(allow_encrypted_login(), expects: Trunk.profile_allowed?(:tls, :srtp, true))
+    law(deny_multiple_answers(), expects: not SDP.crypto_count_allowed?(:answer, 2))
+    law(allow_carrier_offer(), expects: SDP.crypto_count_allowed?(:offer, 11))
     law(deny_clear_offer(), expects: not SDP.transport_allowed?(:srtp, "RTP/AVP"))
     law(require_secure_media(), expects: SDP.transport_allowed?(:srtp, "RTP/SAVP"))
 

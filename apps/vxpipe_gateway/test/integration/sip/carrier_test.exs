@@ -7,7 +7,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   alias Vxpipe.Gateway.Media.AudioOutput
   alias Vxpipe.Gateway.Telephony.MediaChildrenSupervisor
   alias Vxpipe.Gateway.TestSIPCall
-  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Configuration, Trunk}
+  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Configuration, Registration, Trunk}
 
   @moduletag capture_log: [level: :warning]
   @moduletag timeout: 45_000
@@ -22,22 +22,27 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   test "the QA login registers over verified TLS and removes the binding without a call" do
     assert System.get_env("VXPIPE_LIVETESTS_RUNNER") == "1"
     input = :stdio |> IO.read(:line) |> JSON.decode!()
-    account = registration_account(input)
-    {:ok, binding} = Sipper.register(account, expires: 120)
+    credential = qa_credential(input)
+    {:ok, ip} = :inet.parse_ipv4strict_address(String.to_charlist(input["ip"]))
+    config = %{domain: "sip.telnyx.eu", peers: [{{185, 246, 41, 140}, 5061}], ip: ip, port: 25061}
+
+    account =
+      start_supervised!({Sipper, Registration.settings(config, credential)}, restart: :temporary)
+
+    {:ok, binding} = Sipper.register(account, expires: 120, contact_profile: :legacy_tls)
 
     try do
       registration_event(binding, :registered)
       :ok = Sipper.refresh(binding)
       registration_event(binding, :refreshed)
 
-      if input["mode"] != "register" do
-        case Sipper.listen(account, self(),
-               peers: [{{185, 246, 41, 140}, 5061}],
-               routing: :loose_proxy
-             ) do
-          {:ok, _} -> :ok
-          _ -> flunk("Encrypted inbound SIP is unavailable. No number was routed.")
-        end
+      case Sipper.listen(account, self(),
+             binding: binding,
+             peers: [{{185, 246, 41, 140}, 5061}],
+             routing: :loose_proxy
+           ) do
+        {:ok, _} -> :ok
+        _ -> flunk("Encrypted inbound SIP is unavailable. No number was routed.")
       end
     after
       if Sipper.unregister(binding) == :ok, do: registration_event(binding, :ended)
@@ -45,7 +50,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     end
   end
 
-  defp registration_account(input) do
+  defp qa_credential(input) do
     init = fn ->
       Process.flag(:sensitive, true)
       %{}
@@ -59,29 +64,12 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     Agent.update(__MODULE__, &Map.put(&1, id, login["password"]))
     service = "sip:sip.telnyx.eu"
 
-    credential =
-      Sipper.Credential.new!(
-        scope: :origin,
-        service: service,
-        realm: "sip.telnyx.eu",
-        username: username,
-        source: {:resolver, __MODULE__, id}
-      )
-
-    config = [
-      aor: "sip:#{username}@sip.telnyx.eu",
-      registrar: service,
-      transport: :tls,
-      profile: :tls_legacy_digest,
-      next_hop: {{185, 246, 41, 140}, 5061},
-      credentials: [credential]
-    ]
-
-    {:ok, ip} = :inet.parse_ipv4strict_address(String.to_charlist(input["ip"]))
-
-    start_supervised!(
-      {Sipper, admin: self(), account: config, ip: ip, advertised: {input["ip"], 25061}},
-      restart: :temporary
+    Sipper.Credential.new!(
+      scope: :origin,
+      service: service,
+      realm: "sip.telnyx.eu",
+      username: username,
+      source: {:resolver, __MODULE__, id}
     )
   end
 
@@ -130,14 +118,14 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
       "ip" => ip,
       "origin" => origin,
       "destination" => destination
-    } =
-      JSON.decode!(setup)
+    } = input = JSON.decode!(setup)
 
     # Telnyx Europe signaling and published RTP networks from https://sip.telnyx.com/
     options =
       Configuration.trunk!(%{
         "tenant" => "tenantkey1234567",
         "service" => "qa-sip",
+        "profile" => "telnyx_tls",
         "trunk" => trunk,
         "domain" => "sip.telnyx.eu",
         "bind" => [ip, 25061],
@@ -154,7 +142,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
         "remote_media_ports" => [16384, 32768]
       })
 
-    service = start_trunk(options, origin)
+    service = start_trunk(Keyword.put(options, :credential, qa_credential(input)), origin)
     check_call(service, service, origin, destination, stop, mode)
   end
 
@@ -221,6 +209,17 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
         outbound_number: origin,
         ingress_key: "qa-in"
       )
+
+    service =
+      if options[:credential] do
+        %{
+          service
+          | adapter_options:
+              Keyword.put(service.adapter_options, :sip_credential_id, options[:trunk])
+        }
+      else
+        service
+      end
 
     start_supervised!({Trunk, [service: service, ingress: {__MODULE__, self()}] ++ options},
       id: options[:name]

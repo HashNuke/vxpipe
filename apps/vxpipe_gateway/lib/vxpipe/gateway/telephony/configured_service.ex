@@ -147,7 +147,13 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
     with {:ok, connection} <- Vxpipe.Calls.TelephonyService.connection(stored),
          {:ok, service} <- new([connection_type: connection.type] ++ options ++ authentication) do
       identity = %{service.identity | service_reference: TelephonyServices.reference(stored)}
-      {:ok, %{service | identity: identity}}
+
+      adapter_options =
+        if connection.type == :sip and is_binary(stored.sip_credential_id),
+          do: Keyword.put(service.adapter_options, :sip_credential_id, stored.sip_credential_id),
+          else: service.adapter_options
+
+      {:ok, %{service | identity: identity, adapter_options: adapter_options}}
     end
   end
 

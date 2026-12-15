@@ -1,10 +1,10 @@
 defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
-  @moduledoc "Administrator for one IP-authenticated trunk and originating number."
+  @moduledoc "Owns a single tenant SIP account, its registration and the dispatcher."
   use GenServer
   require Logger
 
   alias Vxpipe.Gateway.Telephony.{LegRegistry, SIP}
-  alias Vxpipe.Gateway.Telephony.SIP.Owner
+  alias Vxpipe.Gateway.Telephony.SIP.{Owner, Registration}
 
   def start_link({config, ingress}), do: GenServer.start_link(__MODULE__, {config, ingress})
 
@@ -26,16 +26,20 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   end
 
   defp key(options),
-    do: {__MODULE__, options[:tenant], options[:service], options[:trunk], options[:from]}
+    do:
+      {__MODULE__, options[:tenant], options[:service], options[:trunk], options[:from],
+       options[:sip_credential_id]}
 
   @impl true
   def init({config, ingress}) do
     Process.flag(:trap_exit, true)
+    Process.flag(:sensitive, true)
     {:ok, %{config: config, ingress: ingress, delay: 1000}, {:continue, :provision}}
   end
 
   def init(options) do
     Process.flag(:trap_exit, true)
+    Process.flag(:sensitive, true)
     open(options)
   end
 
@@ -43,19 +47,33 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   # dial until the tenant service is available and the trunk ID matches.
   @impl true
   def handle_continue(:provision, pending) do
-    case resolve(pending.config, pending.ingress) do
-      {:ok, service} ->
-        {:ok, _} = Registry.register(LegRegistry, key(service.adapter_options), nil)
-
-        case open([service: service, ingress: pending.ingress.handler] ++ pending.config) do
-          {:ok, state} -> {:noreply, state}
-          {:stop, reason} -> {:stop, reason, pending}
-        end
-
-      {:error, _} ->
-        Logger.warning("SIP listener disabled until its tenant service resolves")
+    with {:ok, service} <- resolve(pending.config, pending.ingress),
+         {:ok, options} <- provision(service, pending),
+         {:ok, state} <- open(options) do
+      {:ok, _} = Registry.register(LegRegistry, key(service.adapter_options), nil)
+      {:noreply, state}
+    else
+      _ ->
+        Logger.warning("SIP listener unavailable, retrying tenant service and registration")
         Process.send_after(self(), :provision, pending.delay)
         {:noreply, %{pending | delay: min(pending.delay * 2, 30000)}}
+    end
+  end
+
+  defp provision(service, pending) do
+    options = [service: service, ingress: pending.ingress.handler] ++ pending.config
+    id = service.adapter_options[:sip_credential_id]
+
+    if is_binary(id) and SIP.Configuration.telnyx?(options) do
+      repository =
+        Keyword.take(pending.ingress.registry.repository_options, [:telephony_service_repository])
+
+      with {:ok, credential} <-
+             Registration.credential(options[:tenant], options[:name], id, repository) do
+        {:ok, Keyword.put(options, :credential, credential)}
+      end
+    else
+      {:ok, options}
     end
   end
 
@@ -92,11 +110,56 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   def authorized?(:sip, id, id), do: true
   def authorized?(_, _, _), do: false
 
+  @doc false
+  def profile_allowed?(:udp, _, false), do: true
+  def profile_allowed?(:tls, :srtp, true), do: true
+  def profile_allowed?(_, _, _), do: false
+
   defp open(options) do
-    if SIP.Configuration.local?(options),
-      do: open_local(options),
-      else: {:stop, :insecure_sip_transport}
+    login = options[:service].adapter_options[:sip_credential_id]
+    transport = Keyword.get(options, :transport, :udp)
+
+    cond do
+      not profile_allowed?(transport, options[:media], not is_nil(login)) ->
+        {:stop, :insecure_sip_transport}
+
+      transport == :udp and SIP.Configuration.local?(options) ->
+        open_local(options)
+
+      SIP.Configuration.telnyx?(options) ->
+        open_registered(Map.new(options), login)
+
+      true ->
+        {:stop, :insecure_sip_transport}
+    end
   end
+
+  defp open_registered(
+         %{credential: %Sipper.Credential{source: {:resolver, _, id}} = credential} = config,
+         id
+       ) do
+    settings = Registration.settings(config, credential)
+    config = config |> Map.delete(:credential) |> Map.put(:username, credential.username)
+
+    with {:ok, pid} <- start_account(settings) do
+      case Registration.listen(pid, config.peers) do
+        {:ok, binding, port} ->
+          {:ok,
+           Map.merge(config, %{
+             account: pid,
+             monitor: Sipper.monitor(pid),
+             local_port: port,
+             registration: binding
+           })}
+
+        :error ->
+          Sipper.close(pid, 2500)
+          {:stop, :sip_registration_unavailable}
+      end
+    end
+  end
+
+  defp open_registered(_, _), do: {:stop, :sip_credentials_unavailable}
 
   defp open_local(options) do
     config = Map.new(options)
@@ -111,14 +174,29 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
       [admin: self(), account: account, ip: config.ip, port: config.port] ++
         Keyword.take(options, [:advertised])
 
+    with {:ok, pid} <- start_account(settings) do
+      case Sipper.listen(pid, self(), peers: config.peers, routing: :loose_proxy) do
+        {:ok, port} ->
+          {:ok,
+           Map.merge(config, %{account: pid, monitor: Sipper.monitor(pid), local_port: port})}
+
+        _ ->
+          Sipper.close(pid, 2500)
+          {:stop, :sip_listener_unavailable}
+      end
+    end
+  end
+
+  defp start_account(settings) do
     spec = Supervisor.child_spec({Sipper, settings}, restart: :temporary)
 
-    with {:ok, pid} <- DynamicSupervisor.start_child(SIP.Supervisor, spec),
-         true <- Process.link(pid),
-         {:ok, port} <- Sipper.listen(pid, self(), peers: config.peers, routing: :loose_proxy) do
-      {:ok, Map.merge(config, %{account: pid, monitor: Sipper.monitor(pid), local_port: port})}
-    else
-      {:error, _} -> {:stop, :sip_listener_unavailable}
+    case DynamicSupervisor.start_child(SIP.Supervisor, spec) do
+      {:ok, pid} ->
+        Process.link(pid)
+        {:ok, pid}
+
+      _ ->
+        {:stop, :sip_listener_unavailable}
     end
   end
 
@@ -136,6 +214,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
 
   def handle_info({:DOWN, ref, :process, _, _}, %{monitor: ref} = state),
     do: {:stop, :account_down, state}
+
+  def handle_info({:sipper_registration, binding, {event, _}}, %{registration: binding} = state)
+      when event in [:lost, :ended], do: {:stop, :registration_lost, state}
 
   def handle_info({:sipper_incoming, invitation, admission}, state) do
     with {:ok, incoming} <- SIP.Incoming.new(state, invitation, admission),
