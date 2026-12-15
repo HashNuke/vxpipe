@@ -95,7 +95,7 @@ bin/livetests run --only live_minimax
 bin/livetests run --only live_fish_audio
 ```
 
-With no selection, `bin/livetests run` first checks TLS registration, refresh and removal without dialing when
+With no selection, `bin/livetests run` first makes a billable encrypted SIP test call when
 Telnyx is configured. It then runs the tests tagged `live_providers`. These modules carry `live_providers`
 and provider tags; they do not use the ordinary integration tag. A broad
 `--include integration` must not unexpectedly contact paid providers.
@@ -136,14 +136,16 @@ bin/livetests telephony:status
 bin/livetests run --only live_telnyx
 ```
 
-With `TELNYX_API_KEY` configured, the default run and `bin/livetests run --only live_sip_registration`
-use a machine-specific credential connection with SRTP required. The runner
-creates it once and retrieves the login through the Telnyx API on each run.
-The registration check leaves phone routing unchanged.
+With `TELNYX_API_KEY` configured, the default run makes a **billable SIP
+test call** before the webhook tests. Run only this check with
+`bin/livetests run --only live_sip`. The runner creates a machine-specific
+credential connection with SRTP required and retrieves the login through
+the Telnyx API on each run. No separate SIP password setting is needed.
 
-Encrypted calling is under development. The explicit `bin/livetests run --only live_sip`
-test requires an encrypted inbound listener before moving the tagged receiver to
-SIP. If that check fails, no call is placed. The planned test makes a billable
+Use `bin/livetests run --only live_sip_registration` to check registration,
+renewal, listener setup and removal over verified TLS without routing a
+number or placing a call. The full check requires this preflight to pass
+before moving the tagged receiver to SIP. It makes a loopback carrier
 call, checks the calling number and exchanges distinct tones through both audio
 pipelines. It interrupts both turns, verifies replacement audio at the far end
 and hangs up. Use `bin/livetests run --only live_sip_cancel` for a separate

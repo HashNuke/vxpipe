@@ -626,7 +626,7 @@ run_tests() {
     # run_sip enforces errexit internally. A conditional invocation would
     # disable it throughout the subshell, including its provisioning steps.
     set +e
-    run_sip register
+    run_sip test
     status=$?
     set -e
     [[ ! -e "$node_dir/sip-route.json" ]] || die "restore SIP routing before running webhook tests"

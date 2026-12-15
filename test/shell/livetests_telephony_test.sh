@@ -436,7 +436,7 @@ rg -q -F "$app_id" "$scratch/out" || fail "status missing Telnyx app"
 # Telephony runs export the discovered resources; each number calls the other.
 printf 'TELEPHONY_TEST_PUBLIC_URL=%s\n' "$url" >> "$VXPIPE_LIVE_PROVIDERS_ENV_FILE"
 : > "$scratch/api/log"
-# A normal run exercises TLS registration without altering phone routing.
+# The default run checks an encrypted call before the usual provider tests.
 echo '[]' > "$scratch/api/telnyx/credential_connections.json"
 
 cat > "$scratch/bin/ip" <<'STUB'
@@ -451,13 +451,16 @@ livetests run --only live_sip_registration || fail "registration without a call"
 [[ "$(cat "$scratch/api/order")" == registration ]] || fail "registration did not use the test connection"
 [[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "registration changed routing"
 : > "$scratch/api/order"
-livetests run || fail "default SIP and provider run"
 [[ ! -e "$scratch/api/cdr-check" ]] || fail "registration placed a call"
+livetests run || fail "default SIP and provider run"
+[[ -e "$scratch/api/cdr-check" ]] || fail "default run skipped SIP call teardown"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "default did not restore routing"
 if grep -qE '(/ips|/ip_connections|password)' "$scratch/api/log"; then fail "unexpected SIP IP authorization or credentials in command line"; fi
-[[ "$(cat "$scratch/api/order")" == $'registration\nregular' ]] || fail "missing automatic SIP check"
+[[ "$(cat "$scratch/api/order")" == $'sip\nregular' ]] || fail "missing automatic SIP check"
 : > "$scratch/api/order"
 FAKE_SIP_STATUS=4 livetests run && fail "default ignored failed SIP" || [[ $? == 4 ]] || fail "wrong default status"
-[[ "$(cat "$scratch/api/order")" == $'registration\nregular' ]] || fail "SIP failure stopped remaining tests"
+[[ "$(cat "$scratch/api/order")" == $'sip\nregular' ]] || fail "SIP failure stopped remaining tests"
+rm -f "$scratch/api/cdr-check"
 touch "$scratch/api/reject-call"
 livetests run --only live_sip && fail "routed without TLS listener" || [[ $? == 17 ]] || fail "missing preflight"
 rm "$scratch/api/reject-call"
