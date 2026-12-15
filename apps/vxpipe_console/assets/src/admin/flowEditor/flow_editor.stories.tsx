@@ -1,7 +1,7 @@
 import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
 import { demoTenant } from "../flowFixtures";
 import { toolCatalogFixture } from "./toolCatalogFixture";
-import { storyPhoneNumbers } from "./phone-number-fixtures";
+import { storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
@@ -60,7 +60,7 @@ function FlowEditorStory({ initialDocument, theme, scenario, outcome, pageStatus
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
   </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref="#flows" onRetry={() => setRetried(true)} />
-    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
+    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
       backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
         if (outcome) return outcome;
@@ -91,6 +91,16 @@ export const Default: Story = { play: async ({ canvasElement }) => {
   await expect(body.getByRole("heading", { name: "New Patient Appointment Intake" })).toBeInTheDocument();
   await expect(body.getByRole("button", { name: "More actions" })).toBeEnabled();
 } };
+export const TelnyxPhoneConnection: Story = { name: "Telnyx phone connection", play: async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body);
+  await userEvent.click(await body.findByRole("button", { name: "Call settings" }));
+  await userEvent.click(await body.findByRole("radio", { name: "Phone" }));
+  const dropdown = await body.findByRole("combobox", { name: "Connection type" });
+  await expect(dropdown).toHaveTextContent("WebSocket");
+  await userEvent.click(dropdown);
+  await expect(await body.findByRole("option", { name: "SIP: demoSupport" })).toBeVisible();
+} };
+
 const missingEntryVoice = pageSnapshot("default").document;
 const { participants, defaults } = missingEntryVoice.source;
 const ownVoice = defaults!.capabilities!.text_to_speech!;

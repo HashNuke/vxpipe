@@ -3,7 +3,7 @@ title: Telnyx SIP trunks
 description: How Telnyx SIP login selection works for incoming calls, outbound calls and phone transfers.
 ---
 
-Use **Call Control** for the usual WebSocket audio path. Choose **SIP** to
+Use **WebSocket** for the usual Call Control audio path. Choose a SIP login to
 use an encrypted Telnyx credential connection. Each SIP connection needs
 a trunk configured on your Vxpipe host.
 
@@ -28,8 +28,8 @@ Telnyx intact.
 
 In the Flow editor, open **Phone** on an incoming caller, outgoing callee
 or transfer destination. Select **Telnyx** as the telephony service.
-**Call Control** is the default. For **SIP**, choose a saved username in
-**SIP credentials**. An incoming caller needs a number assigned to that
+Under **Connection type**, leave **WebSocket** selected for Call Control
+or choose a saved login such as **SIP: demoSupport**. An incoming caller needs a number assigned to that
 login. Changing the login clears the number selection. Several numbers
 can share one login. For outgoing calls and transfers, the destination
 is separate from your Telnyx caller ID.
