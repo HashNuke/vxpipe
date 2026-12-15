@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -36,6 +36,7 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
   const [number, setNumber] = useState(staffCallerId?.current?.type === "number" ? staffCallerId.current.number : currentNumber ?? "");
   const callerIdPicker = callerIdMode || (staffCallerId && callerMode === "number");
   const shouldList = Boolean(incoming || callerIdPicker);
+  const selectedNumber = useEffectEvent(() => number);
   const [loading, setLoading] = useState(Boolean(shouldList && service !== ""));
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -44,30 +45,50 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
     setLoading(true); setError(false);
     if (page === null) setNumbers([]);
     if (!loadNumbers) { setError(true); setLoading(false); return; }
-    loadNumbers(service, query, page, controller.signal).then((result) => {
-      if (!controller.signal.aborted) {
-        setNumbers((previous) => page === null ? result.numbers : [...previous, ...result.numbers.filter((item) => !previous.some((old) => old.id === item.id))]);
-        setNextPage(result.nextPage); setLoading(false);
+    const candidate = page === null ? selectedNumber() : "";
+    const { signal } = controller;
+    loadNumbers(service, query, page, signal).then(async result => {
+      if (signal.aborted) return;
+      const rows = result.numbers;
+      let match = rows.find(item => item.number === candidate);
+      // A page token belongs to the old service. Check a later-page choice
+      // directly rather than walking every page of the new inventory.
+      if (candidate && result.nextPage && !match) {
+        const exact = await loadNumbers(service, candidate, null, signal);
+        if (signal.aborted) return;
+        match = exact.numbers.find(item => item.number === candidate);
       }
-    }).catch(() => { if (!controller.signal.aborted) { setError(true); setLoading(false); } });
+      if (page === null) {
+        setNumbers(match ? [match, ...rows.filter(item => item.number !== candidate)] : rows);
+      } else {
+        setNumbers(previous => [...previous, ...rows.filter(item => !previous.some(old => old.number === item.number))]);
+      }
+      setNextPage(result.nextPage); setLoading(false);
+    }).catch(() => { if (!signal.aborted) { setError(true); setLoading(false); } });
     return () => controller.abort();
   }, [service, query, page, attempt, shouldList, loadNumbers]);
-  function resetNumbers(value: string) {
-    if (staffCallerId) setCallerMode(staffCallerId.incomingNumber(value) ? "incoming_number" : "");
-    setNumbers([]); setNextPage(null); setPage(null); setNumber(""); setQuery(""); setSearch("");
-    setLoading(false); setError(false);
+
+  function changeInventory(value: string, keepSelection: boolean) {
+    if (staffCallerId && !(keepSelection && callerMode === "number")) {
+      setCallerMode(staffCallerId.incomingNumber(value) ? "incoming_number" : "");
+    }
+    if (!keepSelection) {
+      setNumber(""); setQuery(""); setSearch("");
+    }
+    setNumbers([]); setNextPage(null); setPage(null); setLoading(shouldList); setError(false);
   }
+
   function chooseService(value: string) {
-    setParent(value); setLoginId(undefined); resetNumbers(value);
+    setParent(value); setLoginId(undefined); changeInventory(value, false);
   }
-  const selectable = callerIdPicker
-    ? numbers.some((item) => item.number === number)
-    : numbers.some((item) => item.number === number && item.available);
+  const selectable = numbers.some(item => item.number === number && (item.available || callerIdPicker));
   const dialogTitle = callerIdMode ? "Caller ID number" : "Phone connection";
   const dialogDescription = callerIdMode
     ? "Choose the number staff will see as caller ID, including numbers assigned to inbound routes."
     : incoming ? "Choose a telephony service and a phone number." : "Choose the service that will dial this person.";
-  const unchangedNumber = staffCallerId?.current?.type === "number" && currentService === service && number === staffCallerId.current.number;
+  const unavailable = number !== "" && !selectable && !loading && !error;
+  const unchangedNumber = !loadNumbers && staffCallerId?.current?.type === "number" &&
+    currentService === service && currentLogin === loginId && number === staffCallerId.current.number;
   const cannotSubmit = !service || (shouldList && !unchangedNumber && (!selectable || loading || error));
   function submit() {
     const choice = callerMode === "number" ? { type: callerMode, number } : callerMode === "incoming_number" ? { type: callerMode } : undefined;
@@ -99,7 +120,7 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
             const next = logins.find(item => item.id === value);
             if (!next && value !== "websocket") return;
             setLoginId(next?.id);
-            resetNumbers(next?.service ?? parent);
+            changeInventory(next?.service ?? parent, true);
           }}>
             <SelectTrigger id={serviceId + "-type"} className="w-full min-w-0"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -130,10 +151,11 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
           </form>
           <div key={JSON.stringify([service, query])} tabIndex={0} role="region" aria-label="Phone number results"
             className="min-h-12 overflow-y-auto overscroll-contain focus-visible:outline-ring [@media(max-height:32rem)]:shrink-0">
+            {unavailable && <p role="status" className="py-2 text-sm text-muted-foreground">{number} isn’t available on this connection.</p>}
             {error ? <div role="alert" className="flex items-center justify-between gap-2 text-sm"><span>Couldn’t load phone numbers.</span><Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>Retry</Button></div> : <div role="radiogroup" aria-label={callerIdPicker ? "Caller ID number" : "Phone number"} className="divide-y divide-border">
               {numbers.map((item) => <div key={item.id}>
                 <label className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-1 py-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)_10rem_7rem] ${item.available || callerIdPicker ? "cursor-pointer" : "text-muted-foreground"}`}>
-                  <input type="radio" name={callerIdPicker ? "caller-id-number" : "assigned-number"} checked={number === item.number} disabled={(!callerIdPicker && !item.available) || loading} onChange={() => setNumber(item.number)} className="shrink-0 accent-primary" />
+                  <input type="radio" name={callerIdPicker ? "caller-id-number" : "assigned-number"} checked={number === item.number && selectable} disabled={(!callerIdPicker && !item.available) || loading} onChange={() => setNumber(item.number)} className="shrink-0 accent-primary" />
                   <span className="min-w-0 font-medium sm:col-span-2 sm:grid sm:grid-cols-subgrid">
                     {item.name !== item.number && <span className="block truncate">{item.name}</span>}
                     <span className="whitespace-nowrap tabular-nums only:col-span-full">{item.number}</span>
@@ -141,11 +163,11 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
                   {!item.available && <span className="max-w-20 text-right text-xs text-muted-foreground sm:max-w-none">{callerIdPicker ? "In use · selectable" : "In use"}</span>}
                 </label>
               </div>)}
-              {!loading && !numbers.length && <p className="py-3 text-sm text-muted-foreground">{query ? "No matching phone numbers." : "Please buy a phone number on the telephony platform."}</p>}
+              {!loading && !unavailable && !numbers.length && <p className="py-3 text-sm text-muted-foreground">{query ? "No matching phone numbers." : "Please buy a phone number on the telephony platform."}</p>}
             </div>}
-            {!loading && !error && numbers.length > 0 && !callerIdPicker && numbers.every((item) => !item.available) && <p className="text-sm text-muted-foreground">No phone numbers available for use. Please buy a phone number on the telephony platform</p>}
+            {!loading && !error && !unavailable && numbers.length > 0 && !callerIdPicker && numbers.every((item) => !item.available) && <p className="text-sm text-muted-foreground">No phone numbers available for use. Please buy a phone number on the telephony platform</p>}
             {callerIdPicker && !loading && !error && numbers.length > 0 && <p className="text-xs text-muted-foreground">Numbers assigned to inbound routes stay selectable as caller ID.</p>}
-            {loading && <p role="status" className="text-sm text-muted-foreground">Loading numbers…</p>}
+            {loading && <p role="status" className="text-sm text-muted-foreground">{number && page === null ? `Checking ${number}…` : "Loading numbers…"}</p>}
             {nextPage && !error && <Button variant="ghost" size="sm" className="mt-2 w-full" disabled={loading} onClick={() => setPage(nextPage)}>Load more</Button>}
           </div>
         </>}

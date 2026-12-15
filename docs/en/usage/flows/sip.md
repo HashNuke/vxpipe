@@ -29,10 +29,15 @@ Telnyx intact.
 In the Flow editor, open **Phone** on an incoming caller, outgoing callee
 or transfer destination. Select **Telnyx** as the telephony service.
 Under **Connection type**, leave **WebSocket** selected for Call Control
-or choose a saved login such as **SIP: demoSupport**. An incoming caller needs a number assigned to that
-login. Changing the login clears the number selection. Several numbers
-can share one login. For outgoing calls and transfers, the destination
-is separate from your Telnyx caller ID.
+or choose a saved login such as **SIP: demoSupport**. Several numbers
+can share one login.
+
+When you switch connection types or SIP logins, the editor checks your
+selected number against the new connection. If you can use it, it stays
+selected at the top of the list. Otherwise, choose another number or
+switch back. Incoming calls require a number assigned to that connection.
+For outgoing calls and transfers, the destination is separate from your
+Telnyx caller ID.
 
 For example, an outgoing connection in Flow JSON can select a saved login.
 
