@@ -8,6 +8,20 @@ defmodule Vxpipe.Persistence.TelephonyLegQueryLawsTest do
   # Claims already pass TelephonyAdmissionClaim.valid_service?/1. PostgreSQL
   # tests cover the call, tenant, service and stored column comparisons.
   laws "incoming telephony ownership" do
+    # Managed cleanup runs only after the Gateway confirms teardown for
+    # the bound room. The PostgreSQL test checks that stale acknowledgements
+    # cannot reach the update and the original attempt remains replayable.
+    law(cleanup_scope(),
+      expects:
+        TelephonyLegQuery.cleanup_filter(17, 29, "room") === [
+          tenant_id: 17,
+          call_id: 29,
+          incarnation_id: "room",
+          connection_type: "sip",
+          state: "active"
+        ]
+    )
+
     law(direct_attempt(id),
       expects: TelephonyLegQuery.key("sip", id, nil) === {:direct, "sip", id},
       proof: ~LEAN"""

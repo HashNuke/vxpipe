@@ -2,8 +2,15 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStore do
   @moduledoc "Acknowledges the managed incarnation under its call lock and replays terminal evidence."
 
   import Ecto.Query
-  alias Vxpipe.Persistence.{ArchiveRecordCodec, CallEndProjection, PreparedCallRecord}
-  alias Vxpipe.Persistence.Schema.{Call, CallFact}
+
+  alias Vxpipe.Persistence.{
+    ArchiveRecordCodec,
+    CallEndProjection,
+    PreparedCallRecord,
+    TelephonyLegQuery
+  }
+
+  alias Vxpipe.Persistence.Schema.{Call, CallFact, TelephonyLeg}
 
   def complete(repo, binding, completed_at) do
     case Ecto.UUID.cast(binding.call_id) do
@@ -61,6 +68,10 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStore do
     do: {:ok, call}
 
   defp acknowledge(repo, call, time) do
+    # A SIP owner that loses carrier confirmation withholds this acknowledgement.
+    # Preserve the attempt for duplicate admission checks after the room closes.
+    scope = TelephonyLegQuery.cleanup_filter(call.tenant_id, call.id, call.incarnation_id)
+    repo.update_all(where(TelephonyLeg, ^scope), set: [state: "ended", updated_at: time])
     call |> Call.cleanup_completion_changeset(time) |> repo.update()
   end
 

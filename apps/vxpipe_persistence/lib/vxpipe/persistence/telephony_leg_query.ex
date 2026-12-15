@@ -15,6 +15,16 @@ defmodule Vxpipe.Persistence.TelephonyLegQuery do
     end
   end
 
+  def cleanup_filter(tenant, call, incarnation) do
+    [
+      tenant_id: tenant,
+      call_id: call,
+      incarnation_id: incarnation,
+      connection_type: "sip",
+      state: "active"
+    ]
+  end
+
   @doc false
   def key(nil, nil, id), do: {:web, id}
   def key(nil, _, _), do: :invalid
