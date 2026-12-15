@@ -17,6 +17,29 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ConfigurationTest do
     "remote_media_ports" => [1024, 65535]
   }
 
+  test "the Telnyx profile pins TLS, the provider domain and encrypted media" do
+    secure =
+      Map.merge(@local, %{
+        "profile" => "telnyx_tls",
+        "domain" => "sip.telnyx.eu",
+        "peers" => [["185.246.41.140", 5061]],
+        "bind" => ["192.0.2.1", 25061]
+      })
+
+    options = Configuration.trunk!(secure)
+    assert options[:transport] == :tls
+    assert options[:media] == :srtp
+
+    for {field, invalid} <- [
+          {"domain", "other.invalid"},
+          {"profile", "udp"},
+          {"peers", [["185.246.41.140", 5060]]},
+          {"password", "forbidden"}
+        ] do
+      assert_raise ArgumentError, fn -> Configuration.trunk!(Map.put(secure, field, invalid)) end
+    end
+  end
+
   test "a local SIP server can use loopback signaling and media" do
     assert Configuration.trunk!(@local)[:ip] == {127, 0, 0, 1}
   end
@@ -43,6 +66,27 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ConfigurationTest do
       )
 
     assert {:error, {:insecure_sip_transport, _}} = start_supervised({Trunk, options})
+
+    bound = %{
+      service
+      | adapter_options: Keyword.put(service.adapter_options, :sip_credential_id, "bound")
+    }
+
+    local = Keyword.merge(Configuration.trunk!(@local), service: bound, port: 0)
+    assert {:error, {:insecure_sip_transport, _}} = start_supervised({Trunk, local})
+
+    remote =
+      Keyword.merge(local,
+        transport: :tls,
+        media: :srtp,
+        domain: "sip.telnyx.eu",
+        peers: [{{185, 246, 41, 140}, 5061}]
+      )
+
+    assert {:error, {:sip_credentials_unavailable, _}} = start_supervised({Trunk, remote})
+
+    assert {:error, {:insecure_sip_transport, _}} =
+             start_supervised({Trunk, Keyword.put(remote, :media, :loopback)})
   end
 
   test "no cleartext SIP or media endpoint may leave loopback" do

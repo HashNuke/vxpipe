@@ -28,7 +28,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
 
   def trunk!(trunk) do
     allowed =
-      ~w(tenant service trunk domain bind peers numbers media_ip media_ports remote_media_ips remote_media_ports advertised advertised_media_ip)
+      ~w(profile tenant service trunk domain bind peers numbers media_ip media_ports remote_media_ips remote_media_ports advertised advertised_media_ip)
 
     [] = Map.keys(trunk) -- allowed
     {ip, port} = endpoint(trunk["bind"])
@@ -63,8 +63,17 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
     ]
 
     options = advertised(options, trunk["advertised"])
-    true = local?(options)
-    options
+
+    case Map.fetch(trunk, "profile") do
+      :error ->
+        true = local?(options)
+        options
+
+      {:ok, "telnyx_tls"} ->
+        secure = Keyword.merge(options, transport: :tls, media: :srtp)
+        true = telnyx?(secure)
+        secure
+    end
   rescue
     _ -> invalid!()
   end
@@ -74,6 +83,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
   defp advertised(options, value) do
     {host, port} = endpoint(value)
     Keyword.put(options, :advertised, {to_string(:inet.ntoa(host)), port})
+  end
+
+  def telnyx?(options) do
+    options[:domain] == "sip.telnyx.eu" and options[:transport] == :tls and
+      options[:media] == :srtp and options[:peers] != [] and
+      Enum.all?(options[:peers], &match?({{185, 246, 41, n}, 5061} when n in [140, 141], &1))
   end
 
   @loopback {127, 0, 0, 1}

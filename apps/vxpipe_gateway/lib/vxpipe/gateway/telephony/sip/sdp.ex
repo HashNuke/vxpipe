@@ -32,14 +32,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
       crypto <> events <> "a=ptime:20\r\na=sendrecv\r\n"
   end
 
-  def negotiate(body, addresses, ports, profile \\ :loopback)
+  def negotiate(body, addresses, ports, profile \\ :loopback, role \\ :offer)
 
-  def negotiate(body, addresses, ports, profile)
+  def negotiate(body, addresses, ports, profile, role)
       when is_binary(body) and byte_size(body) <= 8192 do
     with {:ok, %ExSDP{version: 0, media: [media], encryption: nil} = sdp} <- ExSDP.parse(body),
          %Media{type: :audio, protocol: protocol, port_count: 1, encryption: nil} <- media,
          true <- transport_allowed?(profile, protocol),
-         {:ok, crypto} <- crypto(profile, media.attributes),
+         {:ok, crypto} <- crypto(profile, media.attributes, role),
          %ConnectionData{address: {_, _, _, _} = ip, ttl: nil, address_count: nil} <-
            address(sdp, media),
          true <- adjacent_rtcp?(media, ip, ports),
@@ -59,28 +59,39 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
     FunctionClauseError -> @invalid
   end
 
-  def negotiate(_, _, _, _), do: @invalid
+  def negotiate(_, _, _, _, _), do: @invalid
 
   def transport_allowed?(:loopback, "RTP/AVP"), do: true
   def transport_allowed?(:srtp, "RTP/SAVP"), do: true
   def transport_allowed?(_, _), do: false
 
-  defp crypto(profile, attributes) do
-    case {profile, for({"crypto", value} <- attributes, do: value)} do
-      {:loopback, []} ->
-        {:ok, %{}}
+  # RFC 4568 §5.1. Offers may list alternatives. The answer selects
+  # exactly one suite and echoes the selected tag.
+  def crypto_count_allowed?(:offer, count), do: count in 1..16
+  def crypto_count_allowed?(:answer, 1), do: true
+  def crypto_count_allowed?(_, _), do: false
 
-      {:srtp, [value]} ->
-        with [tag, "AES_CM_128_HMAC_SHA1_80", "inline:" <> data] <- String.split(value),
-             true <- Regex.match?(~r/\A[1-9][0-9]{0,8}\z/, tag),
-             {:ok, <<_::240>> = key} <- Base.decode64(data) do
-          {:ok, %{key: key, tag: String.to_integer(tag)}}
-        else
-          _ -> @invalid
-        end
+  defp crypto(profile, attributes, role) do
+    values = for {"crypto", value} <- attributes, do: String.split(value)
 
-      _ ->
-        @invalid
+    case {profile, values} do
+      {:loopback, []} -> {:ok, %{}}
+      {:srtp, values} -> select_crypto(values, role)
+      _ -> @invalid
+    end
+  end
+
+  defp select_crypto(values, role) do
+    tags = for [tag, _, _ | _] <- values, Regex.match?(~r/\A[1-9][0-9]{0,8}\z/, tag), do: tag
+
+    with true <- crypto_count_allowed?(role, length(values)),
+         true <- length(Enum.uniq(tags)) == length(values),
+         [tag, _, "inline:" <> data] <-
+           Enum.find(values, &match?([_, "AES_CM_128_HMAC_SHA1_80", _], &1)),
+         {:ok, <<_::240>> = key} <- Base.decode64(data) do
+      {:ok, %{key: key, tag: String.to_integer(tag)}}
+    else
+      _ -> @invalid
     end
   end
 

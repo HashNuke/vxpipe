@@ -9,7 +9,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
   defstruct [:invitation, :peer, :from, :to, :deadline]
 
   def new(config, invitation, admission) do
-    with %Sipper.URI{user: to} <- Sipper.URI.parse(admission.target),
+    with {:ok, to} <- destination(config, admission),
          true <- to in config.numbers,
          %Sipper.Address{uri: %Sipper.URI{user: from}} <-
            Sipper.Address.parse(admission.reported_from),
@@ -31,6 +31,29 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
        }}
     else
       _ -> {:error, :unsupported_invitation}
+    end
+  end
+
+  defp destination(
+         %{transport: :tls, domain: domain, username: login},
+         %{transport: :tls, verified_identity: domain} = admission
+       ) do
+    with %Sipper.URI{user: target} <- Sipper.URI.parse(admission.target),
+         %Sipper.Address{uri: %Sipper.URI{user: did}} <-
+           Sipper.Address.parse(admission.reported_to),
+         true <- target in [login, did] do
+      {:ok, did}
+    else
+      _ -> :error
+    end
+  end
+
+  defp destination(%{transport: :tls}, _), do: :error
+
+  defp destination(_, admission) do
+    case Sipper.URI.parse(admission.target) do
+      %Sipper.URI{user: to} -> {:ok, to}
+      _ -> :error
     end
   end
 
@@ -73,5 +96,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
   end
 
   defp key(options, attempt),
-    do: {__MODULE__, options[:tenant], options[:service], options[:trunk], attempt}
+    do:
+      {__MODULE__, options[:tenant], options[:service], options[:trunk],
+       options[:sip_credential_id], attempt}
 end

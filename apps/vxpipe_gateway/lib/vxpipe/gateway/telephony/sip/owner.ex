@@ -308,7 +308,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
     attempt = Sipper.prepare_call(config.account)
 
-    case Sipper.submit_call(attempt, target, [auth: :none, offer: offer], 2500) do
+    auth = if Map.get(config, :transport) == :tls, do: :account, else: :none
+
+    case Sipper.submit_call(attempt, target, [auth: auth, offer: offer], 2500) do
       {:ok, call} ->
         {:noreply, %{state | handle: call}}
 
@@ -334,7 +336,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
         body,
         config.remote_media_ips,
         config.remote_media_ports,
-        Map.get(config, :media, :loopback)
+        Map.get(config, :media, :loopback),
+        :answer
       )
 
     {:noreply, put_in(state.answers[leg], result)}
