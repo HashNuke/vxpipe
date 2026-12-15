@@ -177,7 +177,7 @@
   font-size: 13px;
 }
 .mcp-services-preview .setup-dialog {
-  width: min(100%, 680px);
+  width: min(100%, var(--admin-dialog-width-wide));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -196,7 +196,7 @@
   overflow-wrap: anywhere;
 }
 .mcp-services-preview .existing-service-notice .setup-dialog {
-  width: min(100%, 520px);
+  width: min(100%, var(--admin-dialog-width));
 }
 .existing-service-notice .mcp-dialog-scroll {
   line-height: 1.6;

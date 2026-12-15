@@ -24,7 +24,7 @@ function QuestionDialog({ title, initial, save, close, remove }: {
   const [error, setError] = useState<string | null>(null);
   const parsed = parseThreshold(threshold);
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
-    <DialogContent className="sm:max-w-md">
+    <DialogContent>
       <DialogHeader><DialogTitle>{title}</DialogTitle>
         <DialogDescription>Checked questions can hold a turn or handoff until the reply passes.</DialogDescription>
       </DialogHeader>

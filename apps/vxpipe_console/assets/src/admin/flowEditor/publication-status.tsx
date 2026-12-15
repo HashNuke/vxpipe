@@ -17,7 +17,7 @@ export function PublicationStatus({ publication }: { publication: FlowPublicatio
     <DialogTrigger asChild><Badge asChild variant="outline" className={`min-h-7 gap-1.5 px-2.5 hover:brightness-110 focus-visible:outline-none ${publication.unpublishedChanges ? publicationChangeClasses : "hover:bg-muted"}`}>
       <button type="button" aria-haspopup="dialog"><History aria-hidden="true" /><span>{label}</span></button>
     </Badge></DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Version history</DialogTitle><DialogDescription>Showing {history.length} recent published {history.length === 1 ? "version" : "versions"}</DialogDescription></DialogHeader>
         <div className="divide-y divide-border">
           {publication.unpublishedChanges && publication.draftSavedAt && <div className="py-4">

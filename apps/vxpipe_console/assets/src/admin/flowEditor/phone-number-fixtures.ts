@@ -6,12 +6,26 @@ const numbers: PhoneNumber[] = [
   { id: "demo-4", number: "+15550004000", name: "Billing", available: true, assignedTo: [] },
 ];
 // Storybook data only; the live editor uses createEditorApi.phoneNumbers.
-export const storyPhoneNumbers: PhoneNumberLoader = async (_service, search, page, signal) => {
-  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-  const results = numbers.filter((item) => `${item.number} ${item.name}`.toLowerCase().includes(search.toLowerCase()));
-  const offset = page ? Number(page) : 0;
-  return { numbers: results.slice(offset, offset + 3), nextPage: offset + 3 < results.length ? String(offset + 3) : null };
-};
+function inventory(items: PhoneNumber[], pageSize: number): PhoneNumberLoader {
+  return async (_service, search, page, signal) => {
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    const results = items.filter(item => `${item.number} ${item.name}`.toLowerCase().includes(search.toLowerCase()));
+    const offset = page ? Number(page) : 0;
+    const end = offset + pageSize;
+    return { numbers: results.slice(offset, end), nextPage: end < results.length ? String(end) : null };
+  };
+}
+
+export const storyPhoneNumbers = inventory(numbers, 3);
+export const manyStoryPhoneNumbers = inventory([
+  ...numbers,
+  ...["North", "South", "East", "West", "Central", "Riverside", "Hillcrest", "Parkside"].flatMap((clinic, index) =>
+    numbers.map((item, line) => ({
+      ...item, id: `${clinic}-${item.id}`, name: `${clinic} ${item.name}`,
+      number: `+1555010${index + 1}00${line + 1}`,
+    })),
+  ),
+], 20);
 export const emptyStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: [], nextPage: null });
 export const occupiedStoryPhoneNumbers: PhoneNumberLoader = async () => ({ numbers: numbers.slice(0, 3).map((item) => ({ ...item, available: false, assignedTo: ["Published flow"] })), nextPage: null });
 

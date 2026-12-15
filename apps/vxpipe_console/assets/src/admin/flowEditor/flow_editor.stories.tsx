@@ -1,7 +1,7 @@
 import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
 import { demoTenant } from "../flowFixtures";
 import { toolCatalogFixture } from "./toolCatalogFixture";
-import { storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
+import { manyStoryPhoneNumbers, storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
@@ -18,9 +18,9 @@ import "../admin.css";
 
 import { setAgentModelMode } from "./agent-models";
 
-type Props = { initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
+type Props = { manyNumbers?: boolean; initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
 // Adapted from Callpipe's flow_editor.stories: whole-page fixtures and real UI actions.
-function FlowEditorStory({ initialDocument, theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
+function FlowEditorStory({ manyNumbers, initialDocument, theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
   const [destination, setDestination] = useState<string>();
   const [retried, setRetried] = useState(false);
   const [revision, setRevision] = useState(() => pageSnapshot(scenario).saved?.revision ?? 0);
@@ -60,7 +60,7 @@ function FlowEditorStory({ initialDocument, theme, scenario, outcome, pageStatus
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
   </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref="#flows" onRetry={() => setRetried(true)} />
-    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
+    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: toolCatalogFixture }}
       backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
         if (outcome) return outcome;
@@ -91,10 +91,39 @@ export const Default: Story = { play: async ({ canvasElement }) => {
   await expect(body.getByRole("heading", { name: "New Patient Appointment Intake" })).toBeInTheDocument();
   await expect(body.getByRole("button", { name: "More actions" })).toBeEnabled();
 } };
-export const TelnyxPhoneConnection: Story = { name: "Telnyx phone connection", play: async ({ canvasElement }) => {
+async function openPhoneConnection(canvasElement: HTMLElement) {
   const body = within(canvasElement.ownerDocument.body);
   await userEvent.click(await body.findByRole("button", { name: "Call settings" }));
   await userEvent.click(await body.findByRole("radio", { name: "Phone" }));
+  return body;
+}
+
+export const TelnyxPhoneNumbers: Story = { name: "Telnyx phone numbers", args: { manyNumbers: true }, play: async ({ canvasElement }) => {
+  const body = await openPhoneConnection(canvasElement);
+  const dialog = await body.findByRole("dialog", { name: "Phone connection" });
+  const list = await body.findByRole("region", { name: "Phone number results" });
+  await within(list).findByRole("radio", { name: /West Billing/ });
+  const viewport = canvasElement.ownerDocument.documentElement;
+  if (viewport.clientHeight >= 640) {
+    const search = within(dialog).getByRole("textbox", { name: "Search phone numbers" });
+    const assign = within(dialog).getByRole("button", { name: "Assign number" });
+    const controls = () => [search.getBoundingClientRect().top, assign.getBoundingClientRect().top];
+    const before = controls();
+    list.scrollTop = list.scrollHeight;
+    const after = controls();
+    await expect(list.scrollTop).toBeGreaterThan(0);
+    await expect(after).toEqual(before);
+    await expect(dialog.scrollHeight).toBe(dialog.clientHeight);
+    list.scrollTop = 0;
+  }
+  if (viewport.clientHeight >= 800 && viewport.clientWidth >= 768) {
+    const row = within(list).getByText("Reception").closest("label")!;
+    await expect(list.clientHeight).toBeGreaterThanOrEqual(row.offsetHeight * 8);
+  }
+} };
+
+export const TelnyxPhoneConnection: Story = { name: "Telnyx phone connection", args: { manyNumbers: true }, play: async ({ canvasElement }) => {
+  const body = await openPhoneConnection(canvasElement);
   const dropdown = await body.findByRole("combobox", { name: "Connection type" });
   await expect(dropdown).toHaveTextContent("WebSocket");
   await userEvent.click(dropdown);

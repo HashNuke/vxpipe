@@ -73,76 +73,84 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
     const choice = callerMode === "number" ? { type: callerMode, number } : callerMode === "incoming_number" ? { type: callerMode } : undefined;
     onSelect(service, shouldList ? number : undefined, choice, sip ? login?.id : undefined);
   }
-  return <Dialog open onOpenChange={(open) => !open && onCancel()}><DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-4 sm:gap-4 sm:max-w-lg sm:p-6" onInteractOutside={(event) => { if (!eligible.length) event.preventDefault(); }} onEscapeKeyDown={(event) => { if (!eligible.length) event.preventDefault(); }}>
-    <DialogHeader><DialogTitle>{dialogTitle}</DialogTitle><DialogDescription>{dialogDescription}</DialogDescription></DialogHeader>
-    <div className={telnyx ? "grid gap-3 min-[365px]:grid-cols-2" : "grid gap-3"}>
-    <div className="grid min-w-0 gap-1.5">
-      <label htmlFor={serviceId} className="shrink-0 text-sm font-medium">Telephony service</label>
-      <Select value={parent} onValueChange={chooseService} disabled={!eligible.length || callerIdMode}>
-        <SelectTrigger id={serviceId} className="w-full min-w-0"><SelectValue placeholder="Not configured" /></SelectTrigger>
-        <SelectContent>
-          {(["twilio", "telnyx"] as const).flatMap((provider) => {
-            const choices = eligible.filter((item) => item.provider === provider);
-            const name = provider === "twilio" ? "Twilio" : "Telnyx";
-            return choices.length ? choices.map((item) => <SelectItem key={item.key} value={item.key}>{item.key === provider ? name : `${name} · ${item.name}`}</SelectItem>) : [<SelectItem key={provider} value={`unavailable-${provider}`} disabled>{name} · Not configured</SelectItem>];
-          })}
-        </SelectContent>
-      </Select>
-    </div>
-    {telnyx && <div className="grid min-w-0 gap-1.5">
-      <label htmlFor={serviceId + "-type"} className="text-sm font-medium">Connection type</label>
-      <Select value={sip ? login?.id ?? "unavailable" : "websocket"} disabled={callerIdMode} onValueChange={value => {
-        const next = logins.find(item => item.id === value);
-        if (!next && value !== "websocket") return;
-        setLoginId(next?.id);
-        resetNumbers(next?.service ?? parent);
-      }}>
-        <SelectTrigger id={serviceId + "-type"} className="w-full min-w-0"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="websocket">WebSocket</SelectItem>
-          {sip && !login && <SelectItem value="unavailable" disabled>SIP: Unavailable</SelectItem>}
-          {logins.map(item => <SelectItem key={item.id} value={item.id}>SIP: {item.username}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>}
-    </div>
-    {sip && !login && <p role="alert" className="text-sm text-destructive">The saved SIP login is unavailable. Choose a new connection.</p>}
-    {!eligible.length ? <p className="text-sm text-muted-foreground">Set up at least one telephony service to use Phone connections.</p> : <>
-      {staffCallerId && service && <div className="space-y-2">
-        <label id={serviceId + "-caller-label"} className="text-sm font-medium">Call from</label>
-        <Select value={callerMode || "unset"} onValueChange={(value) => { setCallerMode(value === "unset" ? "" : value as "incoming_number" | "number"); setNumber(""); setPage(null); setQuery(""); setSearch(""); }}>
-          <SelectTrigger className="w-full" aria-labelledby={serviceId + "-caller-label"}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="unset">Choose caller ID</SelectItem>
-            <SelectItem value="incoming_number" disabled={!staffCallerId.incomingNumber(service)}>Same as incoming number</SelectItem>
-            <SelectItem value="number">Another number</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>}
-      {shouldList && service && <>
-        <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); setPage(null); setNumber(""); setAttempt((value) => value + 1); }}>
-          <Input aria-label="Search phone numbers" placeholder="Search phone numbers" value={search} onChange={(event) => setSearch(event.target.value)} />
-          <Button variant="outline" type="submit">Search</Button>
-        </form>
-        {error ? <div role="alert" className="flex items-center justify-between gap-2 text-sm"><span>Couldn’t load phone numbers.</span><Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>Retry</Button></div> : <div role="radiogroup" aria-label={callerIdPicker ? "Caller ID number" : "Phone number"} className="max-h-64 overflow-y-auto divide-y divide-border">
-          {numbers.map((item) => <div key={item.id}>
-            <label className={`flex items-center gap-2 px-1 py-2 text-sm ${item.available || callerIdPicker ? "cursor-pointer" : "text-muted-foreground"}`}>
-              <input type="radio" name={callerIdPicker ? "caller-id-number" : "assigned-number"} checked={number === item.number} disabled={(!callerIdPicker && !item.available) || loading} onChange={() => setNumber(item.number)} className="shrink-0 accent-primary" />
-              <span className="min-w-0 flex-1 font-medium">
-                {item.name !== item.number && <><span className="block truncate sm:inline">{item.name}</span><span className="hidden sm:inline"> · </span></>}
-                <span className="whitespace-nowrap">{item.number}</span>
-              </span>
-              {!item.available && <span className="shrink-0 text-xs text-muted-foreground">{callerIdPicker ? "In use · selectable" : "In use"}</span>}
-            </label>
-          </div>)}
-          {!loading && !numbers.length && <p className="py-3 text-sm text-muted-foreground">{query ? "No matching phone numbers." : "Please buy a phone number on the telephony platform."}</p>}
+  return <Dialog open onOpenChange={(open) => !open && onCancel()}><DialogContent size="wide" className="flex max-h-[min(45rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0" onInteractOutside={(event) => { if (!eligible.length) event.preventDefault(); }} onEscapeKeyDown={(event) => { if (!eligible.length) event.preventDefault(); }}>
+    <DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
+      <DialogTitle>{dialogTitle}</DialogTitle>
+      <DialogDescription>{dialogDescription}</DialogDescription>
+    </DialogHeader>
+    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-3 sm:gap-4 sm:p-6 sm:pt-4">
+      <div className={telnyx ? "grid gap-3 min-[365px]:grid-cols-2" : "grid gap-3"}>
+        <div className="grid min-w-0 gap-1.5">
+          <label htmlFor={serviceId} className="shrink-0 text-sm font-medium">Telephony service</label>
+          <Select value={parent} onValueChange={chooseService} disabled={!eligible.length || callerIdMode}>
+            <SelectTrigger id={serviceId} className="w-full min-w-0"><SelectValue placeholder="Not configured" /></SelectTrigger>
+            <SelectContent>
+              {(["twilio", "telnyx"] as const).flatMap((provider) => {
+                const choices = eligible.filter((item) => item.provider === provider);
+                const name = provider === "twilio" ? "Twilio" : "Telnyx";
+                return choices.length ? choices.map((item) => <SelectItem key={item.key} value={item.key}>{item.key === provider ? name : `${name} · ${item.name}`}</SelectItem>) : [<SelectItem key={provider} value={`unavailable-${provider}`} disabled>{name} · Not configured</SelectItem>];
+              })}
+            </SelectContent>
+          </Select>
+        </div>
+        {telnyx && <div className="grid min-w-0 gap-1.5">
+          <label htmlFor={serviceId + "-type"} className="text-sm font-medium">Connection type</label>
+          <Select value={sip ? login?.id ?? "unavailable" : "websocket"} disabled={callerIdMode} onValueChange={value => {
+            const next = logins.find(item => item.id === value);
+            if (!next && value !== "websocket") return;
+            setLoginId(next?.id);
+            resetNumbers(next?.service ?? parent);
+          }}>
+            <SelectTrigger id={serviceId + "-type"} className="w-full min-w-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="websocket">WebSocket</SelectItem>
+              {sip && !login && <SelectItem value="unavailable" disabled>SIP: Unavailable</SelectItem>}
+              {logins.map(item => <SelectItem key={item.id} value={item.id}>SIP: {item.username}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>}
-        {!loading && !error && numbers.length > 0 && !callerIdPicker && numbers.every((item) => !item.available) && <p className="text-sm text-muted-foreground">No phone numbers available for use. Please buy a phone number on the telephony platform</p>}
-        {callerIdPicker && !loading && !error && numbers.length > 0 && <p className="text-xs text-muted-foreground">Numbers assigned to inbound routes stay selectable as caller ID.</p>}
-        {loading && <p role="status" className="text-sm text-muted-foreground">Loading numbers…</p>}
-        {nextPage && !error && <Button variant="ghost" size="sm" disabled={loading} onClick={() => setPage(nextPage)}>Load more</Button>}
+      </div>
+      {sip && !login && <p role="alert" className="text-sm text-destructive">The saved SIP login is unavailable. Choose a new connection.</p>}
+      {!eligible.length ? <p className="text-sm text-muted-foreground">Set up at least one telephony service to use Phone connections.</p> : <>
+        {staffCallerId && service && <div className="space-y-2">
+          <label id={serviceId + "-caller-label"} className="text-sm font-medium">Call from</label>
+          <Select value={callerMode || "unset"} onValueChange={(value) => { setCallerMode(value === "unset" ? "" : value as "incoming_number" | "number"); setNumber(""); setPage(null); setQuery(""); setSearch(""); }}>
+            <SelectTrigger className="w-full" aria-labelledby={serviceId + "-caller-label"}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unset">Choose caller ID</SelectItem>
+              <SelectItem value="incoming_number" disabled={!staffCallerId.incomingNumber(service)}>Same as incoming number</SelectItem>
+              <SelectItem value="number">Another number</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>}
+        {shouldList && service && <>
+          <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); setPage(null); setNumber(""); setAttempt((value) => value + 1); }}>
+            <Input aria-label="Search phone numbers" placeholder="Phone number" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <Button variant="outline" type="submit">Search</Button>
+          </form>
+          <div key={JSON.stringify([service, query])} tabIndex={0} role="region" aria-label="Phone number results"
+            className="min-h-12 overflow-y-auto overscroll-contain focus-visible:outline-ring [@media(max-height:32rem)]:shrink-0">
+            {error ? <div role="alert" className="flex items-center justify-between gap-2 text-sm"><span>Couldn’t load phone numbers.</span><Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>Retry</Button></div> : <div role="radiogroup" aria-label={callerIdPicker ? "Caller ID number" : "Phone number"} className="divide-y divide-border">
+              {numbers.map((item) => <div key={item.id}>
+                <label className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-1 py-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)_10rem_7rem] ${item.available || callerIdPicker ? "cursor-pointer" : "text-muted-foreground"}`}>
+                  <input type="radio" name={callerIdPicker ? "caller-id-number" : "assigned-number"} checked={number === item.number} disabled={(!callerIdPicker && !item.available) || loading} onChange={() => setNumber(item.number)} className="shrink-0 accent-primary" />
+                  <span className="min-w-0 font-medium sm:col-span-2 sm:grid sm:grid-cols-subgrid">
+                    {item.name !== item.number && <span className="block truncate">{item.name}</span>}
+                    <span className="whitespace-nowrap tabular-nums only:col-span-full">{item.number}</span>
+                  </span>
+                  {!item.available && <span className="max-w-20 text-right text-xs text-muted-foreground sm:max-w-none">{callerIdPicker ? "In use · selectable" : "In use"}</span>}
+                </label>
+              </div>)}
+              {!loading && !numbers.length && <p className="py-3 text-sm text-muted-foreground">{query ? "No matching phone numbers." : "Please buy a phone number on the telephony platform."}</p>}
+            </div>}
+            {!loading && !error && numbers.length > 0 && !callerIdPicker && numbers.every((item) => !item.available) && <p className="text-sm text-muted-foreground">No phone numbers available for use. Please buy a phone number on the telephony platform</p>}
+            {callerIdPicker && !loading && !error && numbers.length > 0 && <p className="text-xs text-muted-foreground">Numbers assigned to inbound routes stay selectable as caller ID.</p>}
+            {loading && <p role="status" className="text-sm text-muted-foreground">Loading numbers…</p>}
+            {nextPage && !error && <Button variant="ghost" size="sm" className="mt-2 w-full" disabled={loading} onClick={() => setPage(nextPage)}>Load more</Button>}
+          </div>
+        </>}
       </>}
-    </>}
-    <DialogFooter className="flex-row justify-end"><Button variant="outline" onClick={onCancel}>Cancel</Button>{eligible.length > 0 && <Button disabled={cannotSubmit} onClick={submit}>{callerIdMode ? "Use number" : incoming ? "Assign number" : "Use service"}</Button>}</DialogFooter>
+    </div>
+    <DialogFooter className="shrink-0 flex-row justify-end border-t px-4 py-3 sm:px-6 sm:py-4"><Button variant="outline" onClick={onCancel}>Cancel</Button>{eligible.length > 0 && <Button disabled={cannotSubmit} onClick={submit}>{callerIdMode ? "Use number" : incoming ? "Assign number" : "Use service"}</Button>}</DialogFooter>
   </DialogContent></Dialog>;
 }

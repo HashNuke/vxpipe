@@ -68,7 +68,7 @@ export function AddToolsModal({ document, onChange, issues, participantKey, inte
   const included = enabled.length + selected.length;
   const allChecked = enabled.length + addable.length > 0 && addable.every((tool) => selected.some((entry) => toolIdentity(entry) === toolIdentity(tool)));
   const action = modeChanges.length ? "Save changes" : integration ? selected.length ? `Add ${selected.length} ${selected.length === 1 ? "tool" : "tools"}` : "Add tools" : "Add tool";
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent size="wide" className="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0">
     <DialogHeader className="shrink-0 px-5 pt-5 pb-4 text-left sm:px-6">
       <div className="flex min-h-8 items-center gap-2 pr-6">{(integration || single) && <Button variant="ghost" size="icon-sm" aria-label="All tools and MCPs" onClick={reset}><ArrowLeft className="size-4" /></Button>}<DialogTitle className="min-w-0 wrap-anywhere">{integration ? `Tools from ${label}` : "Add tool"}</DialogTitle></div>
       <DialogDescription className="min-h-10 sm:min-h-5">{integration ? "Select tools to enable for the agent" : "Choose a tool or explore an MCP integration."}</DialogDescription>

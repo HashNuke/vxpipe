@@ -85,7 +85,7 @@ export function VoicePicker({ initialLanguage, client, scope, current, onSelect,
   const catalogStatus = descriptor?.freshness === "stale" ? "Showing saved voices while refreshing" : descriptor?.freshness === "miss" ? "Showing live voices while the catalog loads" : "";
   const status = dirty ? "Unapplied changes" : loading ? (result ? "Updating voices…" : "Loading voices…") : error ? "Couldn’t update results" : applied ? "Results updated" : refreshMessage || catalogStatus;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent onCloseAutoFocus={event => { event.preventDefault(); onReturnFocus(); }} className="flex h-[min(42rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+    <DialogContent size="wide" onCloseAutoFocus={event => { event.preventDefault(); onReturnFocus(); }} className="flex h-[min(42rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0">
       <DialogHeader className="shrink-0 flex-row flex-wrap items-baseline gap-x-4 gap-y-1 py-4 pr-12 pl-5 text-left sm:pl-6">
         <DialogTitle>Choose a voice</DialogTitle>
         {scope.provider === "soniox" && <a className="text-sm underline" href="https://console.soniox.com/" target="_blank" rel="noreferrer">Listen in Soniox Console</a>}

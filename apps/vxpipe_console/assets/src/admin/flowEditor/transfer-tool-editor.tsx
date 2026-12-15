@@ -33,7 +33,7 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
     onClose();
   }
   return <Dialog open onOpenChange={visible => { if (!visible) onClose(); }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+    <DialogContent className="max-h-[90dvh] overflow-y-auto">
       <DialogHeader className="text-left"><DialogTitle>{saved.length ? "Edit tool" : "Add tool"}</DialogTitle><DialogDescription>platform · transfer</DialogDescription></DialogHeader>
       <section className="space-y-2">
         <h3 className="text-sm font-medium">Allowed destinations</h3>
