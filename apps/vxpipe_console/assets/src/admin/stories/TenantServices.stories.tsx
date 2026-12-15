@@ -46,6 +46,23 @@ export const TelnyxApplicationRequired: Story = { args: { scenario: "telnyx-inhe
 export const TelnyxApplicationOverride: Story = { args: { scenario: "telnyx-application-override" } };
 export const TelnyxCredentialsOverride: Story = { args: { scenario: "telnyx-credentials-override" } };
 export const TelnyxTenantCredentials: Story = { args: { scenario: "telnyx-override" } };
+export const TelnyxSipCredentials: Story = {
+  name: "Telnyx SIP credentials",
+  args: { scenario: "telnyx-override", sipPreview: "saved" },
+};
+export const TelnyxSipEmpty: Story = {
+  name: "Telnyx SIP empty",
+  args: { scenario: "telnyx-override", sipPreview: "empty" },
+};
+export const TelnyxSipAdd: Story = {
+  name: "Telnyx SIP add",
+  args: { scenario: "telnyx-override", sipPreview: "add" },
+};
+export const TelnyxSipMobile: Story = {
+  name: "Telnyx SIP mobile",
+  args: { scenario: "telnyx-override", sipPreview: "saved", theme: "light" },
+  globals: { viewport: { value: "390px-844px", isRotated: false } },
+};
 export const TelnyxInheritedLight: Story = { args: { scenario: "telnyx-inherited", theme: "light" } };
 export const TelnyxInheritedMobile: Story = {
   args: { scenario: "telnyx-inherited" },

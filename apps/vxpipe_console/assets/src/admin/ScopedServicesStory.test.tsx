@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 import { OnboardingStory } from "./OnboardingStory";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   window.history.replaceState({}, "", "/");
   vi.useRealTimers();
@@ -284,4 +285,57 @@ test("the voice application contains its webhook and an application override swi
   expect(screen.queryByText(/Tenant webhook|Update the webhook in Telnyx/)).not.toBeInTheDocument();
   fireEvent.click(voice.getByRole("button", { name: "Use platform default for voice application" }));
   expect(voice.getByLabelText("Webhook URL")).toHaveValue("http://localhost:4000/webhooks/platform/telnyx");
+});
+
+test("tenant Telnyx stories manage multiple SIP logins separately from the Voice API settings", () => {
+  // Storybook can be served over HTTP on the private network.
+  vi.stubGlobal("crypto", {});
+  renderConnected(<OnboardingStory scenario="telnyx-override" theme="dark" />);
+  const application = screen.getByLabelText("Voice API application ID");
+  fireEvent.change(application, { target: { value: "999999999999999999" } });
+  const switchTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+  switchTab("SIP credentials");
+  expect(screen.getByRole("button", { name: "Remove demoSupport" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Add credentials" }));
+  const password = screen.getByLabelText("SIP password");
+  expect(password).toHaveAttribute("type", "password");
+  expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+
+  fireEvent.change(password, { target: { value: "mock-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save credentials" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("SIP username");
+  fireEvent.change(screen.getByLabelText("SIP username"), { target: { value: "demoSales" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save credentials" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("already");
+  fireEvent.change(screen.getByLabelText("SIP username"), { target: { value: "billing01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save credentials" }));
+  expect(screen.getByText("billing01")).toBeVisible();
+  expect(screen.getByText("demoSupport")).toBeVisible();
+  expect(screen.queryByDisplayValue("mock-password")).not.toBeInTheDocument();
+  switchTab("General");
+  expect(application).toHaveValue("999999999999999999");
+  switchTab("SIP credentials");
+  fireEvent.click(screen.getByRole("button", { name: "Edit billing01" }));
+  expect(screen.getByLabelText("SIP password")).toHaveValue("");
+  fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove billing01" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove credentials" }));
+  expect(screen.queryByText("billing01")).not.toBeInTheDocument();
+});
+
+test("SIP logins are scoped to a tenant in the Telnyx preview", () => {
+  renderConnected(<OnboardingStory scenario="platform-telnyx" theme="dark" />);
+  expect(screen.queryByRole("tab", { name: "SIP credentials" })).not.toBeInTheDocument();
+});
+
+test("returning to SIP after cancelling the add story shows the list and drops password drafts", () => {
+  renderConnected(<OnboardingStory scenario="telnyx-override" sipPreview="add" theme="light" />);
+  fireEvent.click(screen.getByRole("button", { name: "Save credentials" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("SIP username");
+  fireEvent.change(screen.getByLabelText("SIP password"), { target: { value: "temporary-demo" } });
+  fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "Cancel" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "General" }), { button: 0 });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "SIP credentials" }), { button: 0 });
+  expect(screen.queryByDisplayValue("temporary-demo")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Saved logins" })).toBeVisible();
 });

@@ -1,9 +1,11 @@
+import type { SipSettings } from "./sipFixtures";
 import { TelnyxConnectionDialog } from "./TelnyxConnectionDialog";
 import { ServiceSetupModal, type ServiceModalState } from "../ServiceSetupModal";
 import type { SetupConnection, SetupProvider, SetupProviderId, SetupServiceScope } from "../setupCatalog";
 import type { CredentialDraft, CredentialTest } from "../serviceTypes";
 
 export type StoryProviderDialogProps = {
+  sip?: SipSettings;
   state: ServiceModalState;
   onClose: () => void;
   onSubmit: (draft: CredentialDraft) => void;

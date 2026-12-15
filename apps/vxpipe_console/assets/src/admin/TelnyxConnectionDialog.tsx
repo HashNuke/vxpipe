@@ -20,6 +20,7 @@ export type TelnyxConnectionChanges = {
 };
 export type TelnyxConnectionDialogProps = {
   content?: ReactNode;
+  wrapForm?: (form: ReactNode) => ReactNode;
   formKey?: string;
   state: ServiceModalState;
   scope: SetupServiceScope;
@@ -40,7 +41,7 @@ import telnyxIcon from "./assets/icons/telnyx.png";
 import "./connection.css";
 
 /** Keep the frame mounted while its settings, selection, or form changes. */
-export function TelnyxConnectionDialog({ content, formKey, ...props }: TelnyxConnectionDialogProps) {
+export function TelnyxConnectionDialog({ content, formKey, wrapForm, ...props }: TelnyxConnectionDialogProps) {
   const [testing, setTesting] = useState(false);
   const busy = testing || props.state.status === "submitting" || props.state.status === "testing";
   const onTest = props.onTest;
@@ -57,12 +58,13 @@ export function TelnyxConnectionDialog({ content, formKey, ...props }: TelnyxCon
   const canEditSelected = selected && !(tenant && selected.source === "platform")
     && props.canEditCredentials !== false && (!tenant || props.canEditApplication !== false);
 
+  const form = <TelnyxConnectionForm key={formKey} {...props} onTest={testCredentials} />;
   return <SetupDialog title="Telnyx" anchorTop busy={busy} onClose={props.onClose}
-    initialFocusSelector={canEditSelected && !content ? "[data-connection-edit]"
+    initialFocusSelector={wrapForm ? '[role="tab"][data-state="active"]' : canEditSelected && !content ? "[data-connection-edit]"
       : content || selected ? "[aria-label='Close dialog']" : undefined}
     headerContent={<ConnectionHeader name="Telnyx" scope={props.scope}
       logo={<img src={telnyxIcon} alt="" width={28} height={28} />} />}>
-    {content ?? <TelnyxConnectionForm key={formKey} {...props} onTest={testCredentials} />}
+    {content ?? (wrapForm ? wrapForm(form) : form)}
   </SetupDialog>;
 }
 
