@@ -18,7 +18,11 @@ defmodule Vxpipe.Console.AdminTelnyxConnectionController do
     scope = scope(params)
 
     respond(conn, scope, fn ->
-      OperatorTelnyxConnection.update(conn.assigns.user_principal, scope, conn.body_params)
+      request_options = Application.get_env(:vxpipe_console, :phone_number_request_options, [])
+
+      OperatorTelnyxConnection.update(conn.assigns.user_principal, scope, conn.body_params,
+        sip_verifier: &Vxpipe.Providers.Telnyx.SIPLogin.verify(&1, &2, request_options)
+      )
     end)
   end
 
@@ -52,6 +56,7 @@ defmodule Vxpipe.Console.AdminTelnyxConnectionController do
 
   defp failure(conn, reason)
        when reason in [
+              :sip_credential_conflict,
               :telephony_service_conflict,
               :provider_credential_conflict,
               :provider_credential_in_use,
@@ -62,6 +67,8 @@ defmodule Vxpipe.Console.AdminTelnyxConnectionController do
   defp failure(conn, reason)
        when reason in [
               :invalid_telephony_service,
+              :invalid_sip_credentials,
+              :sip_trunk_not_configured,
               :invalid_provider_auth,
               :invalid_tenant_key,
               :provider_credential_unavailable,

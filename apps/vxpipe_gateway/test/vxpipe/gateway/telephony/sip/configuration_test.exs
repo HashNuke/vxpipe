@@ -17,6 +17,19 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ConfigurationTest do
     "remote_media_ports" => [1024, 65535]
   }
 
+  test "different ports and trunks cannot duplicate a tenant service child" do
+    other = %{
+      @local
+      | "trunk" => "second",
+        "bind" => ["127.0.0.1", 25062],
+        "numbers" => ["+15550002000"]
+    }
+
+    assert_raise ArgumentError, ~r/overlapping VXPIPE_SIP_TRUNKS/, fn ->
+      Configuration.children([@local, other], [])
+    end
+  end
+
   test "the Telnyx profile pins TLS, the provider domain and encrypted media" do
     secure =
       Map.merge(@local, %{

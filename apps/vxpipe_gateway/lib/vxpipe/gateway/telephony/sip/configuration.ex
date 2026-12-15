@@ -16,6 +16,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
     configs = Enum.map(trunks, &trunk!/1)
     unique!(Enum.flat_map(configs, & &1[:numbers]))
     unique!(Enum.map(configs, & &1[:trunk]))
+    unique!(Enum.map(configs, &{&1[:tenant], &1[:name]}))
     unique!(Enum.map(configs, &{&1[:ip], &1[:port]}))
 
     Enum.map(configs, fn config ->

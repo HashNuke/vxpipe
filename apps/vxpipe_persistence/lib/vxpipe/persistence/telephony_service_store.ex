@@ -62,6 +62,20 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
   end
 
   @impl true
+  def sip_directory(context, tenant, parent, usage?) do
+    with_repository(context, fn repo ->
+      Vxpipe.Persistence.SIPDirectory.list(
+        repo,
+        context,
+        tenant,
+        parent,
+        usage?,
+        &metadata(&1, tenant)
+      )
+    end)
+  end
+
+  @impl true
   def sip_credentials(context, tenant, name, operation) do
     with_repository(context, fn repo ->
       transaction(repo, fn ->

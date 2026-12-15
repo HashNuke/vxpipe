@@ -7,7 +7,7 @@ import type { PhoneNumberLoader } from "./inspectorTypes";
 afterEach(cleanup);
 function Harness({ configured = true, loader }: { configured?: boolean; loader?: PhoneNumberLoader }) {
   const [document, onChange] = useState(structuredClone(editorFixture));
-  return <><ConnectionFields document={document} onChange={onChange} participantKey="caller" services={configured ? [{ key: "office", name: "Office", provider: "telnyx" }] : []} loadNumbers={loader} /><output>{JSON.stringify(document.source.participants.caller)}</output></>;
+  return <><ConnectionFields document={document} onChange={onChange} participantKey="caller" services={configured ? [{ key: "office", name: "Office", provider: "telnyx", sip_credentials: [{ id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" }] }] : []} loadNumbers={loader} /><output>{JSON.stringify(document.source.participants.caller)}</output></>;
 }
 test("Phone opens a provider dialog without changing the connection; no services means cancel only", () => {
   render(<Harness configured={false} />);
@@ -63,4 +63,50 @@ test.each([
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(screen.queryByText(/Existing voice numbers connected/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+});
+
+async function choose(label: string, option: string) {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+test("SIP reloads numbers for the chosen login and persists only its reference until switching back", async () => {
+  const loader = vi.fn<PhoneNumberLoader>().mockImplementation(async service => ({
+    numbers: [{ id: "1", number: "+15550000001", name: service, available: true, assignedTo: [] }], nextPage: null,
+  }));
+  render(<Harness loader={loader} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /office/ }));
+  expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("Call Control");
+  await choose("Connection type", "SIP");
+  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+  expect(screen.queryByRole("radio", { name: /office/ })).toBeNull();
+  await choose("SIP credentials", "demoSupport");
+  fireEvent.click(await screen.findByRole("radio", { name: /support/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
+  expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({
+    service: "support", mode: "receive", admission: "start_call", number: "+15550000001", sip_credential_id: "11111111-1234-4321-8000-098765432100",
+  });
+  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  expect(screen.getByRole("combobox", { name: "SIP credentials" })).toHaveTextContent("demoSupport");
+  await choose("Connection type", "Call Control");
+  fireEvent.click(await screen.findByRole("radio", { name: /office/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
+  expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({
+    service: "office", mode: "receive", admission: "start_call", number: "+15550000001",
+  });
+});
+
+test("a missing login on an outgoing callee cannot silently switch to Call Control", () => {
+  const document = structuredClone(editorFixture);
+  delete document.source.incoming_call;
+  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  document.source.participants.caller = { type: "human", connection: {
+    service: "removed", mode: "dial", sip_credential_id: "11111111-1234-4321-8000-098765432100",
+  } };
+  render(<ConnectionFields document={document} onChange={vi.fn()} participantKey="caller" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" }]} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("SIP");
+  expect(screen.getByRole("alert")).toHaveTextContent("unavailable");
+  expect(screen.getByRole("button", { name: "Use service" })).toBeDisabled();
 });

@@ -1,3 +1,5 @@
+import { TelnyxSettings } from "./TelnyxSettings";
+import type { SipChange } from "./sipCredentials";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./Button";
 import { LoaderCircle } from "lucide-react";
@@ -40,7 +42,7 @@ export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, on
     return () => { controller.abort(); saving.current?.abort(); };
   }, [url, tenantKey, fetchImpl, onSessionExpired, retry]);
 
-  async function save(changes: TelnyxConnectionChanges) {
+  async function save(changes: TelnyxConnectionChanges & { sip_credentials?: SipChange }, done?: () => void) {
     if (saving.current) return;
     const controller = new AbortController();
     saving.current = controller;
@@ -53,7 +55,13 @@ export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, on
       if (controller.signal.aborted) return;
       if (response.status === 401) { onSessionExpired(); throw new Error("Your session expired. Sign in again."); }
       if (!response.ok) throw new Error(telnyxSaveError(response.status, await response.json().catch(() => null)));
-      onSaved();
+      if (changes.sip_credentials) {
+        const updated = parseTelnyxConnection(await response.json(), scope);
+        if (!controller.signal.aborted) {
+          setConnection(updated);
+          done?.();
+        }
+      } else onSaved();
     } catch (error) {
       if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : "Telnyx settings could not be saved. Try again.");
     } finally {
@@ -81,6 +89,10 @@ export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, on
   const displayScope = scope.kind === "tenant" && connection?.tenantName
     ? { ...scope, tenantName: connection.tenantName } : scope;
   return <TelnyxConnectionDialog formKey={selection ?? "new"} content={content} scope={displayScope}
+    wrapForm={tenantKey && connection ? form => <TelnyxSettings onClose={onClose} settings={{
+      logins: connection.sipCredentials, canEdit: canEditCredentials, requiresTenant: connection.credential?.source !== "tenant",
+      pending, error: message, onChange: (change, done) => void save({ sip_credentials: change }, done),
+    }}>{form}</TelnyxSettings> : undefined}
     canEditCredentials={canEditCredentials} canEditApplication={canEditApplication}
     state={{ provider: "telnyx", status: pending ? "submitting" : message ? "error" : "idle", message }}
     connections={connection?.credential ? [connection.credential] : []}

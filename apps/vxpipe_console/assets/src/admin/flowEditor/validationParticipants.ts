@@ -1,3 +1,4 @@
+import { sipId } from "../sipCredentials";
 import { briefingIssue } from "./briefing-variables";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { editableSchemaVersions } from "./editSource";
@@ -604,7 +605,7 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
 }
 
 function connection(fields: Fields, source: ObjectValue, key: string, value: unknown, path: string[]): void {
-  const item = fields.object(value, path, ["service", "mode", "admission", "number", "number_from_variable", "caller_id"]);
+  const item = fields.object(value, path, ["service", "mode", "admission", "number", "number_from_variable", "caller_id", "sip_credential_id", "connection_type"]);
   const callee = record(source.outgoing_call) && source.outgoing_call.callee === key;
   fields.identifier(item.service, [...path, "service"]);
   fields.enumeration(item.mode, [...path, "mode"], ["receive", "dial"]);
@@ -612,10 +613,13 @@ function connection(fields: Fields, source: ObjectValue, key: string, value: unk
   else if (item.admission !== undefined) fields.enumeration(item.admission, [...path, "admission"], [callee ? "start_call" : "transfer"]);
   if (item.service === "web") {
     if (item.mode === "dial") fields.issue([...path, "mode"], "dial mode requires a configured telephony service");
-    for (const name of ["number", "number_from_variable"]) if (Object.hasOwn(item, name)) fields.issue([...path, name], "is not supported for web connections");
+    for (const name of ["number", "number_from_variable", "sip_credential_id", "connection_type"]) if (Object.hasOwn(item, name)) fields.issue([...path, name], "is not supported for web connections");
     if (Object.hasOwn(item, "caller_id")) fields.issue([...path, "caller_id"], "is not supported for web connections");
     return;
   }
+  if (Object.hasOwn(item, "connection_type")) fields.enumeration(item.connection_type, [...path, "connection_type"], ["sip"]);
+  if (Object.hasOwn(item, "sip_credential_id") && !sipId(item.sip_credential_id))
+    fields.issue([...path, "sip_credential_id"], "Choose a saved SIP login.");
   const variable = Object.hasOwn(item, "number_from_variable");
   const number = Object.hasOwn(item, "number");
   if (variable) {

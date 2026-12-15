@@ -1,3 +1,4 @@
+import type { SipChoice } from "../sipCredentials";
 import type { IssueRequest } from "./issue-context";
 import type { SourceDocument, SourceIssue, ToolSelection } from "./types";
 export type InspectorProps = {
@@ -6,7 +7,7 @@ export type InspectorProps = {
   issues?: SourceIssue[];
   focusRequest?: IssueRequest;
 };
-export type NamedService = { key: string; name: string; provider?: "twilio" | "telnyx" };
+export type NamedService = { key: string; name: string; provider?: "twilio" | "telnyx"; sip_credentials?: SipChoice[] };
 export type PhoneNumber = { id: string; number: string; name: string; available: boolean; assignedTo: string[] };
 export type PhoneNumberPage = { numbers: PhoneNumber[]; nextPage: string | null };
 /**

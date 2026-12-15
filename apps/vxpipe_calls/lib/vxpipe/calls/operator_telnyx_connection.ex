@@ -11,6 +11,7 @@ defmodule Vxpipe.Calls.OperatorTelnyxConnection do
     Repositories,
     TelephonyService,
     TelephonyServices,
+    TelnyxSIPLogins,
     UserAuthorization
   }
 
@@ -23,9 +24,11 @@ defmodule Vxpipe.Calls.OperatorTelnyxConnection do
   def get(authority, scope, options) do
     with {:ok, directory} <- OperatorServiceBindings.list(authority, scope, options),
          {:ok, application_id} <- TelephonyServices.platform_application(options),
-         {:ok, applications} <- applications(authority, scope, options) do
+         {:ok, applications} <- applications(authority, scope, options),
+         {:ok, logins} <- TelnyxSIPLogins.list(scope, directory.bindings, :settings, options) do
       {:ok,
        %{
+         sip_credentials: logins,
          platform_application_id: application_id,
          tenant: directory.tenant,
          credential:
@@ -45,6 +48,15 @@ defmodule Vxpipe.Calls.OperatorTelnyxConnection do
 
   def update(authority, {:tenant, tenant}, attributes, options),
     do: update(authority, tenant, attributes, options)
+
+  def update(authority, scope, %{"sip_credentials" => change} = attrs, options)
+      when map_size(attrs) == 1 do
+    with :ok <- ProviderAuth.owner(scope),
+         :ok <- authorize_changes(authority, scope, %{"credentials" => true}),
+         {:ok, _} <- get(authority, scope, options) do
+      TelnyxSIPLogins.update(scope, change, options, fn -> get(authority, scope, options) end)
+    end
+  end
 
   def update(authority, scope, attributes, options) do
     with :ok <- ProviderAuth.owner(scope),

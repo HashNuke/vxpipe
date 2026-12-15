@@ -3,17 +3,36 @@ title: Telnyx SIP trunks
 description: How Telnyx SIP login selection works for incoming calls, outbound calls and phone transfers.
 ---
 
-Telnyx SIP requires a host-configured trunk. The Flow editor picker is still in development.
-The SIP credentials tab is available as an interactive Storybook preview.
-It uses sample records and discards changes on reload.
+Use **Call Control** for the usual WebSocket audio path. Choose **SIP** to
+use an encrypted Telnyx credential connection. Each SIP connection needs
+a trunk configured on your Vxpipe host.
+
+## Save a SIP login
+
+1. Open your tenant’s Telnyx connection in **Integrations**. In **General**,
+   save the tenant’s own API key, public key and Voice API application.
+   The platform connection cannot own a tenant login.
+2. Open **SIP credentials** and choose **Add credentials**. Enter the SIP
+   username and password from your active Telnyx credential connection.
+3. Choose **Save credentials**. Vxpipe checks the login and SRTP setting
+   with Telnyx. Your administrator must have set up the matching trunk.
+   You can save several logins, each identified by its username.
+
+To rotate a password, update it at Telnyx and then edit the saved login.
+The login ID stays the same. The usage count includes the latest draft
+and the published revision of each Flow. Remove the login from both
+before deleting it. Deleting a saved login leaves the connection at
+Telnyx intact.
 
 ## Choose a connection
 
-The planned Services tab lets a tenant save several SIP logins under its
-Telnyx connection. Each login is identified by its SIP username. Multiple
-numbers can share one login. The Flow number picker will let you select a saved login for
-a phone number. Leaving the login unset keeps the existing Call Control and
-WebSocket audio path.
+In the Flow editor, open **Phone** on an incoming caller, outgoing callee
+or transfer destination. Select **Telnyx** as the telephony service.
+**Call Control** is the default. For **SIP**, choose a saved username in
+**SIP credentials**. An incoming caller needs a number assigned to that
+login. Changing the login clears the number selection. Several numbers
+can share one login. For outgoing calls and transfers, the destination
+is separate from your Telnyx caller ID.
 
 For example, an outgoing connection in Flow JSON can select a saved login.
 
@@ -50,10 +69,10 @@ is reserved for internal tests.
 The tested profile uses the European Telnyx service `sip.telnyx.eu`. The
 host registers a dedicated tenant Telnyx SIP service with an API credential,
 a carrier credential connection ID and a fixed authorized caller number.
-Save the login through `Vxpipe.Calls.SIPCredentials.put/5`. Use the returned
-ID in the Flow. Rotating a password preserves the ID. Revoking the login
-invalidates that ID permanently. Update and republish affected Flows after
-adding a replacement.
+Pin the service to the tenant’s primary Telnyx API credential. Save the
+login in Integrations or through `Vxpipe.Calls.SIPCredentials.put/5`.
+Revocation invalidates the login ID permanently. A replacement gets a
+new ID. Update and republish affected Flows when switching logins.
 
 Set `VXPIPE_SIP_TRUNKS` to a JSON array on the Gateway. The example uses
 documentation addresses. Replace them with your own host addresses,

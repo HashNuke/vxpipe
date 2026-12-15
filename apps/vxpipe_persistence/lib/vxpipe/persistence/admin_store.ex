@@ -288,6 +288,7 @@ defmodule Vxpipe.Persistence.AdminStore do
           |> where(
             [service],
             service.tenant_id == ^tenant_id and
+              (is_nil(service.connection_type) or service.connection_type != "sip") and
               (service.credential_id in ^visible_credential_ids or
                  is_nil(service.credential_id))
           )

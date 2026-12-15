@@ -1,3 +1,4 @@
+import { sipId, sipIdentity, type SipLogin } from "./sipCredentials";
 import { connectionMetadata } from "./connectionMetadata";
 import type { SetupConnection, SetupServiceScope } from "./setupCatalog";
 import { validWebhookUrl } from "./serviceBindingsApi";
@@ -9,6 +10,7 @@ export type TelnyxConnection = {
   tenantName?: string;
   platformAvailable: boolean;
   applications: TelephonyApplication[];
+  sipCredentials: SipLogin[];
   webhookUrls: { platform: string; tenant: string | null };
 };
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33,7 +35,12 @@ export function parseTelnyxConnection(value: unknown, scope: SetupServiceScope):
       typeof credential.platform_available !== "boolean" || !Array.isArray(credential.saved_fields) ||
       !credential.saved_fields.every(field => field === "api_key" || field === "public_key"))) throw invalid();
   const saved = credential as { source: "platform" | "tenant"; status: SetupConnection["status"]; platform_available: boolean; saved_fields: string[] } | null;
+  const logins = value.sip_credentials === undefined ? [] : value.sip_credentials;
+  if (!Array.isArray(logins) || logins.length > 100 || !logins.every((item: unknown) => record(item) && Object.keys(item).length === 3
+      && (sipIdentity(item) || (sipId(item.id) && item.username === null)) && typeof item.flows === "number" && Number.isSafeInteger(item.flows) && item.flows >= 0)
+      || (logins.length && (scope.kind !== "tenant" || saved?.source !== "tenant"))) throw invalid();
   return {
+    sipCredentials: logins,
     platformApplicationId: value.platform_application_id,
     tenantName: record(tenantMetadata) && typeof tenantMetadata.name === "string" ? tenantMetadata.name : undefined,
     applications,
@@ -48,6 +55,10 @@ export function parseTelnyxConnection(value: unknown, scope: SetupServiceScope):
 export function telnyxSaveError(status: number, body: unknown): string {
   const code = record(body) && record(body.error) ? body.error.code : null;
   if (status === 403) return "Your role cannot change these settings.";
+  if (code === "invalid_sip_credentials") return "Check the SIP username and password. The Telnyx connection must be active with SRTP enabled.";
+  if (code === "sip_trunk_not_configured") return "Ask your administrator to configure this Telnyx SIP trunk in Vxpipe.";
+  if (code === "sip_credential_conflict") return "This login has changed. Reopen Telnyx settings and try again.";
+  if (code === "provider_credential_in_use") return "Remove this login from all drafts and published flows first.";
   if (code === "phone_number_in_use") return "A phone number is already assigned on the shared application. Change its routing first.";
   if (code === "telephony_service_conflict") return "This application is already in use. Enter a separate application ID.";
   if (code === "telnyx_application_required") return "Enter a tenant application ID with these credentials.";
