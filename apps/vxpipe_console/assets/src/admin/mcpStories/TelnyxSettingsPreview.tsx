@@ -16,7 +16,7 @@ export function TelnyxSettingsPreview({ settings, children, onClose }: Props & {
     setTab(next);
   }
   return (
-    <Tabs value={tab} onValueChange={changeTab} className="min-h-0 gap-0">
+    <Tabs value={tab} onValueChange={changeTab} data-telnyx-settings="" tabIndex={-1} className="min-h-0 gap-0 outline-none!">
       <div className="shrink-0 border-b border-[var(--admin-row-line)] px-4 py-3 sm:px-6">
         <TabsList aria-label="Telnyx settings">
           <TabsTrigger value="general" className="flex-none px-3">General</TabsTrigger>
@@ -75,21 +75,21 @@ function SipPanel({ settings: { logins, onChange }, onClose, view, setView }: Pr
     <div className="connection-body">
       <section aria-labelledby={heading}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 id={heading} className="text-sm font-semibold">Saved logins</h3>
+          <h3 id={heading} className="text-base font-semibold">Saved logins</h3>
           <Button onClick={() => setView({ kind: "edit" })}><Plus size={16} aria-hidden />Add credentials</Button>
         </div>
         {logins.length === 0 ? <p className="mt-6 border-y border-[var(--admin-row-line)] py-6 text-sm">
           No SIP logins yet. Numbers without a login use Call Control.
         </p> : <ul className="mt-5 divide-y divide-[var(--admin-row-line)] border-y border-[var(--admin-row-line)]">
-          {logins.map(login => <li key={login.id} className="flex items-center gap-2 py-4">
-            <div className="min-w-0 flex-1 text-sm">
-              <strong className="block font-mono font-medium wrap-anywhere">{login.username}</strong>
-              <p className="connection-muted mt-1 text-xs">
-                <span>{login.flows ? `Used in ${login.flows} flows` : "Unused"}</span>
-              </p>
-            </div>
+          {logins.map(login => <li key={login.id} className="flex items-center gap-1 py-2 sm:gap-2">
+            <p className="min-w-0 flex-1 text-sm wrap-anywhere">
+              <span>{login.username}</span>{" "}
+              <span className="connection-muted whitespace-nowrap">
+                ({login.flows === 0 ? "unused" : login.flows === 1 ? "1 flow" : `${login.flows} flows`})
+              </span>
+            </p>
             <Button variant="ghost" className="shrink-0 px-2" aria-label={`Edit ${login.username}`}
-              onClick={() => setView({ kind: "edit", login })}><Pencil size={16} aria-hidden />Edit</Button>
+              onClick={() => setView({ kind: "edit", login })}><Pencil size={16} aria-hidden /><span className="hidden sm:inline">Edit</span></Button>
             <Button variant="ghost" className="shrink-0 px-2" aria-label={`Remove ${login.username}`}
               disabled={login.flows > 0} title={login.flows ? "Remove this login from its flows first" : "Remove credentials"}
               onClick={() => setView({ kind: "remove", login })}><Trash2 size={16} aria-hidden /></Button>
