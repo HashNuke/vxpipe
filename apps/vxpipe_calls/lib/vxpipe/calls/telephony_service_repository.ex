@@ -23,11 +23,12 @@ defmodule Vxpipe.Calls.TelephonyServiceRepository do
 
   @callback sip_credentials(
               term(),
-              TelephonyService.t(),
+              String.t(),
+              String.t(),
               {:put, Vxpipe.Calls.SIPCredentials.t()} | {:fetch | :revoke, String.t()}
             ) ::
               {:ok, String.t() | Vxpipe.Calls.SIPCredentials.t()} | :ok | {:error, atom()}
-  @optional_callbacks sip_credentials: 3
+  @optional_callbacks sip_credentials: 4
 
   @callback register(term(), TelephonyService.t()) ::
               {:ok, TelephonyService.t()} | {:error, atom()}

@@ -4,7 +4,7 @@ defmodule Vxpipe.Calls.SIPCredentials do
   The service pins the tenant API credential and carrier connection.
   """
 
-  alias Vxpipe.Calls.{Repositories, TelephonyServices}
+  alias Vxpipe.Calls.{ProviderAuth, Repositories, TelephonyService}
 
   @derive {Inspect, only: []}
   @enforce_keys [:username, :password]
@@ -24,10 +24,12 @@ defmodule Vxpipe.Calls.SIPCredentials do
   def revoke(tenant, name, id, options \\ []), do: call(tenant, name, {:revoke, id}, options)
 
   defp call(tenant, name, operation, options) do
-    with {:ok, %{connection_type: "sip", provider: "telnyx", credential_name: nil} = service} <-
-           TelephonyServices.fetch(tenant, name, options),
-         {:ok, repository} <- Repositories.fetch(options, :telephony_service_repository) do
-      Repositories.call(repository, :sip_credentials, [service, operation])
+    with :ok <- ProviderAuth.tenant_key(tenant),
+         :ok <- TelephonyService.identifier(name),
+         {:ok, {module, _} = repository} <-
+           Repositories.fetch(options, :telephony_service_repository),
+         true <- Code.ensure_loaded?(module) and function_exported?(module, :sip_credentials, 4) do
+      Repositories.call(repository, :sip_credentials, [tenant, name, operation])
     else
       _ -> {:error, :provider_credential_unavailable}
     end
