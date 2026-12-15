@@ -617,6 +617,8 @@ run_tests() {
         live_sip_registration) run_sip register; return ;;
         live_sip) run_sip test; return ;;
         live_sip_cancel) run_sip cancel; return ;;
+        live_sip_room) run_sip room; return ;;
+        live_sip_loss) run_sip loss; return ;;
       esac
     fi
     previous="$argument"

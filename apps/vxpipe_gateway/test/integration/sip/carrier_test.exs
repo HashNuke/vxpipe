@@ -2,27 +2,21 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine.Telephony.{Answer, Dial, Event, LegReference}
-  alias Vxpipe.Gateway.Telephony.{ConfiguredService, MediaBinding}
+  alias Vxpipe.Gateway.Telephony.ConfiguredService
   alias Vxpipe.CallEngine.Media.AudioOutputFrame
   alias Vxpipe.Gateway.Media.AudioOutput
   alias Vxpipe.Gateway.Telephony.MediaChildrenSupervisor
-  alias Vxpipe.Gateway.TestSIPCall
-  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Configuration, Registration, Trunk}
+  alias Vxpipe.Gateway.{TestSIPCall, TestSIPCarrier}
+  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Registration, Trunk}
 
   @moduletag capture_log: [level: :warning]
   @moduletag timeout: 45_000
-
-  @behaviour Sipper.CredentialResolver
-  @impl true
-  def fetch_password(id) do
-    Agent.get(__MODULE__, &Map.fetch(&1, id), 500)
-  end
 
   @tag :live_sip_registration
   test "the QA login registers over verified TLS and removes the binding without a call" do
     assert System.get_env("VXPIPE_LIVETESTS_RUNNER") == "1"
     input = :stdio |> IO.read(:line) |> JSON.decode!()
-    credential = qa_credential(input)
+    credential = TestSIPCarrier.credential(input, input["trunk"])
     {:ok, ip} = :inet.parse_ipv4strict_address(String.to_charlist(input["ip"]))
     config = %{domain: "sip.telnyx.eu", peers: [{{185, 246, 41, 140}, 5061}], ip: ip, port: 25061}
 
@@ -48,29 +42,6 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
       if Sipper.unregister(binding) == :ok, do: registration_event(binding, :ended)
       Sipper.close(account)
     end
-  end
-
-  defp qa_credential(input) do
-    init = fn ->
-      Process.flag(:sensitive, true)
-      %{}
-    end
-
-    start_supervised!(%{id: __MODULE__, start: {Agent, :start_link, [init, [name: __MODULE__]]}})
-
-    login = Map.fetch!(input, "login")
-    id = Map.fetch!(input, "trunk")
-    username = Map.fetch!(login, "username")
-    Agent.update(__MODULE__, &Map.put(&1, id, login["password"]))
-    service = "sip:sip.telnyx.eu"
-
-    Sipper.Credential.new!(
-      scope: :origin,
-      service: service,
-      realm: "sip.telnyx.eu",
-      username: username,
-      source: {:resolver, __MODULE__, id}
-    )
   end
 
   defp registration_event(binding, event) do
@@ -106,44 +77,18 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     carrier(:cancel)
   end
 
+  @tag :live_sip_loss
+  test "a registration expiry notification drains both active encrypted dialogs" do
+    carrier(:loss)
+  end
+
   defp carrier(mode) do
-    assert System.get_env("VXPIPE_LIVETESTS_RUNNER") == "1"
+    %{config: options, origin: origin, destination: destination, stop: stop} =
+      TestSIPCarrier.read()
 
-    setup = IO.read(:stdio, :line)
-    assert is_binary(setup), "use bin/livetests run --only live_sip for automatic setup"
-
-    %{
-      "stop" => stop,
-      "trunk" => trunk,
-      "ip" => ip,
-      "origin" => origin,
-      "destination" => destination
-    } = input = JSON.decode!(setup)
-
-    # Telnyx Europe signaling and published RTP networks from https://sip.telnyx.com/
-    options =
-      Configuration.trunk!(%{
-        "tenant" => "tenantkey1234567",
-        "service" => "qa-sip",
-        "profile" => "telnyx_tls",
-        "trunk" => trunk,
-        "domain" => "sip.telnyx.eu",
-        "bind" => [ip, 25061],
-        "peers" => [["185.246.41.140", 5061], ["185.246.41.141", 5061]],
-        "numbers" => [destination],
-        "media_ip" => ip,
-        "media_ports" => [28000, 28019],
-        "remote_media_ips" => ~w(
-        36.255.198.128/25 50.114.136.128/25 50.114.144.0/21
-        64.16.226.0/24 64.16.227.0/24 64.16.228.0/24 64.16.229.0/24 64.16.230.0/24
-        64.16.248.0/24 64.16.249.0/24 103.115.244.128/25 103.115.247.0/24
-        185.246.41.128/25 185.246.42.128/28 185.246.43.0/24
-      ),
-        "remote_media_ports" => [16384, 32768]
-      })
-
-    service = start_trunk(Keyword.put(options, :credential, qa_credential(input)), origin)
-    check_call(service, service, origin, destination, stop, mode)
+    {service, trunk} = start_trunk(options, origin)
+    exercise = if mode == :loss, do: {:loss, trunk}, else: mode
+    check_call(service, service, origin, destination, stop, exercise)
   end
 
   @tag :integration
@@ -170,8 +115,8 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     origin = "+15550001111"
     destination = "+15550001112"
     [a, b] = Vxpipe.Gateway.TestSIPCaller.ports(2)
-    caller = local_trunk("caller", origin, a, b, media)
-    receiver = local_trunk("receiver", destination, b, a, media)
+    {caller, _} = local_trunk("caller", origin, a, b, media)
+    {receiver, _} = local_trunk("receiver", destination, b, a, media)
     check_call(caller, receiver, origin, destination, Path.join(dir, "stop"), mode)
   end
 
@@ -221,11 +166,13 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
         service
       end
 
-    start_supervised!({Trunk, [service: service, ingress: {__MODULE__, self()}] ++ options},
-      id: options[:name]
-    )
+    pid =
+      start_supervised!({Trunk, [service: service, ingress: {__MODULE__, self()}] ++ options},
+        id: options[:name],
+        restart: :temporary
+      )
 
-    service
+    {service, pid}
   end
 
   defp check_call(caller, receiver, origin, destination, stop, mode) do
@@ -241,7 +188,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
     try do
       assert {:ok, outgoing} = Adapter.dial(caller.adapter_options, dial)
-      binding = binding(caller, outgoing, "qa-out", guard)
+      binding = TestSIPCarrier.binding(caller, outgoing, "qa-out", guard)
       :ok = TestSIPCall.attach(guard, :outgoing, outgoing.owner, binding)
 
       attempt =
@@ -291,8 +238,8 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     assert_receive {:sip_event, %Event{leg_id: "qa-out", kind: :ended, end_reason: :hangup}}, 5000
   end
 
-  defp exercise(:answer, guard, receiver, incoming, outgoing) do
-    inbound = binding(receiver, incoming, "qa-in", guard)
+  defp exercise(mode, guard, receiver, incoming, outgoing) do
+    inbound = TestSIPCarrier.binding(receiver, incoming, "qa-in", guard)
     :ok = TestSIPCall.attach(guard, :incoming, incoming.owner, inbound)
 
     for kind <- [:answered, :media_started], id <- ["qa-in", "qa-out"] do
@@ -300,10 +247,27 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     end
 
     exchange_audio(incoming, outgoing)
+    end_dialogs(mode, guard)
+  end
+
+  defp end_dialogs(:answer, guard) do
     :ok = TestSIPCall.hangup(guard, "qa-in")
 
     for id <- ["qa-in", "qa-out"] do
       assert_receive {:sip_event, %Event{leg_id: ^id, kind: :ended, end_reason: :hangup}}, 5000
+    end
+  end
+
+  defp end_dialogs({:loss, trunk}, _) do
+    # Inject only the expiry notification, leaving the verified TLS socket
+    # available for real BYEs. The runner independently checks both CDRs.
+    ref = Process.monitor(trunk)
+    binding = :sys.get_state(trunk).registration
+    send(trunk, {:sipper_registration, binding, {:lost, :expired}})
+    assert_receive {:DOWN, ^ref, :process, ^trunk, :registration_lost}, 5000
+
+    for id <- ["qa-in", "qa-out"] do
+      assert_receive {:sip_event, %Event{leg_id: ^id, kind: :ended}}, 5000
     end
   end
 
@@ -401,29 +365,5 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   def handle_event(observer, _, event, nil) do
     send(observer, {:incoming, event.to, event.from, event.remote_attempt_id})
     :ok
-  end
-
-  defp binding(service, submission, id, guard) do
-    config = service.adapter_options
-
-    %MediaBinding{
-      leg: guard,
-      tenant_id: config[:tenant],
-      service_id: config[:service],
-      provider: :telnyx,
-      call_id: id,
-      room_id: id,
-      incarnation_id: id,
-      participant_id: id,
-      ingress_key: "qa-in",
-      provider_connection_id: config[:trunk],
-      provider_call_control_id: nil,
-      provider_call_leg_id: nil,
-      provider_call_session_id: nil,
-      client_state_leg_id: id,
-      remote_attempt_id: submission.remote_attempt_id,
-      connection_type: "sip",
-      direct_profile: Adapter
-    }
   end
 end

@@ -153,6 +153,20 @@ pre-answer cancellation check. It cancels the caller while the receiving
 side is still ringing. Both owners must exit and both carrier records must
 show that the call finished without an answer.
 
+Use `bin/livetests run --only live_sip_room` to route a tagged Telnyx caller
+into a Vxpipe room over TLS and SRTP. The test agent transfers the call
+to a controlled loopback staff phone on a second service. The test
+checks the private briefing, acceptance with the digit 1, room hangup
+and completion of both Telnyx call records. The staff phone uses no
+additional carrier number. This test uses the room test backend and
+synthetic speech providers.
+
+Use `bin/livetests run --only live_sip_loss` to inject a registration
+expiry notification into the Gateway after verifying encrypted audio.
+This simulates the notification while leaving TLS available for BYE.
+The runner checks that Telnyx finished both calls. A real network outage
+can prevent delivery of BYE and requires separate carrier verification.
+
 A separate process monitors the attached legs, requests hangup on test
 failure and enforces a 30-second deadline. Use `bin/livetests telnyx:hangup`
 or `bin/livetests telephony:hangup` to request early termination. The running

@@ -182,6 +182,16 @@ if [[ "$*" == *live_sip* ]]; then
      answered_at:"2026-01-01T00:00:00Z", finished_at:"2026-01-01T00:00:02Z",
      hangup_cause:"NORMAL_CLEARING"}]}' > "$FAKE_API_DIR/records.json"
   echo sip >> "$FAKE_API_DIR/order"
+  if [[ "$*" == *live_sip_loss* ]]; then
+    [[ "$*" == *carrier_test.exs* ]] || exit 20
+    jq -e '.mode == "loss"' <<< "$setup" >/dev/null || exit 21
+    echo loss >> "$FAKE_API_DIR/order"
+  fi
+  if [[ "$*" == *live_sip_room* ]]; then
+    [[ "$*" == *telnyx_call_harness_test.exs* ]] || exit 18
+    jq -e '.mode == "room"' <<< "$setup" >/dev/null || exit 19
+    echo room >> "$FAKE_API_DIR/order"
+  fi
   if [[ "$*" == *live_sip_cancel* ]]; then
     jq -e '.mode == "cancel"' <<< "$setup" >/dev/null || exit 14
     jq -c '.data[] += {answered_at:null, hangup_cause:"ORIGINATOR_CANCEL"}' "$FAKE_API_DIR/records.json" > "$FAKE_API_DIR/cancelled"
@@ -471,6 +481,14 @@ FAKE_SIP_STATUS=4 livetests run apps/vxpipe_gateway/test/integration/sip/carrier
 : > "$scratch/api/order"
 livetests run --only live_sip_cancel || fail "SIP cancellation test failed"
 [[ "$(cat "$scratch/api/order")" == sip ]] || fail "SIP cancellation bypassed the dedicated runner"
+: > "$scratch/api/order"
+livetests run --only live_sip_room || fail "SIP room test failed"
+[[ "$(cat "$scratch/api/order")" == $'sip\nroom' ]] || fail "SIP room bypassed the dedicated runner"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "SIP room changed routing"
+: > "$scratch/api/order"
+livetests run --only live_sip_loss || fail "SIP loss test failed"
+[[ "$(cat "$scratch/api/order")" == $'sip\nloss' ]] || fail "SIP loss bypassed the dedicated runner"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "SIP loss changed routing"
 # Ctrl+C reaches the foreground group. The dialog owner must still send BYE.
 touch "$scratch/api/interrupt"
 rm -f "$scratch/api/cdr-check"

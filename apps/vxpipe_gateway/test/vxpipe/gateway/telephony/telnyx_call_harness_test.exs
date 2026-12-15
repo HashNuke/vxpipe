@@ -23,6 +23,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
 
   alias Vxpipe.Gateway.{
     TelnyxCallScenario,
+    TestSIPCarrier,
     TelnyxFixture,
     TelephonyHarnessBackend
   }
@@ -215,9 +216,23 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
 
   @tag :integration
   test "the agent transfers a SIP caller to a phone after the private briefing and press 1" do
+    assert_sip_transfer(nil)
+  end
+
+  @tag :live_sip_room
+  @tag capture_log: [level: :warning]
+  @tag timeout: 45_000
+  test "encrypted Telnyx caller transfers through a room to a controlled local staff phone" do
+    TestSIPCarrier.with_room_call(&assert_sip_transfer/1)
+  end
+
+  defp assert_sip_transfer(carrier) do
     alias Sipper.Message
     alias Vxpipe.Gateway.Telephony.SIP.SDP
-    {client, phone, plan, backend, briefing, ip, port, invite} = begin_sip_transfer()
+    {client, phone, plan, backend, briefing, ip, port, invite} = begin_sip_transfer(carrier)
+    caller = Map.fetch!(plan.participants, "caller")
+    staff = Map.fetch!(plan.participants, "human-support")
+    refute caller.telephony_service.service_id == staff.telephony_service.service_id
     {:ok, peer} = :inet.port(phone)
     {:ok, media} = :gen_udp.open(0, [:binary, ip: ip, active: false])
     {:ok, remote} = :inet.port(media)
@@ -267,7 +282,15 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
                    3000
 
     refute_received {:test_usage_observations, [%{outcome: :succeeded}]}
-    assert {_, 0} = Task.await(client, 12000)
+
+    case client do
+      :carrier ->
+        assert_receive {:sip_event, %{leg_id: "qa-out", kind: :answered}}, 5000
+        assert_receive {:sip_event, %{leg_id: "qa-out", kind: :ended, end_reason: :hangup}}, 5000
+
+      task ->
+        assert {_, 0} = Task.await(task, 12000)
+    end
   end
 
   @tag :integration
@@ -295,9 +318,9 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     assert {_, 0} = Task.await(client, 12000)
   end
 
-  defp begin_sip_transfer do
+  defp begin_sip_transfer(carrier \\ nil) do
     alias Sipper.Message
-    {speech, client, phone, plan, backend} = start_sip_room()
+    {speech, client, phone, plan, backend} = start_sip_room(carrier)
     request_transfer(speech)
     assert_receive {:test_tts_transport_started, briefing, _}, 3000
 
@@ -314,9 +337,14 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     {client, phone, plan, backend, briefing, ip, port, invite}
   end
 
-  defp start_sip_room do
+  defp start_sip_room(carrier \\ nil) do
     alias Vxpipe.Gateway.Telephony.SIP.Trunk
     alias Vxpipe.Gateway.TestTelephonyServiceRepository
+
+    incoming_number = if carrier, do: carrier.destination, else: "+15550001000"
+
+    incoming_connection =
+      if carrier, do: %{sip_credential_id: carrier.login_id}, else: %{connection_type: "sip"}
 
     scenario =
       TelnyxCallScenario.build(
@@ -326,19 +354,47 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
         "sip-in",
         @outgoing_leg_id,
         caller_stt: :pcmu,
+        incoming_number: incoming_number,
+        incoming_connection: incoming_connection,
+        staff_service: "staff-phone",
+        staff_caller_id: %{type: "number", number: "+15550001000"},
         tools: %{"end_call" => %{type: "platform", tool: "hangup"}}
       )
 
     options =
       Keyword.merge(scenario.service_options, connection_type: "sip", public_base_url: nil)
 
+    staff =
+      Keyword.merge(options,
+        id: "staff-phone",
+        ingress_key: "staff-in",
+        provider_connection_id: "local-staff"
+      )
+
+    options =
+      if carrier do
+        Keyword.merge(options,
+          provider_connection_id: carrier.config[:trunk],
+          outbound_number: carrier.origin,
+          sip_credential_id: carrier.login_id,
+          ingress_key: "qa-in"
+        )
+      else
+        options
+      end
+
     service = TestTelephonyServiceRepository.configured(options)
-    plan = TestTelephonyServiceRepository.pin_plan(scenario.plan, options)
+
+    plan =
+      scenario.plan
+      |> TestTelephonyServiceRepository.pin_plan(options)
+      |> TestTelephonyServiceRepository.pin_plan(staff)
 
     claim = %{
       scenario.claim
       | call: %{scenario.claim.call | plan: plan},
         connection_type: "sip",
+        provider_connection_id: options[:provider_connection_id],
         remote_attempt_id: nil,
         provider_call_leg_id: nil,
         provider_event_id: nil,
@@ -346,7 +402,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
         provider_call_session_id: nil
     }
 
-    registry = TestTelephonyServiceRepository.registry(enabled: true, services: [options])
+    registry = TestTelephonyServiceRepository.registry(enabled: true, services: [options, staff])
 
     {connector, outgoing} = scenario.runtime_options[:outbound_leg_connector]
     outgoing = Keyword.put(outgoing, :usage_reporter, {Vxpipe.Gateway.TestUsageReporter, self()})
@@ -369,25 +425,49 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     {:ok, phone} = :gen_udp.open(0, [:binary, ip: ip, active: false])
     {:ok, destination} = :inet.port(phone)
 
-    trunk =
-      start_supervised!(
-        {Trunk,
-         service: service,
-         ip: ip,
-         port: 0,
-         domain: "127.0.0.1",
-         peers: [{ip, destination}, {ip, peer}],
-         media_ip: ip,
-         media_ports: 28000..28019,
-         remote_media_ips: [ip],
-         remote_media_ports: 1024..65535,
-         numbers: ["+15550001000"],
-         ingress: {CallIngress, backend: TelephonyHarnessBackend.backend(backend)}}
-      )
+    ingress = {CallIngress, backend: TelephonyHarnessBackend.backend(backend)}
 
-    port = Trunk.port(trunk)
+    local = [
+      ip: ip,
+      port: 0,
+      domain: "127.0.0.1",
+      peers: [{ip, destination}],
+      media_ip: ip,
+      media_ports: 28200..28219,
+      remote_media_ips: [ip],
+      remote_media_ports: 1024..65535,
+      numbers: [],
+      ingress: ingress
+    ]
+
+    staff_trunk = Keyword.put(local, :service, TestTelephonyServiceRepository.configured(staff))
+    start_supervised!({Trunk, staff_trunk}, id: :staff)
     on_exit(fn -> stop_room(plan.tenant_id, plan.room_id) end)
-    client = Vxpipe.Gateway.TestSIPCaller.dial(peer, port)
+
+    client =
+      if carrier do
+        config =
+          Keyword.merge(carrier.config,
+            tenant: plan.tenant_id,
+            name: "primary-phone",
+            service: service,
+            ingress: ingress
+          )
+
+        start_supervised!({Trunk, config}, id: :registered_caller, restart: :temporary)
+        TestSIPCarrier.dial_room(carrier, service)
+      else
+        options =
+          Keyword.merge(local,
+            service: service,
+            numbers: [incoming_number],
+            peers: [{ip, peer}],
+            media_ports: 28000..28019
+          )
+
+        trunk = start_supervised!({Trunk, options})
+        Vxpipe.Gateway.TestSIPCaller.dial(peer, Trunk.port(trunk))
+      end
 
     assert_receive {:test_stt_transport_started, speech, _}, 8000
 
