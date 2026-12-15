@@ -17,7 +17,7 @@ jobs:
     name: Umbrella and Console checks
     # Newest available Ubuntu image; 26.04 is in public preview as of 2026-09-13.
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     env:
       MIX_ENV: test
