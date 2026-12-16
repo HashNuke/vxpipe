@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.VariableActivity do
       sections = if definitions, do: definitions.sections, else: %{}
 
       original = Enum.sort_by(history.snapshots, & &1.global_revision)
-      projected = Enum.map(original, &visible(&1, sections))
+      {projected, _} = Enum.map_reduce(original, nil, &visible(&1, sections, &2))
 
       updates =
         for {stored, permitted} <- Enum.zip(original, projected),
@@ -105,30 +105,67 @@ defmodule Vxpipe.Calls.VariableActivity do
   defp hidden?(snapshot), do: snapshot.kind == :update and is_nil(snapshot.source)
   defp external?(snapshot), do: snapshot.source in [:api, :data_request]
 
-  defp visible(snapshot, definitions) do
+  defp visible(snapshot, definitions, previous) do
     sections =
       for {name, section} <- snapshot.sections,
           definition = Map.get(definitions, name),
           into: %{} do
-        {name, %{section | value: select(section.value, definition.schema)}}
+        {name, %{section | value: select_fields(section.value, definition.schema)}}
       end
 
     filtered = %{snapshot | sections: sections}
 
-    cond do
-      external?(snapshot) -> external(snapshot, filtered, definitions)
-      snapshot.source in [:model, :dtmf] -> participant(snapshot, filtered, definitions)
-      true -> filtered
+    scope = path_scope(previous, snapshot, filtered)
+
+    item =
+      cond do
+        external?(snapshot) -> external(snapshot, filtered, definitions, scope)
+        snapshot.source in [:model, :dtmf] -> participant(snapshot, filtered, definitions, scope)
+        true -> filtered
+      end
+
+    {item, {snapshot, filtered}}
+  end
+
+  # Arrays are recorded at a single path. Compare adjacent versions
+  # of the section even when the archive is missing unrelated updates.
+  defp path_scope({prior, shown}, snapshot, filtered) do
+    fn name, path ->
+      if adjacent?(prior, snapshot, name) do
+        old = observation(prior, name, path)
+        seen = observation(shown, name, path)
+        changed? = old !== observation(snapshot, name, path)
+        visible? = seen !== observation(filtered, name, path)
+        change_scope(changed?, visible?, old === seen)
+      else
+        :visible
+      end
     end
   end
 
-  defp external(snapshot, filtered, definitions) do
-    groups = permitted_paths(snapshot.changed_paths_by_section, filtered.sections, definitions)
+  defp path_scope(nil, _, _), do: fn _, _ -> :visible end
 
-    if map_size(groups) > 0 do
-      original = Map.take(snapshot.sections, Map.keys(snapshot.changed_paths_by_section))
+  defp adjacent?(prior, snapshot, name) do
+    prior.global_revision + 1 == snapshot.global_revision or
+      case {Map.get(prior.sections, name), Map.get(snapshot.sections, name)} do
+        {%{revision: old}, %{revision: current}} -> old + 1 == current
+        _ -> false
+      end
+  end
+
+  @doc false
+  def change_scope(true, false, _), do: :hidden
+  def change_scope(_, _, false), do: :partial
+  def change_scope(_, _, true), do: :visible
+
+  defp external(snapshot, filtered, definitions, scope) do
+    touched = snapshot.changed_paths_by_section
+    {groups, paths_visible?} = permitted_paths(touched, filtered.sections, definitions, scope)
+
+    if map_size(groups) > 0 and visible_write?(changed?(touched), changed?(groups)) do
+      original = Map.take(snapshot.sections, Map.keys(touched))
       shown = Map.take(filtered.sections, Map.keys(groups))
-      complete? = groups == snapshot.changed_paths_by_section and original == shown
+      complete? = paths_visible? and original === shown
 
       %{
         filtered
@@ -140,13 +177,13 @@ defmodule Vxpipe.Calls.VariableActivity do
     end
   end
 
-  defp participant(original, snapshot, definitions) do
+  defp participant(original, snapshot, definitions, scope) do
     name = snapshot.section
 
     with {:ok, definition} <- Map.fetch(definitions, name),
          {:ok, shown} <- Map.fetch(snapshot.sections, name),
          paths = snapshot.changed_paths,
-         kept = paths && Enum.filter(paths, &declared?(definition.schema, &1)),
+         {kept, _} = project_paths(definition.schema, paths, name, scope),
          true <- attributable?(paths, kept, shown === Map.get(original.sections, name)) do
       %{snapshot | changed_paths: kept}
     else
@@ -186,25 +223,73 @@ defmodule Vxpipe.Calls.VariableActivity do
   def outcome(true, value), do: value
   def outcome(false, _), do: nil
 
-  defp permitted_paths(groups, sections, definitions) do
-    for {name, paths} <- groups,
-        Map.has_key?(sections, name),
-        schema = Map.fetch!(definitions, name).schema,
-        kept = Enum.filter(paths, &declared?(schema, &1)),
-        paths == [] or kept != [],
-        into: %{},
-        do: {name, kept}
+  # An unchanged visible section cannot turn a hidden edit into a visible
+  # response. A write with no changed fields anywhere is itself a receipt.
+  @doc false
+  def visible_write?(true, false), do: false
+  def visible_write?(_, _), do: true
+
+  defp changed?(groups), do: Enum.any?(groups, fn {_, paths} -> paths != [] end)
+
+  defp permitted_paths(groups, sections, definitions, scope) do
+    for {name, paths} <- groups, Map.has_key?(sections, name), reduce: {%{}, true} do
+      {selected, complete?} ->
+        {kept, visible?} = project_paths(Map.fetch!(definitions, name).schema, paths, name, scope)
+
+        if paths == [] or kept != [] do
+          {Map.put(selected, name, kept), complete? and visible?}
+        else
+          {selected, false}
+        end
+    end
   end
 
-  defp declared?(nil, _), do: false
-  defp declared?(_, []), do: true
+  # Sections always require an explicit field. Within a declared field,
+  # an object without a declared shape is one leaf in VariableProperties.
+  defp project_paths(_, nil, _, _), do: {nil, false}
 
-  defp declared?(%{"properties" => properties}, [key | rest]),
-    do: declared?(Map.get(properties, key), rest)
+  defp project_paths(schema, paths, name, scope) do
+    projected = paths |> Enum.map(&field_path(schema, &1)) |> Enum.uniq()
 
-  defp declared?(_, _), do: false
+    {kept, complete?} =
+      for path <- projected, reduce: {[], true} do
+        {kept, complete?} ->
+          case path && scope.(name, path) do
+            :visible -> {[path | kept], complete?}
+            :partial -> {[path | kept], false}
+            _ -> {kept, false}
+          end
+      end
 
-  defp select(value, schema) when is_map(value) do
+    {Enum.reverse(kept), complete?}
+  end
+
+  defp field_path(%{"properties" => properties}, [key | rest]) do
+    with {:ok, field} <- Map.fetch(properties, key),
+         path when is_list(path) <- suffix(field, rest) do
+      [key | path]
+    else
+      _ -> nil
+    end
+  end
+
+  defp field_path(_, _), do: nil
+
+  defp suffix(_, []), do: []
+
+  defp suffix(schema, rest) do
+    if open_object?(schema), do: [], else: field_path(schema, rest)
+  end
+
+  defp open_object?(schema) do
+    map_size(Map.get(schema, "properties", %{})) == 0 and
+      Map.get(schema, "additionalProperties") != false and
+      Map.get(schema, "type") in [nil, "object", ["object", "null"], ["null", "object"]]
+  end
+
+  defp select_fields(nil, _), do: nil
+
+  defp select_fields(value, schema) do
     properties = Map.get(schema, "properties", %{})
 
     for {key, item} <- value,
@@ -213,8 +298,11 @@ defmodule Vxpipe.Calls.VariableActivity do
         do: {key, select(item, field)}
   end
 
-  defp select(value, schema) when is_list(value) do
-    item = Map.get(schema, "items", %{})
+  defp select(value, schema) when is_map(value) do
+    if open_object?(schema), do: value, else: select_fields(value, schema)
+  end
+
+  defp select(value, %{"items" => item}) when is_list(value) do
     Enum.map(value, &select(&1, item))
   end
 
