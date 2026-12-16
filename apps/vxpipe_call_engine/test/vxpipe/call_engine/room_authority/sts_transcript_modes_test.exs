@@ -689,8 +689,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       refute_received {:vxpipe_event, %ParticipantTurnStarted{}}
     end
 
-    for unit_ms <- [20, 100] do
-      test "#{mode} closes a delayed #{unit_ms} ms recognizer onset before the next utterance" do
+    for {unit_ms, audio} <- [{20, :held_speech}, {100, :held_speech}, {20, :paused}, {20, :early}] do
+      test "#{mode} closes a delayed #{unit_ms} ms recognizer onset with #{audio} before the next utterance" do
         ctx =
           room(true, Voice.tools(%{}), :morse, unquote(mode), false, false,
             morse: [unit_duration_ms: unquote(unit_ms)]
@@ -723,11 +723,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
             assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
             # Even the entire held gap can arrive before a slow recognizer
             # acknowledges the pre-hold onset.
-            remaining = binary_part(ctx.pcm, 6_400, byte_size(ctx.pcm) - 6_400)
+            if unquote(audio) == :held_speech do
+              remaining = binary_part(ctx.pcm, 6_400, byte_size(ctx.pcm) - 6_400)
 
-            for {frame, seq} <-
-                  Enum.with_index(for(<<packet::binary-size(320) <- remaining>>, do: packet), 1) do
-              push_selected_stt(%{ctx | pcm: frame}, seq)
+              for {frame, seq} <-
+                    Enum.with_index(for(<<packet::binary-size(320) <- remaining>>, do: packet), 1) do
+                push_selected_stt(%{ctx | pcm: frame}, seq)
+              end
             end
 
             attempt
@@ -736,10 +738,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
           end
 
         assert_receive {:wait_boundary, ^token, ref, :started}, 1_000
+
+        if unquote(audio) == :early,
+          do: assert({:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id)))
+
         assert_receive {:wait_boundary, ^token, ^ref, :ended}, 1_000
         assert :sys.get_state(ctx.capability).activity_admission == :idle
         :ok = :sys.remove(ctx.capability, callback)
-        assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
+
+        if unquote(audio) != :early,
+          do: assert({:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id)))
+
         assert_receive {:test_audio_output_finish, _, _}, 2_000
         refute_received {:vxpipe_event, %ParticipantTurnStarted{}}
         refute_received {:vxpipe_event, %ParticipantTranscription{}}

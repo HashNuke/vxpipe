@@ -7,7 +7,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
 
   alias Vxpipe.CallEngine.Capability.SpeechToText
   alias Vxpipe.CallEngine.Media.{AudioFrame, DataGate}
-  alias Vxpipe.CallEngine.Media.Ingress.{AudioOrigin, Readiness, WaitGap}
+  alias Vxpipe.CallEngine.Media.Ingress.{AudioOrigin, EndpointSilence, Readiness, WaitGap}
   alias Vxpipe.CallEngine.MediaPolicy.{Snapshot, SpeechToTextDemand}
   alias Vxpipe.CallEngine.Readiness.Resource
 
@@ -427,6 +427,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
         state
         | queue: :queue.in(envelope, state.queue),
           total_bytes: state.total_bytes + AudioFrame.bytes(frame),
+          gap: %{state.gap | sample: EndpointSilence.observe(frame), endpoint: nil},
           track_id: state.track_id || frame.track_id
       }
 
@@ -440,7 +441,40 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   @impl true
   def handle_info({:vxpipe_wait_input, id, phase}, state) do
     gate = DataGate.change(state.data_gate, id, phase, state.clock.())
-    {:noreply, %{state | data_gate: gate}}
+    gap = state.gap
+
+    endpoint =
+      EndpointSilence.change(
+        gap.endpoint,
+        state.data_gate.id,
+        gate.id,
+        gap.sample,
+        state.maximum_bytes
+      )
+
+    {:noreply, %{state | data_gate: gate, gap: %{gap | endpoint: endpoint}}}
+  end
+
+  def handle_info({:vxpipe_wait_turn, ref, boundary}, state) when is_reference(ref) do
+    gap = state.gap
+    endpoint = EndpointSilence.boundary(gap.endpoint, ref, boundary, state.data_gate.id != nil)
+    {:noreply, %{state | gap: %{gap | endpoint: endpoint}}}
+  end
+
+  def handle_info(
+        {:timeout, timer, :wait_endpoint},
+        %{gap: %{endpoint: %{timer: timer} = clock}} = state
+      ) do
+    {next, frame} = EndpointSilence.tick(clock, state.clock.())
+    state = %{state | gap: %{state.gap | endpoint: next}}
+
+    if frame && input_open?(state) && source_epoch_current?(frame, state) &&
+         accepted_format?(frame, state.prepared_track) && accepted_track?(frame, state.track_id) do
+      {:reply, :ok, state} = enqueue(state, frame, :silence)
+      {:noreply, state}
+    else
+      {:noreply, state}
+    end
   end
 
   def handle_info({:stt_endpoint_barrier, receiver, token}, state)

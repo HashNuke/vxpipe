@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitLawsTest do
   use Lynx.Case
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents
   alias Vxpipe.CallEngine.Media.DataGate
-  alias Vxpipe.CallEngine.Media.Ingress.WaitGap
+  alias Vxpipe.CallEngine.Media.Ingress.{EndpointSilence, WaitGap}
   @moduletag :laws
 
   # Messages from a single room to an activation are ordered. Only a
@@ -37,6 +37,16 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitLawsTest do
     law(busy(), expects: DataGate.recognizer(%{id: :one, cutoff: nil}, 101, false) == :drop)
     law(stale(), expects: DataGate.recognizer(%{id: nil, cutoff: 100}, 100, true) == :drop)
     law(fresh(), expects: DataGate.recognizer(%{id: nil, cutoff: 100}, 101, false) == :pass)
+  end
+
+  # Use 5 ms units. A tick cannot inject more than 100 ms. Count
+  # previously muted caller audio against the same deadline.
+  laws "a paused microphone gets only missing recognizer time" do
+    law(paused(), expects: EndpointSilence.missing(100_000, 0) == 100)
+    law(sparse(), expects: EndpointSilence.missing(100_000, 20_000) == 80)
+    law(partial(), expects: EndpointSilence.missing(100_000, 99_000) == 0)
+    law(early(), expects: EndpointSilence.missing(100_000, 110_000) == 0)
+    law(bounded(), expects: EndpointSilence.missing(600_000, 50_000) == 100)
   end
 
   # Depth counts the in-flight delivery until its acknowledgement.

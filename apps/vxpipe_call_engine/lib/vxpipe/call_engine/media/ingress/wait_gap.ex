@@ -5,9 +5,10 @@ defmodule Vxpipe.CallEngine.Media.Ingress.WaitGap do
   so it cannot use the caller's first frame after release.
   """
   alias Vxpipe.CallEngine.Media.{AudioFrame, DataGate, OpusSilence}
+  alias Vxpipe.CallEngine.Media.Ingress.EndpointSilence
 
   # Up to eight packets, each at most 120 ms of Opus or one second of PCM. Keep no caller bytes.
-  defstruct count: 0, bytes: 0
+  defstruct [:sample, :endpoint, count: 0, bytes: 0]
 
   def available?(gap, maximum), do: gap.bytes < min(maximum, 131_072)
 
@@ -22,24 +23,30 @@ defmodule Vxpipe.CallEngine.Media.Ingress.WaitGap do
 
     sealed? = sealed_tail?(state)
 
-    case :queue.out_r(state.queue) do
-      {{:value, {old, ^intervals, ^origin, true}}, queue} when not sealed? ->
-        case merge(old, frame) do
-          nil ->
-            add(original, {frame, intervals, origin, true}, limit)
+    result =
+      case :queue.out_r(state.queue) do
+        {{:value, {old, ^intervals, ^origin, true}}, queue} when not sealed? ->
+          case merge(old, frame) do
+            nil ->
+              add(original, {frame, intervals, origin, true}, limit)
 
-          merged ->
-            reduced = %{
-              state.gap
-              | count: state.gap.count - 1,
-                bytes: state.gap.bytes - AudioFrame.bytes(old)
-            }
+            merged ->
+              reduced = %{
+                state.gap
+                | count: state.gap.count - 1,
+                  bytes: state.gap.bytes - AudioFrame.bytes(old)
+              }
 
-            add({queue, reduced}, {merged, intervals, origin, true}, limit, original)
-        end
+              add({queue, reduced}, {merged, intervals, origin, true}, limit)
+          end
 
-      _ ->
-        add(original, {frame, intervals, origin, true}, limit)
+        _ ->
+          add(original, {frame, intervals, origin, true}, limit)
+      end
+
+    case result do
+      :full -> original
+      {queue, gap} -> {queue, %{gap | endpoint: EndpointSilence.count(gap.endpoint, frame)}}
     end
   end
 
@@ -53,12 +60,12 @@ defmodule Vxpipe.CallEngine.Media.Ingress.WaitGap do
   @doc false
   def sealed?(remaining, depth), do: remaining >= depth
 
-  defp add({queue, gap} = current, {frame, _, _, _} = envelope, limit, fallback \\ nil) do
+  defp add({queue, gap}, {frame, _, _, _} = envelope, limit) do
     total = gap.bytes + AudioFrame.bytes(frame)
 
     if fits?(gap.count, total, limit),
       do: {:queue.in(envelope, queue), %{gap | count: gap.count + 1, bytes: total}},
-      else: fallback || current
+      else: :full
   end
 
   @doc false
