@@ -19,6 +19,7 @@ import { ConversationHistoryFilters } from "./ConversationHistoryFilters.js";
 import { allHistoryFilters, conversationVisibility, defaultHistoryFilters, type HistoryFilters } from "./historyFilters.js";
 import { messageDecisionMetrics } from "./decisionsMetrics.js";
 import { revealGuardrail } from "./guardrailTimeline.js";
+import { variableUpdateLabel } from "./VariableUpdateCard.js";
 import { Conversation } from "./Conversation.js";
 import { ConversationFilterControls } from "./ConversationFilterControls.js";
 import {
@@ -173,7 +174,7 @@ export function CallConsole({
     setActivityTarget(current => ({ callId: snapshot.callId, kind, id, visit: (current?.visit ?? 0) + 1 }));
     setTab("chat");
   }
-  function resolveSetter(setter: VariableSetter) {
+  function resolveSetter(setter: VariableSetter, section: string, path: readonly string[]) {
     const id = setter.conversationItemId;
     if (id === null) return;
     if (setter.source === "model") {
@@ -182,7 +183,17 @@ export function CallConsole({
       const agent = snapshot.participants.find(person => person.id === tool.participantId);
       return { label: `${agent?.name ?? "Agent"} tool call`, show: () => showActivity("tools", id) };
     }
-    const keypad = snapshot.activities.find(item => item.id === id)?.keypad;
+    const activity = snapshot.activities.find(item => item.id === id);
+    if (setter.source === "data_request" || setter.source === "api") {
+      const update = activity?.variableUpdate;
+      if (activity?.eventKind !== "call_variables_updated" || update?.source !== setter.source ||
+          update.eventId !== setter.eventId || !Object.hasOwn(update.changes, section)) return;
+      const changed = update.changes[section]?.some(field =>
+        field.path.length === path.length && field.path.every((part, index) => part === path[index]));
+      if (!changed) return;
+      return { label: variableUpdateLabel(update), show: () => showActivity("events", id) };
+    }
+    const keypad = activity?.keypad;
     if (!keypad) return;
     const person = snapshot.participants.find(person => person.id === keypad.pressedBy);
     const name = keypad.pressedBy === "caller" ? "Caller" : person?.name ?? keypad.pressedBy;

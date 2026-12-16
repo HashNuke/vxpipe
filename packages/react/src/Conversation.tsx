@@ -15,6 +15,7 @@ import {
   LoaderCircle,
   Wrench,
 } from "lucide-react";
+import { VariableUpdateCard } from "./VariableUpdateCard.js";
 import { Icon } from "./Icon.js";
 import type { ConversationFilters } from "./conversationFilters.js";
 import {
@@ -169,6 +170,8 @@ function ActivityRow({ event, snapshot, theme, onShowTool, focusRef }: {
   onShowTool?: (id: string) => void;
   focusRef?: (node: HTMLElement | null) => void;
 }) {
+  if (event.eventKind === "call_variables_updated" && event.variableUpdate)
+    return <VariableUpdateCard update={event.variableUpdate} occurredAt={event.occurredAt} theme={theme} focusRef={focusRef} />;
   const { keypad, trigger } = event;
   function presser(id: string) {
     return id === "caller" ? "Caller" : snapshot.participants.find(p => p.id === id)?.name ?? id;

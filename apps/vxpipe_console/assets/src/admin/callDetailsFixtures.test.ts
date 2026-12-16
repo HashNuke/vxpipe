@@ -85,3 +85,20 @@ test.each([
   if (state.status !== "ready") return;
   expect(state.controller.details.getSnapshot().call.recording).toEqual(recording);
 });
+
+test.each(["data-request", "data-request-live", "data-request-rejected"] as const)(
+  "the %s history links variables to the response and keeps internal tool settings out", scenario => {
+    const state = callDetailsFixture(scenario);
+    expect(state.status).toBe("ready");
+    if (state.status !== "ready") return;
+    const snapshot = state.controller.details.getSnapshot();
+    expect(snapshot.call.state).toBe(scenario === "data-request-live" ? "running" : "ended");
+    const response = snapshot.timeline.find(item => item.kind === "activity" &&
+      item.value.variableUpdate?.source === "data_request");
+    expect(response?.value).toMatchObject({ variableUpdate: { success: scenario !== "data-request-rejected" } });
+    expect(snapshot.variables).toMatchObject({ value: { sections: { crm_info: { properties: [
+      { path: ["acquired"], lastSetter: { conversationItemId: response?.id } },
+    ] } } } });
+    expect(JSON.stringify(snapshot.timeline)).not.toContain("https://");
+  },
+);
