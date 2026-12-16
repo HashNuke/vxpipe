@@ -16,7 +16,7 @@ defmodule Vxpipe.Persistence.Schema.Tenant do
     |> validate_required([:key, :name])
     |> validate_length(:key, is: 16)
     |> validate_format(:key, ~r/\A[A-Za-z0-9_-]+\z/)
-    |> validate_length(:name, min: 3, max: 256)
+    |> validate_length(:name, min: 3, max: 256, count: :graphemes)
     |> unique_constraint(:key)
   end
 end

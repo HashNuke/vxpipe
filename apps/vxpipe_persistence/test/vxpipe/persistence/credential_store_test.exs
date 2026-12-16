@@ -24,6 +24,12 @@ defmodule Vxpipe.Persistence.CredentialStoreTest do
     assert {:error, :tenant_key_conflict} = CredentialStore.create_tenant(Repo, tenant)
   end
 
+  test "creates tenants whose names contain 256 graphemes with combining marks" do
+    name = String.duplicate("e\u0301", 256)
+    tenant = %Vxpipe.Calls.Tenant{key: @tenant_key, name: name, inserted_at: DateTime.utc_now()}
+    assert {:ok, %{name: ^name}} = CredentialStore.create_tenant(Repo, tenant)
+  end
+
   test "stores only a key digest and enforces tenant-scoped authentication" do
     options = options(@tenant_key, @first_key_id, "vxp_first-secret-value")
 
