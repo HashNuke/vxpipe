@@ -18,16 +18,12 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       )
       when tenant == state.tenant_id and call == state.call_id and
              incarnation == state.incarnation_id and is_binary(id) and byte_size(id) in 1..256 do
-    live = Map.get(auth, :live) === true
-
     with :ok <- PatchVariables.current(command),
          {:ok, principal} <- authorize(state, auth, id),
          {:ok, digest} <- digest(values),
          :ok <- validate_scope(state, principal, values) do
-      digest = {digest, live}
-
       case Map.fetch(state.requests.receipts, principal.key) do
-        {:ok, {^digest, receipt}} -> {:ok, receipt, state, nil}
+        {:ok, {^digest, _}} -> {:ok, principal.key, state, nil}
         {:ok, _} -> {:error, :conflict}
         :error when map_size(state.requests.receipts) >= 512 -> {:error, :overloaded}
         :error -> commit(state, principal, command, digest)
@@ -38,8 +34,8 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   def apply_patch(_, _), do: {:error, :forbidden}
 
   @doc false
-  def notification(true), do: :pending
-  def notification(_), do: :not_requested
+  def notify?(:data_request), do: true
+  def notify?(_), do: false
 
   defp authorize(state, %{source: :data_request, destination: destination}, id) do
     case Map.fetch(state.requests.attempts, id) do
@@ -104,8 +100,13 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
         success: success,
         global_revision: revision,
         section_revisions: revisions,
-        notification: notification(elem(digest, 1))
+        committed_at: DateTime.utc_now(:microsecond)
       }
+
+      notify = notify?(principal.source)
+
+      receipt =
+        if notify, do: Map.merge(receipt, %{queued_at: nil, superseded_at: nil}), else: receipt
 
       event =
         Map.merge(receipt, %{
@@ -117,12 +118,12 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       requests = put_in(requests.receipts[principal.key], {digest, receipt})
 
       requests =
-        if receipt.notification == :pending,
+        if notify,
           do: put_in(requests.pending[event_id], {principal.key, event}),
           else: requests
 
       next = %{state | requests: requests, sections: sections, global_revision: revision}
-      {:ok, receipt, next, snapshot(next, event)}
+      {:ok, principal.key, next, snapshot(next, event)}
     end
   end
 
@@ -250,7 +251,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       global_revision: state.global_revision,
       sections: CallVariables.snapshot_sections(state.sections),
       source_policy: state.source_policy,
-      occurred_at: DateTime.utc_now()
+      occurred_at: event.committed_at
     }
   end
 end

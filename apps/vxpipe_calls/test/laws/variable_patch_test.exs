@@ -3,6 +3,14 @@ defmodule Vxpipe.Calls.VariablePatchLawsTest do
   use Lynx.Case
   alias Vxpipe.Calls.VariablePatches
   @moduletag :laws
+  # The active call and registered target are independent snapshots.
+  laws "a request cannot be rerouted to a different incarnation or room" do
+    law(replaced(), expects: VariablePatches.original(true, false) == {:error, :expired})
+    law(moved(), expects: VariablePatches.original(false, true) == {:error, :expired})
+    law(other(), expects: VariablePatches.original(false, false) == {:error, :expired})
+    law(original(), expects: VariablePatches.original(true, true) == :ok)
+  end
+
   # The call repository supplies the state, hangup intent and verified incarnation.
   laws "only verified running calls allow external writes" do
     law(hangup(state, verified),

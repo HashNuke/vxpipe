@@ -4,10 +4,38 @@ defmodule Vxpipe.Calls.VariablePatches do
 
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
 
-  def patch(token, tenant, call_id, body, key, live, options) do
+  def respond(token, id, body, options) do
+    writer = Keyword.get(options, :variable_writer, Vxpipe.CallEngine)
+
+    with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository),
+         {:ok, %{tenant: tenant} = destination} <- Repositories.call(repo, :authenticate, [token]),
+         :ok <- identifier(id),
+         {:ok, fields} <- variables(body),
+         {:ok, %{tenant_id: ^tenant} = target} <- writer.data_request_target(destination, id),
+         {:ok, call} <- fetch_call(tenant, target.call_id, options),
+         {:ok, scope} <- authorize({:data_request, destination}, call, options),
+         :ok <- active(call),
+         :ok <-
+           original(target.room_id == call.room_id, target.incarnation_id == call.incarnation_id) do
+      writer.patch_variables(Map.merge(scope, target), id, fields)
+    else
+      error -> failure(error)
+    end
+  rescue
+    _ -> {:error, :unavailable}
+  catch
+    _, _ -> {:error, :unavailable}
+  end
+
+  @doc false
+  def original(true, true), do: :ok
+  def original(_, _), do: {:error, :expired}
+
+  def patch(token, tenant, call_id, body, key, options) do
     with :ok <- ProviderAuth.tenant_key(tenant),
          {:ok, actor} <- authenticate(token, tenant, options),
-         {:ok, id, fields} <- command(actor, body, key),
+         :ok <- retry_key(key),
+         {:ok, fields} <- variables(body),
          {:ok, call} <- fetch_call(tenant, call_id, options),
          {:ok, scope} <- authorize(actor, call, options),
          :ok <- active(call) do
@@ -16,22 +44,13 @@ defmodule Vxpipe.Calls.VariablePatches do
           tenant_id: tenant,
           call_id: call.id,
           room_id: call.room_id,
-          incarnation_id: call.incarnation_id,
-          live: live === true
+          incarnation_id: call.incarnation_id
         })
 
       writer = Keyword.get(options, :variable_writer, Vxpipe.CallEngine)
-      writer.patch_variables(principal, id, fields)
+      writer.patch_variables(principal, key, fields)
     else
-      {:error, :invalid_tenant_key} ->
-        {:error, :not_found}
-
-      {:error, reason}
-      when reason in [:unauthorized, :forbidden, :expired, :invalid_patch, :not_found] ->
-        {:error, reason}
-
-      _ ->
-        {:error, :unavailable}
+      error -> failure(error)
     end
   rescue
     _ -> {:error, :unavailable}
@@ -39,16 +58,15 @@ defmodule Vxpipe.Calls.VariablePatches do
     _, _ -> {:error, :unavailable}
   end
 
-  defp authenticate("vxd_" <> _ = token, tenant, options) do
-    with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository),
-         {:ok, %{tenant: ^tenant} = destination} <-
-           Repositories.call(repo, :authenticate, [tenant, token]) do
-      {:ok, {:data_request, destination}}
-    else
-      {:error, :unauthorized} -> {:error, :unauthorized}
-      _ -> {:error, :unavailable}
-    end
-  end
+  defp failure({:error, :invalid_tenant_key}), do: {:error, :not_found}
+
+  defp failure({:error, reason})
+       when reason in [:unauthorized, :forbidden, :expired, :invalid_patch, :not_found],
+       do: {:error, reason}
+
+  defp failure(_), do: {:error, :unavailable}
+
+  defp authenticate("vxd_" <> _, _, _), do: {:error, :unauthorized}
 
   defp authenticate(token, tenant, options) do
     case ApiKeyAuthentication.authenticate(token, options) do
@@ -66,23 +84,23 @@ defmodule Vxpipe.Calls.VariablePatches do
     end
   end
 
-  defp command({:data_request, _}, %{"request_id" => id, "variables" => values} = body, key)
-       when map_size(body) == 2 and is_binary(id) and is_map(values) and
-              (is_nil(key) or key == id) do
-    if Regex.match?(@uuid, id), do: {:ok, id, values}, else: {:error, :invalid_patch}
+  defp variables(%{"variables" => values} = body) when map_size(body) == 1 and is_map(values),
+    do: {:ok, values}
+
+  defp variables(_), do: {:error, :invalid_patch}
+
+  defp identifier(id) do
+    if is_binary(id) and Regex.match?(@uuid, id), do: :ok, else: {:error, :not_found}
   end
 
-  defp command({:api, _}, %{"variables" => values} = body, key)
-       when map_size(body) == 1 and is_map(values) and is_binary(key) do
-    if Regex.match?(~r/\A[!-~]{1,256}\z/, key),
-      do: {:ok, key, values},
+  defp retry_key(key) do
+    if is_binary(key) and Regex.match?(~r/\A[!-~]{1,256}\z/, key),
+      do: :ok,
       else: {:error, :invalid_patch}
   end
 
-  defp command(_, _, _), do: {:error, :invalid_patch}
-
   defp fetch_call(tenant, id, options) do
-    with true <- is_binary(id) and Regex.match?(@uuid, id),
+    with :ok <- identifier(id),
          {:ok, repo} <- Repositories.fetch(options, :call_repository),
          {:ok, %PreparedCall{tenant_key: ^tenant, id: ^id}} = found <-
            Repositories.call(repo, :fetch_call, [tenant, id]) do
@@ -90,13 +108,12 @@ defmodule Vxpipe.Calls.VariablePatches do
     else
       {:error, :not_found} -> {:error, :not_found}
       {:ok, _} -> {:error, :not_found}
-      false -> {:error, :not_found}
       _ -> {:error, :unavailable}
     end
   end
 
   defp authorize({:data_request, destination}, call, _) do
-    if Enum.any?(call.plan.data_requests, fn {_, binding} ->
+    if Enum.any?(Map.get(call.plan, :data_requests, %{}), fn {_, binding} ->
          binding.destination === destination
        end),
        do: {:ok, %{source: :data_request, destination: destination}},

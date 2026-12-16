@@ -59,15 +59,14 @@ defmodule Vxpipe.CallEngine.DataRequest.Revocation do
   end
 
   defp retire(state, predicate) do
-    pending =
-      Map.reject(state.requests.pending, fn {_, {_, event}} ->
+    next =
+      Vxpipe.CallEngine.DataRequest.Notifications.withdraw(state, fn event ->
         case Map.fetch(state.requests.attempts, event.request_id) do
           {:ok, attempt} -> predicate.(Map.fetch!(state.requests.owners, attempt.participant_id))
           :error -> false
         end
       end)
 
-    next = put_in(state.requests.pending, pending)
     Decisions.invalidate(next, predicate)
   end
 

@@ -3,10 +3,10 @@ defmodule Vxpipe.CallEngine.ExternalNotificationLawsTest do
   use Lynx.Case
   alias Vxpipe.CallEngine.CallVariables.ExternalPatch
   @moduletag :laws
-  # The HTTP adapter normalizes an explicit URL opt-in to true.
-  laws "only opted-in writes queue notifications" do
-    law(silent(), expects: ExternalPatch.notification(false) == :not_requested)
-    law(absent(), expects: ExternalPatch.notification(nil) == :not_requested)
-    law(requested(), expects: ExternalPatch.notification(true) == :pending)
+  # The authenticated endpoint chooses the origin, independently of user fields.
+  laws "only a data request response schedules a conversation" do
+    law(silent(), expects: ExternalPatch.notify?(:api) == false)
+    law(absent(), expects: ExternalPatch.notify?(nil) == false)
+    law(requested(), expects: ExternalPatch.notify?(:data_request) == true)
   end
 end

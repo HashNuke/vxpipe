@@ -201,6 +201,60 @@ revision; omission selects only an eligible web entry. Ended/failed calls cannot
 issue usable tokens. Treat the token as a secret and redeem it through the
 [client admission flow](../development/console-and-clients.md#client-boundaries).
 
+## Respond to a data request
+
+Use the `request_id` from the signed webhook in the URL. Authenticate with the
+destination’s callback token. Send the configured success field as a boolean
+and include any other permitted fields in the same response.
+
+```http
+POST /api/data-requests/84c6848e-dab5-4807-92e2-d38fb3b41cdb
+Authorization: Bearer YOUR_CALLBACK_TOKEN
+Content-Type: application/json
+
+{"variables":{"crm_info":{"acquired":true,"customer_id":"C42"},"customer":{"tier":"gold"}}}
+```
+
+A valid response commits all submitted fields together and automatically
+notifies the active agent of the fields it can read. A `false` outcome also
+commits accompanying fields. The URL ID identifies the attempt across agent
+transfers. Omit query parameters and the Idempotency-Key header. If your client
+supplies that header, its value must equal the request ID.
+
+The receipt records UTC timestamps. The first valid response sets
+`committed_at` once. Delivery follows these rules.
+
+| HTTP | `queued_at` | `superseded_at` | Meaning |
+| --- | --- | --- | --- |
+| 202 | null | null | The write committed and delivery is pending. |
+| 200 | Timestamp | null | The active agent queue accepted the event. |
+| 200 | null | Timestamp | An evidence change or retry withdrew the event before delivery. |
+
+Queue acceptance does not guarantee speech or durable history. After a lost
+acknowledgement or 503, repeat the same body at the same URL. The receipt
+keeps the original revisions and any timestamps already recorded.
+A replay causes no second update or agent turn. Changing the submitted
+values after commit returns 409. Correct invalid fields (422) before expiry.
+A missing or inaccessible request returns 404. A recognized expired attempt
+or ended call returns 410.
+
+## Edit variables during a call
+
+```http
+PATCH /api/tenants/TENANT_KEY/calls/CALL_ID/variables
+Authorization: Bearer YOUR_VXPIPE_API_KEY
+Content-Type: application/json
+Idempotency-Key: contact-correction-1
+
+{"variables":{"customer":{"name":"Sam"}}}
+```
+
+Use a tenant key with call access and an explicit write grant for this flow
+and its fields. Supply a unique key for each update and reuse it for retries.
+An accepted edit updates the active call silently and returns 200 with
+`committed_at` and the revisions. Only data request receipts have delivery times. This endpoint cannot settle a data request
+or write a protected success field. Neither endpoint accepts query parameters.
+
 ## End a call
 
 `POST T/calls/:call_id/hangup` accepts `{}` and uses the same call authority.

@@ -15,7 +15,6 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
       tenant_id: attempt.tenant_id,
       call_id: attempt.call_id,
       incarnation_id: attempt.incarnation_id,
-      live: true,
       source: :data_request,
       destination: destination
     }
@@ -69,7 +68,9 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
                 success: false,
                 global_revision: 1,
                 section_revisions: %{"customer" => 1, "intake" => 1},
-                notification: :pending,
+                committed_at: %DateTime{} = created,
+                queued_at: nil,
+                superseded_at: nil,
                 event_id: event
               }}
            ] = results
@@ -87,6 +88,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     send(writer, {:test_archive_write_result, :ok})
 
+    assert snapshot.occurred_at == created
+
     assert snapshot.changed_paths_by_section == %{
              "customer" => [["found"]],
              "intake" => [["note"], ["priority"]]
@@ -99,32 +102,63 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              CallVariables.request_data(server, %{context | tool_call_id: "another"})
   end
 
-  test "silent decisions and evidence edits commit without any agent continuation" do
+  test "only a callback requests delivery, even with no notification flag" do
     {server, context, destination} = data_room(evidence: ["intake"])
     {:dispatch, request} = CallVariables.request_data(server, context)
     principal = Map.take(request, [:tenant_id, :call_id, :incarnation_id])
     auth = Map.merge(principal, %{source: :data_request, destination: destination})
 
     api =
-      Map.merge(principal, %{source: :api, principal_id: "writer", outputs: destination.fields})
+      Map.merge(principal, %{
+        source: :api,
+        principal_id: "writer",
+        outputs: destination.fields,
+        live: true
+      })
 
     values = %{"customer" => %{"found" => true}}
 
-    assert {:ok, %{notification: :not_requested} = receipt} =
+    assert {:ok, %{committed_at: %DateTime{}, queued_at: nil, superseded_at: nil} = receipt} =
              CallVariables.patch(server, auth, request.id, values)
 
     assert {:ok, ^receipt} = CallVariables.patch(server, auth, request.id, values)
+    assert [receipt.event_id] == Map.keys(:sys.get_state(server).requests.pending)
 
-    assert {:error, :conflict} =
-             CallVariables.patch(server, Map.put(auth, :live, true), request.id, values)
-
-    assert %{"customer" => %{"found" => true}} = CallVariables.briefing_values(server)
-
-    assert {:ok, %{notification: :not_requested}} =
+    assert {:ok, %{committed_at: %DateTime{}} = edit} =
              CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
 
     assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
     assert :sys.get_state(server).requests.pending == %{}
+    refute Map.has_key?(edit, :queued_at)
+    refute Map.has_key?(edit, :notification)
+
+    assert {:ok, %{superseded_at: %DateTime{} = ended} = superseded} =
+             CallVariables.patch(server, auth, request.id, values)
+
+    assert superseded == %{receipt | superseded_at: ended}
+    assert {:ok, ^superseded} = CallVariables.patch(server, auth, request.id, values)
+    assert :sys.get_state(server).requests.pending == %{}
+  end
+
+  test "the first receipt already reflects a withdrawal cascaded from another owner's evidence" do
+    {server, context, destination} = data_room(evidence: ["customer"], second: true)
+    other = %{context | agent_participant_id: "part_second", activation_id: "act_second"}
+    {:dispatch, earlier} = CallVariables.request_data(server, other)
+    auth = callback(earlier, destination)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, auth, earlier.id, %{"customer" => %{"verified" => true}})
+
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    values = %{"customer" => %{"found" => true}}
+
+    assert {:ok, %{superseded_at: %DateTime{}, queued_at: nil} = first} =
+             CallVariables.patch(server, auth, attempt.id, values)
+
+    assert {:ok, ^first} = CallVariables.patch(server, auth, attempt.id, values)
+
+    assert %{"customer" => %{"found" => nil, "verified" => nil}} =
+             CallVariables.briefing_values(server)
   end
 
   test "an admitted request routes by its authenticated destination and ID only for that writer's lifetime" do
@@ -238,7 +272,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     state = :sys.get_state(server)
     assert state.sections["customer"].revision == 0
-    assert Enum.any?(state.requests.pending, &match?({_, {nil, %{status: :invalidated}}}, &1))
+    assert state.requests.pending == %{}
   end
 
   test "evidence changes withdraw success without restarting the window" do
@@ -513,18 +547,21 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
   defp callback(attempt, destination) do
     Map.merge(Map.take(attempt, [:tenant_id, :call_id, :incarnation_id]), %{
       source: :data_request,
-      destination: destination,
-      live: true
+      destination: destination
     })
   end
 
   defp data_room(options \\ []) do
+    {second, options} = Keyword.pop(options, :second, false)
     {protected, options} = Keyword.pop(options, :protected, false)
     {evidence, options} = Keyword.pop(options, :evidence, [])
 
     input =
       flow_input()
       |> put_in([:call_variables, :sections, "customer", :schema, "properties", "found"], %{
+        "type" => "boolean"
+      })
+      |> put_in([:call_variables, :sections, "customer", :schema, "properties", "verified"], %{
         "type" => "boolean"
       })
       |> put_in([:participants, "reception", :tools], %{
@@ -556,7 +593,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
       tenant: plan.tenant_id,
       revision: 1,
       url: settings.url,
-      fields: outputs
+      fields:
+        if(second, do: Map.put(outputs, "customer", ["found", "id", "verified"]), else: outputs)
     }
 
     binding = %{
@@ -568,6 +606,25 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     plan = %{plan | data_requests: %{"reception" => binding}}
     owner = plan.participants["reception"]
+
+    plan =
+      if second do
+        other = %{
+          owner
+          | participant_id: "part_second",
+            activation_id: "act_second",
+            flow_key: "second"
+        }
+
+        binding = put_in(binding.settings.success_field.variable, "verified")
+        binding = put_in(binding.outputs["customer"], ["verified", "id"])
+
+        plan
+        |> put_in([Access.key!(:participants), "second"], other)
+        |> put_in([Access.key!(:data_requests), "second"], binding)
+      else
+        plan
+      end
 
     context = %{
       tenant_id: plan.tenant_id,

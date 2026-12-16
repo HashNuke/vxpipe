@@ -162,6 +162,9 @@ defmodule Vxpipe.Gateway.HTTP.Router do
     Vxpipe.Gateway.HTTP.CallJoinTokens.issue(conn, options.call_admission.join_tokens, tenant, id)
   end
 
+  def call(%Plug.Conn{method: "POST", path_info: ["api", "data-requests", id]} = conn, options),
+    do: Vxpipe.Gateway.HTTP.VariablePatches.complete(conn, options.variable_patches, id)
+
   def call(
         %Plug.Conn{
           method: "PATCH",
