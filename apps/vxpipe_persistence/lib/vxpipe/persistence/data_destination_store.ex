@@ -187,21 +187,10 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     with true <- is_binary(url) and byte_size(url) <= 2048,
          {:ok, %URI{scheme: "https", host: host, userinfo: nil, fragment: nil, port: port}}
          when host not in [nil, ""] and port in 1..65535 <- URI.new(url),
-         true <- is_map(fields) and map_size(fields) > 0 and Enum.all?(fields, &valid_section?/1) do
+         true <- Vxpipe.Persistence.VariableWriteScope.valid?(fields) do
       :ok
     else
       _ -> {:error, :invalid_destination}
     end
-  end
-
-  defp valid_section?({name, fields}) do
-    is_binary(name) and String.valid?(name) and Regex.match?(~r/\A[A-Za-z0-9_-]{1,128}\z/, name) and
-      is_list(fields) and
-      fields != [] and
-      Enum.all?(
-        fields,
-        &(is_binary(&1) and byte_size(&1) in 1..4096 and String.valid?(&1) and
-            not String.contains?(&1, "\0"))
-      )
   end
 end
