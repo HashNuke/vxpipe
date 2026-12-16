@@ -1,6 +1,6 @@
 import type { Role, User, Tenant } from "../authentication/types";
 import { effectiveAccess } from "../authentication/access";
-import type { AccessKey, AccessKeysClient, KeyKind } from "./accessKeysApi";
+import type { AccessKey, AccessKeysClient, KeyKind, VariableGrant } from "./accessKeysApi";
 
 export function apiKeysFixture(role: Role, user: User, tenants: Tenant[], scenario = "existing", initial?: AccessKey[]): AccessKeysClient {
   const access = (tenant: Tenant, resource: string) => effectiveAccess(role, resource, user.memberships.find(m => m.tenantId === tenant.id)?.access);
@@ -17,13 +17,24 @@ export function apiKeysFixture(role: Role, user: User, tenants: Tenant[], scenar
     { id: "demo-full", name: "Operations", kind: "full", lastFour: "7f3b", tenant: tenants[1] ?? tenants[0], createdAt: "2026-10-10T10:00:00Z", canRevoke: true },
     { id: "demo-platform", name: "Platform automation", kind: "platform", lastFour: "2k8z", tenant: null, createdAt: "2026-10-14T10:00:00Z", canRevoke: true },
   ];
+  const grants = new Map<string, VariableGrant[]>([
+    ["demo-calls", [{ flow: "42", fields: { customer: ["tier", "contact.name"] } }]],
+  ]);
   return {
+    async variableGrants(_tenant, key) { return grants.get(key) ?? []; },
+    async setVariableGrant(_tenant, key, flow, fields) {
+      const remaining = (grants.get(key) ?? []).filter(grant => grant.flow !== flow);
+      if (Object.keys(fields).length) remaining.push({ flow, fields });
+      grants.set(key, remaining);
+    },
     async list(query, page) {
       if (scenario === "loading") return new Promise(() => {});
       if (scenario === "unavailable") throw new Error("Storybook unavailable");
       const visible = keys.filter(k => k.tenant ? tenants.some(t => t.key === k.tenant!.key && access(t, "access_keys") !== "none") : canPlatformRead)
         .filter(k => (k.name + " " + (k.tenant?.name ?? "")).toLowerCase().includes(query.toLowerCase()));
-      return { keys: visible.slice((page - 1) * 25, page * 25).map(k => ({ ...k, canRevoke: k.tenant ? tenants.some(t => t.key === k.tenant!.key && access(t, "access_keys") === "write") : role.kind === "superadmin" })), kinds, page, hasNext: page * 25 < visible.length };
+      return { keys: visible.slice((page - 1) * 25, page * 25).map(k => ({ ...k,
+        canManageVariables: !!k.tenant && eligible("calls").some(t => t.key === k.tenant?.key),
+        canRevoke: k.tenant ? tenants.some(t => t.key === k.tenant!.key && access(t, "access_keys") === "write") : role.kind === "superadmin" })), kinds, page, hasNext: page * 25 < visible.length };
     },
     async tenants(kind, query, page) {
       const matches = eligible(kind).filter(t => (t.name + " " + t.key).toLowerCase().includes(query.toLowerCase()));
