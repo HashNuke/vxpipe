@@ -253,6 +253,100 @@ defmodule Vxpipe.CallEngine.Speech.HostedPlatformEventTest do
     refute_received {:test_google_sts_control, ^wire, _}
   end
 
+  @tag :private_recovery
+  test "a resumed Google allocation never resubmits the private data or attributes its echo to the caller" do
+    {session, wire} = google(true)
+    assert_receive {:test_google_sts_control, ^wire, _setup}
+    context = make_ref()
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response("private-reference")
+    assert :ok = Session.platform_event(session, input, response_context: context)
+    _ = event(session, :input_submitted)
+    assert_receive {:test_google_sts_control, ^wire, payload}
+    assert JSON.decode!(payload)["realtimeInput"]["text"] == input.content
+
+    google_frame(session, wire, %{
+      "serverContent" => %{
+        "modelTurn" => %{
+          "parts" => [
+            %{
+              "inlineData" => %{
+                "mimeType" => "audio/pcm;rate=24000",
+                "data" => Base.encode64(:binary.copy(<<1, 0>>, 480))
+              }
+            }
+          ]
+        },
+        "outputTranscription" => %{"text" => "Ready"},
+        "generationComplete" => true
+      }
+    })
+
+    started = event(session, :response_started)
+    assert started.response_context == context
+    assert {:ok, output} = Session.admit_output(session, started.turn_ref)
+    assert event(session, :output_transcript).text == "Ready"
+    assert_receive {:vxpipe_speech_audio, audio}, 1_000
+    assert :ok = Session.ack_audio(session, audio)
+    _ = event(session, :output_completed)
+
+    google_frame(session, wire, %{
+      "serverContent" => %{"turnComplete" => true, "interactionStatus" => "IDLE"}
+    })
+
+    assert :ok = Session.settle_output(session, output, 20)
+
+    google_frame(session, wire, %{
+      "sessionResumptionUpdate" => %{"resumable" => true, "newHandle" => "settled"}
+    })
+
+    TestGoogleSTSTransport.disconnect(wire)
+    assert_receive {:test_google_sts_started, next, _}, 1_000
+    assert_receive {:test_google_sts_control, ^next, setup}
+    assert JSON.decode!(setup)["setup"]["sessionResumption"]["handle"] == "settled"
+    refute setup =~ "private-reference"
+    google_frame(session, next, %{"setupComplete" => %{}})
+    google_frame(session, next, %{"voiceActivity" => %{"type" => "ACTIVITY_START"}})
+    _ = event(session, :speech_started)
+
+    google_frame(session, next, %{
+      "serverContent" => %{"inputTranscription" => %{"text" => input.content}}
+    })
+
+    google_frame(session, next, %{
+      "serverContent" => %{"inputTranscription" => %{"text" => "Hello"}}
+    })
+
+    assert event(session, :input_transcript).text == "Hello"
+    refute_received {:vxpipe_speech, %Event{kind: :input_transcript}}
+    refute_received {:vxpipe_speech, %Event{kind: :input_submitted}}
+    refute_received {:test_google_sts_control, ^next, _}
+  end
+
+  @tag :private_recovery
+  test "an unresolved private turn cannot be replayed on an earlier Google checkpoint" do
+    {session, wire} = google(true)
+    monitor = Process.monitor(Session.tree(session))
+    assert_receive {:test_google_sts_control, ^wire, _setup}
+
+    google_frame(session, wire, %{
+      "sessionResumptionUpdate" => %{"resumable" => true, "newHandle" => "before"}
+    })
+
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response("private-reference")
+    assert :ok = Session.platform_event(session, input, response_context: make_ref())
+    _ = event(session, :input_submitted)
+    assert_receive {:test_google_sts_control, ^wire, _payload}
+    TestGoogleSTSTransport.disconnect(wire)
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 1_000
+    refute_received {:test_google_sts_started, _, _}
+  end
+
+  defp google_frame(session, wire, message) do
+    TestGoogleSTSTransport.deliver_sync(wire, JSON.encode!(message))
+    _ = :sys.get_state(Session.provider(session))
+    :ok
+  end
+
   test "a late Google echo cannot become caller evidence after microphone onset" do
     {session, wire} = google(true)
     assert_receive {:test_google_sts_control, ^wire, _setup}
