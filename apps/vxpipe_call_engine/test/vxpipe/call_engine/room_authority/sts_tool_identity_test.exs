@@ -58,6 +58,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolIdentityTest do
       state = call(context.state, context.capability, call, turn)
       assert_receive {:vxpipe_event, %ToolCallStarted{} = started}
       assert_public_ids(started, call, turn)
+      pending = Map.fetch!(state.sts_tool_calls, call)
+      assert pending.context.attachment == Map.fetch!(state.connections, @source).attachment
+      assert pending.context.activation_id == @activation
 
       state = complete_tool(state, context.capability, call, %{"ok" => true})
       assert_receive {:vxpipe_event, %ToolCallCompleted{} = completed}
@@ -664,6 +667,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolIdentityTest do
       participant_id: "human",
       role: :human,
       admission: :main,
+      attachment: make_ref(),
       attach_command: command
     }
 

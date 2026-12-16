@@ -593,7 +593,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
              released.speech_to_speech_capability.input_epoch
 
     refute :sys.get_state(capability).held?
-    assert released.speech_to_speech_capability != nil
+    assert released.speech_to_speech_capability.pid == capability
 
     assert %_{} = SpeechToSpeech.release(%{state | speech_to_speech_capability: nil})
   end
@@ -985,6 +985,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
         pid: self(),
         role: :human,
         admission: :main,
+        attachment: make_ref(),
         attach_command: command
       }
     }
