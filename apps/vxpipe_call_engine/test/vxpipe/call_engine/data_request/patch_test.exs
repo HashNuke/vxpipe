@@ -127,6 +127,27 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     assert :sys.get_state(server).requests.pending == %{}
   end
 
+  test "an admitted request routes by its authenticated destination and ID only for that writer's lifetime" do
+    {server, context, destination} = data_room()
+    {:dispatch, request} = CallVariables.request_data(server, context)
+    id = request.id
+    route = Map.take(request, [:tenant_id, :call_id, :room_id, :incarnation_id])
+    assert {:ok, ^route} = Vxpipe.CallEngine.data_request_target(destination, id)
+
+    for pin <- [
+          %{destination | tenant: "other"},
+          %{destination | id: "other"},
+          %{destination | revision: 3}
+        ] do
+      assert {:error, :not_found} = Vxpipe.CallEngine.data_request_target(pin, id)
+    end
+
+    ref = Process.monitor(server)
+    GenServer.stop(server)
+    assert_receive {:DOWN, ^ref, :process, ^server, _}
+    assert {:error, :not_found} = Vxpipe.CallEngine.data_request_target(destination, id)
+  end
+
   test "ordinary API writes cannot impersonate a decision or overwrite an in-flight section" do
     {server, context, destination} = data_room()
     {:dispatch, request} = CallVariables.request_data(server, context)

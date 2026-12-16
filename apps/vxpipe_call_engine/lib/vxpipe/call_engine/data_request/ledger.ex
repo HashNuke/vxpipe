@@ -67,11 +67,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
           {{:error, :overloaded}, state}
 
         {:dispatch, id, next} ->
-          state = Vxpipe.CallEngine.DataRequest.Decisions.retry(state, owner)
-          request = freeze(state, ctx, owner.binding, id, next.deadline, now)
-          state = put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)
-          state = put_in(state.requests.attempts[id], %{request | variables: nil})
-          {{:dispatch, request}, state}
+          register(state, ctx, owner, id, next, now)
 
         {:reply, status, next} ->
           {{:ok, status}, put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)}
@@ -85,6 +81,20 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
   end
 
   def admit(state, _), do: {{:error, :forbidden}, state}
+
+  defp register(state, ctx, owner, id, next, now) do
+    case Vxpipe.CallEngine.DataRequest.Index.register(id) do
+      :ok ->
+        state = Vxpipe.CallEngine.DataRequest.Decisions.retry(state, owner)
+        request = freeze(state, ctx, owner.binding, id, next.deadline, now)
+        state = put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)
+        state = put_in(state.requests.attempts[id], %{request | variables: nil})
+        {{:dispatch, request}, state}
+
+      _ ->
+        {{:error, :unavailable}, state}
+    end
+  end
 
   defp freeze(state, ctx, binding, id, deadline, now) do
     grants = Map.fetch!(state.grants, ctx.agent_participant_id)

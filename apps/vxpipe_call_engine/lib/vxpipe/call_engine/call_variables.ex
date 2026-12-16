@@ -166,6 +166,9 @@ defmodule Vxpipe.CallEngine.CallVariables do
   def handle_call({:caller_connection, participant, event, id, attachment}, _from, state),
     do: {:reply, :ok, Revocation.connection(state, participant, event, id, attachment)}
 
+  def handle_call({:data_request_target, destination, id}, _from, state),
+    do: {:reply, Vxpipe.CallEngine.DataRequest.Index.target(state, destination, id), state}
+
   def handle_call({:data_access, caller, connection, action}, _from, state) do
     {:reply,
      Vxpipe.CallEngine.DataRequest.Access.authorize?(state.requests, caller, connection, action),
