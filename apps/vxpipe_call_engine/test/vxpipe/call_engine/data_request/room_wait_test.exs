@@ -181,12 +181,17 @@ defmodule Vxpipe.CallEngine.DataRequest.RoomWaitTest do
 
   @tag timeout_seconds: 1
   test "the real timer prompts for a retry once and never spends it automatically", ctx do
+    alias Vxpipe.CallEngine.Tool.DataRequest
     assert {:dispatch, attempt} = DataWait.request(ctx.context)
+    assert DataRequest.result(attempt) == %{"status" => "requested", "retry" => false}
+    assert DataRequest.result(:requested) == %{"status" => "requested"}
+    assert DataRequest.result(:pending) == %{"status" => "pending"}
     assert_status(ctx, attempt, "timeout", true)
     assert map_size(:sys.get_state(ctx.writer).requests.attempts) == 1
 
     assert {:dispatch, retry} = DataWait.request(%{ctx.context | tool_call_id: "another"})
     refute retry.id == attempt.id
+    assert DataRequest.result(retry) == %{"status" => "requested", "retry" => true}
     DataWait.failed(attempt)
     assert_status(ctx, retry, "timeout", false)
     assert {:ok, :exhausted} = DataWait.request(%{ctx.context | tool_call_id: "no-more"})

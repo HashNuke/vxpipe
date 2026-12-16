@@ -153,6 +153,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
       participant_id: ctx.agent_participant_id,
       activation_id: ctx.activation_id,
       participant_key: owner.participant_key,
+      retry?: owner.lifecycle.attempts > 0,
       requested_at: requested_at,
       binding: owner.binding,
       deadline: deadline,

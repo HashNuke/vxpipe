@@ -2,6 +2,7 @@ defmodule Vxpipe.CallEngine.Tool.DataRequest do
   @moduledoc false
   @behaviour Vxpipe.CallEngine.Tool
 
+  alias Vxpipe.CallEngine.DataRequest.Attempt
   alias Vxpipe.CallEngine.Tool.{Context, Definition}
 
   @impl true
@@ -9,10 +10,22 @@ defmodule Vxpipe.CallEngine.Tool.DataRequest do
     %Definition{
       name: "data_request",
       description:
-        "Request updated call data from the configured application. Continue the conversation while awaiting a response.",
+        "Ask the configured application for call data. Wait for the tool result before announcing a new attempt.",
       parameters: %{"type" => "object", "properties" => %{}, "additionalProperties" => false}
     }
   end
+
+  # Only the fresh dispatch carries a cue. Replayed acknowledgements do
+  # not authorize a second spoken announcement or expose the request ID.
+  def result(%Attempt{retry?: retry?}), do: requested(retry?)
+  def result(:requested), do: requested(nil)
+  def result(:pending), do: %{"status" => "pending"}
+  def result(:exhausted), do: %{"status" => "exhausted"}
+  def result(:succeeded), do: %{"status" => "succeeded"}
+
+  @doc false
+  def requested(nil), do: %{"status" => "requested"}
+  def requested(retry?), do: %{"status" => "requested", "retry" => retry?}
 
   @impl true
   def execute(args, %Context{}) when map_size(args) == 0, do: {:error, :data_request_unavailable}
