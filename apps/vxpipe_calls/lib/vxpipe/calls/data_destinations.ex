@@ -101,6 +101,18 @@ defmodule Vxpipe.Calls.DataDestinations do
     end
   end
 
+  # Fetch the current key set for every delivery. Persistence matches
+  # the complete active destination pin before decrypting anything.
+  def sign(options, pin, id, body, timestamp) do
+    with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository),
+         {:ok, keys} <- Repositories.call(repo, :signing_keys, [pin]) do
+      Vxpipe.Calls.DataRequestSignature.headers(id, body, keys, timestamp)
+    else
+      {:error, :not_found} -> {:error, :revoked}
+      _ -> {:error, :unavailable}
+    end
+  end
+
   def record(options, destination, digest, receipt) do
     with {:ok, repo} <- Repositories.fetch(options, :data_request_repository) do
       Repositories.call(repo, :record, [destination, digest, receipt])
