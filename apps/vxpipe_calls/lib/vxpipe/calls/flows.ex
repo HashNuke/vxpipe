@@ -92,6 +92,8 @@ defmodule Vxpipe.Calls.Flows do
       )
 
     with :ok <- validate_voice_requirements(stored.source, options),
+         {:ok, _requests} <-
+           Vxpipe.Calls.DataRequestPolicy.resolve(flow.participants, stored.tenant_key, options),
          {:ok, result} <-
            FlowCredentials.with_active(flow, stored.tenant_key, lock_options, fn ->
              identity = [stored.tenant_key, stored.flow_id, stored.revision]
