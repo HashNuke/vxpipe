@@ -1,7 +1,11 @@
 import { Link2 } from "lucide-react";
 import type { JsonValue, VariableSection, VariableSetter, VariableSnapshot } from "@vxpipe/core";
 
-function displayValue(value: JsonValue) {
+export function variablePath(path: readonly string[]) {
+  return path.map(name => name.includes(".") ? `“${name}”` : name).join(".");
+}
+
+export function displayValue(value: JsonValue) {
   if (value === null) return <span className="vx-variable-empty">null</span>;
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "string" || typeof value === "number")
@@ -30,7 +34,7 @@ function properties(section: VariableSection) {
 
 export function Variables({ snapshot, resolveSetter }: {
   snapshot: VariableSnapshot | null;
-  resolveSetter: (setter: VariableSetter) => { label: string; show: () => void } | undefined;
+  resolveSetter: (setter: VariableSetter, section: string, path: readonly string[]) => { label: string; show: () => void } | undefined;
 }) {
   if (!snapshot)
     return (
@@ -55,7 +59,7 @@ export function Variables({ snapshot, resolveSetter }: {
               </header>
               <dl>
                 {properties(section).map(({ path, value, lastSetter }) => {
-                  const target = lastSetter && resolveSetter(lastSetter);
+                  const target = lastSetter && resolveSetter(lastSetter, name, path);
                   const label = target ? `Show where this was set: ${target.label}`
                     : lastSetter === null ? "Not set during this call" : "Source unavailable";
                   return (
@@ -66,7 +70,7 @@ export function Variables({ snapshot, resolveSetter }: {
                             <Link2 size={12} aria-hidden="true" />
                           </button>
                         </span>
-                        <span>{path.join(".")}</span>
+                        <span>{variablePath(path)}</span>
                       </dt>
                       <dd>{value === undefined ? <span className="vx-variable-empty">Not set</span> : displayValue(value)}</dd>
                     </div>

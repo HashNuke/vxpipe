@@ -35,7 +35,8 @@ export function CallDetailsStory({
       contextHref={(path) => adminStoryHref(path, theme)}
       state={state}
       initialTab={initialTab}
-      initialHistoryFilters={scenario === "keypad-actions" ? { events: "Call events", tools: "With details" } : undefined}
+      initialHistoryFilters={scenario === "keypad-actions" ? { events: "Call events", tools: "With details" }
+        : scenario.startsWith("data-request") ? { events: "Call events" } : undefined}
       theme={theme}
     />
   );

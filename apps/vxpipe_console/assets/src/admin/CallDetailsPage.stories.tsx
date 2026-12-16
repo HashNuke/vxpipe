@@ -14,6 +14,9 @@ const meta = {
         "ongoing",
         "ended",
         "keypad-actions",
+        "data-request",
+        "data-request-live",
+        "data-request-rejected",
         "recorded",
         "recording-unavailable",
         "partial-archive",
@@ -36,6 +39,10 @@ export const Ongoing: Story = {};
 export const Ended: Story = { args: { scenario: "ended" } };
 export const KeypadActions: Story = { args: { scenario: "keypad-actions" } };
 export const KeypadVariables: Story = { args: { scenario: "keypad-actions", initialTab: "variables" } };
+export const DataRequestResponse: Story = { args: { scenario: "data-request" } };
+export const DataRequestVariables: Story = { args: { scenario: "data-request", initialTab: "variables" } };
+export const DataRequestLive: Story = { args: { scenario: "data-request-live" } };
+export const DataRequestRejected: Story = { args: { scenario: "data-request-rejected" } };
 export const Recorded: Story = { args: { scenario: "recorded" } };
 export const RecordingUnavailable: Story = { args: { scenario: "recording-unavailable" } };
 export const PartialArchive: Story = { args: { scenario: "partial-archive" } };

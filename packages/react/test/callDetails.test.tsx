@@ -268,3 +268,106 @@ test("pages technical events after filtering so bookkeeping cannot conceal messa
   fireEvent.click(screen.getByRole("button", { name: "Hide Technical events" }));
   expect(screen.getByText("Loaded from call history")).toBeVisible();
 });
+
+function responseHistory(state: "running" | "ended"): CallDetailsSnapshot {
+  const snapshot = mockEndpointResponse(state);
+  const event = { source: "data_request" as const, eventId: "received", conversationItemId: "response" };
+  const edit = { source: "api" as const, eventId: "edited", conversationItemId: "later" };
+  snapshot.variables = { state: "available", value: { revision: 3, source: "api", eventId: edit.eventId,
+    sections: {
+      crm: { revision: 1, value: { found: false, other: "untouched" }, properties: [
+        { path: ["found"], lastSetter: event }, { path: ["other"], lastSetter: event },
+      ] },
+      profile: { revision: 2, value: { name: "April", tier: "Silver" }, properties: [
+        { path: ["name"], lastSetter: event }, { path: ["tier"], lastSetter: edit },
+      ] },
+    } } };
+  snapshot.timeline = [
+    { kind: "activity", id: "response", revision: 2, value: { id: "response", kind: "call",
+      eventKind: "call_variables_updated", text: "Data request response", occurredAt: "2026-09-16T08:00:15.000Z",
+      variableUpdate: { source: event.source, eventId: event.eventId, globalRevision: 2, success: false,
+        requestId: "84c6848e-dab5-4807-92e2-d38fb3b41cdb", changes: {
+          crm: [{ path: ["found"], value: false }], profile: [{ path: ["name"], value: "April" }, { path: ["tier"], value: "Gold" }],
+        } } } },
+    { kind: "activity", id: "later", revision: 3, value: { id: "later", kind: "call",
+      eventKind: "call_variables_updated", text: "API update", occurredAt: "2026-09-16T08:00:20.000Z",
+      variableUpdate: { source: edit.source, eventId: edit.eventId, globalRevision: 3, changes: {
+        profile: [{ path: ["tier"], value: "Silver" }],
+      } } } },
+  ];
+  return snapshot;
+}
+
+test.each(["running", "ended"] as const)("follows two sections to one response and only the later edit to an API update on %s calls", state => {
+  const details = createCallDetailsStore(responseHistory(state));
+  render(<CallConsole controller={{ details }} initialTab="variables" inspectConversation />);
+  for (const index of [0, 1]) {
+    const buttons = screen.getAllByRole("button", { name: /Data request response/ });
+    expect(buttons).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Source unavailable" })).toBeDisabled();
+    fireEvent.click(buttons[index]!);
+    const card = document.activeElement;
+    expect(card).toHaveAccessibleName("Data request response");
+    expect(card).toHaveTextContent("Unsuccessful");
+    expect(card).toHaveTextContent("found");
+    expect(card).toHaveTextContent("false");
+    expect(card).toHaveTextContent("Gold");
+    expect(card).not.toHaveTextContent("Silver");
+    expect(card).not.toHaveTextContent("untouched");
+    expect(card).not.toHaveTextContent("84c6848e");
+    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: /API update/ }));
+  expect(document.activeElement).toHaveAccessibleName("API update");
+  expect(document.activeElement).toHaveTextContent("Silver");
+  expect(document.activeElement).not.toHaveTextContent("Unsuccessful");
+});
+
+test("never guesses a variable source by item ID when the event is unavailable or mismatched", () => {
+  const snapshot = responseHistory("ended");
+  const [item] = snapshot.timeline;
+  if (item?.kind !== "activity" || !item.value.variableUpdate) throw new Error("Missing test event");
+  item.value.variableUpdate.eventId = "elsewhere";
+  snapshot.timeline = [item];
+  render(<CallConsole controller={{ details: createCallDetailsStore(snapshot) }} initialTab="variables" inspectConversation />);
+  const missing = screen.getAllByRole("button", { name: "Source unavailable" });
+  expect(missing).toHaveLength(4);
+  for (const button of missing) expect(button).toBeDisabled();
+});
+
+test("withheld decisions are distinct from resets and an empty write shows no unrelated values", () => {
+  const snapshot = responseHistory("ended");
+  const [item] = snapshot.timeline;
+  if (item?.kind !== "activity" || item.value.variableUpdate?.source !== "data_request") throw new Error("Missing test event");
+  const update = { ...item.value.variableUpdate, success: undefined, changes: { crm: [] } };
+  snapshot.timeline = [
+    { ...item, value: { ...item.value, variableUpdate: update } },
+    { ...item, id: "clear", value: { ...item.value, id: "clear", text: "Data request decision cleared",
+      variableUpdate: { ...update, eventId: "cleared", decisionCleared: true, globalRevision: 3,
+        changes: { crm: [{ path: ["found"], value: null }] } } } },
+  ];
+  render(<CallConsole controller={{ details: createCallDetailsStore(snapshot) }} inspectConversation
+    initialHistoryFilters={{ events: "Call events" }} />);
+  expect(screen.getByRole("article", { name: "Data request response" })).toHaveTextContent("No fields changed");
+  expect(screen.getByRole("article", { name: "Data request decision cleared" })).toHaveTextContent("Cleared");
+  expect(screen.queryByText("Unsuccessful")).not.toBeInTheDocument();
+});
+
+test("distinguishes dotted keys from nested fields on both sides of the link", () => {
+  const snapshot = responseHistory("ended");
+  const [item] = snapshot.timeline;
+  if (item?.kind !== "activity" || !item.value.variableUpdate) throw new Error("Missing test event");
+  const paths = [["tier.name"], ["tier", "name"]];
+  const event = { source: "data_request" as const, eventId: "received", conversationItemId: "response" };
+  item.value.variableUpdate.changes = { customer: paths.map(path => ({ path, value: "gold" })) };
+  snapshot.variables = { state: "available", value: { revision: 2, sections: {
+    customer: { revision: 1, value: { "tier.name": "gold", tier: { name: "gold" } },
+      properties: paths.map(path => ({ path, lastSetter: event })) },
+  } } };
+  render(<CallConsole controller={{ details: createCallDetailsStore(snapshot) }} initialTab="variables" inspectConversation />);
+  expect(screen.getByText("“tier.name”")).toBeVisible();
+  expect(screen.getByText("tier.name")).toBeVisible();
+  fireEvent.click(screen.getAllByRole("button", { name: /Data request response/ })[0]!);
+  expect(document.activeElement).toHaveTextContent("customer.“tier.name”");
+  expect(document.activeElement).toHaveTextContent("customer.tier.name");
+});

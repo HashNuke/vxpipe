@@ -6,6 +6,7 @@ import {
   type LocalSessionSnapshot,
 } from "@vxpipe/core";
 
+import { dataRequestCallFixture } from "./dataRequestCallFixture";
 import { keypadCallFixture } from "./keypadCallFixture";
 import { calls, demoFlow } from "./callFixtures";
 import type { CallSummary, FlowContext } from "./callTypes";
@@ -16,6 +17,9 @@ import type { TenantContext } from "./flowTypes";
 
 export type CallDetailsFixtureScenario =
   | "keypad-actions"
+  | "data-request"
+  | "data-request-live"
+  | "data-request-rejected"
   | "ongoing"
   | "ended"
   | "recorded"
@@ -330,11 +334,13 @@ function readyState(
   completeness: "complete" | "incomplete" | "unconfirmed",
   flow: FlowContext = demoFlow,
   tenant: TenantContext = demoTenant,
-  content: "default" | "long" | "metrics" | "keypad-actions" = "default",
+  content: "default" | "long" | "metrics" | "keypad-actions" | "data-request" | "data-request-rejected" = "default",
   recording: CallRecordingStatus = { status: "not_requested" },
 ): CallDetailsPageState {
-  const base = snapshot(selectedCall, completeness, content === "keypad-actions" ? "default" : content, recording);
-  const details = content === "keypad-actions" ? keypadCallFixture(base) : base;
+  const base = snapshot(selectedCall, completeness, content === "long" || content === "metrics" ? content : "default", recording);
+  const details = content === "keypad-actions" ? keypadCallFixture(base)
+    : content === "data-request" || content === "data-request-rejected" ? dataRequestCallFixture(base, content === "data-request")
+    : base;
   const store = createCallDetailsStore(details);
   const controller: CallConsoleController = {
     details: store,
@@ -356,6 +362,9 @@ function readyState(
 export function callDetailsFixture(
   scenario: CallDetailsFixtureScenario,
 ): CallDetailsPageState {
+  if (scenario === "data-request-live") return readyState(calls[0], "unconfirmed", demoFlow, demoTenant, "data-request");
+  if (scenario === "data-request" || scenario === "data-request-rejected")
+    return readyState(calls[1], "complete", demoFlow, demoTenant, scenario);
   if (scenario === "keypad-actions") return readyState(calls[1], "complete", { ...demoFlow, name: "Reception" }, demoTenant, "keypad-actions");
   if (scenario === "ongoing") return readyState(calls[0], "unconfirmed");
   if (scenario === "ended") return readyState(calls[1], "complete");

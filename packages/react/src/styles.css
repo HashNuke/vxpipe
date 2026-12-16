@@ -950,6 +950,72 @@
   color: var(--vx-muted);
   font-size: 12px;
 }
+.vx-variable-update {
+  margin: 0 0 20px 44px;
+  padding: 10px 12px;
+  background: var(--vx-panel);
+  border-left: 2px solid var(--vx-blue);
+  scroll-margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.vx-variable-update:focus {
+  outline: 2px solid var(--vx-blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.vx-variable-update header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  font-size: 13px;
+}
+.vx-variable-update header svg {
+  color: var(--vx-blue);
+}
+.vx-variable-update [data-success] {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--vx-green-soft);
+  color: var(--vx-green);
+  font-size: 11px;
+  font-weight: 600;
+}
+.vx-variable-update [data-success="false"] {
+  background: color-mix(in oklch, var(--vx-red) 10%, transparent);
+  color: var(--vx-red);
+}
+.vx-variable-update time {
+  margin-left: auto;
+  font: 12px var(--vx-mono);
+  color: var(--vx-muted);
+}
+.vx-variable-update p, .vx-variable-update dl {
+  margin: 8px 0 0;
+  color: var(--vx-muted);
+  font-size: 12px;
+}
+.vx-variable-update dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  border-top: 1px solid var(--vx-line);
+  padding-block: 6px;
+  font: 12px/1.5 var(--vx-mono);
+  color: var(--vx-ink);
+}
+.vx-variable-update dl > div:last-child { padding-bottom: 0; }
+.vx-variable-update dt span { color: var(--vx-muted); }
+.vx-variable-update dd, .vx-variable-update pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font: inherit;
+}
+@media (max-width: 560px) {
+  .vx-variable-update { margin-left: 0; }
+  .vx-variable-update dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .vx-variable-update header strong { font-size: 12px; }
+}
 .vx-keypad {
   margin: 0 0 20px 44px;
 }
