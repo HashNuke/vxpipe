@@ -130,6 +130,9 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
     do: GenServer.call(pid, {:submit_input, context, operation}, 5_000)
 
   @impl true
+  def data_output_boundary(pid), do: GenServer.call(pid, :data_output_boundary, 100)
+
+  @impl true
   def input_quiescent?(pid), do: GenServer.call(pid, :input_quiescent?, 1_000)
 
   @impl true
@@ -284,6 +287,9 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
 
   def handle_call({:submit_input, _context, _operation}, _from, state),
     do: {:reply, {:error, :unsupported_operation}, state}
+
+  def handle_call(:data_output_boundary, _from, state),
+    do: {:reply, GPTLiveOutput.boundary(state), state}
 
   def handle_call(:input_quiescent?, _from, state),
     do: {:reply, state.ready? and TurnInference.status(state.inference) == :idle, state}

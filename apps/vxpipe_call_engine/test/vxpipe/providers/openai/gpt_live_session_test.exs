@@ -577,6 +577,8 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
                     %Event{session: ^session, kind: :response_started, turn_ref: turn} = started},
                    1_000
 
+    provider = Session.provider(session)
+    assert :busy = GPTLiveSession.data_output_boundary(provider)
     assert :ok = Session.ack(session, started)
     assert {:ok, output} = Session.admit_output(session, turn)
     assert_receive {:vxpipe_speech_audio, %Audio{session: ^session} = audio}, 1_000
@@ -597,6 +599,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
 
     assert ref == output.ref
     assert :ok = Session.ack(session, completed)
+    assert {:quiet, 800} = GPTLiveSession.data_output_boundary(provider)
   end
 
   test "malformed and unknown provider events fail the session explicitly" do

@@ -714,6 +714,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     {:noreply, InputTurns.speech_to_text(capability, identity, signal, state, observation)}
   end
 
+  require Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events, as: SpeechEvents
   require CallerSpeechRecovery
 
   def handle_info(message, state) when CallerSpeechRecovery.recovery_message?(message),
@@ -741,26 +742,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     end
   end
 
-  def handle_info(message, state)
-      when elem(message, 0) in [
-             :vxpipe_sts_ready,
-             :vxpipe_remote_tools_ready,
-             :vxpipe_sts_readiness_timeout,
-             :vxpipe_sts_activity_origin_changed,
-             :vxpipe_sts_speech_started,
-             :vxpipe_sts_input_event,
-             :vxpipe_sts_turn_started,
-             :vxpipe_sts_agent_transcript,
-             :vxpipe_sts_reseed_room_barrier,
-             :vxpipe_sts_turn_completed,
-             :vxpipe_sts_interrupted,
-             :vxpipe_sts_tool_event,
-             :vxpipe_sts_tool_completion,
-             :vxpipe_sts_start_failed,
-             :vxpipe_sts_unavailable
-           ] do
-    Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events.handle(message, state)
-  end
+  def handle_info(message, state) when SpeechEvents.is_event(message),
+    do: SpeechEvents.handle(message, state)
 
   def handle_info({:vxpipe_stt_unavailable, capability, identity, _reason}, state) do
     case ParticipantTransfer.speech_to_text_unavailable(capability, identity, state) do
@@ -788,7 +771,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   end
 
   defp dispatch_speech_signal(message, state),
-    do: Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events.handle(message, state)
+    do: SpeechEvents.handle(message, state)
 
   defp room_source(options) do
     case Keyword.fetch(options, :plan) do

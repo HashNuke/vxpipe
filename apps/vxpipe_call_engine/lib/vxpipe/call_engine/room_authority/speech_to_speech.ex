@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech, as: Capability
   alias Vxpipe.CallEngine.STSInputHandle
+  alias Vxpipe.CallEngine.RoomAuthority.NativeCue
 
   alias Vxpipe.CallEngine.Event.{
     AgentSpeechStarted,
@@ -141,6 +142,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           }
 
           state = %{state | sts_turns: Map.put(state.sts_turns, turn_key, turn)}
+          state = NativeCue.started(state, turn)
           state = Vxpipe.CallEngine.RoomAuthority.FirstMessage.sts_started(state, turn_key)
 
           event = struct!(AgentSpeechStarted, agent_fields(state, connection, turn))
@@ -289,7 +291,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
               played_ms: played_ms
             })
 
-          retire_output(state, provider_turn, sequence)
+          state
+          |> retire_output(provider_turn, sequence)
+          |> NativeCue.completed(turn, 0)
 
         _unknown_or_stale ->
           state

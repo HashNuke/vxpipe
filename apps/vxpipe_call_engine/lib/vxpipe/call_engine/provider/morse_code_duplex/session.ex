@@ -88,6 +88,9 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
     do: {:error, :unsupported_operation}
 
   @impl true
+  def data_output_boundary(pid), do: GenServer.call(pid, :data_output_boundary, 100)
+
+  @impl true
   def caller_input_idle?(pid), do: GenServer.call(pid, :caller_input_idle?, 100)
 
   @impl true
@@ -226,17 +229,16 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
   def handle_call({:submit_input, context, {:opening, reference, opening}}, _from, state),
     do: Opening.start(state, context, reference, opening)
 
+  def handle_call(:data_output_boundary, _from, state),
+    do: {:reply, Output.boundary(state.timeline, state.segments), state}
+
   def handle_call(:caller_input_idle?, _from, state),
     do:
       {:reply, not state.decoder.started? and TurnInference.status(state.inference) == :idle,
        state}
 
-  def handle_call(:input_quiescent?, _from, state) do
-    quiescent? =
-      Output.idle?(state.timeline) and state.segments == %{} and state.pending_tools == %{}
-
-    {:reply, quiescent?, state}
-  end
+  def handle_call(:input_quiescent?, _from, state),
+    do: {:reply, Output.quiescent?(state), state}
 
   def handle_call({:append_history, {role, text} = entry}, _from, state)
       when role in [:caller, :agent] and is_binary(text) and byte_size(text) > 0,

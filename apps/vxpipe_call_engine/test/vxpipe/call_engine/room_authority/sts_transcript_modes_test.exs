@@ -717,6 +717,45 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
     end
 
+    @tag lookup_rebind: true
+    test "#{mode} replacing a speaking allocation retires only its cue", _ do
+      CallEngine.TestDataRequestHTTP.configure()
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode), :no_transcripts)
+
+      assert :ok =
+               CallEngine.Capability.SpeechToSpeech.push_text(
+                 ctx.capability,
+                 "TOOL data_request {}"
+               )
+
+      assert_receive {:registered, worker, attempt}, 1_000
+      send(worker, :registered)
+      assert_receive {:sent, ^worker, _}
+      send(worker, {:ack, 202})
+      assert_receive {:test_audio_output_finish, _, _}, 2_000
+      monitor = Process.monitor(ctx.capability)
+      state = :sys.get_state(ctx.authority)
+      assert %{data_wait: %{cue: %{turn: {_, _}}}} = state
+      stt = state.connections[ctx.command.connection_id].speech_to_text.capability
+      assert {:ok, %{activity_origin: before}} = SpeechToText.input_binding(stt)
+      privacy = state.participant_transfer_runtime.plan.participants["privacy"]
+
+      assert {:ok, _} =
+               MediaPolicyAuthority.admit(state.media_policy_authority, privacy.participant_id)
+
+      await_new_stt_origin(stt, before.allocation_generation)
+      rebound = recovered_sts_context(ctx, monitor)
+      assert %{cue: nil, id: id} = :sys.get_state(ctx.authority).data_wait
+      assert id == attempt.id
+
+      assert {:error, :held} =
+               CallEngine.Capability.SpeechToSpeech.push_text(rebound.capability, "HI")
+
+      assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
+      assert_receive {:test_audio_output_finish, _, _}, 2_000
+      refute_received {:test_audio_output, _, %{audio_scope: :private}}
+    end
+
     test "#{mode} pending wait follows a same-activation policy reallocation" do
       ctx = room(true, Voice.tools(%{}), :morse, unquote(mode), :no_transcripts)
       assert {:dispatch, attempt} = DataWait.request(ctx.data.context)

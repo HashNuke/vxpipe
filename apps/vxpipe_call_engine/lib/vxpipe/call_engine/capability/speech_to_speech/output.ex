@@ -176,6 +176,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
              output.owner_sequence}
           )
 
+          Vxpipe.CallEngine.Capability.SpeechToSpeech.DataOutput.settled(state, output, played_ms)
           admit_next_pending(state)
 
         {:error, _reason} ->

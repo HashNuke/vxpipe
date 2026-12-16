@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
   @moduledoc "Admits an engine event once on the selected speech allocation."
-  alias Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseOrigins
+  alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{DataOutput, ResponseOrigins}
 
   @doc false
   def gate(_, id, :begin), do: id
@@ -9,7 +9,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
 
   def claim(state, owner, activation, id) do
     if state.owner == owner and state.activation_id == activation and
-         not state.held? and caller_idle?(state) and decoder_idle?(state) do
+         not state.held? and caller_idle?(state) and decoder_idle?(state) and
+         DataOutput.available?(state) do
       {:reply, true, %{state | data_wait_id: id || state.data_wait_id}}
     else
       {:reply, false, state}
