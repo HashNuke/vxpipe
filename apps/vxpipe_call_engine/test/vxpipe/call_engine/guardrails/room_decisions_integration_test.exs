@@ -503,8 +503,10 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                       %{kind: :decisions_evaluation, payload: %{"outcome" => ^expected}}},
                      2_000
 
+      expected_origin = if score < 0.7, do: :private, else: :caller
+
       assert_receive {:trace, ^session, :receive,
-                      {:"$gen_call", _, {:request_guarded, _, _, _, _}}},
+                      {:"$gen_call", _, {:request_guarded, ^expected_origin, _, _, _, nil}}},
                      2_000
 
       authority = Authority.whereis(room.incarnation_id)
