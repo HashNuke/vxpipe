@@ -4,6 +4,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
   alias ExWebRTC.PeerConnection
   alias Vxpipe.{Calls, CallEngine}
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
+  alias Vxpipe.Console.{CallInspectionQuery, CallInspectionPresenter, CallsInspectionBackend}
   alias Vxpipe.Examples.DataRequestReceiver, as: Receiver
 
   alias Vxpipe.Persistence.{
@@ -32,6 +33,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
 
     options =
       configure(
+        usage_repository: {Vxpipe.Persistence.UsageStore, Repo},
         data_destination_repository: {DataDestinationStore, store},
         data_request_repository: {DataRequestStore, Repo},
         variable_grant_repository: {VariableGrants, Repo}
@@ -228,6 +230,151 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     finish(c, active)
     refute_received {:test_agent_runtime_stream, _, _}
     refute_received {:delivery, _, _, _}
+  end
+
+  test "a live callback and silent API edit retain exact, separate setter links after hangup",
+       c do
+    receiver = receiver(c, c.issued)
+    active = start_call(c)
+    {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
+    {speaker, worker, _, raw} = lookup(active)
+    id = JSON.decode!(raw)["request_id"]
+    {:ok, %{target: target}} = DataRequestStore.fetch(Repo, c.pin, id)
+    send(worker, {:deliver, receiver})
+    assert_receive {:ack, 204}, 3_000
+    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    response = pending["event_id"]
+    resume(speaker, target.participant_id, id)
+    assert %{status: 200, body: %{"event_id" => ^response}} = callback(c, id, c.issued)
+
+    fields = %{"customer" => %{"tier" => "silver"}}
+    assert patch(c, active, fields).status == 403
+
+    assert :ok =
+             VariableGrants.replace(Repo, c.tenant, principal.api_key_id, c.spec, %{
+               "customer" => ["tier"]
+             })
+
+    assert patch(c, active, fields, "?live=1").status == 422
+    assert patch(c, active, @values).status == 403
+    assert %{status: 200, body: edit} = patch(c, active, fields)
+    assert edit["global_revision"] == 2
+    assert is_binary(edit["committed_at"])
+    refute Map.has_key?(edit, "queued_at")
+    refute Map.has_key?(edit, "superseded_at")
+    api = edit["event_id"]
+    assert is_binary(api) and api != response
+    assert %{status: 200, body: ^edit} = patch(c, active, fields)
+    assert patch(c, active, %{"customer" => %{"tier" => "gold"}}).status == 409
+    assert :ok = VariableGrants.replace(Repo, c.tenant, principal.api_key_id, c.spec, %{})
+    assert patch(c, active, fields).status == 403
+
+    assert {:ok, live} = Calls.inspect_live_call(principal, active.call.id, c.options)
+    assert live.live_variable_revision == 2
+
+    assert [
+             %{event_id: ^api, request_id: nil, variable_source: :api, variable_revision: 2},
+             %{
+               event_id: ^response,
+               request_id: ^id,
+               variable_source: :data_request,
+               success: true,
+               variable_revision: 1
+             },
+             %{variable_revision: 0}
+           ] = Enum.filter(live.timeline, &(&1.kind == :variable_snapshot))
+
+    running = details(c, active, principal, 2)
+    assert running["call"]["state"] == "running"
+    assert_setters(running, response, api)
+    refute_receive {:test_agent_runtime_stream, _, _}, 150
+    finish(c, active)
+    ended = details(c, active, principal, 2)
+    assert ended["call"]["state"] == "ended"
+    assert_setters(ended, response, api)
+    assert ended["variables"] == running["variables"]
+  end
+
+  defp patch(c, active, fields, query \\ "") do
+    {:ok, response} =
+      Req.patch(c.api <> active.base <> "/variables" <> query,
+        headers: [{"authorization", "Bearer " <> c.secret}, {"idempotency-key", "edit"}],
+        json: %{variables: fields},
+        retry: false
+      )
+
+    Map.take(response, [:status, :body])
+  end
+
+  defp details(c, active, principal, revision) do
+    options =
+      Keyword.merge(c.options,
+        inspection_repository: {Vxpipe.Persistence.InspectionStore, Repo},
+        artifact_repository: {Vxpipe.Persistence.ArtifactStore, Repo}
+      )
+
+    fetch = fn ->
+      CallInspectionQuery.run(principal, active.call.id,
+        backend: {CallsInspectionBackend, options}
+      )
+    end
+
+    await_revision(fetch, revision, System.monotonic_time(:millisecond) + 3_000)
+  end
+
+  defp await_revision(fetch, revision, deadline) do
+    assert {:ok, result} = fetch.()
+
+    case result.history.variable_snapshots.latest do
+      %{global_revision: ^revision} ->
+        CallInspectionPresenter.present(result)
+
+      _ ->
+        assert System.monotonic_time(:millisecond) < deadline,
+               "archive did not reach revision #{revision}"
+
+        receive do
+        after
+          20 -> await_revision(fetch, revision, deadline)
+        end
+    end
+  end
+
+  defp assert_setters(details, response, api) do
+    assert [
+             %{
+               "id" => original,
+               "value" => %{
+                 "variable_update" => %{
+                   "event_id" => ^response,
+                   "source" => "data_request",
+                   "success" => true
+                 }
+               }
+             },
+             %{
+               "id" => later,
+               "value" => %{"variable_update" => %{"event_id" => ^api, "source" => "api"}}
+             }
+           ] =
+             Enum.filter(
+               details["timeline"],
+               &(&1["value"]["event_kind"] == "call_variables_updated")
+             )
+
+    refute original == later
+    sections = details["variables"]["value"]["sections"]
+
+    for {section, name, event, item} <- [
+          {"crm_info", "acquired", response, original},
+          {"crm_info", "customer_id", response, original},
+          {"customer", "name", response, original},
+          {"customer", "marketing_opt_in", response, original},
+          {"customer", "tier", api, later}
+        ] do
+      assert %{"last_setter" => %{"event_id" => ^event, "conversation_item_id" => ^item}} =
+               Enum.find(sections[section]["properties"], &(&1["path"] == [name]))
+    end
   end
 
   defp header(headers, name), do: Map.fetch!(Map.new(headers), name)
