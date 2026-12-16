@@ -52,6 +52,7 @@ defmodule Vxpipe.CallEngine.Speech.STSInput do
 
   @doc "Whether an input-slot command is supported for the descriptor kind."
   def supported?(%{kind: kind}, %{operation: {:push_text, _, _}}), do: kind == :sts
+  def supported?(%{kind: kind}, %{operation: {:platform_event, _, _}}), do: kind == :sts
   def supported?(%{kind: kind}, %{operation: {:begin_opening, _, _}}), do: kind == :sts
   def supported?(%{kind: kind}, %{operation: {:tool_result, _, _}}), do: kind == :sts
 
@@ -72,7 +73,7 @@ defmodule Vxpipe.CallEngine.Speech.STSInput do
         %Event{request_ref: reference} = event,
         %{input: %{command: %{operation: {operation, admitted, _}}} = input} = state
       )
-      when admitted == reference and operation in [:push_text, :begin_opening] do
+      when admitted == reference and operation in [:push_text, :begin_opening, :platform_event] do
     if Map.get(input, :submitted?, false),
       do: {:error, :stale_request},
       else: {:ok, event, %{state | input: Map.put(input, :submitted?, true)}}
@@ -80,17 +81,21 @@ defmodule Vxpipe.CallEngine.Speech.STSInput do
 
   def accept_submission(_event, _state), do: {:error, :stale_request}
 
-  def accept_opening(
-        %Event{request_ref: reference} = event,
+  def accept_start(
+        %Event{kind: kind, request_ref: reference} = event,
         %{
-          input:
-            %{command: %{operation: {:begin_opening, reference, _}}, submitted?: true} = input
+          input: %{command: %{operation: {operation, reference, _}}, submitted?: true} = input
         } = state
       ) do
-    if Map.get(input, :opening_started?, false),
-      do: {:error, :stale_request},
-      else: {:ok, event, %{state | input: Map.put(input, :opening_started?, true)}}
+    if start_matches?(kind, operation) and not Map.get(input, :agent_started?, false),
+      do: {:ok, event, %{state | input: Map.put(input, :agent_started?, true)}},
+      else: {:error, :stale_request}
   end
 
-  def accept_opening(_event, _state), do: {:error, :stale_request}
+  def accept_start(_event, _state), do: {:error, :stale_request}
+
+  @doc false
+  def start_matches?(:platform_started, :platform_event), do: true
+  def start_matches?(:opening_started, :begin_opening), do: true
+  def start_matches?(_, _), do: false
 end

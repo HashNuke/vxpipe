@@ -6,6 +6,74 @@ defmodule Vxpipe.CallEngine.Speech.MorseSTSConversationTest do
   alias Vxpipe.CallEngine.Provider.MorseCodeSTS.Session, as: MorseSTS
   alias Vxpipe.CallEngine.Speech.{Audio, CapabilityTree, Event, Session}
 
+  test "only an engine data event starts a private reply without any caller transcript" do
+    session = start_session(provider: MorseSTS, owner: self())
+    assert_receive {:vxpipe_speech, %Event{session: ^session, kind: :ready} = ready}
+    assert :ok = Session.ack(session, ready)
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    {:ok, caller} = Vxpipe.AgentRuntime.Input.participant("caller", input.content, :listener)
+    assert {:error, :invalid_platform_event} = Session.platform_event(session, caller)
+
+    assert {:error, :invalid_platform_event} =
+             Session.platform_event(session, %{input | content: "speak this"})
+
+    assert :ok = Session.push_audio(session, :binary.copy(<<0, 0>>, 321))
+    assert :ok = Session.platform_event(session, input)
+
+    assert_receive {:vxpipe_speech,
+                    %Event{session: ^session, kind: :input_submitted, request_ref: ref} =
+                      submitted}
+
+    assert :ok = Session.ack(session, submitted)
+
+    assert_receive {:vxpipe_speech,
+                    %Event{session: ^session, kind: :platform_started, request_ref: ^ref} =
+                      started}
+
+    assert :ok = Session.ack(session, started)
+    assert {:ok, _output} = Session.admit_output(session, started.turn_ref)
+
+    assert_receive {:vxpipe_speech,
+                    %Event{session: ^session, kind: :output_transcript, text: "DATA READY"}}
+
+    refute_received {:vxpipe_speech, %Event{kind: :turn_ended}}
+    refute_received {:vxpipe_speech, %Event{kind: :input_transcript}}
+  end
+
+  test "a committed negative result, an unknown outcome and a delivery error remain distinct" do
+    alias Vxpipe.AgentRuntime.Input
+    alias Vxpipe.CallEngine.Speech.PlatformEvent
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    data = JSON.decode!(input.content)["data"]
+
+    for {changes, expected} <- [
+          {Map.delete(data, "success"), "UPDATED"},
+          {%{data | "success" => false}, "REJECTED"}
+        ] do
+      {:ok, host} = Input.platform(:call_variables_updated, changes, :listener)
+      assert {:ok, event} = PlatformEvent.new(host)
+      assert PlatformEvent.local_reply(event) == expected
+    end
+
+    for {status, expected} <- [
+          {"timeout", "TIMEOUT"},
+          {"delivery_failed", "FAILED"},
+          {"invalidated", "INVALID"},
+          {"retry", "RETRY"}
+        ] do
+      info =
+        Map.merge(Map.take(data, ["request_id", "event_id"]), %{
+          "outcome" => status,
+          "retries_remaining" => 0,
+          "retry_eligible" => false
+        })
+
+      {:ok, host} = Input.platform(:data_request_status, info, :listener)
+      assert {:ok, event} = PlatformEvent.new(host)
+      assert PlatformEvent.local_reply(event) == expected
+    end
+  end
+
   test "one morse input turn yields caller text plus agent reply audio and transcript" do
     session = start_session(provider: MorseSTS, owner: self())
     assert_receive {:vxpipe_speech, %Event{session: ^session, kind: :ready} = ready}

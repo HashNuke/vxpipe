@@ -31,6 +31,14 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.ReplyFlow do
     end
   end
 
+  # Engine-initiated replies own their origin through all bursts. Incoming
+  # audio can update the next caller context while this stream is playing.
+  def burst_opened(%{timeline: %{output: %{context: context}}} = state, ref)
+      when is_reference(context),
+      do: BurstResponses.burst_opened(state.bursts, ref, context)
+
+  def burst_opened(state, ref), do: BurstResponses.burst_opened(state.bursts, ref)
+
   def yield_current(state) do
     {bursts, []} = BurstResponses.yielded(state.bursts)
 

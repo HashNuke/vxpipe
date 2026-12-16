@@ -21,6 +21,9 @@ defmodule Vxpipe.Providers.MorseCode.STSSession do
   defdelegate push_text(pid, reference, text), to: Native
 
   @impl true
+  defdelegate platform_event(pid, reference, event), to: Native
+
+  @impl true
   defdelegate begin_opening(pid, reference, opening), to: Native
 
   @impl true

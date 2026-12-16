@@ -10,6 +10,65 @@ defmodule Vxpipe.CallEngine.Speech.DuplexSTSConversationTest do
 
   @sample_rate 16_000
 
+  test "a private data event retains its accepted duplex response context" do
+    %{session: session, provider: provider} = start_session(clock: :manual)
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    context = make_ref()
+
+    assert :ok =
+             Session.push_audio(session, :binary.copy(<<0, 0>>, 321), response_context: context)
+
+    assert {:error, :invalid_response_context} = Session.platform_event(session, input)
+    assert :ok = Session.platform_event(session, input, response_context: context)
+    assert_receive {:vxpipe_speech, %Event{session: ^session, kind: :input_submitted} = submitted}
+    assert :ok = Session.ack(session, submitted)
+
+    assert :ok =
+             Session.push_audio(session, :binary.copy(<<0, 0>>, 321),
+               response_context: make_ref()
+             )
+
+    assert %Event{response_context: ^context} = await_platform_response(session, provider, 200)
+
+    refute_received {:vxpipe_speech, %Event{kind: :turn_ended}}
+    refute_received {:vxpipe_speech, %Event{kind: :input_transcript}}
+  end
+
+  defp await_platform_response(_, _, 0), do: flunk("missing platform response")
+
+  defp await_platform_response(session, provider, left) do
+    receive do
+      {:vxpipe_speech, %Event{session: ^session, kind: :response_started} = event} ->
+        assert :ok = Session.ack(session, event)
+        event
+
+      {:vxpipe_speech, %Event{session: ^session, kind: kind}} ->
+        flunk("unexpected evidence before platform response #{kind}")
+    after
+      0 ->
+        advance(provider, 20)
+        await_platform_response(session, provider, left - 1)
+    end
+  end
+
+  test "private events do not interrupt a pending tool" do
+    %{session: session} = start_session(clock: :manual)
+    context = make_ref()
+    assert :ok = Session.push_text(session, "TOOL echo {}", response_context: context)
+    _call = drain_until_tool_call(session)
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    assert {:error, :busy} = Session.platform_event(session, input, response_context: context)
+  end
+
+  test "private events do not interrupt the first tone of an utterance" do
+    %{session: session} = start_session(clock: :manual)
+    context = make_ref()
+    {:ok, pcm} = encode("A", [])
+    assert :ok = Session.push_audio(session, binary_part(pcm, 0, 640), response_context: context)
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    assert {:error, :busy} = Session.platform_event(session, input, response_context: context)
+  end
+
   test "clock defaults to realtime, manual is opt-in and an unknown clock is rejected" do
     assert {:ok, descriptor} = DuplexSTS.configure([])
     assert Map.fetch!(descriptor.settings, :clock) == :realtime

@@ -110,8 +110,9 @@ defmodule Vxpipe.CallEngine.Speech.Event do
   def supported?(%__MODULE__{kind: :response_started}, %{kind: :sts, response_start?: true}),
     do: true
 
-  def supported?(%__MODULE__{kind: :opening_started}, %{kind: :sts, response_start?: false}),
-    do: true
+  def supported?(%__MODULE__{kind: kind}, %{kind: :sts, response_start?: false})
+      when kind in [:opening_started, :platform_started],
+      do: true
 
   def supported?(
         %__MODULE__{kind: :tool_call, response_context: context},
@@ -137,7 +138,10 @@ defmodule Vxpipe.CallEngine.Speech.Event do
 
   defp allowed_fields(:ready), do: [:readiness, :provider_request_id]
   defp allowed_fields(:input_submitted), do: [:request_ref, :provenance, :provider_request_id]
-  defp allowed_fields(:opening_started), do: [:request_ref, :turn_ref]
+
+  defp allowed_fields(kind) when kind in [:opening_started, :platform_started],
+    do: [:request_ref, :turn_ref]
+
   defp allowed_fields(:failed), do: [:request_ref, :reason]
 
   defp allowed_fields(kind) when kind in [:completed, :cancelled],
@@ -194,8 +198,9 @@ defmodule Vxpipe.CallEngine.Speech.Event do
 
   defp valid_kind?(%__MODULE__{kind: :input_finished}), do: true
 
-  defp valid_kind?(%__MODULE__{kind: :opening_started, request_ref: request, turn_ref: turn}),
-    do: is_reference(request) and is_reference(turn)
+  defp valid_kind?(%__MODULE__{kind: kind, request_ref: request, turn_ref: turn})
+       when kind in [:opening_started, :platform_started],
+       do: is_reference(request) and is_reference(turn)
 
   defp valid_kind?(%__MODULE__{
          kind: :response_started,

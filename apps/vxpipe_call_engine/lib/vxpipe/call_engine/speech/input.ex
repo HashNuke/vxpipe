@@ -60,6 +60,7 @@ defmodule Vxpipe.CallEngine.Speech.Input do
     operation =
       case Map.get(command, :operation) do
         {:push_text, reference, text} -> {:text, reference, text}
+        {:platform_event, _, _} = event -> event
         {:begin_opening, reference, opening} -> {:opening, reference, opening}
         {:input_activity, boundary} -> {:activity, boundary}
         {:tool_result, call, result} -> {:tool_result, call, result}
@@ -82,11 +83,12 @@ defmodule Vxpipe.CallEngine.Speech.Input do
   defp execute_provider(
          module,
          provider,
-         %{operation: {:begin_opening, reference, opening}},
+         %{operation: {operation, reference, input}},
          _payload
-       ) do
-    if function_exported?(module, :begin_opening, 3) do
-      case module.begin_opening(provider, reference, opening) do
+       )
+       when operation in [:begin_opening, :platform_event] do
+    if function_exported?(module, operation, 3) do
+      case apply(module, operation, [provider, reference, input]) do
         :ok -> :ok
         {:error, reason} when reason in [:busy, :unsupported_operation] -> {:error, reason}
         _failure -> {:error, :session_failed}

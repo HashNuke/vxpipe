@@ -228,6 +228,9 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
   def handle_call({:submit_input, _context, {:activity, _boundary}}, _from, state),
     do: {:reply, {:error, :unsupported_operation}, state}
 
+  def handle_call({:submit_input, context, {:platform_event, reference, event}}, _from, state),
+    do: Opening.platform_event(state, context, reference, event)
+
   def handle_call({:submit_input, context, {:opening, reference, opening}}, _from, state),
     do: Opening.start(state, context, reference, opening)
 
@@ -614,7 +617,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
   end
 
   defp apply_segmenter_event({:open, seg_ref}, state) do
-    case BurstResponses.burst_opened(state.bursts, seg_ref) do
+    case ReplyFlow.burst_opened(state, seg_ref) do
       {:error, :pending_response_overflow} ->
         {:error, :pending_response_overflow, state}
 
