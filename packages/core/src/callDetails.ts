@@ -173,6 +173,10 @@ function timelineTime(entity: CallDetailsTimelineEntity) {
   return Date.parse(entity.value.occurredAt);
 }
 
+function variableRevision(entity: CallDetailsTimelineEntity) {
+  return entity.kind === "activity" ? entity.value.variableUpdate?.globalRevision ?? 0 : 0;
+}
+
 function compareTimeline(
   left: CallDetailsTimelineEntity,
   right: CallDetailsTimelineEntity,
@@ -181,7 +185,9 @@ function compareTimeline(
   if (time !== 0) return time;
   const sequence = (left.sourceSequence ?? Number.MAX_SAFE_INTEGER) -
     (right.sourceSequence ?? Number.MAX_SAFE_INTEGER);
-  return sequence || left.id.localeCompare(right.id);
+  // Multiple updates can share the same millisecond in the Console response.
+  return sequence || variableRevision(left) - variableRevision(right) ||
+    left.id.localeCompare(right.id);
 }
 
 function copySnapshot(snapshot: CallDetailsSnapshot): CallDetailsSnapshot {

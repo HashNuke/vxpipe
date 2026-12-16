@@ -129,7 +129,8 @@ defmodule Vxpipe.Calls.InspectionsTest do
              {:fetch_call, call.tenant_key, call.id},
              {:fetch_archive_status, call.tenant_key, call.id},
              {:list_history, call.tenant_key, call.id, 3,
-              {snapshot.occurred_at, 1, snapshot.global_revision, snapshot.id}}
+              {DateTime.to_unix(snapshot.occurred_at, :microsecond), 1, snapshot.global_revision,
+               snapshot.id}}
            ]
   end
 
@@ -153,6 +154,24 @@ defmodule Vxpipe.Calls.InspectionsTest do
     assert TestInspectionRepository.operations(repository) == [
              {:fetch_call, "BBBBBBBBBBBBBBBB", call.id}
            ]
+  end
+
+  test "history cursors and timeline use chronological time then variable revision, including live reads" do
+    earlier = snapshot(~U[2026-09-11 13:15:00.990000Z])
+    later = %{earlier | id: "z", global_revision: 2, occurred_at: ~U[2026-09-11 13:15:01.010000Z]}
+    last = %{later | id: "a", global_revision: 3}
+    event = fact(:tool_call_started, 1, later.occurred_at)
+    snapshots = [last, earlier, later]
+    ids = [earlier.id, event.id, later.id, last.id]
+
+    assert [event | snapshots]
+           |> Enum.sort_by(&Calls.HistoryCursor.record_key/1)
+           |> Enum.map(& &1.id) == ids
+
+    assert Calls.CallTimeline.project([event], snapshots) |> Enum.map(& &1.id) == ids
+
+    assert Calls.CallTimeline.project([event], snapshots, source: :live, order: :desc)
+           |> Enum.map(& &1.id) == Enum.reverse(ids)
   end
 
   defp principal(tenant_key) do

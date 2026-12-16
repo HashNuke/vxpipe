@@ -258,3 +258,19 @@ describe("call details controller", () => {
     });
   });
 });
+
+test("orders simultaneous variable updates by global revision on hydration and live replay", () => {
+  const snapshot = endpointResponse();
+  const update = (id: string, globalRevision: number) => ({
+    id, revision: 1, kind: "activity" as const,
+    value: {
+      id, kind: "call" as const, text: "Variable update",
+      occurredAt: "2026-09-16T08:00:04.000Z",
+      variableUpdate: { source: "api" as const, eventId: id, changes: {}, globalRevision },
+    },
+  });
+  const store = createCallDetailsStore({ ...snapshot, timeline: [update("a", 3), update("z", 1)] });
+  expect(store.getSnapshot().timeline.map(item => item.id)).toEqual(["z", "a"]);
+  store.apply({ type: "timeline-upsert", callId: snapshot.call.id, incarnationId: "inc-001", entity: update("m", 2) });
+  expect(store.getSnapshot().timeline.map(item => item.id)).toEqual(["z", "m", "a"]);
+});
