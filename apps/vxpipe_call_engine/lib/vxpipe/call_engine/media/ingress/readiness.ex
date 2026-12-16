@@ -51,6 +51,15 @@ defmodule Vxpipe.CallEngine.Media.Ingress.Readiness do
     end
   end
 
+  # One synthetic gap has its own slot. It consumes no caller capacity
+  # even while a delayed pre-hold frame is waiting for acknowledgement.
+  def capacity?(state, bytes) do
+    frames = :queue.len(state.queue) + if(state.in_flight, do: 1, else: 0)
+
+    frames - state.gap.count < state.maximum_frames and
+      state.total_bytes + bytes <= state.maximum_bytes
+  end
+
   def binding(state) do
     interval =
       if state.policy,
@@ -63,10 +72,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress.Readiness do
           Resource.signature({state.readiness_resource.configuration, state.prepared_track})
     }
 
-    capacity? =
-      state.total_bytes < state.maximum_bytes and
-        :queue.len(state.queue) + if(state.in_flight == nil, do: 0, else: 1) <
-          state.maximum_frames
+    capacity? = capacity?(state, 1)
 
     origin_ready? =
       AudioOrigin.current?(

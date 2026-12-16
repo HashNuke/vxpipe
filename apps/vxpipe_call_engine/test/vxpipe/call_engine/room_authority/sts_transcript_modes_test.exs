@@ -677,13 +677,86 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
         push_selected_stt(%{ctx | pcm: binary_part(ctx.pcm, 0, 6_400)})
         assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
         _ = :sys.get_state(ctx.authority)
-        assert :sys.get_state(ctx.attachment.media_ingress).in_flight == nil
+        # A backlogged recognizer may receive timing frames after release.
+        # Only silence may have crossed the queue boundary.
+        assert %{bytes: 6_400, timing?: true} =
+                 :sys.get_state(ctx.attachment.media_ingress).in_flight
       after
         :sys.resume(stt)
       end
 
       assert_receive {:test_audio_output_finish, _, _}, 2_000
       refute_received {:vxpipe_event, %ParticipantTurnStarted{}}
+    end
+
+    for unit_ms <- [20, 100] do
+      test "#{mode} closes a delayed #{unit_ms} ms recognizer onset before the next utterance" do
+        ctx =
+          room(true, Voice.tools(%{}), :morse, unquote(mode), false, false,
+            morse: [unit_duration_ms: unquote(unit_ms)]
+          )
+
+        stt =
+          :sys.get_state(ctx.authority).connections[ctx.command.connection_id].speech_to_text.capability
+
+        owner = self()
+        token = make_ref()
+
+        callback = fn key, event, _ ->
+          case event do
+            {:in, {:vxpipe_wait_activity, _, _, ref, boundary}} ->
+              send(owner, {:wait_boundary, key, ref, boundary})
+
+            _ ->
+              :ok
+          end
+
+          key
+        end
+
+        :ok = :sys.install(ctx.capability, {callback, token})
+        :sys.suspend(stt)
+
+        attempt =
+          try do
+            push_selected_stt(%{ctx | pcm: binary_part(ctx.pcm, 0, 6_400)})
+            assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+            # Even the entire held gap can arrive before a slow recognizer
+            # acknowledges the pre-hold onset.
+            remaining = binary_part(ctx.pcm, 6_400, byte_size(ctx.pcm) - 6_400)
+
+            for {frame, seq} <-
+                  Enum.with_index(for(<<packet::binary-size(320) <- remaining>>, do: packet), 1) do
+              push_selected_stt(%{ctx | pcm: frame}, seq)
+            end
+
+            attempt
+          after
+            :sys.resume(stt)
+          end
+
+        assert_receive {:wait_boundary, ^token, ref, :started}, 1_000
+        assert_receive {:wait_boundary, ^token, ^ref, :ended}, 1_000
+        assert :sys.get_state(ctx.capability).activity_admission == :idle
+        :ok = :sys.remove(ctx.capability, callback)
+        assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
+        assert_receive {:test_audio_output_finish, _, _}, 2_000
+        refute_received {:vxpipe_event, %ParticipantTurnStarted{}}
+        refute_received {:vxpipe_event, %ParticipantTranscription{}}
+        # Send the next utterance as 20 ms frames, including for slow Morse.
+        for {pcm, seq} <-
+              Enum.with_index(for(<<packet::binary-size(640) <- ctx.pcm>>, do: packet), 300) do
+          push_selected_stt(%{ctx | pcm: pcm}, seq)
+
+          if rem(seq, 5) == 4 do
+            token = make_ref()
+            send(ctx.attachment.media_ingress, {:stt_endpoint_barrier, self(), token})
+            assert_receive {:stt_endpoint_drained, ^token}, 1_000
+          end
+        end
+
+        assert_caller_text(ctx)
+      end
     end
 
     test "#{mode} utterance crossing the wait boundary cannot delay or interrupt the decision" do
@@ -1600,9 +1673,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
          options \\ []
        ) do
     {media_policy, options} = Keyword.pop(options, :media_policy, %{})
+    {morse, options} = Keyword.pop(options, :morse, @morse)
 
     plan =
-      compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider, media_policy)
+      compile_plan(
+        human_stt?,
+        tools,
+        turn_control,
+        recording_toggle?,
+        provider,
+        media_policy,
+        morse
+      )
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     agent = Map.fetch!(plan.participants, plan.entry_receiver)
@@ -1659,7 +1741,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
         agent.participant_id
       )
 
-    assert {:ok, config} = Config.new(@morse)
+    assert {:ok, config} = Config.new(morse)
     assert {:ok, pcm} = Encoder.encode(config, "HI")
 
     %{
@@ -1914,8 +1996,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     refute_received {:vxpipe_event, %AgentTurnInterrupted{}}
   end
 
-  defp compile_plan(human_stt?, tools, turn_control, recording_toggle?, provider, media_policy) do
-    speech = %{provider: "morse", model: "morse", options: Map.new(@morse)}
+  defp compile_plan(
+         human_stt?,
+         tools,
+         turn_control,
+         recording_toggle?,
+         provider,
+         media_policy,
+         morse
+       ) do
+    speech = %{provider: "morse", model: "morse", options: Map.new(morse)}
 
     agent = %{
       speech_to_speech: put_in(speech, [:options, :turn_control], turn_control)
@@ -1927,7 +2017,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
           %{speech_to_speech: %{provider: "google", model: "gemini-3.8-live"}}
 
         provider == :duplex ->
-          duplex_speech = %{provider: "morse", model: "morse-duplex", options: Map.new(@morse)}
+          duplex_speech = %{provider: "morse", model: "morse-duplex", options: Map.new(morse)}
 
           %{speech_to_speech: duplex_speech}
 
