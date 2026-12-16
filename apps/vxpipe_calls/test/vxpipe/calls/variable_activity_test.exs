@@ -154,6 +154,193 @@ defmodule Vxpipe.Calls.VariableActivityTest do
     end
   end
 
+  test "an untouched section stays unset while another section receives a response" do
+    item = %{response() | changed_paths_by_section: %{"crm" => [["found"]]}}
+    item = put_in(item.sections["profile"], %{revision: 0, value: nil})
+    history = %VariableSnapshotHistory{snapshots: [item], latest: item}
+    projection = VariableActivity.project(history, @definitions)
+    assert projection.history.latest.sections["profile"].value == nil
+    assert [%{payload: %{"success" => false}}] = projection.updates
+  end
+
+  test "a visible no-op alongside wholly hidden changes cannot reveal the response" do
+    item = response()
+
+    item = %{
+      item
+      | changed_paths_by_section: %{"crm" => [], "other" => [["secret"]]},
+        sections: Map.put(item.sections, "other", %{revision: 1, value: %{"secret" => true}})
+    }
+
+    history = %VariableSnapshotHistory{snapshots: [item], latest: item}
+    projection = VariableActivity.project(history, @definitions)
+    assert projection.updates == []
+    assert projection.visible_snapshots == []
+    assert projection.history.latest.request_id == nil
+    assert projection.history.latest.sections["crm"] == item.sections["crm"]
+  end
+
+  test "a declared open object or list is a single visible leaf, even for nested changes" do
+    schema = %{
+      "type" => "object",
+      "properties" => %{
+        "meta" => %{"type" => ["object", "null"]},
+        "entries" => %{"type" => "array"},
+        "contacts" => %{"type" => "array", "items" => %{"properties" => %{"name" => %{}}}}
+      }
+    }
+
+    definitions = %{
+      sections: %{"crm" => %{schema: schema}, "empty" => %{schema: %{"type" => "object"}}}
+    }
+
+    meta = %{"id" => 1, "detail" => %{"level" => "gold"}}
+    entries = [%{"key" => "value"}]
+    values = %{"meta" => meta, "entries" => entries, "contacts" => [%{"name" => "Sam"}]}
+
+    item = %{
+      response()
+      | sections: %{
+          "empty" => %{revision: 1, value: %{"hidden" => 1}},
+          "crm" => %{revision: 1, value: values}
+        },
+        changed_paths_by_section: %{
+          "crm" => [["entries"], ["meta", "detail", "level"], ["meta", "id"]]
+        }
+    }
+
+    history = %VariableSnapshotHistory{snapshots: [item], latest: item}
+    projection = VariableActivity.project(history, definitions)
+    assert [visible] = projection.updates
+    assert projection.history.latest.sections["empty"].value == %{}
+    assert projection.history.latest.sections["crm"].value == values
+
+    assert %{
+             "changes" => %{
+               "crm" => [
+                 %{"path" => ["entries"], "value" => ^entries},
+                 %{"path" => ["meta"], "value" => ^meta}
+               ]
+             },
+             "success" => false
+           } = visible.payload
+
+    targets = CallTimeline.targets([], projection.updates)
+    props = Vxpipe.Calls.VariableProperties.project(definitions, projection.history, targets)
+
+    assert %{"path" => ["meta"], "last_setter" => %{"event_id" => "received"}} =
+             List.last(props["crm"])
+
+    # An unobserved edit to an opaque object must invalidate its old link.
+    later = %{
+      item
+      | global_revision: 4,
+        id: "last",
+        event_id: "edited",
+        changed_paths_by_section: %{"crm" => [["contacts"]]},
+        sections:
+          item.sections
+          |> put_in(["crm", :value, "meta", "id"], 2)
+          |> put_in(["crm", :value, "contacts"], [%{"name" => "Pat", "secret" => "hidden"}])
+    }
+
+    changed =
+      VariableActivity.project(%{history | snapshots: [item, later], latest: later}, definitions)
+
+    assert [_, edited] = changed.updates
+    assert %{"changes" => %{"crm" => [%{"value" => [%{"name" => "Pat"}]}]}} = edited.payload
+    refute Map.has_key?(edited.payload, "success")
+    refute Map.has_key?(hd(changed.history.latest.sections["crm"].value["contacts"]), "secret")
+    props = Vxpipe.Calls.VariableProperties.project(definitions, changed.history, targets)
+    assert %{"path" => ["meta"], "last_setter" => nil} = List.last(props["crm"])
+  end
+
+  test "adding or removing a hidden array field never reassigns the visible array" do
+    schema = %{
+      "properties" => %{
+        "contacts" => %{"type" => "array", "items" => %{"properties" => %{"name" => %{}}}},
+        "found" => %{"type" => "boolean"}
+      }
+    }
+
+    definitions = %{sections: %{"crm" => %{schema: schema}}}
+    contact = %{"name" => "Sam"}
+
+    update = fn revision, contact ->
+      %{
+        response()
+        | id: "snapshot-#{revision}",
+          event_id: "event-#{revision}",
+          global_revision: revision,
+          sections: %{
+            "crm" => %{revision: revision, value: %{"contacts" => [contact], "found" => false}}
+          },
+          changed_paths_by_section: %{"crm" => [["contacts"]]}
+      }
+    end
+
+    initial = update.(1, contact)
+    adding = update.(2, Map.put(contact, "secret", "private"))
+    removing = update.(3, contact)
+    history = %VariableSnapshotHistory{snapshots: [removing, adding, initial], latest: removing}
+    projection = VariableActivity.project(history, definitions)
+    assert [^initial] = projection.visible_snapshots
+    assert [%{event_id: "event-1"}] = projection.updates
+    targets = CallTimeline.targets([], projection.updates)
+    props = Vxpipe.Calls.VariableProperties.project(definitions, projection.history, targets)
+    assert [%{"last_setter" => %{"event_id" => "event-1"}} | _] = props["crm"]
+
+    # A missing global revision need not be missing from the current section.
+    skipped = %{removing | global_revision: 5}
+
+    gap =
+      VariableActivity.project(
+        %{history | snapshots: [initial, adding, skipped], latest: skipped},
+        definitions
+      )
+
+    assert [^initial] = gap.visible_snapshots
+
+    # A real visible edit in the same response keeps only its own attribution.
+    edited = %{
+      removing
+      | changed_paths_by_section: %{"crm" => [["contacts"], ["found"]]},
+        success: true
+    }
+
+    edited = put_in(edited.sections["crm"].value["found"], true)
+
+    projection =
+      VariableActivity.project(
+        %{history | snapshots: [initial, adding, edited], latest: edited},
+        definitions
+      )
+
+    assert [_, %{payload: payload}] = projection.updates
+    assert payload["changes"] == %{"crm" => [%{"path" => ["found"], "value" => true}]}
+    refute Map.has_key?(payload, "success")
+
+    for source <- [:model, :dtmf] do
+      local = %{
+        adding
+        | source: source,
+          request_id: nil,
+          success: nil,
+          section: "crm",
+          changed_paths_by_section: nil,
+          changed_paths: [["contacts"]]
+      }
+
+      projection =
+        VariableActivity.project(
+          %{history | snapshots: [initial, local], latest: local},
+          definitions
+        )
+
+      assert [^initial] = projection.visible_snapshots
+    end
+  end
+
   test "an authorized no-op remains a response without reattributing unchanged leaves" do
     item = %{response() | changed_paths_by_section: %{"crm" => []}}
     history = %VariableSnapshotHistory{snapshots: [item], latest: item}
