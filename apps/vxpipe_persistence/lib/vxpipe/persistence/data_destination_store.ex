@@ -87,7 +87,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   def matches_pin?(expected, actual), do: expected === actual
 
   def rotate(ctx, tenant, id) do
-    change(ctx, tenant, id, fn row ->
+    change(ctx, tenant, id, &active/1, fn row ->
       keys = DataDestinationKeys.issue()
 
       with {:ok, [previous | _]} <- decrypt(ctx, tenant, row),
@@ -99,7 +99,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   end
 
   def retire_previous(ctx, tenant, id) do
-    change(ctx, tenant, id, fn row ->
+    change(ctx, tenant, id, &active/1, fn row ->
       with {:ok, [current | _]} <- decrypt(ctx, tenant, row),
            {:ok, changes} <- encrypt(ctx, tenant, row, [current], nil) do
         {:ok, changes, :ok}
@@ -108,10 +108,10 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   end
 
   def disable(ctx, tenant, id) do
-    change(ctx, tenant, id, fn _ ->
+    change(ctx, tenant, id, &owned/1, fn row ->
       {:ok,
        [
-         disabled_at: DateTime.utc_now(:microsecond),
+         disabled_at: row.disabled_at || DateTime.utc_now(:microsecond),
          callback_digest: nil,
          ciphertext: nil,
          key_id: nil
@@ -119,7 +119,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     end)
   end
 
-  defp change(ctx, tenant, id, operation) do
+  defp change(ctx, tenant, id, scope, operation) do
     repo = ctx[:repo]
 
     result =
@@ -128,7 +128,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
           with true <- is_binary(tenant) and Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
                {:ok, uuid} <- Ecto.UUID.cast(id),
                %DataDestination{} = row <-
-                 repo.get(lock(active(tenant), "FOR UPDATE"), uuid, @private),
+                 repo.get(lock(scope.(tenant), "FOR UPDATE"), uuid, @private),
                {:ok, changes, reply} <- operation.(row) do
             repo.update!(Ecto.Changeset.change(row, changes), @private)
             reply
@@ -146,12 +146,14 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     end
   end
 
-  defp active(tenant),
+  defp active(tenant), do: from(d in owned(tenant), where: is_nil(d.disabled_at))
+
+  defp owned(tenant),
     do:
       from(d in DataDestination,
         join: t in Tenant,
         on: t.id == d.tenant_id,
-        where: t.key == ^tenant and is_nil(d.disabled_at)
+        where: t.key == ^tenant
       )
 
   defp pin(tenant, row),

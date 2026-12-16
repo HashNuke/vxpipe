@@ -103,7 +103,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
         room_id: plan.room_id,
         incarnation_id: incarnation_id,
         sections: plan.call_variables.sections,
-        requests: Vxpipe.CallEngine.DataRequest.Ledger.new(plan),
+        requests: Vxpipe.CallEngine.DataRequest.Ledger.new(plan, options),
         grants: grants,
         archival_port: ArchivalPort.new(Keyword.get(options, :archive_handoff)),
         inspection_port: InspectionPort.new(plan),
@@ -171,8 +171,12 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   def handle_call({:data_access, caller, connection, action}, _from, state) do
     {:reply,
-     Vxpipe.CallEngine.DataRequest.Access.authorize?(state.requests, caller, connection, action),
-     state}
+     Vxpipe.CallEngine.DataRequest.Access.authorization(
+       state.requests,
+       caller,
+       connection,
+       action
+     ), state}
   end
 
   def handle_call(%PatchVariables{} = command, _from, state) do

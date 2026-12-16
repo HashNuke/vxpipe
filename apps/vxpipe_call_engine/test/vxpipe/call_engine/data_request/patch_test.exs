@@ -544,6 +544,108 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     refute Access.transfer?(plan, %{request | connection_id: "old"})
   end
 
+  def check(:available, _), do: :ok
+
+  def check(recipient, pin) do
+    send(recipient, {:check_pin, self(), pin})
+
+    receive do
+      {:checked, result} -> result
+    after
+      1_000 -> {:error, :unavailable}
+    end
+  end
+
+  test "protected use checks the current destination and revalidates the room after I/O" do
+    {server, context, destination} =
+      data_room(protected: true, data_request_source: {__MODULE__, self()})
+
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, principal, attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    allowed = fn ->
+      Vxpipe.CallEngine.DataRequest.Access.allowed?(
+        context.incarnation_id,
+        context.source_participant_id,
+        {context.connection_id, context.attachment},
+        {:transfer, "billing"}
+      )
+    end
+
+    outage = Task.async(allowed)
+    assert_receive {:check_pin, worker, ^destination}, 500
+    send(worker, {:checked, {:error, :unavailable}})
+    refute Task.await(outage)
+    assert %{"customer" => %{"found" => true}} = CallVariables.briefing_values(server)
+
+    task = Task.async(allowed)
+    assert_receive {:check_pin, worker, ^destination}, 500
+
+    assert :ok =
+             CallVariables.caller_connection(
+               server,
+               context.source_participant_id,
+               :detach,
+               context.connection_id,
+               context.attachment
+             )
+
+    send(worker, {:checked, :ok})
+    refute Task.await(task)
+  end
+
+  test "a disabled destination discovered on protected use clears the decision immediately" do
+    {server, context, destination} =
+      data_room(protected: true, data_request_source: {__MODULE__, self()})
+
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, principal, attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    task =
+      Task.async(fn ->
+        Vxpipe.CallEngine.DataRequest.Access.allowed?(
+          context.incarnation_id,
+          context.source_participant_id,
+          {context.connection_id, context.attachment},
+          {:tool, "lookup", %{}}
+        )
+      end)
+
+    assert_receive {:check_pin, worker, ^destination}, 500
+    send(worker, {:checked, {:error, :revoked}})
+    refute Task.await(task)
+    assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
+    assert {:error, :forbidden} = CallVariables.request_data(server, context)
+  end
+
+  test "a missing destination adapter cannot authorize a protected action" do
+    {server, context, destination} = data_room(protected: true, data_request_source: nil)
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, principal, attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    refute Vxpipe.CallEngine.DataRequest.Access.allowed?(
+             context.incarnation_id,
+             context.source_participant_id,
+             {context.connection_id, context.attachment},
+             {:transfer, "billing"}
+           )
+  end
+
   defp callback(attempt, destination) do
     Map.merge(Map.take(attempt, [:tenant_id, :call_id, :incarnation_id]), %{
       source: :data_request,
@@ -552,6 +654,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
   end
 
   defp data_room(options \\ []) do
+    options = Keyword.put_new(options, :data_request_source, {__MODULE__, :available})
     {second, options} = Keyword.pop(options, :second, false)
     {protected, options} = Keyword.pop(options, :protected, false)
     {evidence, options} = Keyword.pop(options, :evidence, [])

@@ -47,22 +47,39 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
   end
 
   def allowed?(incarnation, caller, connection, action) do
-    case CallVariables.whereis(incarnation) do
-      nil -> false
-      server -> GenServer.call(server, {:data_access, caller, connection, action}, 1_000)
+    command = {:data_access, caller, connection, action}
+
+    with server when is_pid(server) <- CallVariables.whereis(incarnation),
+         {:check, source, requests} = proof <- GenServer.call(server, command, 1_000),
+         :ok <- Vxpipe.CallEngine.DataRequest.Destination.check(source, requests, server) do
+      unchanged?(proof, GenServer.call(server, command, 1_000))
+    else
+      _ -> false
     end
   catch
     :exit, _ -> false
   end
 
-  def authorize?(ledger, caller, connection, action) do
+  @doc false
+  def unchanged?(before, after_check), do: before === after_check
+
+  def authorization(ledger, caller, connection, action) do
     guards = for {_, owner} <- ledger.owners, protects?(owner.binding.settings, action), do: owner
 
-    caller == ledger.caller_id and not is_nil(connection) and connection == ledger.connection and
+    current =
+      caller == ledger.caller_id and not is_nil(connection) and connection == ledger.connection
+
+    approved =
       guards != [] and
-      Enum.all?(guards, fn owner ->
-        grant?(owner.lifecycle.success, subject?(owner.subject, action))
-      end)
+        Enum.all?(guards, fn owner ->
+          grant?(owner.lifecycle.success, subject?(owner.subject, action))
+        end)
+
+    if current and approved do
+      {:check, ledger.source, Enum.map(guards, &{&1.lifecycle.id, &1.binding.destination})}
+    else
+      :forbidden
+    end
   end
 
   @doc false

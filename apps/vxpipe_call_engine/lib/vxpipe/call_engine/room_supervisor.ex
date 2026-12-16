@@ -447,6 +447,7 @@ defmodule Vxpipe.CallEngine.RoomSupervisor do
 
     options = [
       plan: plan,
+      data_request_source: Vxpipe.CallEngine.DataRequest.Destination.source(runtime_options),
       diagnostics:
         Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
         |> Keyword.get(:diagnostics, []),

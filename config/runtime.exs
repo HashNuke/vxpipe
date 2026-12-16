@@ -253,6 +253,7 @@ if database_enabled? do
   config :vxpipe_persistence, Vxpipe.Persistence.Repo, development_repo
 
   config :vxpipe_call_engine, Vxpipe.CallEngine.Application,
+    data_request_source: {Vxpipe.Calls.DataDestinations, []},
     credential_source: {Vxpipe.Calls.ProviderCredentialSource, :configured}
 
   # Recording is available whenever the shared artifact destination is
