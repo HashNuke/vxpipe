@@ -9,7 +9,7 @@ defmodule Vxpipe.CallEngine.Tool.InvocationBinding do
 
   @derive {Inspect, only: [:name, :conversation_mode]}
   @enforce_keys [:name, :conversation_mode, :handler]
-  defstruct @enforce_keys ++ [usage_integration_id: nil]
+  defstruct @enforce_keys ++ [usage_integration_id: nil, protected?: false]
 
   @type handler ::
           {:host, module()}
@@ -22,6 +22,7 @@ defmodule Vxpipe.CallEngine.Tool.InvocationBinding do
           name: String.t(),
           conversation_mode: :blocking | :non_blocking,
           handler: handler(),
+          protected?: boolean(),
           usage_integration_id: String.t() | nil
         }
 

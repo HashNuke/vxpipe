@@ -45,6 +45,12 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
              remote_mcp_owner,
              Keyword.get(options, :tool_announcements, false)
            ) do
+      tools =
+        Vxpipe.CallEngine.DataRequest.Access.bind(
+          tools,
+          Keyword.get(options, :protected_tools, [])
+        )
+
       {:ok,
        [request_supervisor_child(request_supervisor)] ++
          guardrail_children(activation_id, request_supervisor, options) ++

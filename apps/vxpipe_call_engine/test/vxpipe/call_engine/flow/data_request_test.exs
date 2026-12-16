@@ -46,6 +46,43 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
 
   defp parse(input), do: Flow.new(input, resource_id: "support", revision: 1)
 
+  test "protected aliases have one consistent action identity across agents" do
+    tool = %{
+      type: "mcp",
+      integration: "records",
+      tool: "lookup_customer",
+      conversation_mode: "non_blocking"
+    }
+
+    input =
+      source()
+      |> put_in([:participants, "intake", :tools, "lookup"], tool)
+      |> put_in([:participants, "intake", :tools, "data_request", :settings, :protected_tools], [
+        "lookup"
+      ])
+      |> put_in([:participants, "billing"], %{@owner | tools: %{"lookup" => tool}})
+
+    assert {:ok, _} = parse(input)
+    {:ok, parsed} = parse(input)
+
+    malformed = %Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding{
+      name: "lookup",
+      type: :mcp,
+      conversation_mode: :non_blocking
+    }
+
+    participants = put_in(parsed.participants["intake"].tools["lookup"], malformed).participants
+    assert {:error, _} = Flow.DataRequest.validate(participants, parsed.call_variables.sections)
+
+    assert {:error, _} =
+             parse(put_in(input, [:participants, "billing", :tools], %{"other" => tool}))
+
+    assert {:error, _} =
+             parse(
+               put_in(input, [:participants, "billing", :tools, "lookup", :integration], "other")
+             )
+  end
+
   test "only an argument-free nonblocking binding owns its configured success field" do
     assert {:ok, flow} = parse(source())
     assert {:ok, ^flow} = parse(JSON.decode!(JSON.encode!(source())))

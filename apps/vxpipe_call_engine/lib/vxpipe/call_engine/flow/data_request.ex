@@ -134,7 +134,8 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
       settings = owner.tools["data_request"].settings
 
       cond do
-        not valid_references?(owner, settings) ->
+        not valid_references?(owner, settings) or
+            not consistent_tools?(participants, owner, settings) ->
           {:halt,
            invalid(
              Enum.drop(path, -1),
@@ -156,6 +157,36 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
       end
     end)
   end
+
+  # Local aliases must not remove or add authority when the active participant changes.
+  defp consistent_tools?(participants, owner, settings) do
+    Enum.all?(settings.protected_tools, fn name ->
+      expected = identity(Map.fetch!(owner.tools, name))
+
+      expected != :invalid and
+        Enum.all?(participants, fn {_, participant} ->
+          Enum.all?(participant.tools, fn {key, tool} ->
+            actual = identity(tool)
+            actual != :invalid and key == name == (actual == expected)
+          end)
+        end)
+    end)
+  end
+
+  defp identity(%{
+         type: :mcp,
+         remote: %{scope: scope, integration_id: integration, remote_name: name}
+       })
+       when is_binary(integration) and is_binary(name),
+       do: {:mcp, scope, integration, name}
+
+  defp identity(%{type: :mcp, remote: _}), do: :invalid
+
+  defp identity(%{type: type, integration: integration, tool: tool}),
+    do: {type, integration, tool}
+
+  defp identity(%{type: type, action: action}), do: {type, action}
+  defp identity(_), do: :other
 
   defp valid_references?(owner, settings) do
     Enum.all?(settings.evidence_sections, &Map.has_key?(owner.variable_permissions.grants, &1)) and

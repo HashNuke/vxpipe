@@ -78,7 +78,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     with {:ok, success} <- outcome(principal.request, values),
          :ok <- current(state, principal.request, values),
          {:ok, sections, paths} <- candidate(state, values),
-         {:ok, requests} <- settle(state.requests, principal.request, success) do
+         {:ok, requests} <- settle(state.requests, principal.request, success, values) do
       event_id = Id.generate(:event)
       revision = state.global_revision + 1
       revisions = Map.new(values, fn {name, _} -> {name, Map.fetch!(sections, name).revision} end)
@@ -182,9 +182,9 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     end)
   end
 
-  defp settle(ledger, nil, _), do: {:ok, ledger}
+  defp settle(ledger, nil, _, _), do: {:ok, ledger}
 
-  defp settle(ledger, request, success) do
+  defp settle(ledger, request, success, values) do
     owner = ledger.owners[request.participant_id]
 
     with {:ok, next} <-
@@ -194,7 +194,17 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
              success,
              System.monotonic_time(:millisecond)
            ) do
-      {:ok, put_in(ledger.owners[request.participant_id].lifecycle, next)}
+      subject =
+        if success,
+          do:
+            Vxpipe.CallEngine.DataRequest.Access.subject(
+              values,
+              owner.binding.settings.success_field
+            ),
+          else: %{}
+
+      {:ok,
+       put_in(ledger.owners[request.participant_id], %{owner | lifecycle: next, subject: subject})}
     end
   end
 
