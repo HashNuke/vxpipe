@@ -450,6 +450,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurnDiagnosticsTest do
 
     assert_receive {:diagnostic_response_command, command}
 
+    assert command.attachment ==
+             Map.fetch!(current.connections, @identity.connection_id).attachment
+
     assert_receive {:vxpipe_diagnostic_capture, _, _, {:room_turn_completed, _, _, _, _, _}, _} =
                      message
 
@@ -474,6 +477,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurnDiagnosticsTest do
 
     connection = %{
       actor_id: "actor-input-turn",
+      attachment: make_ref(),
       participant_id: @identity.participant_id,
       pid: self(),
       output_sink: nil,
