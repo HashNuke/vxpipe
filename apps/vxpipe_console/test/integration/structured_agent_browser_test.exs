@@ -131,7 +131,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
         Mount.init(call_admission: [enabled: true, backend: {CallAdmission, options}])
       )
 
-      assets = build_site!()
+      assets = StructuredBrowserDriver.build_site!()
 
       server =
         start_supervised!(
@@ -230,7 +230,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
   defp collect(state, deadline) do
     receive do
       {:structured_browser_call, call} ->
-        on_exit(fn -> end_call(call) end)
+        on_exit(fn -> StructuredBrowserDriver.end_call(call) end)
 
         collect(%{state | calls: [call | state.calls]}, deadline)
 
@@ -404,42 +404,8 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
     end
   end
 
-  defp end_call(call) do
-    case CallEngine.RoomAuthority.snapshot(call.tenant_key, call.room_id) do
-      %{incarnation_id: incarnation} ->
-        CallEngine.end_call(call.tenant_key, call.room_id, incarnation)
-
-      _ended ->
-        :ok
-    end
-  catch
-    :exit, {:noproc, _call} -> :ok
-  end
-
   defp restore_env(app, key, {:ok, value}), do: Application.put_env(app, key, value)
   defp restore_env(app, key, :error), do: Application.delete_env(app, key)
-
-  defp build_site! do
-    directory =
-      Path.join(
-        System.tmp_dir!(),
-        "vxpipe-structured-browser-#{System.unique_integer([:positive])}"
-      )
-
-    File.mkdir_p!(directory)
-    on_exit(fn -> File.rm_rf!(directory) end)
-    assets = Path.expand("../../assets", __DIR__)
-
-    script = """
-    require('esbuild').buildSync({stdin:{contents:'import React from "react"; import {createRoot} from "react-dom/client"; import PlaygroundApp from "./src/PlaygroundApp"; import "@pipecat-ai/voice-ui-kit/styles"; import "./src/styles.css"; createRoot(document.getElementById("root")).render(<PlaygroundApp/>);',resolveDir:process.cwd(),loader:'tsx'},bundle:true,jsx:'automatic',outdir:process.argv[1],entryNames:'site',assetNames:'[name]-[hash]',loader:{'.woff2':'file','.woff':'file'},publicPath:'/__structured'});
-    """
-
-    {output, status} =
-      System.cmd("node", ["-e", script, directory], cd: assets, stderr_to_stdout: true)
-
-    assert status == 0, output
-    directory
-  end
 
   defp source(provider) do
     %{
