@@ -9,6 +9,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
   defstruct [
     :caller_id,
     :connection,
+    :source,
     revoked: MapSet.new(),
     owners: %{},
     attempts: %{},
@@ -16,7 +17,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
     pending: %{}
   ]
 
-  def new(plan) do
+  def new(plan, options) do
     owners =
       Map.new(Map.get(plan, :data_requests, %{}), fn {key, binding} ->
         participant = Map.fetch!(plan.participants, key)
@@ -26,7 +27,12 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
       end)
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
-    %__MODULE__{caller_id: caller.participant_id, owners: owners}
+
+    %__MODULE__{
+      caller_id: caller.participant_id,
+      owners: owners,
+      source: Vxpipe.CallEngine.DataRequest.Destination.source(options)
+    }
   end
 
   def admit(

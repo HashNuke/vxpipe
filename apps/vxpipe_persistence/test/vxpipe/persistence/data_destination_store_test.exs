@@ -58,6 +58,7 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert key == second.signing_key
     assert {:error, :not_found} = DataDestinationStore.disable(ctx, "example-tenant-b", pin.id)
     assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
+    assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
     assert {:error, :not_found} = DataDestinationStore.signing_keys(ctx, pin)
 
     assert {:error, :unauthorized} =
@@ -79,6 +80,7 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:ok, ^different} = DataDestinationStore.authenticate(ctx, second.callback_token)
     assert {:ok, rotated} = DataDestinationStore.rotate(ctx, tenant, pin.id)
     assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, rotated.callback_token)
+    assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
     assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
 
     for invalid <- [first.callback_token, rotated.callback_token, rotated.signing_key, nil, "bad"] do

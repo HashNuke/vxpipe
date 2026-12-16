@@ -24,6 +24,7 @@ defmodule Vxpipe.CallEngine.Application do
       Vxpipe.CallEngine.ProcessNames,
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.ReadinessWatchRegistry},
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.DataDestinationRegistry},
+      Vxpipe.CallEngine.DataRequest.Destination.child_spec(),
       {Task.Supervisor, name: Vxpipe.CallEngine.ArchiveWriterTaskSupervisor},
       {Task.Supervisor, name: Vxpipe.CallEngine.ReadinessTaskSupervisor},
       {Task.Supervisor, name: Vxpipe.CallEngine.BriefingTaskSupervisor},

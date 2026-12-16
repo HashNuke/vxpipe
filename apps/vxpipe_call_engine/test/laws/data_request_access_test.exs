@@ -4,6 +4,13 @@ defmodule Vxpipe.CallEngine.DataRequest.AccessLawsTest do
   alias Vxpipe.CallEngine.DataRequest.Access
   @moduletag :laws
 
+  # Both snapshots include the granted requests and the exact destination pins.
+  laws "a destination check cannot revive an earlier decision" do
+    law(lost(), expects: not Access.unchanged?(:grant, :forbidden))
+    law(changed(), expects: not Access.unchanged?(:first, :second))
+    law(retained(), expects: Access.unchanged?(:grant, :grant))
+  end
+
   # Inputs come from the room ledger and exact response comparison.
   laws "protected dispatch" do
     law(undecided(), expects: Access.grant?(nil, true) == false)
