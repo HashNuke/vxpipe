@@ -22,6 +22,12 @@ defmodule Vxpipe.Console.RoutePermission do
 
   def for_request("GET", ["api", "account", "connections"]), do: :authenticated
 
+  def for_request("GET", ["api", "tenants", tenant, "api-keys", _id, "variable-grants"]),
+    do: {:tenant, "access_keys.write", tenant}
+
+  def for_request("PUT", ["api", "tenants", tenant, "api-keys", _id, "variable-grants", _flow]),
+    do: {:tenant, "access_keys.write", tenant}
+
   def for_request(method, ["api", "tenants", tenant, "data-destinations"])
       when method in ["GET", "POST"],
       do: {:tenant, "tenant_services.write", tenant}

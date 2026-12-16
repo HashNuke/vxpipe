@@ -47,6 +47,7 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
 
   def resolve(pin, @tenant, @url), do: {:ok, pin}
   def list(pin, @tenant), do: [Map.put(pin, :ciphertext, "private")]
+  def list(_, @tenant, "key"), do: {:ok, [%{flow_id: "1", fields: @fields}]}
   def create(_, @tenant, @url, @fields), do: {:ok, :issued}
   def rotate(_, @tenant, @id), do: {:ok, :rotated}
   def disable(_, @tenant, @id), do: :ok
@@ -65,11 +66,15 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
             {:rotate, @id},
             {:retire_previous, @id},
             {:disable, @id},
+            {:grants, "key"},
             {:grant, "key", "1", @fields}
           ] do
         assert {:error, :forbidden} = DataDestinations.manage(actor, @tenant, action, options())
       end
     end
+
+    assert {:ok, [%{flow_id: "1", fields: @fields}]} =
+             DataDestinations.manage(@admin, @tenant, {:grants, "key"}, options())
 
     assert {:ok, [@pin]} = DataDestinations.manage(@admin, @tenant, :list, options())
 

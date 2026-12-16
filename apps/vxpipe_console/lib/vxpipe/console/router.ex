@@ -352,6 +352,14 @@ defmodule Vxpipe.Console.Router do
          Vxpipe.Console.MCPConnectionsController,
          :preflight, metadata: %{console_product_api: true}
 
+    get "/tenants/:tenant_key/api-keys/:id/variable-grants",
+        Vxpipe.Console.VariableGrantsController,
+        :index, log: false, metadata: %{console_product_api: true}
+
+    put "/tenants/:tenant_key/api-keys/:id/variable-grants/:flow_id",
+        Vxpipe.Console.VariableGrantsController,
+        :update, log: false, metadata: %{console_product_api: true}
+
     get "/tenants/:tenant_key/data-destinations",
         Vxpipe.Console.DataDestinationsController,
         :index, log: false, metadata: %{console_product_api: true}

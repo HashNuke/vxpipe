@@ -20,6 +20,9 @@ defmodule Vxpipe.Calls.DataDestinations do
     end
   end
 
+  defp authorize(%UserPrincipal{} = actor, tenant, {:grants, _}),
+    do: ApiKeyAccess.authorize_create(actor, "calls", tenant)
+
   defp authorize(%UserPrincipal{} = actor, tenant, {:grant, _, _, _}),
     do: ApiKeyAccess.authorize_create(actor, "calls", tenant)
 
@@ -38,6 +41,11 @@ defmodule Vxpipe.Calls.DataDestinations do
        do: :ok
 
   defp authorize(_, _, _), do: {:error, :forbidden}
+
+  defp perform(tenant, {:grants, key}, options) do
+    with {:ok, repo} <- Repositories.fetch(options, :variable_grant_repository),
+         do: Repositories.call(repo, :list, [tenant, key])
+  end
 
   defp perform(tenant, {:grant, key, flow, fields}, options) do
     with {:ok, repo} <- Repositories.fetch(options, :variable_grant_repository),

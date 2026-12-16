@@ -22,6 +22,21 @@ defmodule Vxpipe.Persistence.VariableGrantsTest do
     }
   end
 
+  test "administrators can review only the active calls key’s own field grants", ctx do
+    assert {:ok, []} = VariableGrants.list(Repo, ctx.tenant, ctx.key)
+    assert :ok = VariableGrants.replace(Repo, ctx.tenant, ctx.key, ctx.flow, @fields)
+
+    assert VariableGrants.list(Repo, ctx.tenant, ctx.key) ==
+             {:ok, [%{flow_id: ctx.flow, fields: @fields}]}
+
+    for key <- [ctx.admin, ctx.other, "bad"] do
+      assert {:error, :forbidden} = VariableGrants.list(Repo, ctx.tenant, key)
+    end
+
+    assert {:ok, _} = Administration.revoke_api_key(ctx.tenant, ctx.key, ctx.opts)
+    assert {:error, :forbidden} = VariableGrants.list(Repo, ctx.tenant, ctx.key)
+  end
+
   defp flow(tenant) do
     stored = Repo.get_by!(Tenant, key: tenant)
     Repo.insert!(%Flow{tenant_id: stored.id}).id |> Integer.to_string()

@@ -4,6 +4,31 @@ defmodule Vxpipe.Persistence.VariableGrants do
   alias Vxpipe.Persistence.{FlowId, VariableWriteScope}
   alias Vxpipe.Persistence.Schema.{ApiKey, Flow, VariableWriteGrant}
 
+  @doc "Read existing grants without exposing unrelated flows or any key material."
+  def list(repo, tenant, key_id) do
+    with {:ok, scope} <- active_key(tenant, key_id),
+         [_ | _] = rows <-
+           repo.all(
+             from([k, t] in scope,
+               left_join: g in VariableWriteGrant,
+               on: g.api_key_id == k.id,
+               left_join: f in Flow,
+               on: f.id == g.flow_id and f.tenant_id == t.id,
+               order_by: [asc: f.id],
+               select: {f.id, g.fields}
+             )
+           ) do
+      {:ok,
+       for(
+         {id, fields} when is_integer(id) <- rows,
+         VariableWriteScope.valid?(fields),
+         do: %{flow_id: Integer.to_string(id), fields: fields}
+       )}
+    else
+      _ -> {:error, :forbidden}
+    end
+  end
+
   def fetch(repo, tenant, key_id, flow_id) do
     with {:ok, scope} <- scope(tenant, key_id, flow_id),
          fields when is_map(fields) <-
@@ -58,15 +83,23 @@ defmodule Vxpipe.Persistence.VariableGrants do
   end
 
   defp scope(tenant, key_id, flow_id) do
+    with {:ok, key} <- active_key(tenant, key_id) do
+      {:ok,
+       from([_, t] in key,
+         join: f in Flow,
+         on: f.tenant_id == t.id and f.id == ^FlowId.database_id(flow_id)
+       )}
+    end
+  end
+
+  defp active_key(tenant, key_id) do
     with true <- is_binary(tenant) and Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
          {:ok, id} <- Ecto.UUID.cast(key_id) do
       {:ok,
        from(k in ApiKey,
          join: t in assoc(k, :tenant),
-         join: f in Flow,
-         on: f.tenant_id == t.id,
          where:
-           t.key == ^tenant and f.id == ^FlowId.database_id(flow_id) and k.public_id == ^id and
+           t.key == ^tenant and k.public_id == ^id and
              is_nil(k.revoked_at) and "calls" in k.scopes
        )}
     end
