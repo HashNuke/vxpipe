@@ -1,0 +1,333 @@
+defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
+  use ExUnit.Case, async: false
+  import Vxpipe.Console.TestManagedWebCall
+  import Vxpipe.Console.TestDataRequestFlow
+  alias Vxpipe.{Calls, CallEngine}
+  alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
+  alias Vxpipe.Persistence.{DataDestinationStore, DataRequestStore, Repo}
+
+  @moduletag :integration
+  @moduletag capture_log: true
+  @billing_url "https://example.com/billing"
+  @billing_scope %{"billing_info" => ["verified", "reference"]}
+  @billing_values %{"billing_info" => %{"verified" => true, "reference" => "invoice-private-41"}}
+  @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
+
+  setup tags do
+    repository =
+      if tags[:lose_ack] do
+        lost = start_supervised!({Agent, fn -> false end})
+        {__MODULE__, lost}
+      else
+        {DataRequestStore, Repo}
+      end
+
+    c = configure_flow(if(tags[:shared], do: @billing_scope, else: %{}), repository)
+
+    {issued, billing} =
+      if tags[:shared] do
+        {c.issued, c.pin}
+      else
+        {:ok, issued} =
+          DataDestinationStore.create(c.store, c.tenant, @billing_url, @billing_scope)
+
+        {:ok, billing} = DataDestinationStore.resolve(c.store, c.tenant, @billing_url)
+        {issued, billing}
+      end
+
+    flow = dual_flow(billing.url)
+    {:ok, draft} = Calls.save_flow(c.tenant, flow, Keyword.put(c.options, :flow_id, c.spec))
+    assert draft.validation_errors == []
+    {:ok, _} = Calls.publish_flow(c.tenant, c.spec, draft.revision, c.options)
+    {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
+    active = start_call(c)
+    {peer, channel} = ready(active)
+
+    Map.merge(c, %{
+      billing_issued: issued,
+      billing: billing,
+      active: active,
+      principal: principal,
+      peer: peer,
+      channel: channel
+    })
+  end
+
+  def register(_, pin, attempt), do: DataRequestStore.register(Repo, pin, attempt)
+  def fetch(_, pin, id), do: DataRequestStore.fetch(Repo, pin, id)
+
+  def record(lost, pin, digest, receipt) do
+    result = DataRequestStore.record(Repo, pin, digest, receipt)
+
+    if Map.has_key?(receipt, :failed_at) and Agent.get_and_update(lost, &{not &1, true}) do
+      {:error, :unavailable}
+    else
+      result
+    end
+  end
+
+  for shared <- [true, false] do
+    @tag shared: shared
+    test "reverse callbacks across a handoff, shared destination #{shared}", c do
+      {first, intake} = begin_request(c, "intake", c.pin)
+      transfer(c, first, "billing")
+      {second, billing} = begin_request(c, "billing", c.billing)
+      refute intake == billing
+      refute participant(c, "intake") == participant(c, "billing")
+
+      if c.billing.id != c.pin.id do
+        assert callback(c, billing, c.issued, @billing_values).status == 404
+        assert callback(c, intake, c.billing_issued).status == 404
+      end
+
+      assert %{status: 202, body: accepted} =
+               callback(c, billing, c.billing_issued, @billing_values)
+
+      assert accepted["success"] == true and accepted["global_revision"] == 1
+      assert accepted["request_id"] == billing
+      assert %{status: 200, body: failed} = callback(c, intake, c.issued)
+
+      assert %{
+               "failed_at" => time,
+               "request_id" => ^intake,
+               "failure_reason" => "participant_unavailable"
+             } = failed
+
+      assert is_binary(time)
+      refute Map.has_key?(failed, "committed_at")
+      assert %{status: 200, body: ^failed} = callback(c, intake, c.issued)
+
+      assert callback(c, intake, c.issued, put_in(values(), ["customer", "tier"], "changed")).status ==
+               409
+
+      assert {:ok, %{receipt: %{failed_at: failed_at, failure_reason: :participant_unavailable}}} =
+               DataRequestStore.fetch(Repo, c.pin, intake)
+
+      assert DateTime.to_iso8601(failed_at) == time
+      model = resume(c, second, "billing", billing, accepted, @billing_values)
+      transfer(c, model, "intake")
+      assert %{status: 200, body: ^failed} = callback(c, intake, c.issued)
+
+      assert {:ok, live} = Calls.inspect_live_call(c.principal, c.active.call.id, c.options)
+      assert live.live_variable_revision == 1
+
+      assert [%{variable_revision: 1, request_id: ^billing}, %{variable_revision: 0}] =
+               Enum.filter(live.timeline, &(&1.kind == :variable_snapshot))
+
+      assert_quiet(c, "intake")
+      finish(c, c.active)
+      ended = details(c, c.active, c.principal, 1)
+      assert [%{"request_id" => ^billing}] = variable_updates(ended)
+    end
+  end
+
+  @tag lose_ack: true
+  test "concurrent failures preserve the first missing-owner timestamp when the database acknowledgement is lost",
+       c do
+    {first, id} = begin_request(c, "intake", c.pin)
+    transfer(c, first, "billing")
+
+    outcomes =
+      1..6
+      |> Task.async_stream(fn _ -> callback(c, id, c.issued) end,
+        max_concurrency: 6,
+        timeout: 10_000
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    assert Enum.frequencies_by(outcomes, & &1.status) == %{200 => 5, 503 => 1}
+    assert [failed] = outcomes |> Enum.filter(&(&1.status == 200)) |> Enum.uniq()
+
+    assert %{"failed_at" => timestamp, "failure_reason" => "participant_unavailable"} =
+             failed.body
+
+    assert {:ok, %{receipt: %{failed_at: stored}}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert DateTime.to_iso8601(stored) == timestamp
+    transfer(c, ask(c, "billing", "Please go back"), "intake")
+    assert callback(c, id, c.issued) == failed
+
+    assert {:ok, %{live_variable_revision: 0}} =
+             Calls.inspect_live_call(c.principal, c.active.call.id, c.options)
+
+    assert_quiet(c, "intake")
+    finish(c, c.active)
+    assert variable_updates(details(c, c.active, c.principal, 0)) == []
+  end
+
+  test "a returning participant keeps the pending window and receives the first response on the current activation",
+       c do
+    {first, id} = begin_request(c, "intake", c.pin)
+    {:ok, %{target: original}} = DataRequestStore.fetch(Repo, c.pin, id)
+    transfer(c, first, "billing")
+    transfer(c, ask(c, "billing", "Back to intake"), "intake")
+    invoke(ask(c, "intake", "Check this again"), "again", "data_request", %{})
+    assert_receive {:test_agent_runtime_stream, speaker, request}, 5_000
+    refute request.correlation.tool_context.activation_id == original.activation_id
+    assert List.last(request.messages).content =~ "pending"
+    refute_received {:delivery, _, _, _, _}
+    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    provider = resume(c, speaker, "intake", id, pending, values())
+    reply(provider, original.participant_id, "listener", nil)
+    assert %{status: 200, body: settled} = callback(c, id, c.issued)
+    assert is_binary(settled["queued_at"])
+    assert settled["global_revision"] == 1
+    refute_receive {:test_agent_runtime_stream, _, _}, 150
+    finish(c, c.active)
+  end
+
+  defp begin_request(c, key, pin) do
+    provider = ask(c, key, "Please check with " <> key)
+    invoke(provider, "lookup-" <> key, "data_request", %{})
+    assert_receive {:test_agent_runtime_stream, speaker, request}, 5_000
+    assert List.last(request.messages).content =~ "requested"
+    assert_receive {:delivery, worker, path, headers, raw}, 3_000
+    assert path == URI.new!(pin.url).path
+    send(worker, :acknowledge)
+    body = JSON.decode!(raw)
+    id = body["request_id"]
+    assert id =~ @uuid
+    assert id == header(headers, "webhook-id")
+    assert body["agent"]["participant_id"] == participant(c, key)
+    assert {:ok, %{target: target, receipt: nil}} = DataRequestStore.fetch(Repo, pin, id)
+    assert target.participant_key == key
+    assert target.participant_id == participant(c, key)
+    assert target.incarnation_id == c.active.call.incarnation_id
+    {speaker, id}
+  end
+
+  defp ask(c, key, text) do
+    send_rtvi(c.peer, c.channel, "send-text", %{
+      content: text,
+      options: %{run_immediately: true, audio_response: true}
+    })
+
+    next_prompt(c, key, text, System.monotonic_time(:millisecond) + 5_000)
+  end
+
+  defp next_prompt(c, key, text, deadline) do
+    receive do
+      {:test_agent_runtime_stream, provider, request} ->
+        if List.last(request.messages).content =~ text do
+          assert request.correlation.tool_context.agent_participant_id == participant(c, key)
+          provider
+        else
+          assert_transfer_ack(c, request, key)
+          next_prompt(c, key, text, deadline)
+        end
+    after
+      max(0, deadline - System.monotonic_time(:millisecond)) -> flunk("missing caller turn")
+    end
+  end
+
+  defp assert_quiet(c, key) do
+    receive do
+      {:test_agent_runtime_stream, _, request} ->
+        assert_transfer_ack(c, request, key)
+        assert_quiet(c, key)
+    after
+      150 -> :ok
+    end
+  end
+
+  # The outgoing agent can begin acknowledging its own transfer just before retirement.
+  defp assert_transfer_ack(c, request, key) do
+    source = if key == "intake", do: "billing", else: "intake"
+    assert request.correlation.tool_context.agent_participant_id == participant(c, source)
+    message = List.last(request.messages)
+    assert message.origin == :engine
+    assert message.content =~ "tool_invocation_completion"
+    assert message.content =~ ~s("invocation_id":"transfer-#{key}")
+    assert message.content =~ ~s("status":"completed")
+  end
+
+  defp invoke(provider, id, name, args) do
+    {:ok, tool} = ToolCall.new(id: id, name: name, arguments: args)
+    {:ok, response} = ModelResponse.new(text: "", tool_calls: [tool])
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
+  end
+
+  defp resume(c, speaker, key, id, receipt, values) do
+    reply(speaker, participant(c, key), "speaker", "OK")
+    assert_receive {:test_agent_runtime_stream, model, request}, 8_000
+    message = List.last(request.messages)
+    assert message.origin == :engine
+    assert request.correlation.tool_context.agent_participant_id == participant(c, key)
+    event = receipt["event_id"]
+
+    assert %{
+             "event" => "call_variables_updated",
+             "data" => %{"event_id" => ^event, "request_id" => ^id, "changes" => ^values}
+           } = JSON.decode!(message.content)
+
+    model
+  end
+
+  defp transfer(c, provider, key) do
+    id = "transfer-" <> key
+    invoke(provider, id, "transfer", %{"destination" => key})
+    result = wait_tool(c.peer, c.channel, id, System.monotonic_time(:millisecond) + 6_000)
+    assert result == %{"status" => "completed", "destination" => key}
+
+    assert {:ok, _} =
+             CallEngine.participant_snapshot(c.tenant, c.active.call.room_id, participant(c, key))
+  end
+
+  defp wait_tool(peer, channel, id, deadline) do
+    receive do
+      {:ex_webrtc, ^peer, {:data, ^channel, raw}} ->
+        refute raw =~ "invoice-private-41"
+        refute raw =~ "call_variables_updated"
+
+        case JSON.decode!(raw) do
+          %{
+            "type" => "llm-function-call-stopped",
+            "data" => %{"tool_call_id" => ^id, "result" => result}
+          } ->
+            result
+
+          _ ->
+            wait_tool(peer, channel, id, deadline)
+        end
+    after
+      max(0, deadline - System.monotonic_time(:millisecond)) ->
+        flunk("missing RTVI result for #{id}")
+    end
+  end
+
+  defp participant(c, key), do: Map.fetch!(c.active.call.plan.participants, key).participant_id
+
+  defp variable_updates(result) do
+    for %{"value" => %{"variable_update" => update}} <- result["timeline"], do: update
+  end
+
+  defp dual_flow(url) do
+    flow = source()
+
+    intake =
+      flow["participants"]["intake"]
+      |> Map.merge(%{"description" => "Intake", "transfers" => ["billing"]})
+
+    billing =
+      intake
+      |> Map.merge(%{
+        "prompt" => "Help with billing.",
+        "description" => "Billing",
+        "transfers" => ["intake"],
+        "variable_permissions" => %{"billing_info" => ["read"]}
+      })
+      |> put_in(["tools", "data_request", "settings", "url"], url)
+      |> put_in(["tools", "data_request", "settings", "success_field"], %{
+        "section" => "billing_info",
+        "variable" => "verified"
+      })
+
+    flow
+    |> Map.put("tool_visibility", "full")
+    |> put_in(["participants", "intake"], intake)
+    |> put_in(["participants", "billing"], billing)
+    |> put_in(
+      ["call_variables", "sections", "billing_info"],
+      section(%{"verified" => "boolean", "reference" => "string"})
+    )
+  end
+end
