@@ -64,6 +64,19 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatches do
     end
   end
 
+  defp respond(
+         conn,
+         {:ok,
+          %{
+            request_id: id,
+            failed_at: %DateTime{} = time,
+            failure_reason: :participant_unavailable
+          }}
+       )
+       when is_binary(id) do
+    json(conn, 200, %{request_id: id, failed_at: time, failure_reason: "participant_unavailable"})
+  end
+
   defp respond(conn, {:ok, %{committed_at: %DateTime{}} = receipt}) do
     public = Map.take(receipt, [:global_revision, :section_revisions, :committed_at, :event_id])
 

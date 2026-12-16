@@ -215,26 +215,35 @@ Content-Type: application/json
 {"variables":{"crm_info":{"acquired":true,"customer_id":"C42"},"customer":{"tier":"gold"}}}
 ```
 
-A valid response commits all submitted fields together and automatically
-notifies the active agent of the fields it can read. A `false` outcome also
-commits accompanying fields. The URL ID identifies the attempt across agent
-transfers. Omit query parameters and the Idempotency-Key header. If your client
-supplies that header, its value must equal the request ID.
+The request ID identifies the agent that requested the data. Omit query
+parameters and the Idempotency-Key header. If your client supplies that
+header, its value must equal the request ID.
 
-The receipt records UTC timestamps. The first valid response sets
-`committed_at` once. Delivery follows these rules.
+If the requesting agent has left the call, a valid response returns HTTP 200
+with a failure receipt. No variables change and no agent receives an event.
+This result is final even if the agent returns later.
+
+```json
+{"request_id":"84c6848e-dab5-4807-92e2-d38fb3b41cdb","failed_at":"2026-12-16T12:31:03.123456Z","failure_reason":"participant_unavailable"}
+```
+
+If the requesting agent is present, Vxpipe commits all submitted fields
+together, including accompanying data when the success field is `false`.
+Only that agent receives the changes it can read. A busy agent receives
+them at a safe turn boundary. The receipt records the UTC commit time
+`committed_at` and tracks delivery with two more timestamps.
 
 | HTTP | `queued_at` | `superseded_at` | Meaning |
 | --- | --- | --- | --- |
 | 202 | null | null | The write committed and delivery is pending. |
-| 200 | Timestamp | null | The active agent queue accepted the event. |
-| 200 | null | Timestamp | An evidence change or retry withdrew the event before delivery. |
+| 200 | Timestamp | null | The requesting agent’s queue accepted the event. |
+| 200 | null | Timestamp | A transfer, evidence change, revocation or retry withdrew the event before delivery. |
 
 Queue acceptance does not guarantee speech or durable history. After a lost
 acknowledgement or 503, repeat the same body at the same URL. The receipt
 keeps the original revisions and any timestamps already recorded.
 A replay causes no second update or agent turn. Changing the submitted
-values after commit returns 409. Correct invalid fields (422) before expiry.
+values after a commit or failure returns 409. Correct invalid fields (422) before expiry.
 A missing or inaccessible request returns 404. A recognized expired attempt
 or ended call returns 410.
 

@@ -31,7 +31,13 @@ defmodule Vxpipe.CallEngine.DataRequest.Index do
             :activation_id
           ])
 
-        resolve(attempt.binding.destination === destination, route)
+        with {:ok, _} <- resolve(attempt.binding.destination === destination, route),
+             :ok <- Vxpipe.CallEngine.DataRequest.Revocation.callback(state.requests, attempt) do
+          case Map.fetch(state.requests.receipts, {:data_request, destination.id, id}) do
+            {:ok, reservation} -> {:ok, route, reservation}
+            :error -> {:ok, route}
+          end
+        end
 
       _ ->
         {:error, :not_found}
