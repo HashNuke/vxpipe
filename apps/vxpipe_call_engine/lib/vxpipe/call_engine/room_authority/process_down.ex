@@ -15,6 +15,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
     StartupReadiness
   }
 
+  def handle(monitor, reason, state) when is_map_key(state.data_deliveries, monitor) do
+    {:noreply, Vxpipe.CallEngine.RoomAuthority.DataWait.worker_down(state, monitor, reason)}
+  end
+
   def handle(monitor, _reason, %{data_wait: %{cue: %{monitor: monitor}}} = state)
       when is_reference(monitor) do
     state = Vxpipe.CallEngine.RoomAuthority.DataPlayback.lost(state)

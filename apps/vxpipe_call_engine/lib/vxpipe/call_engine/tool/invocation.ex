@@ -164,6 +164,9 @@ defmodule Vxpipe.CallEngine.Tool.Invocation do
     %{context | deadline_ms: Deadline.evaluation(context.deadline_ms, timeout)}
   end
 
+  defp execution_context({:platform, Vxpipe.CallEngine.Tool.DataRequest}, context, timeout),
+    do: %{context | deadline_ms: Deadline.evaluation(context.deadline_ms, timeout)}
+
   defp execution_context(_, context, _), do: context
 
   defp report(outcome, state) do
