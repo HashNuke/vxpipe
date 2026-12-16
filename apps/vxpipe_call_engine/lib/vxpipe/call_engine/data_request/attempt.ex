@@ -20,5 +20,5 @@ defmodule Vxpipe.CallEngine.DataRequest.Attempt do
     :revisions,
     :variables
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [caller_messages: nil]
 end

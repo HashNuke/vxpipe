@@ -59,7 +59,11 @@ defmodule Vxpipe.AgentRuntime.Session do
     GenServer.call(server, {:request, :caller, input, correlation}, timeout)
   end
 
-  @doc "Revalidates host permission at session admission for a caller or private reply."
+  @doc """
+  Revalidates host permission at session admission for a caller or private reply.
+  An optional host observer receives the admitted caller correlation and
+  its own opaque token before model work starts. Private replies are excluded.
+  """
   @spec request_guarded(
           server(),
           :caller | :private,
@@ -69,11 +73,18 @@ defmodule Vxpipe.AgentRuntime.Session do
           | {:feedback, String.t(), String.t(), nil | (-> term())},
           map(),
           (-> boolean()),
-          timeout()
+          timeout(),
+          {pid(), term()} | nil
         ) :: {:ok, Result.t()} | {:error, atom()}
-  def request_guarded(server, kind, input, correlation, permitted?, timeout)
-      when kind in [:caller, :private] and is_function(permitted?, 0) do
-    GenServer.call(server, {:request_guarded, kind, input, correlation, permitted?}, timeout)
+  def request_guarded(server, kind, input, correlation, permitted?, timeout, observer \\ nil)
+      when kind in [:caller, :private] and is_function(permitted?, 0) and
+             (is_nil(observer) or
+                (is_tuple(observer) and tuple_size(observer) == 2 and is_pid(elem(observer, 0)))) do
+    GenServer.call(
+      server,
+      {:request_guarded, kind, input, correlation, permitted?, observer},
+      timeout
+    )
   catch
     :exit, _reason -> {:error, :unavailable}
   end
@@ -218,12 +229,16 @@ defmodule Vxpipe.AgentRuntime.Session do
   end
 
   @impl true
-  def handle_call({:request_guarded, kind, input, correlation, permitted?}, caller, state) do
+  def handle_call(
+        {:request_guarded, kind, input, correlation, permitted?, observer},
+        caller,
+        state
+      ) do
     if permitted?.() do
       message =
         case {kind, input} do
           {:caller, input} ->
-            {:request, :caller, input, correlation}
+            {:request, :caller, input, correlation, observer}
 
           {:private, {:feedback, feedback, trigger}} ->
             {:request_private, feedback, correlation, trigger, nil}
@@ -241,8 +256,11 @@ defmodule Vxpipe.AgentRuntime.Session do
     end
   end
 
+  def handle_call({:request, origin, input, correlation}, caller, state),
+    do: handle_call({:request, origin, input, correlation, nil}, caller, state)
+
   def handle_call(
-        {:request, origin, input, correlation},
+        {:request, origin, input, correlation, observer},
         caller,
         %{status: :idle} = state
       ) do
@@ -258,6 +276,12 @@ defmodule Vxpipe.AgentRuntime.Session do
 
         with {:ok, request} <- Request.new(input, correlation, origin: request_origin) do
           state = admit_input(state, request)
+
+          if observable?(request.origin, observer != nil) do
+            {pid, token} = observer
+            send(pid, {:agent_runtime_caller_admitted, correlation, token})
+          end
+
           start_request(state, request, caller, %{retry_tool_result?: origin == :tool_result})
         else
           {:error, reason} -> {:reply, {:error, reason}, state}
@@ -302,7 +326,7 @@ defmodule Vxpipe.AgentRuntime.Session do
     {:reply, {:error, :busy}, state}
   end
 
-  def handle_call({:request, _origin, _input, _correlation}, _caller, state) do
+  def handle_call({:request, _origin, _input, _correlation, _observer}, _caller, state) do
     {:reply, {:error, :busy}, state}
   end
 
@@ -756,6 +780,10 @@ defmodule Vxpipe.AgentRuntime.Session do
     _ = Process.cancel_timer(state.request_timer)
     %{state | request_timer: nil}
   end
+
+  @doc false
+  def observable?(:caller, true), do: true
+  def observable?(_, _), do: false
 
   defp emit(destination, event), do: send(destination, {:agent_runtime_event, event})
 end

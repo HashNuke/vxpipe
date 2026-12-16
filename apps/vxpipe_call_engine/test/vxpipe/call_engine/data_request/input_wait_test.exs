@@ -18,6 +18,122 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitTest do
     TestDataRequestVoice.start(speech_to_text: true)
   end
 
+  test "the dispatch freezes only the accepted caller inputs in order", ctx do
+    assert_receive {:test_stt_transport_started, stt, _}
+    submit(ctx.room, ctx.caller, "My reference is C42", "identify")
+    assert_receive {:test_agent_runtime_stream, provider, _}
+    reply(provider, :listener, nil)
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "identify"}}
+    turn(stt, "StartOfTurn", 1, "interim")
+    turn(stt, "EndOfTurn", 2, "Please check")
+    assert_receive {:test_agent_runtime_stream, _, _}
+    assert {:dispatch, attempt} = DataWait.request(ctx.context)
+    assert attempt.caller_messages == ["My reference is C42", "Please check"]
+    refute inspect(attempt) =~ "C42"
+    stored = Map.fetch!(:sys.get_state(ctx.writer).requests.attempts, attempt.id)
+    assert stored.caller_messages == nil
+    detach(ctx)
+    assert :sys.get_state(ctx.authority).data_messages == %{}
+  end
+
+  test "an incomplete caller history rejects the export before spending the budget", ctx do
+    fill_history(ctx)
+    assert {:error, :caller_context_too_large} = DataWait.request(ctx.context)
+    assert :sys.get_state(ctx.writer).requests.attempts == %{}
+    assert :sys.get_state(ctx.authority).data_wait == nil
+  end
+
+  test "overflow cannot mask an existing receipt or a successful binding", ctx do
+    assert {:dispatch, attempt} = DataWait.request(ctx.context)
+    assert {:ok, _} = TestDataRequestVoice.respond(Map.put(ctx, :id, attempt.id))
+    assert_receive {:test_agent_runtime_stream, provider, _}
+    reply(provider, :listener, nil)
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{}}
+    fill_history(ctx)
+    assert {:ok, :requested} = DataWait.request(ctx.context)
+    assert {:ok, :succeeded} = DataWait.request(%{ctx.context | tool_call_id: "new"})
+    assert map_size(:sys.get_state(ctx.writer).requests.attempts) == 1
+  end
+
+  defp fill_history(ctx) do
+    for i <- 1..17 do
+      id = "turn-#{i}"
+      submit(ctx.room, ctx.caller, String.duplicate("a", 4_000), id)
+      assert_receive {:test_agent_runtime_stream, provider, _}, 1_000
+      reply(provider, :listener, nil)
+      assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^id}}, 1_000
+    end
+  end
+
+  test "an admitted message survives an interruption before the room observes admission", ctx do
+    alias Vxpipe.CallEngine.AgentActivationSupervisor
+    session = AgentActivationSupervisor.child_ref(ctx.context.activation_id, :session)
+    :ok = :sys.suspend(session)
+
+    try do
+      command = submit(ctx.room, ctx.caller, "A", "first")
+      :ok = :sys.suspend(ctx.authority)
+
+      try do
+        caller = self()
+        second = %{command | id: "another", correlation_id: "second", content: "B"}
+
+        pending =
+          Task.async(fn ->
+            TestTransferConnection.run(second, fn ->
+              ref = :gen_server.send_request(ctx.authority, {:send_text, second})
+              send(caller, :second_queued)
+              :gen_server.wait_response(ref, 2_000)
+            end)
+          end)
+
+        assert_receive :second_queued, 1000
+        :ok = :sys.resume(session)
+        assert_receive {:test_agent_runtime_stream, _, _}, 1000
+        :ok = :sys.resume(ctx.authority)
+        assert {:reply, :ok} = Task.await(pending)
+        assert_receive {:test_agent_runtime_stream, _, _}, 1000
+        assert {:dispatch, attempt} = DataWait.request(ctx.context)
+        assert attempt.caller_messages == ["A", "B"]
+      after
+        :sys.resume(ctx.authority)
+      end
+    after
+      :sys.resume(session)
+    end
+  end
+
+  test "another attachment cannot overwrite the current caller history", ctx do
+    alias Vxpipe.CallEngine.Command.AttachConnection
+
+    identity = [
+      tenant_id: ctx.room.tenant_id,
+      actor_id: "actor-demo",
+      room_id: ctx.room.room_id,
+      incarnation_id: ctx.room.incarnation_id,
+      participant_id: ctx.caller.participant_id,
+      deadline: DateTime.add(DateTime.utc_now(), 10, :second)
+    ]
+
+    {:ok, attach} = AttachConnection.new([connection_id: "second"] ++ identity)
+    assert {:ok, _} = TestTransferConnection.attach(attach, nil)
+
+    for {id, text} <- [{"second", "B1"}, {"idle-human", "A1"}, {"second", "B2"}] do
+      {:ok, command} =
+        SendText.new([connection_id: id, correlation_id: text, content: text] ++ identity)
+
+      assert :ok = TestTransferConnection.send_text(command)
+      assert_receive {:test_agent_runtime_stream, provider, _}
+      reply(provider, :listener, nil)
+      assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^text}}
+    end
+
+    binding = :sys.get_state(ctx.authority).connections["second"]
+    context = %{ctx.context | attachment: binding.attachment, connection_id: "second"}
+    assert {:dispatch, attempt} = DataWait.request(context)
+    assert attempt.caller_messages == ["B1", "B2"]
+  end
+
   test "a late reservation cannot reinstall a detached caller deadline", ctx do
     :sys.suspend(ctx.writer)
     context = Map.put(ctx.context, :admit_by, System.monotonic_time(:millisecond) + 2_000)

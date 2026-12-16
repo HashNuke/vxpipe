@@ -607,6 +607,35 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     settle_and_assert_reply(context, output)
   end
 
+  for human_stt? <- [false, true] do
+    test "recipient history captures one final caller message with human STT #{human_stt?}" do
+      ctx = room(unquote(human_stt?), Voice.tools(%{}))
+
+      if unquote(human_stt?) do
+        push_human_stt(ctx)
+        assert_caller_text(ctx)
+      end
+
+      push_sts(ctx)
+      unless unquote(human_stt?), do: assert_caller_text(ctx)
+      settle_and_assert_reply(ctx, collect_output(ctx.sink, []))
+      assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+      assert attempt.caller_messages == ["HI"]
+    end
+  end
+
+  test "an external transcript visible only to the caller stays out of the export" do
+    ctx =
+      room(true, Voice.tools(%{}), :morse, "provider", false, false,
+        media_policy: %{transcript_routes: %{"caller" => ["caller"]}}
+      )
+
+    push_human_stt(ctx)
+    assert_caller_text(ctx)
+    assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+    assert attempt.caller_messages == []
+  end
+
   test "a continuous native decoder owns the caller before it has recognized a letter" do
     ctx = room(false, Voice.tools(%{}), :duplex)
     push_sts(%{ctx | pcm: binary_part(ctx.pcm, 0, 640)})

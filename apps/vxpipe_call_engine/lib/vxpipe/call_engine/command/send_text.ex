@@ -40,6 +40,7 @@ defmodule Vxpipe.CallEngine.Command.SendText do
               [
                 schema_version: @schema_version,
                 attachment: nil,
+                caller_observer: nil,
                 model_input: nil,
                 source_transcript_policy: nil,
                 tenant_timezone: "UTC"
@@ -57,6 +58,7 @@ defmodule Vxpipe.CallEngine.Command.SendText do
           correlation_id: String.t(),
           content: String.t(),
           attachment: reference() | nil,
+          caller_observer: {pid(), term()} | nil,
           model_input: Vxpipe.AgentRuntime.Input.t() | nil,
           source_transcript_policy: map() | nil,
           run_immediately: boolean(),
