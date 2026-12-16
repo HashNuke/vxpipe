@@ -2,7 +2,7 @@ import { sameToolTarget } from "./prompt-tools";
 import { editSource, requireIdentifier } from "./editSource";
 import { agent } from "./edits";
 import { repointToolMentions } from "./prompt-mentions";
-import type { SourceDocument, ToolMentionTarget, ToolSelection } from "./types";
+import type { DataRequestSettings, SourceDocument, ToolMentionTarget, ToolSelection } from "./types";
 
 const reservedNames = new Set(["transfer", "read_variables", "update_variables", "update_variable"]);
 export const toolIdentity = (tool: Pick<ToolSelection, "type" | "tool" | "integration">) => JSON.stringify([tool.type, tool.integration ?? "", tool.tool]);
@@ -75,4 +75,8 @@ export function setTool(document: SourceDocument, participantKey: string, previo
 function selectionToTarget(selection: ToolSelection): ToolMentionTarget {
   if (selection.type === "mcp") return { type: "mcp", integration: selection.integration!, tool: selection.tool };
   return { type: selection.type, tool: selection.tool } as ToolMentionTarget;
+}
+export function fieldLabel(settings?: Pick<DataRequestSettings, "success_field">) {
+  const field = settings?.success_field;
+  return field ? field.section + "." + field.variable : "";
 }

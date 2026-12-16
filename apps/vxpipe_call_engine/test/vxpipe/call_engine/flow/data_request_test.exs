@@ -152,4 +152,35 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
     assert {:error, %{code: :invalid_flow}} = parse(nested)
     assert {:ok, _} = parse(put_in(input, properties ++ ["other.found"], flag))
   end
+
+  test "retains explicit export approval and validates protected action references" do
+    path = [:participants, "intake", :tools, "data_request", :settings]
+
+    policy =
+      Map.merge(@settings, %{
+        export_approved: true,
+        evidence_sections: [],
+        protected_tools: ["hangup"],
+        protected_transfers: []
+      })
+
+    input =
+      source()
+      |> put_in(path, policy)
+      |> put_in([:participants, "intake", :tools, "hangup"], %{type: "platform", tool: "hangup"})
+
+    assert {:ok, flow} = parse(input)
+    assert flow.participants["intake"].tools["data_request"].settings.export_approved
+
+    for invalid <- [
+          %{protected_tools: ["data_request"]},
+          %{protected_tools: ["missing"]},
+          %{protected_transfers: ["other"]},
+          %{evidence_sections: ["missing"]},
+          %{export_approved: "true"}
+        ] do
+      assert {:error, %{code: :invalid_flow}} =
+               parse(put_in(input, path, Map.merge(policy, invalid)))
+    end
+  end
 end
