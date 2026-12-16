@@ -29,6 +29,13 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
   test "editor receives only the destination URL and write scope" do
     catalog = EditorToolCatalog.list("demo", options(@pin))
     assert catalog.destinations == [Map.take(@pin, [:url, :fields])]
+
+    assert [%{type: "platform", tool: "data_request"}] =
+             Enum.filter(catalog.tools, &(&1.tool == "data_request"))
+
+    unconfigured = EditorToolCatalog.list("demo", data_destination_repository: nil)
+    refute Map.has_key?(unconfigured, :destinations)
+    refute Enum.any?(unconfigured.tools, &(&1.tool == "data_request"))
   end
 
   test "resolve only explicitly approved exports and the correct tenant and output scope" do
