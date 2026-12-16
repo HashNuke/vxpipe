@@ -138,6 +138,43 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
     end
   end
 
+  def assert_setters(details, response, api) do
+    assert [
+             %{
+               "id" => original,
+               "value" => %{
+                 "variable_update" => %{
+                   "event_id" => ^response,
+                   "source" => "data_request",
+                   "success" => true
+                 }
+               }
+             },
+             %{
+               "id" => later,
+               "value" => %{"variable_update" => %{"event_id" => ^api, "source" => "api"}}
+             }
+           ] =
+             Enum.filter(
+               details["timeline"],
+               &(&1["value"]["event_kind"] == "call_variables_updated")
+             )
+
+    refute original == later
+    sections = details["variables"]["value"]["sections"]
+
+    for {section, name, event, item} <- [
+          {"crm_info", "acquired", response, original},
+          {"crm_info", "customer_id", response, original},
+          {"customer", "name", response, original},
+          {"customer", "marketing_opt_in", response, original},
+          {"customer", "tier", api, later}
+        ] do
+      assert %{"last_setter" => %{"event_id" => ^event, "conversation_item_id" => ^item}} =
+               Enum.find(sections[section]["properties"], &(&1["path"] == [name]))
+    end
+  end
+
   def header(headers, name), do: Map.fetch!(Map.new(headers), name)
 
   defp configure_engine(options, transport) do
