@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     Vxpipe.CallEngine.TestDataRequestHTTP.configure()
 
     Voice.start(
+      billing_transfer: tags[:transfer] || false,
       wait_sounds: if(tags[:silent], do: nil, else: %{call_setup: nil}),
       settings: %{timeout_seconds: tags[:seconds] || 120, evidence_sections: ["crm"]},
       tools: %{"lookup_test" => %{type: "host", tool: "lookup_test"}},
@@ -38,6 +39,53 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     :ok = TestAudioOutputSink.complete_interrupt(ctx.sink)
     assert_receive {:DOWN, ^monitor, :process, ^player, :normal}, 1_000
     assert_resume(ctx, "call_variables_updated")
+  end
+
+  @tag transfer: :keypad
+  test "a keypad transfer retires the wait sound and the next agent cannot inherit its decision",
+       ctx do
+    {ctx, _} = announce(ctx, initiate(ctx), "first", false)
+    release_playback(ctx.sink)
+    {player, audio} = playing(ctx)
+    monitor = Process.monitor(player)
+
+    supervisor =
+      :sys.get_state(ctx.authority).participant_supervisors[ctx.context.agent_participant_id]
+
+    owner = Process.monitor(GenServer.whereis(supervisor))
+
+    assert {:ok, :started} =
+             Vxpipe.CallEngine.TestTransferConnection.run(ctx.context, fn ->
+               Vxpipe.CallEngine.keypad_input(
+                 ctx.room.tenant_id,
+                 ctx.room.room_id,
+                 ctx.room.incarnation_id,
+                 ctx.caller.participant_id,
+                 "6",
+                 %{source: :media_stream, event_id: "lookup:transfer"}
+               )
+             end)
+
+    assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 1_000
+    assert_receive {:DOWN, ^monitor, :process, ^player, :normal}, 1_000
+    assert_receive {:DOWN, ^owner, :process, _, _}, 2_000
+    state = :sys.get_state(ctx.authority)
+    assert state.data_wait == nil
+    assert state.data_playback == nil
+    assert {:ok, %{failure_reason: :participant_unavailable}} = Voice.respond(ctx)
+    refute_received {:test_agent_runtime_stream, _, _}
+  end
+
+  test "an explicit rejection ends the music before the failure reaches the agent", ctx do
+    {ctx, _} = announce(ctx, initiate(ctx), "first", false)
+    release_playback(ctx.sink)
+    {player, audio} = playing(ctx)
+    monitor = Process.monitor(player)
+    rejected = put_in(ctx.values["crm"]["found"], false)
+    assert {:ok, %{queued_at: nil}} = Voice.respond(rejected)
+    assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 1_000
+    assert_receive {:DOWN, ^monitor, :process, ^player, :normal}, 1_000
+    assert %{"success" => false} = assert_resume(ctx, "call_variables_updated")
   end
 
   test "a silent agent completion never starts music", ctx do
