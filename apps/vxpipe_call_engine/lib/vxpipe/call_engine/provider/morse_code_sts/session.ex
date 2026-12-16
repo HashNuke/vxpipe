@@ -283,9 +283,17 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     end
   end
 
-  def handle_call({:send_tool_result, call_ref, _result}, _from, state)
+  def handle_call({:send_tool_result, call_ref, result}, _from, state)
       when is_reference(call_ref) do
     case Map.fetch(state.pending_tools, call_ref) do
+      {:ok, %{name: "data_request"}} ->
+        next = %{state | pending_tools: Map.delete(state.pending_tools, call_ref)}
+
+        case Vxpipe.CallEngine.Provider.MorseCode.DataRequest.announcement(result) do
+          {:ok, text} -> start_reply(next, :tool_reply_started, call_ref, text)
+          :silent -> {:reply, :ok, next}
+        end
+
       {:ok, _tool} ->
         {:reply, :ok, %{state | pending_tools: Map.delete(state.pending_tools, call_ref)}}
 
@@ -500,17 +508,22 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     turn = make_ref()
 
     with {:ok, _encoder} <- Encoder.start(state.config, text),
-         :ok <-
-           Event.emit(state.channel, :input_submitted,
-             request_ref: reference,
-             provenance: :locally_measured
-           ),
+         :ok <- submit_reply(state, kind, reference),
          :ok <-
            Event.emit(state.channel, kind, request_ref: reference, turn_ref: turn) do
       {:reply, :ok, put_pending_reply(state, turn, text)}
     else
       _failure -> {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
     end
+  end
+
+  defp submit_reply(_, :tool_reply_started, _), do: :ok
+
+  defp submit_reply(state, _, reference) do
+    Event.emit(state.channel, :input_submitted,
+      request_ref: reference,
+      provenance: :locally_measured
+    )
   end
 
   defp put_pending_reply(state, turn, reply) do

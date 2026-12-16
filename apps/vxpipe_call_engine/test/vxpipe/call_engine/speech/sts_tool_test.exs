@@ -32,6 +32,66 @@ defmodule Vxpipe.CallEngine.Speech.STSToolTest do
     assert :ok = Session.ack(session, next)
   end
 
+  for {retry?, announcement} <- [{false, "CHECKING"}, {true, "RETRYING"}] do
+    test "an accepted lookup says #{announcement} without inventing caller input" do
+      session = start_session()
+      assert :ok = Session.push_text(session, "TOOL data_request {}")
+
+      for kind <- [:input_submitted, :input_transcript] do
+        assert_receive {:vxpipe_speech, %Event{session: ^session, kind: ^kind} = event}
+        assert :ok = Session.ack(session, event)
+      end
+
+      assert_receive {:vxpipe_speech,
+                      %Event{session: ^session, kind: :tool_call, call_ref: ref} = tool}
+
+      assert :ok = Session.ack(session, tool)
+      assert_receive {:vxpipe_speech, %Event{session: ^session, kind: :turn_ended} = ended}
+      assert :ok = Session.ack(session, ended)
+      result = %{"status" => "requested", "retry" => unquote(retry?)}
+      assert :ok = Session.send_tool_result(session, ref, result)
+
+      assert_receive {:vxpipe_speech,
+                      %Event{
+                        session: ^session,
+                        kind: :tool_reply_started,
+                        request_ref: ^ref,
+                        turn_ref: turn
+                      } = started}
+
+      assert :ok = Session.ack(session, started)
+      assert {:ok, _} = Session.admit_output(session, turn)
+
+      assert_receive {:vxpipe_speech,
+                      %Event{
+                        session: ^session,
+                        kind: :output_transcript,
+                        text: unquote(announcement)
+                      } = spoken}
+
+      assert :ok = Session.ack(session, spoken)
+
+      for kind <- [:turn_ended, :input_transcript, :input_submitted],
+          do: refute_received({:vxpipe_speech, %Event{session: ^session, kind: ^kind}})
+    end
+  end
+
+  test "only the current tool command can start one legacy reply" do
+    alias Vxpipe.CallEngine.Speech.STSInput
+    ref = make_ref()
+    event = %Event{kind: :tool_reply_started, request_ref: ref, turn_ref: make_ref()}
+    state = %{input: %{command: %{operation: {:tool_result, ref, %{}}}}}
+
+    assert {:error, :stale_request} =
+             STSInput.accept_start(%{event | request_ref: make_ref()}, state)
+
+    assert {:error, :stale_request} =
+             STSInput.accept_start(%{event | kind: :opening_started}, state)
+
+    assert {:ok, ^event, next} = STSInput.accept_start(event, state)
+    assert {:error, :stale_request} = STSInput.accept_start(event, next)
+  end
+
   test "unknown tool associations cannot accept results" do
     session = start_session()
     provider = Session.provider(session)

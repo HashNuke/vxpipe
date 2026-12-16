@@ -13,13 +13,22 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.ToolReply do
 
   def publish(state, context, call, result) do
     {bursts, []} = BurstResponses.input_accepted(state.bursts, context)
-    state = %{state | pending_tools: Map.delete(state.pending_tools, call), bursts: bursts}
+    {tool, pending} = Map.pop!(state.pending_tools, call)
+    state = %{state | pending_tools: pending, bursts: bursts}
 
-    with {:ok, text} <- text(state.config, result),
+    with {:ok, text} <- reply_text(tool.name, state.config, result),
          {:ok, pcm} <- Encoder.encode(state.config, text) do
-      Hold.queue_tool_reply(state, %{text: text, pcm: pcm})
+      Hold.queue_tool_reply(state, %{text: text, pcm: pcm, context: context})
+    else
+      :silent -> {:ok, state}
+      error -> error
     end
   end
+
+  defp reply_text("data_request", _, result),
+    do: Vxpipe.CallEngine.Provider.MorseCode.DataRequest.announcement(result)
+
+  defp reply_text(_, config, result), do: text(config, result)
 
   def follow_up(state, text) do
     case trigger(text) do

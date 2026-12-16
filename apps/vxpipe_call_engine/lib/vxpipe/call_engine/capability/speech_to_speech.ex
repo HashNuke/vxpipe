@@ -586,7 +586,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   end
 
   defp handle_event(%Event{kind: kind} = event, state)
-       when kind in [:opening_started, :platform_started] do
+       when kind in [:opening_started, :platform_started, :tool_reply_started] do
     case Session.ack(state.session, event) do
       :ok -> admit_reply(event.turn_ref, event.sequence, state)
       {:error, _reason} -> stop_unavailable(:provider_failed, state)

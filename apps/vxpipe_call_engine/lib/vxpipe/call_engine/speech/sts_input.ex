@@ -84,10 +84,14 @@ defmodule Vxpipe.CallEngine.Speech.STSInput do
   def accept_start(
         %Event{kind: kind, request_ref: reference} = event,
         %{
-          input: %{command: %{operation: {operation, reference, _}}, submitted?: true} = input
+          input: %{command: %{operation: {operation, reference, _}}} = input
         } = state
       ) do
-    if start_matches?(kind, operation) and not Map.get(input, :agent_started?, false),
+    # Tool results are ordered by the same input slot, without fabricating a
+    # second text submission or attributing a turn to the caller.
+    usable? = operation == :tool_result or Map.get(input, :submitted?, false)
+
+    if usable? and start_matches?(kind, operation) and not Map.get(input, :agent_started?, false),
       do: {:ok, event, %{state | input: Map.put(input, :agent_started?, true)}},
       else: {:error, :stale_request}
   end
@@ -95,6 +99,7 @@ defmodule Vxpipe.CallEngine.Speech.STSInput do
   def accept_start(_event, _state), do: {:error, :stale_request}
 
   @doc false
+  def start_matches?(:tool_reply_started, :tool_result), do: true
   def start_matches?(:platform_started, :platform_event), do: true
   def start_matches?(:opening_started, :begin_opening), do: true
   def start_matches?(_, _), do: false
