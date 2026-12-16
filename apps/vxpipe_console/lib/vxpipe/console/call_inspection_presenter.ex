@@ -17,6 +17,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     CallTimelineEntry,
     PreparedCall,
     UsageReport,
+    VariableActivity,
     VariableSnapshot
   }
 
@@ -33,7 +34,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   @spec present(CallInspectionResult.t()) :: map()
   def present(%CallInspectionResult{} = result) do
     plan = result.prepared_call.plan
-    targets = CallTimeline.targets(result.history.facts)
+    variables = VariableActivity.project(result.history.variable_snapshots, plan.call_variables)
+    targets = CallTimeline.targets(result.history.facts, variables.updates)
     participants = participants(result.prepared_call, result.history)
     sequences = usage_observation_sequences(result.history)
     {metrics, metrics_availability} = metrics(result.usage, sequences)
@@ -43,8 +45,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       "call" => call(result.call, result.prepared_call, recording(result)),
       "incarnation" => incarnation(result.prepared_call),
       "participants" => participants,
-      "timeline" => timeline(result.history, participants, plan, targets),
-      "variables" => variables(result.history, plan.call_variables, targets),
+      "timeline" => timeline(result.history, participants, plan, targets, variables.updates),
+      "variables" => variables(variables.history, plan.call_variables, targets),
       "guardrails" => CallInspectionGuardrails.entities(result.history, result.usage, sequences),
       "metrics" => metrics ++ rewrite_metrics(result.history),
       "metrics_availability" => metrics_availability,
@@ -264,7 +266,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     |> Enum.map(&%{"name" => &1, "description" => ""})
   end
 
-  defp timeline(%CallHistory{} = history, participants, plan, targets) do
+  defp timeline(%CallHistory{} = history, participants, plan, targets, updates) do
     participant_names =
       Map.new(participants, fn entity -> {entity["id"], entity["value"]["name"]} end)
 
@@ -282,13 +284,35 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       )
       |> Enum.map(&timeline_entity(&1, %{names: participant_names, plan: plan, targets: targets}))
 
-    (ordinary ++ tool_entities(history.timeline))
+    (ordinary ++ tool_entities(history.timeline) ++ Enum.map(updates, &update_entity/1))
     |> Enum.sort_by(fn entity ->
       {DateTime.to_unix(entity["occurred_at"], :microsecond), entity["source_sequence"],
        entity["id"]}
     end)
     |> Enum.map(&encode_timeline_time/1)
   end
+
+  defp update_entity(snapshot) do
+    %{
+      "id" => snapshot.id,
+      "kind" => "activity",
+      "revision" => snapshot.global_revision,
+      "occurred_at" => snapshot.occurred_at,
+      "value" => %{
+        "id" => snapshot.id,
+        "occurred_at" => instant(snapshot.occurred_at),
+        "kind" => "call",
+        "event_kind" => "call_variables_updated",
+        "text" => update_label(snapshot.action),
+        "variable_update" => snapshot.payload
+      }
+    }
+  end
+
+  @doc false
+  def update_label(:cleared), do: "Data request decision cleared"
+  def update_label(:response), do: "Data request response"
+  def update_label(:api), do: "API update"
 
   defp timeline_entity(%CallTimelineEntry{kind: kind} = entry, context)
        when kind in [:accepted_input, :agent_output_generated] do
@@ -471,7 +495,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   defp activity_kind(_kind), do: "call"
 
   defp variables(
-         %CallHistory{variable_snapshots: %{latest: %VariableSnapshot{} = snapshot} = history},
+         %{latest: %VariableSnapshot{} = snapshot} = history,
          definitions,
          targets
        ) do
@@ -498,7 +522,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     }
   end
 
-  defp variables(%CallHistory{}, _definitions, _targets), do: unavailable("not-captured")
+  defp variables(%{latest: nil}, _definitions, _targets), do: unavailable("not-captured")
 
   defp metrics({:available, %UsageReport{amounts: amounts}}, observation_sequences) do
     metrics =

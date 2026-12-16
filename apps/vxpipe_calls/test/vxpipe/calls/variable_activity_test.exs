@@ -33,7 +33,7 @@ defmodule Vxpipe.Calls.VariableActivityTest do
     history = %VariableSnapshotHistory{snapshots: [later, first], latest: later}
     projection = VariableActivity.project(history, @definitions)
     assert [response, edit] = projection.updates
-    payload = VariableActivity.payload(response)
+    payload = response.payload
 
     assert payload == %{
              "source" => "data_request",
@@ -50,7 +50,7 @@ defmodule Vxpipe.Calls.VariableActivityTest do
              }
            }
 
-    assert VariableActivity.payload(edit) == %{
+    assert edit.payload == %{
              "source" => "api",
              "global_revision" => 3,
              "event_id" => "edited",
@@ -79,12 +79,13 @@ defmodule Vxpipe.Calls.VariableActivityTest do
     limited = %{sections: %{"profile" => %{schema: %{"properties" => %{"tier.name" => %{}}}}}}
     history = %VariableSnapshotHistory{snapshots: [first], latest: first}
     projection = VariableActivity.project(history, limited)
-    assert [item] = projection.updates
-    assert item == projection.history.latest
+    assert [activity] = projection.updates
+    item = projection.history.latest
     assert item.sections == %{"profile" => %{revision: 2, value: %{"tier.name" => "literal"}}}
     assert item.changed_paths_by_section == %{"profile" => [["tier.name"]]}
-    payload = VariableActivity.payload(item)
+    payload = activity.payload
     refute Map.has_key?(payload, "success")
+    refute Map.has_key?(payload, "decision_cleared")
     refute JSON.encode!(payload) =~ "gold"
     assert VariableActivity.project(history, %{sections: %{}}).updates == []
     assert VariableActivity.project(history, nil).updates == []
@@ -94,7 +95,7 @@ defmodule Vxpipe.Calls.VariableActivityTest do
     item = %{response() | changed_paths_by_section: %{"crm" => []}}
     history = %VariableSnapshotHistory{snapshots: [item], latest: item}
     assert [visible] = VariableActivity.project(history, @definitions).updates
-    assert %{"changes" => %{"crm" => []}, "success" => false} = VariableActivity.payload(visible)
+    assert %{"changes" => %{"crm" => []}, "success" => false} = visible.payload
   end
 
   test "a removed descendant is shown as cleared even if its parent is now scalar" do
@@ -103,7 +104,7 @@ defmodule Vxpipe.Calls.VariableActivityTest do
     history = %VariableSnapshotHistory{snapshots: [item], latest: item}
     assert [visible] = VariableActivity.project(history, @definitions).updates
 
-    assert %{"path" => ["tier", "name"], "value" => nil} in VariableActivity.payload(visible)[
+    assert %{"path" => ["tier", "name"], "value" => nil} in visible.payload[
              "changes"
            ]["profile"]
   end
@@ -125,7 +126,7 @@ defmodule Vxpipe.Calls.VariableActivityTest do
 
     history = %VariableSnapshotHistory{snapshots: [last, first], latest: last}
     projection = VariableActivity.project(history, @definitions)
-    assert [^first] = projection.updates
+    assert [%{id: "response"}] = projection.updates
     assert [^first] = projection.visible_snapshots
     assert projection.history.latest.global_revision == 4
     assert projection.history.latest.sections["profile"].value["tier.name"] == "new"
@@ -189,6 +190,32 @@ defmodule Vxpipe.Calls.VariableActivityTest do
 
     assert [%{"last_setter" => nil}, %{"last_setter" => %{"event_id" => "received"}}] =
              props["profile"]
+  end
+
+  test "a retry clears its own decision without inventing a second callback" do
+    first = response()
+
+    reset = %{
+      first
+      | id: "reset",
+        event_id: "clear",
+        global_revision: 3,
+        success: nil,
+        changed_paths_by_section: %{"crm" => [["found"]]},
+        sections: put_in(first.sections, ["crm", :value, "found"], nil)
+    }
+
+    history = %VariableSnapshotHistory{snapshots: [reset, first], latest: reset}
+    projection = VariableActivity.project(history, @definitions)
+    assert [received, cleared] = projection.updates
+    refute Map.has_key?(received.payload, "decision_cleared")
+
+    assert %{"decision_cleared" => true, "event_id" => "clear", "request_id" => @id} =
+             cleared.payload
+
+    targets = CallTimeline.targets([], projection.updates)
+    props = Vxpipe.Calls.VariableProperties.project(@definitions, projection.history, targets)
+    assert [%{"last_setter" => %{"conversation_item_id" => "reset"}} | _] = props["crm"]
   end
 
   defp response do

@@ -1,12 +1,15 @@
 defmodule Vxpipe.Persistence.CallDetailsVariablesProjection do
   @moduledoc false
 
-  alias Vxpipe.Calls.{CallTimeline, VariableProperties, VariableSnapshot}
+  alias Vxpipe.Calls.{CallTimeline, VariableActivity, VariableProperties, VariableSnapshot}
   alias Vxpipe.Persistence.CallDetailsSourceRead
   alias Vxpipe.Persistence.CallDetailsTimestamp
 
   @spec project(CallDetailsSourceRead.t()) :: map()
-  def project(%CallDetailsSourceRead{variable_snapshots: history} = read) do
+  def project(%CallDetailsSourceRead{variable_snapshots: snapshots} = read) do
+    projection = VariableActivity.project(snapshots, read.call.plan.call_variables)
+    history = projection.history
+
     %{
       "latest_revision" => latest_revision(history.latest),
       "sections" => latest_sections(history.latest),
@@ -14,10 +17,23 @@ defmodule Vxpipe.Persistence.CallDetailsVariablesProjection do
         VariableProperties.project(
           read.call.plan.call_variables,
           history,
-          CallTimeline.targets(read.facts)
+          CallTimeline.targets(read.facts, projection.updates)
         ),
-      "history" => Enum.map(history.snapshots, &snapshot/1)
+      "history" => Enum.map(projection.visible_snapshots, &snapshot/1)
     }
+    |> put_updates(Enum.map(projection.updates, &update/1))
+  end
+
+  # Preserve older documents when no external response exists.
+  @doc false
+  def put_updates(variables, []), do: variables
+
+  def put_updates(variables, updates), do: Map.put(variables, "updates", updates)
+
+  defp update(snapshot) do
+    snapshot.payload
+    |> Map.put("id", snapshot.id)
+    |> Map.put("occurred_at", CallDetailsTimestamp.format(snapshot.occurred_at))
   end
 
   defp snapshot(%VariableSnapshot{} = snapshot) do
