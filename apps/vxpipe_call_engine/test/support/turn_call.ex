@@ -62,6 +62,14 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
       end
 
     participants =
+      if Keyword.get(options, :billing_transfer) == :keypad do
+        keys = %{"caller" => %{"6" => %{type: "transfer", participant: "billing"}}}
+        put_in(participants, ["receiver", :keypad_actions], keys)
+      else
+        participants
+      end
+
+    participants =
       if Keyword.get(options, :second_human, false),
         do: Map.put(participants, "second", caller),
         else: participants
