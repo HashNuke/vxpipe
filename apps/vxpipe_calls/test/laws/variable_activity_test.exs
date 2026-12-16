@@ -19,4 +19,14 @@ defmodule Vxpipe.Calls.VariableActivityLawsTest do
     law(visible_accept(), expects: VariableActivity.outcome(true, true) == true)
     law(no_decision(), expects: VariableActivity.outcome(true, nil) == nil)
   end
+
+  # Only declared sections reach this check. An original no-op retains
+  # its provenance, a fully filtered set of changed paths does not.
+  laws "hidden participant writes cannot leave a target in the timeline" do
+    law(filtered(), expects: not VariableActivity.attributable?([[:secret]], [], false))
+    law(kept(), expects: VariableActivity.attributable?([[:id], [:secret]], [[:id]], false))
+    law(unchanged(), expects: VariableActivity.attributable?([], [], true))
+    law(legacy(), expects: VariableActivity.attributable?(nil, nil, true))
+    law(partial_legacy(), expects: not VariableActivity.attributable?(nil, nil, false))
+  end
 end

@@ -91,6 +91,69 @@ defmodule Vxpipe.Calls.VariableActivityTest do
     assert VariableActivity.project(history, nil).updates == []
   end
 
+  for source <- [:model, :dtmf] do
+    test "#{source} paths and values follow the same declarations before and after the first callback" do
+      original = response()
+
+      restricted = %{
+        sections: %{"profile" => %{schema: %{"properties" => %{"tier.name" => %{}}}}}
+      }
+
+      earlier = %{
+        original
+        | source: unquote(source),
+          id: "local",
+          global_revision: 1,
+          request_id: nil,
+          success: nil,
+          section: "profile",
+          section_revision: 1,
+          changed_paths_by_section: nil,
+          changed_paths: [["tier", "name"], ["tier.name"]],
+          event_id: "local-event",
+          command_id: "local-command",
+          correlation_id: "local-correlation",
+          participant_id: "agent",
+          activation_id: "activation",
+          source_participant_id: "caller"
+      }
+
+      for later <- [[], [original]] do
+        snapshots = [earlier | later]
+        history = %VariableSnapshotHistory{snapshots: snapshots, latest: List.last(snapshots)}
+        projection = VariableActivity.project(history, restricted)
+        assert [local | _] = projection.visible_snapshots
+        assert local.event_id == "local-event"
+        assert local.changed_paths == [["tier.name"]]
+
+        assert local.sections == %{
+                 "profile" => %{revision: 2, value: %{"tier.name" => "literal"}}
+               }
+
+        # Older participant writes have no changed paths. Preserve their
+        # provenance only when their original section is fully visible.
+        legacy = %{earlier | changed_paths: nil}
+        older = %{history | snapshots: [legacy], latest: legacy}
+        assert [^legacy] = VariableActivity.project(older, @definitions).visible_snapshots
+        limited = VariableActivity.project(older, restricted)
+        assert limited.visible_snapshots == []
+        assert limited.history.latest.event_id == nil
+        assert limited.history.latest.sections == local.sections
+
+        hidden = %{earlier | section: "crm", changed_paths: [["found"]]}
+        history = %{history | snapshots: [hidden | later], latest: List.last([hidden | later])}
+        projection = VariableActivity.project(history, restricted)
+        assert length(projection.visible_snapshots) == length(later)
+        [item | _] = projection.history.snapshots
+        assert item.source == nil
+        assert item.event_id == nil
+        assert item.command_id == nil
+        assert item.changed_paths == nil
+        refute Map.has_key?(item.sections, "crm")
+      end
+    end
+  end
+
   test "an authorized no-op remains a response without reattributing unchanged leaves" do
     item = %{response() | changed_paths_by_section: %{"crm" => []}}
     history = %VariableSnapshotHistory{snapshots: [item], latest: item}
