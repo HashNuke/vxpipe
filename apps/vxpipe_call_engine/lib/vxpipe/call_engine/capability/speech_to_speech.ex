@@ -34,6 +34,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{
     CallerEvents,
+    DataEvents,
     Failure,
     HistoryBarrier,
     Hold,
@@ -179,6 +180,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           room_history_barrier?: Keyword.get(options, :room_history_barrier?, false),
           pending_reseed_barrier: nil,
           agent_id: Keyword.fetch!(options, :agent_id),
+          activation_id: Keyword.get(options, :activation_id),
+          data_events: %{},
           human_id: Keyword.fetch!(options, :human_id),
           provider: provider,
           session: session,
@@ -379,6 +382,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     {:noreply, state}
   end
 
+  def handle_info({:vxpipe_data_dispatch, owner, entry}, %{owner: owner} = state),
+    do: DataEvents.dispatch(entry, state)
+
   def handle_info({:vxpipe_sts_published_history, owner, entry}, state),
     do: HistoryBarrier.published(state, owner, entry)
 
@@ -551,7 +557,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     end
   end
 
-  defp handle_event(%Event{kind: :opening_started} = event, state) do
+  defp handle_event(%Event{kind: kind} = event, state)
+       when kind in [:opening_started, :platform_started] do
     case Session.ack(state.session, event) do
       :ok -> admit_reply(event.turn_ref, event.sequence, state)
       {:error, _reason} -> stop_unavailable(:provider_failed, state)
