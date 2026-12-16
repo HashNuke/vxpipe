@@ -45,6 +45,9 @@ defmodule Vxpipe.CallEngine.CallVariables do
     end
   end
 
+  def request_data(server, context),
+    do: GenServer.call(server, {:request_data, context}, @call_timeout)
+
   @spec read(GenServer.server(), ReadCallVariables.t(), timeout()) ::
           {:ok, map()} | {:error, Error.t()}
   def read(server, %ReadCallVariables{} = command, timeout \\ @call_timeout) do
@@ -85,6 +88,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
         room_id: plan.room_id,
         incarnation_id: incarnation_id,
         sections: plan.call_variables.sections,
+        requests: Vxpipe.CallEngine.DataRequest.Ledger.new(plan),
         grants: grants,
         archival_port: ArchivalPort.new(Keyword.get(options, :archive_handoff)),
         inspection_port: InspectionPort.new(plan),
@@ -138,6 +142,11 @@ defmodule Vxpipe.CallEngine.CallVariables do
       end
 
     {:reply, result, state}
+  end
+
+  def handle_call({:request_data, context}, _from, state) do
+    {reply, next} = Vxpipe.CallEngine.DataRequest.Ledger.admit(state, context)
+    {:reply, reply, next}
   end
 
   def handle_call({:update, command}, _from, state) do
