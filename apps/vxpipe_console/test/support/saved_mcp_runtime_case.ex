@@ -5,7 +5,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
   import Plug.Conn, only: [put_req_header: 3]
 
   alias ExWebRTC.PeerConnection
-  alias Vxpipe.{CallEngine, Calls}
+  alias Vxpipe.Calls
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
   alias Vxpipe.Calls.Administration
   alias Vxpipe.CallEngine.RemoteMCPWireServer
@@ -419,18 +419,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
     end
   end
 
-  def close_admitted_call(c, call) do
-    case CallEngine.monitor_room_completion(c.tenant, call.room_id, call.incarnation_id) do
-      {:ok, monitor} ->
-        CallEngine.end_call(c.tenant, call.room_id, call.incarnation_id)
-        assert_receive {:DOWN, ^monitor, :process, _, _}, 5_000
-
-      {:error, _} ->
-        :ok
-    end
-
-    :ok
-  end
+  defdelegate close_admitted_call(c, call), to: Vxpipe.Console.Test.ManagedPhoneCall
 
   def owned_mcp(c, call) do
     participant = Map.fetch!(call.plan.participants, "assistant")
