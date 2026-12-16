@@ -11,6 +11,16 @@ defmodule Vxpipe.CallEngine.DataRequest.AccessLawsTest do
     law(retained(), expects: Access.unchanged?(:grant, :grant))
   end
 
+  # Subject keys are grouped across all returned sections. Model arguments
+  # must match a single non-null value, preserving its original type.
+  laws "protected tool argument identity" do
+    law(exact(), expects: Access.argument?([3], 3))
+    law(coerced(), expects: not Access.argument?([3], 3.0))
+    law(null_value(), expects: not Access.argument?([nil], nil))
+    law(ambiguous(), expects: not Access.argument?([3, 3], 3))
+    law(absent(), expects: not Access.argument?(nil, 3))
+  end
+
   # Inputs come from the room ledger and exact response comparison.
   laws "protected dispatch" do
     law(undecided(), expects: Access.grant?(nil, true) == false)

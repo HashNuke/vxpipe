@@ -512,7 +512,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     assert {:ok, _} =
              CallVariables.patch(server, auth, request.id, %{
-               "customer" => %{"found" => true, "id" => "verified"}
+               "customer" => %{"found" => true, "id" => "verified"},
+               "intake" => %{"priority" => 3}
              })
 
     assert {:ok, %{"timezone" => "UTC"}} = run.()
@@ -521,6 +522,9 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     assert access.(caller, {:tool, "lookup", %{"id" => "verified"}})
     refute access.(caller, {:tool, "lookup", %{"id" => "other"}})
     refute access.(caller, {:tool, "lookup", %{"account" => "other"}})
+    assert access.(caller, {:tool, "lookup", %{"priority" => 3}})
+    refute access.(caller, {:tool, "lookup", %{"priority" => 3.0}})
+    refute access.(caller, {:tool, "lookup", %{"found" => true}})
 
     api =
       Map.merge(Map.take(request, [:tenant_id, :call_id, :incarnation_id]), %{
