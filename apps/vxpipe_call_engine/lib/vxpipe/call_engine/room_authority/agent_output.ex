@@ -36,7 +36,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
   @spec continuation_started(pid(), ContinueAgent.t(), State.t()) :: State.t()
   def continuation_started(capability, %ContinueAgent{} = command, %State{} = state) do
     if authorized_continuation?(capability, command, state) do
-      TurnState.put(state, command)
+      state
+      |> TurnState.put(command)
+      |> Vxpipe.CallEngine.RoomAuthority.DataPlayback.started(command)
     else
       state
     end
@@ -524,6 +526,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
     archive_recorder = ArchiveRecorder.delivered_output(state.archive_recorder, request)
 
     state = %{state | archive_recorder: archive_recorder}
+    state = TurnState.update(state, request, &Map.put(&1, :spoken?, true))
     state = OutputHistory.confirm(state, request, request.output_id, request.text)
     settle_speech_segment(request, connection, state)
   end
@@ -648,6 +651,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
       command.tenant_id == state.snapshot.tenant_id and command.room_id == state.snapshot.room_id and
       command.incarnation_id == state.snapshot.incarnation_id and
       not TurnState.active?(state, command) and
+      not MapSet.member?(
+        state.retired_data_cues,
+        {command.source_command_id, command.tool_call_id}
+      ) and
       continuation_active?(state.text_capability, capability, command)
   end
 

@@ -25,7 +25,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataInput do
 
   defp available_native?(_, _, _), do: false
 
+  def foreground(%{data_playback: %{player: player}} = state, nil) do
+    # The monitor releases caller input only after the player has
+    # interrupted its sink. Its death cannot strand the continuation.
+    Vxpipe.CallEngine.WaitSounds.Player.stop(player)
+    %{state | data_wait: nil}
+  end
+
   def foreground(state, wait) do
+    if state.data_wait != wait,
+      do: Vxpipe.CallEngine.RoomAuthority.DataPlayback.cancel(state.data_wait)
+
     target = wait || state.data_wait
     if target, do: apply_gate(state, target, if(wait, do: :begin, else: :end))
     %{state | data_wait: wait}

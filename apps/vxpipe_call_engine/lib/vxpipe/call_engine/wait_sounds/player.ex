@@ -103,6 +103,13 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
   end
 
   @impl true
+  # Start inert. The room must revalidate the wait after asynchronous
+  # supervisor admission, before this episode can produce any audio.
+  def handle_continue(:run, %{phase: :data_request} = state) do
+    notify(state, :prepared)
+    {:noreply, %{state | mode: :paused}, @request_timeout_ms}
+  end
+
   def handle_continue(:run, state), do: {:noreply, start_run(state)}
 
   @impl true
@@ -143,6 +150,9 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
   def handle_cast(_message, state), do: {:noreply, state}
 
   @impl true
+  def handle_info(:timeout, %{phase: :data_request, mode: :paused} = state),
+    do: finish_stopped(state)
+
   def handle_info({:push_due, correlation}, %{run: %{correlation: correlation}} = state),
     do: {:noreply, push_next(%{state | push_timer: nil})}
 
@@ -442,6 +452,7 @@ defmodule Vxpipe.CallEngine.WaitSounds.Player do
   defp notify(state, status) do
     observation =
       case status do
+        :prepared -> :paused
         {:paused, _position} -> :paused
         {:failed, _reason} -> :failed
         terminal -> terminal

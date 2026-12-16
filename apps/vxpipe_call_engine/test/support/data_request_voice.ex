@@ -22,6 +22,7 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
             Keyword.get(options, :tools, %{}),
             tools(Keyword.get(options, :settings, %{}))
           ),
+        wait_sounds: Keyword.get(options, :wait_sounds),
         host_tools: Keyword.get(options, :host_tools, %{}),
         call_variables: sections(),
         variable_permissions: %{"crm" => ["read"]}

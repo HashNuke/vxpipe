@@ -72,6 +72,7 @@ defmodule Vxpipe.CallEngine.TestVoiceToolRoom do
         agent_protocol: protocol,
         billing_transfer: Keyword.get(options, :billing_transfer, false),
         tools: Map.merge(idle, Keyword.get(options, :tools, %{})),
+        wait_sounds: Keyword.get(options, :wait_sounds),
         host_tools: Keyword.get(options, :host_tools, %{})
       )
 

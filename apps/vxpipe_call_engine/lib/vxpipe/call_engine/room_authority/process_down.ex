@@ -15,6 +15,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
     StartupReadiness
   }
 
+  def handle(monitor, _reason, %{data_wait: %{cue: %{monitor: monitor}}} = state)
+      when is_reference(monitor) do
+    state = Vxpipe.CallEngine.RoomAuthority.DataPlayback.lost(state)
+    {:noreply, CallerIdle.reconcile(state)}
+  end
+
+  def handle(monitor, _reason, %{data_playback: %{monitor: monitor, wait: wait}} = state) do
+    if state.data_wait == nil, do: Vxpipe.CallEngine.RoomAuthority.DataInput.release(state, wait)
+    {:noreply, CallerIdle.reconcile(%{state | data_playback: nil})}
+  end
+
   def handle(monitor, _reason, %{entry_run: %{monitor: monitor}} = state) do
     StartupReadiness.failed(state, :entry_start_failed)
     {:stop, :entry_start_failed, state}
