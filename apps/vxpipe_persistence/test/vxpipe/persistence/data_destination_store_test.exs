@@ -70,6 +70,28 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:error, :not_found} = DataDestinationStore.resolve(ctx, tenant, @url)
   end
 
+  test "callback tokens resolve exactly one active destination without a tenant parameter", %{
+    ctx: ctx,
+    tenant: tenant
+  } do
+    other = "example-tenant-b"
+    {:ok, first} = DataDestinationStore.create(ctx, tenant, @url, @scope)
+    {:ok, second} = DataDestinationStore.create(ctx, other, @url, @scope)
+    {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
+    {:ok, different} = DataDestinationStore.resolve(ctx, other, @url)
+    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, first.callback_token)
+    assert {:ok, ^different} = DataDestinationStore.authenticate(ctx, second.callback_token)
+    assert {:ok, rotated} = DataDestinationStore.rotate(ctx, tenant, pin.id)
+    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, rotated.callback_token)
+    assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
+
+    for invalid <- [first.callback_token, rotated.callback_token, rotated.signing_key, nil, "bad"] do
+      assert {:error, :unauthorized} = DataDestinationStore.authenticate(ctx, invalid)
+    end
+
+    assert {:ok, ^different} = DataDestinationStore.authenticate(ctx, second.callback_token)
+  end
+
   test "malformed pins and non-JSON field names fail closed", %{ctx: ctx, tenant: tenant} do
     for pin <- [
           %{},

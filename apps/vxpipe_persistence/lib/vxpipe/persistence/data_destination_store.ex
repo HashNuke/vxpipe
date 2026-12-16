@@ -48,16 +48,33 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     repo.all(from(d in active(tenant), order_by: d.url), @private) |> Enum.map(&pin(tenant, &1))
   end
 
-  def authenticate(ctx, tenant, "vxd_" <> <<_::binary-size(43)>> = token) do
+  def authenticate(ctx, "vxd_" <> <<_::binary-size(43)>> = token) do
     repo = ctx[:repo]
+    token_digest = digest(token)
 
-    case repo.get_by(active(tenant), [callback_digest: digest(token)], @private) do
-      nil -> {:error, :unauthorized}
-      row -> {:ok, pin(tenant, row)}
-    end
+    query =
+      from(d in DataDestination,
+        join: t in Tenant,
+        on: t.id == d.tenant_id,
+        where: is_nil(d.disabled_at) and d.callback_digest == ^token_digest,
+        select: %{tenant: t.key, id: d.id, revision: d.revision, fields: d.fields, url: d.url}
+      )
+
+    callback(repo.one(query, @private))
   end
 
-  def authenticate(_, _, _), do: {:error, :unauthorized}
+  def authenticate(_, _), do: {:error, :unauthorized}
+
+  @doc false
+  def callback(nil), do: {:error, :unauthorized}
+  def callback(destination), do: {:ok, destination}
+
+  def authenticate(ctx, tenant, token) do
+    case authenticate(ctx, token) do
+      {:ok, %{tenant: ^tenant}} = found -> found
+      _ -> {:error, :unauthorized}
+    end
+  end
 
   def signing_keys(ctx, %{tenant: tenant, id: id} = expected) when is_binary(tenant) do
     repo = ctx[:repo]
