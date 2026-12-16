@@ -14,14 +14,54 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
       when state.requests.room == room and is_reference(token) do
     case Map.fetch(state.requests.accepted, id) do
       {:ok, {^token, ^notice}} ->
-        if current?(state.requests, notice), do: {:ok, state}, else: {{:error, :stale}, state}
+        if current?(state.requests, notice) do
+          {:ok, state}
+        else
+          {{:error, :stale}, update_in(state.requests.accepted, &Map.delete(&1, id))}
+        end
 
       _ ->
         pending(state, notice, {:accept, token}, room)
     end
   end
 
+  # Queue acknowledgement is retryable until actual dispatch. A deferred
+  # turn may still lose its authority before it reaches the provider.
+  def deliver(state, %Notice{event_id: id} = notice, {:consumed, token}, room)
+      when state.requests.room == room and is_reference(token) do
+    case Map.fetch(state.requests.accepted, id) do
+      {:ok, {^token, ^notice}} ->
+        next = update_in(state.requests.accepted, &Map.delete(&1, id))
+        {:ok, next |> close_wait(notice) |> discard_replacement(notice)}
+
+      _ ->
+        {{:error, :stale}, state}
+    end
+  end
+
   def deliver(state, %Notice{} = notice, action, room), do: pending(state, notice, action, room)
+
+  # A revocation racing dispatch replaces the unstarted status. When
+  # dispatch actually won, drop only that replacement, never a later change
+  # to an established Boolean decision.
+  defp discard_replacement(state, %{status: status, request_id: id})
+       when status in [:timeout, :delivery_failed] do
+    withdraw(state, fn
+      %{request_id: ^id, status: :invalidated, changes: changes} -> map_size(changes) == 0
+      _ -> false
+    end)
+  end
+
+  defp discard_replacement(state, _), do: state
+
+  defp close_wait(state, notice) do
+    update_in(state.requests.owners[notice.participant_id].lifecycle, fn life ->
+      if life.id == notice.request_id and
+           (life.wait == notice.status or (life.wait == :withdrawn and notice.status == :response)),
+         do: %{life | wait: nil},
+         else: life
+    end)
+  end
 
   defp current?(ledger, notice) do
     owner = Map.fetch!(ledger.owners, notice.participant_id)
@@ -29,7 +69,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
 
     ledger.connection == notice.connection and life.id == notice.request_id and
       owner.activation_id == notice.activation_id and
-      (notice.status != :response or is_boolean(life.success))
+      (notice.status != :response or is_boolean(life.success)) and
+      (notice.status not in [:delivery_failed, :timeout] or life.wait == notice.status)
   end
 
   defp pending(state, notice, action, room) do
@@ -50,7 +91,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
   end
 
   defp perform(state, notice, :withdraw, _, _) do
-    {:ok, settle(state, notice.event_id, :superseded_at)}
+    {:ok, state |> settle(notice.event_id, :superseded_at) |> close_wait(notice)}
   end
 
   # Reading the payload is retryable. Only acknowledge after the room has

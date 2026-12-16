@@ -36,6 +36,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   # submission uncertain, so release the reservation without replaying it.
   def dispatched(%{data_dispatch: {ref, pid, entry}} = state, pid, event, :started)
       when entry.notice.event_id == event do
+    _ = request(entry.notice, {:consumed, entry.ticket})
+
     if entry.command != nil and TurnState.active?(state, entry.command) do
       # Keep the monitor until playout settles. The room no longer needs
       # the private input once the coordinator owns it.
@@ -62,6 +64,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
       state = %{state | data_events: [backoff(entry) | state.data_events]}
       if state.data_event_timer, do: state, else: schedule(state)
     else
+      _ = request(entry.notice, {:consumed, entry.ticket})
       CallerIdle.reconcile(state)
     end
   end

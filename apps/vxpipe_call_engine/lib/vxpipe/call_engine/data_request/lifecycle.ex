@@ -13,6 +13,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
     :success,
     attempts: 0,
     invocations: %{},
+    # A transport failure can end the wait while the application still has
+    # time to respond. Silent evidence invalidation does the converse.
+    wait: nil,
     pending: false
   ]
 
@@ -48,6 +51,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
            id: id,
            success: nil,
            deadline: now + state.window,
+           wait: :waiting,
            pending: true
        }}
     else
@@ -63,7 +67,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
 
   def settle(state, id, success, now) when is_boolean(success) do
     if settleable?(state.pending, state.id == id, now < state.deadline),
-      do: {:ok, %{state | pending: false, success: success}},
+      do: {:ok, %{state | pending: false, wait: :response, success: success}},
       else: {:error, :expired}
   end
 
@@ -71,7 +75,16 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
   @doc false
   def settleable?(pending, matches, timely), do: pending and matches and timely
 
-  def invalidate(state), do: %{state | pending: false, success: nil}
+  def invalidate(state, notify? \\ true) do
+    wait =
+      cond do
+        notify? -> nil
+        state.wait == :response -> :withdrawn
+        true -> state.wait
+      end
+
+    %{state | pending: false, wait: wait, success: nil}
+  end
 
   defp uuid do
     <<a::48, _::4, b::12, _::2, c::62>> = :crypto.strong_rand_bytes(16)
