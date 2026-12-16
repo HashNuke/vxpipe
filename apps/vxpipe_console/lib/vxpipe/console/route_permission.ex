@@ -22,6 +22,17 @@ defmodule Vxpipe.Console.RoutePermission do
 
   def for_request("GET", ["api", "account", "connections"]), do: :authenticated
 
+  def for_request(method, ["api", "tenants", tenant, "data-destinations"])
+      when method in ["GET", "POST"],
+      do: {:tenant, "tenant_services.write", tenant}
+
+  def for_request("POST", ["api", "tenants", tenant, "data-destinations", _id, operation])
+      when operation in ["rotate", "retire-previous"],
+      do: {:tenant, "tenant_services.write", tenant}
+
+  def for_request("DELETE", ["api", "tenants", tenant, "data-destinations", _id]),
+    do: {:tenant, "tenant_services.write", tenant}
+
   def for_request("POST", ["api", "tenants", tenant, "mcp-connections", _id, "oauth"]),
     do: {:tenant, "tenant_services.write", tenant}
 
