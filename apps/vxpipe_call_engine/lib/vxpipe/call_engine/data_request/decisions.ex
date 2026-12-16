@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.DataRequest.Decisions do
   @moduledoc "Keeps trusted decisions and their nullable room projections in sync."
   alias Vxpipe.CallEngine.CallVariables.{ArchivalPort, ExternalPatch, InspectionPort}
-  alias Vxpipe.CallEngine.DataRequest.Lifecycle
+  alias Vxpipe.CallEngine.DataRequest.{Lifecycle, Notifications}
   alias Vxpipe.CallEngine.Id
 
   def initialize(state) do
@@ -58,6 +58,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
     event = %{
       source: :data_request,
       request_id: owner.lifecycle.id,
+      recipient_activation_id: owner.activation_id,
       success: nil,
       status: reason,
       event_id: Id.generate(:event),
@@ -68,7 +69,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
       changed_paths_by_section: %{}
     }
 
-    if notify, do: put_in(state.requests.pending[event.event_id], {nil, event}), else: state
+    if notify, do: update_in(state.requests, &Notifications.enqueue(&1, nil, event)), else: state
   end
 
   defp clear(state, owner, reason, notify) do
@@ -80,6 +81,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
     event = %{
       source: :data_request,
       request_id: owner.lifecycle.id,
+      recipient_activation_id: owner.activation_id,
       success: nil,
       status: reason,
       event_id: Id.generate(:event),
@@ -98,7 +100,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
         sections: Map.put(state.sections, name, updated)
     }
 
-    next = if notify, do: put_in(next.requests.pending[event.event_id], {nil, event}), else: next
+    next =
+      if notify, do: update_in(next.requests, &Notifications.enqueue(&1, nil, event)), else: next
+
     snapshot = ExternalPatch.snapshot(next, event)
     :ok = ArchivalPort.handoff(next.archival_port, snapshot)
     :ok = InspectionPort.offer(next.inspection_port, snapshot)

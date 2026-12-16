@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   """
   alias Vxpipe.CallEngine.{CallVariables, Id}
   alias Vxpipe.CallEngine.CallVariables.UpdateSnapshot
-  alias Vxpipe.CallEngine.DataRequest.Lifecycle
+  alias Vxpipe.CallEngine.DataRequest.{Lifecycle, Notifications}
   alias Vxpipe.CallEngine.Command.PatchVariables
 
   def apply_patch(
@@ -111,7 +111,14 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
          :ok <- PatchVariables.current(command),
          :ok <-
            current(state, principal.request, values, Map.get(command.principal, :recipients, %{})),
-         {:ok, requests} <- settle(state.requests, principal.request, success, values) do
+         {:ok, requests} <-
+           settle(
+             state.requests,
+             principal.request,
+             success,
+             values,
+             Map.get(command.principal, :recipient_activation_id)
+           ) do
       event_id = Id.generate(:event)
       revision = state.global_revision + 1
       revisions = Map.new(values, fn {name, _} -> {name, Map.fetch!(sections, name).revision} end)
@@ -133,6 +140,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       event =
         Map.merge(receipt, %{
           source: principal.source,
+          recipient_activation_id: Map.get(command.principal, :recipient_activation_id),
           changes: values,
           changed_paths_by_section: paths
         })
@@ -141,7 +149,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
 
       requests =
         if notify,
-          do: put_in(requests.pending[event_id], {principal.key, event}),
+          do: Notifications.enqueue(requests, principal.key, event),
           else: requests
 
       next = %{state | requests: requests, sections: sections, global_revision: revision}
@@ -248,9 +256,9 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     end)
   end
 
-  defp settle(ledger, nil, _, _), do: {:ok, ledger}
+  defp settle(ledger, nil, _, _, _), do: {:ok, ledger}
 
-  defp settle(ledger, request, success, values) do
+  defp settle(ledger, request, success, values, activation) do
     owner = ledger.owners[request.participant_id]
 
     with {:ok, next} <-
@@ -270,7 +278,12 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
           else: %{}
 
       {:ok,
-       put_in(ledger.owners[request.participant_id], %{owner | lifecycle: next, subject: subject})}
+       put_in(ledger.owners[request.participant_id], %{
+         owner
+         | lifecycle: next,
+           subject: subject,
+           activation_id: activation || request.activation_id
+       })}
     end
   end
 

@@ -1,5 +1,105 @@
 defmodule Vxpipe.CallEngine.DataRequest.Notifications do
   @moduledoc "Keeps pending delivery and the replayable response receipt in sync."
+  alias Vxpipe.AgentRuntime.Input
+  alias Vxpipe.CallEngine.DataRequest.{Notice, ReceiptRecorder}
+
+  def enqueue(ledger, key, event) do
+    attempt = Map.fetch!(ledger.attempts, event.request_id)
+    notice = Notice.new(attempt, event)
+    if is_pid(ledger.room), do: send(ledger.room, {:vxpipe_data_request, notice})
+    put_in(ledger.pending[event.event_id], {key, Map.put(event, :queue_token, make_ref())})
+  end
+
+  def deliver(state, %Notice{event_id: id} = notice, {:accept, token}, room)
+      when state.requests.room == room and is_reference(token) do
+    case Map.fetch(state.requests.accepted, id) do
+      {:ok, {^token, ^notice}} -> {:ok, state}
+      _ -> pending(state, notice, {:accept, token}, room)
+    end
+  end
+
+  def deliver(state, %Notice{} = notice, action, room), do: pending(state, notice, action, room)
+
+  defp pending(state, notice, action, room) do
+    ledger = state.requests
+
+    with true <- room == ledger.room,
+         {:ok, {_, event}} <- Map.fetch(ledger.pending, notice.event_id),
+         {:ok, attempt} <- Map.fetch(ledger.attempts, event.request_id),
+         true <- notice === Notice.new(attempt, event) do
+      perform(state, notice, action, event, attempt)
+    else
+      _ -> {{:error, :stale}, state}
+    end
+  end
+
+  defp perform(state, notice, :withdraw, _, _) do
+    {:ok, settle(state, notice.event_id, :superseded_at)}
+  end
+
+  # Reading the payload is retryable. Only acknowledge after the room has
+  # retained it. Lost acknowledgements may repeat with the same ticket.
+  defp perform(state, notice, {:accept, token}, %{queue_token: token}, _)
+       when state.requests.connection == notice.connection do
+    next = put_in(state.requests.accepted[notice.event_id], {token, notice})
+    {:ok, settle(next, notice.event_id, :queued_at)}
+  end
+
+  defp perform(state, notice, :prepare, event, attempt) do
+    with true <- state.requests.connection == notice.connection,
+         {:ok, input} <- input(state, attempt, event) do
+      {{:ok, input, event.queue_token}, state}
+    else
+      _ -> {{:error, :stale}, settle(state, notice.event_id, :superseded_at)}
+    end
+  end
+
+  defp perform(state, _, _, _, _), do: {{:error, :stale}, state}
+
+  defp input(state, attempt, %{status: status} = event) do
+    life = Map.fetch!(state.requests.owners, attempt.participant_id).lifecycle
+    remaining = max(0, life.limit - life.attempts)
+
+    Input.platform(
+      :data_request_status,
+      %{
+        "event_id" => event.event_id,
+        "request_id" => attempt.id,
+        "outcome" => Atom.to_string(status),
+        "retries_remaining" => remaining,
+        "retry_eligible" => status == :timeout and remaining > 0
+      },
+      :listener
+    )
+  end
+
+  defp input(state, attempt, event) do
+    grants = Map.fetch!(state.grants, attempt.participant_id)
+
+    changes =
+      Map.filter(event.changes, fn {section, _} -> readable?(Map.get(grants, section)) end)
+
+    data = %{
+      "event_id" => event.event_id,
+      "request_id" => attempt.id,
+      "global_revision" => event.global_revision,
+      "changes" => changes
+    }
+
+    field = attempt.binding.settings.success_field
+
+    data =
+      if Map.has_key?(changes, field.section),
+        do: Map.put(data, "success", event.success),
+        else: data
+
+    Input.platform(:call_variables_updated, data, :listener)
+  end
+
+  @doc false
+  def readable?(:read), do: true
+  def readable?(:read_write), do: true
+  def readable?(_), do: false
 
   def withdraw(state, predicate) do
     Enum.reduce(state.requests.pending, state, fn {id, {_, event}}, acc ->
@@ -7,7 +107,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
     end)
   end
 
-  def settle(state, id, result) when result in [:queued_at, :superseded_at] do
+  defp settle(state, id, result) do
     case pop_in(state.requests.pending[id]) do
       {nil, state} ->
         state
@@ -15,10 +115,19 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
       {{nil, _}, state} ->
         state
 
-      {{key, _}, state} ->
-        update_in(state.requests.receipts[key], fn {digest, receipt} ->
-          {digest, Map.replace!(receipt, result, DateTime.utc_now(:microsecond))}
-        end)
+      {{key, event}, state} ->
+        attempt = Map.fetch!(state.requests.attempts, event.request_id)
+        {digest, receipt} = Map.fetch!(state.requests.receipts, key)
+        receipt = Map.replace!(receipt, result, DateTime.utc_now(:microsecond))
+
+        ReceiptRecorder.submit(
+          state.requests.source,
+          attempt.binding.destination,
+          digest,
+          receipt
+        )
+
+        put_in(state.requests.receipts[key], {digest, receipt})
     end
   end
 end
