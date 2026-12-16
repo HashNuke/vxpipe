@@ -64,7 +64,13 @@ defmodule Vxpipe.Calls.SavedMCPToolNames do
     {participants, {overrides, prompt_sources}} =
       Enum.map_reduce(flow.participants, {flow.tool_visibility.overrides, %{}}, fn
         {key, participant}, {overrides, sources} ->
-          aliases = renames(participant.tools, names)
+          protected =
+            case participant.tools["data_request"] do
+              %{settings: %{protected_tools: keys}} -> keys
+              _ -> []
+            end
+
+          aliases = Map.drop(renames(participant.tools, names), protected)
 
           tools =
             Map.new(participant.tools, fn {old, selection} ->

@@ -34,6 +34,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   ]
   defstruct @enforce_keys ++
               [
+                data_requests: %{},
                 tenant_timezone: "UTC",
                 credential_bindings: nil,
                 agent_protocol: nil,
@@ -53,6 +54,9 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     Capabilities,
     MediaPolicy,
     ToolBinding,
+    Vxpipe.CallEngine.Flow.DataRequest,
+    Vxpipe.CallEngine.Tool.DataRequest,
+    Vxpipe.CallEngine.DataRequest.Plan,
     ToolVisibility,
     CallVariables,
     Vxpipe.CallEngine.ResolvedCallPlan.OpeningAudio,
@@ -131,6 +135,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
           flow_revision: pos_integer(),
           schema_version: String.t(),
           tenant_id: String.t(),
+          data_requests: map(),
           tenant_timezone: String.t(),
           credential_bindings: nil | %{{String.t(), String.t()} => map()},
           agent_protocol: map() | nil,

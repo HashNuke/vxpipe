@@ -5,10 +5,19 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
   alias Vxpipe.CallEngine.Telephony.ServiceReference
 
   def encode(plan) do
-    plan |> map_references(&wire_reference/1) |> :erlang.term_to_binary([:deterministic])
+    plan
+    |> map_references(&wire_reference/1)
+    |> omit_empty_requests()
+    |> :erlang.term_to_binary([:deterministic])
   end
 
-  def upgrade(plan), do: map_references(plan, &upgrade_reference/1)
+  def upgrade(plan),
+    do: plan |> map_references(&upgrade_reference/1) |> Map.put_new(:data_requests, %{})
+
+  defp omit_empty_requests(%{data_requests: requests} = plan) when requests == %{},
+    do: Map.delete(plan, :data_requests)
+
+  defp omit_empty_requests(plan), do: plan
 
   # Historical digest migrations encode a partial plan with no participant bindings.
   defp map_references(%{participants: nil} = plan, _operation), do: plan

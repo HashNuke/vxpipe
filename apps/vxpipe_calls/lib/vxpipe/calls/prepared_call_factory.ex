@@ -35,6 +35,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
                Map.get(revision.compiled_metadata, "agent_protocol")
              )
            ),
+         {:ok, plan} <- Vxpipe.Calls.DataRequestPolicy.pin(flow, revision, plan, options),
          :ok <- FlowCallerIds.verify_plan(plan, references),
          {:ok, plan} <- FlowCredentials.pin(flow, plan, options),
          {:ok, plan} <- Vxpipe.CallEngine.prepare_call_audio(plan, options) do
