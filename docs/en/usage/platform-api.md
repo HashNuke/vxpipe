@@ -244,8 +244,12 @@ acknowledgement or 503, repeat the same body at the same URL. The receipt
 keeps the original revisions and any timestamps already recorded.
 A replay causes no second update or agent turn. Changing the submitted
 values after a commit or failure returns 409. Correct invalid fields (422) before expiry.
-A missing or inaccessible request returns 404. A recognized expired attempt
-or ended call returns 410.
+If a submitted section has changed while the request is still pending, the
+first response returns 409, even if a different field in that section changed.
+A missing or inaccessible request returns 404. Changing the evidence used for
+a pending request invalidates it. Invalidated or expired attempts without a
+receipt return 410. An ended call or a replacement of the
+original caller connection also returns 410, including on replay.
 
 ## Edit variables during a call
 
@@ -261,8 +265,13 @@ Idempotency-Key: contact-correction-1
 Use a tenant key with call access and an explicit write grant for this flow
 and its fields. Supply a unique key for each update and reuse it for retries.
 An accepted edit updates the active call silently and returns 200 with
-`committed_at` and the revisions. Only data request receipts have delivery times. This endpoint cannot settle a data request
-or write a protected success field. Neither endpoint accepts query parameters.
+`committed_at` and the revisions. Only data request receipts have delivery
+times. This endpoint cannot settle a data request or write a protected
+success field. Neither endpoint accepts query parameters.
+
+Each live call instance accepts up to 512 ordinary edits. Further new edits return
+503. Retries with an existing key and identical values still return the
+original receipt. Data requests have separate capacity.
 
 ## End a call
 
