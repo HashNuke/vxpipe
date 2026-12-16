@@ -11,6 +11,7 @@ defmodule Vxpipe.Calls.Repositories do
           | :access_key_repository
           | :credential_repository
           | :data_destination_repository
+          | :variable_grant_repository
           | :demo_tenant_repository
           | :operator_login_challenge_repository
           | :operator_api_key_repository
