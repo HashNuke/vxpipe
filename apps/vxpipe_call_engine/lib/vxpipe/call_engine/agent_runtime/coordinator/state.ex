@@ -24,6 +24,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.State do
   defstruct @enforce_keys ++
               [
                 current: nil,
+                data_events: MapSet.new(),
                 pending_literal: nil,
                 history_mode: :generated,
                 reply_protocol: :mode_message_v1,

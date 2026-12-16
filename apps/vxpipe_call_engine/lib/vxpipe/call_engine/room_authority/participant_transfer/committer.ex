@@ -67,10 +67,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Committer do
         participant_supervisor: source_supervisor
       })
 
+    state = Vxpipe.CallEngine.RoomAuthority.TurnState.clear(state)
+
     state = %{
       state
-      | agent_turns: %{},
-        first_message:
+      | first_message:
           FirstMessage.for_agent_activation(
             preparation.destination.participant,
             request.caller_participant_id,

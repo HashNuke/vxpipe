@@ -19,7 +19,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
                 proposed_speech: nil
               ]
 
-  @type kind :: :caller | :caller_idle | :greeting | {:completion, CompletionContinuation.t()}
+  @type kind ::
+          :caller
+          | :caller_idle
+          | :greeting
+          | :platform
+          | {:completion, CompletionContinuation.t()}
   @type t :: %__MODULE__{
           command: SendText.t() | ContinueAgent.t(),
           correlation: Correlation.t(),
@@ -125,24 +130,19 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
   @spec start_greeting(SendText.t(), keyword()) :: {:ok, t()} | {:error, :unavailable}
   def start_greeting(%SendText{} = command, options) do
     {:ok, input} = Input.platform(:greeting_request, %{}, :listener)
-    correlation = correlation(command, options, :engine)
-    session = Keyword.fetch!(options, :session)
-
-    task =
-      Task.Supervisor.async_nolink(Keyword.fetch!(options, :request_supervisor), fn ->
-        Session.continue(session, input, correlation, :infinity)
-      end)
-
-    new(command, correlation, :greeting, task, options)
-  rescue
-    _exception -> {:error, :unavailable}
-  catch
-    :exit, _reason -> {:error, :unavailable}
+    start_engine(command, input, :greeting, options)
   end
 
   @spec start_caller_idle(SendText.t(), keyword()) :: {:ok, t()} | {:error, :unavailable}
   def start_caller_idle(%SendText{} = command, options) do
     {:ok, input} = Input.platform(:idle_timeout, %{}, :listener)
+    start_engine(command, input, :caller_idle, options)
+  end
+
+  def start_platform(%SendText{} = command, %Input{origin: :engine} = input, options),
+    do: start_engine(command, input, :platform, options)
+
+  defp start_engine(command, input, kind, options) do
     correlation = correlation(command, options, :engine)
     session = Keyword.fetch!(options, :session)
 
@@ -151,7 +151,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
         Session.continue(session, input, correlation, :infinity)
       end)
 
-    new(command, correlation, :caller_idle, task, options)
+    new(command, correlation, kind, task, options)
   rescue
     _exception -> {:error, :unavailable}
   catch
@@ -238,6 +238,16 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
   def cancel(%__MODULE__{phase: :before_turn} = request, _session, _timeout) do
     _ = Task.shutdown(request.task, :brutal_kill)
     :ok
+  end
+
+  # Stop an asynchronous platform submitter before cancelling its session.
+  # Otherwise a delayed submit can land between cancellation and discard.
+  def cancel(%__MODULE__{kind: :platform} = request, session, timeout) do
+    _ = Task.shutdown(request.task, :brutal_kill)
+    _ = Session.cancel(session, timeout)
+    :ok
+  catch
+    :exit, _reason -> :ok
   end
 
   def cancel(%__MODULE__{} = request, session, timeout) do

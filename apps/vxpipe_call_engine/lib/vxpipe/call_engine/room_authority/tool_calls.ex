@@ -31,16 +31,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ToolCalls do
           Map.merge(event_fields(context, call, state), %{arguments: call.arguments})
         )
 
-      background_tool_calls =
-        Map.put(state.background_tool_calls, call.id, %{
-          call: call,
-          capability: capability,
-          command: context
-        })
-
       state
       |> EventPublisher.publish(connection.pid, event)
-      |> Map.put(:background_tool_calls, background_tool_calls)
+      |> track_background(capability, context, call)
       |> Map.update!(:next_sequence, &(&1 + 1))
     else
       state
@@ -75,15 +68,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ToolCalls do
     if authorized?(state, capability, command) and turn != nil and
          Map.has_key?(turn.active_tool_calls, call.id) and
          not Map.has_key?(state.background_tool_calls, call.id) do
-      background_tool_calls =
-        Map.put(state.background_tool_calls, call.id, %{
-          call: call,
-          capability: capability,
-          command: command
-        })
-
       state
-      |> Map.put(:background_tool_calls, background_tool_calls)
+      |> track_background(capability, command, call)
       |> TurnState.update(command, fn turn ->
         %{turn | active_tool_calls: Map.delete(turn.active_tool_calls, call.id)}
       end)
@@ -131,11 +117,58 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ToolCalls do
     end
   end
 
+  # A background tool can outlive its initiating turn. Its coordinator
+  # restart also loses the registry that would normally clear this entry.
+  defp track_background(state, capability, command, call) do
+    connection = Map.fetch!(state.connections, command.connection_id)
+
+    entry = %{
+      call: call,
+      capability: capability,
+      command: command,
+      activation: state.text_capability,
+      attachment: connection.attachment,
+      monitor: :erlang.monitor(:process, capability, [{:tag, {:tool_owner_down, call.id}}])
+    }
+
+    put_in(state.background_tool_calls[call.id], entry)
+  end
+
+  def forget_background(state, id) do
+    case Map.pop(state.background_tool_calls, id) do
+      {nil, _} ->
+        state
+
+      {%{monitor: ref}, rest} ->
+        Process.demonitor(ref, [:flush])
+        %{state | background_tool_calls: rest}
+    end
+  end
+
+  def owner_down(state, id, ref, capability) do
+    case Map.get(state.background_tool_calls, id) do
+      %{monitor: ^ref, capability: ^capability} = entry ->
+        state = forget_background(state, id)
+        connection = Map.get(state.connections, entry.command.connection_id)
+
+        if entry.activation == state.text_capability and connection != nil and
+             entry.attachment == connection.attachment do
+          background_stopped(state, entry.command, entry.call, nil, fn fields, _ ->
+            struct!(ToolCallCancelled, fields)
+          end)
+        else
+          state
+        end
+
+      _ ->
+        state
+    end
+  end
+
   defp stopped(state, capability, command, call, outcome, build_event) do
-    case Map.pop(state.background_tool_calls, call.id) do
-      {%{capability: ^capability, command: stored_command, call: stored_call}, background_calls}
-      when stored_call == call ->
-        state = %{state | background_tool_calls: background_calls}
+    case Map.get(state.background_tool_calls, call.id) do
+      %{capability: ^capability, command: stored_command, call: ^call} ->
+        state = forget_background(state, call.id)
 
         if TextCapability.current?(state, capability) and
              TurnState.key(stored_command) == TurnState.key(command) do
@@ -144,7 +177,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ToolCalls do
           state
         end
 
-      {_missing_or_stale, _background_calls} ->
+      _missing_or_stale ->
         active_stopped(state, capability, command, call, outcome, build_event)
     end
   end

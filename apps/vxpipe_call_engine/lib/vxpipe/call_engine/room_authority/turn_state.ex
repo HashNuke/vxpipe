@@ -158,8 +158,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.TurnState do
 
   @spec delete(State.t(), struct()) :: State.t()
   def delete(%State{} = state, command) do
-    %{state | agent_turns: Map.delete(state.agent_turns, key(command))}
+    release_dispatch(%{state | agent_turns: Map.delete(state.agent_turns, key(command))})
   end
+
+  def clear(state), do: release_dispatch(%{state | agent_turns: %{}})
+
+  defp release_dispatch(%{data_dispatch: {ref, _, %{started?: true, command: command}}} = state) do
+    if active?(state, command) do
+      state
+    else
+      Process.demonitor(ref, [:flush])
+      %{state | data_dispatch: nil}
+    end
+  end
+
+  defp release_dispatch(state), do: state
 
   @spec active?(State.t(), struct()) :: boolean()
   def active?(%State{} = state, command) do

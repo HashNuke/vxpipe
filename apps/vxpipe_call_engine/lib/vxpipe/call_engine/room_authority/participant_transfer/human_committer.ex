@@ -121,6 +121,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
     supervisor = Map.fetch!(state.participant_supervisors, request.source_participant_id)
 
     state = SpeechToSpeech.release(state)
+    state = Vxpipe.CallEngine.RoomAuthority.TurnState.clear(state)
 
     state = %{
       state
@@ -130,7 +131,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
           outbound_leg: preparation.outbound_leg
         },
         pending_participant_transfer: nil,
-        agent_turns: %{},
         held_participant_ids: MapSet.new(),
         first_message: FirstMessage.completed(request.caller_participant_id),
         pending_agent_teardowns:

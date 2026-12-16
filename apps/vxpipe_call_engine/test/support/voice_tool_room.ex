@@ -64,6 +64,7 @@ defmodule Vxpipe.CallEngine.TestVoiceToolRoom do
     {plan, room, caller} =
       TestTurnCall.start(room_id,
         text_to_speech: true,
+        prepare_plan: Keyword.get(options, :prepare_plan),
         call_variables: Keyword.get(options, :call_variables, %{}),
         variable_permissions: Keyword.get(options, :variable_permissions, %{}),
         speech_to_text:

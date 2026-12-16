@@ -75,6 +75,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
     :exit, _reason -> {:error, :unavailable}
   end
 
+  def data_event(coordinator, entry) do
+    GenServer.cast(coordinator, {:data_event, self(), entry})
+  end
+
   @spec caller_idle(GenServer.server(), SendText.t()) ::
           :ok | {:error, :busy | :unavailable}
   def caller_idle(coordinator, %SendText{} = command) do
@@ -381,6 +385,43 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
   end
 
   @impl true
+
+  def handle_cast({:data_event, room, entry}, %State{owner: room} = state) do
+    notice = entry.notice
+
+    cond do
+      state.activation_id != notice.activation_id or
+          state.agent_participant_id != notice.participant_id ->
+        send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :stale})
+        {:noreply, state}
+
+      MapSet.member?(state.data_events, notice.event_id) ->
+        send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :stale})
+        {:noreply, state}
+
+      state.current != nil or state.awaiting_output != nil or state.held_output != nil or
+        state.pending_literal != nil or state.idle_pause != nil or
+          not :queue.is_empty(state.pending) ->
+        send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :deferred})
+        {:noreply, state}
+
+      true ->
+        case ActiveRequest.start_platform(
+               entry.command,
+               entry.input,
+               State.request_options(state)
+             ) do
+          {:ok, current} ->
+            send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :started})
+            next = %{state | data_events: MapSet.put(state.data_events, notice.event_id)}
+            {:noreply, RequestQueue.put_current(next, current)}
+
+          {:error, _} ->
+            send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :deferred})
+            {:noreply, state}
+        end
+    end
+  end
 
   def handle_cast({:agent_playback_started, room, command_id}, %State{owner: room} = state) do
     {:noreply, OutputSettlement.playback_started(state, command_id)}

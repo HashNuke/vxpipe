@@ -13,12 +13,24 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
   def deliver(state, %Notice{event_id: id} = notice, {:accept, token}, room)
       when state.requests.room == room and is_reference(token) do
     case Map.fetch(state.requests.accepted, id) do
-      {:ok, {^token, ^notice}} -> {:ok, state}
-      _ -> pending(state, notice, {:accept, token}, room)
+      {:ok, {^token, ^notice}} ->
+        if current?(state.requests, notice), do: {:ok, state}, else: {{:error, :stale}, state}
+
+      _ ->
+        pending(state, notice, {:accept, token}, room)
     end
   end
 
   def deliver(state, %Notice{} = notice, action, room), do: pending(state, notice, action, room)
+
+  defp current?(ledger, notice) do
+    owner = Map.fetch!(ledger.owners, notice.participant_id)
+    life = owner.lifecycle
+
+    ledger.connection == notice.connection and life.id == notice.request_id and
+      owner.activation_id == notice.activation_id and
+      (notice.status != :response or is_boolean(life.success))
+  end
 
   defp pending(state, notice, action, room) do
     ledger = state.requests
@@ -27,7 +39,11 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
          {:ok, {_, event}} <- Map.fetch(ledger.pending, notice.event_id),
          {:ok, attempt} <- Map.fetch(ledger.attempts, event.request_id),
          true <- notice === Notice.new(attempt, event) do
-      perform(state, notice, action, event, attempt)
+      if action == :withdraw or current?(ledger, notice) do
+        perform(state, notice, action, event, attempt)
+      else
+        {{:error, :stale}, settle(state, notice.event_id, :superseded_at)}
+      end
     else
       _ -> {{:error, :stale}, state}
     end

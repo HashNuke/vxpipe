@@ -102,6 +102,12 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
     assert {:ok, plan} =
              Vxpipe.CallEngine.AgentProtocol.pin(plan, Keyword.get(options, :agent_protocol))
 
+    plan =
+      case Keyword.get(options, :prepare_plan) do
+        nil -> plan
+        prepare -> prepare.(plan, flow)
+      end
+
     assert {:ok, room} = TestCallStartup.start_call(plan)
     {plan, room, Map.fetch!(plan.participants, plan.entry_caller)}
   end
