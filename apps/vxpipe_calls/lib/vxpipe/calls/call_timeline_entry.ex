@@ -23,7 +23,8 @@ defmodule Vxpipe.Calls.CallTimelineEntry do
     :observed_duration_ms,
     :duration_basis
   ]
-  defstruct @enforce_keys ++ [:variable_source, :event_id]
+  defstruct @enforce_keys ++
+              [:variable_source, :event_id, :request_id, :success, :changed_paths_by_section]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -38,7 +39,10 @@ defmodule Vxpipe.Calls.CallTimelineEntry do
           command_id: String.t() | nil,
           correlation_id: String.t() | nil,
           tool_call_id: String.t() | nil,
-          variable_source: :model | :dtmf | nil,
+          variable_source: :model | :dtmf | :api | :data_request | nil,
+          request_id: String.t() | nil,
+          success: boolean() | nil,
+          changed_paths_by_section: map() | nil,
           event_id: String.t() | nil,
           variable_revision: non_neg_integer() | nil,
           section_revision: pos_integer() | nil,
@@ -87,6 +91,9 @@ defmodule Vxpipe.Calls.CallTimelineEntry do
       tool_call_id: nil,
       variable_source: snapshot.source,
       event_id: snapshot.event_id,
+      request_id: snapshot.request_id,
+      success: snapshot.success,
+      changed_paths_by_section: snapshot.changed_paths_by_section,
       variable_revision: snapshot.global_revision,
       section_revision: snapshot.section_revision,
       payload: snapshot.sections,
