@@ -13,15 +13,12 @@ defmodule Vxpipe.Persistence.DataRequestStore do
   @commit [:event_id, :success, :global_revision, :section_revisions, :committed_at] ++ @delivery
 
   def register(repo, pin, request) do
-    case repo.transaction(fn -> insert(repo, pin, request) end, @private) do
-      {:ok, :ok} -> :ok
-      {:error, _} = error -> error
-    end
+    repo.transaction(fn -> insert(repo, pin, request) end, @private)
   end
 
   defp insert(repo, pin, request) do
     with true <- request.tenant_id == pin.tenant,
-         call when is_integer(call) <- current_call(repo, pin, request) do
+         {call, facts} <- current_call(repo, pin, request) do
       attributes =
         Map.merge(Map.take(request, @owner ++ @times), %{
           id: request.id,
@@ -32,19 +29,28 @@ defmodule Vxpipe.Persistence.DataRequestStore do
 
       options = [on_conflict: :nothing, conflict_target: [:id]] ++ @private
 
-      case repo.insert_all(DataRequest, [attributes], options) do
-        {1, _} ->
-          :ok
+      {count, _} = repo.insert_all(DataRequest, [attributes], options)
 
-        {0, _} ->
-          if repo.exists?(from(r in DataRequest, where: ^Map.to_list(attributes)), @private),
-            do: :ok,
-            else: repo.rollback(:conflict)
-      end
+      if count == 0 and
+           not repo.exists?(from(r in DataRequest, where: ^Map.to_list(attributes)), @private),
+         do: repo.rollback(:conflict)
+
+      # Read from the same locked call. No routing addresses, caller SIP
+      # URI, or synthetic fallback to the dialed number.
+      for {field, value} <- facts,
+          reported?(field),
+          is_binary(value),
+          into: %{},
+          do: {field, value}
     else
       _ -> repo.rollback(:not_found)
     end
   end
+
+  @doc false
+  def reported?(:caller_id_number), do: true
+  def reported?(:caller_id_name), do: true
+  def reported?(_), do: false
 
   defp current_call(repo, pin, request) do
     query =
@@ -55,7 +61,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
           c.public_id == ^request.call_id and c.room_id == ^request.room_id and
             c.incarnation_id == ^request.incarnation_id and c.incarnation_binding_verified and
             c.state == :running and is_nil(c.ended_at) and is_nil(c.hangup_requested_at),
-        select: c.id
+        select: {c.id, map(c, [:caller_id_number, :caller_id_name])}
       )
 
     repo.one(query, @private)

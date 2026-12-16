@@ -15,7 +15,7 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
 
   def register(_, @pin, request) do
     send(self(), {:registered, request})
-    :ok
+    {:ok, %{caller_id_name: "Example"}}
   end
 
   test "registration persists the exact routing scope before delivery without any caller context" do
@@ -39,7 +39,9 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
         variables: %{"private" => "value"}
       })
 
-    assert :ok = DataDestinations.register([data_request_repository: {__MODULE__, nil}], attempt)
+    assert {:ok, %{caller_id_name: "Example"}} =
+             DataDestinations.register([data_request_repository: {__MODULE__, nil}], attempt)
+
     assert_received {:registered, ^route}
   end
 

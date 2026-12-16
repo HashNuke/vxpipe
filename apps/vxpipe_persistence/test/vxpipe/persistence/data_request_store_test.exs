@@ -73,6 +73,25 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     %{call: call, pin: pin, other_pin: other_pin, route: route, request: request, ctx: ctx}
   end
 
+  test "registration returns only reported caller identity from the exact running call", ctx do
+    %{pin: pin, request: request, call: call} = ctx
+
+    Repo.update!(
+      Ecto.Changeset.change(call,
+        caller_id_number: "+12025550123",
+        caller_id_name: "Example",
+        caller_sip_uri: "sip:example@example.com",
+        incoming_to: "+12025550124"
+      )
+    )
+
+    assert {:ok, facts} = DataRequestStore.register(Repo, pin, request)
+    assert facts == %{caller_id_number: "+12025550123", caller_id_name: "Example"}
+    assert {:ok, ^facts} = DataRequestStore.register(Repo, pin, request)
+    assert {:ok, stored} = DataRequestStore.fetch(Repo, pin, request.id)
+    refute inspect(stored) =~ "+1202555"
+  end
+
   test "an immutable registration is scoped to the current incarnation, destination and requester",
        ctx do
     %{pin: pin, request: request, route: route} = ctx
@@ -82,8 +101,8 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
              DataRequestStore.register(Repo, pin, %{request | incarnation_id: "other"})
 
     assert {:error, :not_found} = DataRequestStore.register(Repo, %{pin | revision: 2}, request)
-    assert :ok = DataRequestStore.register(Repo, pin, request)
-    assert :ok = DataRequestStore.register(Repo, pin, request)
+    assert {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
+    assert {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
 
     assert {:error, :conflict} =
              DataRequestStore.register(Repo, pin, %{request | participant_key: "billing"})
@@ -99,7 +118,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
   test "missing participant failure stores the first timestamp and digest without a commit",
        ctx do
     %{pin: pin, request: request} = ctx
-    assert :ok = DataRequestStore.register(Repo, pin, request)
+    assert {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
 
     failure = %{
       request_id: request.id,
@@ -123,7 +142,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
 
   test "delayed persistence can never rewind or change a terminal notification timestamp", ctx do
     %{pin: pin, request: request} = ctx
-    :ok = DataRequestStore.register(Repo, pin, request)
+    {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
     receipt = committed(request.id)
     queued = %{receipt | queued_at: DateTime.add(@now, 4)}
     assert {:ok, ^queued} = DataRequestStore.record(Repo, pin, @digest, queued)
@@ -144,7 +163,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
   test "disable blocks new routes and public reads but still records withdrawal of existing work",
        ctx do
     %{pin: pin, request: request} = ctx
-    :ok = DataRequestStore.register(Repo, pin, request)
+    {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
     receipt = committed(request.id)
     assert {:ok, ^receipt} = DataRequestStore.record(Repo, pin, @digest, receipt)
     assert :ok = DataDestinationStore.disable(ctx.ctx, @tenant, pin.id)
