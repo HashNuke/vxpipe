@@ -293,6 +293,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
       agent_participant_id: turn.agent_id,
       source_participant_id: connection.participant_id,
       connection_id: turn.connection_id,
+      attachment: connection.attachment,
+      activation_id: state.speech_to_speech_capability.activation_id,
       command_id: turn.command_id,
       correlation_id: turn.correlation_id,
       tool_call_id: tool_call_id,

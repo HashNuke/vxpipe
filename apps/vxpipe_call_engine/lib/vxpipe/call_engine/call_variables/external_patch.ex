@@ -44,13 +44,15 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   defp authorize(state, %{source: :data_request, destination: destination}, id) do
     case Map.fetch(state.requests.attempts, id) do
       {:ok, %{binding: %{destination: ^destination}} = request} ->
-        {:ok,
-         %{
-           key: {:data_request, destination.id, id},
-           source: :data_request,
-           request: request,
-           fields: request.binding.outputs
-         }}
+        with :ok <- Vxpipe.CallEngine.DataRequest.Revocation.callback(state.requests, request) do
+          {:ok,
+           %{
+             key: {:data_request, destination.id, id},
+             source: :data_request,
+             request: request,
+             fields: request.binding.outputs
+           }}
+        end
 
       _ ->
         {:error, :not_found}

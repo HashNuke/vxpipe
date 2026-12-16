@@ -13,6 +13,8 @@ defmodule Vxpipe.CallEngine.Tool.Context do
   ]
   defstruct @enforce_keys ++
               [
+                :activation_id,
+                :attachment,
                 :agent_request_id,
                 :deadline_ms,
                 :tool_call_id,
@@ -34,6 +36,8 @@ defmodule Vxpipe.CallEngine.Tool.Context do
           connection_id: String.t(),
           command_id: String.t(),
           correlation_id: String.t(),
+          activation_id: String.t() | nil,
+          attachment: reference() | nil,
           agent_request_id: nil | String.t(),
           deadline_ms: integer() | nil,
           tool_call_id: nil | String.t(),

@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.Tool.InvocationExecution do
     if Vxpipe.CallEngine.DataRequest.Access.allowed?(
          context.incarnation_id,
          context.source_participant_id,
+         {context.connection_id, context.attachment},
          {:tool, binding.name, arguments}
        ),
        do: run(%{binding | protected?: false}, arguments, context, limit),

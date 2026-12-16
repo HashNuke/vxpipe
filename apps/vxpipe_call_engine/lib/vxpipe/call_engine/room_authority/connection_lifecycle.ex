@@ -21,7 +21,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
     StartupReadiness,
     State,
     TextCapability,
-    TurnState
+    TurnState,
+    VariableUpdates
   }
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase
@@ -386,6 +387,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
         connections: Map.put(state.connections, command.connection_id, connection)
     }
 
+    VariableUpdates.track_caller(state, connection, :attach, command.connection_id)
+
     archive_recorder = ArchiveRecorder.connection_attached(state.archive_recorder, command, role)
     state = %{state | archive_recorder: archive_recorder}
     state = hold_new_connection(state, connection)
@@ -593,6 +596,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
 
   defp remove_by_id(connection_id, state, attributes) do
     connection = Map.get(state.connections, connection_id)
+
+    VariableUpdates.track_caller(state, connection, :detach, connection_id)
 
     # Detachment, replacement and discard invalidate the listener credential
     # before any further PCM can be enqueued. The room-wide gate alone is not

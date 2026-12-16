@@ -140,6 +140,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.FirstMessage do
       incarnation_id: state.snapshot.incarnation_id,
       participant_id: connection.participant_id,
       connection_id: connection_id,
+      attachment: connection.attachment,
       correlation_id: Id.generate(:turn),
       content: content,
       run_immediately: false,

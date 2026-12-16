@@ -23,6 +23,7 @@ defmodule Vxpipe.CallEngine.Application do
     base_children = [
       Vxpipe.CallEngine.ProcessNames,
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.ReadinessWatchRegistry},
+      {Registry, keys: :duplicate, name: Vxpipe.CallEngine.DataDestinationRegistry},
       {Task.Supervisor, name: Vxpipe.CallEngine.ArchiveWriterTaskSupervisor},
       {Task.Supervisor, name: Vxpipe.CallEngine.ReadinessTaskSupervisor},
       {Task.Supervisor, name: Vxpipe.CallEngine.BriefingTaskSupervisor},

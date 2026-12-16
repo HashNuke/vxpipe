@@ -8,6 +8,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Attempt do
     :room_id,
     :incarnation_id,
     :caller_id,
+    :connection,
     :participant_id,
     :activation_id,
     :binding,

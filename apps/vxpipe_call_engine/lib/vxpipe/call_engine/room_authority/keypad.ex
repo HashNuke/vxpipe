@@ -128,6 +128,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Keypad do
         source_capability: capability,
         caller_participant_id: caller.participant_id,
         connection_id: connection,
+        attachment:
+          Vxpipe.CallEngine.DataRequest.Access.caller_attachment(
+            state.connections,
+            caller.participant_id
+          ),
         command_id: Id.generate(:command),
         correlation_id: Id.generate(:turn),
         tool_call_id: nil,

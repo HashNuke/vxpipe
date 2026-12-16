@@ -27,6 +27,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
               [
                 trigger: :model,
                 announcement: nil,
+                attachment: nil,
                 request_origin: nil,
                 transfer_admission: nil,
                 destination_generation: nil
@@ -50,6 +51,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           destination_flow_key: String.t(),
           destination_participant_id: String.t(),
           announcement: nil | String.t(),
+          attachment: reference() | nil,
           request_origin: nil | :caller | :engine | :sts | :entry,
           reason: nil | String.t(),
           transfer_admission: nil | map(),
@@ -74,6 +76,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
          source_capability: source_capability,
          caller_participant_id: context.source_participant_id,
          connection_id: context.connection_id,
+         attachment: context.attachment,
          command_id: context.command_id,
          correlation_id: context.correlation_id,
          tool_call_id: tool_call_id,

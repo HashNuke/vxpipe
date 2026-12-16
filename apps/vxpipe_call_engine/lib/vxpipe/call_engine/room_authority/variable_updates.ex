@@ -4,6 +4,30 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
   alias Vxpipe.CallEngine.Command.PatchVariables
   alias Vxpipe.CallEngine.RoomAuthority.Client
 
+  def track_caller(
+        %{
+          participant_transfer_runtime: %{
+            plan: %{data_requests: owners},
+            startup_options: options
+          }
+        },
+        %{participant_id: participant, attachment: attachment},
+        event,
+        id
+      )
+      when map_size(owners) > 0 do
+    :ok =
+      CallVariables.caller_connection(
+        Keyword.fetch!(options, :call_variables),
+        participant,
+        event,
+        id,
+        attachment
+      )
+  end
+
+  def track_caller(_, _, _, _), do: :ok
+
   def submit(%{tenant_id: tenant, room_id: room} = auth, id, values) do
     command = PatchVariables.new(auth, id, values)
     GenServer.call(Client.via(tenant, room), command, 5_000)

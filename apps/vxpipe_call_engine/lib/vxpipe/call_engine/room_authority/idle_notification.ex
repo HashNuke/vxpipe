@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.IdleNotification do
         incarnation_id: state.snapshot.incarnation_id,
         participant_id: connection.participant_id,
         connection_id: connection_id,
+        attachment: connection.attachment,
         correlation_id: Id.generate(:turn),
         content: @notification,
         run_immediately: false,

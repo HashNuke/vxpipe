@@ -292,6 +292,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
       agent_participant_id: agent_participant_id,
       source_participant_id: command.participant_id,
       connection_id: command.connection_id,
+      attachment: command.attachment,
+      activation_id: options[:activation_id],
       command_id: command.id,
       correlation_id: command.correlation_id,
       agent_request_id: request_id,
