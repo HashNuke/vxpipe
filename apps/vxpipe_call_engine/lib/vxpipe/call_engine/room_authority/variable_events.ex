@@ -36,7 +36,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   # submission uncertain, so release the reservation without replaying it.
   def dispatched(%{data_dispatch: {ref, pid, entry}} = state, pid, event, :started)
       when entry.notice.event_id == event do
-    if TurnState.active?(state, entry.command) do
+    if entry.command != nil and TurnState.active?(state, entry.command) do
       # Keep the monitor until playout settles. The room no longer needs
       # the private input once the coordinator owns it.
       %{state | data_dispatch: {ref, pid, %{entry | started?: true, input: nil}}}
@@ -52,9 +52,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
     state = %{state | data_dispatch: nil}
 
     state =
-      if result == :lost,
-        do: AgentOutput.retire_lost_turn(state, entry.command),
-        else: TurnState.delete(state, entry.command)
+      case {result, entry.command} do
+        {_, nil} -> state
+        {:lost, command} -> AgentOutput.retire_lost_turn(state, command)
+        {_, command} -> TurnState.delete(state, command)
+      end
 
     if result == :deferred and current?(state, entry.notice) do
       state = %{state | data_events: [backoff(entry) | state.data_events]}
@@ -140,6 +142,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
        ),
        do: true
 
+  defp capable?(
+         %{
+           speech_to_speech_ready?: true,
+           speech_to_speech_capability: %{
+             participant_id: id,
+             activation_id: activation,
+             connection_id: connection,
+             pid: pid
+           }
+         },
+         %{participant_id: id, activation_id: activation, connection: {connection, _}}
+       )
+       when is_pid(pid), do: true
+
   defp capable?(_, _), do: false
 
   defp idle?(state, connection) do
@@ -204,6 +220,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
       nil ->
         {:retry, entry}
     end
+  end
+
+  # Native speech announces its own response turns. There is no synthetic
+  # SendText command to reserve or retire on this path.
+  defp continue(%{speech_to_speech_capability: %{pid: pid}} = state, entry) when is_pid(pid) do
+    monitor = Process.monitor(pid)
+    send(pid, {:vxpipe_data_dispatch, self(), entry})
+    {:ok, %{state | data_dispatch: {monitor, pid, entry}}}
   end
 
   defp continue(_, entry), do: {:retry, entry}

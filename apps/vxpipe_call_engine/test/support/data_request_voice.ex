@@ -11,44 +11,55 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
   }
 
   def start(options \\ []) do
+    {plan, room, caller, voice, sink} =
+      TestVoiceToolRoom.start_call(
+        prepare_plan: &pin/2,
+        billing_transfer: Keyword.get(options, :billing_transfer, false),
+        tools:
+          Map.merge(
+            Keyword.get(options, :tools, %{}),
+            tools(Keyword.get(options, :settings, %{}))
+          ),
+        host_tools: Keyword.get(options, :host_tools, %{}),
+        call_variables: sections(),
+        variable_permissions: %{"crm" => ["read"]}
+      )
+
+    ctx = context(plan, room, caller, "idle-human")
+    Map.merge(ctx, %{voice: voice, sink: sink})
+  end
+
+  def tools(overrides) do
     settings = %{
       url: @url,
       success_field: %{section: "crm", variable: "found"},
       export_approved: true
     }
 
-    settings = Map.merge(settings, Keyword.get(options, :settings, %{}))
+    %{
+      "data_request" => %{
+        type: "platform",
+        tool: "data_request",
+        settings: Map.merge(settings, overrides)
+      }
+    }
+  end
 
-    {plan, room, caller, voice, sink} =
-      TestVoiceToolRoom.start_call(
-        prepare_plan: &pin/2,
-        billing_transfer: Keyword.get(options, :billing_transfer, false),
-        tools:
-          Map.put(Keyword.get(options, :tools, %{}), "data_request", %{
-            type: "platform",
-            tool: "data_request",
-            settings: settings
-          }),
-        host_tools: Keyword.get(options, :host_tools, %{}),
-        call_variables: %{
-          "crm" => %{
-            schema: %{
-              "type" => "object",
-              "properties" => %{
-                "found" => %{"type" => "boolean"},
-                "reference" => %{"type" => "string"}
-              }
-            }
-          },
-          "internal" => %{
-            schema: %{"type" => "object", "properties" => %{"hidden" => %{"type" => "string"}}}
+  def sections do
+    %{
+      "crm" => %{
+        schema: %{
+          "type" => "object",
+          "properties" => %{
+            "found" => %{"type" => "boolean"},
+            "reference" => %{"type" => "string"}
           }
-        },
-        variable_permissions: %{"crm" => ["read"]}
-      )
-
-    ctx = context(plan, room, caller, "idle-human")
-    Map.merge(ctx, %{voice: voice, sink: sink})
+        }
+      },
+      "internal" => %{
+        schema: %{"type" => "object", "properties" => %{"hidden" => %{"type" => "string"}}}
+      }
+    }
   end
 
   def pin(plan, flow) do
