@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   alias Vxpipe.CallEngine.Command.{PatchVariables, ReadCallVariables, UpdateCallVariables}
   alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
-  alias Vxpipe.CallEngine.DataRequest.{Decisions, Revocation}
+  alias Vxpipe.CallEngine.DataRequest.{Decisions, Notifications, ReceiptRecorder, Revocation}
   alias Vxpipe.CallEngine.Readiness.Resource
 
   @call_timeout 5_000
@@ -59,6 +59,10 @@ defmodule Vxpipe.CallEngine.CallVariables do
         {:caller_connection, participant, event, id, attachment},
         @call_timeout
       )
+
+  def data_event(server, notice, action)
+      when action in [:prepare, :withdraw] or (is_tuple(action) and elem(action, 0) == :accept),
+      do: GenServer.call(server, {:data_event, notice, action}, 1_000)
 
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)
@@ -163,8 +167,19 @@ defmodule Vxpipe.CallEngine.CallVariables do
   def handle_call({:disable_destination, id}, _from, state),
     do: {:reply, :ok, Revocation.disable_destination(state, id)}
 
-  def handle_call({:caller_connection, participant, event, id, attachment}, _from, state),
-    do: {:reply, :ok, Revocation.connection(state, participant, event, id, attachment)}
+  def handle_call({:caller_connection, participant, event, id, attachment}, {room, _}, state) do
+    state =
+      if participant == state.requests.caller_id and event == :attach,
+        do: put_in(state.requests.room, room),
+        else: state
+
+    {:reply, :ok, Revocation.connection(state, participant, event, id, attachment)}
+  end
+
+  def handle_call({:data_event, notice, action}, {room, _}, state) do
+    {reply, next} = Notifications.deliver(state, notice, action, room)
+    {:reply, reply, next}
+  end
 
   def handle_call({:data_request_target, destination, id}, _from, state),
     do: {:reply, Vxpipe.CallEngine.DataRequest.Index.target(state, destination, id), state}
@@ -215,6 +230,12 @@ defmodule Vxpipe.CallEngine.CallVariables do
       {:ok, result, state} -> {:reply, {:ok, result}, state}
       {:error, error} -> {:reply, {:error, error}, state}
     end
+  end
+
+  @impl true
+  def handle_info({:retry_data_receipt, job, remaining}, state) do
+    ReceiptRecorder.start(job, remaining)
+    {:noreply, state}
   end
 
   defp apply_update(command, %State{} = state) do

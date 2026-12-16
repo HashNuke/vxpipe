@@ -50,7 +50,11 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
         do: %{settings | protected_transfers: ["billing"], protected_tools: ["lookup"]},
         else: settings
 
-    outputs = %{"customer" => ["found", "id"], "intake" => ["note", "priority"]}
+    outputs = %{
+      "customer" => ["found", "id"],
+      "intake" => ["note", "priority"],
+      "private" => ["secret"]
+    }
 
     destination = %{
       id: "destination",

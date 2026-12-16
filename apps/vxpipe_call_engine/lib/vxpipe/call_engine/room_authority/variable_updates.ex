@@ -52,7 +52,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
 
   defp commit(command, state) do
     with writer when is_pid(writer) <- CallVariables.whereis(state.snapshot.incarnation_id) do
-      trusted = %{command | principal: Map.put(command.principal, :recipients, recipients(state))}
+      principal =
+        Map.merge(command.principal, %{
+          recipients: recipients(state),
+          recipient_activation_id: activation(state)
+        })
+
+      trusted = %{command | principal: principal}
       {:reply, CallVariables.patch(writer, trusted), state}
     else
       _ -> {:reply, {:error, :unavailable}, state}
@@ -74,6 +80,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
   end
 
   def recipients(_), do: %{}
+
+  def activation(%{
+        pending_participant_transfer: %{
+          handoff: %{stage: :releasing},
+          preparation: %{destination: %{participant: participant}}
+        }
+      }),
+      do: participant.activation_id
+
+  def activation(state) do
+    case State.active_participant(state) do
+      {%{kind: :agent}, activation, _} -> activation
+      _ -> nil
+    end
+  end
 
   defp admitted_binding(%{
          pending_participant_transfer: %{handoff: %{stage: :releasing}, request: request}

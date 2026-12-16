@@ -9,12 +9,14 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
   defstruct [
     :caller_id,
     :connection,
+    :room,
     :source,
     revoked: MapSet.new(),
     owners: %{},
     attempts: %{},
     receipts: %{},
-    pending: %{}
+    pending: %{},
+    accepted: %{}
   ]
 
   def new(plan, options) do
@@ -25,6 +27,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
         {participant.participant_id,
          %{
            participant_key: key,
+           activation_id: nil,
            binding: binding,
            subject: %{},
            lifecycle: Lifecycle.new(binding.settings)
@@ -98,7 +101,15 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
       :ok ->
         state = Vxpipe.CallEngine.DataRequest.Decisions.retry(state, owner)
         request = freeze(state, ctx, owner, id, next.deadline, now)
-        state = put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)
+
+        state =
+          put_in(state.requests.owners[ctx.agent_participant_id], %{
+            owner
+            | activation_id: ctx.activation_id,
+              lifecycle: next,
+              subject: %{}
+          })
+
         state = put_in(state.requests.attempts[id], %{request | variables: nil})
         {{:dispatch, request}, state}
 
