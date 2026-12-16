@@ -162,6 +162,11 @@ defmodule Vxpipe.CallEngine do
     to: Vxpipe.CallEngine.DataRequest.Revocation,
     as: :revoke
 
+  @doc "Resolves a request only for its authenticated destination while the writer exists."
+  defdelegate data_request_target(destination, id),
+    to: Vxpipe.CallEngine.DataRequest.Index,
+    as: :lookup
+
   @doc "Commits an authenticated external update on one running incarnation only."
   defdelegate patch_variables(principal, id, values),
     to: Vxpipe.CallEngine.RoomAuthority.VariableUpdates,
