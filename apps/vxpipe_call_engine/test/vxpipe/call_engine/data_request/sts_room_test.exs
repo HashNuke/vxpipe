@@ -6,6 +6,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
   alias Vxpipe.Providers.MorseCode.{STSSession, DuplexSTSSession}
   alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ParticipantTranscription, TextOutput}
   alias Vxpipe.CallEngine.TestDataRequestVoice, as: Voice
+  alias Vxpipe.CallEngine.TestDataRequestAccount, as: Account
 
   setup tags do
     original = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
@@ -23,7 +24,10 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     end)
 
     if tags[:deliver], do: Vxpipe.CallEngine.TestDataRequestHTTP.configure()
-    plan = compile_plan(tags[:model] || "morse", tags[:seconds] || 120, tags[:bursts])
+
+    plan =
+      compile_plan(tags[:model] || "morse", tags[:seconds] || 120, tags[:bursts], tags[:account])
+
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     assert {:ok, room} = TestCallStartup.start_call(plan)
@@ -44,6 +48,47 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     end
 
     if tags[:waiting], do: ctx, else: Voice.request(ctx)
+  end
+
+  for success <- [true, false] do
+    @success success
+    @tag account: true, deliver: true, waiting: true
+    test "native host dispatch requires the authenticated account, success=#{@success}", ctx do
+      alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+      alias Vxpipe.CallEngine.Event.{ToolCallCompleted, ToolCallFailed}
+      Account.observe(ctx.room)
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+
+      attempt = fn reference ->
+        args = JSON.encode!(%{"reference" => reference})
+        assert :ok = SpeechToSpeech.push_text(cap, "TOOL account " <> args)
+      end
+
+      deny = fn reference ->
+        attempt.(reference)
+        assert_receive {:vxpipe_event, %ToolCallFailed{name: "account"}}, 1_000
+        refute_received {:acted, _, _}
+        _ = :sys.get_state(ctx.authority)
+      end
+
+      deny.("ref_1")
+      ctx = Voice.request(ctx)
+      ctx = put_in(ctx.values["crm"]["found"], @success)
+      assert {:ok, _} = Voice.respond(ctx)
+      assert_receive {:test_audio_output_finish, _, _}, 2_000
+      finish(ctx.sink, if(@success, do: "DATA READY", else: "REJECTED"))
+      deny.("another")
+
+      if @success do
+        attempt.("ref_1")
+        assert_receive {:acted, "ref_1", activation}, 1_000
+        assert activation == ctx.context.activation_id
+        assert_receive {:vxpipe_event, %ToolCallCompleted{name: "account"}}, 1_000
+        assert {:ok, _} = Account.invalidate(ctx)
+      end
+
+      deny.("ref_1")
+    end
   end
 
   for model <- ["morse", "morse-duplex"] do
@@ -350,7 +395,16 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     command
   end
 
-  defp compile_plan(model, seconds, bursts?) do
+  defp compile_plan(model, seconds, bursts?, account?) do
+    tools =
+      if account?,
+        do:
+          Map.merge(
+            Voice.tools(Map.put(Account.settings(), :timeout_seconds, seconds)),
+            Account.binding()
+          ),
+        else: Voice.tools(%{timeout_seconds: seconds})
+
     options = if bursts?, do: %{unit_duration_ms: 150}, else: %{unit_duration_ms: 60}
 
     source = %{
@@ -368,7 +422,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
           type: "agent",
           prompt: "Reply using Morse speech.",
           first_message: %{mode: "wait_for_input"},
-          tools: Voice.tools(%{timeout_seconds: seconds}),
+          tools: tools,
           variable_permissions: %{"crm" => ["read"]},
           transfers: [],
           capabilities: %{
@@ -387,7 +441,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
                actor_id: "actor-sts-room"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: Account.registry()})
     Voice.pin(plan, spec)
   end
 end
