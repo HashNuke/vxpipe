@@ -23,6 +23,38 @@ defmodule Vxpipe.CallEngine.DataRequest.NotificationsTest do
     %{writer: writer, attempt: attempt, pin: pin, principal: principal, values: values}
   end
 
+  test "writer loss withdraws a prepared but unaccepted response exactly once", ctx do
+    %{writer: writer, attempt: %{id: id}, principal: auth, values: values, pin: pin} = ctx
+    assert {:ok, receipt} = CallVariables.patch(writer, auth, id, values)
+    assert_receive {:vxpipe_data_request, notice}
+    assert {:ok, _, _token} = CallVariables.data_event(writer, notice, :prepare)
+    assert {:ok, ^receipt} = CallVariables.patch(writer, auth, id, values)
+    refute_received {:recorded, _, _, _}
+
+    monitor = Process.monitor(writer)
+    Process.exit(writer, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^writer, :killed}
+    {:ok, digest} = Vxpipe.CallEngine.external_variable_digest(values)
+    assert_receive {:recorded, ^pin, ^digest, %{superseded_at: %DateTime{} = time} = final}, 1_000
+    assert final == %{receipt | superseded_at: time}
+    refute_receive {:recorded, _, _, _}
+  end
+
+  test "immediate writer loss after queue acceptance never rewrites the acknowledgement", ctx do
+    %{writer: writer, attempt: %{id: id}, principal: auth, values: values, pin: pin} = ctx
+    assert {:ok, receipt} = CallVariables.patch(writer, auth, id, values)
+    assert_receive {:vxpipe_data_request, notice}
+    assert {:ok, _, token} = CallVariables.data_event(writer, notice, :prepare)
+    assert :ok = CallVariables.data_event(writer, notice, {:accept, token})
+
+    monitor = Process.monitor(writer)
+    Process.exit(writer, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^writer, :killed}
+    assert_receive {:recorded, ^pin, _, %{queued_at: %DateTime{} = time} = final}, 1_000
+    assert final == %{receipt | queued_at: time}
+    refute_receive {:recorded, _, _, _}
+  end
+
   test "one opaque room event yields one filtered engine input and records acknowledgement independently",
        ctx do
     %{writer: writer, attempt: attempt, principal: auth, values: values, pin: pin} = ctx

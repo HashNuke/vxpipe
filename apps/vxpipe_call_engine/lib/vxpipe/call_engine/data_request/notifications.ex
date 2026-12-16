@@ -178,6 +178,13 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
   def readable?(:read_write), do: true
   def readable?(_), do: false
 
+  def track(ledger, digest, %{queued_at: nil, superseded_at: nil} = receipt) do
+    attempt = Map.fetch!(ledger.attempts, receipt.request_id)
+    ReceiptRecorder.submit(ledger.source, attempt.binding.destination, digest, receipt)
+  end
+
+  def track(_ledger, _digest, _settled), do: :ok
+
   def withdraw(state, predicate) do
     Enum.reduce(state.requests.pending, state, fn {id, {_, event}}, acc ->
       if predicate.(event), do: settle(acc, id, :superseded_at), else: acc
