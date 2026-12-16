@@ -10,6 +10,9 @@ defmodule Vxpipe.Providers.Google.STSInput do
       when is_reference(reference) and is_binary(text),
       do: {:ok, {:push_text, reference, text}}
 
+  def context_command({:platform_event, reference, event}) when is_reference(reference),
+    do: {:ok, {:platform_event, reference, event}}
+
   def context_command({:opening, reference, opening}) when is_reference(reference),
     do: {:ok, {:begin_opening, reference, opening}}
 
@@ -194,20 +197,47 @@ defmodule Vxpipe.Providers.Google.STSInput do
 
   def interrupt_model(state), do: state
 
-  def transcript(%{caller: nil} = state, _text, _final?), do: {:ok, state}
-  def transcript(%{caller: %{final?: true}} = state, _text, _final?), do: {:ok, state}
+  # Only keep two recent, Inspect-redacted envelopes. Split interim and
+  # final echoes can arrive after caller onset. They cannot close that
+  # turn or become speech evidence. Retire on the next real final.
+  def remember(state, input) do
+    %{state | private_inputs: Enum.take([input | state.private_inputs], 2)}
+  end
+
+  def transcript(state, text, final?) do
+    if Enum.any?(state.private_inputs, &echo?(&1.content, text, state.echoing?, final?)) do
+      {:ok, %{state | echoing?: not final?}}
+    else
+      state = if final? and is_map(state.caller), do: %{state | private_inputs: []}, else: state
+      caller_transcript(%{state | echoing?: false}, text, final?)
+    end
+  end
+
+  defp echo?(cue, text, echoing?, final?) do
+    fragment = String.trim(text)
+
+    (String.starts_with?(fragment, "{") and String.starts_with?(cue, fragment)) or
+      (not final? and fragment != "" and (echoing? or byte_size(fragment) >= 8) and
+         String.contains?(cue, fragment)) or
+      (String.starts_with?(fragment, "{") and
+         String.contains?(fragment, ["\"agent_mode\"", "\"platform_event\"", "\"event_id\""]))
+  end
+
+  defp caller_transcript(%{caller: nil} = state, _text, _final?), do: {:ok, state}
+  defp caller_transcript(%{caller: %{final?: true}} = state, _text, _final?), do: {:ok, state}
 
   # This caller's first final may belong to the caller settled before it; settle it empty.
-  def transcript(%{caller: %{discard_final?: true}} = state, _text, false), do: {:ok, state}
+  defp caller_transcript(%{caller: %{discard_final?: true}} = state, _text, false),
+    do: {:ok, state}
 
-  def transcript(%{caller: %{discard_final?: true} = caller} = state, _text, true) do
+  defp caller_transcript(%{caller: %{discard_final?: true} = caller} = state, _text, true) do
     case settle_without_text(state, caller) do
       {:ok, state} -> {:ok, retire(state, %{caller | final?: true, discard_final?: false})}
       error -> error
     end
   end
 
-  def transcript(state, text, final?) do
+  defp caller_transcript(state, text, final?) do
     caller = state.caller
 
     case Event.emit(state.channel, :input_transcript,

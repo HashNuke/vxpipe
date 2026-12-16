@@ -9,6 +9,8 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveDelegation do
     delegation = %{
       response_id: response_id,
       response_context: response_context,
+      result_context: nil,
+      caller_context: nil,
       calls: MapSet.new(),
       seen: MapSet.new(),
       completed?: false,
@@ -21,6 +23,19 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveDelegation do
 
   def created(%__MODULE__{}, _id, _target, _response_id, _context),
     do: {:error, :unsupported_delegation}
+
+  # A fresh caller onset while a backend delegation is pending takes
+  # precedence over a delayed response.create for the previous prompt.
+  def caller(state, context) do
+    delegations =
+      Map.new(state.delegations, fn {id, entry} ->
+        if entry.continued? or entry.discarded?,
+          do: {id, entry},
+          else: {id, %{entry | caller_context: context}}
+      end)
+
+    %{state | delegations: delegations}
+  end
 
   def event(%__MODULE__{} = state, id, %{
         "type" => "response.output_item.done",
@@ -96,11 +111,15 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveDelegation do
 
   def event(%__MODULE__{}, _id, _event), do: {:error, :invalid_message}
 
-  def result(%__MODULE__{} = state, call_ref) do
+  def result(%__MODULE__{} = state, call_ref, context \\ nil) do
     with {:ok, %{delegation_id: id, call_id: call_id}} <- Map.fetch(state.calls, call_ref),
          {:ok, delegation} <- Map.fetch(state.delegations, id),
          false <- delegation.discarded? do
-      delegation = %{delegation | calls: MapSet.delete(delegation.calls, call_id)}
+      delegation = %{
+        delegation
+        | calls: MapSet.delete(delegation.calls, call_id),
+          result_context: context || delegation.result_context
+      }
 
       state = %{
         state
@@ -132,7 +151,11 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveDelegation do
          not delegation.continued? and MapSet.size(delegation.seen) > 0 and
          MapSet.size(delegation.calls) == 0 do
       delegation = %{delegation | continued?: true}
-      {%{state | delegations: Map.put(state.delegations, id, delegation)}, [:continue]}
+
+      origin =
+        delegation.caller_context || delegation.result_context || delegation.response_context
+
+      {%{state | delegations: Map.put(state.delegations, id, delegation)}, [{:continue, origin}]}
     else
       {state, []}
     end

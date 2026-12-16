@@ -9,6 +9,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
   alias Vxpipe.Providers.ElevenLabs.{
     Realtime,
     RealtimeAPI,
+    RealtimeInput,
     RealtimeOpening,
     RealtimeOutput,
     RealtimeSocket,
@@ -103,6 +104,9 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
          ready?: false,
          context: nil,
          audio_pending?: false,
+         signal_serial: 0,
+         signal_at: nil,
+         signal_started_at: nil,
          audio_serial: 0,
          callers: %{},
          deadlines: %{},
@@ -173,31 +177,23 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
 
   defp handle_request({:input, context, {:audio, pcm}}, _from, state)
        when is_reference(context) do
-    with true <- not explicit_waiting?(state) and not queued_input?(state),
-         {:ok, message} <- Realtime.audio(pcm),
-         :ok <- send_wire(state, message) do
-      {:reply, :ok,
-       %{state | context: context, audio_pending?: true, audio_serial: state.audio_serial + 1}}
-    else
-      false -> {:reply, {:error, :busy}, state}
-      {:error, :invalid_audio} -> {:reply, {:error, :invalid_audio}, state}
-      _failure -> stop_reply(state)
-    end
+    RealtimeInput.audio(state, context, pcm)
   end
 
-  defp handle_request({:input, context, {:text, ref, text}}, _from, state)
-       when is_reference(context) and is_reference(ref) do
-    with true <-
-           not state.audio_pending? and is_nil(state.native_origin) and
-             map_size(state.callers) == 0 and map_size(state.responses) < 16,
-         {:ok, message} <- Realtime.text(Realtime.token(), text),
+  defp handle_request({:input, context, {kind, ref, input}}, _from, state)
+       when kind in [:text, :platform_event] and is_reference(context) and is_reference(ref) do
+    private? = kind == :platform_event
+
+    with true <- is_nil(state.native_origin) and map_size(state.callers) == 0,
+         true <- RealtimeInput.accept_input?(kind, state),
+         {:ok, message} <- Realtime.input_message(kind, input),
          :ok <- send_wire(state, message),
          :ok <-
            Event.emit(state.channel, :input_submitted,
              request_ref: ref,
              provenance: :locally_measured
            ),
-         {:ok, state} <- enqueue(%{state | context: context}, context, nil, nil) do
+         {:ok, state} <- enqueue(%{state | context: context}, context, nil, nil, private?) do
       {:reply, :ok, state}
     else
       false -> {:reply, {:error, :busy}, state}
@@ -533,7 +529,8 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
                  ) do
             callers = Map.delete(state.callers, id)
             pending? = state.audio_serial != caller.stop_serial or map_size(callers) > 0
-            state = %{state | callers: callers, audio_pending?: pending?}
+            signal = if state.signal_serial > caller.stop_serial, do: state.signal_at
+            state = %{state | callers: callers, audio_pending?: pending?, signal_at: signal}
 
             dispatch(state)
           end
@@ -710,12 +707,6 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeSession do
       end
     end)
   end
-
-  defp explicit_waiting?(%{active: nil}), do: false
-  defp explicit_waiting?(state), do: is_nil(Map.fetch!(state.responses, state.active).id)
-
-  defp queued_input?(state),
-    do: Enum.any?(state.queue, &(not Map.fetch!(state.responses, &1).continuation?))
 
   defp announce_audio(state, id) do
     case response_by_id(state, id) do

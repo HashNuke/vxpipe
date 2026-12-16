@@ -10,6 +10,7 @@ defmodule Vxpipe.Providers.Google.STSCommands do
                :push_audio,
                :push_text,
                :begin_opening,
+               :platform_event,
                :input_activity,
                :tool_result
              ],
@@ -28,18 +29,19 @@ defmodule Vxpipe.Providers.Google.STSCommands do
   def execute({:push_audio, _audio}, state),
     do: {:reply, {:error, :session_failed}, state}
 
-  def execute({:begin_opening, reference, opening}, %{ready?: true} = state) do
+  def execute({kind, reference, input}, %{ready?: true} = state)
+      when kind in [:begin_opening, :platform_event] do
     turn = make_ref()
 
     with true <- STSResumption.input_quiescent?(state),
-         {:ok, cue, fixed} <- STSOpening.prepare(opening),
+         {:ok, cue, fixed} <- prepare(kind, input),
          :ok <- state.wire_module.send_text(state.wire, cue),
          :ok <-
            Event.emit(state.channel, :input_submitted,
              request_ref: reference,
              provenance: :provider_reported
            ),
-         :ok <- opening_started(state, reference, turn) do
+         :ok <- engine_started(state, reference, turn, kind) do
       next =
         %{
           STSResumption.begin_turn(state)
@@ -49,6 +51,8 @@ defmodule Vxpipe.Providers.Google.STSCommands do
             fixed_opening: fixed
         }
 
+      next = if kind == :platform_event, do: STSInput.remember(next, input), else: next
+
       {:reply, :ok, STSResumption.await_model_activity(next)}
     else
       false -> {:reply, {:error, :busy}, state}
@@ -57,7 +61,7 @@ defmodule Vxpipe.Providers.Google.STSCommands do
     end
   end
 
-  def execute({:begin_opening, _reference, _opening}, state),
+  def execute({kind, _reference, _input}, state) when kind in [:begin_opening, :platform_event],
     do: {:reply, {:error, :session_failed}, state}
 
   def execute({:push_text, reference, text}, %{ready?: true} = state) do
@@ -138,8 +142,13 @@ defmodule Vxpipe.Providers.Google.STSCommands do
     end
   end
 
-  defp opening_started(%{response_start?: true}, _reference, _turn), do: :ok
+  defp prepare(:begin_opening, opening), do: STSOpening.prepare(opening)
+  defp prepare(:platform_event, event), do: {:ok, event.content, nil}
 
-  defp opening_started(state, reference, turn),
-    do: Event.emit(state.channel, :opening_started, request_ref: reference, turn_ref: turn)
+  defp engine_started(%{response_start?: true}, _reference, _turn, _kind), do: :ok
+
+  defp engine_started(state, reference, turn, kind) do
+    start = if kind == :platform_event, do: :platform_started, else: :opening_started
+    Event.emit(state.channel, start, request_ref: reference, turn_ref: turn)
+  end
 end

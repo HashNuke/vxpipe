@@ -31,6 +31,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
     end
   end
 
+  # Standalone speech activations have no room plan or request bindings.
+  def protected_tools(nil), do: []
+
   def protected_tools(plan) do
     for {_, binding} <- Map.get(plan, :data_requests, %{}),
         tool <- binding.settings.protected_tools,

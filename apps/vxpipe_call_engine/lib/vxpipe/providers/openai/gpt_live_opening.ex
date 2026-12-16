@@ -35,7 +35,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveOpening do
            opening_started?: true,
            unanswered?: true,
            fixed_opening: fixed,
-           opening_context: context
+           pending_reply_context: context
        }}
     else
       _failure -> {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
@@ -43,16 +43,14 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveOpening do
   end
 
   def burst_opened(state, reference) do
-    latest = BurstResponses.latest_context(state.bursts)
-    {bursts, []} = BurstResponses.input_accepted(state.bursts, state.opening_context || latest)
+    context = Vxpipe.Providers.OpenAI.GPTLivePlatform.origin(state)
 
-    case BurstResponses.burst_opened(bursts, reference) do
+    case BurstResponses.burst_opened(state.bursts, reference, context) do
       {:error, _reason} = error ->
         {state, error}
 
       {bursts, actions} ->
-        {bursts, []} = BurstResponses.input_accepted(bursts, latest)
-        {%{state | opening_context: nil}, {bursts, actions}}
+        {%{state | pending_reply_context: nil}, {bursts, actions}}
     end
   end
 
