@@ -39,10 +39,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
   def accept_text(command, caller, %State{} = state) do
     case ConnectionLifecycle.authorize_text(command, caller, state) do
       {:ok, capability} ->
-        if State.conversation_held?(state, command.participant_id) do
-          {:reply,
-           {:error, Error.new(:conversation_held, "Conversation is paused during transfer.")},
-           state}
+        if State.caller_input_held?(state, command.participant_id) do
+          {:reply, {:error, Error.new(:conversation_held, "Conversation is paused.")}, state}
         else
           accept_authorized_text(command, capability, state)
         end
@@ -174,6 +172,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     do: state
 
   defp begin_audio_turn(signal, connection_id, connection, state, observation) do
+    if State.waiting_for_data?(state),
+      do: ActivityControl.suppress(state, connection_id, signal),
+      else: admit_audio_turn(signal, connection_id, connection, state, observation)
+  end
+
+  defp admit_audio_turn(signal, connection_id, connection, state, observation) do
     if not State.conversation_held?(state, connection.participant_id) and
          new_policy_session?(connection.speech_to_text.turn, signal) and is_binary(signal.text) do
       state = CallerIdle.activity(state)
@@ -260,6 +264,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     else
       state
     end
+  end
+
+  defp complete_audio_turn(
+         signal,
+         connection_id,
+         %{speech_to_text: %{turn: nil}},
+         %{speech_to_speech_capability: %{activity_turn: %{suppressed?: true}}} = state,
+         _
+       ) do
+    ActivityControl.finish_suppressed(state, connection_id, signal)
   end
 
   defp complete_audio_turn(signal, connection_id, connection, state, observation) do
@@ -360,7 +374,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     content = String.trim(text)
 
     result =
-      if content == "" or State.conversation_held?(state, connection.participant_id) do
+      if content == "" or State.caller_input_held?(state, connection.participant_id) do
         :empty
       else
         SendText.new(

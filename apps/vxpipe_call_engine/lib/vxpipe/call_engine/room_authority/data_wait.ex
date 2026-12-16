@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   """
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.Guardrails.Deadline
-  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, Client, VariableUpdates}
+  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, Client, DataInput, VariableUpdates}
 
   @derive {Inspect, only: [:id, :deadline]}
   defstruct [
@@ -62,6 +62,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   def admit(state, ctx, from) do
     with true <- map_size(state.data_admissions) < 16 and complete?(ctx),
          true <- active?(state, ctx) and Deadline.open?(ctx.admit_by),
+         true <- DataInput.available?(state, ctx, nil),
          writer when is_pid(writer) <- CallVariables.whereis(ctx.incarnation_id) do
       ref = CallVariables.reserve_data(writer, ctx)
       {:noreply, put_in(state.data_admissions[ref], {:admit, from, ctx})}
@@ -113,20 +114,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
         ])
       )
 
+    case Map.get(state.connections, ctx.connection_id) do
+      %{attachment: token} when token == ctx.attachment ->
+        activate(state, from, ctx, wait, attempt)
+
+      _ ->
+        reply(state, from, {:error, :unavailable})
+    end
+  end
+
+  defp activate(state, from, ctx, wait, attempt) do
     state = schedule(state, wait, wait.deadline - now())
 
-    active =
-      active?(state, ctx) and
-        match?(
-          %{attachment: token} when token == ctx.attachment,
-          state.connections[ctx.connection_id]
-        )
-
-    if active and Deadline.open?(ctx.admit_by) and Deadline.open?(wait.deadline) do
-      next = %{state | data_wait: Map.fetch!(state.data_deadlines, wait.id)}
+    if active?(state, ctx) and DataInput.available?(state, ctx, wait.id) and
+         Deadline.open?(ctx.admit_by) and Deadline.open?(wait.deadline) do
+      next = DataInput.foreground(state, Map.fetch!(state.data_deadlines, wait.id))
       GenServer.reply(from, {:dispatch, attempt})
       {:noreply, CallerIdle.reconcile(next)}
     else
+      DataInput.release(state, wait)
       failed(attempt)
       reply(state, from, {:error, :unavailable})
     end
@@ -138,6 +144,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
       VariableUpdates.activation(state) == ctx.activation_id and
       ctx.agent_participant_id in Map.values(VariableUpdates.recipients(state)) and
       state.action_announcement == nil and MapSet.size(state.held_participant_ids) == 0
+  end
+
+  # A transferred caller can return to the same binding. Detachment
+  # permanently revokes this attachment, including any background timers.
+  def detached(state, connection_id) do
+    Enum.reduce(state.data_deadlines, state, fn
+      {id, %{connection: {^connection_id, _}}}, acc -> retire(acc, id)
+      _, acc -> acc
+    end)
   end
 
   def timeout(state, id, timer) do
@@ -201,7 +216,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
 
   def notice(%{data_wait: %{id: id} = wait} = state, %{request_id: id, status: status})
       when status != :retry,
-      do: {wait, %{state | data_wait: nil}}
+      do: {wait, DataInput.foreground(state, nil)}
 
   # A response can replace a failure that is queued but not yet heard.
   def notice(state, %{status: :response, request_id: id}),
@@ -223,7 +238,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
            VariableUpdates.activation(state) == wait.activation_id,
            state.pending_participant_transfer == nil
          ),
-         do: %{state | data_wait: wait},
+         do: DataInput.foreground(state, wait),
          else: state
 
     # A previous settlement check may have preceded the edit. Start a
@@ -240,7 +255,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   defp retire(state, id) do
     {wait, state} = pop_in(state.data_deadlines[id])
     if wait, do: Process.cancel_timer(wait.timer)
-    if state.data_wait && state.data_wait.id == id, do: %{state | data_wait: nil}, else: state
+
+    if state.data_wait && state.data_wait.id == id,
+      do: DataInput.foreground(state, nil),
+      else: state
   end
 
   defp now, do: System.monotonic_time(:millisecond)

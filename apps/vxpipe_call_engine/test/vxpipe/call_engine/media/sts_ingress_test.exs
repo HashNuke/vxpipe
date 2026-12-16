@@ -57,6 +57,26 @@ defmodule Vxpipe.CallEngine.Media.STSIngressTest do
     assert %{queued: 0, in_flight?: false, dropped: 1} = STSIngress.stats(ingress)
   end
 
+  test "queued and late lookup samples remain silent after release" do
+    clock = :atomics.new(1, [])
+    ingress = ready_ingress(clock: fn -> 1_000 + :atomics.get(clock, 1) end)
+    assert :ok = STSIngress.push(ingress, frame(1))
+    assert_receive {:vxpipe_sts_input, ^ingress, first, _, 0}
+    send(ingress, {:vxpipe_wait_input, "request", :begin})
+    assert :ok = STSIngress.push(ingress, %{frame(2) | payload: <<1, 2>>})
+    send(ingress, {:vxpipe_wait_input, "request", :end})
+    assert :ok = STSIngress.push(ingress, %{frame(3) | payload: <<3, 4>>})
+    :atomics.add(clock, 1, 1)
+    assert :ok = STSIngress.push(ingress, %{frame(4) | payload: <<5, 6>>, received_at: 1_001})
+
+    acknowledge(ingress, first)
+    assert_receive {:vxpipe_sts_input, ^ingress, second, %{payload: <<0, 0>>}, 0}
+    acknowledge(ingress, second)
+    assert_receive {:vxpipe_sts_input, ^ingress, third, %{payload: <<0, 0>>}, 0}
+    acknowledge(ingress, third)
+    assert_receive {:vxpipe_sts_input, ^ingress, _, %{payload: <<5, 6>>}, 0}
+  end
+
   test "revocation and hold fence queued input without granting a second outstanding credit" do
     ingress = ready_ingress()
     assert :ok = STSIngress.push(ingress, frame(1))

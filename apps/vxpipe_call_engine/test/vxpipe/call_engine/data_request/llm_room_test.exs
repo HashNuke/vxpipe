@@ -20,7 +20,8 @@ defmodule Vxpipe.CallEngine.DataRequest.LLMRoomTest do
         [billing_transfer: true]
       end
 
-    Voice.start(options) |> Voice.request()
+    ctx = Voice.start(options)
+    if tags[:unrequested], do: ctx, else: Voice.request(ctx)
   end
 
   @tag blocking: true
@@ -305,6 +306,22 @@ defmodule Vxpipe.CallEngine.DataRequest.LLMRoomTest do
     reply(response, :listener, nil)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "new-turn"}}
     refute_received {:test_agent_runtime_stream, _, _}
+  end
+
+  @tag :unrequested
+  test "handoff releases the original caller input without discarding the request window", ctx do
+    transfer(ctx, fn ->
+      assert {:dispatch, attempt} = Vxpipe.CallEngine.RoomAuthority.DataWait.request(ctx.context)
+      send(self(), {:original_request, attempt.id})
+    end)
+
+    assert_received {:original_request, id}
+    state = :sys.get_state(ctx.authority)
+    assert state.data_wait == nil
+    assert Map.has_key?(state.data_deadlines, id)
+
+    assert {:ok, %{failure_reason: :participant_unavailable}} =
+             Voice.respond(Map.put(ctx, :id, id))
   end
 
   test "a transfer before the callback fails the write and leaves the destination silent", ctx do

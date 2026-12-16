@@ -14,6 +14,8 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
     {plan, room, caller, voice, sink} =
       TestVoiceToolRoom.start_call(
         prepare_plan: &pin/2,
+        speech_to_text:
+          Keyword.get(options, :speech_to_text, %{provider: "morse", model: "morse"}),
         billing_transfer: Keyword.get(options, :billing_transfer, false),
         tools:
           Map.merge(

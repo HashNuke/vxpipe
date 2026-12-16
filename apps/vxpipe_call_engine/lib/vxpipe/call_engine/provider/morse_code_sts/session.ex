@@ -92,6 +92,9 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     do: GenServer.call(pid, {:input_activity, boundary}, 5_000)
 
   @impl true
+  def caller_input_idle?(pid), do: GenServer.call(pid, :caller_input_idle?, 100)
+
+  @impl true
   def input_quiescent?(pid), do: GenServer.call(pid, :input_quiescent?, 1_000)
 
   @impl true
@@ -238,6 +241,12 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
          input_turn: state.input_turn || make_ref()
      }}
   end
+
+  def handle_call(:caller_input_idle?, _from, state),
+    do:
+      {:reply,
+       not state.decoder.started? and is_nil(state.input_turn) and not state.external_started?,
+       state}
 
   def handle_call(:input_quiescent?, _from, state) do
     {:reply, not state.input_dirty? and input_idle?(state), state}

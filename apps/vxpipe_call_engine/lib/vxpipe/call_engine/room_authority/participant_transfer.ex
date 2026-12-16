@@ -7,7 +7,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
   alias Vxpipe.CallEngine.Tool.Context
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
-  alias Vxpipe.CallEngine.RoomAuthority.{ParticipantLifecycle, SpeechToSpeech, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{DataInput, ParticipantLifecycle, SpeechToSpeech, State}
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{
     Authorizer,
@@ -164,6 +164,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
               held_participant_ids: held
           })
 
+        state = DataInput.foreground(state, nil)
         Progress.publish(pending, :preparing, [], state)
         {:noreply, state}
 

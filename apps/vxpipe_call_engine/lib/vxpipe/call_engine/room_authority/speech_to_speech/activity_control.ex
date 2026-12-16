@@ -34,9 +34,44 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ActivityControl do
     end
   end
 
+  # Send suppressed boundaries from the same owner as the gate. They can
+  # never be mistaken for real provider activity after a delayed release.
+  def suppress(state, connection_id, signal) do
+    with mode when mode in ["external", "hybrid"] <- mode(state),
+         {:ok, binding} <- current(state, connection_id, signal),
+         true <- is_reference(signal.turn_ref),
+         nil <- Map.get(binding, :activity_turn) do
+      turn = %{
+        source: connection_id,
+        turn_ref: signal.turn_ref,
+        epoch: binding.input_epoch,
+        generation: signal.allocation_generation,
+        suppressed?: true
+      }
+
+      send(binding.pid, {:vxpipe_wait_activity, self(), turn.epoch, turn.turn_ref, :started})
+      put_turn(state, turn)
+    else
+      _ -> state
+    end
+  end
+
+  def finish_suppressed(state, connection_id, signal) do
+    with %{activity_turn: %{suppressed?: true} = turn} = binding <-
+           state.speech_to_speech_capability,
+         true <- turn.source == connection_id and turn.turn_ref == signal.turn_ref,
+         true <-
+           turn.generation == signal.allocation_generation and turn.epoch == binding.input_epoch do
+      send(binding.pid, {:vxpipe_wait_activity, self(), turn.epoch, turn.turn_ref, :ended})
+      put_turn(state, nil)
+    else
+      _ -> state
+    end
+  end
+
   def finish(%State{} = state, connection_id, signal) do
     with mode when mode in ["external", "hybrid"] <- mode(state),
-         %{activity_turn: turn} = binding when is_map(turn) <- state.speech_to_speech_capability,
+         %{activity_turn: %{intervals: _} = turn} = binding <- state.speech_to_speech_capability,
          true <- turn.source == connection_id and turn.turn_ref == signal.turn_ref,
          true <- turn.generation == signal.allocation_generation,
          true <- turn.epoch == binding.input_epoch and turn.intervals == intervals(signal),

@@ -29,6 +29,26 @@ defmodule Vxpipe.CallEngine.DataRequest.STSAdmissionTest do
     end
   end
 
+  for mode <- ["external", "hybrid"] do
+    @mode mode
+    test "#{mode} caller activity held by the wait cannot block private resumption" do
+      cap = start_capability(@mode)
+      send(cap, {:vxpipe_data_wait_gate, self(), "original", "first", :begin})
+      send(cap, {:vxpipe_data_wait_gate, self(), "retired", "first", :end})
+      send(cap, {:vxpipe_data_wait_gate, self(), "original", "another", :end})
+      assert {:error, :held} = SpeechToSpeech.push_text(cap, "HELLO")
+      assert :ok = SpeechToSpeech.input_activity(cap, :started)
+      assert :ok = SpeechToSpeech.push_audio(cap, "caller", :binary.copy(<<127, 17>>, 160))
+      assert :sys.get_state(cap).activity_admission == :suppressed
+      send(cap, {:vxpipe_data_wait_gate, self(), "original", "first", :end})
+      dispatch(cap, "first")
+      assert_receive {:vxpipe_data_dispatch, ^cap, "first", :started}
+      assert :ok = SpeechToSpeech.input_activity(cap, :ended)
+      assert :sys.get_state(cap).activity_admission == :idle
+      refute_received {:vxpipe_sts_input_event, _, _}
+    end
+  end
+
   test "an uncertain provider submission is consumed once and never retried" do
     alias Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents
     state = %{data_events: %{}}

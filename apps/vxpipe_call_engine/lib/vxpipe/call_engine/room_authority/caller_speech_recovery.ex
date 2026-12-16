@@ -257,7 +257,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerSpeechRecovery do
   defp maybe_repeat(state, id, episode), do: set(state, id, episode)
 
   defp available?(state, id, connection) do
-    not State.conversation_held?(state, connection.participant_id) and
+    not State.caller_input_held?(state, connection.participant_id) and
       not STSSourceCutover.private_input_held?(state, id)
   end
 
