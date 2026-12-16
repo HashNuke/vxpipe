@@ -206,7 +206,7 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitTest do
     assert_receive {:test_agent_runtime_stream, _, _}
   end
 
-  test "held audio never reaches a recognizer that could publish a late turn", ctx do
+  test "a waiting Opus recognizer receives silence and cannot replay a late caller frame", ctx do
     alias Vxpipe.CallEngine.Media.{Ingress, AudioFrame}
     assert_receive {:test_stt_transport_started, stt, _}
 
@@ -229,6 +229,7 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitTest do
       )
 
     assert :ok = Ingress.push(ingress, frame)
+    assert_receive {:test_stt_audio, ^stt, <<0xF8, 0xFF, 0xFE>>}, 1_000
     assert {:ok, _} = TestDataRequestVoice.respond(Map.put(ctx, :id, attempt.id))
     assert_receive {:test_agent_runtime_stream, _, _}
 

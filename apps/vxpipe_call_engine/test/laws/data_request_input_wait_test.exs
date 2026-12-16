@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitLawsTest do
   use Lynx.Case
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents
   alias Vxpipe.CallEngine.Media.DataGate
+  alias Vxpipe.CallEngine.Media.Ingress.WaitGap
   @moduletag :laws
 
   # Messages from a single room to an activation are ordered. Only a
@@ -28,5 +29,28 @@ defmodule Vxpipe.CallEngine.DataRequest.InputWaitLawsTest do
     law(waiting(), expects: DataGate.held?(%{id: :one, cutoff: nil}, 101) == true)
     law(delayed(), expects: DataGate.held?(%{id: nil, cutoff: 100}, 100) == true)
     law(resumed(), expects: DataGate.held?(%{id: nil, cutoff: 100}, 101) == false)
+  end
+
+  # An existing turn needs a gap even while new speech is held.
+  laws "a recognizer gets only silence while held and no late gap after release" do
+    law(muted(), expects: DataGate.recognizer(%{id: :one, cutoff: nil}, 101, true) == :silence)
+    law(busy(), expects: DataGate.recognizer(%{id: :one, cutoff: nil}, 101, false) == :drop)
+    law(stale(), expects: DataGate.recognizer(%{id: nil, cutoff: 100}, 100, true) == :drop)
+    law(fresh(), expects: DataGate.recognizer(%{id: nil, cutoff: 100}, 101, false) == :pass)
+  end
+
+  # Depth counts the in-flight delivery until its acknowledgement.
+  laws "a timing packet inside an endpoint snapshot cannot be extended" do
+    law(snapshot(), expects: WaitGap.sealed?(2, 2))
+    law(later(), expects: not WaitGap.sealed?(2, 3))
+    law(draining(), expects: WaitGap.sealed?(1, 1))
+  end
+
+  # A coalesced timing gap can supply multiple 120 ms Opus packets.
+  # The effective byte limit is bounded by the track and per-frame ceiling.
+  laws "a recognizer gap cannot consume unbounded space" do
+    law(last_packet(), expects: WaitGap.fits?(7, 120, 120))
+    law(too_many(), expects: not WaitGap.fits?(8, 120, 120))
+    law(too_large(), expects: not WaitGap.fits?(0, 121, 120))
   end
 end

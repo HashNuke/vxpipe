@@ -6,9 +6,8 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   @behaviour Vxpipe.CallEngine.Readiness.Adapter
 
   alias Vxpipe.CallEngine.Capability.SpeechToText
-  alias Vxpipe.CallEngine.Media.AudioFrame
-  alias Vxpipe.CallEngine.Media.Ingress.AudioOrigin
-  alias Vxpipe.CallEngine.Media.Ingress.Readiness
+  alias Vxpipe.CallEngine.Media.{AudioFrame, DataGate}
+  alias Vxpipe.CallEngine.Media.Ingress.{AudioOrigin, Readiness, WaitGap}
   alias Vxpipe.CallEngine.MediaPolicy.{Snapshot, SpeechToTextDemand}
   alias Vxpipe.CallEngine.Readiness.Resource
 
@@ -151,7 +150,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
      %{
        capability: capability,
        endpoint_barrier: nil,
-       data_gate: %Vxpipe.CallEngine.Media.DataGate{},
+       data_gate: %DataGate{},
        capability_monitor: Process.monitor(capability),
        clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
        consecutive_overflows: 0,
@@ -197,6 +196,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
            binding: Keyword.fetch!(options, :connection_id)
          ),
        queue: :queue.new(),
+       gap: %WaitGap{},
        track_id: nil,
        total_bytes: 0,
        sts_target: Keyword.get(options, :sts_target),
@@ -268,6 +268,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
        | opening_input_admission: :closed,
          audio_origin: nil,
          queue: :queue.new(),
+         gap: %WaitGap{},
          in_flight: nil,
          total_bytes: 0,
          source_cutoff_at: nil,
@@ -306,6 +307,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
             state
             | audio_origin: origin,
               queue: :queue.new(),
+              gap: %WaitGap{},
               in_flight: nil,
               total_bytes: 0,
               source_cutoff_at: cutoff
@@ -373,11 +375,18 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   end
 
   def handle_call({:push, frame}, _from, state) do
+    action =
+      DataGate.recognizer(
+        state.data_gate,
+        frame.received_at,
+        WaitGap.available?(state.gap, state.maximum_bytes)
+      )
+
     cond do
       not same_connection?(frame, state.identity) ->
         {:reply, {:error, :wrong_connection}, state}
 
-      Vxpipe.CallEngine.Media.DataGate.held?(state.data_gate, frame.received_at) ->
+      action == :drop or (action == :silence and frame.codec not in [:linear16, :opus]) ->
         {:reply, :ok, state}
 
       not input_open?(state) ->
@@ -398,28 +407,39 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
       stale?(frame, state) ->
         {:reply, {:error, :stale_frame}, state}
 
-      full?(frame, state) ->
-        handle_overflow(state)
-
       true ->
-        envelope = {frame, delivery_intervals(state), state.audio_origin}
-        queue = :queue.in(envelope, state.queue)
+        enqueue(state, frame, action)
+    end
+  end
 
-        state = %{
-          state
-          | queue: queue,
-            total_bytes: state.total_bytes + AudioFrame.bytes(frame),
-            track_id: state.track_id || frame.track_id
-        }
+  defp enqueue(state, frame, :silence) do
+    {queue, gap} = WaitGap.append(state, frame, delivery_intervals(state))
+    next = %{state | queue: queue, gap: gap, track_id: state.track_id || frame.track_id}
+    dispatch_if_idle(next)
+    {:reply, :ok, next}
+  end
 
-        dispatch_if_idle(state)
-        {:reply, :ok, state}
+  defp enqueue(state, frame, :pass) do
+    if Readiness.capacity?(state, AudioFrame.bytes(frame)) do
+      envelope = {frame, delivery_intervals(state), state.audio_origin, false}
+
+      next = %{
+        state
+        | queue: :queue.in(envelope, state.queue),
+          total_bytes: state.total_bytes + AudioFrame.bytes(frame),
+          track_id: state.track_id || frame.track_id
+      }
+
+      dispatch_if_idle(next)
+      {:reply, :ok, next}
+    else
+      handle_overflow(state)
     end
   end
 
   @impl true
   def handle_info({:vxpipe_wait_input, id, phase}, state) do
-    gate = Vxpipe.CallEngine.Media.DataGate.change(state.data_gate, id, phase, state.clock.())
+    gate = DataGate.change(state.data_gate, id, phase, state.clock.())
     {:noreply, %{state | data_gate: gate}}
   end
 
@@ -433,8 +453,8 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
 
   def handle_info(:dispatch, %{in_flight: nil} = state) do
     case :queue.out(state.queue) do
-      {{:value, {frame, intervals, origin}}, queue} ->
-        if stale?(frame, state) do
+      {{:value, {frame, intervals, origin, timing?}}, queue} ->
+        if not timing? and stale?(frame, state) do
           state = advance_barrier(state)
           notify_owner(state.owner, {:dropped, :stale, frame.sequence_number})
           send(self(), :dispatch)
@@ -460,6 +480,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
           forward_sts_audio(state, frame)
 
           in_flight = %{
+            timing?: timing?,
             bytes: AudioFrame.bytes(frame),
             reference: reference,
             sequence_number: frame.sequence_number
@@ -482,18 +503,8 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
           in_flight: %{reference: reference, sequence_number: sequence_number} = in_flight
         } = state
       ) do
-    notify_owner(state.owner, {:delivered, sequence_number})
-
-    state = %{
-      state
-      | consecutive_overflows: 0,
-        in_flight: nil,
-        total_bytes: state.total_bytes - in_flight.bytes
-    }
-
-    state = advance_barrier(state)
-    dispatch_if_idle(state)
-    {:noreply, state}
+    if not in_flight.timing?, do: notify_owner(state.owner, {:delivered, sequence_number})
+    settle_delivery(state, in_flight, :ok)
   end
 
   def handle_info(
@@ -504,18 +515,12 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
         } = state
       )
       when reason in [:policy_denied, :recovery] do
-    drop_reason = if reason == :policy_denied, do: :policy, else: :recovery
-    notify_owner(state.owner, {:dropped, drop_reason, sequence_number})
+    unless in_flight.timing? do
+      drop_reason = if reason == :policy_denied, do: :policy, else: :recovery
+      notify_owner(state.owner, {:dropped, drop_reason, sequence_number})
+    end
 
-    state = %{
-      state
-      | in_flight: nil,
-        total_bytes: state.total_bytes - in_flight.bytes
-    }
-
-    state = advance_barrier(state)
-    dispatch_if_idle(state)
-    {:noreply, state}
+    settle_delivery(state, in_flight, :dropped)
   end
 
   def handle_info(
@@ -533,6 +538,22 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   end
 
   def handle_info(_message, state), do: {:noreply, state}
+
+  defp settle_delivery(state, in_flight, result) do
+    caller_delivery? = not in_flight.timing? and result == :ok
+
+    next = %{
+      state
+      | in_flight: nil,
+        gap: WaitGap.acknowledge(state.gap, in_flight),
+        total_bytes: state.total_bytes - if(in_flight.timing?, do: 0, else: in_flight.bytes),
+        consecutive_overflows: if(caller_delivery?, do: 0, else: state.consecutive_overflows)
+    }
+
+    state = advance_barrier(next)
+    dispatch_if_idle(state)
+    {:noreply, state}
+  end
 
   defp advance_barrier(%{endpoint_barrier: nil} = state), do: state
   defp advance_barrier(%{endpoint_barrier: {_, _, 1}} = state), do: finish_barrier(state)
@@ -561,13 +582,6 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
 
   defp dispatch_if_idle(%{in_flight: nil}), do: send(self(), :dispatch)
   defp dispatch_if_idle(_state), do: :ok
-
-  defp full?(frame, state) do
-    total_frames = :queue.len(state.queue) + if(state.in_flight == nil, do: 0, else: 1)
-
-    total_frames >= state.maximum_frames or
-      state.total_bytes + AudioFrame.bytes(frame) > state.maximum_bytes
-  end
 
   defp stale?(frame, state) do
     state.clock.() - frame.received_at > state.maximum_age_ms or
@@ -619,6 +633,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
         policy: snapshot,
         policy_demand?: demand?,
         queue: :queue.new(),
+        gap: %WaitGap{},
         total_bytes: 0,
         audio_origin: origin,
         opening_input_admission:

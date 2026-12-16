@@ -468,6 +468,133 @@ defmodule Vxpipe.CallEngine.Media.IngressTest do
     assert generation == origin.allocation_generation
   end
 
+  test "the wait masks Opus and activity PCM without filling the next turn's queue" do
+    ingress = start_ingress(self(), maximum_frames: 2, maximum_bytes: 7)
+    decoded = %{payload: <<11, 12, 13, 14>>, sample_rate: 48_000, channels: 1, timestamp: 960}
+
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+
+    for i <- 1..8 do
+      assert :ok = Ingress.push(ingress, audio_frame(i, <<8>>, activity_pcm: decoded))
+    end
+
+    assert_receive {:vxpipe_stt_audio, ^ingress, timing, packet, _}
+    assert packet.sequence_number == 1
+    assert packet.payload == <<0xF8, 0xFF, 0xFE>>
+    assert packet.activity_pcm == %{decoded | payload: <<0, 0, 0, 0>>}
+    send(ingress, {:vxpipe_wait_input, :lookup, :end})
+    assert :ok = Ingress.push(ingress, audio_frame(9, <<17>>, received_at: 1_001))
+    send(ingress, {:vxpipe_stt_audio_result, self(), timing, 1, :ok})
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, resumed, _}
+    assert resumed.payload == <<17>>
+  end
+
+  test "an endpoint barrier seals the timing gap already queued for the recognizer" do
+    ingress = start_ingress(self())
+    :ok = Ingress.push(ingress, audio_frame(1, <<7>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, before, _, _}
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    :ok = Ingress.push(ingress, audio_frame(2, <<8>>))
+    token = make_ref()
+    send(ingress, {:stt_endpoint_barrier, self(), token})
+    for i <- 3..4, do: assert(:ok = Ingress.push(ingress, audio_frame(i, <<8>>)))
+    send(ingress, {:vxpipe_stt_audio_result, self(), before, 1, :ok})
+    assert_receive {:vxpipe_stt_audio, ^ingress, timing, packet, _}
+    assert packet.payload == <<0xF8, 0xFF, 0xFE>>
+    send(ingress, {:vxpipe_stt_audio_result, self(), timing, 2, :ok})
+    assert_receive {:stt_endpoint_drained, ^token}
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, after_barrier, _}
+    assert after_barrier.payload == <<0xFB, 2, 0xFF, 0xFE, 0xFF, 0xFE>>
+  end
+
+  test "timing acknowledgements do not report caller delivery or clear caller overflow" do
+    ingress = start_ingress(self(), maximum_frames: 1)
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    :ok = Ingress.push(ingress, audio_frame(1, <<8>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, first, _, _}
+    :ok = Ingress.push(ingress, audio_frame(2, <<8>>))
+    send(ingress, {:vxpipe_wait_input, :lookup, :end})
+    :ok = Ingress.push(ingress, audio_frame(3, <<9>>, received_at: 1_001))
+
+    assert {:error, :queue_full} =
+             Ingress.push(ingress, audio_frame(4, <<9>>, received_at: 1_001))
+
+    send(ingress, {:vxpipe_stt_audio_result, self(), first, 1, :ok})
+    assert_receive {:vxpipe_stt_audio, ^ingress, second, _, _}
+    send(ingress, {:vxpipe_stt_audio_result, self(), second, 2, {:error, :policy_denied}})
+    assert_receive {:vxpipe_stt_audio, ^ingress, caller, %{sequence_number: 3}, _}
+    assert :sys.get_state(ingress).consecutive_overflows == 1
+    refute_received {:vxpipe_media_ingress, ^ingress, _}
+    send(ingress, {:vxpipe_stt_audio_result, self(), caller, 3, :ok})
+    assert_receive {:vxpipe_media_ingress, ^ingress, {:delivered, 3}}
+  end
+
+  test "one held gap behind unfinished audio cannot take either caller slot" do
+    ingress = start_ingress(self(), maximum_frames: 2, maximum_bytes: 6)
+    :ok = Ingress.push(ingress, audio_frame(1, <<1, 2, 3>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, before, _, _}
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    for i <- 2..6, do: assert(:ok = Ingress.push(ingress, audio_frame(i, <<8>>)))
+    send(ingress, {:vxpipe_wait_input, :lookup, :end})
+    :ok = Ingress.push(ingress, audio_frame(7, <<4, 5, 6>>, received_at: 1_001))
+    send(ingress, {:vxpipe_stt_audio_result, self(), before, 1, :ok})
+    assert_receive {:vxpipe_stt_audio, ^ingress, timing, packet, _}
+    assert packet.payload == <<0xFB, 2, 0xFF, 0xFE, 0xFF, 0xFE>>
+    send(ingress, {:vxpipe_stt_audio_result, self(), timing, packet.sequence_number, :ok})
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, resumed, _}
+    assert resumed.payload == <<4, 5, 6>>
+  end
+
+  test "a long held gap behind unfinished audio coalesces into bounded Opus silence" do
+    ingress = start_ingress(self(), maximum_frames: 2, maximum_bytes: 2_000)
+    :ok = Ingress.push(ingress, audio_frame(1, <<7>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, before, _, _}
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    for i <- 2..121, do: assert(:ok = Ingress.push(ingress, audio_frame(i, <<8>>)))
+    send(ingress, {:vxpipe_wait_input, :lookup, :end})
+    :ok = Ingress.push(ingress, audio_frame(122, <<17>>, received_at: 1_001))
+    send(ingress, {:vxpipe_stt_audio_result, self(), before, 1, :ok})
+
+    for _ <- 1..8 do
+      assert_receive {:vxpipe_stt_audio, ^ingress, timing, packet, _}
+      assert packet.payload == <<0xFB, 6>> <> :binary.copy(<<0xFF, 0xFE>>, 6)
+      send(ingress, {:vxpipe_stt_audio_result, self(), timing, packet.sequence_number, :ok})
+    end
+
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, resumed, _}
+    assert resumed.payload == <<17>>
+  end
+
+  test "silence preserves packet duration for short, long and multi-frame Opus input" do
+    ingress = start_ingress(self())
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    silence = <<255, 254>>
+
+    for {input, muted} <- [
+          {<<0xE0, 1>>, <<0xE0>> <> silence},
+          {<<0xE8, 2>>, <<0xE8>> <> silence},
+          {<<0x60, 3>>, <<0xF0>> <> silence},
+          {<<0x10, 4>>, <<0xFB, 2>> <> :binary.copy(silence, 2)},
+          {<<0x18, 5>>, <<0xFB, 3>> <> :binary.copy(silence, 3)},
+          {<<0xF9, 6, 6>>, <<0xFB, 2>> <> :binary.copy(silence, 2)},
+          {<<0xFA, 1, 7, 7>>, <<0xFB, 2>> <> :binary.copy(silence, 2)},
+          {<<0xFB, 6, 1, 1, 1, 1, 1, 1>>, <<0xFB, 6>> <> :binary.copy(silence, 6)}
+        ] do
+      assert :ok = Ingress.push(ingress, audio_frame(1, input))
+      assert_receive {:vxpipe_stt_audio, ^ingress, ref, packet, _}
+      assert packet.payload == muted
+      send(ingress, {:vxpipe_stt_audio_result, self(), ref, 1, :ok})
+    end
+  end
+
+  test "a held linear16 recognizer receives silence of the same size" do
+    ingress = start_ingress(self())
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    assert :ok = Ingress.push(ingress, audio_frame(1, <<42, 43, 44, 45>>, codec: :linear16))
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, packet, _}
+    assert packet.payload == <<0, 0, 0, 0>>
+  end
+
   test "decoded activity PCM shares the existing ingress byte credit" do
     {capability, transport} = start_capability()
     ingress = start_ingress(capability, maximum_bytes: 6)
