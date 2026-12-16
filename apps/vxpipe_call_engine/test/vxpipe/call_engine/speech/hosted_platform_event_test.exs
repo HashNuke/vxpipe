@@ -163,6 +163,96 @@ defmodule Vxpipe.CallEngine.Speech.HostedPlatformEventTest do
     refute_received {:realtime_sent, _, _}
   end
 
+  for response_start <- [false, true] do
+    @response_start response_start
+    test "background signal cannot indefinitely block a private reply, native=#{@response_start}" do
+      {session, wire} = google(@response_start)
+      assert_receive {:test_google_sts_control, ^wire, _setup}
+      options = if @response_start, do: [response_context: make_ref()], else: []
+      input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+      assert :ok = Session.push_audio(session, <<1, 0>>, options)
+      assert :ok = Session.push_audio(session, <<0, 0>>, options)
+      refute Session.input_quiescent?(session)
+      assert :ok = Session.platform_event(session, input, options)
+      _ = event(session, :input_submitted)
+      assert_receive {:test_google_sts_control, ^wire, _}
+      assert {:error, :busy} = Session.platform_event(session, input, options)
+    end
+  end
+
+  for {status, expected} <- [
+        {"IN_PROGRESS", {:error, :busy}},
+        {"REQUIRES_ACTION", {:error, :busy}},
+        {"IDLE", :ok}
+      ] do
+    @server_status status
+    @expected expected
+    test "background signal cannot override the last Gemini completion status #{@server_status}" do
+      {session, wire} = google(true)
+      assert_receive {:test_google_sts_control, ^wire, _setup}
+      options = [response_context: make_ref()]
+      input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+      assert :ok = Session.push_audio(session, <<0, 0>>, options)
+
+      TestGoogleSTSTransport.deliver_sync(
+        wire,
+        JSON.encode!(%{
+          "serverContent" => %{
+            "turnComplete" => true,
+            "interactionStatus" => @server_status
+          }
+        })
+      )
+
+      _ = :sys.get_state(Session.provider(session))
+      assert :ok = Session.push_audio(session, <<1, 0>>, options)
+      assert @expected == Session.platform_event(session, input, options)
+    end
+  end
+
+  test "Gemini waits for classification of signal but never bypasses an open caller" do
+    {session, wire} = google(true)
+    assert_receive {:test_google_sts_control, ^wire, _setup}
+    options = [response_context: make_ref()]
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    assert :ok = Session.push_audio(session, <<255, 31>>, options)
+    assert {:error, :busy} = Session.platform_event(session, input, options)
+
+    TestGoogleSTSTransport.deliver_sync(
+      wire,
+      JSON.encode!(%{"voiceActivity" => %{"type" => "ACTIVITY_START"}})
+    )
+
+    _ = event(session, :speech_started)
+    assert {:error, :busy} = Session.platform_event(session, input, options)
+    refute_received {:test_google_sts_control, ^wire, _}
+  end
+
+  test "an ended Gemini caller still owns the pending model reply after signal expiry" do
+    {session, wire} = google(true)
+    assert_receive {:test_google_sts_control, ^wire, _setup}
+    options = [response_context: make_ref()]
+    input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+    assert :ok = Session.push_audio(session, <<255, 31>>, options)
+
+    for message <- [
+          %{"voiceActivity" => %{"type" => "ACTIVITY_START"}},
+          %{"voiceActivity" => %{"type" => "ACTIVITY_END"}},
+          %{"serverContent" => %{"inputTranscription" => %{"text" => "Please check"}}}
+        ],
+        do: TestGoogleSTSTransport.deliver_sync(wire, JSON.encode!(message))
+
+    for kind <- [:speech_started, :turn_ended, :input_transcript], do: event(session, kind)
+
+    :sys.replace_state(
+      Session.provider(session),
+      &%{&1 | signal_at: System.monotonic_time(:millisecond) - 1000}
+    )
+
+    assert {:error, :busy} = Session.platform_event(session, input, options)
+    refute_received {:test_google_sts_control, ^wire, _}
+  end
+
   test "a late Google echo cannot become caller evidence after microphone onset" do
     {session, wire} = google(true)
     assert_receive {:test_google_sts_control, ^wire, _setup}

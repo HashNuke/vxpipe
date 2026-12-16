@@ -1,5 +1,6 @@
 defmodule Vxpipe.Providers.ElevenLabs.RealtimeInput do
   @moduledoc "Orders live audio, explicit caller text and private continuations around server VAD."
+  alias Vxpipe.CallEngine.Speech.InputSignal
   alias Vxpipe.Providers.ElevenLabs.Realtime
 
   def audio(state, context, pcm) do
@@ -13,19 +14,9 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeInput do
           audio_serial: state.audio_serial + 1
       }
 
-      if quiet?(pcm) do
-        {:reply, :ok, state}
-      else
-        now = System.monotonic_time(:millisecond)
-
-        started =
-          if state.signal_at && now - state.signal_at < 1_000,
-            do: state.signal_started_at,
-            else: now
-
-        {:reply, :ok,
-         %{state | signal_serial: state.audio_serial, signal_at: now, signal_started_at: started}}
-      end
+      if InputSignal.quiet?(pcm),
+        do: {:reply, :ok, state},
+        else: {:reply, :ok, InputSignal.track(%{state | signal_serial: state.audio_serial})}
     else
       false -> {:reply, {:error, :busy}, state}
       {:error, :invalid_audio} -> {:reply, {:error, :invalid_audio}, state}
@@ -39,27 +30,8 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeInput do
   # silence does not keep a reply waiting. An actual onset gates the entire
   # utterance until both its endpoint and final transcript have arrived.
   def accept_input?(:platform_event, state) do
-    now = System.monotonic_time(:millisecond)
-
-    quiet? =
-      is_nil(state.signal_at) or elapsed?(now - state.signal_at, now - state.signal_started_at)
-
-    quiet? and map_size(state.responses) == 0 and map_size(state.tools) == 0
+    InputSignal.ready?(state) and map_size(state.responses) == 0 and map_size(state.tools) == 0
   end
-
-  # This guard is only for signal with no VAD onset. Continuous background
-  # noise must not hold the conversation indefinitely.
-  @doc false
-  def elapsed?(gap, window), do: gap >= 1_000 or window >= 3_000
-
-  # About -50 dBFS peak. Continuous low-level telephony comfort noise
-  # must not extend the guard indefinitely. Server speech events still win.
-  defp quiet?(<<>>), do: true
-
-  defp quiet?(<<sample::little-signed-16, rest::binary>>) when sample in -103..103,
-    do: quiet?(rest)
-
-  defp quiet?(_), do: false
 
   defp explicit_waiting?(%{active: nil}), do: false
   defp explicit_waiting?(state), do: is_nil(Map.fetch!(state.responses, state.active).id)

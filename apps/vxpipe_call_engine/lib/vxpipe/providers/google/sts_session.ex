@@ -78,6 +78,9 @@ defmodule Vxpipe.Providers.Google.STSSession do
     awaiting_audio_final?: false,
     audio_after_caller_end?: false,
     interaction_status: :idle,
+    last_completion: :idle,
+    signal_at: nil,
+    signal_started_at: nil,
     resumption_ambiguous?: false,
     clean_input_boundary?: false,
     clean_exchange?: false,
@@ -696,11 +699,11 @@ defmodule Vxpipe.Providers.Google.STSSession do
 
   defp apply_session_event({:turn_complete, status}, %{response_start?: true} = state) do
     with {:ok, state} <- STSResponseDelivery.model_end(state),
-         do: {:ok, %{state | model_turn_complete?: true, interaction_status: status}}
+         do: {:ok, STSResumption.model_complete(state, status)}
   end
 
   defp apply_session_event({:turn_complete, status}, state),
-    do: {:ok, %{state | model_turn_complete?: true, interaction_status: status}}
+    do: {:ok, STSResumption.model_complete(state, status)}
 
   defp apply_session_event(:interrupted, %{response_start?: true} = state),
     do: STSResponseDelivery.interrupted(state)
