@@ -13,8 +13,10 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
     :source,
     revoked: MapSet.new(),
     owners: %{},
+    # Append-only for the incarnation. Each admitted ID reserves a receipt slot.
     attempts: %{},
     receipts: %{},
+    api_receipts: 0,
     pending: %{},
     accepted: %{}
   ]

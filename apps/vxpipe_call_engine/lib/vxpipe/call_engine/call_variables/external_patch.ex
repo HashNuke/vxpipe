@@ -29,11 +29,9 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
         {:ok, _} ->
           {:error, :conflict}
 
-        :error when map_size(state.requests.receipts) >= 512 ->
-          {:error, :overloaded}
-
         :error ->
-          with :ok <- validate_response_scope(state, principal, values) do
+          with :ok <- capacity(principal.source, state.requests.api_receipts < 512),
+               :ok <- validate_response_scope(state, principal, values) do
             commit(state, principal, command, digest)
           end
       end
@@ -41,6 +39,13 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   end
 
   def apply_patch(_, _), do: {:error, :forbidden}
+
+  # Callback capacity is reserved at admission, bounded by the room's
+  # attempt limit. Silent API edits have their own replay budget.
+  @doc false
+  def capacity(:data_request, _), do: :ok
+  def capacity(:api, true), do: :ok
+  def capacity(:api, false), do: {:error, :overloaded}
 
   @doc false
   def notify?(:data_request), do: true
@@ -150,7 +155,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       requests =
         if notify,
           do: Notifications.enqueue(requests, principal.key, event),
-          else: requests
+          else: %{requests | api_receipts: requests.api_receipts + 1}
 
       next = %{state | requests: requests, sections: sections, global_revision: revision}
       {:ok, principal.key, next, snapshot(next, event)}
