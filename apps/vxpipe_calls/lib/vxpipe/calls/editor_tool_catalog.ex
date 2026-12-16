@@ -6,18 +6,27 @@ defmodule Vxpipe.Calls.EditorToolCatalog do
 
   def list(tenant, options) do
     {remote, available?} = remote_tools(tenant, options)
-    built_in = Enum.map(PlatformCatalog.definitions(), &entry("platform", &1))
+    destinations = Vxpipe.Calls.DataRequestPolicy.editor(tenant, options)
+
+    built_in =
+      for definition <- PlatformCatalog.definitions(),
+          available?(definition.name, is_list(destinations)),
+          do: entry("platform", definition)
 
     catalog = %{
       tools: Enum.filter(host_tools(options) ++ built_in ++ remote, &selectable?/1),
       mcp_available: available?
     }
 
-    case Vxpipe.Calls.DataRequestPolicy.editor(tenant, options) do
+    case destinations do
       nil -> catalog
       destinations -> Map.put(catalog, :destinations, destinations)
     end
   end
+
+  @doc false
+  def available?("data_request", configured?), do: configured?
+  def available?(_, _), do: true
 
   defp remote_tools(tenant, options) do
     if Keyword.has_key?(options, :mcp_catalog_store) do
