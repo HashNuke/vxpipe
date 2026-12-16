@@ -84,7 +84,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
               {:vxpipe_sts_turn_started, self(), state.agent_id, turn_ref, entry_sequence(entry)}
             )
 
-            {:noreply, Opening.admitted(%{state | active_output: output}, turn_ref)}
+            next =
+              Map.merge(state, %{
+                active_output: output,
+                data_output_sequence: output.owner_sequence
+              })
+
+            {:noreply, Opening.admitted(next, turn_ref)}
 
           {:error, :busy} ->
             queue_turn(state, entry, position)
@@ -156,6 +162,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue do
 
   defp entry_turn({:response, turn, _context, _fingerprint, _sequence}), do: turn
   defp entry_turn({:legacy, turn, _sequence}), do: turn
+
+  def queued_sequence(state) do
+    Enum.reduce(state.pending_turns, 0, fn entry, previous ->
+      max(previous, entry_sequence(entry))
+    end)
+  end
 
   defp entry_sequence({:response, _turn, _context, _fingerprint, sequence}), do: sequence
   defp entry_sequence({:legacy, _turn, sequence}), do: sequence

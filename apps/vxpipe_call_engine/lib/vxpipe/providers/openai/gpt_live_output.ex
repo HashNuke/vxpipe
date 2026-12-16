@@ -59,6 +59,14 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveOutput do
 
   def burst?(state), do: OutputSegmenter.burst?(state.segmenter)
 
+  # GPT-Live exposes a continuous stream. A gap confirms a burst, so
+  # wait one more configured gap after playout before declaring silence.
+  def boundary(state) do
+    if state.segments == %{} and not burst?(state) and not state.unanswered?,
+      do: {:quiet, state.output_gap_ms},
+      else: :busy
+  end
+
   def idle(state) do
     if burst?(state) do
       silence = :binary.copy(<<0, 0>>, div(state.output_gap_ms * 24_000, 1_000))

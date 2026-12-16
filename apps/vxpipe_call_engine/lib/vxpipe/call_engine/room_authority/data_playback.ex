@@ -28,6 +28,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataPlayback do
     end
   end
 
+  def arm(
+        %{speech_to_speech_capability: %{activation_id: activation}} = state,
+        %{activation_id: activation} = wait,
+        %{command_id: source}
+      )
+      when is_binary(source),
+      do: Vxpipe.CallEngine.RoomAuthority.NativeCue.arm(state, wait)
+
   def arm(_, wait, _), do: wait
 
   def announcing?(%{data_wait: %{id: id, cue: cue}}, %{id: id}), do: cue != nil
@@ -69,7 +77,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataPlayback do
     end
   end
 
-  def reconcile(state), do: state
+  def reconcile(state),
+    do: Vxpipe.CallEngine.RoomAuthority.NativeCue.reconcile(state, state.data_wait)
 
   defp running?(state, id) do
     Map.has_key?(state.background_tool_calls, id) or

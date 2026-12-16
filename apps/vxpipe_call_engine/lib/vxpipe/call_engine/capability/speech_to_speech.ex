@@ -183,6 +183,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           activation_id: Keyword.get(options, :activation_id),
           data_events: %{},
           data_wait_id: nil,
+          data_output_sequence: nil,
           suppressed_activity: nil,
           human_id: Keyword.fetch!(options, :human_id),
           provider: provider,
@@ -482,6 +483,11 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   def handle_info(message, %{output_delivery: %{}} = state),
     do: Vxpipe.CallEngine.Capability.SpeechToSpeech.Output.check_delivery(message, state)
+
+  def handle_info({:data_output, probe, quiet?, delay}, state) do
+    Vxpipe.CallEngine.Capability.SpeechToSpeech.DataOutput.check(state, probe, quiet?, delay)
+    {:noreply, state}
+  end
 
   def handle_info(_message, state), do: {:noreply, state}
 

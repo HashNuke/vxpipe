@@ -3,6 +3,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
   alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, SpeechToSpeech, StartupReadiness}
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ToolStartup
 
+  defguard is_event(message)
+           when elem(message, 0) in [
+                  :vxpipe_sts_ready,
+                  :vxpipe_remote_tools_ready,
+                  :vxpipe_sts_readiness_timeout,
+                  :vxpipe_sts_activity_origin_changed,
+                  :vxpipe_sts_speech_started,
+                  :vxpipe_sts_input_event,
+                  :vxpipe_sts_data_reply,
+                  :vxpipe_sts_turn_started,
+                  :vxpipe_sts_agent_transcript,
+                  :vxpipe_sts_reseed_room_barrier,
+                  :vxpipe_sts_turn_completed,
+                  :vxpipe_sts_interrupted,
+                  :vxpipe_sts_tool_event,
+                  :vxpipe_sts_tool_completion,
+                  :vxpipe_sts_start_failed,
+                  :vxpipe_sts_unavailable
+                ]
+
   def handle(
         {:vxpipe_sts_reseed_room_barrier, capability, reference},
         %{speech_to_speech_capability: %{pid: capability}} = state
@@ -33,6 +53,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
 
   def handle({:vxpipe_sts_input_event, capability, evidence}, state) do
     {:noreply, SpeechToSpeech.handle_input_event(state, capability, evidence)}
+  end
+
+  def handle({:vxpipe_sts_data_reply, capability, id, {:played, turn, sequence}, played}, state) do
+    next =
+      Vxpipe.CallEngine.RoomAuthority.NativeCue.played(
+        state,
+        capability,
+        id,
+        turn,
+        sequence,
+        played
+      )
+
+    {:noreply, next}
+  end
+
+  def handle({:vxpipe_sts_data_reply, capability, id, call, previous}, state) do
+    {:noreply,
+     Vxpipe.CallEngine.RoomAuthority.NativeCue.accepted(state, capability, id, call, previous)}
   end
 
   def handle({:vxpipe_sts_turn_started, capability, agent_id, turn, sequence}, state) do

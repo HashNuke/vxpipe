@@ -32,6 +32,9 @@ defmodule Vxpipe.Providers.MorseCode.DuplexSTSSession do
   defdelegate input_activity(pid, boundary), to: Native
 
   @impl true
+  defdelegate data_output_boundary(pid), to: Native
+
+  @impl true
   defdelegate caller_input_idle?(pid), to: Native
 
   @impl true

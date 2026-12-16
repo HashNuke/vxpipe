@@ -22,7 +22,8 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, original)
     end)
 
-    plan = compile_plan(tags[:model] || "morse")
+    if tags[:deliver], do: Vxpipe.CallEngine.TestDataRequestHTTP.configure()
+    plan = compile_plan(tags[:model] || "morse", tags[:seconds] || 120, tags[:bursts])
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     assert {:ok, room} = TestCallStartup.start_call(plan)
@@ -34,7 +35,202 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     TestCallStartup.await_ready(plan.room_id, sink)
 
     ctx = Voice.context(plan, room, caller, command.connection_id) |> Map.put(:sink, sink)
+
+    if tags[:bursts] do
+      # Keep the published options valid and switch only the test transport's clock.
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      provider = Vxpipe.CallEngine.Speech.Session.provider(:sys.get_state(cap).session)
+      :sys.replace_state(provider, &%{&1 | clock: :manual})
+    end
+
     if tags[:waiting], do: ctx, else: Voice.request(ctx)
+  end
+
+  for model <- ["morse", "morse-duplex"] do
+    @tag waiting: true, deliver: true, model: model
+    test "#{model} announces a new request before private wait playback", ctx do
+      alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+      assert_receive {:registered, worker, attempt}, 1_000
+      send(worker, :registered)
+      assert_receive {:sent, ^worker, body}, 1_000
+      assert body["request_id"] == attempt.id
+      send(worker, {:ack, 202})
+      assert_receive {:test_audio_output_finish, _, _}, 15_000
+      refute_received {:test_audio_output, _, %{audio_scope: :private}}
+      finish(ctx.sink, "CHECKING")
+
+      assert_receive {:test_audio_output, _,
+                      %{audio_scope: :private, reply_to: pid, correlation_id: audio}},
+                     1_000
+
+      assert {:error, :held} = SpeechToSpeech.push_text(cap, "HELLO")
+      ref = Process.monitor(pid)
+      assert {:ok, _} = Voice.respond(Map.put(ctx, :id, attempt.id))
+      assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 1_000
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
+      assert_receive {:test_audio_output_finish, _, reply} when reply != audio, 15_000
+      finish(ctx.sink, "DATA READY")
+    end
+  end
+
+  @tag waiting: true, deliver: true
+  test "an early decision leaves native playback and the caller gate intact until the cue ends",
+       ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+    assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+    assert_receive {:registered, worker, attempt}, 1_000
+    send(worker, :registered)
+    assert_receive {:sent, ^worker, _}
+    ctx = Map.put(ctx, :id, attempt.id)
+    assert {:ok, %{queued_at: nil} = first} = Voice.respond(ctx)
+    assert {:ok, ^first} = Voice.respond(ctx)
+    send(worker, {:ack, 503})
+    assert_receive {:test_audio_output_finish, _, _}, 2_000
+    assert {:error, :held} = SpeechToSpeech.push_text(cap, "HI")
+    finish(ctx.sink, "CHECKING")
+    assert_receive {:test_audio_output_finish, _, _}, 2_000
+    refute_received {:test_audio_output, _, %{audio_scope: :private}}
+    finish(ctx.sink, "DATA READY")
+    assert {:ok, %{queued_at: %DateTime{}}} = Voice.respond(ctx)
+    refute_received {:sent, _, _}
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1
+  test "a new native invocation after timeout announces a retry on a new window", ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+
+    ids =
+      for {retry?, text} <- [{false, "CHECKING"}, {true, "RETRYING"}] do
+        assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+        assert_receive {:registered, worker, attempt}, 1_000
+        assert attempt.retry? == retry?
+        send(worker, :registered)
+        assert_receive {:sent, ^worker, _}
+        send(worker, {:ack, 202})
+        assert_receive {:test_audio_output_finish, _, _}, 1_000
+        finish(ctx.sink, text)
+
+        assert_receive {:test_audio_output, _, %{audio_scope: :private, correlation_id: audio}},
+                       1_000
+
+        assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 2_000
+        assert_receive {:test_audio_output_finish, _, reply} when reply != audio, 2_000
+        finish(ctx.sink, "TIMEOUT")
+        refute_received {:registered, _, _}
+        attempt.id
+      end
+
+    assert length(Enum.uniq(ids)) == 2
+
+    assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+
+    assert_receive {:vxpipe_event,
+                    %Vxpipe.CallEngine.Event.ToolCallCompleted{result: %{"status" => "exhausted"}}},
+                   1_000
+
+    refute_received {:registered, _, _}
+    refute_received {:test_audio_output, _, %{audio_scope: :private}}
+  end
+
+  @tag waiting: true, model: "morse-duplex", bursts: true
+  test "a reply still queued in the provider prevents an ambiguous announcement", ctx do
+    cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+    assert :ok = Vxpipe.CallEngine.Capability.SpeechToSpeech.push_text(cap, "HI")
+    assert {:error, _} = Vxpipe.CallEngine.RoomAuthority.DataWait.request(ctx.context)
+    assert :sys.get_state(ctx.writer).requests.attempts == %{}
+  end
+
+  for early? <- [false, true] do
+    @tag waiting: true, deliver: true, model: "morse-duplex", bursts: true
+    test "multi-burst CHECKING holds the caller until its final burst with early response #{early?}",
+         ctx do
+      alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      provider = Vxpipe.CallEngine.Speech.Session.provider(:sys.get_state(cap).session)
+      assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+      assert_receive {:registered, worker, attempt}, 1_000
+      send(worker, :registered)
+      assert_receive {:sent, ^worker, _}
+      send(worker, {:ack, 202})
+      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallCompleted{}}, 1_000
+      next_burst(ctx.sink, provider, 2000)
+      if unquote(early?), do: assert({:ok, _} = Voice.respond(Map.put(ctx, :id, attempt.id)))
+      play_burst(ctx.sink)
+
+      if unquote(early?) do
+        # A slow provider still owns the remainder of the same utterance.
+        :sys.suspend(provider)
+
+        try do
+          refute_receive {:test_audio_output, _, %{audio_scope: :private}}, 400
+          assert %{cue: %{turn: {_, _}}} = :sys.get_state(ctx.authority).data_wait
+        after
+          :sys.resume(provider)
+        end
+      end
+
+      assert :sys.get_state(ctx.authority).data_wait.cue != nil
+      assert {:error, :held} = SpeechToSpeech.push_text(cap, "HELLO")
+      refute_received {:test_audio_output, _, %{audio_scope: :private}}
+      drain_bursts(ctx, provider, 2000)
+
+      if unquote(early?) do
+        await_release(ctx.authority, System.monotonic_time(:millisecond) + 1_000)
+        refute_received {:test_audio_output, _, %{audio_scope: :private}}
+      else
+        assert_receive {:test_audio_output, _, %{audio_scope: :private}}, 1_000
+      end
+    end
+  end
+
+  defp await_release(authority, deadline) do
+    if :sys.get_state(authority).data_wait do
+      assert System.monotonic_time(:millisecond) < deadline
+      await_release(authority, deadline)
+    end
+  end
+
+  defp play_burst(sink) do
+    duration = duration_ms(sink, 0)
+    assert duration > 0
+    :ok = TestAudioOutputSink.playback_progress(sink, duration, duration)
+    :ok = TestAudioOutputSink.playback_completed(sink)
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{}}, 1_000
+  end
+
+  defp next_burst(_, _, 0), do: flunk("no speech burst")
+
+  defp next_burst(sink, provider, remaining) do
+    receive do
+      {:test_audio_output_finish, ^sink, _} -> :ok
+    after
+      2 ->
+        assert :ok = DuplexSTSSession.advance(provider, 20)
+        next_burst(sink, provider, remaining - 1)
+    end
+  end
+
+  defp drain_bursts(_, _, 0), do: flunk("provider did not finish")
+
+  defp drain_bursts(ctx, provider, remaining) do
+    receive do
+      {:test_audio_output_finish, _, _} ->
+        play_burst(ctx.sink)
+        drain_bursts(ctx, provider, remaining - 1)
+    after
+      2 ->
+        if DuplexSTSSession.input_quiescent?(provider) and
+             :sys.get_state(ctx.authority).sts_turns == %{} do
+          :ok
+        else
+          assert :ok = DuplexSTSSession.advance(provider, 20)
+          drain_bursts(ctx, provider, remaining - 1)
+        end
+    end
   end
 
   @tag waiting: true
@@ -129,6 +325,9 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
 
   defp duration_ms(sink, bytes) do
     receive do
+      {:test_audio_output, ^sink, %{audio_scope: :private}} ->
+        duration_ms(sink, bytes)
+
       {:test_audio_output, ^sink, frame} ->
         duration_ms(sink, bytes + byte_size(frame.payload))
     after
@@ -151,7 +350,9 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     command
   end
 
-  defp compile_plan(model) do
+  defp compile_plan(model, seconds, bursts?) do
+    options = if bursts?, do: %{unit_duration_ms: 150}, else: %{unit_duration_ms: 60}
+
     source = %{
       schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
@@ -167,11 +368,11 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
           type: "agent",
           prompt: "Reply using Morse speech.",
           first_message: %{mode: "wait_for_input"},
-          tools: Voice.tools(%{}),
+          tools: Voice.tools(%{timeout_seconds: seconds}),
           variable_permissions: %{"crm" => ["read"]},
           transfers: [],
           capabilities: %{
-            speech_to_speech: %{provider: "morse", model: model, options: %{unit_duration_ms: 60}}
+            speech_to_speech: %{provider: "morse", model: model, options: options}
           }
         }
       }

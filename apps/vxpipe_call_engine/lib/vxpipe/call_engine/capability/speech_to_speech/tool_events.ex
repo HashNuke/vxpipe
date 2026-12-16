@@ -23,6 +23,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents do
 
       true ->
         pending = %{
+          name: event.tool_name,
           turn_ref: event.turn_ref,
           evidence: evidence(state),
           response_context: event.response_context,
@@ -104,8 +105,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents do
   def deliver_result(state, call, result, owner) when owner == state.owner do
     if current?(state, call) do
       case ResponseOrigins.submit(state, {:tool_result, call, result}) do
-        {:ok, state} -> {:reply, :ok, accept_result(state, call)}
-        {{:error, _reason} = error, state} -> {:reply, error, state}
+        {:ok, state} ->
+          announce(state, call, result)
+          {:reply, :ok, accept_result(state, call)}
+
+        {{:error, _reason} = error, state} ->
+          {:reply, error, state}
       end
     else
       {:reply, {:error, :stale_request}, state}
@@ -114,6 +119,14 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents do
 
   def deliver_result(state, _call, _result, _owner),
     do: {:reply, {:error, :unauthorized}, state}
+
+  defp announce(%{data_wait_id: id} = state, call, %{"status" => "requested", "retry" => retry?})
+       when is_binary(id) and is_boolean(retry?) do
+    previous = Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseQueue.queued_sequence(state)
+    send(state.owner, {:vxpipe_sts_data_reply, self(), id, call, previous})
+  end
+
+  defp announce(_, _, _), do: :ok
 
   defp accept_result(state, call) do
     case Map.fetch!(state.tool_calls, call) do

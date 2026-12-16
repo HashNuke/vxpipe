@@ -27,6 +27,28 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Output do
   def idle?(%__MODULE__{output: nil, queued: []}), do: true
   def idle?(%__MODULE__{}), do: false
 
+  # The segmenter needs trailing silence to close the last burst. Once
+  # all spoken PCM has been consumed and that burst is closed, synthetic
+  # silence at the tail should not delay private wait playback.
+  def boundary(%__MODULE__{queued: [], output: nil}, segments) when map_size(segments) == 0,
+    do: :idle
+
+  def boundary(
+        %__MODULE__{
+          queued: [],
+          output: %{stream: stream, cursor: cursor},
+          trailing_silence: tail
+        },
+        segments
+      )
+      when map_size(segments) == 0 and cursor >= byte_size(stream) - byte_size(tail),
+      do: :idle
+
+  def boundary(_, _), do: :busy
+
+  def quiescent?(state),
+    do: idle?(state.timeline) and state.segments == %{} and state.pending_tools == %{}
+
   @spec enqueue(t(), map()) :: {:ok, t()} | {:error, :pending_reply_overflow}
   def enqueue(%__MODULE__{queued: queued} = state, reply) do
     if length(queued) >= @maximum_queued_replies,
