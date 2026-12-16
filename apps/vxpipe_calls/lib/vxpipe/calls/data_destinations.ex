@@ -82,6 +82,31 @@ defmodule Vxpipe.Calls.DataDestinations do
 
   defp change(repo, tenant, action, id), do: Repositories.call(repo, action, [tenant, id])
 
+  @route [
+    :id,
+    :tenant_id,
+    :call_id,
+    :room_id,
+    :incarnation_id,
+    :participant_key,
+    :participant_id,
+    :activation_id,
+    :requested_at,
+    :expires_at
+  ]
+
+  def register(options, attempt) do
+    with {:ok, repo} <- Repositories.fetch(options, :data_request_repository) do
+      Repositories.call(repo, :register, [attempt.binding.destination, Map.take(attempt, @route)])
+    end
+  end
+
+  def record(options, destination, digest, receipt) do
+    with {:ok, repo} <- Repositories.fetch(options, :data_request_repository) do
+      Repositories.call(repo, :record, [destination, digest, receipt])
+    end
+  end
+
   def check(options, pin) do
     with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository) do
       current(Repositories.call(repo, :resolve, [pin.tenant, pin.url]), pin)

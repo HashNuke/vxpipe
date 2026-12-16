@@ -5,19 +5,19 @@ defmodule Vxpipe.Calls.VariablePatches do
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
 
   def respond(token, id, body, options) do
-    writer = Keyword.get(options, :variable_writer, Vxpipe.CallEngine)
-
     with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository),
          {:ok, %{tenant: tenant} = destination} <- Repositories.call(repo, :authenticate, [token]),
          :ok <- identifier(id),
          {:ok, fields} <- variables(body),
-         {:ok, %{tenant_id: ^tenant} = target} <- writer.data_request_target(destination, id),
+         {:ok, registered} <- Repositories.fetch(options, :data_request_repository),
+         {:ok, %{target: %{tenant_id: ^tenant} = target} = request} <-
+           Repositories.call(registered, :fetch, [destination, id]),
          {:ok, call} <- fetch_call(tenant, target.call_id, options),
-         {:ok, scope} <- authorize({:data_request, destination}, call, options),
+         :ok <- authorize_response(destination, target, call.plan),
          :ok <- active(call),
          :ok <-
            original(target.room_id == call.room_id, target.incarnation_id == call.incarnation_id) do
-      writer.patch_variables(Map.merge(scope, target), id, fields)
+      Vxpipe.Calls.DataRequestResponses.submit(request, destination, id, fields, options)
     else
       error -> failure(error)
     end
@@ -112,12 +112,20 @@ defmodule Vxpipe.Calls.VariablePatches do
     end
   end
 
-  defp authorize({:data_request, destination}, call, _) do
-    if Enum.any?(Map.get(call.plan, :data_requests, %{}), fn {_, binding} ->
-         binding.destination === destination
-       end),
-       do: {:ok, %{source: :data_request, destination: destination}},
-       else: {:error, :not_found}
+  defp authorize_response(destination, target, plan) do
+    key = target.participant_key
+    id = target.participant_id
+
+    case plan do
+      %{
+        participants: %{^key => %{participant_id: ^id}},
+        data_requests: %{^key => %{destination: ^destination}}
+      } ->
+        :ok
+
+      _ ->
+        {:error, :not_found}
+    end
   end
 
   defp authorize({:api, key}, call, options) do

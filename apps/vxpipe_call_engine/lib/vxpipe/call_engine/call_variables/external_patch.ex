@@ -82,7 +82,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
 
   defp authorize(_, _, _), do: {:error, :forbidden}
 
-  defp digest(values) when is_map(values) and map_size(values) > 0 do
+  def digest(values) when is_map(values) and map_size(values) > 0 do
     if byte_size(JSON.encode!(values)) <= 16_384 and storable?(values) do
       {:ok, :crypto.hash(:sha256, :erlang.term_to_binary(values, [:deterministic]))}
     else
@@ -92,7 +92,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     _ -> {:error, :invalid_patch}
   end
 
-  defp digest(_), do: {:error, :invalid_patch}
+  def digest(_), do: {:error, :invalid_patch}
 
   defp storable?(value) when is_binary(value),
     do: String.valid?(value) and not String.contains?(value, <<0>>)

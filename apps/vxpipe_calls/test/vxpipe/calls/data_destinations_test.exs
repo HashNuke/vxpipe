@@ -13,6 +13,36 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
       variable_grant_repository: {__MODULE__, pin}
     ]
 
+  def register(_, @pin, request) do
+    send(self(), {:registered, request})
+    :ok
+  end
+
+  test "registration persists the exact routing scope before delivery without any caller context" do
+    route = %{
+      id: @id,
+      tenant_id: @tenant,
+      call_id: "call",
+      incarnation_id: "room1",
+      room_id: "room",
+      participant_key: "intake",
+      participant_id: "part1",
+      activation_id: "act1",
+      requested_at: ~U[2026-01-01 10:00:00Z],
+      expires_at: ~U[2026-01-01 10:02:00Z]
+    }
+
+    attempt =
+      Map.merge(route, %{
+        binding: %{destination: @pin},
+        connection: make_ref(),
+        variables: %{"private" => "value"}
+      })
+
+    assert :ok = DataDestinations.register([data_request_repository: {__MODULE__, nil}], attempt)
+    assert_received {:registered, ^route}
+  end
+
   def resolve(pin, @tenant, @url), do: {:ok, pin}
   def list(pin, @tenant), do: [Map.put(pin, :ciphertext, "private")]
   def create(_, @tenant, @url, @fields), do: {:ok, :issued}

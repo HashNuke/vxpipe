@@ -23,11 +23,24 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
   @response_path "/api/data-requests/#{@request}"
   @body %{"variables" => %{"crm" => %{"found" => false}}}
 
+  @target %{
+    tenant_id: @tenant,
+    call_id: @call,
+    room_id: "room",
+    incarnation_id: "here",
+    participant_key: "origin",
+    participant_id: "part_origin",
+    activation_id: "act_origin"
+  }
+  def fetch(_, @destination, @request), do: {:ok, %{target: @target, digest: nil, receipt: nil}}
+  def fetch(_, _, _), do: {:error, :not_found}
+  def record(_, @destination, _, receipt), do: {:ok, receipt}
+
   def authenticate(_, @key), do: {:ok, @destination}
   def authenticate(_, _), do: {:error, :unauthorized}
 
   def data_request_target(@destination, @request),
-    do: {:ok, %{tenant_id: @tenant, call_id: @call, room_id: "room", incarnation_id: "here"}}
+    do: {:ok, @target}
 
   def data_request_target(_, _), do: {:error, :not_found}
 
@@ -42,7 +55,10 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
          state: :running,
          flow_id: "1",
          incarnation_binding_verified: true,
-         plan: %{data_requests: %{"origin" => %{destination: @destination}}}
+         plan: %{
+           participants: %{"origin" => %{participant_id: "part_origin"}},
+           data_requests: %{"origin" => %{destination: @destination}}
+         }
        )}
 
   def fetch_call(_, _, _), do: {:error, :not_found}
@@ -57,6 +73,15 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
     send(self(), {:write, principal.source, id})
 
     case fields do
+      %{"missing" => true} ->
+        {:ok,
+         %{
+           request_id: id,
+           failed_at: @ended,
+           failure_reason: :participant_unavailable,
+           private: "private"
+         }}
+
       %{"superseded" => true} ->
         {:ok,
          %{
@@ -98,6 +123,7 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
 
   defp request(query, opts \\ []) do
     calls = [
+      data_request_repository: {__MODULE__, nil},
       data_destination_repository: {__MODULE__, nil},
       credential_repository: {__MODULE__, nil},
       variable_grant_repository: {__MODULE__, nil},
@@ -133,7 +159,18 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
     Endpoint.call(req, options)
   end
 
-  test "a response uses only the URL ID, authorization and variables and always notifies" do
+  test "a callback for an absent participant returns a failure timestamp without a commit or decision" do
+    response = request("", body: %{"variables" => %{"missing" => true}})
+    assert response.status == 200
+
+    assert JSON.decode!(response.resp_body) == %{
+             "request_id" => @request,
+             "failed_at" => DateTime.to_iso8601(@ended),
+             "failure_reason" => "participant_unavailable"
+           }
+  end
+
+  test "a response uses only the URL ID, authorization and variables and requests notification on commit" do
     response = request("")
     assert response.status == 202
     assert get_resp_header(response, "cache-control") == ["no-store"]
