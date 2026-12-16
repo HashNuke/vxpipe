@@ -10,6 +10,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Attempt do
     :caller_id,
     :connection,
     :participant_key,
+    :retry?,
     :participant_id,
     :requested_at,
     :activation_id,

@@ -123,6 +123,9 @@ defmodule Vxpipe.AgentRuntime.DataRequestInputTest do
     for kind <- [:llm, :speech_to_speech] do
       assert {:ok, text} = Protocol.instructions(nil, "Help callers.", kind)
       assert text =~ "retry_eligible"
+      assert text =~ "announce the wait once"
+      assert text =~ "retry is true"
+      refute text =~ "Leave that announcement to the application"
       assert text =~ "call_variables_updated"
       assert text =~ "data_request_status"
     end
