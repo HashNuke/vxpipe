@@ -464,3 +464,23 @@ test("guardrail parsing respects withheld evidence and rejects malformed availab
   expect(() => parse({id:"another-evaluation"})).toThrow(CallInspectionResponseError);
   expect(parseCallInspectionResponse(response).guardrails ?? []).toEqual([]);
 });
+
+test.each(["running", "ended"] as const)("decodes the response and API update on %s calls", state => {
+  const response = responseFixture(state);
+  const event = { id: "response", revision: 1, kind: "activity", value: { id: "response",
+    occurred_at: response.call.created_at, text: "Data request response", kind: "call",
+    event_kind: "call_variables_updated", variable_update: { source: "data_request", event_id: "event",
+      request_id: "84c6848e-dab5-4807-92e2-d38fb3b41cdb", success: false, global_revision: 1,
+      changes: { order: [{ path: ["status"], value: "pending" }] } } } };
+  const setter = { source: "data_request", event_id: "event", conversation_item_id: "response" };
+  Object.assign(response.variables.value, { source: "api", event_id: "edit" });
+  Object.assign(response.variables.value.sections.order, { properties: [{ path: ["status"], last_setter: setter }] });
+  const result = parseCallInspectionResponse({ ...response, timeline: [event] });
+  expect(result.timeline[0]?.value).toMatchObject({ variableUpdate: { source: "data_request",
+    eventId: "event", globalRevision: 1, success: false, changes: event.value.variable_update.changes } });
+  expect(result.variables).toMatchObject({ value: { source: "api", sections: { order: { properties: [
+    { path: ["status"], lastSetter: { source: "data_request", eventId: "event", conversationItemId: "response" } },
+  ] } } } });
+  event.value.event_kind = "keypad_pressed";
+  expect(() => parseCallInspectionResponse({ ...response, timeline: [event] })).toThrow(CallInspectionResponseError);
+});

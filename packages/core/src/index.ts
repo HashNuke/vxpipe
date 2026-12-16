@@ -14,6 +14,7 @@ export type {
   VariableSection,
   VariableSetter,
   VariableSnapshot,
+  VariableUpdate,
 } from "./types.js";
 
 export {
@@ -53,4 +54,4 @@ export type {
 
 export type { GuardrailEvaluation, GuardrailQuestionResult, GuardrailAttempt } from "./guardrails.js";
 
-export { parseKeypadPress, parseTransferTrigger, parseVariableProperties } from "./callProvenance.js";
+export { parseKeypadPress, parseTransferTrigger, parseVariableProperties, parseVariableUpdate } from "./callProvenance.js";
