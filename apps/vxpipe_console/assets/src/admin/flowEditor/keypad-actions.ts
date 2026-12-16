@@ -91,7 +91,7 @@ export function variableTargetIssue({ source }: SourceDocument, participantKey: 
   return variableIssue(source.call_variables, source.participants[participantKey] ?? {}, action.section, action.path)?.reason;
 }
 
-function booleanPaths(schema: VariableSchema, path: string[]): string[][] {
+export function booleanPaths(schema: VariableSchema, path: string[]): string[][] {
   if (hasType(schema, "boolean")) return [path];
   if (!hasType(schema, "object")) return [];
   return Object.entries(schema.properties ?? {}).flatMap(([name, child]) => booleanPaths(child, [...path, name]));
