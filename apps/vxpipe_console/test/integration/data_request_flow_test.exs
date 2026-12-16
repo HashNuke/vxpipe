@@ -174,6 +174,64 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert callback(c, id, c.issued).status == 410
   end
 
+  test "an old callback credential triggers HTTP redelivery under the rotated signing keys", c do
+    old_receiver = receiver(c, c.issued)
+    active = start_call(c)
+    {speaker, worker, headers, raw} = lookup(active)
+    id = JSON.decode!(raw)["request_id"]
+    assert header(headers, "webhook-id") == id
+    assert [first] = String.split(header(headers, "webhook-signature"))
+    assert String.starts_with?(first, "v1,")
+    {:ok, rotated} = DataDestinationStore.rotate(c.store, c.tenant, c.pin.id)
+    assert callback(c, id, c.issued).status == 401
+    send(worker, {:deliver, old_receiver})
+    assert_receive {:ack, 503}, 3_000
+    assert {:ok, %{receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+
+    receiver = receiver(c, rotated, :rotated)
+    assert_receive {:delivery, ^worker, next, ^raw}, 3_000
+    assert header(next, "webhook-id") == id
+
+    assert String.to_integer(header(next, "webhook-timestamp")) >
+             String.to_integer(header(headers, "webhook-timestamp"))
+
+    assert [_, _] = String.split(header(next, "webhook-signature"))
+    # The previous verifier still authenticates during overlap. The rotated
+    # callback credential is required independently of signature validity.
+    assert {:ok, %{status: 503}} =
+             Req.post(old_receiver <> "/crm", headers: next, body: raw, retry: false)
+
+    assert {:ok, %{status: 400}} =
+             Req.post(receiver <> "/crm", headers: next, body: raw <> " ", retry: false)
+
+    {:ok, old} =
+      Calls.DataRequestSignature.headers(
+        id,
+        raw,
+        [rotated.signing_key],
+        System.system_time(:second) - 301
+      )
+
+    assert {:ok, %{status: 400}} =
+             Req.post(receiver <> "/crm", headers: old, body: raw, retry: false)
+
+    assert {:ok, %{receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+    send(worker, {:deliver, receiver})
+    assert_receive {:ack, 204}, 3_000
+
+    assert {:ok, %{receipt: %{global_revision: 1}, target: target}} =
+             DataRequestStore.fetch(Repo, c.pin, id)
+
+    resume(speaker, target.participant_id, id)
+    assert :ok = DataDestinationStore.retire_previous(c.store, c.tenant, c.pin.id)
+    assert %{status: 200, body: %{"global_revision" => 1}} = callback(c, id, rotated)
+    finish(c, active)
+    refute_received {:test_agent_runtime_stream, _, _}
+    refute_received {:delivery, _, _, _}
+  end
+
+  defp header(headers, name), do: Map.fetch!(Map.new(headers), name)
+
   defp configure_engine(options, transport) do
     original = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
 
@@ -203,8 +261,8 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     "http://127.0.0.1:#{port}"
   end
 
-  defp receiver(c, issued) do
-    seen = start_supervised!({Agent, fn -> %{} end})
+  defp receiver(c, issued, name \\ :receiver) do
+    seen = start_supervised!({Agent, fn -> %{} end}, id: {:seen, name})
 
     config =
       Receiver.init(
@@ -215,7 +273,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
         seen: seen
       )
 
-    serve(:receiver, {Receiver, config})
+    serve(name, {Receiver, config})
   end
 
   defp callback(c, id, issued, values \\ @values) do
