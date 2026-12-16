@@ -224,13 +224,117 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert ended["variables"] == running["variables"]
   end
 
-  defp resume(speaker, participant, id) do
+  test "simultaneous conflicting responses commit one full payload and one continuation", c do
+    active = start_call(c)
+    {speaker, worker, _, raw} = lookup(active)
+    send(worker, :acknowledge)
+    id = JSON.decode!(raw)["request_id"]
+    {:ok, %{target: target}} = DataRequestStore.fetch(Repo, c.pin, id)
+    alternate = put_in(@values, ["customer", "tier"], "silver")
+
+    results =
+      [@values, alternate, @values, alternate, @values, alternate]
+      |> Task.async_stream(fn fields -> {fields, callback(c, id, c.issued, fields)} end,
+        max_concurrency: 6,
+        timeout: 10_000
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    assert %{202 => 3, 409 => 3} =
+             Enum.frequencies_by(results, fn {_, response} -> response.status end)
+
+    [{winning, receipt}] =
+      for({fields, %{status: 202, body: body}} <- results, do: {fields, body}) |> Enum.uniq()
+
+    assert receipt["global_revision"] == 1
+    assert receipt["request_id"] == id
+    resume(speaker, target.participant_id, id, winning)
+    assert %{status: 200, body: queued} = callback(c, id, c.issued, winning)
+    assert Map.put(queued, "queued_at", nil) == receipt
+    refute_receive {:test_agent_runtime_stream, _, _}, 150
+    assert {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
+    finish(c, active)
+    result = details(c, active, principal, 1)
+
+    assert [update] =
+             for(%{"value" => %{"variable_update" => entry}} <- result["timeline"], do: entry)
+
+    assert update["event_id"] == receipt["event_id"]
+    tier = winning["customer"]["tier"]
+    assert %{"path" => ["tier"], "value" => tier} in update["changes"]["customer"]
+  end
+
+  test "only an agent-selected retry opens a new callback ID and rejects the late first response",
+       c do
+    options = Keyword.put(c.options, :flow_id, c.spec)
+
+    timed =
+      put_in(
+        source(),
+        ["participants", "intake", "tools", "data_request", "settings", "timeout_seconds"],
+        3
+      )
+
+    {:ok, draft} = Calls.save_flow(c.tenant, timed, options)
+    assert draft.validation_errors == []
+    {:ok, _} = Calls.publish_flow(c.tenant, c.spec, draft.revision, c.options)
+    active = start_call(c)
+    {peer, channel} = ready(active)
+    before_lookup = System.monotonic_time(:millisecond)
+    {speaker, worker, _, raw} = lookup(peer, channel)
+    send(worker, :acknowledge)
+    first = JSON.decode!(raw)
+    id = first["request_id"]
+    participant = first["agent"]["participant_id"]
+    reply(speaker, participant, "speaker", "OK")
+    assert_receive {:test_agent_runtime_stream, model, expired}, 8_000
+    assert System.monotonic_time(:millisecond) - before_lookup >= 3_000
+    event = List.last(expired.messages)
+    assert event.origin == :engine
+
+    assert %{
+             "event" => "data_request_status",
+             "data" => %{
+               "request_id" => ^id,
+               "outcome" => "timeout",
+               "retries_remaining" => 1,
+               "retry_eligible" => true
+             }
+           } = JSON.decode!(event.content)
+
+    refute_received {:delivery, _, _, _, _}
+    assert callback(c, id, c.issued).status == 410
+
+    {:ok, tool} =
+      Vxpipe.AgentRuntime.ToolCall.new(id: "retry", name: "data_request", arguments: %{})
+
+    {:ok, response} = Vxpipe.AgentRuntime.ModelResponse.new(text: "", tool_calls: [tool])
+    send(model, {:test_agent_runtime_response, {:ok, response}})
+    assert_receive {:test_agent_runtime_stream, second, result}, 3_000
+    assert List.last(result.messages).content =~ ~s("retry":true)
+    assert_receive {:delivery, retry, "/crm", headers, next}, 2_000
+    send(retry, :acknowledge)
+    fresh = JSON.decode!(next)
+    new_id = fresh["request_id"]
+    assert new_id == header(headers, "webhook-id")
+    refute new_id == id
+    assert fresh["caller"] == first["caller"]
+    assert first["variables"] == fresh["variables"]
+    assert callback(c, id, c.issued).status == 410
+    assert %{status: 202, body: %{"global_revision" => 1}} = callback(c, new_id, c.issued)
+    resume(second, participant, new_id)
+    assert %{status: 200, body: %{"request_id" => ^new_id}} = callback(c, new_id, c.issued)
+    refute_received {:delivery, _, _, _, _}
+    finish(c, active)
+  end
+
+  defp resume(speaker, participant, id, fields \\ @values) do
     reply(speaker, participant, "speaker", "OK")
     assert_receive {:test_agent_runtime_stream, model, request}, 8_000
 
     assert %{
              "event" => "call_variables_updated",
-             "data" => %{"request_id" => ^id, "changes" => @values, "success" => true}
+             "data" => %{"request_id" => ^id, "changes" => ^fields, "success" => true}
            } = JSON.decode!(List.last(request.messages).content)
 
     reply(model, participant, "listener", nil)
