@@ -352,6 +352,26 @@ defmodule Vxpipe.Console.Router do
          Vxpipe.Console.MCPConnectionsController,
          :preflight, metadata: %{console_product_api: true}
 
+    get "/tenants/:tenant_key/data-destinations",
+        Vxpipe.Console.DataDestinationsController,
+        :index, log: false, metadata: %{console_product_api: true}
+
+    post "/tenants/:tenant_key/data-destinations",
+         Vxpipe.Console.DataDestinationsController,
+         :create, log: false, metadata: %{console_product_api: true}
+
+    post "/tenants/:tenant_key/data-destinations/:id/rotate",
+         Vxpipe.Console.DataDestinationsController,
+         :rotate, log: false, metadata: %{console_product_api: true}
+
+    post "/tenants/:tenant_key/data-destinations/:id/retire-previous",
+         Vxpipe.Console.DataDestinationsController,
+         :retire_previous, log: false, metadata: %{console_product_api: true}
+
+    delete "/tenants/:tenant_key/data-destinations/:id",
+           Vxpipe.Console.DataDestinationsController,
+           :delete, log: false, metadata: %{console_product_api: true}
+
     get "/tenants/:tenant_key/mcp-connections", Vxpipe.Console.MCPConnectionsController, :index,
       metadata: %{console_product_api: true}
 
