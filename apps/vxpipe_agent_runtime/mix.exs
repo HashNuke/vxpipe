@@ -30,6 +30,11 @@ defmodule Vxpipe.AgentRuntime.MixProject do
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:plug, "~> 1.20", only: :test},
       {:bandit, "~> 1.15", only: :test},
+      # Skip the Lynx Lake alias for plain tests. bin/verify-lynx builds the prover.
+      {:lynx, "~> 0.2.0",
+       only: :test,
+       compile:
+         "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
       {:llm_db, "~> 2026.11.4"},
       {:req, "~> 0.7.4"},
       {:req_llm, "1.31.0"}

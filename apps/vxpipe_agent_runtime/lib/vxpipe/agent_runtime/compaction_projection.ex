@@ -20,6 +20,7 @@ defmodule Vxpipe.AgentRuntime.CompactionProjection do
   defp message(%Message{} = message) do
     %{
       "content" => message.content,
+      "origin" => if(message.origin, do: Atom.to_string(message.origin)),
       "role" => Atom.to_string(message.role),
       "tool_call_id" => message.tool_call_id,
       "tool_calls" => Enum.map(message.tool_calls, &tool_call/1)

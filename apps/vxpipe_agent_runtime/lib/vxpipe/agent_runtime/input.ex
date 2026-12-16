@@ -42,17 +42,22 @@ defmodule Vxpipe.AgentRuntime.Input do
 
   def participant(_id, _message, _mode), do: {:error, :invalid_input}
 
-  @spec platform(:greeting_request | :idle_timeout, map(), mode()) ::
-          {:ok, t()} | {:error, atom()}
+  @type platform_event ::
+          :greeting_request | :idle_timeout | :call_variables_updated | :data_request_status
+  @spec platform(platform_event(), map(), mode()) :: {:ok, t()} | {:error, atom()}
   def platform(event, data, mode)
-      when event in [:greeting_request, :idle_timeout] and is_map(data) and not is_struct(data) and
-             mode in [:listener, :speaker] do
-    build(:engine, %{
-      "type" => "platform_event",
-      "event" => Atom.to_string(event),
-      "data" => data,
-      "agent_mode" => Atom.to_string(mode)
-    })
+      when is_map(data) and not is_struct(data) and mode in [:listener, :speaker] do
+    if event in [:greeting_request, :idle_timeout] or
+         Vxpipe.AgentRuntime.DataRequestInput.valid?(event, data) do
+      build(:engine, %{
+        "type" => "platform_event",
+        "event" => Atom.to_string(event),
+        "data" => data,
+        "agent_mode" => Atom.to_string(mode)
+      })
+    else
+      {:error, :invalid_input}
+    end
   end
 
   def platform(_event, _data, _mode), do: {:error, :invalid_input}
