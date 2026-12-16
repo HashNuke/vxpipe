@@ -317,6 +317,15 @@ defmodule Vxpipe.CallEngine.Speech.Session do
 
   def push_text(_allocation, _text, _options), do: {:error, :invalid_text}
 
+  @doc "Admit a private host event without attributing it to a caller."
+  def platform_event(allocation, input, options \\ []) do
+    with {:ok, event} <- Vxpipe.CallEngine.Speech.PlatformEvent.new(input),
+         {:ok, command} <- input_command(allocation, options) do
+      command = Map.put(command, :operation, {:platform_event, make_ref(), event})
+      submit_input(allocation, command, <<>>)
+    end
+  end
+
   @doc "Deliver one native tool result through the ordered STS command slot, without caller evidence."
   def send_tool_result(allocation, call, result, options \\ []) when is_reference(call) do
     with {:ok, command} <- input_command(allocation, options) do

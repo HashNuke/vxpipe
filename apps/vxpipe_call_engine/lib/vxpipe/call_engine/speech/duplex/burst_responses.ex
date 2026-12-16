@@ -77,16 +77,20 @@ defmodule Vxpipe.CallEngine.Speech.Duplex.BurstResponses do
   """
   @spec burst_opened(t(), reference()) ::
           {t(), [action()]} | {:error, :pending_response_overflow}
-  def burst_opened(%__MODULE__{} = state, seg_ref) when is_reference(seg_ref) do
+  def burst_opened(%__MODULE__{} = state, seg_ref),
+    do: burst_opened(state, seg_ref, state.latest_context)
+
+  @doc "Open a burst with a pinned engine origin without changing the latest caller context."
+  def burst_opened(%__MODULE__{} = state, seg_ref, context) when is_reference(seg_ref) do
     cond do
-      is_nil(state.latest_context) ->
+      not is_reference(context) ->
         {state, [{:drop_segment, seg_ref}]}
 
       unadmitted(state) >= state.maximum_unadmitted ->
         {:error, :pending_response_overflow}
 
       true ->
-        announce(state, seg_ref)
+        announce(state, seg_ref, context)
     end
   end
 
@@ -163,14 +167,14 @@ defmodule Vxpipe.CallEngine.Speech.Duplex.BurstResponses do
 
   def turn_for_segment(%__MODULE__{}, _seg_ref), do: :error
 
-  defp announce(state, seg_ref) do
+  defp announce(state, seg_ref, context) do
     index = state.last_index + 1
     turn_ref = make_ref()
 
     burst = %{
       turn_ref: turn_ref,
       index: index,
-      context: state.latest_context,
+      context: context,
       seg_ref: seg_ref,
       state: :announced,
       output_ref: nil,

@@ -98,6 +98,6 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Output do
         {text, beginning, byte_size(state.leading_silence) + ending * reply.bytes_per_ms}
       end)
 
-    %{stream: stream, cursor: 0, fragments: fragments}
+    %{stream: stream, cursor: 0, fragments: fragments, context: Map.get(reply, :context)}
   end
 end

@@ -80,6 +80,10 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     do: GenServer.call(pid, {:push_text, reference, text}, 5_000)
 
   @impl true
+  def platform_event(pid, reference, event),
+    do: GenServer.call(pid, {:platform_event, reference, event}, 5_000)
+
+  @impl true
   def begin_opening(pid, reference, opening),
     do: GenServer.call(pid, {:begin_opening, reference, opening}, 5_000)
 
@@ -146,6 +150,15 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
     end
   end
 
+  def handle_call({:platform_event, reference, event}, _from, state) do
+    if not state.decoder.started? and input_idle?(state) do
+      text = Vxpipe.CallEngine.Speech.PlatformEvent.local_reply(event)
+      start_reply(state, :platform_started, reference, text)
+    else
+      {:reply, {:error, :busy}, state}
+    end
+  end
+
   def handle_call({:begin_opening, reference, opening}, _from, state) do
     text =
       case opening do
@@ -153,20 +166,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
         {:fixed, text} -> text
       end
 
-    turn = make_ref()
-
-    with {:ok, _encoder} <- Encoder.start(state.config, text),
-         :ok <-
-           Event.emit(state.channel, :input_submitted,
-             request_ref: reference,
-             provenance: :locally_measured
-           ),
-         :ok <-
-           Event.emit(state.channel, :opening_started, request_ref: reference, turn_ref: turn) do
-      {:reply, :ok, put_pending_reply(state, turn, text)}
-    else
-      _failure -> {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
-    end
+    start_reply(state, :opening_started, reference, text)
   end
 
   def handle_call({:push_text, reference, text}, _from, state)
@@ -240,12 +240,7 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
   end
 
   def handle_call(:input_quiescent?, _from, state) do
-    quiescent? =
-      not state.input_dirty? and not state.external_started? and is_nil(state.input_turn) and
-        is_nil(state.decoder_final) and state.pending_replies == %{} and
-        state.pending_tools == %{} and is_nil(state.output)
-
-    {:reply, quiescent?, state}
+    {:reply, not state.input_dirty? and input_idle?(state), state}
   end
 
   def handle_call({:input_activity, :ended}, _from, state) do
@@ -483,6 +478,29 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeSTS.Session do
       :ok when source == :text -> {:ok, state}
       :ok -> {:ok, %{state | input_turn: nil, input_dirty?: false, decoder_final: nil}}
       _failure -> {:error, :session_failed}
+    end
+  end
+
+  defp input_idle?(state) do
+    not state.external_started? and is_nil(state.input_turn) and
+      is_nil(state.decoder_final) and state.pending_replies == %{} and
+      state.pending_tools == %{} and is_nil(state.output)
+  end
+
+  defp start_reply(state, kind, reference, text) do
+    turn = make_ref()
+
+    with {:ok, _encoder} <- Encoder.start(state.config, text),
+         :ok <-
+           Event.emit(state.channel, :input_submitted,
+             request_ref: reference,
+             provenance: :locally_measured
+           ),
+         :ok <-
+           Event.emit(state.channel, kind, request_ref: reference, turn_ref: turn) do
+      {:reply, :ok, put_pending_reply(state, turn, text)}
+    else
+      _failure -> {:stop, {:shutdown, :session_failed}, {:error, :session_failed}, state}
     end
   end
 
