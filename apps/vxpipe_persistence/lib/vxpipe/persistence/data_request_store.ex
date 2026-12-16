@@ -1,0 +1,157 @@
+defmodule Vxpipe.Persistence.DataRequestStore do
+  @moduledoc """
+  Stores request routing and monotonic receipts. Caller messages, variable values
+  and credentials remain outside this table. Only the room can decide an outcome.
+  """
+  import Ecto.Query
+  alias Vxpipe.Persistence.Schema.{Call, DataDestination, DataRequest, Tenant}
+  @private [log: false, telemetry_event: nil]
+  @owner [:incarnation_id, :participant_key, :participant_id, :activation_id]
+  @times [:requested_at, :expires_at]
+  @failure [:failed_at, :failure_reason]
+  @delivery [:queued_at, :superseded_at]
+  @commit [:event_id, :success, :global_revision, :section_revisions, :committed_at] ++ @delivery
+
+  def register(repo, pin, request) do
+    case repo.transaction(fn -> insert(repo, pin, request) end, @private) do
+      {:ok, :ok} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp insert(repo, pin, request) do
+    with true <- request.tenant_id == pin.tenant,
+         call when is_integer(call) <- current_call(repo, pin, request) do
+      attributes =
+        Map.merge(Map.take(request, @owner ++ @times), %{
+          id: request.id,
+          call_id: call,
+          destination_id: pin.id,
+          destination_revision: pin.revision
+        })
+
+      options = [on_conflict: :nothing, conflict_target: [:id]] ++ @private
+
+      case repo.insert_all(DataRequest, [attributes], options) do
+        {1, _} ->
+          :ok
+
+        {0, _} ->
+          if repo.exists?(from(r in DataRequest, where: ^Map.to_list(attributes)), @private),
+            do: :ok,
+            else: repo.rollback(:conflict)
+      end
+    else
+      _ -> repo.rollback(:not_found)
+    end
+  end
+
+  defp current_call(repo, pin, request) do
+    query =
+      from([c, _, d] in calls(pin),
+        where: is_nil(d.disabled_at),
+        lock: "FOR SHARE",
+        where:
+          c.public_id == ^request.call_id and c.room_id == ^request.room_id and
+            c.incarnation_id == ^request.incarnation_id and c.incarnation_binding_verified and
+            c.state == :running and is_nil(c.ended_at) and is_nil(c.hangup_requested_at),
+        select: c.id
+      )
+
+    repo.one(query, @private)
+  end
+
+  def fetch(repo, pin, id) do
+    query =
+      from([c, _, d, r] in scoped(pin, id),
+        where: is_nil(d.disabled_at),
+        select: {r, c.public_id, c.room_id}
+      )
+
+    case repo.one(query, @private) do
+      {row, call, room} ->
+        target =
+          Map.merge(Map.take(row, @owner), %{tenant_id: pin.tenant, call_id: call, room_id: room})
+
+        {:ok, %{target: target, receipt: receipt(row), digest: row.response_digest}}
+
+      nil ->
+        {:error, :not_found}
+    end
+  end
+
+  def record(repo, pin, <<_::256>> = digest, %{request_id: id} = result) do
+    ids = from([_, _, _, r] in scoped(pin, id), select: r.id)
+    query = from(r in DataRequest, where: r.id in subquery(ids), lock: "FOR UPDATE")
+
+    repo.transaction(
+      fn ->
+        case repo.one(query, @private) do
+          nil -> repo.rollback(:not_found)
+          row -> reconcile(repo, row, digest, result)
+        end
+      end,
+      @private
+    )
+  end
+
+  defp reconcile(repo, row, digest, result) do
+    stored = receipt(row)
+
+    cond do
+      row.response_digest == nil -> save(repo, row, digest, result)
+      row.response_digest != digest -> repo.rollback(:conflict)
+      stored == result -> stored
+      true -> advance(repo, row, digest, stored, result)
+    end
+  end
+
+  defp advance(repo, row, digest, stored, result) do
+    same = Map.drop(stored, @delivery) === Map.drop(result, @delivery)
+
+    case reconcile_delivery(same, delivered?(stored), delivered?(result)) do
+      :save -> save(repo, row, digest, result)
+      :keep -> stored
+      :conflict -> repo.rollback(:conflict)
+    end
+  end
+
+  @doc false
+  def reconcile_delivery(true, false, true), do: :save
+  def reconcile_delivery(true, true, false), do: :keep
+  def reconcile_delivery(_, _, _), do: :conflict
+
+  defp delivered?(receipt), do: Enum.any?(@delivery, &Map.get(receipt, &1))
+
+  defp save(repo, row, digest, result) do
+    values = result |> Map.take(@failure ++ @commit) |> Map.put(:response_digest, digest)
+    row |> Ecto.Changeset.change(values) |> repo.update!(@private) |> receipt()
+  end
+
+  defp receipt(%{response_digest: nil}), do: nil
+
+  defp receipt(row) do
+    fields = if row.failed_at, do: @failure, else: @commit
+    row |> Map.take(fields) |> Map.put(:request_id, row.id)
+  end
+
+  defp calls(pin) do
+    from(c in Call,
+      join: t in Tenant,
+      on: t.id == c.tenant_id,
+      join: d in DataDestination,
+      on: d.tenant_id == t.id,
+      where:
+        t.key == ^pin.tenant and d.id == ^pin.id and d.revision == ^pin.revision and
+          d.url == ^pin.url and d.fields == ^pin.fields
+    )
+  end
+
+  defp scoped(pin, id) do
+    from([c, _, d] in calls(pin),
+      join: r in DataRequest,
+      on: r.call_id == c.id and r.destination_id == d.id,
+      where: r.id == ^id and r.destination_revision == d.revision
+    )
+  end
+end
