@@ -195,7 +195,7 @@ defmodule Vxpipe.CallEngine.Speech.EventDelivery do
     do: accept_response_start(event, state)
 
   def accept_event(%Event{kind: kind} = event, state)
-      when kind in [:opening_started, :platform_started],
+      when kind in [:opening_started, :platform_started, :tool_reply_started],
       do: STSInput.accept_start(event, state)
 
   def accept_event(

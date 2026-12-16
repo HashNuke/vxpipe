@@ -155,6 +155,43 @@ defmodule Vxpipe.CallEngine.Speech.DuplexSTSConversationTest do
     assert IO.iodata_to_binary(payloads) != <<>>
   end
 
+  for {retry?, announcement} <- [{false, "CHECKING"}, {true, "RETRYING"}] do
+    test "duplex says only #{announcement} for a new lookup" do
+      %{session: session, provider: provider} = start_session(clock: :manual)
+
+      assert :ok =
+               Session.push_text(session, "TOOL data_request {}", response_context: make_ref())
+
+      ref = drain_until_tool_call(session)
+      result = %{"status" => "requested", "retry" => unquote(retry?)}
+      context = make_ref()
+      assert :ok = Session.send_tool_result(session, ref, result, response_context: context)
+
+      assert :ok =
+               Session.push_audio(session, :binary.copy(<<0, 0>>, 321),
+                 response_context: make_ref()
+               )
+
+      {[_ | _], [turn]} = drive(session, provider)
+      assert_received {:response_context, ^turn, ^context}
+      assert_received {:word, ^session, unquote(announcement)}
+      refute_received {:word, ^session, _}
+    end
+  end
+
+  test "a replay never repeats an announcement or reads the tool receipt aloud" do
+    %{session: session, provider: provider} = start_session(clock: :manual)
+    assert :ok = Session.push_text(session, "TOOL data_request {}", response_context: make_ref())
+    ref = drain_until_tool_call(session)
+
+    assert :ok =
+             Session.send_tool_result(session, ref, %{"status" => "requested"},
+               response_context: make_ref()
+             )
+
+    assert {[], []} = drive(session, provider)
+  end
+
   test "a tool result appends a reply to the output timeline without a turn_ended" do
     %{session: session, provider: provider} = start_session(clock: :manual)
 
@@ -306,6 +343,7 @@ defmodule Vxpipe.CallEngine.Speech.DuplexSTSConversationTest do
     receive do
       {:vxpipe_speech, %Event{session: ^session, kind: :response_started, turn_ref: turn} = event} ->
         assert :ok = Session.ack(session, event)
+        send(self(), {:response_context, turn, event.response_context})
         assert {:ok, output} = Session.admit_output(session, turn)
 
         drive(
@@ -333,6 +371,9 @@ defmodule Vxpipe.CallEngine.Speech.DuplexSTSConversationTest do
         drive(session, provider, payloads, turns, outputs, remaining)
 
       {:vxpipe_speech, %Event{session: ^session} = event} ->
+        if event.kind == :output_transcript and event.text != "",
+          do: send(self(), {:word, session, event.text})
+
         assert :ok = Session.ack(session, event)
         drive(session, provider, payloads, turns, outputs, remaining)
 
