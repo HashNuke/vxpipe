@@ -34,7 +34,7 @@ defmodule Vxpipe.Persistence.MixProject do
        compile:
          "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"},
       {:boruta, "== 2.3.8"},
-      {:ecto_sql, "~> 3.13.5"},
+      {:ecto_sql, "~> 3.15.0"},
       {:oban, "~> 2.24.2"},
       {:req, "~> 0.7.4"},
       {:jason, "~> 1.4"},
