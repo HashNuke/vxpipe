@@ -22,30 +22,42 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
     )
   end
 
-  def invalidate(state, predicate, notify \\ true) do
+  # A revoked caller or destination also invalidates a deferred wakeup,
+  # including a timeout whose callback authority is already closed.
+  def invalidate(state, predicate), do: invalidate(state, predicate, :retire)
+
+  defp invalidate(state, predicate, mode) do
+    notify = mode != false
+
     Enum.reduce(Map.keys(state.requests.owners), state, fn participant, acc ->
       owner = Map.fetch!(acc.requests.owners, participant)
       life = owner.lifecycle
 
-      if (life.pending or is_boolean(life.success)) and predicate.(owner) do
+      retiring_wait? = mode == :retire and not is_nil(life.wait)
+
+      if (life.pending or retiring_wait? or is_boolean(life.success)) and predicate.(owner) do
         next =
           put_in(acc.requests.owners[participant], %{
             owner
-            | lifecycle: Lifecycle.invalidate(life),
+            | lifecycle: Lifecycle.invalidate(life, notify),
               subject: %{}
           })
 
         next
-        |> discard_pending(life.id)
-        |> clear(owner, :invalidated, notify)
+        |> discard_pending(life.id, notify)
+        |> clear(owner, :invalidated, notify and (life.wait != nil or is_boolean(life.success)))
       else
         acc
       end
     end)
   end
 
-  defp discard_pending(state, id) do
-    Vxpipe.CallEngine.DataRequest.Notifications.withdraw(state, &(&1.request_id == id))
+  defp discard_pending(state, id, notify \\ true) do
+    # Evidence may invalidate the data while a separate failure still needs
+    # to return control to the agent. A silent edit must not consume that turn.
+    Notifications.withdraw(state, fn event ->
+      event.request_id == id and (notify or Map.get(event, :status) != :delivery_failed)
+    end)
   end
 
   def retry(state, %{lifecycle: %{success: false}} = owner) do

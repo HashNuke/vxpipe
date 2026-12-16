@@ -61,8 +61,13 @@ defmodule Vxpipe.CallEngine.CallVariables do
       )
 
   def data_event(server, notice, action)
-      when action in [:prepare, :withdraw] or (is_tuple(action) and elem(action, 0) == :accept),
+      when action in [:prepare, :withdraw] or
+             (is_tuple(action) and elem(action, 0) in [:accept, :consumed]),
       do: GenServer.call(server, {:data_event, notice, action}, 180)
+
+  @doc "Reconcile a room deadline or final delivery failure against the same writer as callbacks."
+  def data_outcome(server, id, reason, activation) when reason in [:timeout, :delivery_failed],
+    do: GenServer.call(server, {:data_outcome, id, reason, activation}, 1_000)
 
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)
@@ -218,6 +223,13 @@ defmodule Vxpipe.CallEngine.CallVariables do
       {:error, reason} ->
         {:reply, {:error, reason}, state}
     end
+  end
+
+  def handle_call({:data_outcome, id, reason, activation}, {room, _}, state) do
+    {reply, requests} =
+      Vxpipe.CallEngine.DataRequest.Window.finish(state.requests, id, room, activation, reason)
+
+    {:reply, reply, %{state | requests: requests}}
   end
 
   def handle_call({:request_data, context}, _from, state) do
