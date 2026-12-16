@@ -4,21 +4,13 @@ defmodule Vxpipe.Gateway.HTTP.CallJoinTokens do
   import Plug.Conn
 
   alias Vxpipe.Calls
-  alias Vxpipe.Gateway.{CallAdmission, CallJoinTokenErrors, CallJoinTokenJSON}
+  alias Vxpipe.Gateway.{CallJoinTokenErrors, CallJoinTokenJSON}
   alias Vxpipe.Gateway.HTTP.ProductAuthentication
 
   def init(options) do
-    calls_options =
-      case Keyword.get(options, :backend, {CallAdmission, []}) do
-        {CallAdmission, context} when is_list(context) -> context
-        _custom -> []
-      end
-
-    %{
-      enabled: Keyword.get(options, :enabled, false),
-      browser_auth: Keyword.get(options, :browser_auth),
-      calls_options: Keyword.get(options, :calls_options, calls_options)
-    }
+    options
+    |> Vxpipe.Gateway.HTTP.CallAdmissions.machine_options()
+    |> Map.put(:browser_auth, Keyword.get(options, :browser_auth))
   end
 
   def issue(conn, options, tenant, call), do: perform(conn, options, tenant, call, :optional)

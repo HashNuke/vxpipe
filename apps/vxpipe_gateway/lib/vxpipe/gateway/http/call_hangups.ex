@@ -2,21 +2,13 @@ defmodule Vxpipe.Gateway.HTTP.CallHangups do
   @moduledoc "HTTP adapter for authorized durable whole-call shutdown."
   import Plug.Conn
   alias Vxpipe.Calls
-  alias Vxpipe.Gateway.{CallAdmission, CallHangup, CallHangupErrors}
+  alias Vxpipe.Gateway.{CallHangup, CallHangupErrors}
   alias Vxpipe.Gateway.HTTP.ProductAuthentication
 
   def init(options) do
-    context =
-      case Keyword.get(options, :backend, {CallAdmission, []}) do
-        {CallAdmission, context} when is_list(context) -> context
-        _custom -> []
-      end
-
-    %{
-      enabled: Keyword.get(options, :enabled, false),
-      browser_auth: Keyword.get(options, :browser_auth),
-      calls_options: Keyword.get(options, :calls_options, context)
-    }
+    options
+    |> Vxpipe.Gateway.HTTP.CallAdmissions.machine_options()
+    |> Map.put(:browser_auth, Keyword.get(options, :browser_auth))
   end
 
   def request(conn, %{enabled: false}, _tenant, _call), do: send_resp(conn, 404, "not found")
