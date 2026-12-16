@@ -169,7 +169,8 @@ defmodule Vxpipe.CallEngine.CallVariables do
             Decisions.evidence(
               next,
               for({name, [_ | _]} <- snapshot.changed_paths_by_section, do: name),
-              snapshot.request_id
+              snapshot.request_id,
+              receipt.notification == :pending
             )
           else
             next

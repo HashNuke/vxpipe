@@ -15,6 +15,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
       tenant_id: attempt.tenant_id,
       call_id: attempt.call_id,
       incarnation_id: attempt.incarnation_id,
+      live: true,
       source: :data_request,
       destination: destination
     }
@@ -96,6 +97,34 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     assert {:ok, :pending} =
              CallVariables.request_data(server, %{context | tool_call_id: "another"})
+  end
+
+  test "silent decisions and evidence edits commit without any agent continuation" do
+    {server, context, destination} = data_room(evidence: ["intake"])
+    {:dispatch, request} = CallVariables.request_data(server, context)
+    principal = Map.take(request, [:tenant_id, :call_id, :incarnation_id])
+    auth = Map.merge(principal, %{source: :data_request, destination: destination})
+
+    api =
+      Map.merge(principal, %{source: :api, principal_id: "writer", outputs: destination.fields})
+
+    values = %{"customer" => %{"found" => true}}
+
+    assert {:ok, %{notification: :not_requested} = receipt} =
+             CallVariables.patch(server, auth, request.id, values)
+
+    assert {:ok, ^receipt} = CallVariables.patch(server, auth, request.id, values)
+
+    assert {:error, :conflict} =
+             CallVariables.patch(server, Map.put(auth, :live, true), request.id, values)
+
+    assert %{"customer" => %{"found" => true}} = CallVariables.briefing_values(server)
+
+    assert {:ok, %{notification: :not_requested}} =
+             CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
+
+    assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
+    assert :sys.get_state(server).requests.pending == %{}
   end
 
   test "ordinary API writes cannot impersonate a decision or overwrite an in-flight section" do
@@ -182,7 +211,9 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
       Map.merge(principal, %{source: :api, principal_id: "writer", outputs: destination.fields})
 
     assert {:ok, _} =
-             CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
+             CallVariables.patch(server, Map.put(api, :live, true), "edit", %{
+               "intake" => %{"note" => "different"}
+             })
 
     state = :sys.get_state(server)
     assert state.sections["customer"].revision == 0
