@@ -33,7 +33,7 @@ defmodule Vxpipe.Providers.Google.STSCommands do
       when kind in [:begin_opening, :platform_event] do
     turn = make_ref()
 
-    with true <- STSResumption.input_quiescent?(state),
+    with true <- ready?(state, kind),
          {:ok, cue, fixed} <- prepare(kind, input),
          :ok <- state.wire_module.send_text(state.wire, cue),
          :ok <-
@@ -141,6 +141,9 @@ defmodule Vxpipe.Providers.Google.STSCommands do
         {:reply, {:error, :stale_request}, state}
     end
   end
+
+  defp ready?(state, :platform_event), do: STSResumption.platform_ready?(state)
+  defp ready?(state, :begin_opening), do: STSResumption.input_quiescent?(state)
 
   defp prepare(:begin_opening, opening), do: STSOpening.prepare(opening)
   defp prepare(:platform_event, event), do: {:ok, event.content, nil}

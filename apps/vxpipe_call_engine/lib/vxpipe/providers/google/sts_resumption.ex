@@ -6,6 +6,7 @@ defmodule Vxpipe.Providers.Google.STSResumption do
   replayed, and a failed attempt never falls back to a fresh conversation.
   """
 
+  alias Vxpipe.CallEngine.Speech.InputSignal
   alias Vxpipe.Providers.Google.{STS, STSResponses}
 
   def valid_timeout?(resume), do: is_integer(resume) and resume in 1..15_000
@@ -19,6 +20,8 @@ defmodule Vxpipe.Providers.Google.STSResumption do
     if silent?(audio) do
       state
     else
+      state = if InputSignal.quiet?(audio), do: state, else: InputSignal.track(state)
+
       %{state | clean_input_boundary?: state.clean_input_boundary? or clean_boundary?(state)}
       |> invalidate_idle()
       |> await_model_activity()
@@ -58,6 +61,9 @@ defmodule Vxpipe.Providers.Google.STSResumption do
 
   def observed_model_content(state),
     do: %{model_work(state) | awaiting_model_activity?: false, clean_model_content?: true}
+
+  def model_complete(state, status),
+    do: %{state | model_turn_complete?: true, interaction_status: status, last_completion: status}
 
   def model_work(state),
     do: %{invalidate_idle(state) | model_turn_complete?: false, clean_input_boundary?: false}
@@ -267,6 +273,21 @@ defmodule Vxpipe.Providers.Google.STSResumption do
          state.model_turn_complete? and state.interaction_status in [:idle, :omitted] and
          is_nil(state.caller) and map_size(state.pending_tools) == 0 and output_idle?(state))
   end
+
+  # Unclassified PCM dirties the reconnect checkpoint without necessarily
+  # opening a caller turn. Within the same origin, use the actual last model
+  # completion and outstanding media, caller and tools as the turn boundary.
+  def platform_ready?(state) do
+    state.ready? and is_pid(state.wire) and not state.resuming? and
+      settled?(state.last_completion, state.model_turn_complete?) and
+      is_nil(state.caller) and map_size(state.pending_tools) == 0 and
+      output_idle?(state) and InputSignal.ready?(state)
+  end
+
+  @doc false
+  def settled?(:idle, true), do: true
+  def settled?(:omitted, true), do: true
+  def settled?(_, _), do: false
 
   def input_quiescent?(state),
     do: state.ready? and is_pid(state.wire) and not state.resuming? and quiescent?(state)
