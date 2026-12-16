@@ -73,8 +73,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Delivery do
       {:ok, headers}
     else
       {:error, :revoked} ->
-        GenServer.call(request.writer, {:disable_destination, pin.id}, 1_000)
-        :stopped
+        stop_revoked(request.writer, pin.id)
 
       :stopped ->
         :stopped
@@ -82,6 +81,15 @@ defmodule Vxpipe.CallEngine.DataRequest.Delivery do
       _ ->
         :failed
     end
+  end
+
+  # The destination has already been revoked by the signing authority.
+  # Shutdown during local invalidation cannot turn that into a network failure.
+  defp stop_revoked(writer, id) do
+    GenServer.call(writer, {:disable_destination, id}, 1_000)
+    :stopped
+  catch
+    :exit, _ -> :stopped
   end
 
   defp retry(_, []), do: :failed
