@@ -83,7 +83,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   defp backoff(entry), do: %{entry | delay: min(entry.delay * 2, 1_000)}
 
   def retry(%{data_event_timer: timer} = state, timer),
-    do: drain(%{state | data_event_timer: nil})
+    do:
+      %{state | data_event_timer: nil}
+      |> Vxpipe.CallEngine.RoomAuthority.DataPlayback.reconcile()
+      |> drain()
 
   def retry(state, _), do: state
 
@@ -93,7 +96,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   defp drain(%{data_events: [entry | rest]} = state) do
     case dispatch(state, entry) do
       :stale -> drain(DataWait.stale(%{state | data_events: rest}, entry))
-      :discard -> drain(%{state | data_events: rest})
+      :discard -> drain(DataWait.discard(%{state | data_events: rest}, entry.notice))
       {:ok, next} -> schedule(%{next | data_events: rest})
       {:wait, entry} -> schedule(%{state | data_events: [%{entry | delay: @retry_ms} | rest]})
       {:retry, entry} -> schedule(%{state | data_events: [backoff(entry) | rest]})
@@ -129,16 +132,30 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
     case route(current?(state, notice), attached?(state, notice), ready?) do
       :withdraw ->
-        case request(notice, :withdraw) do
-          :retry -> {:retry, entry}
-          _ -> :discard
-        end
+        withdraw(state, entry)
 
       :wait ->
         {:wait, entry}
 
       :ready ->
         prepare(state, entry, connection)
+    end
+  end
+
+  # A committed event may race a one-for-all restart. Retry only
+  # while the original attachment, roster and activation are unchanged.
+  # Each retry still has to pass the complete current-recipient check.
+  defp withdraw(state, %{notice: notice, delay: delay} = entry) do
+    if delay < 1_000 and notice.status != :retry and attached?(state, notice) and
+         state.pending_participant_transfer == nil and capable?(state, notice) and
+         MapSet.member?(state.participant_ids, notice.participant_id) and
+         not MapSet.member?(state.committed_departures, notice.participant_id) do
+      {:retry, entry}
+    else
+      case request(notice, :withdraw) do
+        :retry -> {:retry, entry}
+        _ -> :discard
+      end
     end
   end
 
@@ -172,7 +189,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   defp capable?(_, _), do: false
 
   defp idle?(state, connection) do
-    state.data_wait == nil and state.data_dispatch == nil and state.startup_ready? and
+    state.data_wait == nil and state.data_playback == nil and state.data_dispatch == nil and
+      state.startup_ready? and
       state.pending_participant_transfer == nil and
       state.action_announcement == nil and MapSet.size(state.held_participant_ids) == 0 and
       Entry.admission(state) == :open and state.first_message.status == :completed and

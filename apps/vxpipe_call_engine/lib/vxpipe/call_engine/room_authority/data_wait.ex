@@ -5,17 +5,28 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   """
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.Guardrails.Deadline
-  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, Client, DataInput, VariableUpdates}
+
+  alias Vxpipe.CallEngine.RoomAuthority.{
+    CallerIdle,
+    Client,
+    DataInput,
+    DataPlayback,
+    VariableUpdates
+  }
 
   @derive {Inspect, only: [:id, :deadline]}
   defstruct [
     :id,
     :participant_key,
+    :tool_call_id,
     :participant_id,
     :activation_id,
     :connection,
     :deadline,
-    :timer
+    :timer,
+    :episode,
+    :cue,
+    audible?: false
   ]
 
   @identity [
@@ -32,7 +43,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
 
   def request(context) when is_map(context) do
     until_ms = Deadline.evaluation(Map.get(context, :deadline_ms), 4_500)
-    ctx = context |> Map.take(@identity) |> Map.put(:admit_by, until_ms - 10)
+    ctx = context |> Map.take([:command_id | @identity]) |> Map.put(:admit_by, until_ms - 10)
 
     if complete?(ctx) and Deadline.open?(ctx.admit_by) do
       room = Client.via(ctx.tenant_id, ctx.room_id)
@@ -114,6 +125,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
         ])
       )
 
+    wait = %{wait | tool_call_id: ctx.tool_call_id}
+
     case Map.get(state.connections, ctx.connection_id) do
       %{attachment: token} when token == ctx.attachment ->
         activate(state, from, ctx, wait, attempt)
@@ -128,7 +141,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
 
     if active?(state, ctx) and DataInput.available?(state, ctx, wait.id) and
          Deadline.open?(ctx.admit_by) and Deadline.open?(wait.deadline) do
-      next = DataInput.foreground(state, Map.fetch!(state.data_deadlines, wait.id))
+      foreground = DataPlayback.arm(state, Map.fetch!(state.data_deadlines, wait.id), ctx)
+      next = DataInput.foreground(state, foreground)
       GenServer.reply(from, {:dispatch, attempt})
       {:noreply, CallerIdle.reconcile(next)}
     else
@@ -199,14 +213,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     do: schedule(state, wait, wait.deadline - now())
 
   defp resolved(state, _, :delivery_failed, {:reply, _}), do: state
-  defp resolved(state, wait, _, _), do: retire(state, wait.id)
+
+  defp resolved(state, wait, _, _) do
+    if DataPlayback.announcing?(state, wait) and DataPlayback.pending?(state, wait),
+      do: state,
+      else: retire(state, wait.id)
+  end
 
   defp schedule(state, wait, remaining) do
     if wait.timer, do: Process.cancel_timer(wait.timer)
     timer = :erlang.start_timer(delay(remaining), self(), {:data_window, wait.id, :timeout})
     wait = %{wait | timer: timer}
     next = put_in(state.data_deadlines[wait.id], wait)
-    if state.data_wait && state.data_wait.id == wait.id, do: %{next | data_wait: wait}, else: next
+
+    if state.data_wait && state.data_wait.id == wait.id,
+      do: %{next | data_wait: %{state.data_wait | timer: timer}},
+      else: next
   end
 
   @doc false
@@ -215,14 +237,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   def delay(remaining), do: remaining
 
   def notice(%{data_wait: %{id: id} = wait} = state, %{request_id: id, status: status})
-      when status != :retry,
-      do: {wait, DataInput.foreground(state, nil)}
+      when status != :retry do
+    if DataPlayback.announcing?(state, wait),
+      do: {%{wait | cue: nil}, state},
+      else: {wait, DataInput.foreground(state, nil)}
+  end
 
   # A response can replace a failure that is queued but not yet heard.
   def notice(state, %{status: :response, request_id: id}),
     do: {Map.get(state.data_deadlines, id), state}
 
   def notice(state, _), do: {nil, state}
+
+  # A withdrawn notice cannot release a pending announcement later.
+  def discard(%{data_wait: %{id: id}} = state, %{request_id: id, status: status})
+      when status != :retry,
+      do: DataInput.foreground(state, nil)
+
+  def discard(state, _), do: state
 
   def accepted(state, %{status: :delivery_failed}), do: state
   def accepted(state, notice), do: retire(state, notice.request_id)
@@ -238,7 +270,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
            VariableUpdates.activation(state) == wait.activation_id,
            state.pending_participant_transfer == nil
          ),
-         do: DataInput.foreground(state, wait),
+         do: restore(state, wait),
          else: state
 
     # A previous settlement check may have preceded the edit. Start a
@@ -247,6 +279,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   end
 
   def stale(state, _), do: state
+
+  defp restore(state, wait) do
+    next = DataInput.foreground(state, wait)
+
+    if wait.audible?,
+      do: DataPlayback.announced(next, wait.tool_call_id),
+      else: next
+  end
 
   @doc false
   def restore?(true, true, true), do: true

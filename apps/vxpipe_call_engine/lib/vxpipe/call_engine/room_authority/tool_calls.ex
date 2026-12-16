@@ -93,7 +93,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ToolCalls do
       end)
 
     if next.next_sequence > state.next_sequence,
-      do: Verdicts.drop_for_command(next, command_id(command)),
+      do:
+        next
+        |> Verdicts.drop_for_command(command_id(command))
+        |> Vxpipe.CallEngine.RoomAuthority.DataPlayback.failed(call.id),
       else: next
   end
 

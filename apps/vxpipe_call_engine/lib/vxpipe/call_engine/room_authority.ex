@@ -10,7 +10,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
 
   alias Vxpipe.CallEngine.Command.{
     ContinueAgent,
-    CreateRoom,
     KeypadInput,
     ParticipantTransferControl
   }
@@ -37,6 +36,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     Client,
     ConnectionLifecycle,
     DataWait,
+    DataPlayback,
     DiagnosticInputs,
     EndCall,
     Entry,
@@ -124,7 +124,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
         State.new(
           ArchiveRecorder.new(room_source, incarnation_id, options),
           Snapshot.new(room_source, incarnation_id, options),
-          initial_speech_to_text_runtime(room_source),
+          %{},
           FirstMessage.new(room_source),
           call_lifecycle,
           media_policy_authority,
@@ -477,6 +477,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       StartupReadiness.reply(StartupReadiness.release_result(reference, result, state), state)
       |> Diagnostics.notify()
 
+  def handle_info({:vxpipe_wait_playback, player, episode, :prepared}, state),
+    do: {:noreply, DataPlayback.prepared(state, player, episode)}
+
   def handle_info({:vxpipe_wait_playback, player, episode, status}, %{startup: startup} = state)
       when startup != nil,
       do:
@@ -788,9 +791,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       :error -> Keyword.fetch!(options, :command)
     end
   end
-
-  defp initial_speech_to_text_runtime(%CreateRoom{}), do: %{}
-  defp initial_speech_to_text_runtime(%ResolvedCallPlan{}), do: %{}
 
   defp room_identity(options) do
     source = room_source(options)

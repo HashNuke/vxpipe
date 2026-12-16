@@ -158,7 +158,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.TurnState do
 
   @spec delete(State.t(), struct()) :: State.t()
   def delete(%State{} = state, command) do
-    release_dispatch(%{state | agent_turns: Map.delete(state.agent_turns, key(command))})
+    {turn, turns} = Map.pop(state.agent_turns, key(command))
+    state = release_dispatch(%{state | agent_turns: turns})
+    Vxpipe.CallEngine.RoomAuthority.DataPlayback.completed(state, turn)
   end
 
   def clear(state), do: release_dispatch(%{state | agent_turns: %{}})

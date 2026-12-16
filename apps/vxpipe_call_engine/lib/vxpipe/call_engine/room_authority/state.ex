@@ -35,6 +35,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 agent_turns: %{},
                 idle_wait: nil,
                 data_wait: nil,
+                retired_data_cues: MapSet.new(),
+                data_playback: nil,
                 data_deadlines: %{},
                 data_admissions: %{},
                 data_events: [],
@@ -171,11 +173,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
   def caller_input_held?(state, participant_id),
     do: waiting_for_data?(state) or conversation_held?(state, participant_id)
 
-  def waiting_for_data?(state),
-    do:
-      state.data_wait != nil and
-        state.data_wait.activation_id ==
-          Vxpipe.CallEngine.RoomAuthority.VariableUpdates.activation(state)
+  def waiting_for_data?(state) do
+    wait = state.data_wait || (state.data_playback && state.data_playback.wait)
+
+    wait != nil and
+      wait.activation_id == Vxpipe.CallEngine.RoomAuthority.VariableUpdates.activation(state)
+  end
 
   def conversation_held?(%{action_announcement: pending}, _participant_id)
       when not is_nil(pending),

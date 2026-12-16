@@ -70,7 +70,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
       schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: defaults_capabilities},
-      wait_sounds: nil,
+      wait_sounds: Keyword.get(options, :wait_sounds),
       call_variables: %{sections: Keyword.get(options, :call_variables, %{})},
       participants: participants,
       limits: %{max_duration_ms: 60_000}
