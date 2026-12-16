@@ -1,0 +1,21 @@
+# Local data request receiver
+
+This example accepts signed requests at `POST /crm` on loopback. It returns synthetic CRM data to the dedicated Vxpipe endpoint before acknowledging delivery. Use synthetic calls only.
+
+From the project root, run the focused integration test to see an HTTP exchange without configuring any secrets.
+
+```sh
+mix test --include integration apps/vxpipe_console/test/integration/data_request_receiver_test.exs
+```
+
+To run the receiver yourself, prepare a private JSON file outside the repository. Restrict its permissions to your account. Set `tenant` to the tenant key, `origin` to the Vxpipe HTTPS origin, `signing_keys` to a list containing the destination’s current signing key and optionally its previous key, and `callback_token` to its current callback credential. The optional `port` defaults to 4100. Do not put credentials in the URL or command line.
+
+```sh
+mix run --no-start examples/data_requests/run.exs < "$HOME/.config/vxpipe/receiver.json"
+```
+
+Use a dedicated public HTTPS destination that forwards only `POST /crm` to the local listener. Vxpipe rejects loopback destinations. The example accepts a loopback HTTP origin only for a local Vxpipe test server. It never uses a callback address from a webhook.
+
+Declare the read-only boolean `crm_info.acquired` as the success field. Allow this destination to update `crm_info.acquired`, `crm_info.customer_id`, `customer.name`, `customer.tier` and `customer.marketing_opt_in`. The latter field is deliberately false even when the lookup succeeds.
+
+Use one receiver per tenant and destination. The example verifies the signature over the exact request bytes, allows five minutes of clock skew and rejects expired requests. A bounded in-memory ledger coalesces duplicate deliveries until expiry. An uncertain callback may be retried with the same ID and body. A real integration should durably record its job before acknowledging delivery and preserve deduplication across restarts. A 2xx callback can include a terminal missing-participant receipt. Inspect the receipt before assuming any value changed.
