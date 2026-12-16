@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
 
   def post(url, headers, body, options) do
     resolver = Keyword.get(options, :resolver, &DNSResolver.resolve(&1, []))
-    transport = Keyword.get(options, :transport)
+    transport = Keyword.get(options, :transport, {:mint, &Mint.HTTP1.connect/4})
     deadline = System.monotonic_time(:millisecond) + Keyword.get(options, :timeout, 5000)
 
     with {:ok, %URI{scheme: "https", host: host, userinfo: nil, fragment: nil, port: port} = uri}
@@ -101,10 +101,10 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
     end
   end
 
-  defp transmit(nil, address, uri, path, get, body, deadline) do
+  defp transmit({:mint, connect}, address, uri, path, get, body, deadline) do
     with {:ok, timeout} <- remaining(deadline),
          {:ok, conn} <-
-           Mint.HTTP1.connect(:https, address, uri.port,
+           connect.(:https, address, uri.port,
              hostname: uri.host,
              mode: :passive,
              max_header_list_size: 16_384,
