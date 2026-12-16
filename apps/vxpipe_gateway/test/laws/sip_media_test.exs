@@ -2,8 +2,30 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias Vxpipe.Gateway.Telephony.SIP.{Configuration, MediaNetwork, Owner, RTP, SDP, Trunk}
+  alias Vxpipe.Gateway.Telephony.SIP.{
+    Configuration,
+    MediaNetwork,
+    Owner,
+    Registration,
+    RTP,
+    SDP,
+    Trunk
+  }
+
   @moduletag :laws
+
+  # Vxpipe selects the profile. Sipper owns the registrar grant and wire timers.
+  laws "Telnyx registration" do
+    law(direct_tls_registration(),
+      expects:
+        Registration.options() == [
+          expires: 600,
+          refresh: {:percent, 90},
+          keepalive: {:crlf, 180},
+          contact_profile: :legacy_tls
+        ]
+    )
+  end
 
   # SDP parsing and deployment allowlists are integration boundaries.
   laws "SIP media admission" do

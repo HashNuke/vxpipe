@@ -209,7 +209,7 @@ run_sip() (
   report telnyx SIP 'checking TLS registration and removal without a call'
   setup="$(jq -ce --arg ip "$ip" --arg mode "$1" '. + {ip:$ip,mode:$mode}' <<< "$login")"
   "$mix_bin" test --only live_sip_registration apps/vxpipe_gateway/test/integration/sip/carrier_test.exs 9>&- <<< "$setup"
-  [[ "$1" != register ]] || exit 0
+  [[ "$1" != register && "$1" != intervals ]] || exit 0
   for name in "$telnyx_test_app" "$telnyx_qa_app"; do
     app="$(switch_application_id "$name")" || continue
     if pair="$(ensure_telnyx_numbers check false "$app" 3>/dev/null)"; then break; fi

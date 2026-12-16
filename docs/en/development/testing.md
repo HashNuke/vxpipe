@@ -144,7 +144,14 @@ the Telnyx API on each run. No separate SIP password setting is needed.
 
 Use `bin/livetests run --only live_sip_registration` to check registration,
 renewal, listener setup and removal over verified TLS without routing a
-number or placing a call. The full check requires this preflight to pass
+number or placing a call. This preflight requests an immediate refresh.
+For a real automatic refresh run `bin/livetests run --only live_sip_intervals`.
+It waits for 90% of the granted lifetime, about nine minutes for a ten-minute
+grant, with TLS keepalives every three minutes. It prints only the grant
+duration from the registration response and removes the binding on exit.
+This optional check does not move a number or place a call.
+
+The full check requires the short preflight to pass
 before moving the tagged receiver to SIP. It makes a loopback carrier
 call, checks the calling number and exchanges distinct tones through both audio
 pipelines. It interrupts both turns, verifies replacement audio at the far end

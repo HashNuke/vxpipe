@@ -36,9 +36,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
     end
   end
 
+  @spec options() :: [Sipper.register_option()]
+  def options do
+    [expires: 600, refresh: {:percent, 90}, keepalive: {:crlf, 180}, contact_profile: :legacy_tls]
+  end
+
   def listen(pid, peers) do
-    with {:ok, binding} <-
-           Sipper.register(pid, expires: 120, refresh: :auto, contact_profile: :legacy_tls),
+    with {:ok, binding} <- Sipper.register(pid, options()),
          :ok <- await_grant(binding),
          {:ok, port} <-
            Sipper.listen(pid, self(), binding: binding, peers: peers, routing: :loose_proxy) do
