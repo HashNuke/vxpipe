@@ -172,6 +172,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     end
   end
 
+  def handle_call(%Vxpipe.CallEngine.Command.PatchVariables{} = command, _from, state),
+    do: Vxpipe.CallEngine.RoomAuthority.VariableUpdates.apply_patch(command, state)
+
   def handle_call({:end_call, incarnation}, _from, state),
     do: EndCall.remote_hangup(incarnation, state)
 

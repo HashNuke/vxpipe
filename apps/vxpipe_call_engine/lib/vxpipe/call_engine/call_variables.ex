@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
     UpdateSnapshot
   }
 
-  alias Vxpipe.CallEngine.Command.{ReadCallVariables, UpdateCallVariables}
+  alias Vxpipe.CallEngine.Command.{PatchVariables, ReadCallVariables, UpdateCallVariables}
   alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
   alias Vxpipe.CallEngine.DataRequest.Decisions
   alias Vxpipe.CallEngine.Readiness.Resource
@@ -47,7 +47,10 @@ defmodule Vxpipe.CallEngine.CallVariables do
   end
 
   def patch(server, principal, id, variables),
-    do: GenServer.call(server, {:patch, principal, id, variables}, @call_timeout)
+    do: patch(server, PatchVariables.new(principal, id, variables))
+
+  def patch(server, %PatchVariables{} = command),
+    do: GenServer.call(server, command, @call_timeout)
 
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)
@@ -153,13 +156,8 @@ defmodule Vxpipe.CallEngine.CallVariables do
      state}
   end
 
-  def handle_call({:patch, principal, id, variables}, _from, state) do
-    case Vxpipe.CallEngine.CallVariables.ExternalPatch.apply_patch(
-           state,
-           principal,
-           id,
-           variables
-         ) do
+  def handle_call(%PatchVariables{} = command, _from, state) do
+    case Vxpipe.CallEngine.CallVariables.ExternalPatch.apply_patch(state, command) do
       {:ok, receipt, next, snapshot} ->
         next =
           if snapshot do

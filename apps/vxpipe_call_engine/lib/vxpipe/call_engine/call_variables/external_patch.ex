@@ -6,18 +6,22 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   alias Vxpipe.CallEngine.{CallVariables, Id}
   alias Vxpipe.CallEngine.CallVariables.UpdateSnapshot
   alias Vxpipe.CallEngine.DataRequest.Lifecycle
+  alias Vxpipe.CallEngine.Command.PatchVariables
 
   def apply_patch(
         state,
-        %{tenant_id: tenant, call_id: call, incarnation_id: incarnation} = auth,
-        id,
-        values
+        %PatchVariables{
+          principal: %{tenant_id: tenant, call_id: call, incarnation_id: incarnation} = auth,
+          id: id,
+          values: values
+        } = command
       )
       when tenant == state.tenant_id and call == state.call_id and
              incarnation == state.incarnation_id and is_binary(id) and byte_size(id) in 1..256 do
     live = Map.get(auth, :live) === true
 
-    with {:ok, principal} <- authorize(state, auth, id),
+    with :ok <- PatchVariables.current(command),
+         {:ok, principal} <- authorize(state, auth, id),
          {:ok, digest} <- digest(values),
          :ok <- validate_scope(state, principal, values) do
       digest = {digest, live}
@@ -26,12 +30,12 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
         {:ok, {^digest, receipt}} -> {:ok, receipt, state, nil}
         {:ok, _} -> {:error, :conflict}
         :error when map_size(state.requests.receipts) >= 512 -> {:error, :overloaded}
-        :error -> commit(state, principal, id, values, digest)
+        :error -> commit(state, principal, command, digest)
       end
     end
   end
 
-  def apply_patch(_, _, _, _), do: {:error, :forbidden}
+  def apply_patch(_, _), do: {:error, :forbidden}
 
   @doc false
   def notification(true), do: :pending
@@ -82,10 +86,11 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
 
   defp storable?(value), do: is_number(value) or is_boolean(value) or is_nil(value)
 
-  defp commit(state, principal, id, values, digest) do
+  defp commit(state, principal, %PatchVariables{id: id, values: values} = command, digest) do
     with {:ok, success} <- outcome(principal.request, values),
          :ok <- current(state, principal.request, values),
          {:ok, sections, paths} <- candidate(state, values),
+         :ok <- PatchVariables.current(command),
          {:ok, requests} <- settle(state.requests, principal.request, success, values) do
       event_id = Id.generate(:event)
       revision = state.global_revision + 1
