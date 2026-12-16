@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.HTTP.VariablePatches do
-  @moduledoc "Machine-only updates to live call variables. Agent notification is opt-in."
+  @moduledoc "Separate machine routes for silent variable edits and one-shot data request responses."
   import Plug.Conn
   alias Vxpipe.Calls
 
@@ -19,21 +19,35 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatches do
   def request(conn, options, tenant, call) do
     result =
       with {:ok, token} <- bearer(conn),
-           {:ok, key} <- key(conn),
-           {:ok, live} <- notification(conn.query_string) do
-        Calls.patch_variables(
-          token,
-          tenant,
-          call,
-          conn.body_params,
-          key,
-          live,
-          options.calls_options
-        )
+           :ok <- parameters(conn.query_string),
+           {:ok, key} <- key(conn) do
+        Calls.patch_variables(token, tenant, call, conn.body_params, key, options.calls_options)
       end
 
     respond(conn, result)
   end
+
+  def complete(conn, %{enabled: false}, _), do: send_resp(conn, 404, "not found")
+
+  def complete(conn, options, id) do
+    result =
+      with {:ok, token} <- bearer(conn),
+           :ok <- parameters(conn.query_string),
+           {:ok, key} <- key(conn),
+           :ok <- response_key(is_nil(key), key == id) do
+        Calls.respond_to_data_request(token, id, conn.body_params, options.calls_options)
+      end
+
+    respond(conn, result)
+  end
+
+  @doc false
+  def response_key(true, _), do: :ok
+  def response_key(false, true), do: :ok
+  def response_key(false, false), do: {:error, :invalid_patch}
+
+  defp parameters(""), do: :ok
+  defp parameters(_), do: {:error, :invalid_patch}
 
   defp bearer(conn) do
     case get_req_header(conn, "authorization") do
@@ -50,33 +64,20 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatches do
     end
   end
 
-  defp notification(query) do
-    # Decoding to a map would silently discard duplicate opt-ins.
-    case for({"live", value} <- URI.query_decoder(query), do: value) do
-      [] -> {:ok, false}
-      ["0"] -> {:ok, false}
-      ["1"] -> {:ok, true}
-      _ -> {:error, :invalid_patch}
+  defp respond(conn, {:ok, %{committed_at: %DateTime{}} = receipt}) do
+    public = Map.take(receipt, [:global_revision, :section_revisions, :committed_at, :event_id])
+
+    case receipt do
+      %{request_id: id, queued_at: queued, superseded_at: superseded} when is_binary(id) ->
+        fields = Map.take(receipt, [:request_id, :success, :queued_at, :superseded_at])
+        json(conn, status(queued, superseded), Map.merge(public, fields))
+
+      %{request_id: id} when is_binary(id) ->
+        respond(conn, {:error, :unavailable})
+
+      _ ->
+        json(conn, 200, public)
     end
-  rescue
-    ArgumentError -> {:error, :invalid_patch}
-  end
-
-  defp respond(conn, {:ok, %{notification: notification} = receipt})
-       when notification in [:accepted, :not_requested, :pending] do
-    public =
-      receipt
-      |> Map.take([
-        :global_revision,
-        :section_revisions,
-        :notification,
-        :success,
-        :request_id,
-        :event_id
-      ])
-      |> Map.reject(fn {_, value} -> is_nil(value) end)
-
-    json(conn, status(notification), public)
   end
 
   defp respond(conn, {:error, reason}) when is_map_key(@errors, reason) do
@@ -87,9 +88,8 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatches do
   defp respond(conn, _), do: respond(conn, {:error, :unavailable})
 
   @doc false
-  def status(:pending), do: 202
-  def status(:not_requested), do: 200
-  def status(:accepted), do: 200
+  def status(nil, nil), do: 202
+  def status(_, _), do: 200
 
   defp json(conn, status, body) do
     conn

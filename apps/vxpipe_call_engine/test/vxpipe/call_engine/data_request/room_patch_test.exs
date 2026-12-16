@@ -60,7 +60,7 @@ defmodule Vxpipe.CallEngine.DataRequest.RoomPatchTest do
     assert {:error, :forbidden} =
              CallEngine.patch_variables(%{auth | call_id: "other"}, "key", values)
 
-    assert {:ok, %{global_revision: 1, notification: :not_requested} = receipt} =
+    assert {:ok, %{global_revision: 1, committed_at: %DateTime{}} = receipt} =
              CallEngine.patch_variables(auth, "key", values)
 
     assert {:ok, ^receipt} = CallEngine.patch_variables(auth, "key", values)

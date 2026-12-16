@@ -106,9 +106,14 @@ defmodule Vxpipe.Calls do
     do: Vxpipe.Calls.CallHangups.request(actor, tenant_key, call_id, options)
 
   @doc "Applies one scoped machine update to an existing call."
-  defdelegate patch_variables(token, tenant, call_id, body, key, live, options),
+  defdelegate patch_variables(token, tenant, call_id, body, key, options),
     to: Vxpipe.Calls.VariablePatches,
     as: :patch
+
+  @doc "Completes the operator-bound request identified by the webhook ID."
+  defdelegate respond_to_data_request(token, request_id, body, options),
+    to: Vxpipe.Calls.VariablePatches,
+    as: :respond
 
   def authorize_call_management(actor),
     do: Vxpipe.Calls.CallManagementAuthorization.authorize(actor)

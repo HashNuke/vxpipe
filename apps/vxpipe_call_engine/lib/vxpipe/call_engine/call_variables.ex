@@ -177,7 +177,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   def handle_call(%PatchVariables{} = command, _from, state) do
     case Vxpipe.CallEngine.CallVariables.ExternalPatch.apply_patch(state, command) do
-      {:ok, receipt, next, snapshot} ->
+      {:ok, key, next, snapshot} ->
         next =
           if snapshot do
             :ok = ArchivalPort.handoff(next.archival_port, snapshot)
@@ -187,12 +187,13 @@ defmodule Vxpipe.CallEngine.CallVariables do
               next,
               for({name, [_ | _]} <- snapshot.changed_paths_by_section, do: name),
               snapshot.request_id,
-              receipt.notification == :pending
+              snapshot.source == :data_request
             )
           else
             next
           end
 
+        {_, receipt} = Map.fetch!(next.requests.receipts, key)
         {:reply, {:ok, receipt}, next}
 
       {:error, reason} ->

@@ -5,6 +5,8 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
   alias Vxpipe.Calls.PreparedCall
   alias Vxpipe.Gateway.HTTP.Endpoint
 
+  @committed ~U[2026-12-16 12:31:03.123456Z]
+  @ended ~U[2026-12-16 12:31:04.567890Z]
   @tenant "AAAAAAAAAAAAAAAA"
   @call "11111111-1111-4111-8111-111111111111"
   @request "22222222-2222-4222-8222-222222222222"
@@ -18,10 +20,16 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
   }
   @key "vxd_" <> String.duplicate("x", 43)
   @digest :crypto.hash(:sha256, "example")
-  @body %{"request_id" => @request, "variables" => %{"crm" => %{"found" => false}}}
+  @response_path "/api/data-requests/#{@request}"
+  @body %{"variables" => %{"crm" => %{"found" => false}}}
 
-  def authenticate(_, @tenant, @key), do: {:ok, @destination}
-  def authenticate(_, _, _), do: {:error, :unauthorized}
+  def authenticate(_, @key), do: {:ok, @destination}
+  def authenticate(_, _), do: {:error, :unauthorized}
+
+  def data_request_target(@destination, @request),
+    do: {:ok, %{tenant_id: @tenant, call_id: @call, room_id: "room", incarnation_id: "here"}}
+
+  def data_request_target(_, _), do: {:error, :not_found}
 
   def fetch_call(_, @tenant, @call),
     do:
@@ -46,16 +54,38 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
   def fetch(_, @tenant, "api", "1"), do: {:ok, %{"crm" => ["name"]}}
 
   def patch_variables(principal, id, fields) do
-    send(self(), {:write, principal.live, id})
+    send(self(), {:write, principal.source, id})
 
     case fields do
+      %{"superseded" => true} ->
+        {:ok,
+         %{
+           global_revision: 2,
+           request_id: id,
+           committed_at: @committed,
+           queued_at: nil,
+           superseded_at: @ended
+         }}
+
+      %{"queued" => true} ->
+        {:ok,
+         %{
+           global_revision: 2,
+           request_id: id,
+           committed_at: @committed,
+           queued_at: @ended,
+           superseded_at: nil
+         }}
+
       %{"error" => value} ->
         {:error, String.to_existing_atom(value)}
 
       _ ->
         {:ok,
          %{
-           notification: if(principal.live, do: :pending, else: :not_requested),
+           committed_at: @committed,
+           queued_at: nil,
+           superseded_at: nil,
            request_id: if(principal.source == :data_request, do: id),
            success: if(principal.source == :data_request, do: false),
            global_revision: 2,
@@ -85,7 +115,11 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
       )
 
     req =
-      conn(:patch, @path <> query, JSON.encode!(Keyword.get(opts, :body, @body)))
+      conn(
+        Keyword.get(opts, :method, :post),
+        Keyword.get(opts, :path, @response_path) <> query,
+        JSON.encode!(Keyword.get(opts, :body, @body))
+      )
       |> put_req_header("content-type", "application/json")
       |> put_req_header("origin", "https://example.com")
 
@@ -99,50 +133,84 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
     Endpoint.call(req, options)
   end
 
-  test "only an explicit single live=1 opts the write into agent continuation" do
-    for query <- ["", "?live=0"] do
-      response = request(query)
-      assert response.status == 200
-      assert get_resp_header(response, "cache-control") == ["no-store"]
-      assert get_resp_header(response, "access-control-allow-origin") == []
-
-      assert JSON.decode!(response.resp_body) == %{
-               "notification" => "not_requested",
-               "global_revision" => 2,
-               "section_revisions" => %{"crm" => 1},
-               "request_id" => @request,
-               "success" => false,
-               "event_id" => "evt"
-             }
-
-      assert_received {:write, false, @request}
-    end
-
-    response = request("?live=1")
+  test "a response uses only the URL ID, authorization and variables and always notifies" do
+    response = request("")
     assert response.status == 202
-    assert JSON.decode!(response.resp_body)["notification"] == "pending"
-    assert_received {:write, true, @request}
+    assert get_resp_header(response, "cache-control") == ["no-store"]
+    assert get_resp_header(response, "access-control-allow-origin") == []
 
-    for query <- ["?live=true", "?live", "?live=1&live=0", "?live=1&live=1"] do
-      assert request(query).status == 422
-    end
+    assert JSON.decode!(response.resp_body) == %{
+             "committed_at" => DateTime.to_iso8601(@committed),
+             "queued_at" => nil,
+             "superseded_at" => nil,
+             "global_revision" => 2,
+             "section_revisions" => %{"crm" => 1},
+             "request_id" => @request,
+             "success" => false,
+             "event_id" => "evt"
+           }
 
+    assert_received {:write, :data_request, @request}
+    assert request("", id: @request).status == 202
+    assert_received {:write, :data_request, @request}
+    assert request("", id: "other").status == 422
+    for query <- ["?live=1", "?live=0", "?call_id=x"], do: assert(request(query).status == 422)
     assert request("", body: Map.put(@body, "live", true)).status == 422
+    assert request("", body: Map.put(@body, "request_id", @request)).status == 422
+    assert request("", path: "/api/data-requests/#{@call}").status == 404
+    assert request("", path: "/api/data-requests/bad").status == 404
     refute_received {:write, _, _}
   end
 
-  test "ordinary API writes take their retry key only from the header" do
-    fields = %{"variables" => %{"crm" => %{"name" => "Example"}}}
-    assert request("", key: "example", body: fields).status == 422
+  test "the committed result can be superseded before delivery" do
+    response = request("", body: %{"variables" => %{"superseded" => true}})
+    assert response.status == 200
 
-    for {query, status, live} <- [{"", 200, false}, {"?live=1", 202, true}] do
-      response = request(query, key: "example", body: fields, id: "writer-retry")
-      assert response.status == status
-      assert_received {:write, ^live, "writer-retry"}
-      refute response.resp_body =~ "writer-retry"
-      refute response.resp_body =~ "request_id"
-      refute response.resp_body =~ "private"
-    end
+    assert JSON.decode!(response.resp_body) == %{
+             "request_id" => @request,
+             "global_revision" => 2,
+             "committed_at" => DateTime.to_iso8601(@committed),
+             "superseded_at" => DateTime.to_iso8601(@ended),
+             "queued_at" => nil
+           }
+  end
+
+  test "an acknowledged response includes its original commit and queue time" do
+    response = request("", body: %{"variables" => %{"queued" => true}})
+    assert response.status == 200
+
+    assert JSON.decode!(response.resp_body) == %{
+             "request_id" => @request,
+             "global_revision" => 2,
+             "committed_at" => DateTime.to_iso8601(@committed),
+             "queued_at" => DateTime.to_iso8601(@ended),
+             "superseded_at" => nil
+           }
+  end
+
+  test "ordinary API writes have a separate credential, are silent and require a retry key" do
+    fields = %{"variables" => %{"crm" => %{"name" => "Example"}}}
+    opts = [method: :patch, path: @path, key: "example", body: fields]
+    assert request("", opts).status == 422
+    opts = Keyword.put(opts, :id, "writer-retry")
+    response = request("", opts)
+    assert response.status == 200
+    assert_received {:write, :api, "writer-retry"}
+    assert JSON.decode!(response.resp_body)["committed_at"] == DateTime.to_iso8601(@committed)
+
+    for field <- ["queued_at", "superseded_at", "notification"],
+        do: refute(response.resp_body =~ field)
+
+    refute response.resp_body =~ "writer-retry"
+    refute response.resp_body =~ "request_id"
+    refute response.resp_body =~ "private"
+    assert request("?live=1", opts).status == 422
+    assert request("", Keyword.put(opts, :key, @key)).status == 401
+
+    assert request("", Keyword.put(opts, :body, Map.put(fields, "request_id", @request))).status ==
+             422
+
+    refute_received {:write, _, _}
   end
 
   test "errors are bounded and access has no browser fallback" do

@@ -22,14 +22,10 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert pin.revision == 1
     assert pin.fields == @scope
     assert {:error, :not_found} = DataDestinationStore.resolve(ctx, "example-tenant-b", @url)
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, tenant, issued.callback_token)
+    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, issued.callback_token)
 
     for token <- [issued.signing_key, "bad", nil],
-        do:
-          assert({:error, :unauthorized} = DataDestinationStore.authenticate(ctx, tenant, token))
-
-    assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(ctx, "example-tenant-b", issued.callback_token)
+        do: assert({:error, :unauthorized} = DataDestinationStore.authenticate(ctx, token))
 
     assert {:ok, [key]} = DataDestinationStore.signing_keys(ctx, pin)
     assert key == issued.signing_key
@@ -52,9 +48,9 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:ok, second} = DataDestinationStore.rotate(ctx, tenant, pin.id)
 
     assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(ctx, tenant, first.callback_token)
+             DataDestinationStore.authenticate(ctx, first.callback_token)
 
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, tenant, second.callback_token)
+    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, second.callback_token)
     assert {:ok, keys} = DataDestinationStore.signing_keys(ctx, pin)
     assert keys == [second.signing_key, first.signing_key]
     assert :ok = DataDestinationStore.retire_previous(ctx, tenant, pin.id)
@@ -65,7 +61,7 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:error, :not_found} = DataDestinationStore.signing_keys(ctx, pin)
 
     assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(ctx, tenant, second.callback_token)
+             DataDestinationStore.authenticate(ctx, second.callback_token)
 
     assert {:error, :not_found} = DataDestinationStore.resolve(ctx, tenant, @url)
   end

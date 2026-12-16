@@ -69,13 +69,6 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   def callback(nil), do: {:error, :unauthorized}
   def callback(destination), do: {:ok, destination}
 
-  def authenticate(ctx, tenant, token) do
-    case authenticate(ctx, token) do
-      {:ok, %{tenant: ^tenant}} = found -> found
-      _ -> {:error, :unauthorized}
-    end
-  end
-
   def signing_keys(ctx, %{tenant: tenant, id: id} = expected) when is_binary(tenant) do
     repo = ctx[:repo]
 

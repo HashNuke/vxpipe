@@ -35,14 +35,23 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
               subject: %{}
           })
 
-        clear(next, owner, :invalidated, notify)
+        next
+        |> discard_pending(life.id)
+        |> clear(owner, :invalidated, notify)
       else
         acc
       end
     end)
   end
 
-  def retry(state, %{lifecycle: %{success: false}} = owner), do: clear(state, owner, :retry, true)
+  defp discard_pending(state, id) do
+    Vxpipe.CallEngine.DataRequest.Notifications.withdraw(state, &(&1.request_id == id))
+  end
+
+  def retry(state, %{lifecycle: %{success: false}} = owner) do
+    state |> discard_pending(owner.lifecycle.id) |> clear(owner, :retry, true)
+  end
+
   def retry(state, _), do: state
 
   defp clear(state, %{lifecycle: %{success: nil}} = owner, reason, notify) do
@@ -52,6 +61,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
       success: nil,
       status: reason,
       event_id: Id.generate(:event),
+      committed_at: DateTime.utc_now(:microsecond),
       global_revision: state.global_revision,
       changes: %{},
       section_revisions: %{},
@@ -73,6 +83,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
       success: nil,
       status: reason,
       event_id: Id.generate(:event),
+      committed_at: DateTime.utc_now(:microsecond),
       global_revision: state.global_revision + 1,
       changes: %{name => %{key => nil}},
       section_revisions: %{name => revision},
