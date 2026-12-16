@@ -23,7 +23,12 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
         participant = Map.fetch!(plan.participants, key)
 
         {participant.participant_id,
-         %{binding: binding, subject: %{}, lifecycle: Lifecycle.new(binding.settings)}}
+         %{
+           participant_key: key,
+           binding: binding,
+           subject: %{},
+           lifecycle: Lifecycle.new(binding.settings)
+         }}
       end)
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
@@ -92,7 +97,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
     case Vxpipe.CallEngine.DataRequest.Index.register(id) do
       :ok ->
         state = Vxpipe.CallEngine.DataRequest.Decisions.retry(state, owner)
-        request = freeze(state, ctx, owner.binding, id, next.deadline, now)
+        request = freeze(state, ctx, owner, id, next.deadline, now)
         state = put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)
         state = put_in(state.requests.attempts[id], %{request | variables: nil})
         {{:dispatch, request}, state}
@@ -102,7 +107,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
     end
   end
 
-  defp freeze(state, ctx, binding, id, deadline, now) do
+  defp freeze(state, ctx, owner, id, deadline, now) do
     grants = Map.fetch!(state.grants, ctx.agent_participant_id)
 
     values =
@@ -110,6 +115,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
           Map.get(grants, key) in [:read, :read_write],
           into: %{},
           do: {key, %{value: section.value, revision: section.revision}}
+
+    requested_at = DateTime.utc_now(:microsecond)
 
     %Attempt{
       id: id,
@@ -121,9 +128,11 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
       connection: state.requests.connection,
       participant_id: ctx.agent_participant_id,
       activation_id: ctx.activation_id,
-      binding: binding,
+      participant_key: owner.participant_key,
+      requested_at: requested_at,
+      binding: owner.binding,
       deadline: deadline,
-      expires_at: DateTime.add(DateTime.utc_now(), deadline - now, :millisecond),
+      expires_at: DateTime.add(requested_at, deadline - now, :millisecond),
       revisions: Map.new(state.sections, fn {name, section} -> {name, section.revision} end),
       variables: values
     }

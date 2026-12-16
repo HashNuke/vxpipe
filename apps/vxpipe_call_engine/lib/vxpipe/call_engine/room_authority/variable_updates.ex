@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
   @moduledoc "Orders external variable commits with transfer and room shutdown."
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.Command.PatchVariables
-  alias Vxpipe.CallEngine.RoomAuthority.Client
+  alias Vxpipe.CallEngine.RoomAuthority.{Client, State}
 
   def track_caller(
         %{
@@ -52,11 +52,38 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
 
   defp commit(command, state) do
     with writer when is_pid(writer) <- CallVariables.whereis(state.snapshot.incarnation_id) do
-      {:reply, CallVariables.patch(writer, command), state}
+      trusted = %{command | principal: Map.put(command.principal, :recipients, recipients(state))}
+      {:reply, CallVariables.patch(writer, trusted), state}
     else
       _ -> {:reply, {:error, :unavailable}, state}
     end
   catch
     :exit, _ -> {:reply, {:error, :unavailable}, state}
+  end
+
+  # Capability replacement can lag the handoff commit while media is releasing.
+  def recipients(%{participant_transfer_runtime: %{plan: plan}} = state) do
+    id = admitted_binding(state)
+
+    for {key, %{kind: :agent, participant_id: ^id}} <- plan.participants,
+        Map.get(state.participant_roles, id) == :agent,
+        MapSet.member?(state.participant_ids, id),
+        not MapSet.member?(state.committed_departures, id),
+        into: %{},
+        do: {key, id}
+  end
+
+  def recipients(_), do: %{}
+
+  defp admitted_binding(%{
+         pending_participant_transfer: %{handoff: %{stage: :releasing}, request: request}
+       }),
+       do: request.destination_participant_id
+
+  defp admitted_binding(state) do
+    case State.active_participant(state) do
+      {%{kind: :agent, participant_id: id}, _, _} -> id
+      _ -> nil
+    end
   end
 end

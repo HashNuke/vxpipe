@@ -20,7 +20,17 @@ defmodule Vxpipe.CallEngine.DataRequest.Index do
   def target(state, destination, id) do
     case Map.fetch(state.requests.attempts, id) do
       {:ok, attempt} ->
-        route = Map.take(attempt, [:tenant_id, :call_id, :room_id, :incarnation_id])
+        route =
+          Map.take(attempt, [
+            :tenant_id,
+            :call_id,
+            :room_id,
+            :incarnation_id,
+            :participant_key,
+            :participant_id,
+            :activation_id
+          ])
+
         resolve(attempt.binding.destination === destination, route)
 
       _ ->

@@ -21,12 +21,21 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     with :ok <- PatchVariables.current(command),
          {:ok, principal} <- authorize(state, auth, id),
          {:ok, digest} <- digest(values),
-         :ok <- validate_scope(state, principal, values) do
+         :ok <- validate_machine_scope(state, principal, values) do
       case Map.fetch(state.requests.receipts, principal.key) do
-        {:ok, {^digest, _}} -> {:ok, principal.key, state, nil}
-        {:ok, _} -> {:error, :conflict}
-        :error when map_size(state.requests.receipts) >= 512 -> {:error, :overloaded}
-        :error -> commit(state, principal, command, digest)
+        {:ok, {^digest, _}} ->
+          {:ok, principal.key, state, nil}
+
+        {:ok, _} ->
+          {:error, :conflict}
+
+        :error when map_size(state.requests.receipts) >= 512 ->
+          {:error, :overloaded}
+
+        :error ->
+          with :ok <- validate_response_scope(state, principal, values) do
+            commit(state, principal, command, digest)
+          end
       end
     end
   end
@@ -36,6 +45,18 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   @doc false
   def notify?(:data_request), do: true
   def notify?(_), do: false
+
+  # Ordinary machine grants can change between calls. A data request is pinned
+  # and an authenticated replay must compare the complete digest first.
+  defp validate_machine_scope(_, %{source: :data_request}, _), do: :ok
+
+  defp validate_machine_scope(state, principal, values),
+    do: validate_scope(state, principal, values)
+
+  defp validate_response_scope(_, %{source: :api}, _), do: :ok
+
+  defp validate_response_scope(state, principal, values),
+    do: validate_scope(state, principal, values)
 
   defp authorize(state, %{source: :data_request, destination: destination}, id) do
     case Map.fetch(state.requests.attempts, id) do
@@ -86,9 +107,10 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
 
   defp commit(state, principal, %PatchVariables{id: id, values: values} = command, digest) do
     with {:ok, success} <- outcome(principal.request, values),
-         :ok <- current(state, principal.request, values),
          {:ok, sections, paths} <- candidate(state, values),
          :ok <- PatchVariables.current(command),
+         :ok <-
+           current(state, principal.request, values, Map.get(command.principal, :recipients, %{})),
          {:ok, requests} <- settle(state.requests, principal.request, success, values) do
       event_id = Id.generate(:event)
       revision = state.global_revision + 1
@@ -124,7 +146,23 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
 
       next = %{state | requests: requests, sections: sections, global_revision: revision}
       {:ok, principal.key, next, snapshot(next, event)}
+    else
+      :participant_unavailable -> fail_request(state, principal, digest)
+      error -> error
     end
+  end
+
+  defp fail_request(state, %{key: key, request: request}, digest) do
+    receipt = %{
+      request_id: request.id,
+      failed_at: DateTime.utc_now(:microsecond),
+      failure_reason: :participant_unavailable
+    }
+
+    state =
+      update_in(state.requests.owners[request.participant_id].lifecycle, &Lifecycle.invalidate/1)
+
+    {:ok, key, put_in(state.requests.receipts[key], {digest, receipt}), nil}
   end
 
   defp outcome(nil, _), do: {:ok, nil}
@@ -139,9 +177,10 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     end
   end
 
-  defp current(_, nil, _), do: :ok
+  defp current(_, nil, _, _), do: :ok
 
-  defp current(state, request, values) do
+  defp current(state, request, values, recipients) do
+    recipient = {request.participant_key, Map.get(recipients, request.participant_key)}
     keys = Map.keys(values) ++ request.binding.settings.evidence_sections
     life = Map.fetch!(state.requests.owners, request.participant_id).lifecycle
 
@@ -149,6 +188,9 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       not life.pending or life.id != request.id or request.caller_id != state.requests.caller_id or
           System.monotonic_time(:millisecond) >= life.deadline ->
         {:error, :expired}
+
+      not requester?(request.participant_key, request.participant_id, recipient) ->
+        :participant_unavailable
 
       Enum.all?(keys, fn name ->
         match?(
@@ -162,6 +204,9 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
         {:error, :conflict}
     end
   end
+
+  @doc false
+  def requester?(key, id, recipient), do: {key, id} === recipient
 
   defp candidate(state, values) do
     Enum.reduce_while(values, {:ok, state.sections, %{}}, fn {name, patch},
