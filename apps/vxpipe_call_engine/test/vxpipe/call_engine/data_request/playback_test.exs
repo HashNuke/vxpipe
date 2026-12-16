@@ -9,6 +9,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
 
   setup tags do
     configure()
+    Vxpipe.CallEngine.TestDataRequestHTTP.configure()
 
     Voice.start(
       wait_sounds: if(tags[:silent], do: nil, else: %{call_setup: nil}),
@@ -129,6 +130,9 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     requests = AgentActivationSupervisor.child_ref(ctx.context.activation_id, :request_supervisor)
     coordinator = AgentActivationSupervisor.child_ref(ctx.context.activation_id, :coordinator)
     assert {:ok, _} = Voice.respond(ctx)
+    # Let the initiating turn settle its own history before stalling only
+    # the subsequent tool-result continuation.
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "check"}}, 1_000
     :ok = :sys.suspend(requests)
 
     try do
@@ -317,10 +321,11 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
   end
 
   test "delivery failure stops the player and reports a separate outcome", ctx do
-    {ctx, _} = announce(ctx, initiate(ctx), "first", false)
+    {ctx, _} = announce(ctx, initiate(ctx), "denied", false)
     release_playback(ctx.sink)
     {_, audio} = playing(ctx)
-    DataWait.failed(Map.fetch!(:sys.get_state(ctx.writer).requests.attempts, ctx.id))
+    assert_received {:post_waiting, worker}
+    send(worker, {:ack, 403})
     assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 1_000
     assert %{"outcome" => "delivery_failed"} = assert_resume(ctx, "data_request_status")
   end
@@ -337,7 +342,9 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
   end
 
   defp call(provider, id) do
-    {:ok, call} = ToolCall.new(id: id, name: "lookup_test", arguments: %{})
+    # Only the two pre-completion race tests need a host-controlled tool.
+    name = if id == "earliest", do: "lookup_test", else: "data_request"
+    {:ok, call} = ToolCall.new(id: id, name: name, arguments: %{})
     {:ok, response} = ModelResponse.new(text: "", tool_calls: [call])
     send(provider, {:test_agent_runtime_response, {:ok, response}})
   end
@@ -349,6 +356,20 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
                       result: %{"status" => "requested", "retry" => ^retry?}
                     }},
                    1_000
+
+    if id != "earliest" do
+      assert_receive {:registered, worker, attempt}, 1_000
+      assert attempt.retry? == retry?
+      send(worker, :registered)
+      assert_receive {:sent, ^worker, body}, 1_000
+      assert body["request_id"] == attempt.id
+      assert body["caller"]["messages"] == ["Please check"]
+      assert Map.keys(body["variables"]) == ["crm"]
+
+      if id == "denied",
+        do: send(self(), {:post_waiting, worker}),
+        else: send(worker, {:ack, 202})
+    end
 
     assert_receive {:test_agent_runtime_stream, speaker, request}, 1_000
     assert List.last(request.messages).content =~ "requested"
