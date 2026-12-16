@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.Interruption do
   alias Vxpipe.CallEngine.Command.SendText
   alias Vxpipe.CallEngine.Telemetry
 
-  @ordinary_request_kinds [:caller, :caller_idle, :greeting]
+  @ordinary_request_kinds [:caller, :caller_idle, :greeting, :platform]
 
   @spec apply(State.t(), [History.identity()], timeout()) ::
           {:ok, [SendText.t()], State.t()} | {:error, :unavailable, State.t()}
@@ -119,6 +119,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.Interruption do
   defp held_correlations(%{correlation: correlation}), do: [correlation]
 
   defp settle_completion(nil, state, _timeout), do: {:ok, state}
+  defp settle_completion(%ActiveRequest{kind: :platform}, state, _timeout), do: {:ok, state}
   defp settle_completion(%ActiveRequest{kind: :caller}, state, _timeout), do: {:ok, state}
   defp settle_completion(%ActiveRequest{kind: :caller_idle}, state, _timeout), do: {:ok, state}
   defp settle_completion(%ActiveRequest{kind: :greeting}, state, _timeout), do: {:ok, state}

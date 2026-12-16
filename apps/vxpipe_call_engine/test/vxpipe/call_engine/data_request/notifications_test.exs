@@ -95,6 +95,50 @@ defmodule Vxpipe.CallEngine.DataRequest.NotificationsTest do
     refute_received {:vxpipe_data_request, _}
   end
 
+  test "an earlier failure cannot start a turn using the next attempt's retry budget", ctx do
+    %{writer: writer, attempt: attempt, principal: principal} = ctx
+
+    :sys.replace_state(writer, fn state ->
+      state = Vxpipe.CallEngine.DataRequest.Decisions.invalidate(state, fn _ -> true end)
+
+      put_in(
+        state.requests.owners[attempt.participant_id].lifecycle.deadline,
+        System.monotonic_time(:millisecond)
+      )
+    end)
+
+    assert_receive {:vxpipe_data_request, %{status: :invalidated} = notice}
+    assert {:ok, _, ticket} = CallVariables.data_event(writer, notice, :prepare)
+    {connection, attachment} = attempt.connection
+
+    context =
+      Map.merge(principal, %{
+        room_id: attempt.room_id,
+        source_participant_id: attempt.caller_id,
+        agent_participant_id: attempt.participant_id,
+        activation_id: attempt.activation_id,
+        connection_id: connection,
+        attachment: attachment,
+        tool_call_id: "again"
+      })
+
+    assert {:dispatch, _} = CallVariables.request_data(writer, context)
+    assert {:error, :stale} = CallVariables.data_event(writer, notice, {:accept, ticket})
+    assert {:error, :stale} = CallVariables.data_event(writer, notice, :prepare)
+  end
+
+  test "a previously acknowledged event cannot start a delayed turn after revocation", ctx do
+    %{writer: writer, attempt: %{id: id}, principal: auth, values: values, pin: pin} = ctx
+    assert {:ok, _} = CallVariables.patch(writer, auth, id, values)
+    assert_receive {:vxpipe_data_request, notice}
+    assert {:ok, _, ticket} = CallVariables.data_event(writer, notice, :prepare)
+    assert :ok = CallVariables.data_event(writer, notice, {:accept, ticket})
+    assert :ok = GenServer.call(writer, {:disable_destination, pin.id})
+    assert {:error, :stale} = CallVariables.data_event(writer, notice, {:accept, ticket})
+    assert_receive {:recorded, _, _, %{queued_at: %DateTime{}, superseded_at: nil}}
+    refute_received {:recorded, _, _, _}
+  end
+
   test "invalidation follows the activation that received the response", ctx do
     %{writer: writer, attempt: %{id: id}, principal: auth, values: values, pin: pin} = ctx
     assert {:ok, _} = CallVariables.patch(writer, auth, id, values)

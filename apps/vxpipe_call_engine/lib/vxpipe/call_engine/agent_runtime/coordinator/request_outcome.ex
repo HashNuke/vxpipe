@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.RequestOutcome do
   alias Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest
   alias Vxpipe.CallEngine.Telemetry
 
-  @ordinary_request_kinds [:caller, :caller_idle, :greeting]
+  @ordinary_request_kinds [:caller, :caller_idle, :greeting, :platform]
 
   @type completed_request ::
           {:completed, struct(), Vxpipe.CallEngine.AgentRuntime.Correlation.t()}

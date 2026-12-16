@@ -1,0 +1,128 @@
+defmodule Vxpipe.CallEngine.TestDataRequestVoice do
+  @moduledoc false
+  import ExUnit.Assertions
+  alias Vxpipe.CallEngine.{CallVariables, TestVoiceToolRoom}
+
+  @url "https://example.com/crm"
+  @fields %{"crm" => ["found", "reference"], "internal" => ["hidden"]}
+  @values %{
+    "crm" => %{"found" => true, "reference" => "ref_1"},
+    "internal" => %{"hidden" => "restricted-data"}
+  }
+
+  def start(options \\ []) do
+    settings = %{
+      url: @url,
+      success_field: %{section: "crm", variable: "found"},
+      export_approved: true
+    }
+
+    settings = Map.merge(settings, Keyword.get(options, :settings, %{}))
+
+    {plan, room, caller, voice, sink} =
+      TestVoiceToolRoom.start_call(
+        prepare_plan: &pin/2,
+        billing_transfer: Keyword.get(options, :billing_transfer, false),
+        tools:
+          Map.put(Keyword.get(options, :tools, %{}), "data_request", %{
+            type: "platform",
+            tool: "data_request",
+            settings: settings
+          }),
+        host_tools: Keyword.get(options, :host_tools, %{}),
+        call_variables: %{
+          "crm" => %{
+            schema: %{
+              "type" => "object",
+              "properties" => %{
+                "found" => %{"type" => "boolean"},
+                "reference" => %{"type" => "string"}
+              }
+            }
+          },
+          "internal" => %{
+            schema: %{"type" => "object", "properties" => %{"hidden" => %{"type" => "string"}}}
+          }
+        },
+        variable_permissions: %{"crm" => ["read"]}
+      )
+
+    ctx = context(plan, room, caller, "idle-human")
+    Map.merge(ctx, %{voice: voice, sink: sink})
+  end
+
+  def pin(plan, flow) do
+    key = plan.entry_receiver
+    settings = flow.participants[key].tools["data_request"].settings
+
+    destination = %{
+      id: "destination",
+      tenant: plan.tenant_id,
+      revision: 1,
+      url: @url,
+      fields: @fields
+    }
+
+    binding = %{
+      flow: %{flow_id: plan.flow_id, name: "Support", published_version: 1},
+      settings: settings,
+      outputs: @fields,
+      destination: destination
+    }
+
+    %{plan | data_requests: %{key => binding}}
+  end
+
+  def context(plan, room, caller, connection_id) do
+    agent = plan.participants[plan.entry_receiver]
+    writer = CallVariables.whereis(room.incarnation_id)
+
+    [{authority, _}] =
+      Registry.lookup(Vxpipe.CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
+
+    connection = Map.fetch!(:sys.get_state(authority).connections, connection_id)
+
+    context = %{
+      tenant_id: room.tenant_id,
+      room_id: room.room_id,
+      incarnation_id: room.incarnation_id,
+      agent_participant_id: agent.participant_id,
+      source_participant_id: caller.participant_id,
+      activation_id: agent.activation_id,
+      connection_id: connection_id,
+      attachment: connection.attachment,
+      tool_call_id: "lookup"
+    }
+
+    pin = plan.data_requests[plan.entry_receiver].destination
+
+    auth = %{
+      tenant_id: plan.tenant_id,
+      call_id: plan.call_id,
+      room_id: room.room_id,
+      incarnation_id: room.incarnation_id,
+      source: :data_request,
+      destination: pin
+    }
+
+    %{
+      writer: writer,
+      context: context,
+      authority: authority,
+      principal: auth,
+      values: @values,
+      plan: plan,
+      room: room,
+      caller: caller
+    }
+  end
+
+  def request(ctx) do
+    assert {:dispatch, attempt} = CallVariables.request_data(ctx.writer, ctx.context)
+    Map.put(ctx, :id, attempt.id)
+  end
+
+  def respond(ctx) do
+    Vxpipe.CallEngine.patch_variables(ctx.principal, ctx.id, ctx.values)
+  end
+end

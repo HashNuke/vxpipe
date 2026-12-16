@@ -52,7 +52,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     Startup,
     StartupReadiness,
     ToolCalls,
-    UsageObservations
+    UsageObservations,
+    VariableEvents
   }
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts, as: TransferVerdicts
@@ -336,6 +337,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   end
 
   @impl true
+  def handle_info(
+        {:vxpipe_data_request, %Vxpipe.CallEngine.DataRequest.Notice{} = notice},
+        state
+      ),
+      do: {:noreply, VariableEvents.enqueue(state, notice)}
+
+  def handle_info({{:tool_owner_down, id}, ref, :process, capability, _}, state) do
+    {:noreply, state |> ToolCalls.owner_down(id, ref, capability) |> CallerIdle.reconcile()}
+  end
+
+  def handle_info({:vxpipe_data_dispatch, pid, event, result}, state),
+    do: {:noreply, VariableEvents.dispatched(state, pid, event, result)}
+
+  def handle_info({:DOWN, ref, :process, pid, _}, %{data_dispatch: {ref, pid, entry}} = state),
+    do: {:noreply, VariableEvents.dispatched(state, pid, entry.notice.event_id, :lost)}
+
+  def handle_info({:timeout, timer, :data_request_delivery}, state),
+    do: {:noreply, VariableEvents.retry(state, timer)}
+
   def handle_info({:announcement_deadline, id}, state), do: ActionAnnouncement.deadline(id, state)
 
   def handle_info({:decisions_report, report}, %State{} = state) when is_map(report) do

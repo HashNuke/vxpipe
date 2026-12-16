@@ -97,7 +97,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Completion do
 
     state
     |> EventPublisher.publish(connection.pid, event)
-    |> Map.update!(:background_tool_calls, &Map.delete(&1, request.tool_call_id))
+    |> Vxpipe.CallEngine.RoomAuthority.ToolCalls.forget_background(request.tool_call_id)
     |> Map.update!(:next_sequence, &(&1 + 1))
   end
 

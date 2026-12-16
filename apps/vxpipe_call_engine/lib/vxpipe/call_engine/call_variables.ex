@@ -62,7 +62,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   def data_event(server, notice, action)
       when action in [:prepare, :withdraw] or (is_tuple(action) and elem(action, 0) == :accept),
-      do: GenServer.call(server, {:data_event, notice, action}, 1_000)
+      do: GenServer.call(server, {:data_event, notice, action}, 180)
 
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)

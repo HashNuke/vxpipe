@@ -301,7 +301,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
 
       played_by_turn = played_by_turn(speech_requests)
 
-      state = %{state | agent_turns: %{}}
+      state = TurnState.clear(state)
 
       state =
         Enum.reduce(turns, state, fn turn, state ->
@@ -405,6 +405,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
     Enum.reduce(requests, %{}, fn {request, played_ms}, acc ->
       Map.update(acc, TurnState.key(request), played_ms, &(&1 + played_ms))
     end)
+  end
+
+  def retire_lost_turn(state, command) do
+    case TurnState.get(state, command) do
+      nil ->
+        state
+
+      turn ->
+        _ = interrupt_selected_speech(state, TurnState.speech_targets(state, command))
+
+        state
+        |> Verdicts.drop_for_command(command.id)
+        |> ToolCalls.cancel_active(turn)
+        |> TurnState.delete(command)
+    end
   end
 
   defp interrupt_selected_speech(_state, []), do: {:ok, []}
