@@ -17,6 +17,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   alias Vxpipe.CallEngine.Command.{ReadCallVariables, UpdateCallVariables}
   alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.DataRequest.Decisions
   alias Vxpipe.CallEngine.Readiness.Resource
 
   @call_timeout 5_000
@@ -99,7 +100,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
         global_revision: 0
       }
 
-    {:ok, state, {:continue, :archive_baseline}}
+    {:ok, Decisions.initialize(state), {:continue, :archive_baseline}}
   end
 
   @impl true
@@ -155,10 +156,19 @@ defmodule Vxpipe.CallEngine.CallVariables do
            variables
          ) do
       {:ok, receipt, next, snapshot} ->
-        if snapshot do
-          :ok = ArchivalPort.handoff(next.archival_port, snapshot)
-          :ok = InspectionPort.offer(next.inspection_port, snapshot)
-        end
+        next =
+          if snapshot do
+            :ok = ArchivalPort.handoff(next.archival_port, snapshot)
+            :ok = InspectionPort.offer(next.inspection_port, snapshot)
+
+            Decisions.evidence(
+              next,
+              for({name, [_ | _]} <- snapshot.changed_paths_by_section, do: name),
+              snapshot.request_id
+            )
+          else
+            next
+          end
 
         {:reply, {:ok, receipt}, next}
 
@@ -223,7 +233,8 @@ defmodule Vxpipe.CallEngine.CallVariables do
     :ok = ArchivalPort.handoff(state.archival_port, snapshot)
     :ok = InspectionPort.offer(state.inspection_port, snapshot)
 
-    {:ok, update_result(state, section), state}
+    {:ok, update_result(state, section),
+     Decisions.evidence(state, if(paths == [], do: [], else: [section.name]))}
   end
 
   defp update_result(state, section) do
