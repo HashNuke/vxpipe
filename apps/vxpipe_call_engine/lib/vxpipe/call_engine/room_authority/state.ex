@@ -40,6 +40,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 data_playback: nil,
                 data_deadlines: %{},
                 data_admissions: %{},
+                data_deliveries: %{},
                 data_events: [],
                 data_dispatch: nil,
                 data_event_timer: nil,

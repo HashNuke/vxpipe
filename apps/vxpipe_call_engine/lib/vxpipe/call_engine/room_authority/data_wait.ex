@@ -42,9 +42,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     :tool_call_id
   ]
 
-  def request(context) when is_map(context) do
+  def request(context, delivery \\ :manual)
+
+  def request(context, delivery) when is_map(context) do
     until_ms = Deadline.evaluation(Map.get(context, :deadline_ms), 4_500)
-    ctx = context |> Map.take([:command_id | @identity]) |> Map.put(:admit_by, until_ms - 10)
+
+    ctx =
+      context
+      |> Map.take([:command_id | @identity])
+      |> Map.put(:admit_by, until_ms - 10)
+      |> Map.put(:delivery, delivery)
 
     if complete?(ctx) and Deadline.open?(ctx.admit_by) do
       room = Client.via(ctx.tenant_id, ctx.room_id)
@@ -56,7 +63,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     :exit, _ -> {:error, :unavailable}
   end
 
-  def request(_), do: {:error, :unavailable}
+  def request(_, _), do: {:error, :unavailable}
 
   defp complete?(ctx) do
     is_map(ctx) and Enum.all?([:admit_by | @identity], &(not is_nil(Map.get(ctx, &1))))
@@ -156,6 +163,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
          Deadline.open?(ctx.admit_by) and Deadline.open?(wait.deadline) do
       foreground = DataPlayback.arm(state, Map.fetch!(state.data_deadlines, wait.id), ctx)
       next = DataInput.foreground(state, foreground)
+      {pid, _} = from
+
+      next =
+        if Map.get(ctx, :delivery) == :reserved,
+          do: put_in(next.data_deliveries[Process.monitor(pid)], wait.id),
+          else: next
+
       GenServer.reply(from, {:dispatch, attempt})
       {:noreply, CallerIdle.reconcile(next)}
     else
@@ -189,6 +203,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
       {:ok, %{timer: ^timer} = wait} -> resolve(state, wait, :timeout)
       _ -> state
     end
+  end
+
+  def worker_down(state, monitor, reason) do
+    {id, next} = pop_in(state.data_deliveries[monitor])
+
+    if reason == :normal,
+      do: next,
+      else: failure(next, next.snapshot.incarnation_id, id)
   end
 
   def failure(state, incarnation, id) do

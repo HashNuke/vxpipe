@@ -28,6 +28,8 @@ defmodule Vxpipe.CallEngine.Tool.DataRequest do
   def requested(retry?), do: %{"status" => "requested", "retry" => retry?}
 
   @impl true
-  def execute(args, %Context{}) when map_size(args) == 0, do: {:error, :data_request_unavailable}
+  def execute(args, %Context{} = context) when map_size(args) == 0,
+    do: Vxpipe.CallEngine.DataRequest.Dispatch.request(context)
+
   def execute(_, %Context{}), do: {:error, :invalid_arguments}
 end
