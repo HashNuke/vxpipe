@@ -57,7 +57,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
     }
 
     destination = %{
-      id: "destination",
+      id: "destination-#{System.unique_integer([:positive])}",
       tenant: plan.tenant_id,
       revision: 1,
       url: settings.url,
@@ -94,10 +94,13 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
         plan
       end
 
+    incarnation =
+      if protected, do: "rinc-protected-#{System.unique_integer([:positive])}", else: "rinc-test"
+
     context = %{
       tenant_id: plan.tenant_id,
       room_id: plan.room_id,
-      incarnation_id: if(protected, do: "rinc-protected", else: "rinc-test"),
+      incarnation_id: incarnation,
       agent_participant_id: owner.participant_id,
       activation_id: owner.activation_id,
       source_participant_id: plan.participants["caller"].participant_id,
@@ -111,7 +114,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
         {CallVariables,
          [
            plan: plan,
-           incarnation_id: if(protected, do: "rinc-protected", else: "rinc-test"),
+           incarnation_id: incarnation,
            register: protected
          ] ++ options},
         significant: false
