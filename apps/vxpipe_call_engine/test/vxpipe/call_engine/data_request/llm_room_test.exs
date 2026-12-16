@@ -281,31 +281,39 @@ defmodule Vxpipe.CallEngine.DataRequest.LLMRoomTest do
     assert :sys.get_state(ctx.authority).agent_turns == %{}
   end
 
-  test "an interrupted data response is never replayed into the caller's next turn", ctx do
-    assert {:ok, _} = Voice.respond(ctx)
-    assert_receive {:test_agent_runtime_stream, provider, request}, 1_000
-    reply(provider, :speaker, "Let me tell you about the result.")
-    assert_receive {:test_tts_control, _, _}
-    correlation = request.correlation.tool_context.correlation_id
-    begin_playback(ctx.voice, ctx.sink, "result", correlation)
-    submit(ctx.room, ctx.caller, "Another question", "new-turn")
+  for phase <- [:generating, :playing] do
+    @tag phase: phase
+    test "an interruption while #{phase} carries the admitted data event forward exactly once",
+         ctx do
+      assert {:ok, _} = Voice.respond(ctx)
+      assert_receive {:test_agent_runtime_stream, provider, request}, 1_000
+      correlation = request.correlation.tool_context.correlation_id
 
-    assert_receive {:vxpipe_event,
-                    %Vxpipe.CallEngine.Event.AgentTurnInterrupted{correlation_id: ^correlation}},
-                   1_000
+      if ctx.phase == :playing do
+        reply(provider, :speaker, "Let me tell you about the result.")
+        assert_receive {:test_tts_control, _, _}
+        begin_playback(ctx.voice, ctx.sink, "result", correlation)
+      end
 
-    assert_receive {:test_agent_runtime_stream, response, followup}, 1_000
-    assert List.last(followup.messages).origin == :caller
+      submit(ctx.room, ctx.caller, "Another question", "new-turn")
 
-    assert Enum.count(
-             followup.messages,
-             &(&1.origin == :engine and &1.content =~ "call_variables_updated")
-           ) == 1
+      assert_receive {:vxpipe_event,
+                      %Vxpipe.CallEngine.Event.AgentTurnInterrupted{correlation_id: ^correlation}},
+                     1_000
 
-    assert {:ok, %{queued_at: %DateTime{}}} = Voice.respond(ctx)
-    reply(response, :listener, nil)
-    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "new-turn"}}
-    refute_received {:test_agent_runtime_stream, _, _}
+      assert_receive {:test_agent_runtime_stream, response, followup}, 1_000
+      assert List.last(followup.messages).origin == :caller
+
+      assert Enum.count(
+               followup.messages,
+               &(&1.origin == :engine and &1.content =~ "call_variables_updated")
+             ) == 1
+
+      assert {:ok, %{queued_at: %DateTime{}}} = Voice.respond(ctx)
+      reply(response, :listener, nil)
+      assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "new-turn"}}
+      refute_received {:test_agent_runtime_stream, _, _}
+    end
   end
 
   @tag :unrequested

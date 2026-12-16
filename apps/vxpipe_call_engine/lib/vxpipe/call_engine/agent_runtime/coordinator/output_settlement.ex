@@ -10,13 +10,32 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.OutputSettlement do
 
   def await(%State{history_mode: :host_settled, current: current} = state)
       when not is_nil(current) do
-    %{
+    if admitted?(state, current) do
+      %{
+        state
+        | awaiting_output: pending(current.command, current.correlation, current.proposed_speech)
+      }
+    else
       state
-      | awaiting_output: pending(current.command, current.correlation, current.proposed_speech)
-    }
+    end
   end
 
   def await(%State{} = state), do: state
+
+  # An interruption can stop the platform submitter before Session.continue.
+  # For host-settled engine input the session opens the output slot and records
+  # its durable correlation together. Only a confirmed absence skips settlement.
+  defp admitted?(state, %{kind: :platform, first_output_observed?: false} = current) do
+    await_platform?(Session.durable?(state.session, current.correlation, 1_000))
+  catch
+    :exit, _ -> true
+  end
+
+  defp admitted?(_, _), do: true
+
+  @doc false
+  def await_platform?({:ok, false}), do: false
+  def await_platform?(_), do: true
 
   def pending(command, correlation, text) do
     %{command: command, correlation: correlation, message: text, status: "queued"}
