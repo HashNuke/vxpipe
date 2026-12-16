@@ -8,6 +8,9 @@ defmodule Vxpipe.CallEngine.Media.OpusSilence do
 
   def replace(payload), do: packet(duration(payload))
 
+  def duration_us(payload), do: duration(payload) * 2_500
+  def milliseconds(ms) when ms in 5..100, do: packet(div(ms * 2, 5))
+
   def join(left, right) do
     total = duration(left) + duration(right)
     if total <= 48, do: packet(total)

@@ -166,6 +166,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
          state,
          observation
        ) do
+    if connection.speech_to_text.turn == nil, do: wait_boundary(connection, signal, :ended)
     complete_audio_turn(signal, connection_id, connection, state, observation)
   end
 
@@ -173,10 +174,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     do: state
 
   defp begin_audio_turn(signal, connection_id, connection, state, observation) do
-    if State.waiting_for_data?(state),
-      do: ActivityControl.suppress(state, connection_id, signal),
-      else: admit_audio_turn(signal, connection_id, connection, state, observation)
+    if State.waiting_for_data?(state) do
+      wait_boundary(connection, signal, :started)
+      ActivityControl.suppress(state, connection_id, signal)
+    else
+      admit_audio_turn(signal, connection_id, connection, state, observation)
+    end
   end
+
+  # A suppressed onset can still need endpointing after a fast callback.
+  defp wait_boundary(%{speech_to_text: %{ingress: pid}}, signal, phase) when is_pid(pid),
+    do: send(pid, {:vxpipe_wait_turn, signal.turn_ref, phase})
+
+  defp wait_boundary(_, _, _), do: :ok
 
   defp admit_audio_turn(signal, connection_id, connection, state, observation) do
     if not State.conversation_held?(state, connection.participant_id) and

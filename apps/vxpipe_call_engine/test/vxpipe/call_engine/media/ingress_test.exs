@@ -545,6 +545,112 @@ defmodule Vxpipe.CallEngine.Media.IngressTest do
     assert resumed.payload == <<4, 5, 6>>
   end
 
+  for {budget, count} <- [{32_000, 5}, {2_000, 1}] do
+    test "discontinuous Opus transmission still endpoints with a #{budget} byte budget" do
+      ingress = start_ingress(self(), maximum_bytes: unquote(budget))
+
+      activity = %{
+        payload: :binary.copy(<<42, 43>>, 960),
+        sample_rate: 48_000,
+        channels: 1,
+        timestamp: 960
+      }
+
+      :ok = Ingress.push(ingress, audio_frame(1, <<0xF8, 1, 2>>, activity_pcm: activity))
+      assert_receive {:vxpipe_stt_audio, ^ingress, before, _, _}
+      send(ingress, {:vxpipe_stt_audio_result, self(), before, 1, :ok})
+      send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+      # The source sends nothing during the hold.
+      assert_receive {:vxpipe_stt_audio, ^ingress, gap, timing, _}, 1_000
+      count = unquote(count)
+
+      expected =
+        if count == 1,
+          do: <<0xF8, 0xFF, 0xFE>>,
+          else: <<0xFB, 5>> <> :binary.copy(<<0xFF, 0xFE>>, 5)
+
+      assert timing.payload == expected
+      assert timing.activity_pcm.payload == :binary.copy(<<0, 0>>, 960 * count)
+      assert timing.activity_pcm.timestamp == timing.timestamp
+      send(ingress, {:vxpipe_wait_input, :lookup, :end})
+      send(ingress, {:vxpipe_stt_audio_result, self(), gap, timing.sequence_number, :ok})
+      :ok = Ingress.push(ingress, audio_frame(2, <<0xF8, 4>>, received_at: 1_001))
+      assert_receive {:vxpipe_stt_audio, ^ingress, ref, %{payload: <<0xF8, 4>>}, _}
+      send(ingress, {:vxpipe_stt_audio_result, self(), ref, 2, :ok})
+      assert_receive {:vxpipe_media_ingress, ^ingress, {:delivered, 2}}
+      refute_receive {:vxpipe_stt_audio, ^ingress, _, _, _}, 180
+    end
+  end
+
+  test "a retired wait clock cannot inject silence after a fresh caller frame" do
+    ingress = start_ingress(self(), maximum_bytes: 32_000)
+    :ok = Ingress.push(ingress, audio_frame(1, <<0xF8, 1, 2>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, before, _, _}
+    send(ingress, {:vxpipe_stt_audio_result, self(), before, 1, :ok})
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+    suppressed = make_ref()
+    send(ingress, {:vxpipe_wait_turn, suppressed, :started})
+    send(ingress, {:vxpipe_wait_turn, make_ref(), :ended})
+    send(ingress, {:vxpipe_wait_input, :lookup, :end})
+    timer = :sys.get_state(ingress).gap.endpoint.timer
+    :ok = Ingress.push(ingress, audio_frame(2, <<0xF8, 4>>, received_at: 1_001))
+    assert_receive {:vxpipe_stt_audio, ^ingress, ref, %{payload: <<0xF8, 4>>}, _}
+    send(ingress, {:timeout, timer, :wait_endpoint})
+    send(ingress, {:vxpipe_stt_audio_result, self(), ref, 2, :ok})
+    assert_receive {:vxpipe_media_ingress, ^ingress, {:delivered, 2}}
+    assert :sys.get_state(ingress).gap.endpoint == nil
+    refute_received {:vxpipe_stt_audio, ^ingress, _, _, _}
+  end
+
+  test "a second suppressed onset and an immediate new wait retain the same bounded clock" do
+    ingress = start_ingress(self(), maximum_bytes: 32_000)
+    :ok = Ingress.push(ingress, audio_frame(1, <<0xF8, 1, 2>>))
+    assert_receive {:vxpipe_stt_audio, ^ingress, before, _, _}
+    send(ingress, {:vxpipe_stt_audio_result, self(), before, 1, :ok})
+    send(ingress, {:vxpipe_wait_input, :first, :begin})
+    first = make_ref()
+    second = make_ref()
+    send(ingress, {:vxpipe_wait_turn, first, :started})
+    send(ingress, {:vxpipe_wait_turn, first, :ended})
+    send(ingress, {:vxpipe_wait_turn, second, :started})
+    send(ingress, {:vxpipe_wait_input, :first, :end})
+    assert %{turn: ^second} = :sys.get_state(ingress).gap.endpoint
+    send(ingress, {:vxpipe_wait_input, :second, :begin})
+    send(ingress, {:vxpipe_wait_input, :second, :end})
+    assert %{turn: ^second} = :sys.get_state(ingress).gap.endpoint
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, packet, _}, 1_000
+    assert packet.payload == <<0xFB, 5>> <> :binary.copy(<<0xFF, 0xFE>>, 5)
+    send(ingress, {:vxpipe_wait_turn, second, :ended})
+    assert :sys.get_state(ingress).gap.endpoint == nil
+  end
+
+  test "a small gap reserves credit only for samples it actually retained" do
+    ingress = start_ingress(self(), maximum_bytes: 2_000)
+
+    decoded = %{
+      payload: :binary.copy(<<42, 43>>, 960),
+      sample_rate: 48_000,
+      channels: 1,
+      timestamp: 960
+    }
+
+    :ok = Ingress.push(ingress, audio_frame(1, <<0xF8, 1, 2>>, activity_pcm: decoded))
+    assert_receive {:vxpipe_stt_audio, ^ingress, _, _, _}
+    send(ingress, {:vxpipe_wait_input, :lookup, :begin})
+
+    for seq <- 2..6 do
+      :ok = Ingress.push(ingress, audio_frame(seq, <<0xF8, 2, 1>>, activity_pcm: decoded))
+    end
+
+    assert :sys.get_state(ingress).gap.endpoint.supplied_us == 20_000
+  end
+
+  test "unsupported decoded clocks are never used as a silence template" do
+    alias Vxpipe.CallEngine.Media.Ingress.EndpointSilence
+    pcm = %{payload: <<1, 2>>, timestamp: 960, sample_rate: 8_000, channels: 2}
+    assert EndpointSilence.observe(audio_frame(1, <<0xF8, 1>>, activity_pcm: pcm)) == nil
+  end
+
   test "a long held gap behind unfinished audio coalesces into bounded Opus silence" do
     ingress = start_ingress(self(), maximum_frames: 2, maximum_bytes: 2_000)
     :ok = Ingress.push(ingress, audio_frame(1, <<7>>))
