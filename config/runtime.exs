@@ -268,6 +268,7 @@ if database_enabled? do
     latency_repository: {Vxpipe.Persistence.LatencyStore, Vxpipe.Persistence.Repo},
     access_key_repository: {Vxpipe.Persistence.AccessKeyStore, Vxpipe.Persistence.Repo},
     credential_repository: {Vxpipe.Persistence.CredentialStore, Vxpipe.Persistence.Repo},
+    variable_grant_repository: {Vxpipe.Persistence.VariableGrants, Vxpipe.Persistence.Repo},
     operator_api_key_repository:
       {Vxpipe.Persistence.OperatorApiKeyStore, Vxpipe.Persistence.Repo},
     operator_login_challenge_repository:
