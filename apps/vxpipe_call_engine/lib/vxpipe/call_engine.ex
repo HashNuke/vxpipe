@@ -157,6 +157,11 @@ defmodule Vxpipe.CallEngine do
       when is_binary(tenant_id) and is_binary(room_id) and is_binary(incarnation_id),
       do: RoomSupervisor.end_call(tenant_id, room_id, incarnation_id)
 
+  @doc "Commits an authenticated external update on one running incarnation only."
+  defdelegate patch_variables(principal, id, values),
+    to: Vxpipe.CallEngine.RoomAuthority.VariableUpdates,
+    as: :submit
+
   @doc "Requests API hangup for one trusted exact incarnation; completion requires separate resource evidence."
   @spec hangup_call(String.t(), String.t(), String.t()) :: :ok | {:error, :room_unavailable}
   def hangup_call(tenant_id, room_id, incarnation_id)
