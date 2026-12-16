@@ -69,7 +69,14 @@ defmodule Vxpipe.Console.ApiKeyController do
     key
     |> Map.put(:created_at, DateTime.to_iso8601(key.created_at))
     |> Map.put(:can_revoke, ApiKeyAccess.authorize_write(principal, tenant) == :ok)
+    |> Map.put(
+      :can_manage_variables,
+      variable_access?(key.kind, ApiKeyAccess.authorize_create(principal, "calls", tenant) == :ok)
+    )
   end
+
+  @doc false
+  def variable_access?(kind, allowed?), do: allowed? and kind in ["calls", "full"]
 
   defp pagination(page),
     do: %{

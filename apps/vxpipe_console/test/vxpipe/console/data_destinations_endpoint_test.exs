@@ -3,7 +3,18 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
   import Phoenix.ConnTest
   import Plug.Conn
   alias Vxpipe.Console.Test.{FakeUserIdentity, NavigationIdentity}
-  alias Vxpipe.Persistence.{CredentialKeyring, DataDestinationStore, Repo}
+  alias Vxpipe.Calls.Administration
+
+  alias Vxpipe.Persistence.{
+    AccessKeyStore,
+    CredentialKeyring,
+    CredentialStore,
+    DataDestinationStore,
+    Repo,
+    VariableGrants
+  }
+
+  alias Vxpipe.Persistence.Schema.Flow
   alias Vxpipe.Persistence.Schema.Tenant
 
   @endpoint Vxpipe.Console.Endpoint
@@ -26,7 +37,11 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     configure(
       :vxpipe_calls,
       Vxpipe.Calls,
-      Keyword.put(calls, :data_destination_repository, {DataDestinationStore, store})
+      Keyword.merge(calls,
+        data_destination_repository: {DataDestinationStore, store},
+        access_key_repository: {AccessKeyStore, Repo},
+        variable_grant_repository: {VariableGrants, Repo}
+      )
     )
 
     configure(:vxpipe_console, :user_identity_backend, NavigationIdentity)
@@ -115,6 +130,92 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
 
     assert send_json(c, :post, @base <> "?foo=bar", @create).status == 422
     assert DataDestinationStore.list(c.store, @tenant) == []
+  end
+
+  test "authorized key operators review, replace and revoke silent variable writes for one flow",
+       c do
+    {key, flow, base} = calls_scope()
+    path = base <> "/" <> flow
+    list = get(recycle(c.auth), base)
+    assert get_resp_header(list, "cache-control") == ["private, no-store"]
+    assert json_response(list, 200) == %{"grants" => []}
+
+    assert [row] =
+             json_response(
+               get(
+                 recycle(c.auth),
+                 "https://localhost/api/api-keys?q=GrantsFixtureDDDDDDDDDDDDDDDD"
+               ),
+               200
+             )["keys"]
+
+    assert row["id"] == key
+    assert row["can_manage_variables"] == true
+    assert send_json(c, :put, path, %{"fields" => @fields}).status == 204
+    assert {:ok, @fields} = VariableGrants.fetch(Repo, @tenant, key, flow)
+
+    assert json_response(get(recycle(c.auth), base), 200) ==
+             %{"grants" => [%{"flow_id" => flow, "fields" => @fields}]}
+
+    for invalid <- [
+          %{},
+          %{"fields" => nil},
+          %{"fields" => %{"a" => []}},
+          %{"fields" => @fields, "live" => true}
+        ] do
+      assert send_json(c, :put, path, invalid).status == 422
+    end
+
+    assert send_json(c, :put, path <> "?live=1", %{"fields" => %{}}).status == 422
+
+    assert send_json(c, :put, String.replace(path, @tenant, @other), %{"fields" => %{}}).status ==
+             403
+
+    assert {:ok, @fields} = VariableGrants.fetch(Repo, @tenant, key, flow)
+    assert send_json(c, :put, path, %{"fields" => %{}}).status == 204
+    assert {:error, :forbidden} = VariableGrants.fetch(Repo, @tenant, key, flow)
+    assert json_response(get(recycle(c.auth), base), 200) == %{"grants" => []}
+  end
+
+  test "ordinary API-key field permissions require calls and access-key delegation", c do
+    {key, flow, base} = calls_scope()
+    assert get(build_conn(), base).status == 401
+
+    assert get(recycle(c.auth) |> put_req_header("authorization", "Bearer invalid"), base).status ==
+             401
+
+    principal = FakeUserIdentity.principal()
+
+    for excluded <- ~w(access_keys.write calls.write) do
+      grants = MapSet.delete(principal.grants, excluded)
+      configure(:vxpipe_console, :navigation_test_principal, {:ok, %{principal | grants: grants}})
+      assert get(recycle(c.auth), base).status == 403
+      assert send_json(c, :put, base <> "/" <> flow, %{"fields" => @fields}).status == 403
+
+      assert [row] =
+               json_response(
+                 get(
+                   recycle(c.auth),
+                   "https://localhost/api/api-keys?q=GrantsFixtureDDDDDDDDDDDDDDDD"
+                 ),
+                 200
+               )["keys"]
+
+      assert row["can_manage_variables"] == false
+      assert {:error, :forbidden} = VariableGrants.fetch(Repo, @tenant, key, flow)
+    end
+  end
+
+  defp calls_scope do
+    options = [credential_repository: {CredentialStore, Repo}]
+
+    {:ok, key} =
+      Administration.issue_api_key(@tenant, "GrantsFixtureDDDDDDDDDDDDDDDD", [:calls], options)
+
+    flow = Repo.insert!(%Flow{tenant_id: Repo.get_by!(Tenant, key: @tenant).id})
+
+    {key.id, Integer.to_string(flow.id),
+     "https://localhost/api/tenants/#{@tenant}/api-keys/#{key.id}/variable-grants"}
   end
 
   defp send_json(c, method, url, body) do
