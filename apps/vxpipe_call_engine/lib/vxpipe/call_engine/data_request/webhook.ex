@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
 
   def post(url, headers, body, options) do
     resolver = Keyword.get(options, :resolver, &DNSResolver.resolve(&1, []))
-    transport = Keyword.get(options, :transport, &send_request/6)
+    transport = Keyword.get(options, :transport)
     deadline = System.monotonic_time(:millisecond) + Keyword.get(options, :timeout, 5000)
 
     with {:ok, %URI{scheme: "https", host: host, userinfo: nil, fragment: nil, port: port} = uri}
@@ -29,10 +29,14 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
          {:ok, _} <- remaining(deadline) do
       path = if uri.query, do: (uri.path || "/") <> "?" <> uri.query, else: uri.path || "/"
 
-      case transport.(address, uri, path, headers, body, deadline) do
+      case transmit(transport, address, uri, path, headers, body, deadline) do
+        :stopped -> :stopped
+        :failed -> :failed
         {:ok, status} -> classify(status)
-        {:error, :response_too_large} -> :rejected
-        _ -> :retry
+        {:error, reason} -> failure(reason)
+        {:error, _, reason} -> failure(reason)
+        {:error, _, reason, _} -> failure(reason)
+        _ -> :rejected
       end
     else
       {:error, reason} when reason in [:host_not_found, :timeout] -> :retry
@@ -43,6 +47,25 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
   def classify(status) when status in 200..299, do: :accepted
   def classify(status) when status == 429 or status in 500..599, do: :retry
   def classify(_), do: :rejected
+
+  defp failure(%Mint.TransportError{reason: reason}), do: failure(reason)
+
+  defp failure(reason)
+       when reason in [
+              :timeout,
+              :closed,
+              :etimedout,
+              :econnrefused,
+              :econnreset,
+              :econnaborted,
+              :ehostunreach,
+              :enetunreach,
+              :enetdown,
+              :epipe
+            ],
+       do: :retry
+
+  defp failure(_), do: :rejected
 
   defp reserved?({192, 88, 99, _}), do: true
   defp reserved?({0, 0, 0, 0, 0, 0xFFFF, _, _}), do: true
@@ -64,7 +87,21 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
     end
   end
 
-  defp send_request(address, uri, path, headers, body, deadline) do
+  # Mint opens the pinned TLS connection before asking the writer for final
+  # permission and freshly signed headers. A slow handshake cannot carry a
+  # revoked or settled attempt through a cached authorization.
+  defp headers(get) when is_function(get, 0), do: get.()
+  defp headers(list) when is_list(list), do: {:ok, list}
+
+  defp transmit(transport, address, uri, path, get, body, deadline)
+       when is_function(transport, 6) do
+    with {:ok, headers} <- headers(get),
+         {:ok, _} <- remaining(deadline) do
+      transport.(address, uri, path, headers, body, deadline)
+    end
+  end
+
+  defp transmit(nil, address, uri, path, get, body, deadline) do
     with {:ok, timeout} <- remaining(deadline),
          {:ok, conn} <-
            Mint.HTTP1.connect(:https, address, uri.port,
@@ -74,7 +111,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
              transport_opts: [timeout: timeout]
            ) do
       try do
-        with {:ok, budget} <- remaining(deadline),
+        with {:ok, headers} <- headers(get),
+             {:ok, budget} <- remaining(deadline),
              :ok <- :ssl.setopts(Mint.HTTP1.get_socket(conn), send_timeout: budget),
              {:ok, _} <- remaining(deadline),
              {:ok, sent, ref} <- Mint.HTTP1.request(conn, "POST", path, headers, body) do

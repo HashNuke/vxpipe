@@ -192,6 +192,9 @@ defmodule Vxpipe.CallEngine.CallVariables do
     {:reply, reply, next}
   end
 
+  def handle_call({:data_delivery, attempt}, _from, state),
+    do: {:reply, Vxpipe.CallEngine.DataRequest.Delivery.authorize(state.requests, attempt), state}
+
   def handle_call({:data_request_target, destination, id}, _from, state),
     do: {:reply, Vxpipe.CallEngine.DataRequest.Index.target(state, destination, id), state}
 
