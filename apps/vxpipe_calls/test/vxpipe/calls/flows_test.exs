@@ -1269,10 +1269,7 @@ defmodule Vxpipe.Calls.FlowsTest do
     {:ok, %{id: "crm", tenant: tenant, revision: 2, url: url, fields: %{"crm" => ["found"]}}}
   end
 
-  test "data requests pin the live publication and cannot be seeded or prepared from a preview",
-       %{tenant: tenant, options: options} do
-    options = Keyword.put(options, :data_destination_repository, {__MODULE__, :destination})
-
+  defp data_source do
     binding = %{
       type: "platform",
       tool: "data_request",
@@ -1283,17 +1280,63 @@ defmodule Vxpipe.Calls.FlowsTest do
       }
     }
 
-    source =
-      flow_input()
-      |> Map.put(:call_variables, %{
-        sections: %{
-          "crm" => %{
-            schema: %{"type" => "object", "properties" => %{"found" => %{"type" => "boolean"}}}
-          }
+    flow_input()
+    |> Map.put(:call_variables, %{
+      sections: %{
+        "crm" => %{
+          schema: %{"type" => "object", "properties" => %{"found" => %{"type" => "boolean"}}}
         }
+      }
+    })
+    |> put_in([:participants, "assistant", :variable_permissions], %{"crm" => ["read"]})
+    |> put_in([:participants, "assistant", :tools], %{"data_request" => binding})
+  end
+
+  test "data requests require a working voice path at publication and startup", %{
+    tenant: tenant,
+    options: options
+  } do
+    options = Keyword.put(options, :data_destination_repository, {__MODULE__, :destination})
+
+    native =
+      put_in(data_source(), [:defaults], %{
+        model_type: "speech_to_speech",
+        capabilities: %{speech_to_speech: %{provider: "morse", model: "morse"}}
       })
-      |> put_in([:participants, "assistant", :variable_permissions], %{"crm" => ["read"]})
-      |> put_in([:participants, "assistant", :tools], %{"data_request" => binding})
+
+    for {source, kind} <- [
+          {data_source(), :text_to_speech},
+          {data_source(), :model_inference},
+          {native, :speech_to_speech}
+        ] do
+      missing = update_in(source, [:defaults, :capabilities], &Map.delete(&1, kind))
+      assert {:ok, draft} = Flows.save(tenant.key, missing, options)
+
+      assert {:error, {:flow_not_publishable, _}} =
+               Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
+
+      assert {:ok, draft} = Flows.save(tenant.key, source, options)
+      assert {:ok, live} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
+      published = %{live | publication: %{version: 1, revision: live.revision}}
+      assert {:ok, call} = Vxpipe.Calls.PreparedCallFactory.build(published, %{}, :web, options)
+      assert Vxpipe.CallEngine.DataRequest.Plan.valid?(call.plan)
+      plan = call.plan
+
+      broken =
+        update_in(plan.participants["assistant"].capabilities, &Map.replace!(&1, kind, nil))
+
+      refute Vxpipe.CallEngine.DataRequest.Plan.valid?(broken)
+
+      assert {:error, %{code: :unsupported_call_plan}} =
+               Vxpipe.CallEngine.PlanStartup.validate(broken, [])
+    end
+  end
+
+  test "data requests pin the live publication and cannot be seeded or prepared from a preview",
+       %{tenant: tenant, options: options} do
+    options = Keyword.put(options, :data_destination_repository, {__MODULE__, :destination})
+
+    source = data_source()
 
     assert {:ok, draft} = Flows.save(tenant.key, source, options)
     assert {:error, _} = Vxpipe.Calls.PreparedCallFactory.build(draft, %{}, :web, options)

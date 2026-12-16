@@ -63,7 +63,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Plan do
       %{name: "data_request", type: :platform, action: Action, conversation_mode: :non_blocking},
       owner.tools["data_request"]
     ) and
-      valid_settings?(binding.settings) and
+      voice_path?(owner) and valid_settings?(binding.settings) and
       Enum.all?(binding.outputs, fn {section, values} ->
         is_list(values) and is_list(binding.destination.fields[section]) and
           Enum.all?(values, fn value ->
@@ -81,6 +81,27 @@ defmodule Vxpipe.CallEngine.DataRequest.Plan do
           end)
       end)
   end
+
+  # Call startup validates each selected adapter. A missing selection is
+  # legal for other participants, but a requester must be able to resume.
+  defp voice_path?(%{
+         kind: :agent,
+         model_type: type,
+         capabilities: %{
+           model_inference: model,
+           text_to_speech: voice,
+           speech_to_speech: native
+         }
+       }) do
+    voice?(type, model != nil, voice != nil, native != nil)
+  end
+
+  defp voice_path?(_), do: false
+
+  @doc false
+  def voice?(:llm, true, true, false), do: true
+  def voice?(:speech_to_speech, false, false, true), do: true
+  def voice?(_, _, _, _), do: false
 
   defp valid_settings?(settings) do
     DataRequest.settings(
