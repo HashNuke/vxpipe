@@ -23,3 +23,26 @@ test("key administration uses canonical session routes with scoped filters and C
     headers: { "x-csrf-token": "synthetic-csrf" }, body: JSON.stringify({ name: "Backend", kind: "calls", tenant_key: "TENANT" }) });
   expect(fetcher.mock.calls[3][1]).toMatchObject({ method: "DELETE", headers: { "x-csrf-token": "synthetic-csrf" } });
 });
+
+test("tenant field permissions use the public key ID, exact flow ID and a CSRF-protected replacement", async () => {
+  const tenant = "AAAAAAAAAAAAAAAA";
+  const key = { id: "304aeeac-e30a-4206-89fd-c8ec088194be", name: "Backend", kind: "calls", last_four: "abcd",
+    tenant: { key: tenant, name: "Acme" }, created_at: "2026-10-15T00:00:00Z", can_revoke: true, can_manage_variables: true };
+  const flow = "9007199254740993";
+  const fields = { crm_info: ["customer.name"] };
+  const base = "/api/tenants/" + tenant + "/api-keys/" + key.id + "/variable-grants";
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ keys: [key], creatable_kinds: ["calls"], pagination: { page: 1, has_next: false } }))
+    .mockResolvedValueOnce(Response.json({ grants: [{ flow_id: flow, fields }] }))
+    .mockResolvedValueOnce(new Response(null, {status: 204}))
+    .mockResolvedValueOnce(Response.json({ grants: [{ flow_id: flow, fields: { crm_info: [1] } }] }));
+  const api = new AccessKeysApi("test", fetcher);
+  const signal = new AbortController().signal;
+  expect((await api.list("", 1)).keys[0].canManageVariables).toBe(true);
+  expect(await api.variableGrants(tenant, key.id, signal)).toEqual([{ flow, fields }]);
+  await api.setVariableGrant(tenant, key.id, flow, fields, signal);
+  expect(fetcher.mock.calls[1][0]).toBe(base);
+  expect(fetcher.mock.calls[2][0]).toBe(base + "/" + flow);
+  expect(fetcher.mock.calls[2][1]).toMatchObject({ method: "PUT", headers: { "x-csrf-token": "test" }, signal, body: JSON.stringify({fields}) });
+  await expect(api.variableGrants(tenant, key.id, signal)).rejects.toThrow();
+});

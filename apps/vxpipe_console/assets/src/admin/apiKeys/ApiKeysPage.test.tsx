@@ -5,7 +5,7 @@ import type { AccessKeysClient, AccessKey } from "./accessKeysApi";
 afterEach(cleanup);
 const key: AccessKey = { id: "key", name: "Backend", kind: "calls", lastFour: "abcd", createdAt: "2026-10-01T12:00:00Z", tenant: { key: "AAAAAAAAAAAAAAAA", name: "Acme" }, canRevoke: true };
 function client(kinds: ("calls" | "full" | "platform")[] = ["calls", "full", "platform"]): AccessKeysClient {
-  return { list: vi.fn().mockResolvedValue({ keys: [key], kinds, page: 1, hasNext: false }),
+  return { variableGrants: vi.fn(), setVariableGrant: vi.fn(), list: vi.fn().mockResolvedValue({ keys: [key], kinds, page: 1, hasNext: false }),
     tenants: vi.fn().mockResolvedValue({ tenants: [{ key: "BBBBBBBBBBBBBBBB", name: "Remote tenant" }], hasNext: false }),
     create: vi.fn().mockResolvedValue({ key, secret: "one-time-secret" }), revoke: vi.fn().mockResolvedValue(undefined) };
 }
@@ -45,4 +45,69 @@ test("read-only inventory has no creation controls and revoke requires confirmat
   expect(api.revoke).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
   await waitFor(() => expect(api.revoke).toHaveBeenCalledWith("key"));
+});
+
+test("manages only literal fields on one flow, prevents accidental replacement, confirms removal", async () => {
+  const api = client();
+  const allowed = { ...key, canManageVariables: true };
+  vi.mocked(api.list).mockResolvedValue({ keys: [allowed], kinds: ["calls"], page: 1, hasNext: false });
+  const flow = "9007199254740993";
+  const fields = { customer: ["contact.name", "tier"] };
+  api.variableGrants = vi.fn().mockResolvedValue([{ flow, fields }]);
+  api.setVariableGrant = vi.fn().mockResolvedValue(undefined);
+  render(<ApiKeysPage api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Variable access for Backend" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const add = await dialog.findByRole("button", {name: "Add flow"});
+  expect(dialog.getByText(/without notifying the agent/i)).toBeVisible();
+  fireEvent.click(add);
+  const change = (label: string, value: string) => fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+  change("Flow ID", flow);
+  change("Section 1", "customer");
+  change("Field 1", "phone");
+  fireEvent.click(dialog.getByRole("button", { name: "Save access" }));
+  expect(dialog.getByRole("alert")).toHaveTextContent("already");
+  expect(api.setVariableGrant).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", {name: "Cancel"}));
+  fireEvent.click(dialog.getByRole("button", { name: "Edit flow " + flow }));
+  expect(dialog.getByLabelText("Field 1")).toHaveValue("contact.name");
+  fireEvent.click(dialog.getByRole("button", { name: "Remove field 2" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Save access" }));
+  await waitFor(() => expect(api.setVariableGrant).toHaveBeenCalledWith(key.tenant!.key, key.id, flow, {customer: ["contact.name"]}, expect.any(AbortSignal)));
+  fireEvent.click(await dialog.findByRole("button", { name: "Remove flow " + flow }));
+  expect(api.setVariableGrant).toHaveBeenCalledTimes(1);
+  fireEvent.click(dialog.getByRole("button", {name: "Remove access"}));
+  await waitFor(() => expect(api.setVariableGrant).toHaveBeenCalledWith(key.tenant!.key, key.id, flow, {}, expect.any(AbortSignal)));
+});
+
+test("revoke permission alone does not expose variable access, even if another key is eligible", async () => {
+  const api = client();
+  vi.mocked(api.list).mockResolvedValue({ keys: [key, { ...key, id: "platform", name: "Platform", kind: "platform", tenant: null, canManageVariables: true }],
+    kinds: ["calls"], page: 1, hasNext: false });
+  render(<ApiKeysPage api={api} />);
+  expect(await screen.findByRole("button", {name: "Revoke Backend"})).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Variable access/ })).toBeNull();
+});
+
+test("an unacknowledged save reloads the actual scope before allowing another edit", async () => {
+  const api = client();
+  vi.mocked(api.list).mockResolvedValue({ keys: [{ ...key, canManageVariables: true }], kinds: ["calls"], page: 1, hasNext: false });
+  let names = ["contact.name", "tier"];
+  api.variableGrants = vi.fn(async () => [{flow: "42", fields: {customer: names}}]);
+  api.setVariableGrant = vi.fn<AccessKeysClient["setVariableGrant"]>(async (_tenant, _id, _flow, fields) => {
+    names = fields.customer;
+    throw new Error("Unacknowledged after commit");
+  });
+  render(<ApiKeysPage api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Variable access for Backend" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(await dialog.findByRole("button", { name: "Edit flow 42" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Remove field 2" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Save access" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Could not confirm");
+  expect(dialog.queryByRole("button", { name: "Save access" })).toBeNull();
+  fireEvent.click(await dialog.findByRole("button", { name: "Edit flow 42" }));
+  expect(api.variableGrants).toHaveBeenCalledTimes(2);
+  expect(dialog.queryByLabelText("Field 2")).toBeNull();
+  expect(dialog.getByLabelText("Field 1")).toHaveValue("contact.name");
 });

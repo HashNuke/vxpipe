@@ -1,23 +1,11 @@
+import { validScope, type Scope } from "../variableFields";
 import type { IntegrationFetch } from "./useInventory";
 
-export type Field = { section: string; name: string };
-export type Scope = Record<string, string[]>;
 export type Destination = { id: string; url: string; fields: Scope };
 export type Credentials = { signing_key: string; callback_token: string };
 export type Operation = "rotate" | "retire-previous" | "disable";
 export type Change = { action: "create"; url: string; fields: Scope } | { action: Operation; destination: Destination };
 export type Access = { tenant: string; csrf: string; fetchImpl: IntegrationFetch; expired: () => void };
-
-export function fieldsFor(rows: Field[]): Scope | null {
-  const values = new Map<string, Set<string>>();
-  for (const {section, name} of rows) {
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(section) || !name.trim() || name.includes("\0") || new TextEncoder().encode(name).length > 4096) return null;
-    const names = values.get(section) ?? new Set<string>();
-    if (names.has(name)) return null;
-    values.set(section, names.add(name));
-  }
-  return values.size ? Object.fromEntries([...values].map(([key, names]) => [key, [...names]])) : null;
-}
 
 export function endpoint(value: string) {
   try {
@@ -30,8 +18,7 @@ export function endpoint(value: string) {
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 function destination(value: unknown): value is Destination {
   return object(value) && typeof value.id === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.id) &&
-    typeof value.url === "string" && object(value.fields) && Object.values(value.fields).every(names =>
-      Array.isArray(names) && names.every(name => typeof name === "string"));
+    typeof value.url === "string" && validScope(value.fields);
 }
 
 export class DestinationError extends Error {}

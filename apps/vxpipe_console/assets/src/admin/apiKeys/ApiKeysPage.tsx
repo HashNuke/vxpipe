@@ -1,3 +1,4 @@
+import { VariableAccess } from "./VariableAccess";
 import { StoryNavigationContext } from "../stories/storyNavigation";
 import { StoryPageBreadcrumbs } from "../stories/StoryPageBreadcrumbs";
 import { useContext, useEffect, useState } from "react";
@@ -15,6 +16,7 @@ export function ApiKeysPage({ api, initialCreating = false, initialKind = "calls
   api: AccessKeysClient; authority?: unknown; initialCreating?: boolean; initialKind?: KeyKind; onCreatingChange?: (value: boolean) => void;
 }) {
   const storyNavigation = useContext(StoryNavigationContext);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(initialCreating);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -59,7 +61,7 @@ export function ApiKeysPage({ api, initialCreating = false, initialKind = "calls
     catch { setError("The API key could not be revoked. Please try again."); }
     finally { setBusy(false); }
   }
-  return <main className="tenant-setup">
+  return <main ref={setContainer} className="tenant-setup">
     {storyNavigation ? <StoryPageBreadcrumbs disabled={busy} items={showForm ? [{ label: "API Keys", onSelect: () => changeCreating(false) }, { label: "New API Key" }] : [{ label: "API Keys" }]} /> : showForm ? <nav aria-label="Breadcrumb" className="navigation-context"><button disabled={busy} onClick={() => changeCreating(false)}>API Keys</button><ChevronRight size={14} aria-hidden /><span aria-current="page">New API Key</span></nav> : null}
     <header className="setup-section-heading"><h1>{showForm ? "New API Key" : "API Keys"}</h1>
       {!creating && !reveal && !!result?.kinds.length ? <Button onClick={() => changeCreating(true)}><Plus size={16} aria-hidden />Create API key</Button> : null}
@@ -76,10 +78,13 @@ export function ApiKeysPage({ api, initialCreating = false, initialKind = "calls
     </form> : !reveal ? <>
       {creating && !result.kinds.length ? <p className="mb-5 text-sm text-[var(--admin-muted)]">Your permissions do not allow creating API keys.</p> : null}
       <label className="navigation-filter mb-6"><Search size={16} aria-hidden /><input aria-label="Search API keys" placeholder="Search keys or tenants" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} maxLength={120} /></label>
-      {result.keys.length ? <div className="setup-api-key-table-wrap"><table aria-label="API keys" className="setup-api-key-table">
+      {result.keys.length ? <div className="setup-api-key-table-wrap relative"><table aria-label="API keys" className="setup-api-key-table" style={{ minWidth: "48rem" }}>
         <thead><tr><th scope="col">Name</th><th scope="col">API key</th><th scope="col">Type</th><th scope="col">Tenant</th><th scope="col">Created</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{result.keys.map(item => <tr key={item.id}><td>{item.name}</td><td><code>{item.lastFour ? "••••••••" + item.lastFour : "—"}</code></td><td>{keyLabels[item.kind]}</td><td>{item.tenant?.name ?? "All tenants"}</td><td><CreatedTime value={item.createdAt} /></td><td>
+          <div className="flex flex-wrap justify-end gap-2">
+          {confirm !== item.id && <VariableAccess item={item} api={api} container={container} />}
           {item.canRevoke ? confirm === item.id ? <div className="flex gap-2"><Button disabled={busy} onClick={() => void revoke(item.id)}>Confirm revoke</Button><Button disabled={busy} onClick={() => setConfirm(undefined)}>Cancel</Button></div> : <Button disabled={busy} aria-label={`Revoke ${item.name}`} onClick={() => setConfirm(item.id)}>Revoke</Button> : null}
+          </div>
         </td></tr>)}</tbody>
       </table></div> : <p className="text-sm text-[var(--admin-muted)]">{query ? "No API keys match your search." : "No API keys yet."}</p>}
       {page > 1 || result.hasNext ? <Pagination ariaLabel="API key pages" pagination={{ label: `Page ${page}`, hasPrevious: page > 1, hasNext: result.hasNext }} onPrevious={() => setPage(p => p - 1)} onNext={() => setPage(p => p + 1)} /> : null}
