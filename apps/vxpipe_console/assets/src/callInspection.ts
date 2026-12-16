@@ -1,4 +1,4 @@
-import { parseKeypadPress, parseTransferTrigger, parseVariableProperties } from "@vxpipe/core";
+import { parseKeypadPress, parseTransferTrigger, parseVariableProperties, parseVariableUpdate } from "@vxpipe/core";
 import type {
   ActivityEvent,
   Availability,
@@ -296,7 +296,13 @@ function provenance<T>(parse: (value: unknown) => T, value: unknown, path: strin
 
 function activity(value: unknown, path: string): ActivityEvent {
   const item = object(value, path);
+  if (item.variable_update !== undefined &&
+      (item.event_kind !== "call_variables_updated" || item.kind !== "call" ||
+        item.keypad !== undefined || item.trigger !== undefined)) invalid(`${path}.variable_update`);
   return {
+    ...(item.variable_update !== undefined && {
+      variableUpdate: provenance(parseVariableUpdate, item.variable_update, `${path}.variable_update`),
+    }),
     ...(item.keypad !== undefined && { keypad: provenance(parseKeypadPress, item.keypad, `${path}.keypad`) }),
     ...(item.trigger !== undefined && { trigger: provenance(parseTransferTrigger, item.trigger, `${path}.trigger`) }),
     ...(item.event_kind === undefined ? {} : { eventKind: string(item.event_kind, `${path}.event_kind`) }),
@@ -396,7 +402,7 @@ function variableSnapshot(value: unknown, path: string): VariableSnapshot {
   return {
     ...(item.source != null || item.event_id != null
       ? {
-          source: member(item.source, ["model", "dtmf"] as const, `${path}.source`),
+          source: member(item.source, ["model", "dtmf", "api", "data_request"] as const, `${path}.source`),
           eventId: string(item.event_id, `${path}.event_id`),
         }
       : {}),

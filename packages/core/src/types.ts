@@ -66,7 +66,17 @@ type KeypadOutcome =
   | { status: "applied"; action: string }
   | { status: "failed"; action: string; reason: string };
 
+export type VariableUpdate = {
+  eventId: string;
+  globalRevision: number;
+  changes: Readonly<Record<string, readonly { path: readonly string[]; value: JsonValue }[]>>;
+} & (
+  | { source: "api" }
+  | { source: "data_request"; requestId: string; success?: boolean; decisionCleared?: true }
+);
+
 export interface ActivityEvent {
+  variableUpdate?: VariableUpdate;
   keypad?: { ownerName?: string; key: string; pressedBy: string; eventId: string; outcome: KeypadOutcome };
   trigger?:
     | { type: "model"; toolCallId: string; conversationItemId?: string | null }
@@ -129,7 +139,7 @@ export type JsonValue =
   | { readonly [key: string]: JsonValue };
 
 export interface VariableSetter {
-  source: "dtmf" | "model";
+  source: "dtmf" | "model" | "data_request" | "api";
   eventId: string;
   conversationItemId: string | null;
 }
@@ -142,7 +152,7 @@ export interface VariableSection {
 }
 
 export interface VariableSnapshot {
-  source?: "model" | "dtmf";
+  source?: VariableSetter["source"];
   eventId?: string;
   revision: number;
   sections: Readonly<Record<string, VariableSection>>;
