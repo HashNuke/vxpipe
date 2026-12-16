@@ -65,6 +65,8 @@ defmodule Vxpipe.Providers.Google.STSSession do
     retry_pending?: false,
     resumption_handle: nil,
     fixed_opening: nil,
+    private_inputs: [],
+    echoing?: false,
     caller: nil,
     input_turn: nil,
     input_text: nil,
@@ -141,6 +143,10 @@ defmodule Vxpipe.Providers.Google.STSSession do
   @impl true
   def push_text(pid, reference, text) when is_reference(reference) and is_binary(text),
     do: GenServer.call(pid, {:push_text, reference, text}, 5_000)
+
+  @impl true
+  def platform_event(pid, reference, event) when is_reference(reference),
+    do: GenServer.call(pid, {:platform_event, reference, event}, 5_000)
 
   @impl true
   def begin_opening(pid, reference, opening) when is_reference(reference),
@@ -240,7 +246,13 @@ defmodule Vxpipe.Providers.Google.STSSession do
 
   def handle_call(command, from, state)
       when is_tuple(command) and
-             elem(command, 0) in [:push_audio, :push_text, :begin_opening, :input_activity] do
+             elem(command, 0) in [
+               :push_audio,
+               :push_text,
+               :begin_opening,
+               :platform_event,
+               :input_activity
+             ] do
     if state.response_start?,
       do: {:reply, {:error, :unsupported_operation}, state},
       else: submit({:command, command}, from, state)

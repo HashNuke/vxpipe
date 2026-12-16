@@ -19,7 +19,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveDelegationTest do
     assert {:ok, state, []} =
              GPTLiveDelegation.event(state, "d1", %{"type" => "response.completed"})
 
-    assert {:ok, state, "c1", [:continue]} = GPTLiveDelegation.result(state, call_ref)
+    assert {:ok, state, "c1", [{:continue, ^context}]} = GPTLiveDelegation.result(state, call_ref)
     assert {:error, :stale_request} = GPTLiveDelegation.result(state, call_ref)
   end
 

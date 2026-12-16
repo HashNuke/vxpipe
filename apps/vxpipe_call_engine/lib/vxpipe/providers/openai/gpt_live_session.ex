@@ -25,6 +25,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
     GPTLiveDelegation,
     GPTLiveOutput,
     GPTLiveOpening,
+    GPTLivePlatform,
     GPTLiveRetiredTools,
     GPTLiveSocket,
     GPTLiveUsage
@@ -63,7 +64,9 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
     :reseed_barrier,
     :fixed_opening,
     :verified_opening_ref,
-    :opening_context,
+    :pending_reply_context,
+    :private_origin,
+    :reply_timer,
     segments: %{},
     input_ms: 0,
     ready?: false,
@@ -255,9 +258,10 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
         | latest_context: context,
           bursts: bursts,
           inference: inference,
-          input_ms: state.input_ms + duration,
-          unanswered?: state.unanswered? or ended_turn?(events)
+          input_ms: state.input_ms + duration
       }
+
+      state = GPTLivePlatform.caller(state, events)
 
       case emit_events(state, events) do
         :ok -> {:reply, :ok, state}
@@ -269,20 +273,11 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
   end
 
   def handle_call({:submit_input, context, {:text, reference, text}}, _from, state)
-      when is_reference(reference) do
-    with {:ok, command} <- GPTLive.commentary(text),
-         :ok <- send_control(state, state.wire, command),
-         :ok <-
-           Event.emit(state.channel, :input_submitted,
-             request_ref: reference,
-             provenance: :locally_measured
-           ) do
-      {bursts, []} = BurstResponses.input_accepted(state.bursts, context)
-      {:reply, :ok, %{state | latest_context: context, bursts: bursts, unanswered?: true}}
-    else
-      _failure -> {:reply, {:error, :session_failed}, state}
-    end
-  end
+      when is_reference(reference),
+      do: GPTLivePlatform.text(state, context, reference, text)
+
+  def handle_call({:submit_input, context, {:platform_event, reference, event}}, _from, state),
+    do: GPTLivePlatform.submit(state, context, reference, event)
 
   def handle_call({:submit_input, context, {:opening, reference, opening}}, _from, state),
     do: GPTLiveOpening.start(state, context, reference, opening)
@@ -364,11 +359,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
       {:ok, {:input_fragment, fragment}} ->
         {inference, events} = TurnInference.input_fragment(state.inference, fragment)
 
-        state = %{
-          state
-          | inference: inference,
-            unanswered?: state.unanswered? or ended_turn?(events)
-        }
+        state = GPTLivePlatform.caller(%{state | inference: inference}, events)
 
         case emit_events(state, events) do
           :ok -> {:noreply, state}
@@ -387,7 +378,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
                id,
                target,
                response_id,
-               state.latest_context
+               GPTLivePlatform.origin(state)
              ) do
           {:ok, delegation} -> {:noreply, %{state | delegation: delegation}}
           {:error, reason} -> {:stop, {:shutdown, reason}, state}
@@ -463,6 +454,11 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
         %{fixed_opening: %{deadline: reference}} = state
       ),
       do: {:stop, {:shutdown, :session_failed}, state}
+
+  def handle_info({:timeout, timer, :reply_window}, %{reply_timer: timer} = state)
+      when is_reference(timer) do
+    {:noreply, GPTLivePlatform.answered(%{state | private_origin: nil})}
+  end
 
   def handle_info(:close_timeout, state), do: {:stop, :normal, state}
   def handle_info(_message, state), do: {:noreply, state}
@@ -568,7 +564,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
       {:ok, next} ->
         next =
           if next.bursts.last_index > state.bursts.last_index,
-            do: %{next | unanswered?: false},
+            do: GPTLivePlatform.answered(next),
             else: next
 
         {:noreply, GPTLiveOutput.schedule_idle(next)}
@@ -623,22 +619,22 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
            arguments: arguments,
            response_context: context
          ) do
-      :ok -> {:ok, state}
+      :ok -> {:ok, GPTLivePlatform.answered(%{state | pending_reply_context: nil})}
       :discarded -> send_tool_result_command(state, call_ref, %{"error" => "no_longer_permitted"})
       _failure -> {:error, :session_failed}
     end
   end
 
-  defp apply_delegation_action(state, :continue) do
+  defp apply_delegation_action(state, {:continue, context}) do
     case send_control(state, state.wire, GPTLive.response_create()) do
-      :ok -> {:ok, state}
+      :ok -> {:ok, GPTLivePlatform.await_reply(state, context)}
       _failure -> {:error, :session_failed}
     end
   end
 
   defp send_tool_result_command(state, call_ref, result, context \\ nil) do
     with {:ok, delegation, call_id, continuation} <-
-           GPTLiveDelegation.result(state.delegation, call_ref),
+           GPTLiveDelegation.result(state.delegation, call_ref, context),
          {:ok, command} <- GPTLive.tool_output(call_id, result),
          :ok <- send_control(state, state.wire, command),
          {:ok, state} <-
@@ -749,8 +745,6 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSession do
 
   defp failure_reason(%{reseed_attempted?: true}), do: :reseed_failed
   defp failure_reason(_state), do: :session_failed
-
-  defp ended_turn?(events), do: Enum.any?(events, fn {kind, _fields} -> kind == :turn_ended end)
 
   defp fatal_error?(error) do
     Map.get(error, "code") in [

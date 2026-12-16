@@ -153,7 +153,18 @@ defmodule Vxpipe.Providers.ElevenLabs.Realtime do
 
   def audio(_pcm), do: {:error, :invalid_audio}
 
-  def text(id, text) when is_binary(text) and byte_size(text) in 1..65_536 do
+  @doc false
+  def input_role(:text), do: "user"
+  def input_role(:platform_event), do: "system"
+
+  def text(id, text), do: message(id, text, input_role(:text))
+
+  def input_message(:text, text), do: text(token(), text)
+
+  def input_message(:platform_event, %Vxpipe.CallEngine.Speech.PlatformEvent{content: content}),
+    do: message(token(), content, input_role(:platform_event))
+
+  defp message(id, text, role) when is_binary(text) and byte_size(text) in 1..65_536 do
     if String.valid?(text),
       do:
         {:ok,
@@ -162,14 +173,14 @@ defmodule Vxpipe.Providers.ElevenLabs.Realtime do
            "item" => %{
              "id" => id,
              "type" => "message",
-             "role" => "user",
+             "role" => role,
              "content" => [%{"type" => "input_text", "text" => text}]
            }
          }},
       else: {:error, :invalid_text}
   end
 
-  def text(_id, _text), do: {:error, :invalid_text}
+  defp message(_id, _text, _role), do: {:error, :invalid_text}
 
   def response(token, instructions \\ nil) do
     response = %{"metadata" => %{"vxpipe_response" => token}}
