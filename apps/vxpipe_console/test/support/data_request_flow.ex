@@ -247,7 +247,10 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
 
   def lookup(active) do
     {peer, channel} = ready(active)
+    lookup(peer, channel)
+  end
 
+  def lookup(peer, channel) do
     send_rtvi(peer, channel, "send-text", %{
       content: "Please check",
       options: %{run_immediately: true, audio_response: true}
