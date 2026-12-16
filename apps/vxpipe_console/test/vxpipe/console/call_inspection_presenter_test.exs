@@ -242,12 +242,12 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
 
     updated = %{
       snapshot
-      | id: "edited",
+      | id: "a-edited",
         source: :api,
         request_id: nil,
         event_id: "edit",
         success: nil,
-        occurred_at: DateTime.add(snapshot.occurred_at, 3),
+        occurred_at: snapshot.occurred_at,
         global_revision: 5,
         changed_paths_by_section: %{"order" => [["id"]]},
         sections:
@@ -302,7 +302,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
                  }
                },
                %{
-                 "id" => "edited",
+                 "id" => "a-edited",
                  "value" => %{"text" => "API update", "variable_update" => %{"source" => "api"}}
                }
              ] = updates
@@ -317,7 +317,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
 
       assert [
                %{"last_setter" => nil},
-               %{"last_setter" => %{"conversation_item_id" => "edited"}},
+               %{"last_setter" => %{"conversation_item_id" => "a-edited"}},
                %{"last_setter" => %{"conversation_item_id" => "variables-4"}}
              ] = sections["order"]["properties"]
 

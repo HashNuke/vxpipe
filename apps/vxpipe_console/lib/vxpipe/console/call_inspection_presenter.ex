@@ -15,6 +15,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     CallSummary,
     CallTimeline,
     CallTimelineEntry,
+    HistoryCursor,
     PreparedCall,
     UsageReport,
     VariableActivity,
@@ -286,8 +287,12 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
     (ordinary ++ tool_entities(history.timeline) ++ Enum.map(updates, &update_entity/1))
     |> Enum.sort_by(fn entity ->
-      {DateTime.to_unix(entity["occurred_at"], :microsecond), entity["source_sequence"],
-       entity["id"]}
+      HistoryCursor.timeline_key(
+        entity["occurred_at"],
+        entity["source_sequence"],
+        entity["revision"],
+        entity["id"]
+      )
     end)
     |> Enum.map(&encode_timeline_time/1)
   end

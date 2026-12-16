@@ -37,9 +37,21 @@ defmodule Vxpipe.Calls.HistoryCursor do
   def record_key(record), do: record |> from_record() |> cursor_key()
 
   @spec cursor_key(t()) :: tuple()
-  def cursor_key(%__MODULE__{} = cursor) do
-    {cursor.occurred_at, source_rank(cursor.source), cursor.position, cursor.record_id}
+  def cursor_key(%__MODULE__{source: :fact} = cursor),
+    do: timeline_key(cursor.occurred_at, cursor.position, nil, cursor.record_id)
+
+  def cursor_key(%__MODULE__{source: :variable_snapshot} = cursor),
+    do: timeline_key(cursor.occurred_at, nil, cursor.position, cursor.record_id)
+
+  @doc "Use the same chronological order and tie breakers as the persisted history query."
+  def timeline_key(occurred_at, sequence, revision, id) do
+    {rank, position} = position(sequence, revision)
+    {DateTime.to_unix(occurred_at, :microsecond), rank, position, id}
   end
+
+  @doc false
+  def position(nil, revision), do: {1, revision}
+  def position(sequence, _revision), do: {0, sequence}
 
   @spec encode(t()) :: String.t()
   def encode(%__MODULE__{} = cursor) do
@@ -82,7 +94,4 @@ defmodule Vxpipe.Calls.HistoryCursor do
   defp source("fact"), do: {:ok, :fact}
   defp source("variable_snapshot"), do: {:ok, :variable_snapshot}
   defp source(_invalid), do: {:error, :invalid_source}
-
-  defp source_rank(:fact), do: 0
-  defp source_rank(:variable_snapshot), do: 1
 end

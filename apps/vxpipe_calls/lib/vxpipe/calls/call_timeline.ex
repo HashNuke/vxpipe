@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.CallTimeline do
   @moduledoc "Builds an ordered inspection timeline from permitted persisted history."
 
-  alias Vxpipe.Calls.{CallFact, CallTimelineEntry, VariableSnapshot}
+  alias Vxpipe.Calls.{CallFact, CallTimelineEntry, HistoryCursor, VariableSnapshot}
 
   @tool_terminal_kinds [
     :tool_call_completed,
@@ -129,8 +129,12 @@ defmodule Vxpipe.Calls.CallTimeline do
   end
 
   defp sort_key(entry) do
-    source_rank = if is_integer(entry.source_sequence), do: 0, else: 1
-    {entry.occurred_at, source_rank, entry.source_sequence || 0, entry.id}
+    HistoryCursor.timeline_key(
+      entry.occurred_at,
+      entry.source_sequence,
+      entry.variable_revision,
+      entry.id
+    )
   end
 
   defp order(options) do
