@@ -26,6 +26,41 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorOverlapTest do
     end)
   end
 
+  test "an interrupted data continuation that never reached the session needs no history settlement" do
+    alias Vxpipe.CallEngine.AgentRuntime.Coordinator.{ActiveRequest, State}
+    runtime = start_runtime(history_mode: :host_settled)
+    cmd = command("data", "Data request update")
+    # Freeze the submitter between the coordinator starting it and Session.continue.
+    # No scheduler ordering is needed to reproduce this window.
+    :sys.replace_state(runtime.coordinator, fn state ->
+      task =
+        Task.Supervisor.async_nolink(state.request_supervisor, fn ->
+          receive do
+            :continue -> :ok
+          end
+        end)
+
+      request = %ActiveRequest{
+        kind: :platform,
+        command: cmd,
+        task: task,
+        started_at: System.monotonic_time(),
+        output: Vxpipe.CallEngine.Capability.SentenceAccumulator.new(4096),
+        correlation: ActiveRequest.correlation(cmd, State.request_options(state))
+      }
+
+      %{state | current: request}
+    end)
+
+    assert {:ok, [^cmd]} = Coordinator.interrupt(runtime.coordinator, [])
+    assert :ignored = Coordinator.settle_output(runtime.coordinator, cmd, nil)
+    next = command("barge", "Next question")
+    assert :ok = Coordinator.respond(runtime.coordinator, next)
+    assert_receive {:test_agent_runtime_stream, provider, request}
+    assert request.correlation.tool_context.correlation_id == next.correlation_id
+    reply(provider, :listener, nil)
+  end
+
   test "starts a leased completion while predecessor output is outstanding and releases in order" do
     runtime = start_runtime(history_mode: :host_settled)
     first = command("overlap-first", "First question")
