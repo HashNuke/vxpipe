@@ -1205,6 +1205,9 @@ function ScopedServicesRoute({ platform = false, ...props }: AppProps & { platfo
   const onSessionExpired = props.onSessionExpired ?? redirectExpiredSession;
   const { session, sessionState } = useAccessSession(api, onSessionExpired);
   const principal = sessionState === "ready" ? toOperationalSession(session) : null;
+  const canManageServices = !!principal && (platform
+    ? canWritePlatformServices(principal.role)
+    : effectiveAccess(principal.role, "tenant_services", membershipAccess(principal.user, tenantKey)) === "write");
   return (
     <IntegrationsApp
       key={platform ? "platform" : tenantKey}
@@ -1215,10 +1218,9 @@ function ScopedServicesRoute({ platform = false, ...props }: AppProps & { platfo
       canEdit={!!principal && (platform
         ? canWritePlatformServices(principal.role)
         : canWriteTenantCredentials(principal.role, membershipAccess(principal.user, tenantKey)))}
-      canEditApplications={!!principal && (platform
-        ? canWritePlatformServices(principal.role)
-        : effectiveAccess(principal.role, "tenant_services", membershipAccess(principal.user, tenantKey)) === "write")}
-      canManageMcps={!!principal && (platform ? canWritePlatformServices(principal.role) : effectiveAccess(principal.role, "tenant_services", membershipAccess(principal.user, tenantKey)) === "write")}
+      canEditApplications={canManageServices}
+      canManageMcps={canManageServices}
+      canManageDestinations={!platform && canManageServices}
       actorId={principal?.user.id}
       headerActions={
         principal ? (
