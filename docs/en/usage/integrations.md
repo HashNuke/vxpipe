@@ -40,6 +40,106 @@ file outside source control, restrict its permissions and remove it when no
 longer needed. CLI default bindings and Console-created binding names can differ;
 select the intended saved credential rather than assuming an arbitrary name.
 
+## Data request destinations
+
+A destination connects an agent's [Data request tool](flows/calling-tools.md#request-data-during-a-call)
+to a service you run. Vxpipe sends a signed webhook to your service. Your
+service sends the decision back to Vxpipe in a separate HTTP request.
+
+### Register the receiver
+
+In the tenant's **Services → Connected integrations → Data requests**,
+choose **Manage destinations → Add destination**. This requires permission
+to manage tenant services.
+
+1. Enter a public HTTPS URL such as `https://crm.example.com/lookup`.
+   Keep credentials out of the URL. Vxpipe checks the resolved addresses on
+   each delivery and rejects private networks, loopback and redirects.
+2. Add the exact section and field names the receiver may update. For
+   example, add `crm_info` with `acquired` and `customer_id` as separate
+   rows. Include the success field. Dots in a field name are literal.
+   These rows control writes. The agent's read permissions control what
+   Vxpipe sends.
+3. Choose **Create destination**. Store the **Signing key** and **Callback
+   token** in your receiver's secret store before closing the dialog. You
+   can see them only once. Use the key to verify incoming webhooks and the
+   token to [send the decision](platform-api.md#respond-to-a-data-request).
+
+### Verify a delivery
+
+The request is an HTTP POST with a JSON body. A browser call might produce
+the following lookup.
+
+```json
+{
+  "request_id": "84c6848e-dab5-4807-92e2-d38fb3b41cdb",
+  "tenant": "support_example1",
+  "call_id": "04deac3d-432a-46b4-bba3-293eefb30de0",
+  "expires_at": "2026-12-16T12:33:00Z",
+  "flow": {"flow_id": "123", "name": "Intake", "published_version": 2},
+  "agent": {"participant_id": "part_AwQFBgcICQoLDA0ODxAREg"},
+  "caller": {
+    "participant_id": "part_FBUWFxgZGhscHR4fICEiIw",
+    "messages": ["Please check my account."]
+  },
+  "variables": {
+    "crm_info": {"revision": 0, "value": {"acquired": null}},
+    "customer": {"revision": 0, "value": null}
+  }
+}
+```
+
+The flow is the publication selected for this call. Phone calls may also
+include a reported `caller.phone_number` or `caller.name`. Treat caller ID
+and caller statements as unverified. Messages are in order and limited to
+those visible to the requesting agent. The webhook excludes raw audio,
+prompts, tool traces and private transfer briefings. Vxpipe refuses an
+incomplete export if the caller context exceeds 128 messages or 64 KiB,
+or if the encoded body exceeds 256 KiB. Keep payloads out of routine logs.
+
+Use a [Standard Webhooks v1](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
+verifier with the signing key for this destination.
+
+1. Retain the exact request bytes. Require one each of `webhook-id`,
+   `webhook-timestamp` and `webhook-signature`. Check the Unix timestamp
+   in seconds against your clock. The example allows five minutes of skew.
+2. Verify the signature before parsing JSON. For a manual implementation,
+   Base64-decode the part of the key after `whsec_`. Compute HMAC-SHA256
+   over the ID, a period, the timestamp, a period and the raw body bytes,
+   in that order. Prefix the Base64 digest with `v1,`. Use a constant-time
+   comparison against each space-separated signature and require a match.
+3. Check that the signed tenant is the one you expect, that `request_id`
+   equals `webhook-id` and that `expires_at` is still in the future.
+4. Save the job durably before returning a small 2xx acknowledgement.
+   Deduplicate by destination and request ID. Keep the body digest and
+   result so a repeat delivery cannot repeat a business operation. Reject
+   reuse of the ID with a different body.
+5. Send the result to the [data request endpoint](platform-api.md#respond-to-a-data-request)
+   on your configured Vxpipe origin before expiry. The webhook acknowledgement
+   alone leaves the agent waiting.
+
+Vxpipe can make up to three deliveries within the same request window.
+Transient network failures, HTTP 429 and 5xx can trigger retries after
+roughly one and two seconds with jitter. Each attempt reuses the body and
+ID and signs them with a fresh timestamp. Keep responses under 64 KiB
+and headers under 16 KiB. A successful response stops redelivery.
+
+Try the [local example receiver](../../../examples/data_requests/README.md)
+with synthetic calls. Its test runs an HTTP exchange without real credentials.
+The example keeps its deduplication records in memory.
+
+### Rotate or disable credentials
+
+Use **Rotate credentials** to issue a new pair. The previous callback
+token stops working immediately. Update the receiver with the new token
+and signing key. During rotation Vxpipe signs deliveries with both keys.
+After verifying the new signature, select **Retire previous key**. A further
+rotation also ends the older key's overlap.
+
+**Disable destination** permanently blocks new deliveries and callbacks
+for that destination and revokes its active approvals. Choose a replacement
+in the affected flows, approve sharing and republish.
+
 ## Connect an MCP
 
 To share one upstream account across all tenants, open **Platform Services** with platform service write access and choose **Connect other MCP**. For a tenant-specific account, choose **Connect tenant account** on the inherited row in that tenant’s Services page. The form fills in the same MCP server URL. Tenant service writers manage their own account, while platform service writers manage the shared account.

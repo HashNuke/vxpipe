@@ -11,7 +11,9 @@ underlying operations directly, with its own protocol and OAuth authentication.
 
 ## Authentication
 
-External HTTP clients send `Authorization: Bearer <Vxpipe API key>`. Browser
+External HTTP clients send `Authorization: Bearer <Vxpipe API key>`. The
+[data request endpoint](#respond-to-a-data-request) requires the destination's
+callback token in place of the API key. Browser
 clients use their login session and CSRF protection on writes. An Authorization
 header selects key authentication; an invalid key never falls back to a cookie.
 Standalone Gateway supports keys without the Console session adapter.
@@ -203,9 +205,10 @@ issue usable tokens. Treat the token as a secret and redeem it through the
 
 ## Respond to a data request
 
-Use the `request_id` from the signed webhook in the URL. Authenticate with the
-destination’s callback token. Send the configured success field as a boolean
-and include any other permitted fields in the same response.
+Use the `request_id` from the [verified webhook](integrations.md#verify-a-delivery)
+in the URL. Authenticate with the destination’s callback token. Send only
+`variables` in the body. Include the configured success field as an explicit
+boolean and any other permitted fields in the same response.
 
 ```http
 POST /api/data-requests/84c6848e-dab5-4807-92e2-d38fb3b41cdb
@@ -219,9 +222,15 @@ The request ID identifies the agent that requested the data. Omit query
 parameters and the Idempotency-Key header. If your client supplies that
 header, its value must equal the request ID.
 
+Both this endpoint and the ordinary variable edit endpoint accept a
+nonempty `variables` object of at most 16 KiB when re-encoded as JSON.
+Larger updates return 422 and leave the call unchanged.
+
 If the requesting agent has left the call, a valid response returns HTTP 200
 with a failure receipt. No variables change and no agent receives an event.
-This result is final even if the agent returns later.
+This result is final even if the agent returns later. If the original agent
+returns before the first valid response, it can receive the result. A different
+agent cannot take its place.
 
 ```json
 {"request_id":"84c6848e-dab5-4807-92e2-d38fb3b41cdb","failed_at":"2026-12-16T12:31:03.123456Z","failure_reason":"participant_unavailable"}
@@ -238,6 +247,19 @@ them at a safe turn boundary. The receipt records the UTC commit time
 | 202 | null | null | The write committed and delivery is pending. |
 | 200 | Timestamp | null | The requesting agent’s queue accepted the event. |
 | 200 | null | Timestamp | A transfer, evidence change, revocation or retry withdrew the event before delivery. |
+
+A committed receipt also contains `request_id`, `event_id`, `global_revision`,
+`section_revisions` and `success`. For example, a receiver that found no
+matching account can return the following body to record a negative decision.
+
+```json
+{"variables":{"crm_info":{"acquired":false}}}
+```
+
+The room checks all fields before applying any of them. A missing, null or
+mistyped success field yields 422. Other boolean fields have no effect on
+the decision. A missing or invalid token yields 401. A disallowed write
+can return 403. Use a separate destination token for each receiver.
 
 Queue acceptance does not guarantee speech or durable history. After a lost
 acknowledgement or 503, repeat the same body at the same URL. The receipt
@@ -263,11 +285,17 @@ Idempotency-Key: contact-correction-1
 ```
 
 Use a tenant key with call access and an explicit write grant for this flow
-and its fields. Supply a unique key for each update and reuse it for retries.
+and its fields. In **API Keys**, select **Variable access → Add flow** on
+the key. Enter the flow ID and each permitted section and field, then
+choose **Save access**. Managing these grants requires permission to
+manage API keys and write calls. Supply a unique idempotency key for each
+update and reuse it for retries. The required key accepts 1 to 256 visible
+ASCII characters with no spaces.
 An accepted edit updates the active call silently and returns 200 with
 `committed_at` and the revisions. Only data request receipts have delivery
 times. This endpoint cannot settle a data request or write a protected
-success field. Neither endpoint accepts query parameters.
+success field. Editing identity evidence can invalidate a prior approval
+without sending an agent turn. Neither endpoint accepts query parameters.
 
 Each live call instance accepts up to 512 ordinary edits. Further new edits return
 503. Retries with an existing key and identical values still return the
