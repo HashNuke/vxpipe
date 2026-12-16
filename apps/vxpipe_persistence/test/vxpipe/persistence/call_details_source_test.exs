@@ -142,6 +142,93 @@ defmodule Vxpipe.Persistence.CallDetailsSourceTest do
     assert [%{"payload" => %{"trigger" => ^trigger}}] = assessment.source.transfers
   end
 
+  test "publication links external updates to immutable response documents across late archival",
+       context do
+    baseline =
+      variable_snapshot(context, "baseline", :baseline, 0, %{
+        "order" => %{revision: 0, value: nil}
+      })
+
+    item =
+      variable_snapshot(context, "response", :update, 1, %{
+        "order" => %{revision: 1, value: %{"id" => "received", "reference" => "first"}}
+      })
+
+    id = "84c6848e-dab5-4807-92e2-d38fb3b41cdb"
+
+    response = %{
+      item
+      | source: :data_request,
+        request_id: id,
+        event_id: "received",
+        success: false,
+        participant_id: nil,
+        activation_id: nil,
+        source_participant_id: nil,
+        section: nil,
+        section_revision: nil,
+        changed_paths_by_section: %{"order" => [["id"], ["reference"]]}
+    }
+
+    edit = %{
+      response
+      | id: "edit",
+        source: :api,
+        global_revision: 2,
+        request_id: nil,
+        event_id: "edited",
+        success: nil,
+        occurred_at: DateTime.add(item.occurred_at, 2),
+        changed_paths_by_section: %{"order" => [["reference"]]},
+        sections: %{
+          "order" => %{revision: 2, value: %{"id" => "received", "reference" => "second"}}
+        }
+    }
+
+    for snapshot <- [baseline, edit, response] do
+      assert {:ok, ^snapshot} = Calls.archive_variable_snapshot(snapshot, context.options)
+    end
+
+    closure =
+      fact(context, 1, :archive_stream_closed,
+        occurred_at: @ended_at,
+        payload: %{"accepted" => 0, "incomplete" => false}
+      )
+
+    assert {:ok, ^closure} = Calls.archive_call_fact(closure, context.options)
+
+    assert {:ok, assessment} =
+             CallDetailsSource.read([repo: Repo, recording: :configured], @tenant_key, @call_id)
+
+    variables = assessment.source.variables
+
+    assert [
+             %{
+               "id" => "response",
+               "occurred_at" => _,
+               "event_id" => "received",
+               "request_id" => ^id,
+               "source" => "data_request",
+               "success" => false,
+               "changes" => %{"order" => changes}
+             },
+             %{
+               "id" => "edit",
+               "source" => "api",
+               "changes" => %{"order" => [%{"value" => "second"}]}
+             }
+           ] = variables["updates"]
+
+    assert %{"path" => ["reference"], "value" => "first"} in changes
+
+    assert [
+             %{"path" => ["id"], "last_setter" => %{"conversation_item_id" => "response"}},
+             %{"path" => ["reference"], "last_setter" => %{"conversation_item_id" => "edit"}}
+           ] = variables["properties"]["order"]
+
+    assert variables["latest_revision"] == 2
+  end
+
   test "projects a no-key shutdown close with its terminal reason", context do
     closure =
       fact(context, 1, :archive_stream_closed,

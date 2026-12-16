@@ -215,6 +215,155 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     end
   end
 
+  test "running and ended inspections link a response to both sections and a later API edit to only its field" do
+    inspection = result()
+    id = "84c6848e-dab5-4807-92e2-d38fb3b41cdb"
+
+    snapshot = %{
+      variable_snapshot()
+      | source: :data_request,
+        request_id: id,
+        event_id: "received",
+        success: false,
+        participant_id: nil,
+        activation_id: nil,
+        source_participant_id: nil,
+        section: nil,
+        section_revision: nil,
+        changed_paths_by_section: %{"crm" => [["found"]], "order" => [["status"], ["id"]]},
+        sections: %{
+          "order" => %{
+            revision: 2,
+            value: %{"status" => "ready", "id" => "first", "extra" => "unchanged"}
+          },
+          "crm" => %{revision: 1, value: %{"found" => false}}
+        }
+    }
+
+    updated = %{
+      snapshot
+      | id: "edited",
+        source: :api,
+        request_id: nil,
+        event_id: "edit",
+        success: nil,
+        occurred_at: DateTime.add(snapshot.occurred_at, 3),
+        global_revision: 5,
+        changed_paths_by_section: %{"order" => [["id"]]},
+        sections:
+          put_in(snapshot.sections, ["order"], %{
+            revision: 3,
+            value: %{"id" => "second", "status" => "ready", "extra" => "unchanged"}
+          })
+    }
+
+    declarations = %{
+      sections: %{
+        "order" => %{schema: %{"properties" => %{"id" => %{}, "status" => %{}, "extra" => %{}}}},
+        "crm" => %{schema: %{"properties" => %{"found" => %{}}}}
+      }
+    }
+
+    plan = %{inspection.prepared_call.plan | call_variables: declarations}
+
+    history =
+      CallHistory.new(history_facts(), %VariableSnapshotHistory{
+        snapshots: [updated, snapshot],
+        latest: updated
+      })
+
+    for state <- [:running, :ended] do
+      response =
+        CallInspectionPresenter.present(%{
+          inspection
+          | history: history,
+            prepared_call: %{inspection.prepared_call | plan: plan},
+            call: %{inspection.call | state: state}
+        })
+
+      updates =
+        Enum.filter(
+          response["timeline"],
+          &(&1["value"]["event_kind"] == "call_variables_updated")
+        )
+
+      assert [
+               %{
+                 "id" => "variables-4",
+                 "kind" => "activity",
+                 "value" => %{
+                   "text" => "Data request response",
+                   "variable_update" => %{
+                     "event_id" => "received",
+                     "success" => false,
+                     "request_id" => ^id,
+                     "changes" => changes
+                   }
+                 }
+               },
+               %{
+                 "id" => "edited",
+                 "value" => %{"text" => "API update", "variable_update" => %{"source" => "api"}}
+               }
+             ] = updates
+
+      assert %{"path" => ["id"], "value" => "first"} in changes["order"]
+      refute JSON.encode!(updates) =~ "unchanged"
+      refute JSON.encode!(updates) =~ "command-4"
+      sections = response["variables"]["value"]["sections"]
+
+      assert [%{"last_setter" => %{"conversation_item_id" => "variables-4"}}] =
+               sections["crm"]["properties"]
+
+      assert [
+               %{"last_setter" => nil},
+               %{"last_setter" => %{"conversation_item_id" => "edited"}},
+               %{"last_setter" => %{"conversation_item_id" => "variables-4"}}
+             ] = sections["order"]["properties"]
+
+      assert response["variables"]["value"]["source"] == "api"
+    end
+  end
+
+  test "clearing a previous decision has its own identity without reporting another callback" do
+    inspection = result()
+
+    item = %{
+      variable_snapshot()
+      | source: :data_request,
+        success: nil,
+        request_id: "84c6848e-dab5-4807-92e2-d38fb3b41cdb",
+        changed_paths_by_section: %{"order" => [["status"]]},
+        event_id: "cleared",
+        sections: %{"order" => %{revision: 2, value: %{"status" => nil}}}
+    }
+
+    history = CallHistory.new([], %VariableSnapshotHistory{snapshots: [item], latest: item})
+
+    plan = %{
+      inspection.prepared_call.plan
+      | call_variables: %{
+          sections: %{"order" => %{schema: %{"properties" => %{"status" => %{}}}}}
+        }
+    }
+
+    response =
+      CallInspectionPresenter.present(%{
+        inspection
+        | history: history,
+          prepared_call: %{inspection.prepared_call | plan: plan}
+      })
+
+    assert [
+             %{
+               "value" => %{
+                 "text" => "Data request decision cleared",
+                 "variable_update" => %{"decision_cleared" => true}
+               }
+             }
+           ] = response["timeline"]
+  end
+
   test "preserves canonical activity kinds for technical-event filtering" do
     inspection = result()
 

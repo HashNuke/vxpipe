@@ -4,6 +4,12 @@ defmodule Vxpipe.Calls.VariableActivityLawsTest do
   alias Vxpipe.Calls.VariableActivity
   @moduletag :laws
 
+  laws "a reset is not another response even though both belong to the same request" do
+    law(clear(), expects: VariableActivity.action(:data_request, nil) == :cleared)
+    law(reject(), expects: VariableActivity.action(:data_request, false) == :response)
+    law(silent(), expects: VariableActivity.action(:api, nil) == :api)
+  end
+
   # The presenter compares both changed paths and the touched sections
   # because a decision field may be unchanged in a successful response.
   laws "a hidden decision must not be inferred from its verdict" do

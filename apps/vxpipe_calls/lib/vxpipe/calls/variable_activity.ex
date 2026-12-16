@@ -6,14 +6,21 @@ defmodule Vxpipe.Calls.VariableActivity do
 
   alias Vxpipe.Calls.VariableSnapshotHistory
 
+  @derive {Inspect, except: [:payload]}
+  @enforce_keys [:id, :source, :event_id, :global_revision, :occurred_at, :action, :payload]
+  defstruct @enforce_keys
+
   def project(%VariableSnapshotHistory{} = history, definitions) do
     if Enum.any?(history.snapshots, &external?/1) do
       sections = if definitions, do: definitions.sections, else: %{}
 
-      projected =
-        history.snapshots
-        |> Enum.sort_by(& &1.global_revision)
-        |> Enum.map(&visible(&1, sections))
+      original = Enum.sort_by(history.snapshots, & &1.global_revision)
+      projected = Enum.map(original, &visible(&1, sections))
+
+      updates =
+        for {stored, permitted} <- Enum.zip(original, projected),
+            external?(permitted),
+            do: activity(permitted, action(stored.source, stored.success))
 
       # A hidden write may carry a newer visible value from a missing revision.
       # Keep the latest full permitted state independently of the visible events.
@@ -23,14 +30,33 @@ defmodule Vxpipe.Calls.VariableActivity do
       %{
         history: %VariableSnapshotHistory{snapshots: projected, latest: latest},
         visible_snapshots: snapshots,
-        updates: Enum.filter(snapshots, &external?/1)
+        updates: updates
       }
     else
       %{history: history, visible_snapshots: history.snapshots, updates: []}
     end
   end
 
-  def payload(update) do
+  # Only the trusted original distinguishes an engine reset from a callback
+  # whose verdict was withheld by a partial projection.
+  @doc false
+  def action(:data_request, nil), do: :cleared
+  def action(:data_request, _), do: :response
+  def action(:api, _), do: :api
+
+  defp activity(snapshot, action) do
+    %__MODULE__{
+      id: snapshot.id,
+      source: snapshot.source,
+      event_id: snapshot.event_id,
+      global_revision: snapshot.global_revision,
+      occurred_at: snapshot.occurred_at,
+      action: action,
+      payload: payload(snapshot, action)
+    }
+  end
+
+  defp payload(update, action) do
     changes =
       Map.new(update.changed_paths_by_section, fn {name, paths} ->
         {name, Enum.map(paths, &%{"path" => &1, "value" => field(update, name, &1)})}
@@ -42,6 +68,7 @@ defmodule Vxpipe.Calls.VariableActivity do
       "event_id" => update.event_id,
       "request_id" => update.request_id,
       "success" => update.success,
+      "decision_cleared" => if(action == :cleared, do: true),
       "changes" => changes
     }
     |> Map.reject(fn {_, value} -> is_nil(value) end)
