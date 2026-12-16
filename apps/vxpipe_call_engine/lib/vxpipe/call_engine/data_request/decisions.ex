@@ -11,14 +11,18 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
     end)
   end
 
-  def evidence(state, sections, except_id \\ nil) do
-    invalidate(state, fn owner ->
-      owner.lifecycle.id != except_id and
-        Enum.any?(owner.binding.settings.evidence_sections, &(&1 in sections))
-    end)
+  def evidence(state, sections, except_id \\ nil, notify \\ true) do
+    invalidate(
+      state,
+      fn owner ->
+        owner.lifecycle.id != except_id and
+          Enum.any?(owner.binding.settings.evidence_sections, &(&1 in sections))
+      end,
+      notify
+    )
   end
 
-  def invalidate(state, predicate) do
+  def invalidate(state, predicate, notify \\ true) do
     Enum.reduce(Map.keys(state.requests.owners), state, fn participant, acc ->
       owner = Map.fetch!(acc.requests.owners, participant)
       life = owner.lifecycle
@@ -31,17 +35,17 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
               subject: %{}
           })
 
-        clear(next, owner, :invalidated)
+        clear(next, owner, :invalidated, notify)
       else
         acc
       end
     end)
   end
 
-  def retry(state, %{lifecycle: %{success: false}} = owner), do: clear(state, owner, :retry)
+  def retry(state, %{lifecycle: %{success: false}} = owner), do: clear(state, owner, :retry, true)
   def retry(state, _), do: state
 
-  defp clear(state, %{lifecycle: %{success: nil}} = owner, reason) do
+  defp clear(state, %{lifecycle: %{success: nil}} = owner, reason, notify) do
     event = %{
       source: :data_request,
       request_id: owner.lifecycle.id,
@@ -54,10 +58,10 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
       changed_paths_by_section: %{}
     }
 
-    put_in(state.requests.pending[event.event_id], {nil, event})
+    if notify, do: put_in(state.requests.pending[event.event_id], {nil, event}), else: state
   end
 
-  defp clear(state, owner, reason) do
+  defp clear(state, owner, reason, notify) do
     %{section: name, variable: key} = owner.binding.settings.success_field
     section = Map.fetch!(state.sections, name)
     revision = section.revision + 1
@@ -83,10 +87,10 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
         sections: Map.put(state.sections, name, updated)
     }
 
-    next = put_in(next.requests.pending[event.event_id], {nil, event})
+    next = if notify, do: put_in(next.requests.pending[event.event_id], {nil, event}), else: next
     snapshot = ExternalPatch.snapshot(next, event)
     :ok = ArchivalPort.handoff(next.archival_port, snapshot)
     :ok = InspectionPort.offer(next.inspection_port, snapshot)
-    evidence(next, [name], owner.lifecycle.id)
+    evidence(next, [name], owner.lifecycle.id, notify)
   end
 end

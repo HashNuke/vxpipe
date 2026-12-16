@@ -15,9 +15,13 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
       )
       when tenant == state.tenant_id and call == state.call_id and
              incarnation == state.incarnation_id and is_binary(id) and byte_size(id) in 1..256 do
+    live = Map.get(auth, :live) === true
+
     with {:ok, principal} <- authorize(state, auth, id),
          {:ok, digest} <- digest(values),
          :ok <- validate_scope(state, principal, values) do
+      digest = {digest, live}
+
       case Map.fetch(state.requests.receipts, principal.key) do
         {:ok, {^digest, receipt}} -> {:ok, receipt, state, nil}
         {:ok, _} -> {:error, :conflict}
@@ -28,6 +32,10 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   end
 
   def apply_patch(_, _, _, _), do: {:error, :forbidden}
+
+  @doc false
+  def notification(true), do: :pending
+  def notification(_), do: :not_requested
 
   defp authorize(state, %{source: :data_request, destination: destination}, id) do
     case Map.fetch(state.requests.attempts, id) do
@@ -89,7 +97,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
         success: success,
         global_revision: revision,
         section_revisions: revisions,
-        notification: :pending
+        notification: notification(elem(digest, 1))
       }
 
       event =
@@ -100,7 +108,12 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
         })
 
       requests = put_in(requests.receipts[principal.key], {digest, receipt})
-      requests = put_in(requests.pending[event_id], {principal.key, event})
+
+      requests =
+        if receipt.notification == :pending,
+          do: put_in(requests.pending[event_id], {principal.key, event}),
+          else: requests
+
       next = %{state | requests: requests, sections: sections, global_revision: revision}
       {:ok, receipt, next, snapshot(next, event)}
     end
