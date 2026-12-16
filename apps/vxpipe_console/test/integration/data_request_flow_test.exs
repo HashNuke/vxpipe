@@ -55,6 +55,10 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
              "customer" => %{"value" => nil, "revision" => 0}
            }
 
+    for inaccessible <- ["", "invalid", "d128b426-bc34-4636-843c-c61a7763b30e", active.call.id] do
+      assert callback(c, inaccessible, c.issued).status == 404
+    end
+
     assert callback(c, id, c.foreign).status == 404
 
     for invalid <- [
@@ -88,6 +92,29 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
 
     assert pending["committed_at"] == DateTime.to_iso8601(receipt.committed_at)
     assert pending["event_id"] == receipt.event_id
+
+    # Replay identical values with a different wire representation.
+    reordered = """
+    { "variables": {
+      "customer": {"tier":"gold", "name":"Sam", "marketing_opt_in":false},
+      "crm_info": {"customer_id":"C42", "acquired":true}
+    }}
+    """
+
+    assert JSON.decode!(reordered) == %{"variables" => @values}
+
+    {:ok, replay} =
+      Req.post(c.api <> "/api/data-requests/" <> id,
+        headers: [
+          {"authorization", "Bearer " <> c.issued.callback_token},
+          {"content-type", "application/json"}
+        ],
+        body: reordered,
+        retry: false
+      )
+
+    assert replay.status == 202
+    assert replay.body == pending
 
     assert callback(c, id, c.issued, put_in(@values, ["crm_info", "acquired"], false)).status ==
              409
@@ -243,6 +270,10 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert %{202 => 3, 409 => 3} =
              Enum.frequencies_by(results, fn {_, response} -> response.status end)
 
+    for {_, %{status: 409, body: body}} <- results do
+      assert body == %{"error" => %{"code" => "conflict", "retryable" => false}}
+    end
+
     [{winning, receipt}] =
       for({fields, %{status: 202, body: body}} <- results, do: {fields, body}) |> Enum.uniq()
 
@@ -254,6 +285,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     refute_receive {:test_agent_runtime_stream, _, _}, 150
     assert {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
     finish(c, active)
+    refute_received {:test_agent_runtime_stream, _, _}
     result = details(c, active, principal, 1)
 
     assert [update] =
@@ -289,6 +321,8 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     reply(speaker, participant, "speaker", "OK")
     assert_receive {:test_agent_runtime_stream, model, expired}, 8_000
     assert System.monotonic_time(:millisecond) - before_lookup >= 3_000
+    {:ok, expiry, _} = DateTime.from_iso8601(first["expires_at"])
+    assert DateTime.diff(DateTime.utc_now(), expiry, :millisecond) >= 0
     event = List.last(expired.messages)
     assert event.origin == :engine
 

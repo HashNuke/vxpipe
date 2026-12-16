@@ -54,7 +54,8 @@ defmodule Vxpipe.CallEngine.DataRequest.DeliveryTest do
     assert :accepted = Delivery.run(attempt, opts)
     assert_received {:registered, ^id}
 
-    assert_received {:signed, "destination", ^id, body, first}
+    destination = attempt.binding.destination.id
+    assert_received {:signed, ^destination, ^id, body, first}
     assert_received {:post, [{"webhook-id", ^id}, {"test-time", ^first}], ^body}
 
     assert %{"request_id" => ^id, "caller" => %{"name" => "Test caller", "messages" => ["Hello"]}} =
@@ -62,11 +63,11 @@ defmodule Vxpipe.CallEngine.DataRequest.DeliveryTest do
 
     assert_received {:paused, initial}
     assert initial in 1_000..1_250
-    assert_received {:signed, "destination", ^id, ^body, second}
+    assert_received {:signed, ^destination, ^id, ^body, second}
     assert_received {:post, [{"webhook-id", ^id}, {"test-time", ^second}], ^body}
     assert_received {:paused, final}
     assert final in 2_000..2_500
-    assert_received {:signed, "destination", ^id, ^body, third}
+    assert_received {:signed, ^destination, ^id, ^body, third}
     assert_received {:post, [{"webhook-id", ^id}, {"test-time", ^third}], ^body}
     assert first < second and second < third
     refute_received {:registered, _}
