@@ -11,7 +11,9 @@ defmodule Vxpipe.Calls.VariableActivity do
   defstruct @enforce_keys
 
   def project(%VariableSnapshotHistory{} = history, definitions) do
-    if Enum.any?(history.snapshots, &external?/1) do
+    # Legacy private histories without pinned declarations preserve their
+    # original shape. With declarations, apply them from the baseline on.
+    if definitions != nil or Enum.any?(history.snapshots, &external?/1) do
       sections = if definitions, do: definitions.sections, else: %{}
 
       original = Enum.sort_by(history.snapshots, & &1.global_revision)
@@ -111,37 +113,71 @@ defmodule Vxpipe.Calls.VariableActivity do
         {name, %{section | value: select(section.value, definition.schema)}}
       end
 
-    if external?(snapshot) do
-      groups = permitted_paths(snapshot.changed_paths_by_section, sections, definitions)
+    filtered = %{snapshot | sections: sections}
 
-      if map_size(groups) > 0 do
-        original = Map.take(snapshot.sections, Map.keys(snapshot.changed_paths_by_section))
-        shown = Map.take(sections, Map.keys(groups))
-        complete? = groups == snapshot.changed_paths_by_section and original == shown
-
-        %{
-          snapshot
-          | sections: sections,
-            changed_paths_by_section: groups,
-            success: outcome(complete?, snapshot.success)
-        }
-      else
-        %{
-          snapshot
-          | sections: sections,
-            id: nil,
-            source: nil,
-            event_id: nil,
-            request_id: nil,
-            command_id: nil,
-            correlation_id: nil,
-            changed_paths_by_section: nil,
-            success: nil
-        }
-      end
-    else
-      %{snapshot | sections: sections}
+    cond do
+      external?(snapshot) -> external(snapshot, filtered, definitions)
+      snapshot.source in [:model, :dtmf] -> participant(snapshot, filtered, definitions)
+      true -> filtered
     end
+  end
+
+  defp external(snapshot, filtered, definitions) do
+    groups = permitted_paths(snapshot.changed_paths_by_section, filtered.sections, definitions)
+
+    if map_size(groups) > 0 do
+      original = Map.take(snapshot.sections, Map.keys(snapshot.changed_paths_by_section))
+      shown = Map.take(filtered.sections, Map.keys(groups))
+      complete? = groups == snapshot.changed_paths_by_section and original == shown
+
+      %{
+        filtered
+        | changed_paths_by_section: groups,
+          success: outcome(complete?, snapshot.success)
+      }
+    else
+      conceal(filtered)
+    end
+  end
+
+  defp participant(original, snapshot, definitions) do
+    name = snapshot.section
+
+    with {:ok, definition} <- Map.fetch(definitions, name),
+         {:ok, shown} <- Map.fetch(snapshot.sections, name),
+         paths = snapshot.changed_paths,
+         kept = paths && Enum.filter(paths, &declared?(definition.schema, &1)),
+         true <- attributable?(paths, kept, shown === Map.get(original.sections, name)) do
+      %{snapshot | changed_paths: kept}
+    else
+      _ -> conceal(snapshot)
+    end
+  end
+
+  @doc false
+  def attributable?(nil, nil, complete?), do: complete?
+  def attributable?([], [], _), do: true
+  def attributable?(_, [_ | _], _), do: true
+  def attributable?(_, _, _), do: false
+
+  defp conceal(snapshot) do
+    %{
+      snapshot
+      | id: nil,
+        source: nil,
+        event_id: nil,
+        request_id: nil,
+        command_id: nil,
+        correlation_id: nil,
+        participant_id: nil,
+        activation_id: nil,
+        source_participant_id: nil,
+        section: nil,
+        section_revision: nil,
+        changed_paths: nil,
+        changed_paths_by_section: nil,
+        success: nil
+    }
   end
 
   # An unchanged flag can still carry a verdict. A partial selection
