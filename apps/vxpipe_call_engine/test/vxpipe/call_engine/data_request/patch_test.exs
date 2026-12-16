@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
   use ExUnit.Case, async: true
   import Vxpipe.CallEngine.CallVariablesFixture
-  alias Vxpipe.CallEngine.Flow
+  import Vxpipe.CallEngine.DataRequestFixture
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.CallVariables.{BaselineSnapshot, UpdateSnapshot}
 
@@ -11,13 +11,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     send(writer, {:test_archive_write_result, :ok})
     assert {:dispatch, attempt} = CallVariables.request_data(server, context)
 
-    auth = %{
-      tenant_id: attempt.tenant_id,
-      call_id: attempt.call_id,
-      incarnation_id: attempt.incarnation_id,
-      source: :data_request,
-      destination: destination
-    }
+    auth = callback(attempt, destination)
 
     id = attempt.id
 
@@ -106,7 +100,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     {server, context, destination} = data_room(evidence: ["intake"])
     {:dispatch, request} = CallVariables.request_data(server, context)
     principal = Map.take(request, [:tenant_id, :call_id, :incarnation_id])
-    auth = Map.merge(principal, %{source: :data_request, destination: destination})
+    auth = callback(request, destination)
 
     api =
       Map.merge(principal, %{
@@ -150,6 +144,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              CallVariables.patch(server, auth, earlier.id, %{"customer" => %{"verified" => true}})
 
     {:dispatch, attempt} = CallVariables.request_data(server, context)
+    auth = callback(attempt, destination)
     values = %{"customer" => %{"found" => true}}
 
     assert {:ok, %{superseded_at: %DateTime{}, queued_at: nil} = first} =
@@ -161,11 +156,164 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              CallVariables.briefing_values(server)
   end
 
+  test "only the room can establish the recipient and a new activation can respond for its own binding" do
+    alias Vxpipe.CallEngine.Command.PatchVariables
+    alias Vxpipe.CallEngine.RoomAuthority.{State, VariableUpdates}
+    {server, context, destination} = data_room(protected: true, second: true)
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    other = %{context | agent_participant_id: "part_second", activation_id: "act_second"}
+    {:dispatch, second} = CallVariables.request_data(server, other)
+
+    agent = %{flow_key: "reception", kind: :agent, participant_id: attempt.participant_id}
+
+    old = %{flow_key: "second", kind: :agent, participant_id: second.participant_id}
+    plan = %{participants: %{"reception" => agent, "second" => old}}
+
+    room =
+      struct(State,
+        snapshot: %{incarnation_id: context.incarnation_id},
+        startup_ready?: true,
+        participant_transfer_runtime: %{plan: plan},
+        participant_ids: MapSet.new([attempt.participant_id, second.participant_id]),
+        committed_departures: MapSet.new([second.participant_id]),
+        participant_roles: %{second.participant_id => :agent, attempt.participant_id => :agent},
+        pending_participant_transfer: %{
+          handoff: %{stage: :releasing},
+          request: %{destination_participant_id: attempt.participant_id}
+        },
+        text_capability: %{
+          participant_id: second.participant_id,
+          activation_id: second.activation_id,
+          pid: self()
+        }
+      )
+
+    for role <- [:human, :monitor] do
+      reassigned = put_in(room.participant_roles[attempt.participant_id], role)
+      assert VariableUpdates.recipients(reassigned) == %{}
+    end
+
+    # A generic join with the same ID cannot stand in for an agent activation.
+    assert VariableUpdates.recipients(%{room | pending_participant_transfer: nil}) == %{}
+
+    current = %{
+      room
+      | pending_participant_transfer: nil,
+        text_capability: %{
+          participant_id: attempt.participant_id,
+          activation_id: "new",
+          pid: self()
+        }
+    }
+
+    assert VariableUpdates.recipients(current) == %{"reception" => attempt.participant_id}
+
+    spoofed = callback(second, destination)
+    absent = PatchVariables.new(spoofed, second.id, %{"customer" => %{"verified" => true}})
+
+    assert {:reply, {:ok, %{failure_reason: :participant_unavailable}}, ^room} =
+             VariableUpdates.apply_patch(absent, room)
+
+    present = PatchVariables.new(spoofed, attempt.id, %{"customer" => %{"found" => true}})
+
+    assert {:reply, {:ok, %{success: true, global_revision: 1}}, ^room} =
+             VariableUpdates.apply_patch(present, room)
+  end
+
+  test "a missing requester consumes only the request and its failed receipt survives their return" do
+    {server, context, destination} = data_room(archive_handoff: open_archive())
+    assert_receive {:test_archive_write, writer, %BaselineSnapshot{}}
+    send(writer, {:test_archive_write_result, :ok})
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+    absent = %{principal | recipients: %{"billing" => attempt.participant_id}}
+    original = CallVariables.briefing_values(server)
+    values = %{"customer" => %{"found" => true}, "intake" => %{"note" => "confidential"}}
+    id = attempt.id
+
+    assert {:error, :invalid_patch} =
+             CallVariables.patch(server, absent, id, %{"customer" => %{"found" => "true"}})
+
+    assert {:ok,
+            %{request_id: ^id, failed_at: %DateTime{}, failure_reason: :participant_unavailable} =
+              failure} =
+             CallVariables.patch(server, absent, id, values)
+
+    refute Map.has_key?(failure, :committed_at)
+    refute Map.has_key?(failure, :success)
+
+    assert {:error, :conflict} =
+             CallVariables.patch(
+               server,
+               principal,
+               id,
+               Map.put(values, "invalid", %{"secret" => true})
+             )
+
+    assert {:error, :conflict} =
+             CallVariables.patch(
+               server,
+               principal,
+               id,
+               put_in(values, ["customer", "unknown"], "x")
+             )
+
+    assert {:ok, ^failure} = CallVariables.patch(server, principal, id, values)
+
+    assert {:error, :conflict} =
+             CallVariables.patch(
+               server,
+               principal,
+               id,
+               put_in(values, ["customer", "found"], false)
+             )
+
+    assert CallVariables.briefing_values(server) == original
+    state = :sys.get_state(server)
+    assert state.global_revision == 0
+    assert state.requests.pending == %{}
+    assert state.requests.owners[context.agent_participant_id].lifecycle.success == nil
+    refute_received {:test_archive_write, _, %UpdateSnapshot{}}
+  end
+
+  test "reverse callbacks for a shared endpoint cannot write for an absent agent even on a section conflict" do
+    {server, context, destination} = data_room(second: true)
+    {:dispatch, first} = CallVariables.request_data(server, context)
+    other = %{context | agent_participant_id: "part_second", activation_id: "act_second"}
+    {:dispatch, second} = CallVariables.request_data(server, other)
+    auth = callback(second, destination)
+
+    assert {:ok, %{global_revision: 1}} =
+             CallVariables.patch(server, auth, second.id, %{"customer" => %{"verified" => true}})
+
+    original = CallVariables.briefing_values(server)
+
+    assert {:ok, %{failure_reason: :participant_unavailable}} =
+             CallVariables.patch(server, auth, first.id, %{"customer" => %{"found" => true}})
+
+    assert CallVariables.briefing_values(server) == original
+    assert :sys.get_state(server).global_revision == 1
+    assert map_size(:sys.get_state(server).requests.pending) == 1
+  end
+
   test "an admitted request routes by its authenticated destination and ID only for that writer's lifetime" do
     {server, context, destination} = data_room()
     {:dispatch, request} = CallVariables.request_data(server, context)
     id = request.id
-    route = Map.take(request, [:tenant_id, :call_id, :room_id, :incarnation_id])
+    assert request.participant_key == "reception"
+    assert DateTime.diff(request.expires_at, request.requested_at) == 120
+
+    route =
+      Map.take(request, [
+        :tenant_id,
+        :call_id,
+        :room_id,
+        :incarnation_id,
+        :participant_key,
+        :participant_id,
+        :activation_id
+      ])
+
     assert {:ok, ^route} = Vxpipe.CallEngine.data_request_target(destination, id)
 
     for pin <- [
@@ -206,13 +354,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
                "intake" => %{"note" => "new"}
              })
 
-    auth = %{
-      tenant_id: request.tenant_id,
-      call_id: request.call_id,
-      incarnation_id: request.incarnation_id,
-      source: :data_request,
-      destination: destination
-    }
+    auth = callback(request, destination)
 
     assert {:error, :conflict} =
              CallVariables.patch(server, auth, request.id, %{
@@ -279,7 +421,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     {server, context, destination} = data_room(evidence: ["intake"])
     {:dispatch, request} = CallVariables.request_data(server, context)
     principal = Map.take(request, [:tenant_id, :call_id, :incarnation_id])
-    auth = Map.merge(principal, %{source: :data_request, destination: destination})
+    auth = callback(request, destination)
 
     api =
       Map.merge(principal, %{source: :api, principal_id: "writer", outputs: destination.fields})
@@ -305,11 +447,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     {server, context, destination} = data_room()
     {:dispatch, request} = CallVariables.request_data(server, context)
 
-    auth =
-      Map.merge(Map.take(request, [:tenant_id, :call_id, :incarnation_id]), %{
-        source: :data_request,
-        destination: destination
-      })
+    auth = callback(request, destination)
 
     assert {:ok, _} =
              CallVariables.patch(server, auth, request.id, %{"customer" => %{"found" => false}})
@@ -338,11 +476,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     {server, context, destination} = data_room(protected: true, evidence: ["intake"])
     {:dispatch, request} = CallVariables.request_data(server, context)
 
-    auth =
-      Map.merge(Map.take(request, [:tenant_id, :call_id, :incarnation_id]), %{
-        source: :data_request,
-        destination: destination
-      })
+    auth = callback(request, destination)
 
     access = fn caller, action ->
       Access.allowed?(
@@ -544,8 +678,6 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     refute Access.transfer?(plan, %{request | connection_id: "old"})
   end
 
-  def check(:available, _), do: :ok
-
   def check(recipient, pin) do
     send(recipient, {:check_pin, self(), pin})
 
@@ -644,123 +776,5 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              {context.connection_id, context.attachment},
              {:transfer, "billing"}
            )
-  end
-
-  defp callback(attempt, destination) do
-    Map.merge(Map.take(attempt, [:tenant_id, :call_id, :incarnation_id]), %{
-      source: :data_request,
-      destination: destination
-    })
-  end
-
-  defp data_room(options \\ []) do
-    options = Keyword.put_new(options, :data_request_source, {__MODULE__, :available})
-    {second, options} = Keyword.pop(options, :second, false)
-    {protected, options} = Keyword.pop(options, :protected, false)
-    {evidence, options} = Keyword.pop(options, :evidence, [])
-
-    input =
-      flow_input()
-      |> put_in([:call_variables, :sections, "customer", :schema, "properties", "found"], %{
-        "type" => "boolean"
-      })
-      |> put_in([:call_variables, :sections, "customer", :schema, "properties", "verified"], %{
-        "type" => "boolean"
-      })
-      |> put_in([:participants, "reception", :tools], %{
-        "data_request" => %{
-          type: "platform",
-          tool: "data_request",
-          settings: %{
-            url: "https://example.com/crm",
-            export_approved: true,
-            evidence_sections: evidence,
-            success_field: %{section: "customer", variable: "found"}
-          }
-        }
-      })
-
-    plan = resolved_plan(input)
-    {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
-    settings = flow.participants["reception"].tools["data_request"].settings
-
-    settings =
-      if protected,
-        do: %{settings | protected_transfers: ["billing"], protected_tools: ["lookup"]},
-        else: settings
-
-    outputs = %{"customer" => ["found", "id"], "intake" => ["note", "priority"]}
-
-    destination = %{
-      id: "destination",
-      tenant: plan.tenant_id,
-      revision: 1,
-      url: settings.url,
-      fields:
-        if(second, do: Map.put(outputs, "customer", ["found", "id", "verified"]), else: outputs)
-    }
-
-    binding = %{
-      flow: %{flow_id: "support", name: "Support", published_version: 3},
-      settings: settings,
-      destination: destination,
-      outputs: outputs
-    }
-
-    plan = %{plan | data_requests: %{"reception" => binding}}
-    owner = plan.participants["reception"]
-
-    plan =
-      if second do
-        other = %{
-          owner
-          | participant_id: "part_second",
-            activation_id: "act_second",
-            flow_key: "second"
-        }
-
-        binding = put_in(binding.settings.success_field.variable, "verified")
-        binding = put_in(binding.outputs["customer"], ["verified", "id"])
-
-        plan
-        |> put_in([Access.key!(:participants), "second"], other)
-        |> put_in([Access.key!(:data_requests), "second"], binding)
-      else
-        plan
-      end
-
-    context = %{
-      tenant_id: plan.tenant_id,
-      room_id: plan.room_id,
-      incarnation_id: if(protected, do: "rinc-protected", else: "rinc-test"),
-      agent_participant_id: owner.participant_id,
-      activation_id: owner.activation_id,
-      source_participant_id: plan.participants["caller"].participant_id,
-      connection_id: "c",
-      attachment: make_ref(),
-      tool_call_id: "lookup"
-    }
-
-    server =
-      start_supervised!(
-        {CallVariables,
-         [
-           plan: plan,
-           incarnation_id: if(protected, do: "rinc-protected", else: "rinc-test"),
-           register: protected
-         ] ++ options},
-        significant: false
-      )
-
-    :ok =
-      CallVariables.caller_connection(
-        server,
-        context.source_participant_id,
-        :attach,
-        context.connection_id,
-        context.attachment
-      )
-
-    {server, context, destination}
   end
 end
