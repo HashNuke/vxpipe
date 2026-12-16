@@ -24,7 +24,8 @@ export type EditorLookups = {
   toolCatalog?: ToolCatalog;
 };
 export type AvailableTool = Pick<ToolSelection, "type" | "tool" | "integration"> & { description: string; registered_name?: string };
-export type ToolCatalog = { tools: AvailableTool[]; mcpAvailable: boolean; integrationLabels?: Record<string, string> };
+export type DataDestination = { url: string; fields: Record<string, string[]> };
+export type ToolCatalog = { destinations?: DataDestination[]; tools: AvailableTool[]; mcpAvailable: boolean; integrationLabels?: Record<string, string> };
 
 export function integrationLabel(catalog: ToolCatalog, id: string) {
   const labels = catalog.integrationLabels;

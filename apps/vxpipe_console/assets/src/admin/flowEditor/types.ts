@@ -31,7 +31,18 @@ type LegacyFirstMessage = { mode: "generated" } | { mode: "fixed"; text: string 
 export type TransferHistory =
   | { mode: "fresh" | "all_spoken" | "selected" }
   | { mode: "last_n_spoken"; turns: number };
+export type DataRequestSettings = {
+  url: string;
+  timeout_seconds: number;
+  retry_limit: number;
+  success_field: { section: string; variable: string };
+  export_approved: boolean;
+  evidence_sections: string[];
+  protected_transfers: string[];
+  protected_tools: string[];
+};
 export type ToolSelection = {
+  settings?: DataRequestSettings;
   type: "host" | "mcp" | "platform";
   tool: string;
   integration?: string;

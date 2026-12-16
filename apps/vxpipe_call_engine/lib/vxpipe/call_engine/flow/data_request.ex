@@ -10,9 +10,19 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
   @message "The flow is invalid."
   @enforce_keys [:url, :timeout_seconds, :retry_limit, :success_field]
   @derive {Inspect, except: [:url]}
-  defstruct @enforce_keys
+  @policy [
+    export_approved: false,
+    evidence_sections: [],
+    protected_tools: [],
+    protected_transfers: []
+  ]
+  defstruct @enforce_keys ++ @policy
 
   @type t :: %__MODULE__{
+          export_approved: boolean(),
+          evidence_sections: [String.t()],
+          protected_tools: [String.t()],
+          protected_transfers: [String.t()],
           url: String.t(),
           timeout_seconds: pos_integer(),
           retry_limit: non_neg_integer(),
@@ -23,7 +33,14 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
     path = path ++ ["settings"]
 
     with {:ok, config} <-
-           Validation.normalize_map(input[:settings], @enforce_keys, @code, @message, path),
+           Validation.normalize_map(
+             input[:settings],
+             @enforce_keys ++ Keyword.keys(@policy),
+             @code,
+             @message,
+             path
+           ),
+         {:ok, policy} <- policy(config, path),
          :ok <- validate_url(config[:url], path),
          {:ok, timeout} <-
            Validation.positive_integer(
@@ -36,6 +53,10 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
          {:ok, field} <- success_field(config[:success_field], path ++ ["success_field"]) do
       {:ok,
        %__MODULE__{
+         export_approved: policy.export_approved,
+         evidence_sections: policy.evidence_sections,
+         protected_tools: policy.protected_tools,
+         protected_transfers: policy.protected_transfers,
          url: config.url,
          timeout_seconds: timeout,
          retry_limit: retries,
@@ -51,6 +72,21 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
     do: invalid(path ++ ["settings"], "is only supported for data_request")
 
   def settings(_, _, _, _, _), do: {:ok, nil}
+
+  defp policy(config, path) do
+    values = Map.merge(Map.new(@policy), config)
+
+    if is_boolean(values.export_approved) and
+         Enum.all?(
+           [values.evidence_sections, values.protected_tools, values.protected_transfers],
+           &valid_names?/1
+         ), do: {:ok, values}, else: invalid(path, "invalid export approval or protection policy")
+  end
+
+  defp valid_names?(names) when is_list(names),
+    do: Enum.uniq(names) == names and Enum.all?(names, &is_binary/1)
+
+  defp valid_names?(_), do: false
 
   defp validate_url(url, path) do
     with {:ok, value} <- Validation.string(url, @code, @message, path ++ ["url"], maximum: 2048),
@@ -95,7 +131,16 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
       path = ["participants", key, "tools", "data_request", "settings", "success_field"]
       access = Map.get(owner.variable_permissions.grants, field.section)
 
+      settings = owner.tools["data_request"].settings
+
       cond do
+        not valid_references?(owner, settings) ->
+          {:halt,
+           invalid(
+             Enum.drop(path, -1),
+             "check evidence sections, protected tools and transfer destinations"
+           )}
+
         not exclusive_read?(access, MapSet.member?(writers, field.section)) ->
           {:halt,
            invalid(path, "choose a section this agent can read and no participant can write")}
@@ -110,6 +155,15 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
           {:cont, :ok}
       end
     end)
+  end
+
+  defp valid_references?(owner, settings) do
+    Enum.all?(settings.evidence_sections, &Map.has_key?(owner.variable_permissions.grants, &1)) and
+      Enum.all?(settings.protected_transfers, &(&1 in owner.transfers)) and
+      Enum.all?(
+        settings.protected_tools,
+        &(&1 != "data_request" and Map.has_key?(owner.tools, &1))
+      )
   end
 
   @doc false
