@@ -24,7 +24,7 @@ defmodule Vxpipe.CallEngine.CallVariables.UpdateSnapshot do
     :source_policy,
     :occurred_at
   ]
-  defstruct @enforce_keys ++ [:changed_paths]
+  defstruct @enforce_keys ++ [:changed_paths, :changed_paths_by_section, :request_id, :success]
 
   @type section_snapshot :: %{revision: non_neg_integer(), value: nil | map()}
   @type t :: %__MODULE__{
@@ -34,15 +34,18 @@ defmodule Vxpipe.CallEngine.CallVariables.UpdateSnapshot do
           call_id: String.t(),
           room_id: String.t(),
           incarnation_id: String.t(),
-          participant_id: String.t(),
-          activation_id: String.t(),
-          source_participant_id: String.t(),
+          participant_id: String.t() | nil,
+          activation_id: String.t() | nil,
+          source_participant_id: String.t() | nil,
           correlation_id: String.t(),
-          source: :model | :dtmf,
+          source: :model | :dtmf | :api | :data_request,
+          request_id: String.t() | nil,
+          success: boolean() | nil,
+          changed_paths_by_section: map() | nil,
           event_id: String.t(),
           changed_paths: [[String.t()]] | nil,
-          section: String.t(),
-          section_revision: non_neg_integer(),
+          section: String.t() | nil,
+          section_revision: non_neg_integer() | nil,
           global_revision: non_neg_integer(),
           sections: %{String.t() => section_snapshot()},
           source_policy: map(),

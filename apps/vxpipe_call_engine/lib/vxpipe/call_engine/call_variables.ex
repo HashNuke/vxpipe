@@ -45,6 +45,9 @@ defmodule Vxpipe.CallEngine.CallVariables do
     end
   end
 
+  def patch(server, principal, id, variables),
+    do: GenServer.call(server, {:patch, principal, id, variables}, @call_timeout)
+
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)
 
@@ -144,6 +147,26 @@ defmodule Vxpipe.CallEngine.CallVariables do
     {:reply, result, state}
   end
 
+  def handle_call({:patch, principal, id, variables}, _from, state) do
+    case Vxpipe.CallEngine.CallVariables.ExternalPatch.apply_patch(
+           state,
+           principal,
+           id,
+           variables
+         ) do
+      {:ok, receipt, next, snapshot} ->
+        if snapshot do
+          :ok = ArchivalPort.handoff(next.archival_port, snapshot)
+          :ok = InspectionPort.offer(next.inspection_port, snapshot)
+        end
+
+        {:reply, {:ok, receipt}, next}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, state}
+    end
+  end
+
   def handle_call({:request_data, context}, _from, state) do
     {reply, next} = Vxpipe.CallEngine.DataRequest.Ledger.admit(state, context)
     {:reply, reply, next}
@@ -167,6 +190,16 @@ defmodule Vxpipe.CallEngine.CallVariables do
          :ok <- validate_candidate(candidate, section),
          :ok <- ensure_snapshot_size(candidate) do
       persist_update(command, state, section, candidate)
+    end
+  end
+
+  @doc false
+  def merge_external(section, patch) do
+    with {:ok, candidate} <- update_candidate({:merge, patch}, section),
+         :ok <- validate_candidate(candidate, section),
+         :ok <- ensure_snapshot_size(candidate) do
+      {:ok, %{section | value: candidate, revision: section.revision + 1},
+       changed_paths(section.value || %{}, candidate, [])}
     end
   end
 
@@ -396,7 +429,8 @@ defmodule Vxpipe.CallEngine.CallVariables do
     }
   end
 
-  defp snapshot_sections(sections) do
+  @doc false
+  def snapshot_sections(sections) do
     Map.new(sections, fn {name, current} ->
       {name, %{revision: current.revision, value: current.value}}
     end)

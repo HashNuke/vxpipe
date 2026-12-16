@@ -61,11 +61,16 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
   def decision(_, false, true), do: :requested
   def decision(_, false, false), do: :exhausted
 
-  def settle(%{id: id, pending: true, deadline: deadline} = state, id, success, now)
-      when is_boolean(success) and now < deadline,
-      do: {:ok, %{state | pending: false, success: success}}
+  def settle(state, id, success, now) when is_boolean(success) do
+    if settleable?(state.pending, state.id == id, now < state.deadline),
+      do: {:ok, %{state | pending: false, success: success}},
+      else: {:error, :expired}
+  end
 
   def settle(_, _, _, _), do: {:error, :expired}
+  @doc false
+  def settleable?(pending, matches, timely), do: pending and matches and timely
+
   def invalidate(state), do: %{state | pending: false, success: nil}
 
   defp uuid do

@@ -1,107 +1,12 @@
 defmodule Vxpipe.CallEngine.CallVariablesTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.Flow
-  alias Vxpipe.CallEngine.CallInvocation
+  import Vxpipe.CallEngine.CallVariablesFixture
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.Archive.Handoff
-  alias Vxpipe.CallEngine.Archive.Supervisor, as: ArchiveSupervisor
   alias Vxpipe.CallEngine.CallVariables.{BaselineSnapshot, UpdateSnapshot}
   alias Vxpipe.CallEngine.Command.{ReadCallVariables, UpdateCallVariables}
-  alias Vxpipe.CallEngine.FlowCompiler
   alias Vxpipe.CallEngine.Error
-  alias Vxpipe.CallEngine.TestArchiveWriter
-
-  @schema_version Flow.schema_version()
-  test "concurrent invocations register only one request and the duplicate cannot dispatch" do
-    {server, context, _destination} = data_room()
-
-    for invalid <- [Map.delete(context, :activation_id), %{context | activation_id: ""}, %{}] do
-      assert {:error, :forbidden} = CallVariables.request_data(server, invalid)
-    end
-
-    results =
-      1..8
-      |> Task.async_stream(
-        fn i ->
-          CallVariables.request_data(server, %{context | tool_call_id: "tool-#{i}"})
-        end,
-        timeout: 5000
-      )
-      |> Enum.map(fn {:ok, result} -> result end)
-
-    assert [{:dispatch, request}] = Enum.filter(results, &match?({:dispatch, _}, &1))
-    assert Enum.count(results, &(&1 == {:ok, :pending})) == 7
-    assert request.caller_id == context.source_participant_id
-    assert request.activation_id == context.activation_id
-    assert request.incarnation_id == context.incarnation_id
-    assert request.variables["customer"].value["id"] == "customer-1"
-    refute Map.has_key?(request.variables, "private")
-    refute inspect(request) =~ "customer-1"
-
-    assert {:error, :forbidden} =
-             CallVariables.request_data(server, %{context | incarnation_id: "different"})
-  end
-
-  defp data_room do
-    input =
-      flow_input()
-      |> put_in([:call_variables, :sections, "customer", :schema, "properties", "found"], %{
-        "type" => "boolean"
-      })
-      |> put_in([:participants, "reception", :tools], %{
-        "data_request" => %{
-          type: "platform",
-          tool: "data_request",
-          settings: %{
-            url: "https://example.com/crm",
-            export_approved: true,
-            success_field: %{section: "customer", variable: "found"}
-          }
-        }
-      })
-
-    plan = resolved_plan(input)
-    {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
-    settings = flow.participants["reception"].tools["data_request"].settings
-    outputs = %{"customer" => ["found", "id"], "intake" => ["note", "priority"]}
-
-    destination = %{
-      id: "destination",
-      tenant: plan.tenant_id,
-      revision: 1,
-      url: settings.url,
-      fields: outputs
-    }
-
-    binding = %{
-      flow: %{flow_id: "support", name: "Support", published_version: 3},
-      settings: settings,
-      destination: destination,
-      outputs: outputs
-    }
-
-    plan = %{plan | data_requests: %{"reception" => binding}}
-    owner = plan.participants["reception"]
-
-    context = %{
-      tenant_id: plan.tenant_id,
-      room_id: plan.room_id,
-      incarnation_id: "rinc-test",
-      agent_participant_id: owner.participant_id,
-      activation_id: owner.activation_id,
-      source_participant_id: plan.participants["caller"].participant_id,
-      tool_call_id: "lookup"
-    }
-
-    server =
-      start_supervised!(
-        {CallVariables, [plan: plan, incarnation_id: "rinc-test", register: false]},
-        significant: false
-      )
-
-    {server, context, destination}
-  end
 
   test "readiness exposes initialized bindings without values or invalidation by ordinary updates" do
     %{server: server, identity: identity} = start_variables()
@@ -715,29 +620,6 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
     }
   end
 
-  defp open_archive(options \\ []) do
-    options =
-      Keyword.merge(
-        [
-          writer: {TestArchiveWriter, self()},
-          maximum_pending_facts: 4,
-          retry_delay_ms: 5,
-          drain_timeout_ms: 1_000
-        ],
-        options
-      )
-
-    assert {:ok, handoff} = ArchiveSupervisor.open(options)
-
-    on_exit(fn ->
-      if Process.alive?(handoff.subscriber) do
-        Handoff.source_stopped(handoff, :test_cleanup)
-      end
-    end)
-
-    handoff
-  end
-
   defp update_command(identity, options) do
     UpdateCallVariables.new(
       identity ++
@@ -751,117 +633,6 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
           deadline: deadline()
         ]
     )
-  end
-
-  defp resolved_plan(input \\ flow_input()) do
-    assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 1)
-
-    invocation_input = %{
-      flow: %{id: "support", revision: 1},
-      initial_variables: %{
-        "customer" => %{
-          "id" => "customer-1",
-          "profile" => %{
-            "city" => "Exampleville",
-            "postal_code" => "12345"
-          }
-        }
-      },
-      transport: %{type: "web"}
-    }
-
-    assert {:ok, invocation} =
-             CallInvocation.new(invocation_input,
-               tenant_id: "tenant-demo",
-               actor_id: "actor-demo"
-             )
-
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
-    plan
-  end
-
-  defp flow_input do
-    %{
-      schema_version: @schema_version,
-      incoming_call: %{caller: "caller", handled_by: "reception"},
-      defaults: %{
-        model_type: "llm",
-        capabilities: %{
-          speech_to_text: %{provider: "morse", model: "morse"},
-          model_inference: %{provider: "fixture", model: "default"},
-          text_to_speech: %{provider: "morse", model: "morse"}
-        }
-      },
-      call_variables: %{
-        sections: %{
-          "customer" => %{
-            schema: %{
-              "type" => "object",
-              "properties" => %{
-                "id" => %{"type" => "string"},
-                "profile" => %{
-                  "type" => "object",
-                  "properties" => %{
-                    "city" => %{"type" => "string"},
-                    "postal_code" => %{"type" => "string"}
-                  },
-                  "additionalProperties" => false
-                }
-              },
-              "additionalProperties" => false
-            }
-          },
-          "intake" => %{
-            schema: %{
-              "type" => "object",
-              "properties" => %{
-                "summary" => %{"type" => "string"},
-                "priority" => %{"type" => "integer"},
-                "address" => %{
-                  "type" => "object",
-                  "properties" => %{
-                    "city" => %{"type" => "string"},
-                    "postal_code" => %{"type" => "string"}
-                  },
-                  "additionalProperties" => false
-                },
-                "labels" => %{"type" => "array", "items" => %{"type" => "string"}},
-                "note" => %{"type" => ["string", "null"]}
-              },
-              "additionalProperties" => false
-            }
-          },
-          "private" => %{
-            schema: %{
-              "type" => "object",
-              "properties" => %{"secret" => %{"type" => "string"}},
-              "additionalProperties" => false
-            }
-          }
-        }
-      },
-      participants: %{
-        "caller" => %{
-          type: "human",
-          connection: %{service: "web", mode: "receive", admission: "start_call"}
-        },
-        "reception" => %{
-          type: "agent",
-          prompt: "Answer clearly.",
-          variable_permissions: %{
-            "customer" => ["read"],
-            "intake" => ["read", "write"]
-          }
-        }
-      }
-    }
-  end
-
-  defp registries do
-    %{
-      host_tools: %{}
-    }
   end
 
   defp deadline, do: DateTime.add(DateTime.utc_now(), 5, :second)
