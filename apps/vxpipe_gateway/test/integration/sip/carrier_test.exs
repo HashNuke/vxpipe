@@ -13,6 +13,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   @moduletag timeout: 45_000
 
   @tag :live_sip_registration
+  @tag timeout: 620_000
   test "the QA login registers over verified TLS and removes the binding without a call" do
     assert System.get_env("VXPIPE_LIVETESTS_RUNNER") == "1"
     input = :stdio |> IO.read(:line) |> JSON.decode!()
@@ -23,12 +24,25 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     account =
       start_supervised!({Sipper, Registration.settings(config, credential)}, restart: :temporary)
 
-    {:ok, binding} = Sipper.register(account, expires: 120, contact_profile: :legacy_tls)
+    automatic? = input["mode"] == "intervals"
+    options = Registration.options()
+    options = if automatic?, do: options, else: Keyword.delete(options, :refresh)
 
     try do
-      registration_event(binding, :registered)
-      :ok = Sipper.refresh(binding)
-      registration_event(binding, :refreshed)
+      {:ok, binding} = Sipper.register(account, options)
+      grant = registration_event(binding, :registered)
+
+      if automatic? do
+        IO.puts("Telnyx SIP registration granted for #{grant.expires} seconds")
+        assert grant.expires in 1..600
+        next = registration_event(binding, :refreshed, grant.expires * 900 + 15_000)
+        first_sent = grant.expires_at_ms - grant.expires * 1000
+        next_sent = next.expires_at_ms - next.expires * 1000
+        assert_in_delta next_sent - first_sent, grant.expires * 900, 5_000
+      else
+        :ok = Sipper.refresh(binding)
+        registration_event(binding, :refreshed)
+      end
 
       case Sipper.listen(account, self(),
              binding: binding,
@@ -38,13 +52,15 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
         {:ok, _} -> :ok
         _ -> flunk("Encrypted inbound SIP is unavailable. No number was routed.")
       end
+
+      assert :ok = Sipper.unregister(binding)
+      assert :ok = registration_event(binding, :ended)
     after
-      if Sipper.unregister(binding) == :ok, do: registration_event(binding, :ended)
-      Sipper.close(account)
+      assert :ok = Sipper.close(account)
     end
   end
 
-  defp registration_event(binding, event) do
+  defp registration_event(binding, event, timeout \\ 10_000) do
     receive do
       {:sipper_registration, ^binding, {:ending, :remove}} when event == :ended ->
         registration_event(binding, :ended)
@@ -52,8 +68,11 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
       {:sipper_registration, ^binding, {:ended, :removed}} when event == :ended ->
         :ok
 
-      {:sipper_registration, ^binding, {^event, _}} when event in [:registered, :refreshed] ->
-        :ok
+      {:sipper_registration, ^binding, {^event, info}} when event in [:registered, :refreshed] ->
+        info
+
+      {:sipper_registration, ^binding, {:lost, %Sipper.Error{kind: kind}}} ->
+        flunk("TLS registration lost (#{kind})")
 
       {:sipper_registration, ^binding, {:ended, {_, %Sipper.Error{} = error}}} ->
         flunk("TLS registration failed at #{error.stage} (#{error.kind}, status #{error.status})")
@@ -61,7 +80,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
       {:sipper_registration, ^binding, _} ->
         flunk("Unexpected registration outcome")
     after
-      10_000 -> flunk("Timed out waiting for TLS registration #{event}")
+      timeout -> flunk("Timed out waiting for TLS registration #{event}")
     end
   end
 

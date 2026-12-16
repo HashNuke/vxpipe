@@ -615,6 +615,7 @@ run_tests() {
     if [[ "$argument" == --only=* || "$previous" == --only ]]; then
       case "${argument#--only=}" in
         live_sip_registration) run_sip register; return ;;
+        live_sip_intervals) run_sip intervals; return ;;
         live_sip) run_sip test; return ;;
         live_sip_cancel) run_sip cancel; return ;;
         live_sip_room) run_sip room; return ;;

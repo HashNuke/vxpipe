@@ -12,6 +12,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RegistrationTest do
   def sip_credentials(agent, @tenant, @service, {:fetch, @id}), do: Agent.get(agent, & &1)
   def sip_credentials(_, _, _, _), do: {:error, :provider_credential_unavailable}
 
+  test "Telnyx requests ten minutes with a 90 percent refresh and a three minute TLS keepalive" do
+    options = Registration.options()
+    assert options[:expires] == 600
+    assert options[:refresh] == {:percent, 90}
+    assert options[:keepalive] == {:crlf, 180}
+    assert options[:contact_profile] == :legacy_tls
+  end
+
   test "signing rereads the bound login, including rotation and revocation" do
     login = %SIPCredentials{username: "testLogin", password: "example1"}
     store = start_supervised!({Agent, fn -> {:ok, login} end})

@@ -159,6 +159,10 @@ if [[ "$*" == *live_sip* ]]; then
   setup="$(jq -c 'del(.login)' <<< "$setup")"
   if [[ "$*" == *live_sip_registration* ]]; then
     jq -e 'has("destination") | not' <<< "$setup" >/dev/null || exit 16
+    if jq -e '.mode == "intervals"' <<< "$setup" >/dev/null; then
+      echo intervals >> "$FAKE_API_DIR/order"
+      exit "${FAKE_SIP_STATUS:-0}"
+    fi
     if jq -e '.mode != "register"' <<< "$setup" >/dev/null; then
       [[ ! -e "$FAKE_API_DIR/reject-call" ]] || exit 17
       exit 0
@@ -480,6 +484,11 @@ livetests run --only live_sip_registration || fail "registration without a call"
 [[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "registration changed routing"
 : > "$scratch/api/order"
 [[ ! -e "$scratch/api/cdr-check" ]] || fail "registration placed a call"
+livetests run --only live_sip_intervals || fail "automatic SIP renewal failed"
+[[ "$(cat "$scratch/api/order")" == intervals ]] || fail "expected only SIP renewal"
+[[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "renewal changed routing"
+[[ ! -e "$scratch/api/cdr-check" ]] || fail "renewal placed a call"
+: > "$scratch/api/order"
 livetests run || fail "default SIP and provider run"
 [[ -e "$scratch/api/cdr-check" ]] || fail "default run skipped SIP call teardown"
 [[ "$(jq -cS . "$scratch/api/telnyx/numbers.json")" == "$before" ]] || fail "default did not restore routing"

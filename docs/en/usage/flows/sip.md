@@ -110,6 +110,10 @@ Check the [Telnyx network ranges](https://sip.telnyx.com/) before enabling
 traffic. Restart the Gateway after changing the trunk configuration.
 The tested media profile uses PCMU with encrypted SRTP and SRTCP.
 
+Vxpipe requests a ten-minute registration and renews it after 90% of the
+lifetime Telnyx grants. It sends a keepalive over the same TLS connection
+every three minutes. A missing pong can end the registration.
+
 If registration expires or is lost, the Gateway closes the SIP account
 and retries registration. This can end active calls. It does not redial.
 To move a receiving number back to Call Control, drain active calls,
