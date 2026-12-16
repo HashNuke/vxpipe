@@ -98,9 +98,12 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
 
   defp subject?(subject, {:tool, _, arguments}) do
     Enum.all?(arguments, fn {key, value} ->
-      not is_nil(value) and Map.fetch(subject, key) == {:ok, [value]}
+      argument?(Map.get(subject, key), value)
     end)
   end
+
+  @doc false
+  def argument?(values, value), do: not is_nil(value) and values === [value]
 
   # No model-selected account identifiers. Only unambiguous exact fields
   # of the authenticated response can be forwarded as protected arguments.
