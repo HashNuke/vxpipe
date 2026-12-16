@@ -8,6 +8,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
   @max_body 262_144
   @max_response 65_536
 
+  @doc false
+  def fits?(size), do: size <= @max_body
+
   def post(url, headers, body, options \\ [])
   def post(_, _, body, _) when not is_binary(body), do: {:error, :invalid_payload}
   def post(_, _, body, _) when byte_size(body) > @max_body, do: {:error, :payload_too_large}
