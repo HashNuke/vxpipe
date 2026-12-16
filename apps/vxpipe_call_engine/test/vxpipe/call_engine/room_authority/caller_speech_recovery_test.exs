@@ -122,11 +122,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerSpeechRecoveryTest do
 
     connection = %{speech_recovery: episode, participant_id: "caller", pid: self()}
 
-    state = %{
-      held_participant_ids: MapSet.new(),
-      connections: %{"phone" => connection},
-      archive_recorder: %Recorder{port: port, participant_activations: %{}}
-    }
+    state =
+      struct(Vxpipe.CallEngine.RoomAuthority.State,
+        connections: %{"phone" => connection},
+        archive_recorder: %Recorder{port: port, participant_activations: %{}}
+      )
 
     {state, episode, expiry}
   end
