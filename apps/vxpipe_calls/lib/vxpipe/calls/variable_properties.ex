@@ -1,15 +1,18 @@
 defmodule Vxpipe.Calls.VariableProperties do
   @moduledoc "Projects declared variable leaves and their last recorded writer."
 
-  alias Vxpipe.Calls.CallTimeline
+  alias Vxpipe.Calls.{CallTimeline, VariableActivity}
 
   def project(nil, _history, _targets), do: %{}
 
   def project(%{sections: sections}, history, targets) do
-    setters =
+    {setters, _last} =
       history.snapshots
       |> Enum.sort_by(& &1.global_revision)
-      |> Enum.reduce(%{}, &record(&1, &2, targets))
+      |> Enum.reduce({%{}, nil}, fn update, {setters, previous} ->
+        retained = retain_unchanged(setters, previous, update)
+        {record(update, retained, targets), update}
+      end)
 
     Map.new(sections, fn {section, definition} ->
       properties =
@@ -20,6 +23,18 @@ defmodule Vxpipe.Calls.VariableProperties do
       {section, properties}
     end)
   end
+
+  # An intermediate revision can be absent, or its event hidden. Remove
+  # outdated links at the first differing observation so a later return
+  # to the same value cannot restore a previous writer.
+  defp retain_unchanged(setters, %{sections: _} = previous, %{sections: _} = current) do
+    Map.reject(setters, fn {{name, path}, _} ->
+      VariableActivity.observation(previous, name, path) !==
+        VariableActivity.observation(current, name, path)
+    end)
+  end
+
+  defp retain_unchanged(setters, _, _), do: setters
 
   defp record(%{source: source, changed_paths_by_section: groups} = update, setters, targets)
        when source in [:data_request, :api] and is_map(groups) do
