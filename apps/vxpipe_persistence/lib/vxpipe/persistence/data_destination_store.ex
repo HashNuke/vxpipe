@@ -62,7 +62,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   def signing_keys(ctx, %{tenant: tenant, id: id} = expected) when is_binary(tenant) do
     repo = ctx[:repo]
 
-    with true <- is_binary(tenant) and Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
+    with true <- Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
          {:ok, uuid} <- Ecto.UUID.cast(id),
          %DataDestination{} = row <- repo.get(active(tenant), uuid, @private),
          true <- matches_pin?(expected, pin(tenant, row)) do

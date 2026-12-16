@@ -4,18 +4,20 @@ defmodule Vxpipe.Calls.VariableSnapshot do
   alias Vxpipe.Calls.ArchiveSanitizer
 
   @derive {Inspect, except: [:sections]}
-  @attribution_fields [
-    :command_id,
-    :participant_id,
-    :activation_id,
-    :source_participant_id,
-    :correlation_id,
-    :source,
-    :event_id,
-    :changed_paths,
-    :section,
-    :section_revision
-  ]
+  @external_fields [:request_id, :success, :changed_paths_by_section]
+  @attribution_fields @external_fields ++
+                        [
+                          :command_id,
+                          :participant_id,
+                          :activation_id,
+                          :source_participant_id,
+                          :correlation_id,
+                          :source,
+                          :event_id,
+                          :changed_paths,
+                          :section,
+                          :section_revision
+                        ]
   @required_fields [
     :id,
     :kind,
@@ -49,7 +51,10 @@ defmodule Vxpipe.Calls.VariableSnapshot do
           activation_id: nil | String.t(),
           source_participant_id: nil | String.t(),
           correlation_id: nil | String.t(),
-          source: nil | :model | :dtmf,
+          source: nil | :model | :dtmf | :api | :data_request,
+          request_id: String.t() | nil,
+          success: boolean() | nil,
+          changed_paths_by_section: map() | nil,
           event_id: nil | String.t(),
           changed_paths: nil | [[String.t()]],
           section: nil | String.t(),
@@ -132,10 +137,55 @@ defmodule Vxpipe.Calls.VariableSnapshot do
   end
 
   defp validate_update(attributes) do
-    string_fields = @attribution_fields -- [:section_revision, :source, :changed_paths]
+    if attributes[:source] in [:api, :data_request],
+      do: external(attributes),
+      else: participant_update(attributes)
+  end
+
+  defp external(attributes) do
+    paths = attributes[:changed_paths_by_section]
+    sections = attributes[:sections]
+
+    omitted = [
+      :participant_id,
+      :activation_id,
+      :source_participant_id,
+      :changed_paths,
+      :section,
+      :section_revision
+    ]
+
+    if attributes[:global_revision] > 0 and Enum.all?(omitted, &is_nil(attributes[&1])) and
+         Enum.all?([:command_id, :correlation_id, :event_id], &identifier?(attributes[&1])) and
+         external_origin?(attributes[:source], attributes[:request_id], attributes[:success]) and
+         is_map(paths) and map_size(paths) > 0 and
+         Enum.all?(paths, fn {name, changed} ->
+           is_list(changed) and valid_paths?(changed) and
+             match?(%{revision: revision} when revision > 0, Map.get(sections, name))
+         end), do: :ok, else: {:error, :invalid_update}
+  end
+
+  defp identifier?(value), do: is_binary(value) and byte_size(value) in 1..256
+  defp external_origin?(:api, nil, nil), do: true
+
+  defp external_origin?(:data_request, id, success)
+       when is_binary(id) and (is_nil(success) or is_boolean(success)),
+       do:
+         Regex.match?(
+           ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/,
+           id
+         )
+
+  defp external_origin?(_, _, _), do: false
+
+  defp participant_update(attributes) do
+    string_fields =
+      @attribution_fields -- (@external_fields ++ [:section_revision, :source, :changed_paths])
+
     section_revision = Keyword.get(attributes, :section_revision)
 
-    if valid_paths?(Keyword.get(attributes, :changed_paths)) and
+    if Enum.all?(@external_fields, &is_nil(attributes[&1])) and
+         valid_paths?(Keyword.get(attributes, :changed_paths)) and
          Keyword.get(attributes, :source) in [:model, :dtmf] and
          Keyword.fetch!(attributes, :global_revision) > 0 and
          is_integer(section_revision) and section_revision > 0 and

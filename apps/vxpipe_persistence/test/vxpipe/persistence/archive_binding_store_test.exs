@@ -54,6 +54,37 @@ defmodule Vxpipe.Persistence.ArchiveBindingStoreTest do
     %{call: claim.call, claim: claim, options: options}
   end
 
+  test "one external event links two sections without a participant author", %{call: call} do
+    attributes =
+      identity(call, "original") ++
+        [
+          id: "external",
+          kind: :update,
+          global_revision: 1,
+          source: :data_request,
+          request_id: Ecto.UUID.generate(),
+          event_id: "event",
+          success: false,
+          command_id: "command",
+          correlation_id: "event",
+          changed_paths_by_section: %{"crm" => [["found"]], "customer" => [["name"]]},
+          sections: %{
+            "crm" => %{revision: 1, value: %{"found" => false}},
+            "customer" => %{revision: 1, value: %{"name" => "Example"}}
+          }
+        ]
+
+    assert {:ok, snapshot} = VariableSnapshot.new(attributes)
+
+    assert {:error, :invalid_variable_snapshot} =
+             VariableSnapshot.new(Keyword.put(attributes, :participant_id, "fabricated"))
+
+    assert {:ok, ^snapshot} = store(snapshot)
+
+    assert {:ok, %{snapshots: [^snapshot]}} =
+             ArchiveStore.fetch_variable_snapshots(Repo, call.tenant_key, call.id)
+  end
+
   for first <- [:fact, :snapshot] do
     @first first
     test "#{first} anchors both archive streams before a started projection", %{call: call} do
