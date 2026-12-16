@@ -39,7 +39,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
         _ -> :rejected
       end
     else
-      {:error, reason} when reason in [:host_not_found, :timeout] -> :retry
+      {:error, reason} -> resolution_error(reason)
       _ -> {:error, :unsafe_destination}
     end
   end
@@ -47,6 +47,11 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
   def classify(status) when status in 200..299, do: :accepted
   def classify(status) when status == 429 or status in 500..599, do: :retry
   def classify(_), do: :rejected
+
+  @doc false
+  def resolution_error(:host_not_found), do: :retry
+  def resolution_error(:timeout), do: :retry
+  def resolution_error(_), do: {:error, :unsafe_destination}
 
   defp failure(%Mint.TransportError{reason: reason}), do: failure(reason)
 
@@ -78,13 +83,21 @@ defmodule Vxpipe.CallEngine.DataRequest.Webhook do
         {:ok, [ip]}
 
       _ ->
-        task = Task.async(fn -> resolver.(host) end)
+        task = Task.async(fn -> lookup(resolver, host) end)
 
         case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
           {:ok, result} -> result
           _ -> {:error, :host_not_found}
         end
     end
+  end
+
+  # Convert a resolver failure inside the linked task, before it can bring
+  # down the delivery worker or log the destination in a task crash report.
+  defp lookup(resolver, host) do
+    resolver.(host)
+  catch
+    _, _ -> {:error, :host_not_found}
   end
 
   # Mint opens the pinned TLS connection before asking the writer for final

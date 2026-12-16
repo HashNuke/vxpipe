@@ -161,6 +161,48 @@ defmodule Vxpipe.CallEngine.DataRequest.DeliveryTest do
              CallVariables.patch(writer, auth, attempt.id, %{"customer" => %{"found" => true}})
   end
 
+  @tag :capture_log
+  test "resolver exits and exceptions retry within the same budget before signing" do
+    {_, attempt} = reserve()
+    lookups = :atomics.new(1, [])
+
+    resolve = fn "example.com" ->
+      case :atomics.add_get(lookups, 1, 1) do
+        1 -> exit(:resolver_unavailable)
+        2 -> raise "resolver unavailable"
+        3 -> {:ok, [{93, 184, 216, 34}]}
+      end
+    end
+
+    opts = Keyword.put(options(fn -> {:ok, 204} end), :resolver, resolve)
+    assert :accepted = Delivery.run(attempt, opts)
+    assert_received {:paused, initial}
+    assert initial in 1_000..1_250
+    assert_received {:paused, final}
+    assert final in 2_000..2_500
+    assert_received {:signed, _, _, _, _}
+    refute_received {:signed, _, _, _, _}
+    assert_received {:post, _, _}
+    refute_received {:post, _, _}
+  end
+
+  test "writer shutdown during revocation still stops a withdrawn delivery" do
+    {writer, attempt} =
+      reserve(%{
+        sign: fn ->
+          GenServer.stop(Process.get(:revoked_writer))
+          {:error, :revoked}
+        end
+      })
+
+    Process.put(:revoked_writer, writer)
+    monitor = Process.monitor(writer)
+    assert :stopped = Delivery.run(attempt, options(fn -> {:ok, 200} end))
+    assert_receive {:DOWN, ^monitor, :process, ^writer, :normal}
+    refute_received {:paused, _}
+    refute_received {:post, _, _}
+  end
+
   test "transport exhaustion reports failure without revoking a possible response" do
     {writer, attempt} = reserve()
     assert :failed = Delivery.run(attempt, options(fn -> {:error, :timeout} end))
