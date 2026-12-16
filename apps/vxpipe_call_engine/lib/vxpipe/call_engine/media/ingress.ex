@@ -151,6 +151,7 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
      %{
        capability: capability,
        endpoint_barrier: nil,
+       data_gate: %Vxpipe.CallEngine.Media.DataGate{},
        capability_monitor: Process.monitor(capability),
        clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
        consecutive_overflows: 0,
@@ -376,6 +377,9 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
       not same_connection?(frame, state.identity) ->
         {:reply, {:error, :wrong_connection}, state}
 
+      Vxpipe.CallEngine.Media.DataGate.held?(state.data_gate, frame.received_at) ->
+        {:reply, :ok, state}
+
       not input_open?(state) ->
         {:reply, :ok, state}
 
@@ -414,6 +418,11 @@ defmodule Vxpipe.CallEngine.Media.Ingress do
   end
 
   @impl true
+  def handle_info({:vxpipe_wait_input, id, phase}, state) do
+    gate = Vxpipe.CallEngine.Media.DataGate.change(state.data_gate, id, phase, state.clock.())
+    {:noreply, %{state | data_gate: gate}}
+  end
+
   def handle_info({:stt_endpoint_barrier, receiver, token}, state)
       when is_pid(receiver) and is_reference(token) do
     # Ingress serializes admission and delivery. Later pushes never extend this snapshot.

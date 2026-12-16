@@ -33,9 +33,24 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     assert attachment.media_ingress == nil
     TestCallStartup.await_ready(plan.room_id, sink)
 
-    Voice.context(plan, room, caller, command.connection_id)
-    |> Voice.request()
-    |> Map.put(:sink, sink)
+    ctx = Voice.context(plan, room, caller, command.connection_id) |> Map.put(:sink, sink)
+    if tags[:waiting], do: ctx, else: Voice.request(ctx)
+  end
+
+  @tag waiting: true
+  test "the room holds native input through settlement and releases it on the same allocation",
+       ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    alias Vxpipe.CallEngine.RoomAuthority.DataWait
+    cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+    assert {:dispatch, attempt} = DataWait.request(ctx.context)
+    assert {:error, :held} = SpeechToSpeech.push_text(cap, "WAIT")
+    assert {:ok, _} = Voice.respond(Map.put(ctx, :id, attempt.id))
+    assert_receive {:test_audio_output_finish, _, _}, 2_000
+    finish(ctx.sink, "DATA READY")
+    assert :ok = SpeechToSpeech.push_text(cap, "HI")
+    assert_receive {:test_audio_output_finish, _, _}, 2_000
+    finish(ctx.sink, "RECEIVED HI")
   end
 
   for {outcome, reply} <- [{true, "DATA READY"}, {false, "REJECTED"}] do

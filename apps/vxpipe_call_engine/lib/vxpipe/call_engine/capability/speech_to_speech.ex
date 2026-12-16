@@ -182,6 +182,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           agent_id: Keyword.fetch!(options, :agent_id),
           activation_id: Keyword.get(options, :activation_id),
           data_events: %{},
+          data_wait_id: nil,
+          suppressed_activity: nil,
           human_id: Keyword.fetch!(options, :human_id),
           provider: provider,
           session: session,
@@ -247,6 +249,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   end
 
   @impl true
+  def handle_call({:data_input, activation, id}, {owner, _}, state)
+      when is_binary(id) or is_nil(id),
+      do: DataEvents.claim(state, owner, activation, id)
+
   def handle_call(:input_format, _from, state), do: {:reply, Input.format(state), state}
 
   def handle_call({:bind_input, ingress}, {owner, _tag}, state) when is_pid(ingress),
@@ -381,6 +387,28 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   def handle_info({:vxpipe_speech_audio, %Audio{}}, state) do
     {:noreply, state}
   end
+
+  def handle_info(
+        {:vxpipe_data_wait_gate, owner, activation, id, phase},
+        %{owner: owner, activation_id: activation} = state
+      )
+      when is_binary(id) do
+    {:noreply, %{state | data_wait_id: DataEvents.gate(state.data_wait_id, id, phase)}}
+  end
+
+  def handle_info(
+        {:vxpipe_wait_activity, owner, epoch, ref, :started},
+        %{owner: owner, input_epoch: epoch, data_wait_id: id} = state
+      )
+      when is_binary(id) and is_reference(epoch) and is_reference(ref),
+      do: {:noreply, %{state | activity_admission: :suppressed, suppressed_activity: ref}}
+
+  def handle_info(
+        {:vxpipe_wait_activity, owner, epoch, ref, :ended},
+        %{owner: owner, input_epoch: epoch, suppressed_activity: ref} = state
+      )
+      when is_reference(ref),
+      do: {:noreply, %{state | activity_admission: :idle, suppressed_activity: nil}}
 
   def handle_info({:vxpipe_data_dispatch, owner, entry}, %{owner: owner} = state),
     do: DataEvents.dispatch(entry, state)

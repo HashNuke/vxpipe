@@ -197,6 +197,11 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
     do: {:reply, {:error, :invalid_activity}, state}
 
   @impl true
+  def handle_info({:vxpipe_wait_input, id, phase}, state) do
+    gate = Vxpipe.CallEngine.Media.DataGate.change(state.data_gate, id, phase, state.clock.())
+    {:noreply, %{state | data_gate: gate}}
+  end
+
   def handle_info(
         {:vxpipe_sts_input_result, capability, reference, result},
         %{capability: capability, in_flight: %{kind: :audio, reference: reference} = delivery} =
@@ -291,6 +296,7 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
       policy: nil,
       candidate_policy: nil,
       open?: false,
+      data_gate: %Vxpipe.CallEngine.Media.DataGate{},
       epoch: nil,
       queue: :queue.new(),
       in_flight: nil,
@@ -322,6 +328,13 @@ defmodule Vxpipe.CallEngine.Media.STSIngress do
   defp admit(frame, state) do
     case validate_frame(frame, state) do
       :ok ->
+        # A continuous allocation still needs its clock. Zero held PCM
+        # before queueing so a backlogged frame never crosses release.
+        frame =
+          if Vxpipe.CallEngine.Media.DataGate.held?(state.data_gate, frame.received_at),
+            do: %{frame | payload: :binary.copy(<<0>>, byte_size(frame.payload))},
+            else: frame
+
         state = %{
           state
           | queue: :queue.in(frame, state.queue),

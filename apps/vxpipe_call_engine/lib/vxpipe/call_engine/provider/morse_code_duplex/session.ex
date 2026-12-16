@@ -1,27 +1,16 @@
 defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
   @moduledoc """
   Credential-free local provider that behaves like GPT-Live.
-  It shares the provider-neutral `Speech.Duplex.TurnInference`,
-  `Speech.Duplex.OutputSegmenter` and `Speech.Duplex.BurstResponses` modules
-  with the real OpenAI adapter so the default suite exercises the same room
-  paths without a billable service. It reuses the Morse tone codec:
+  It uses the OpenAI adapter's shared Speech.Duplex modules with a Morse tone codec.
   - Caller tone is decoded into text and grouped into inferred turns.
-  - Output is a continuous, clock-paced stream: leading silence, the Morse
-    reply, then trailing silence. The energy gate splits it into bursts; each
-    audible burst is announced as its own provider-initiated response through
-    `:response_started` and admitted by the room, so the provider never needs to
-    know where a reply ends.
+  - The energy gate splits the clock-paced output into bursts between silences.
+    Each burst announces `:response_started` for room admission.
   - It yields its own reply when it decodes caller tone during output.
   - Caller text `TOOL <name> <json>` raises a delegated tool call whose result
     appends a reply to the same output timeline.
 
-  The provider owns its clock. By default (`clock: :realtime`) it records a
-  monotonic origin and schedules its own 20 ms ticks, emitting the frames that
-  are due with bounded catch-up; `advance/2` is rejected. A compiled room and
-  the load lane run the real-time clock, so the provider speaks without
-  external pacing.
-  Test options (credential-free local provider only; never used by the
-  GPT-Live adapter):
+  The default real-time clock uses monotonic 20 ms ticks and bounded catch-up.
+  Only this local provider supports the following test options.
 
   - `clock: :manual` disables the timer and makes `advance/2` the only clock, so
     tests can drive deterministic audio time without sleeps.
@@ -97,6 +86,9 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
   @impl true
   def input_activity(_pid, boundary) when boundary in [:started, :ended],
     do: {:error, :unsupported_operation}
+
+  @impl true
+  def caller_input_idle?(pid), do: GenServer.call(pid, :caller_input_idle?, 100)
 
   @impl true
   def input_quiescent?(pid), do: GenServer.call(pid, :input_quiescent?, 1_000)
@@ -233,6 +225,11 @@ defmodule Vxpipe.CallEngine.Provider.MorseCodeDuplex.Session do
 
   def handle_call({:submit_input, context, {:opening, reference, opening}}, _from, state),
     do: Opening.start(state, context, reference, opening)
+
+  def handle_call(:caller_input_idle?, _from, state),
+    do:
+      {:reply, not state.decoder.started? and TurnInference.status(state.inference) == :idle,
+       state}
 
   def handle_call(:input_quiescent?, _from, state) do
     quiescent? =

@@ -13,6 +13,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
   }
 
   alias Vxpipe.CallEngine.RoomAuthority.{
+    DataWait,
     Entry,
     OutputHistory,
     RecordingBinding,
@@ -311,7 +312,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
       _ = STTAudioAdmission.synchronize(state, connection_id)
 
       if not STSSourceCutover.private_input_held?(state, connection_id),
-        do: open_connection_input(connection)
+        do: STTAudioAdmission.open_connection_input(connection)
     end)
 
     SpeechToSpeech.release(state)
@@ -581,6 +582,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
         speech_to_text_monitors: speech_to_text_monitors
     }
 
+    :ok = Vxpipe.CallEngine.RoomAuthority.DataInput.rebind(state)
     _ = STTAudioAdmission.synchronize(state, command.connection_id)
 
     if connection.admission == :main and Entry.admission(state) == :open and
@@ -597,6 +599,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
   defp remove_by_id(connection_id, state, attributes) do
     connection = Map.get(state.connections, connection_id)
 
+    state = DataWait.detached(state, connection_id)
     VariableUpdates.track_caller(state, connection, :detach, connection_id)
 
     # Detachment, replacement and discard invalidate the listener credential
@@ -788,11 +791,4 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
       retryable: true
     )
   end
-
-  defp open_connection_input(%{admission: :main, speech_to_text: %{ingress: ingress}}) do
-    _ = Ingress.open(ingress)
-    :ok
-  end
-
-  defp open_connection_input(_connection), do: :ok
 end

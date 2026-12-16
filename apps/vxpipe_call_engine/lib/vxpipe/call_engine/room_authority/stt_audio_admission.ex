@@ -16,6 +16,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STTAudioAdmission do
     end
   end
 
+  def open_connection_input(%{admission: :main, speech_to_text: %{ingress: ingress}}) do
+    _ = Ingress.open(ingress)
+    :ok
+  end
+
+  def open_connection_input(_connection), do: :ok
+
   @spec synchronize(State.t(), String.t()) :: :ok | {:error, term()}
   def synchronize(%State{} = state, connection_id) do
     case selected_source(state, connection_id) do

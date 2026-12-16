@@ -167,6 +167,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
     }
   end
 
+  # A lookup holds caller input but leaves the agent free to announce it.
+  def caller_input_held?(state, participant_id),
+    do: waiting_for_data?(state) or conversation_held?(state, participant_id)
+
+  def waiting_for_data?(state),
+    do:
+      state.data_wait != nil and
+        state.data_wait.activation_id ==
+          Vxpipe.CallEngine.RoomAuthority.VariableUpdates.activation(state)
+
   def conversation_held?(%{action_announcement: pending}, _participant_id)
       when not is_nil(pending),
       do: true

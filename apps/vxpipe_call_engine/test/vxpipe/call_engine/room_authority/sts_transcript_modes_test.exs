@@ -24,6 +24,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
   alias Vxpipe.CallEngine.Provider.MorseCode.{Config, Decoder, Encoder}
   alias Vxpipe.CallEngine.Provider.SpeechToText.Signal
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech
+  alias Vxpipe.CallEngine.RoomAuthority.DataWait
+  alias Vxpipe.CallEngine.TestDataRequestVoice, as: Voice
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ActivityControl
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
   alias Vxpipe.Providers.MorseCode.{STSSession, STTSession, DuplexSTSSession}
@@ -603,6 +605,136 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     assert_caller_text(context)
     output = collect_output(context.sink, [])
     settle_and_assert_reply(context, output)
+  end
+
+  test "a continuous native decoder owns the caller before it has recognized a letter" do
+    ctx = room(false, Voice.tools(%{}), :duplex)
+    push_sts(%{ctx | pcm: binary_part(ctx.pcm, 0, 640)})
+    assert :sys.get_state(ctx.provider).decoder.started?
+    assert {:error, :forbidden} = DataWait.request(ctx.data.context)
+    assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
+  end
+
+  for mode <- ["hybrid", "external"], length <- [640, 6_400] do
+    test "#{mode} open native input is authoritative at #{length} bytes before recognition" do
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode))
+      push_sts(%{ctx | pcm: binary_part(ctx.pcm, 0, unquote(length))})
+      assert is_reference(:sys.get_state(ctx.provider).input_turn)
+      assert :sys.get_state(ctx.authority).sts_caller_turns == %{}
+      assert {:error, :forbidden} = DataWait.request(ctx.data.context)
+      assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
+    end
+  end
+
+  test "provider-controlled caller already speaking cannot lose the end of their turn" do
+    ctx = room(false, Voice.tools(%{}))
+    push_sts(%{ctx | pcm: binary_part(ctx.pcm, 0, 6_400)})
+    assert_receive {:vxpipe_event, %ParticipantTurnStarted{}}, 1_000
+    assert {:error, :forbidden} = DataWait.request(ctx.data.context)
+    assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
+    push_sts(%{ctx | pcm: binary_part(ctx.pcm, 6_400, byte_size(ctx.pcm) - 6_400)}, 20)
+    assert_receive {:vxpipe_event, %ParticipantTurnCompleted{}}, 1_000
+  end
+
+  for mode <- ["external", "hybrid"] do
+    test "#{mode} held speech cannot start a recognizer turn after release" do
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode))
+      assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+      state = :sys.get_state(ctx.authority)
+      stt = state.connections[ctx.command.connection_id].speech_to_text.capability
+      :sys.suspend(stt)
+
+      try do
+        push_selected_stt(%{ctx | pcm: binary_part(ctx.pcm, 0, 6_400)})
+        assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
+        _ = :sys.get_state(ctx.authority)
+        assert :sys.get_state(ctx.attachment.media_ingress).in_flight == nil
+      after
+        :sys.resume(stt)
+      end
+
+      assert_receive {:test_audio_output_finish, _, _}, 2_000
+      refute_received {:vxpipe_event, %ParticipantTurnStarted{}}
+    end
+
+    test "#{mode} utterance crossing the wait boundary cannot delay or interrupt the decision" do
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode))
+      assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+      {signal, stt, identity} = send_lookup_onset(ctx)
+      assert :sys.get_state(ctx.capability).activity_admission == :suppressed
+      assert {:ok, :pending} = DataWait.request(%{ctx.data.context | tool_call_id: "duplicate"})
+      assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
+      assert_receive {:test_audio_output_finish, _, _}, 2_000
+      push_sts(%{ctx | pcm: binary_part(ctx.pcm, 0, 320)})
+      refute :sys.get_state(ctx.provider).input_dirty?
+
+      send(
+        ctx.authority,
+        {:vxpipe_stt_signal, stt, identity, %{signal | kind: :turn_ended, provider_sequence: 2}}
+      )
+
+      _ = :sys.get_state(ctx.authority)
+      assert :sys.get_state(ctx.capability).activity_admission == :idle
+      refute_received {:vxpipe_event, %ParticipantTurnStarted{}}
+      refute_received {:vxpipe_event, %ParticipantTranscription{}}
+      refute_received {:vxpipe_event, %AgentTurnInterrupted{}}
+    end
+
+    test "#{mode} a caller turn already admitted to the provider cannot overlap a new lookup" do
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode))
+      send_lookup_onset(ctx)
+      assert_receive {:vxpipe_event, %ParticipantTurnStarted{}}
+      assert {:error, _} = DataWait.request(ctx.data.context)
+      assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
+    end
+
+    test "#{mode} pending wait follows a same-activation policy reallocation" do
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode), :no_transcripts)
+      assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+      _ = send_lookup_onset(ctx)
+      assert :sys.get_state(ctx.capability).activity_admission == :suppressed
+      monitor = Process.monitor(ctx.capability)
+      state = :sys.get_state(ctx.authority)
+      stt = state.connections[ctx.command.connection_id].speech_to_text.capability
+      assert {:ok, %{activity_origin: before}} = SpeechToText.input_binding(stt)
+      privacy = state.participant_transfer_runtime.plan.participants["privacy"]
+
+      assert {:ok, _} =
+               MediaPolicyAuthority.admit(state.media_policy_authority, privacy.participant_id)
+
+      await_new_stt_origin(stt, before.allocation_generation)
+      rebound = recovered_sts_context(ctx, monitor)
+      assert :sys.get_state(ctx.authority).speech_to_speech_capability.activity_turn == nil
+      assert {:ok, :pending} = DataWait.request(%{ctx.data.context | tool_call_id: "duplicate"})
+
+      assert {:error, :held} =
+               CallEngine.Capability.SpeechToSpeech.push_text(rebound.capability, "HI")
+
+      assert {:ok, _} = Voice.respond(Map.put(ctx.data, :id, attempt.id))
+      assert_receive {:test_audio_output_finish, _, _}, 2_000
+    end
+  end
+
+  defp send_lookup_onset(ctx) do
+    state = :sys.get_state(ctx.authority)
+    stt = state.connections[ctx.command.connection_id].speech_to_text.capability
+    assert {:ok, %{activity_origin: origin, identity: identity}} = SpeechToText.input_binding(stt)
+
+    signal = %Signal{
+      kind: :turn_started,
+      provider_sequence: 1,
+      text: "HI",
+      provider_turn_index: 0,
+      policy_revision: :sys.get_state(stt).policy_revision,
+      allocation_generation: origin.allocation_generation,
+      turn_ref: make_ref(),
+      audio_input_interval: origin.audio_input_interval,
+      audio_output_interval: origin.audio_output_interval
+    }
+
+    send(ctx.authority, {:vxpipe_stt_signal, stt, identity, signal})
+    _ = :sys.get_state(ctx.authority)
+    {signal, stt, identity}
   end
 
   @tag :admission_review
@@ -1463,6 +1595,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     assert {:ok, pcm} = Encoder.encode(config, "HI")
 
     %{
+      data:
+        if(Map.has_key?(tools, "data_request"),
+          do: Voice.context(plan, room, caller, command.connection_id)
+        ),
       attachment: attachment,
       command: command,
       sink: sink,
@@ -1772,6 +1908,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       participants: participants
     }
 
+    source =
+      if Map.has_key?(tools, "data_request") do
+        source
+        |> Map.put(:call_variables, %{sections: Voice.sections()})
+        |> put_in([:participants, "assistant", :variable_permissions], %{"crm" => ["read"]})
+      else
+        source
+      end
+
     assert {:ok, spec} = Flow.new(source, resource_id: "sts-modes", revision: 1)
 
     assert {:ok, invocation} =
@@ -1789,7 +1934,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
                }
              })
 
-    plan
+    if Map.has_key?(tools, "data_request"), do: Voice.pin(plan, spec), else: plan
   end
 
   defp privacy_settings(false), do: nil

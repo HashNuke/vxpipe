@@ -2,6 +2,33 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
   @moduledoc "Admits an engine event once on the selected speech allocation."
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.ResponseOrigins
 
+  @doc false
+  def gate(_, id, :begin), do: id
+  def gate(id, id, :end), do: nil
+  def gate(current, _, _), do: current
+
+  def claim(state, owner, activation, id) do
+    if state.owner == owner and state.activation_id == activation and
+         not state.held? and caller_idle?(state) and decoder_idle?(state) do
+      {:reply, true, %{state | data_wait_id: id || state.data_wait_id}}
+    else
+      {:reply, false, state}
+    end
+  end
+
+  # A local decoder may already own the start of an utterance, before
+  # producing any transcript or even a provider onset event.
+  defp decoder_idle?(state) do
+    if function_exported?(state.provider, :caller_input_idle?, 1) do
+      pid = Vxpipe.CallEngine.Speech.Session.provider(state.session)
+      is_pid(pid) and state.provider.caller_input_idle?(pid)
+    else
+      true
+    end
+  catch
+    :exit, _ -> false
+  end
+
   def dispatch(%{notice: notice, input: input}, state) do
     previous = Map.get(state.data_events, notice.event_id)
 
@@ -34,10 +61,21 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
   defp idle?(state) do
     not state.held? and not state.opening_playing? and state.readiness == :ready and
       is_nil(state.active_output) and state.pending_turns == [] and
-      map_size(state.tool_calls) == 0 and map_size(state.caller_turns) == 0 and
-      MapSet.size(state.input_turns) == 0 and is_nil(state.external_activity_origin) and
-      state.activity_admission == :idle
+      map_size(state.tool_calls) == 0 and is_nil(state.data_wait_id) and caller_idle?(state)
   end
+
+  defp caller_idle?(state) do
+    caller_idle?(
+      map_size(state.caller_turns),
+      MapSet.size(state.input_turns),
+      state.external_activity_origin,
+      state.activity_admission
+    )
+  end
+
+  @doc false
+  def caller_idle?(0, 0, nil, activity), do: activity in [:idle, :suppressed]
+  def caller_idle?(_, _, _, _), do: false
 
   defp submit(state, input, id) do
     {result, next} = ResponseOrigins.submit(state, {:platform_event, input})

@@ -699,6 +699,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           speech_to_speech_capability: Map.put(binding, :ingress, ingress)
       }
 
+      :ok = Vxpipe.CallEngine.RoomAuthority.DataInput.rebind(state)
       _ = STTAudioAdmission.synchronize(state, binding.connection_id)
       state
     else
