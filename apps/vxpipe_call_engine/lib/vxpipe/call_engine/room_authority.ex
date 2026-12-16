@@ -36,6 +36,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     CallerIdle,
     Client,
     ConnectionLifecycle,
+    DataWait,
     DiagnosticInputs,
     EndCall,
     Entry,
@@ -172,6 +173,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       {:reply, {:error, :room_unavailable}, state}
     end
   end
+
+  def handle_call({:request_data, ctx}, from, state), do: DataWait.admit(state, ctx, from)
 
   def handle_call(%Vxpipe.CallEngine.Command.PatchVariables{} = command, _from, state),
     do: Vxpipe.CallEngine.RoomAuthority.VariableUpdates.apply_patch(command, state)
@@ -352,6 +355,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
 
   def handle_info({:DOWN, ref, :process, pid, _}, %{data_dispatch: {ref, pid, entry}} = state),
     do: {:noreply, VariableEvents.dispatched(state, pid, entry.notice.event_id, :lost)}
+
+  def handle_info({[:alias | ref], _} = msg, state) when is_map_key(state.data_admissions, ref),
+    do: DataWait.response(state, ref, msg)
+
+  def handle_info({:DOWN, ref, :process, _, _} = msg, state)
+      when is_map_key(state.data_admissions, ref),
+      do: DataWait.response(state, ref, msg)
+
+  def handle_info({:timeout, timer, {:data_window, id, :timeout}}, state),
+    do: {:noreply, DataWait.timeout(state, id, timer)}
+
+  def handle_info({:vxpipe_data_wait, incarnation, id}, state),
+    do: {:noreply, DataWait.failure(state, incarnation, id)}
 
   def handle_info({:timeout, timer, :data_request_delivery}, state),
     do: {:noreply, VariableEvents.retry(state, timer)}

@@ -291,6 +291,96 @@ defmodule Vxpipe.CallEngine.DataRequest.WindowTest do
     assert_status(ctx, :timeout, ctx.attempt.activation_id, 1, true)
   end
 
+  test "an undelivered transport notice withdrawn on handoff preserves the deadline", ctx do
+    assert :notified = outcome(ctx, :delivery_failed)
+    assert_receive {:vxpipe_data_request, notice}
+    assert :ok = CallVariables.data_event(ctx.writer, notice, :withdraw)
+    expire(ctx)
+    assert :notified = outcome(ctx, :timeout, "act_return")
+    assert_status(ctx, :timeout, "act_return", 1, true)
+  end
+
+  test "a deferred failure withdrawn after queue acceptance preserves the deadline", ctx do
+    assert :notified = outcome(ctx, :delivery_failed)
+    assert_receive {:vxpipe_data_request, notice}
+    assert {:ok, _, token} = CallVariables.data_event(ctx.writer, notice, :prepare)
+    assert :ok = CallVariables.data_event(ctx.writer, notice, {:accept, token})
+    assert :ok = CallVariables.data_event(ctx.writer, notice, :withdraw)
+    assert {:error, :stale} = CallVariables.data_event(ctx.writer, notice, {:accept, token})
+    expire(ctx)
+    assert :notified = outcome(ctx, :timeout, "act_return")
+    assert_status(ctx, :timeout, "act_return", 1, true)
+  end
+
+  for refusal <- [:deferred, :stale] do
+    @refusal refusal
+    test "a provider #{refusal} after handoff leaves the original deadline for a returning participant",
+         ctx do
+      alias Vxpipe.CallEngine.RoomAuthority.{State, VariableEvents}
+      assert :notified = outcome(ctx, :delivery_failed)
+      assert_receive {:vxpipe_data_request, notice}
+      assert {:ok, _, token} = CallVariables.data_event(ctx.writer, notice, :prepare)
+      assert :ok = CallVariables.data_event(ctx.writer, notice, {:accept, token})
+      entry = %VariableEvents{notice: notice, ticket: token}
+      timer = :erlang.start_timer(120_000, self(), :deadline)
+
+      state =
+        struct(State,
+          data_dispatch: {Process.monitor(self()), self(), entry},
+          data_deadlines: %{notice.request_id => %{timer: timer}}
+        )
+
+      next = VariableEvents.dispatched(state, self(), notice.event_id, @refusal)
+      assert Map.has_key?(next.data_deadlines, notice.request_id)
+      assert Process.cancel_timer(timer)
+      expire(ctx)
+      assert :notified = outcome(ctx, :timeout, "act_return")
+      assert_status(ctx, :timeout, "act_return", 1, true)
+    end
+  end
+
+  test "withdrawing a failed delivery after expiry does not resurrect a spent timer", ctx do
+    assert :notified = outcome(ctx, :delivery_failed)
+    assert_receive {:vxpipe_data_request, notice}
+    expire(ctx)
+    assert :settled = outcome(ctx, :timeout)
+    assert :ok = CallVariables.data_event(ctx.writer, notice, :withdraw)
+    assert :settled = outcome(ctx, :timeout, "act_return")
+    refute_received {:vxpipe_data_request, _}
+  end
+
+  test "a foreground recheck cannot coalesce with a timeout that predates the silent edit", ctx do
+    alias Vxpipe.CallEngine.RoomAuthority.{State, DataWait}
+    id = ctx.attempt.id
+    timer = :erlang.start_timer(120_000, self(), :deadline)
+
+    wait = %DataWait{
+      id: id,
+      timer: timer,
+      deadline: ctx.attempt.deadline,
+      participant_id: ctx.attempt.participant_id,
+      participant_key: ctx.attempt.participant_key,
+      activation_id: ctx.attempt.activation_id
+    }
+
+    operation = make_ref()
+
+    state =
+      struct(State,
+        snapshot: %{incarnation_id: ctx.attempt.incarnation_id},
+        data_admissions: %{operation => {:outcome, id, timer, :timeout}},
+        data_deadlines: %{id => wait}
+      )
+
+    refreshed = DataWait.stale(state, %{notice: %{status: :response}, wait: wait})
+    refute refreshed.data_deadlines[id].timer == timer
+
+    assert {:noreply, newest} =
+             DataWait.response(refreshed, operation, {[:alias | operation], :settled})
+
+    assert Map.has_key?(newest.data_deadlines, id)
+  end
+
   defp edit(ctx) do
     api = Map.merge(ctx.auth, %{source: :api, principal_id: "key", outputs: ctx.pin.fields})
 

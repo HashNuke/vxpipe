@@ -65,6 +65,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
              ctx.room_id == state.room_id,
          true <- ctx.source_participant_id == ledger.caller_id,
          true <-
+           is_nil(Map.get(ctx, :admit_by)) or
+             Vxpipe.CallEngine.Guardrails.Deadline.open?(ctx.admit_by),
+         true <-
            is_binary(ctx.tool_call_id) and
              byte_size(ctx.tool_call_id) in 1..512,
          {connection, attachment} when is_reference(attachment) <- ledger.connection,
@@ -99,10 +102,20 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
   def admit(state, _), do: {{:error, :forbidden}, state}
 
   defp register(state, ctx, owner, id, next, now) do
+    requested_at = DateTime.utc_now(:microsecond)
+
+    if next.deadline - now > DateTime.diff(~U[9999-12-31 23:59:59Z], requested_at, :millisecond) do
+      {{:error, :invalid_timeout}, state}
+    else
+      reserve(state, ctx, owner, id, next, now, requested_at)
+    end
+  end
+
+  defp reserve(state, ctx, owner, id, next, now, requested_at) do
     case Vxpipe.CallEngine.DataRequest.Index.register(id) do
       :ok ->
         state = Vxpipe.CallEngine.DataRequest.Decisions.retry(state, owner)
-        request = freeze(state, ctx, owner, id, next.deadline, now)
+        request = freeze(state, ctx, owner, id, next.deadline, now, requested_at)
 
         state =
           put_in(state.requests.owners[ctx.agent_participant_id], %{
@@ -120,7 +133,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
     end
   end
 
-  defp freeze(state, ctx, owner, id, deadline, now) do
+  defp freeze(state, ctx, owner, id, deadline, now, requested_at) do
     grants = Map.fetch!(state.grants, ctx.agent_participant_id)
 
     values =
@@ -128,8 +141,6 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
           Map.get(grants, key) in [:read, :read_write],
           into: %{},
           do: {key, %{value: section.value, revision: section.revision}}
-
-    requested_at = DateTime.utc_now(:microsecond)
 
     %Attempt{
       id: id,

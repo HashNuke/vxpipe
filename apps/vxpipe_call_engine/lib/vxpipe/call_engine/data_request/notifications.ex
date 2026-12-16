@@ -39,6 +39,20 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
     end
   end
 
+  # A native provider may explicitly defer after queue acceptance. If a
+  # handoff follows, no one has heard this failure. Leave the timer open.
+  def deliver(state, %Notice{event_id: id, status: :delivery_failed} = notice, :withdraw, room)
+      when state.requests.room == room do
+    case Map.fetch(state.requests.accepted, id) do
+      {:ok, {_, ^notice}} ->
+        next = update_in(state.requests.accepted, &Map.delete(&1, id))
+        {:ok, close_wait(next, notice, :waiting)}
+
+      _ ->
+        pending(state, notice, :withdraw, room)
+    end
+  end
+
   def deliver(state, %Notice{} = notice, action, room), do: pending(state, notice, action, room)
 
   # A revocation racing dispatch replaces the unstarted status. When
@@ -54,11 +68,14 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
 
   defp discard_replacement(state, _), do: state
 
-  defp close_wait(state, notice) do
+  defp close_wait(state, notice, replacement \\ nil) do
     update_in(state.requests.owners[notice.participant_id].lifecycle, fn life ->
       if life.id == notice.request_id and
            (life.wait == notice.status or (life.wait == :withdrawn and notice.status == :response)),
-         do: %{life | wait: nil},
+         do: %{
+           life
+           | wait: if(life.deadline > System.monotonic_time(:millisecond), do: replacement)
+         },
          else: life
     end)
   end
@@ -91,7 +108,10 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
   end
 
   defp perform(state, notice, :withdraw, _, _) do
-    {:ok, state |> settle(notice.event_id, :superseded_at) |> close_wait(notice)}
+    # A transport failure that never reached this participant must not
+    # consume a timeout they could receive on return.
+    replacement = if notice.status == :delivery_failed, do: :waiting
+    {:ok, state |> settle(notice.event_id, :superseded_at) |> close_wait(notice, replacement)}
   end
 
   # Reading the payload is retryable. Only acknowledge after the room has

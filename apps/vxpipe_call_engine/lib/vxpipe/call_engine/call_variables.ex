@@ -67,10 +67,16 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   @doc "Reconcile a room deadline or final delivery failure against the same writer as callbacks."
   def data_outcome(server, id, reason, activation) when reason in [:timeout, :delivery_failed],
-    do: GenServer.call(server, {:data_outcome, id, reason, activation}, 1_000)
+    do: GenServer.call(server, {:data_outcome, id, reason, activation}, 180)
+
+  def resolve_data(server, id, reason, activation) when reason in [:timeout, :delivery_failed],
+    do: :gen_server.send_request(server, {:data_outcome, id, reason, activation})
 
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)
+
+  def reserve_data(server, context),
+    do: :gen_server.send_request(server, {:request_data, context})
 
   @spec read(GenServer.server(), ReadCallVariables.t(), timeout()) ::
           {:ok, map()} | {:error, Error.t()}
