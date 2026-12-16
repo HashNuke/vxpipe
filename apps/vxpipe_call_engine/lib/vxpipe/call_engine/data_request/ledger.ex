@@ -51,6 +51,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
           {{:error, :overloaded}, state}
 
         {:dispatch, id, next} ->
+          state = Vxpipe.CallEngine.DataRequest.Decisions.retry(state, owner)
           request = freeze(state, ctx, owner.binding, id, next.deadline, now)
           state = put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)
           state = put_in(state.requests.attempts[id], %{request | variables: nil})

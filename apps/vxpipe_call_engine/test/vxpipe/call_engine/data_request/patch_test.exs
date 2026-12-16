@@ -173,7 +173,83 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              CallVariables.request_data(server, %{context | incarnation_id: "different"})
   end
 
+  test "invalidating an undecided request leaves its nil section at the original revision" do
+    {server, context, destination} = data_room(evidence: ["intake"])
+    {:dispatch, request} = CallVariables.request_data(server, context)
+    principal = Map.take(request, [:tenant_id, :call_id, :incarnation_id])
+
+    api =
+      Map.merge(principal, %{source: :api, principal_id: "writer", outputs: destination.fields})
+
+    assert {:ok, _} =
+             CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
+
+    state = :sys.get_state(server)
+    assert state.sections["customer"].revision == 0
+    assert Enum.any?(state.requests.pending, &match?({_, {nil, %{status: :invalidated}}}, &1))
+  end
+
+  test "evidence changes withdraw success without restarting the window" do
+    {server, context, destination} = data_room(evidence: ["intake"])
+    {:dispatch, request} = CallVariables.request_data(server, context)
+    principal = Map.take(request, [:tenant_id, :call_id, :incarnation_id])
+    auth = Map.merge(principal, %{source: :data_request, destination: destination})
+
+    api =
+      Map.merge(principal, %{source: :api, principal_id: "writer", outputs: destination.fields})
+
+    assert {:ok, %{success: true}} =
+             CallVariables.patch(server, auth, request.id, %{"customer" => %{"found" => true}})
+
+    assert {:ok, _} =
+             CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
+
+    assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
+
+    assert {:ok, :pending} =
+             CallVariables.request_data(server, %{context | tool_call_id: "later"})
+
+    assert {:ok, %{global_revision: 1}} =
+             CallVariables.patch(server, auth, request.id, %{"customer" => %{"found" => true}})
+
+    assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
+  end
+
+  test "retry clears a rejection before capturing values and revisions" do
+    {server, context, destination} = data_room()
+    {:dispatch, request} = CallVariables.request_data(server, context)
+
+    auth =
+      Map.merge(Map.take(request, [:tenant_id, :call_id, :incarnation_id]), %{
+        source: :data_request,
+        destination: destination
+      })
+
+    assert {:ok, _} =
+             CallVariables.patch(server, auth, request.id, %{"customer" => %{"found" => false}})
+
+    :sys.replace_state(server, fn state ->
+      put_in(
+        state.requests.owners[context.agent_participant_id].lifecycle.deadline,
+        System.monotonic_time(:millisecond)
+      )
+    end)
+
+    assert {:dispatch, retry} =
+             CallVariables.request_data(server, %{context | tool_call_id: "again"})
+
+    assert retry.id != request.id
+    assert %{revision: 2, value: %{"found" => nil}} = retry.variables["customer"]
+
+    assert {:ok, %{success: true}} =
+             CallVariables.patch(server, auth, retry.id, %{"customer" => %{"found" => true}})
+
+    assert %{"found" => nil} = request.variables["customer"].value
+  end
+
   defp data_room(options \\ []) do
+    {evidence, options} = Keyword.pop(options, :evidence, [])
+
     input =
       flow_input()
       |> put_in([:call_variables, :sections, "customer", :schema, "properties", "found"], %{
@@ -186,6 +262,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
           settings: %{
             url: "https://example.com/crm",
             export_approved: true,
+            evidence_sections: evidence,
             success_field: %{section: "customer", variable: "found"}
           }
         }

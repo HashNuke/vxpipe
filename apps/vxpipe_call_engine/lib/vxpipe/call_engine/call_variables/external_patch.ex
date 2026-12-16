@@ -198,7 +198,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
     end
   end
 
-  defp snapshot(state, event) do
+  def snapshot(state, event) do
     %UpdateSnapshot{
       id: Id.generate(:variable_snapshot),
       command_id: Id.generate(:command),
