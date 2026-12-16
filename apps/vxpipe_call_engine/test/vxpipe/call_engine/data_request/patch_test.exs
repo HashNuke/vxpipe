@@ -289,7 +289,15 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
         destination: destination
       })
 
-    access = fn caller, action -> Access.allowed?(context.incarnation_id, caller, action) end
+    access = fn caller, action ->
+      Access.allowed?(
+        context.incarnation_id,
+        caller,
+        {context.connection_id, context.attachment},
+        action
+      )
+    end
+
     alias Vxpipe.CallEngine.Tool.{Context, CurrentTime, InvocationBinding, InvocationExecution}
 
     binding = %InvocationBinding{
@@ -304,7 +312,6 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
       struct!(
         Context,
         context
-        |> Map.delete(:activation_id)
         |> Map.merge(%{connection_id: "c", command_id: "cmd", correlation_id: "event"})
       )
 
@@ -339,6 +346,155 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     refute access.(caller, {:transfer, "billing"})
     refute access.(caller, {:tool, "lookup", %{"id" => "verified"}})
     assert {:error, :tool_failed} = run.()
+  end
+
+  test "a replacement caller cannot replay the previous caller's decision or receive its update" do
+    {server, context, destination} = data_room()
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+    values = %{"customer" => %{"found" => true}}
+    assert {:ok, receipt} = CallVariables.patch(server, principal, attempt.id, values)
+    assert :ok = CallVariables.caller_connection(server, "another", :attach, "other", make_ref())
+    assert %{"customer" => %{"found" => true}} = CallVariables.briefing_values(server)
+
+    replacement = make_ref()
+
+    assert :ok =
+             CallVariables.caller_connection(
+               server,
+               context.source_participant_id,
+               :attach,
+               "new",
+               replacement
+             )
+
+    assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
+    refute Map.has_key?(:sys.get_state(server).requests.pending, receipt.event_id)
+    assert {:error, :expired} = CallVariables.patch(server, principal, attempt.id, values)
+
+    assert {:error, :forbidden} =
+             CallVariables.request_data(server, %{context | tool_call_id: "stale"})
+
+    assert {:ok, :pending} =
+             CallVariables.request_data(server, %{
+               context
+               | connection_id: "new",
+                 attachment: replacement,
+                 tool_call_id: "new"
+             })
+  end
+
+  test "explicit destination disable revokes private authority in this tenant immediately" do
+    {server, context, destination} = data_room()
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+    values = %{"customer" => %{"found" => true}}
+    assert {:ok, receipt} = CallVariables.patch(server, principal, attempt.id, values)
+    assert :ok = Vxpipe.CallEngine.revoke_data_destination("different-tenant", destination.id)
+    assert {:ok, ^receipt} = CallVariables.patch(server, principal, attempt.id, values)
+    assert :ok = Vxpipe.CallEngine.revoke_data_destination(context.tenant_id, destination.id)
+    pending = :sys.get_state(server).requests.pending
+    assert [{_, {nil, %{status: :invalidated}}}] = Map.to_list(pending)
+    assert :ok = Vxpipe.CallEngine.revoke_data_destination(context.tenant_id, destination.id)
+    assert :sys.get_state(server).requests.pending == pending
+    assert %{"customer" => %{"found" => nil}} = CallVariables.briefing_values(server)
+    refute Map.has_key?(:sys.get_state(server).requests.pending, receipt.event_id)
+    assert {:error, :forbidden} = CallVariables.patch(server, principal, attempt.id, values)
+
+    assert {:error, :forbidden} =
+             CallVariables.request_data(server, %{context | tool_call_id: "later"})
+  end
+
+  test "a recycled connection ID cannot carry admission or replay across attachments" do
+    {server, context, destination} = data_room()
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, principal, attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    fresh = %{context | tool_call_id: "second"}
+    assert {:ok, :succeeded} = CallVariables.request_data(server, fresh)
+    replacement = make_ref()
+
+    assert :ok =
+             CallVariables.caller_connection(
+               server,
+               context.source_participant_id,
+               :attach,
+               context.connection_id,
+               replacement
+             )
+
+    assert {:error, :forbidden} = CallVariables.request_data(server, fresh)
+
+    assert {:ok, :pending} =
+             CallVariables.request_data(server, %{fresh | attachment: replacement})
+  end
+
+  test "older simultaneous connections cannot use the current caller's grant" do
+    alias Vxpipe.CallEngine.DataRequest.Access
+    alias Vxpipe.CallEngine.Tool.{Context, CurrentTime, InvocationBinding, InvocationExecution}
+    {server, context, destination} = data_room(protected: true)
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    principal = callback(attempt, destination)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, principal, attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    binding = %InvocationBinding{
+      name: "lookup",
+      handler: {:host, CurrentTime},
+      protected?: true,
+      conversation_mode: :blocking
+    }
+
+    stale =
+      struct(
+        Context,
+        Map.merge(context, %{
+          command_id: "cmd",
+          correlation_id: "event",
+          connection_id: "old",
+          attachment: make_ref()
+        })
+      )
+
+    assert {:error, :tool_failed} = InvocationExecution.run(binding, %{}, stale, 1024)
+
+    request =
+      Map.merge(context, %{
+        destination_flow_key: "billing",
+        caller_participant_id: context.source_participant_id
+      })
+
+    plan = %{
+      data_requests: %{
+        agent: :sys.get_state(server).requests.owners[context.agent_participant_id].binding
+      }
+    }
+
+    caller = context.source_participant_id
+    connection = %{participant_id: caller, admission: :main, attachment: context.attachment}
+    unique = %{context.connection_id => connection}
+    both = Map.put(unique, "old", %{connection | attachment: make_ref()})
+    assert Access.caller_attachment(unique, caller) == context.attachment
+    refute Access.transfer?(plan, %{request | attachment: Access.caller_attachment(both, caller)})
+    assert Access.transfer?(plan, request)
+    refute Access.transfer?(plan, %{request | attachment: make_ref()})
+    refute Access.transfer?(plan, %{request | connection_id: "old"})
+  end
+
+  defp callback(attempt, destination) do
+    Map.merge(Map.take(attempt, [:tenant_id, :call_id, :incarnation_id]), %{
+      source: :data_request,
+      destination: destination,
+      live: true
+    })
   end
 
   defp data_room(options \\ []) do
@@ -399,6 +555,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
       agent_participant_id: owner.participant_id,
       activation_id: owner.activation_id,
       source_participant_id: plan.participants["caller"].participant_id,
+      connection_id: "c",
+      attachment: make_ref(),
       tool_call_id: "lookup"
     }
 
@@ -411,6 +569,15 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
            register: protected
          ] ++ options},
         significant: false
+      )
+
+    :ok =
+      CallVariables.caller_connection(
+        server,
+        context.source_participant_id,
+        :attach,
+        context.connection_id,
+        context.attachment
       )
 
     {server, context, destination}

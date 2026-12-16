@@ -6,7 +6,15 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
   alias Vxpipe.CallEngine.DataRequest.{Attempt, Lifecycle}
 
   @derive {Inspect, only: []}
-  defstruct [:caller_id, owners: %{}, attempts: %{}, receipts: %{}, pending: %{}]
+  defstruct [
+    :caller_id,
+    :connection,
+    revoked: MapSet.new(),
+    owners: %{},
+    attempts: %{},
+    receipts: %{},
+    pending: %{}
+  ]
 
   def new(plan) do
     owners =
@@ -43,10 +51,18 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
          true <-
            is_binary(ctx.tool_call_id) and
              byte_size(ctx.tool_call_id) in 1..512,
-         {:ok, owner} <- Map.fetch(ledger.owners, ctx.agent_participant_id) do
+         {connection, attachment} when is_reference(attachment) <- ledger.connection,
+         true <-
+           connection == Map.get(ctx, :connection_id) and attachment == Map.get(ctx, :attachment),
+         {:ok, owner} <- Map.fetch(ledger.owners, ctx.agent_participant_id),
+         false <- MapSet.member?(ledger.revoked, owner.binding.destination.id) do
       now = System.monotonic_time(:millisecond)
 
-      case Lifecycle.admit(owner.lifecycle, {ctx.activation_id, ctx.tool_call_id}, now) do
+      case Lifecycle.admit(
+             owner.lifecycle,
+             {ledger.connection, ctx.activation_id, ctx.tool_call_id},
+             now
+           ) do
         {:dispatch, _, _} when map_size(ledger.attempts) >= 256 ->
           {{:error, :overloaded}, state}
 
@@ -86,6 +102,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
       room_id: state.room_id,
       incarnation_id: state.incarnation_id,
       caller_id: state.requests.caller_id,
+      connection: state.requests.connection,
       participant_id: ctx.agent_participant_id,
       activation_id: ctx.activation_id,
       binding: binding,

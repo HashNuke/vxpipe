@@ -50,6 +50,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.State do
 
   def request_options(state) do
     [
+      activation_id: state.activation_id,
       agent_participant_id: state.agent_participant_id,
       invocation_registry: state.invocation_registry,
       maximum_output_bytes: state.maximum_output_bytes,

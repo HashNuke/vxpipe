@@ -39,6 +39,7 @@ defmodule Vxpipe.CallEngine.Command.SendText do
   defstruct @enforce_keys ++
               [
                 schema_version: @schema_version,
+                attachment: nil,
                 model_input: nil,
                 source_transcript_policy: nil,
                 tenant_timezone: "UTC"
@@ -55,6 +56,7 @@ defmodule Vxpipe.CallEngine.Command.SendText do
           connection_id: String.t(),
           correlation_id: String.t(),
           content: String.t(),
+          attachment: reference() | nil,
           model_input: Vxpipe.AgentRuntime.Input.t() | nil,
           source_transcript_policy: map() | nil,
           run_immediately: boolean(),
@@ -95,6 +97,7 @@ defmodule Vxpipe.CallEngine.Command.SendText do
          incarnation_id: incarnation_id,
          participant_id: participant_id,
          connection_id: connection_id,
+         attachment: Keyword.get(options, :attachment),
          correlation_id: correlation_id,
          content: content,
          run_immediately: run_immediately,

@@ -2,13 +2,30 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
   @moduledoc "Checks room-owned decisions at each protected action boundary."
   alias Vxpipe.CallEngine.CallVariables
 
+  # Entry and keypad events carry a participant ID only. Never infer a
+  # protected transfer's authority by choosing among concurrent attachments.
+  def caller_attachment(connections, caller) do
+    case for(
+           {_, %{participant_id: ^caller} = conn} <- connections,
+           do: Map.get(conn, :attachment)
+         ) do
+      [attachment] -> attachment
+      _ -> nil
+    end
+  end
+
   def transfer?(plan, request) do
     target = request.destination_flow_key
 
     if Enum.any?(Map.get(plan, :data_requests, %{}), fn {_, binding} ->
          protects?(binding.settings, {:transfer, target})
        end) do
-      allowed?(request.incarnation_id, request.caller_participant_id, {:transfer, target})
+      allowed?(
+        request.incarnation_id,
+        request.caller_participant_id,
+        {request.connection_id, request.attachment},
+        {:transfer, target}
+      )
     else
       true
     end
@@ -29,19 +46,20 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
     end)
   end
 
-  def allowed?(incarnation, caller, action) do
+  def allowed?(incarnation, caller, connection, action) do
     case CallVariables.whereis(incarnation) do
       nil -> false
-      server -> GenServer.call(server, {:data_access, caller, action}, 1_000)
+      server -> GenServer.call(server, {:data_access, caller, connection, action}, 1_000)
     end
   catch
     :exit, _ -> false
   end
 
-  def authorize?(ledger, caller, action) do
+  def authorize?(ledger, caller, connection, action) do
     guards = for {_, owner} <- ledger.owners, protects?(owner.binding.settings, action), do: owner
 
-    caller == ledger.caller_id and guards != [] and
+    caller == ledger.caller_id and not is_nil(connection) and connection == ledger.connection and
+      guards != [] and
       Enum.all?(guards, fn owner ->
         grant?(owner.lifecycle.success, subject?(owner.subject, action))
       end)

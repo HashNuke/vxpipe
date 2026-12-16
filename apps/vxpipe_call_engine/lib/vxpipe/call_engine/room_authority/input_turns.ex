@@ -55,7 +55,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
   defp accept_authorized_text(command, capability, state) do
     source_policy = EventPublisher.transcript_source_policy(state, command.participant_id)
     command = %{command | tenant_timezone: state.snapshot.tenant_timezone}
-    command = with_model_input(command, TurnState.mode(state), source_policy)
+    command = with_model_input(command, TurnState.mode(state), source_policy, state)
     state = CallerIdle.activity(state)
 
     case AgentOutput.interrupt(command, state) do
@@ -387,7 +387,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
         source_policy =
           transcript_source_policy(state, command.participant_id, turn.policy_revision)
 
-        command = with_model_input(command, turn.agent_mode, source_policy)
+        command = with_model_input(command, turn.agent_mode, source_policy, state)
 
         case AgentOutput.interrupt(command, state) do
           {:ok, state} ->
@@ -544,10 +544,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     )
   end
 
-  defp with_model_input(command, mode, source_policy) do
+  defp with_model_input(command, mode, source_policy, state) do
     {:ok, input} =
       Vxpipe.AgentRuntime.Input.participant(command.participant_id, command.content, mode)
 
-    %{command | model_input: input, source_transcript_policy: source_policy}
+    %{
+      command
+      | model_input: input,
+        source_transcript_policy: source_policy,
+        attachment: Map.fetch!(state.connections, command.connection_id).attachment
+    }
   end
 end

@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   alias Vxpipe.CallEngine.Command.{PatchVariables, ReadCallVariables, UpdateCallVariables}
   alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
-  alias Vxpipe.CallEngine.DataRequest.Decisions
+  alias Vxpipe.CallEngine.DataRequest.{Decisions, Revocation}
   alias Vxpipe.CallEngine.Readiness.Resource
 
   @call_timeout 5_000
@@ -51,6 +51,14 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   def patch(server, %PatchVariables{} = command),
     do: GenServer.call(server, command, @call_timeout)
+
+  def caller_connection(server, participant, event, id, attachment),
+    do:
+      GenServer.call(
+        server,
+        {:caller_connection, participant, event, id, attachment},
+        @call_timeout
+      )
 
   def request_data(server, context),
     do: GenServer.call(server, {:request_data, context}, @call_timeout)
@@ -103,6 +111,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
         global_revision: 0
       }
 
+    Revocation.subscribe(state.requests)
     {:ok, Decisions.initialize(state), {:continue, :archive_baseline}}
   end
 
@@ -151,8 +160,15 @@ defmodule Vxpipe.CallEngine.CallVariables do
     {:reply, result, state}
   end
 
-  def handle_call({:data_access, caller, action}, _from, state) do
-    {:reply, Vxpipe.CallEngine.DataRequest.Access.authorize?(state.requests, caller, action),
+  def handle_call({:disable_destination, id}, _from, state),
+    do: {:reply, :ok, Revocation.disable_destination(state, id)}
+
+  def handle_call({:caller_connection, participant, event, id, attachment}, _from, state),
+    do: {:reply, :ok, Revocation.connection(state, participant, event, id, attachment)}
+
+  def handle_call({:data_access, caller, connection, action}, _from, state) do
+    {:reply,
+     Vxpipe.CallEngine.DataRequest.Access.authorize?(state.requests, caller, connection, action),
      state}
   end
 

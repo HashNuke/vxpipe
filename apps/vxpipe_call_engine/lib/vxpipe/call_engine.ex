@@ -157,6 +157,11 @@ defmodule Vxpipe.CallEngine do
       when is_binary(tenant_id) and is_binary(room_id) and is_binary(incarnation_id),
       do: RoomSupervisor.end_call(tenant_id, room_id, incarnation_id)
 
+  @doc "Withdraws outstanding decisions for a disabled destination in local rooms."
+  defdelegate revoke_data_destination(tenant, id),
+    to: Vxpipe.CallEngine.DataRequest.Revocation,
+    as: :revoke
+
   @doc "Commits an authenticated external update on one running incarnation only."
   defdelegate patch_variables(principal, id, values),
     to: Vxpipe.CallEngine.RoomAuthority.VariableUpdates,
