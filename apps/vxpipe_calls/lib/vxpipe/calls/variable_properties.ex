@@ -21,6 +21,13 @@ defmodule Vxpipe.Calls.VariableProperties do
     end)
   end
 
+  defp record(%{source: source, changed_paths_by_section: groups} = update, setters, targets)
+       when source in [:data_request, :api] and is_map(groups) do
+    visible = Map.get(targets.external, update.event_id)
+    item = CallTimeline.external_target(source, update.global_revision, visible)
+    record_paths(groups, update, setters, item)
+  end
+
   defp record(%{changed_paths: [_ | _] = paths} = update, setters, targets) do
     item =
       case update.source do
@@ -28,16 +35,22 @@ defmodule Vxpipe.Calls.VariableProperties do
         :model -> CallTimeline.tool_target(targets, update.event_id, update)
       end
 
+    record_paths(%{update.section => paths}, update, setters, item)
+  end
+
+  defp record(_snapshot, setters, _targets), do: setters
+
+  defp record_paths(groups, update, setters, item) do
     setter = %{
       "source" => Atom.to_string(update.source),
       "event_id" => update.event_id,
       "conversation_item_id" => item
     }
 
-    Enum.reduce(paths, setters, &Map.put(&2, {update.section, &1}, setter))
+    for {section, paths} <- groups, path <- paths, reduce: setters do
+      acc -> Map.put(acc, {section, path}, setter)
+    end
   end
-
-  defp record(_snapshot, setters, _targets), do: setters
 
   defp leaves(%{"properties" => properties}, path) when map_size(properties) > 0 do
     properties

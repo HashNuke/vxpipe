@@ -40,8 +40,8 @@ defmodule Vxpipe.Calls.CallTimeline do
     "tool:scoped:" <> encoded
   end
 
-  @doc "Indexes the conversation items referenced by keypad and model provenance."
-  def targets(facts) do
+  @doc "Indexes visible conversation items by their original event identities."
+  def targets(facts, updates \\ []) do
     tools =
       facts
       |> Enum.filter(
@@ -56,8 +56,18 @@ defmodule Vxpipe.Calls.CallTimeline do
           into: %{},
           do: {event, id}
 
-    %{tools: tools, presses: presses}
+    external =
+      for %{source: source, event_id: event, global_revision: revision, id: id} <- updates,
+          source in [:data_request, :api],
+          into: %{},
+          do: {event, {source, revision, id}}
+
+    %{tools: tools, presses: presses, external: external}
   end
+
+  @doc false
+  def external_target(source, revision, {source, revision, id}), do: id
+  def external_target(_, _, _), do: nil
 
   def tool_target(targets, event, owner) do
     candidates =
