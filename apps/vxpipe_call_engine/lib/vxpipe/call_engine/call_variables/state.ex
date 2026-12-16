@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.CallVariables.State do
 
   alias Vxpipe.CallEngine.CallVariables.{ArchivalPort, InspectionPort}
 
-  @derive {Inspect, except: [:sections, :grants, :archival_port, :inspection_port]}
+  @derive {Inspect, except: [:sections, :requests, :grants, :archival_port, :inspection_port]}
   @enforce_keys [
     :tenant_id,
     :call_id,
@@ -16,7 +16,7 @@ defmodule Vxpipe.CallEngine.CallVariables.State do
     :source_policy,
     :global_revision
   ]
-  defstruct @enforce_keys ++ [readiness_resource: nil]
+  defstruct @enforce_keys ++ [readiness_resource: nil, requests: nil]
 
   @type t :: %__MODULE__{
           tenant_id: String.t(),

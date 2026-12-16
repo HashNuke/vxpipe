@@ -13,6 +13,95 @@ defmodule Vxpipe.CallEngine.CallVariablesTest do
   alias Vxpipe.CallEngine.TestArchiveWriter
 
   @schema_version Flow.schema_version()
+  test "concurrent invocations register only one request and the duplicate cannot dispatch" do
+    {server, context, _destination} = data_room()
+
+    for invalid <- [Map.delete(context, :activation_id), %{context | activation_id: ""}, %{}] do
+      assert {:error, :forbidden} = CallVariables.request_data(server, invalid)
+    end
+
+    results =
+      1..8
+      |> Task.async_stream(
+        fn i ->
+          CallVariables.request_data(server, %{context | tool_call_id: "tool-#{i}"})
+        end,
+        timeout: 5000
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    assert [{:dispatch, request}] = Enum.filter(results, &match?({:dispatch, _}, &1))
+    assert Enum.count(results, &(&1 == {:ok, :pending})) == 7
+    assert request.caller_id == context.source_participant_id
+    assert request.activation_id == context.activation_id
+    assert request.incarnation_id == context.incarnation_id
+    assert request.variables["customer"].value["id"] == "customer-1"
+    refute Map.has_key?(request.variables, "private")
+    refute inspect(request) =~ "customer-1"
+
+    assert {:error, :forbidden} =
+             CallVariables.request_data(server, %{context | incarnation_id: "different"})
+  end
+
+  defp data_room do
+    input =
+      flow_input()
+      |> put_in([:call_variables, :sections, "customer", :schema, "properties", "found"], %{
+        "type" => "boolean"
+      })
+      |> put_in([:participants, "reception", :tools], %{
+        "data_request" => %{
+          type: "platform",
+          tool: "data_request",
+          settings: %{
+            url: "https://example.com/crm",
+            export_approved: true,
+            success_field: %{section: "customer", variable: "found"}
+          }
+        }
+      })
+
+    plan = resolved_plan(input)
+    {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    settings = flow.participants["reception"].tools["data_request"].settings
+    outputs = %{"customer" => ["found", "id"], "intake" => ["note", "priority"]}
+
+    destination = %{
+      id: "destination",
+      tenant: plan.tenant_id,
+      revision: 1,
+      url: settings.url,
+      fields: outputs
+    }
+
+    binding = %{
+      flow: %{flow_id: "support", name: "Support", published_version: 3},
+      settings: settings,
+      destination: destination,
+      outputs: outputs
+    }
+
+    plan = %{plan | data_requests: %{"reception" => binding}}
+    owner = plan.participants["reception"]
+
+    context = %{
+      tenant_id: plan.tenant_id,
+      room_id: plan.room_id,
+      incarnation_id: "rinc-test",
+      agent_participant_id: owner.participant_id,
+      activation_id: owner.activation_id,
+      source_participant_id: plan.participants["caller"].participant_id,
+      tool_call_id: "lookup"
+    }
+
+    server =
+      start_supervised!(
+        {CallVariables, [plan: plan, incarnation_id: "rinc-test", register: false]},
+        significant: false
+      )
+
+    {server, context, destination}
+  end
 
   test "readiness exposes initialized bindings without values or invalidation by ordinary updates" do
     %{server: server, identity: identity} = start_variables()

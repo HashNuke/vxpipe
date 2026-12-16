@@ -1,0 +1,97 @@
+defmodule Vxpipe.CallEngine.DataRequest.Ledger do
+  @moduledoc """
+  Participant tool lifecycles indexed by stable participant ID inside the
+  incarnation's single variable writer. Activations do not own deadlines.
+  """
+  alias Vxpipe.CallEngine.DataRequest.{Attempt, Lifecycle}
+
+  @derive {Inspect, only: []}
+  defstruct [:caller_id, owners: %{}, attempts: %{}, receipts: %{}, pending: %{}]
+
+  def new(plan) do
+    owners =
+      Map.new(Map.get(plan, :data_requests, %{}), fn {key, binding} ->
+        participant = Map.fetch!(plan.participants, key)
+
+        {participant.participant_id,
+         %{binding: binding, lifecycle: Lifecycle.new(binding.settings)}}
+      end)
+
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    %__MODULE__{caller_id: caller.participant_id, owners: owners}
+  end
+
+  def admit(
+        state,
+        %{
+          tenant_id: _,
+          room_id: _,
+          incarnation_id: _,
+          source_participant_id: _,
+          agent_participant_id: _,
+          activation_id: activation,
+          tool_call_id: _
+        } = ctx
+      )
+      when is_binary(activation) and byte_size(activation) in 1..256 do
+    ledger = state.requests
+
+    with true <-
+           ctx.tenant_id == state.tenant_id and ctx.incarnation_id == state.incarnation_id and
+             ctx.room_id == state.room_id,
+         true <- ctx.source_participant_id == ledger.caller_id,
+         true <-
+           is_binary(ctx.tool_call_id) and
+             byte_size(ctx.tool_call_id) in 1..512,
+         {:ok, owner} <- Map.fetch(ledger.owners, ctx.agent_participant_id) do
+      now = System.monotonic_time(:millisecond)
+
+      case Lifecycle.admit(owner.lifecycle, {ctx.activation_id, ctx.tool_call_id}, now) do
+        {:dispatch, _, _} when map_size(ledger.attempts) >= 256 ->
+          {{:error, :overloaded}, state}
+
+        {:dispatch, id, next} ->
+          request = freeze(state, ctx, owner.binding, id, next.deadline, now)
+          state = put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)
+          state = put_in(state.requests.attempts[id], %{request | variables: nil})
+          {{:dispatch, request}, state}
+
+        {:reply, status, next} ->
+          {{:ok, status}, put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)}
+
+        {:error, reason} ->
+          {{:error, reason}, state}
+      end
+    else
+      _ -> {{:error, :forbidden}, state}
+    end
+  end
+
+  def admit(state, _), do: {{:error, :forbidden}, state}
+
+  defp freeze(state, ctx, binding, id, deadline, now) do
+    grants = Map.fetch!(state.grants, ctx.agent_participant_id)
+
+    values =
+      for {key, section} <- state.sections,
+          Map.get(grants, key) in [:read, :read_write],
+          into: %{},
+          do: {key, %{value: section.value, revision: section.revision}}
+
+    %Attempt{
+      id: id,
+      tenant_id: state.tenant_id,
+      call_id: state.call_id,
+      room_id: state.room_id,
+      incarnation_id: state.incarnation_id,
+      caller_id: state.requests.caller_id,
+      participant_id: ctx.agent_participant_id,
+      activation_id: ctx.activation_id,
+      binding: binding,
+      deadline: deadline,
+      expires_at: DateTime.add(DateTime.utc_now(), deadline - now, :millisecond),
+      revisions: Map.new(state.sections, fn {name, section} -> {name, section.revision} end),
+      variables: values
+    }
+  end
+end
