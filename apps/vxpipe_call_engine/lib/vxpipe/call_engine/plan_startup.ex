@@ -642,10 +642,18 @@ defmodule Vxpipe.CallEngine.PlanStartup do
 
   defp current_plan(plan) do
     if Vxpipe.CallEngine.Flow.supported_schema_version?(plan.schema_version) do
-      with :ok <- validate_planned_selections(plan), do: validate_response_paths(plan)
+      with :ok <- validate_planned_selections(plan),
+           :ok <- validate_requests(plan),
+           do: validate_response_paths(plan)
     else
       unsupported(["schema_version"], "must use the current inline capability schema")
     end
+  end
+
+  defp validate_requests(plan) do
+    if Vxpipe.CallEngine.DataRequest.Plan.valid?(plan),
+      do: :ok,
+      else: unsupported(["participants"], "requires complete published data request bindings")
   end
 
   defp validate_response_paths(plan) do

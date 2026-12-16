@@ -16,6 +16,20 @@ defmodule Vxpipe.Calls.DataRequestPolicy do
     end
   end
 
+  def publication(flow, tenant, options) do
+    with {:ok, bindings} <- resolve(flow.participants, tenant, options) do
+      if bindings == %{} or (is_binary(flow.name) and String.trim(flow.name) != ""),
+        do: {:ok, bindings},
+        else:
+          FlowValidation.invalid(
+            :invalid_flow,
+            "The flow is invalid.",
+            ["name"],
+            "is required for data requests"
+          )
+    end
+  end
+
   def resolve(participants, tenant, options) do
     requests =
       for {key, owner} <- participants,
@@ -59,5 +73,38 @@ defmodule Vxpipe.Calls.DataRequestPolicy do
         allowed != [],
         into: %{},
         do: {section, allowed}
+  end
+
+  def pin(flow, revision, plan, options) do
+    with {:ok, bindings} <- resolve(flow.participants, revision.tenant_key, options) do
+      if bindings == %{} do
+        {:ok, plan}
+      else
+        pin_publication(flow, revision, plan, bindings)
+      end
+    end
+  end
+
+  defp pin_publication(flow, revision, plan, bindings) do
+    with %{version: version, revision: selected} when selected == revision.revision <-
+           revision.publication,
+         true <- not is_nil(revision.published_at),
+         identity = %{name: flow.name, flow_id: revision.flow_id, published_version: version},
+         prepared = %{
+           plan
+           | data_requests:
+               Map.new(bindings, fn {key, value} -> {key, Map.put(value, :flow, identity)} end)
+         },
+         true <- Vxpipe.CallEngine.DataRequest.Plan.valid?(prepared) do
+      {:ok, prepared}
+    else
+      _ ->
+        FlowValidation.invalid(
+          :invalid_flow,
+          "The flow is invalid.",
+          ["participants"],
+          "data requests need a named published flow and an unseeded success field"
+        )
+    end
   end
 end

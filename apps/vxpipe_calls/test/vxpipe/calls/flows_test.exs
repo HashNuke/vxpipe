@@ -1264,4 +1264,121 @@ defmodule Vxpipe.Calls.FlowsTest do
       }
     }
   end
+
+  def resolve(:destination, tenant, url) do
+    {:ok, %{id: "crm", tenant: tenant, revision: 2, url: url, fields: %{"crm" => ["found"]}}}
+  end
+
+  test "data requests pin the live publication and cannot be seeded or prepared from a preview",
+       %{tenant: tenant, options: options} do
+    options = Keyword.put(options, :data_destination_repository, {__MODULE__, :destination})
+
+    binding = %{
+      type: "platform",
+      tool: "data_request",
+      settings: %{
+        url: "https://example.com/crm",
+        export_approved: true,
+        success_field: %{section: "crm", variable: "found"}
+      }
+    }
+
+    source =
+      flow_input()
+      |> Map.put(:call_variables, %{
+        sections: %{
+          "crm" => %{
+            schema: %{"type" => "object", "properties" => %{"found" => %{"type" => "boolean"}}}
+          }
+        }
+      })
+      |> put_in([:participants, "assistant", :variable_permissions], %{"crm" => ["read"]})
+      |> put_in([:participants, "assistant", :tools], %{"data_request" => binding})
+
+    assert {:ok, draft} = Flows.save(tenant.key, source, options)
+    assert {:error, _} = Vxpipe.Calls.PreparedCallFactory.build(draft, %{}, :web, options)
+    assert {:ok, live} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
+    published = %{live | publication: %{version: 7, revision: live.revision}}
+    assert {:ok, call} = Vxpipe.Calls.PreparedCallFactory.build(published, %{}, :web, options)
+
+    assert call.plan.data_requests["assistant"].flow == %{
+             flow_id: draft.flow_id,
+             name: "Example",
+             published_version: 7
+           }
+
+    assert call.plan.data_requests["assistant"].destination.revision == 2
+    assert {:ok, unnamed} = Flows.save(tenant.key, Map.delete(source, :name), options)
+    assert {:error, _} = Flows.publish(tenant.key, unnamed.flow_id, unnamed.revision, options)
+    original = call.plan.data_requests["assistant"]
+
+    plan = call.plan
+
+    for malformed <- [
+          %{call.plan | call_variables: nil},
+          update_in(plan.participants["assistant"], &%{&1 | variable_permissions: nil})
+        ] do
+      assert {:error, %{code: :unsupported_call_plan}} =
+               Vxpipe.CallEngine.PlanStartup.validate(malformed, [])
+    end
+
+    for invalid <- [
+          %{original | outputs: %{"crm" => ["found", "extra"]}},
+          %{original | outputs: nil},
+          %{original | settings: %{original.settings | timeout_seconds: 0}},
+          %{
+            original
+            | settings: %{
+                original.settings
+                | success_field: %{section: "absent", variable: "found"}
+              }
+          }
+        ] do
+      refute Vxpipe.CallEngine.DataRequest.Plan.valid?(%{
+               call.plan
+               | data_requests: %{"assistant" => invalid}
+             })
+    end
+
+    assert {:error, _} =
+             Vxpipe.Calls.PreparedCallFactory.build(
+               published,
+               %{"crm" => %{"found" => true}},
+               :web,
+               options
+             )
+
+    assert {:error, _} =
+             Vxpipe.Calls.PreparedCallFactory.build(
+               %{published | publication: %{version: 8, revision: 2}},
+               %{},
+               :web,
+               options
+             )
+
+    assert {:error, _} =
+             Vxpipe.CallEngine.PlanStartup.validate(%{call.plan | data_requests: %{}}, [])
+  end
+
+  test "a protected MCP registration retains the policy's key" do
+    id = "50000002-0000-4000-8000-000000000002"
+    old = "mcp_create_note_855e604a272c"
+
+    tools = %{
+      old => %{type: :mcp, integration: id, tool: "create_note", name: old},
+      "data_request" => %{name: "data_request", settings: %{protected_tools: [old]}}
+    }
+
+    flow = %{
+      participants: %{"a" => %{tools: tools, prompt_mentions: []}},
+      tool_visibility: %{overrides: %{}}
+    }
+
+    {registered, _} =
+      Vxpipe.Calls.SavedMCPToolNames.prepare_registration(flow, %{
+        {id, "create_note"} => "notes__create_note"
+      })
+
+    assert Map.has_key?(registered.participants["a"].tools, old)
+  end
 end
