@@ -59,6 +59,7 @@ defmodule Vxpipe.Gateway.HTTP.Router do
       call_admission: CallAdmissions.init(call_admission),
       call_creation: Vxpipe.Gateway.HTTP.CallCreation.init(call_admission),
       call_hangup: Vxpipe.Gateway.HTTP.CallHangups.init(call_admission),
+      variable_patches: CallAdmissions.machine_options(call_admission),
       rooms: options |> Keyword.get(:room_creation, []) |> Rooms.init(),
       telephony: telephony_events,
       telnyx_media: Telnyx.Media.init(media_options),
@@ -160,6 +161,15 @@ defmodule Vxpipe.Gateway.HTTP.Router do
       ) do
     Vxpipe.Gateway.HTTP.CallJoinTokens.issue(conn, options.call_admission.join_tokens, tenant, id)
   end
+
+  def call(
+        %Plug.Conn{
+          method: "PATCH",
+          path_info: ["api", "tenants", tenant, "calls", id, "variables"]
+        } = conn,
+        options
+      ),
+      do: Vxpipe.Gateway.HTTP.VariablePatches.request(conn, options.variable_patches, tenant, id)
 
   def call(
         %Plug.Conn{method: "POST", path_info: ["api", "tenants", tenant, "calls", id, "hangup"]} =

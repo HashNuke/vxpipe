@@ -13,6 +13,19 @@ defmodule Vxpipe.Gateway.HTTP.CallAdmissions do
   # Clients send `variables`; Calls stores them as the call's initial Call Variables.
   @preparation_fields ["variables", "join_token_ttl_seconds"]
 
+  def machine_options(options) do
+    context =
+      case Keyword.get(options, :backend) do
+        {CallAdmission, context} when is_list(context) -> context
+        _ -> []
+      end
+
+    %{
+      enabled: Keyword.get(options, :enabled, false),
+      calls_options: Keyword.get(options, :calls_options, context)
+    }
+  end
+
   def init(options) do
     if Keyword.get(options, :enabled, false) do
       %{

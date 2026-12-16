@@ -20,6 +20,8 @@ defmodule Vxpipe.Gateway.HTTP.Cors do
     ]
   end
 
+  defp backend_only_path?(["api", "tenants", _, "calls", _, "variables"]), do: true
+
   defp backend_only_path?([
          "api",
          "tenants",
