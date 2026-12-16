@@ -362,6 +362,95 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     finish(c, active)
   end
 
+  @tag :hangup_race
+  test "an authenticated response paused at submission cannot write after hangup", c do
+    active = start_call(c)
+    {_speaker, worker, _, raw} = lookup(active)
+    send(worker, :acknowledge)
+    id = JSON.decode!(raw)["request_id"]
+    {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
+    options = Keyword.put(c.options, :variable_writer, __MODULE__)
+    observer = self()
+
+    task =
+      Task.async(fn ->
+        Process.put(:before_patch, observer)
+
+        Calls.respond_to_data_request(
+          c.issued.callback_token,
+          id,
+          %{"variables" => @values},
+          options
+        )
+      end)
+
+    assert_receive {:before_patch, ^id, writer}, 2_000
+    finish(c, active)
+    send(writer, :release)
+    assert Task.await(task) == {:error, :unavailable}
+    assert callback(c, id, c.issued).status == 410
+    assert {:ok, %{receipt: nil, digest: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+    ended = details(c, active, principal, 0)
+    assert ended["call"]["state"] == "ended"
+    refute Enum.any?(ended["timeline"], &get_in(&1, ["value", "variable_update"]))
+    refute_received {:test_agent_runtime_stream, _, _}
+  end
+
+  defdelegate data_request_target(destination, id), to: Vxpipe.CallEngine
+
+  def patch_variables(auth, id, values) do
+    send(Process.get(:before_patch), {:before_patch, id, self()})
+
+    receive do
+      :release -> Vxpipe.CallEngine.patch_variables(auth, id, values)
+    after
+      10_000 -> {:error, :barrier_timeout}
+    end
+  end
+
+  @tag :hangup_race
+  test "hangup withdraws a committed response before queue acceptance and retains its write", c do
+    active = start_call(c)
+    {_speaker, worker, _, raw} = lookup(active)
+    send(worker, :acknowledge)
+    id = JSON.decode!(raw)["request_id"]
+    {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
+
+    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert pending["global_revision"] == 1
+    assert pending["queued_at"] == nil
+    assert pending["superseded_at"] == nil
+    finish(c, active)
+    assert callback(c, id, c.issued).status == 410
+    receipt = await_withdrawal(c, id, System.monotonic_time(:millisecond) + 2_000)
+    assert receipt.event_id == pending["event_id"]
+    assert receipt.queued_at == nil
+    assert receipt.global_revision == 1
+    assert DateTime.compare(receipt.superseded_at, receipt.committed_at) != :lt
+    ended = details(c, active, principal, 1)
+    assert ended["call"]["state"] == "ended"
+
+    assert [%{"request_id" => ^id, "success" => true}] =
+             for(%{"value" => %{"variable_update" => update}} <- ended["timeline"], do: update)
+
+    refute_received {:test_agent_runtime_stream, _, _}
+  end
+
+  defp await_withdrawal(c, id, deadline) do
+    {:ok, %{receipt: receipt}} = DataRequestStore.fetch(Repo, c.pin, id)
+
+    if receipt.superseded_at do
+      receipt
+    else
+      assert System.monotonic_time(:millisecond) < deadline, "pending event not withdrawn"
+
+      receive do
+      after
+        20 -> await_withdrawal(c, id, deadline)
+      end
+    end
+  end
+
   defp resume(speaker, participant, id, fields \\ @values) do
     reply(speaker, participant, "speaker", "OK")
     assert_receive {:test_agent_runtime_stream, model, request}, 8_000

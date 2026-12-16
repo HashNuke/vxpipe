@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   alias Vxpipe.CallEngine.Command.{PatchVariables, ReadCallVariables, UpdateCallVariables}
   alias Vxpipe.CallEngine.{Error, Id, ResolvedCallPlan}
-  alias Vxpipe.CallEngine.DataRequest.{Decisions, Notifications, ReceiptRecorder, Revocation}
+  alias Vxpipe.CallEngine.DataRequest.{Decisions, Notifications, Revocation}
   alias Vxpipe.CallEngine.Readiness.Resource
 
   @call_timeout 5_000
@@ -226,7 +226,12 @@ defmodule Vxpipe.CallEngine.CallVariables do
             next
           end
 
-        {_, receipt} = Map.fetch!(next.requests.receipts, key)
+        {digest, receipt} = Map.fetch!(next.requests.receipts, key)
+
+        if snapshot && snapshot.source == :data_request do
+          Notifications.track(next.requests, digest, receipt)
+        end
+
         {:reply, {:ok, receipt}, next}
 
       {:error, reason} ->
@@ -251,12 +256,6 @@ defmodule Vxpipe.CallEngine.CallVariables do
       {:ok, result, state} -> {:reply, {:ok, result}, state}
       {:error, error} -> {:reply, {:error, error}, state}
     end
-  end
-
-  @impl true
-  def handle_info({:retry_data_receipt, job, remaining}, state) do
-    ReceiptRecorder.start(job, remaining)
-    {:noreply, state}
   end
 
   defp apply_update(command, %State{} = state) do
