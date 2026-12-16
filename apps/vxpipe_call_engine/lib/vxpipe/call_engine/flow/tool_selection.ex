@@ -4,14 +4,15 @@ defmodule Vxpipe.CallEngine.Flow.ToolSelection do
   alias Vxpipe.CallEngine.FlowValidation
 
   @enforce_keys [:name, :type, :tool, :conversation_mode]
-  defstruct @enforce_keys ++ [:integration]
+  defstruct @enforce_keys ++ [:integration, :settings]
 
   @type t :: %__MODULE__{
           name: String.t(),
           type: :host | :mcp | :platform,
           tool: String.t(),
           conversation_mode: :blocking | :non_blocking,
-          integration: nil | String.t()
+          integration: nil | String.t(),
+          settings: Vxpipe.CallEngine.Flow.DataRequest.t() | nil
         }
 
   def new(name, value, path) do
@@ -23,7 +24,7 @@ defmodule Vxpipe.CallEngine.Flow.ToolSelection do
          {:ok, input} <-
            FlowValidation.normalize_map(
              value,
-             [:type, :tool, :integration, :conversation_mode],
+             [:type, :tool, :integration, :conversation_mode, :settings],
              code,
              message,
              path
@@ -40,6 +41,8 @@ defmodule Vxpipe.CallEngine.Flow.ToolSelection do
          {:ok, tool_input} <- FlowValidation.fetch(input, :tool, code, message, path),
          {:ok, tool} <-
            FlowValidation.identifier(tool_input, code, message, path ++ ["tool"]),
+         {:ok, settings} <-
+           Vxpipe.CallEngine.Flow.DataRequest.settings(name, type, tool, input, path),
          {:ok, conversation_mode} <- conversation_mode(type, tool, input, code, message, path),
          {:ok, integration} <- integration(type, input, code, message, path) do
       {:ok,
@@ -48,12 +51,14 @@ defmodule Vxpipe.CallEngine.Flow.ToolSelection do
          type: type,
          tool: tool,
          conversation_mode: conversation_mode,
-         integration: integration
+         integration: integration,
+         settings: settings
        }}
     end
   end
 
-  defp conversation_mode(:platform, "idle", input, code, message, path) do
+  defp conversation_mode(:platform, tool, input, code, message, path)
+       when tool in ["idle", "data_request"] do
     case Map.get(input, :conversation_mode, "non_blocking") do
       value when value in ["non_blocking", :non_blocking] ->
         {:ok, :non_blocking}
@@ -63,7 +68,7 @@ defmodule Vxpipe.CallEngine.Flow.ToolSelection do
           code,
           message,
           path ++ ["conversation_mode"],
-          "idle must remain non-blocking so new participant input can resume the conversation"
+          "#{tool} must remain non-blocking so new participant input can resume the conversation"
         )
     end
   end

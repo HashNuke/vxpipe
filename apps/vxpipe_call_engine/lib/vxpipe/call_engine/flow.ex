@@ -154,6 +154,7 @@ defmodule Vxpipe.CallEngine.Flow do
          {:ok, transfer_policy} <-
            TransferPolicy.new(Map.get(input, :transfer_policy), direction, participants),
          :ok <- validate_variable_permissions(participants, call_variables, code, message),
+         :ok <- Vxpipe.CallEngine.Flow.DataRequest.validate(participants, call_variables.sections),
          :ok <- validate_dial_destinations(participants, call_variables, code, message),
          {:ok, tool_visibility} <-
            ToolVisibility.new(
