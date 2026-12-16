@@ -317,7 +317,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     end)
   end
 
-  defp progress(
+  defp progress(%Pending{media_ready?: true, briefing: :waiting} = pending, state) do
+    case Authorizer.authorize(pending.request, state) do
+      :ok -> advance(pending, state)
+      {:error, :rejected} -> {:ok, fail(pending, :source_authority_changed, state)}
+    end
+  end
+
+  defp progress(pending, state), do: advance(pending, state)
+
+  defp advance(
          %Pending{media_ready?: true, briefing: :waiting, preparation: %{text_to_speech: nil}} =
            pending,
          state
@@ -331,7 +340,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     end
   end
 
-  defp progress(%Pending{media_ready?: true, briefing: :waiting} = pending, state) do
+  defp advance(%Pending{media_ready?: true, briefing: :waiting} = pending, state) do
     connection = transfer_connection(pending.attempt_id, state)
 
     case connection do
@@ -358,7 +367,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     end
   end
 
-  defp progress(%Pending{accepted?: true, briefing: :completed} = pending, state) do
+  defp advance(%Pending{accepted?: true, briefing: :completed} = pending, state) do
     cond do
       Authorizer.authorize(pending.request, state) != :ok ->
         {:ok, fail(pending, :source_authority_changed, state)}
@@ -385,7 +394,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     end
   end
 
-  defp progress(%Pending{} = pending, state) do
+  defp advance(%Pending{} = pending, state) do
     {:ok, %{state | pending_participant_transfer: pending}}
   end
 
@@ -404,7 +413,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
         release_failed(pending, state)
 
       {:recover, %{stage: :recovering, deadline_ms: deadline, cause: cause}, {:ok, recovered}} ->
-        with :ok <- Authorizer.authorize(pending.request, state),
+        with :ok <- Authorizer.authorize_source(pending.request, state),
              :ok <- Phase.finish(%{pending | deadline_ms: deadline}) do
           state = record_output_generation(state, recovered)
           state = restore_text_to_speech(state, recovered.text_to_speech)
@@ -426,7 +435,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
         recovery_failed(pending, state)
 
       {:prepare, :preparing, {:ok, ready}} ->
-        with :ok <- Authorizer.authorize(pending.request, state),
+        with {:access, :ok} <- {:access, Authorizer.authorize(pending.request, state)},
              {:ok, current} <- Vxpipe.CallEngine.RoomAuthority.ReadinessBinding.capture(state),
              true <- current == ready.graph.inventory.binding,
              {:ok, state} <- HumanCommitter.commit_ready(pending, ready, state) do
@@ -441,6 +450,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
                }
            }}
         else
+          {:access, {:error, :rejected}} ->
+            {:noreply, fail(pending, :source_authority_changed, state)}
+
           false ->
             retry_preparation(pending, ready, state)
 

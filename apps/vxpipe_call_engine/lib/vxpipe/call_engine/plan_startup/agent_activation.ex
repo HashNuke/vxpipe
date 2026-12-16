@@ -76,6 +76,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.AgentActivation do
            model: model.configuration,
            provider: receiver.capabilities.model_inference.provider,
            usage_provider: usage_provider,
+           protected_tools: Vxpipe.CallEngine.DataRequest.Access.protected_tools(plan),
            tools: receiver.tools
          ]}
     else

@@ -24,7 +24,13 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
       life = owner.lifecycle
 
       if (life.pending or is_boolean(life.success)) and predicate.(owner) do
-        next = put_in(acc.requests.owners[participant].lifecycle, Lifecycle.invalidate(life))
+        next =
+          put_in(acc.requests.owners[participant], %{
+            owner
+            | lifecycle: Lifecycle.invalidate(life),
+              subject: %{}
+          })
+
         clear(next, owner, :invalidated)
       else
         acc

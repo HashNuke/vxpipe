@@ -2,6 +2,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation do
   @moduledoc false
 
   alias Vxpipe.AgentRuntime.ToolRegistry
+  alias Vxpipe.CallEngine.DataRequest.Access
   alias Vxpipe.CallEngine.AgentRuntime.ToolDescriptors
   alias Vxpipe.CallEngine.PlanStartup.AgentActivation
   alias Vxpipe.CallEngine.RemoteMCP.Activation, as: RemoteActivation
@@ -26,7 +27,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation do
              participant,
              Keyword.delete(options, :validation_only)
            ),
-         {:ok, tools, registry} <- prepare_tools(participant.tools, variables) do
+         {:ok, tools, registry} <- prepare_tools(participant.tools, variables, plan) do
       if length(tools) <= 64 and :erlang.external_size({prompt, tools}) <= 131_072 do
         {:ok,
          %__MODULE__{
@@ -48,7 +49,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation do
     with :ok <- native_tools_supported(participant.tools),
          {:ok, variables} <- AgentActivation.variable_binding(plan, participant, options),
          {:ok, descriptors} <- ToolDescriptors.compile(participant.tools, variables, remote_owner),
-         do: ToolRegistry.new(descriptors)
+         do: ToolRegistry.new(Access.bind(descriptors, Access.protected_tools(plan)))
   end
 
   def remote_mcp(_participant, nil, _options), do: nil
@@ -75,12 +76,13 @@ defmodule Vxpipe.CallEngine.PlanStartup.SpeechToSpeechActivation do
        else: :ok
   end
 
-  defp prepare_tools(bindings, variables) do
+  defp prepare_tools(bindings, variables, plan) do
     if RemoteActivation.selected?(bindings) do
       with {:ok, tools} <- ToolDescriptors.project(bindings, variables), do: {:ok, tools, nil}
     else
       with {:ok, descriptors} <- ToolDescriptors.compile(bindings, variables),
-           {:ok, registry} <- ToolRegistry.new(descriptors) do
+           {:ok, registry} <-
+             ToolRegistry.new(Access.bind(descriptors, Access.protected_tools(plan))) do
         {:ok, Enum.map(descriptors, &Map.take(&1, [:name, :description, :input_schema])),
          registry}
       end

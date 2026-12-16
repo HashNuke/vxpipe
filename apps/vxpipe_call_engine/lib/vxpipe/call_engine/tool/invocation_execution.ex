@@ -8,6 +8,16 @@ defmodule Vxpipe.CallEngine.Tool.InvocationExecution do
 
   @spec run(InvocationBinding.t(), map(), Context.t(), pos_integer()) ::
           {:ok, term()} | {:error, :invalid_result | :tool_failed}
+  def run(%InvocationBinding{protected?: true} = binding, arguments, %Context{} = context, limit) do
+    if Vxpipe.CallEngine.DataRequest.Access.allowed?(
+         context.incarnation_id,
+         context.source_participant_id,
+         {:tool, binding.name, arguments}
+       ),
+       do: run(%{binding | protected?: false}, arguments, context, limit),
+       else: {:error, :tool_failed}
+  end
+
   def run(
         %InvocationBinding{handler: {:host, action}},
         arguments,

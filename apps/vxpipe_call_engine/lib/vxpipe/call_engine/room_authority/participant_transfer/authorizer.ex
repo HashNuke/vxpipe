@@ -8,7 +8,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @spec authorize(Request.t(), State.t()) :: :ok | {:error, :rejected}
-  def authorize(
+  def authorize(request, state) do
+    with :ok <- authorize_source(request, state) do
+      if Vxpipe.CallEngine.DataRequest.Access.transfer?(
+           state.participant_transfer_runtime.plan,
+           request
+         ), do: :ok, else: {:error, :rejected}
+    end
+  end
+
+  def authorize_source(
         %Request{} = request,
         %State{participant_transfer_runtime: %Runtime{} = runtime} = state
       ) do
@@ -31,7 +40,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
     end
   end
 
-  def authorize(%Request{}, %State{}), do: {:error, :rejected}
+  def authorize_source(%Request{}, %State{}), do: {:error, :rejected}
 
   # Defence in depth for the preflight gate: an engine turn must not
   # transfer the call while the caller's answer is outstanding. Caller
@@ -40,8 +49,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
   # after preflight.
   defp terminal_authorize(state, request) do
     case CallerAnswer.terminal_admission(state, request) do
-      :ok -> :ok
-      {:error, :caller_answer_pending} -> {:error, :rejected}
+      :ok ->
+        :ok
+
+      {:error, :caller_answer_pending} ->
+        {:error, :rejected}
     end
   end
 

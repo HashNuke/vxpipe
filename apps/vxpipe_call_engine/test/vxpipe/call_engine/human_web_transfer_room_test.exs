@@ -2179,7 +2179,26 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     end
   end
 
-  test "only the exact destination connection can control the current attempt" do
+  test "lost data access before media readiness cancels the private briefing and preserves the room" do
+    {plan, room, support, attempt} = awaiting_private_briefing()
+    authority = room_authority(plan)
+
+    :sys.replace_state(authority, fn state ->
+      put_in(state.participant_transfer_runtime.plan.data_requests, %{
+        "reception" => %{settings: %{protected_tools: [], protected_transfers: ["human-support"]}}
+      })
+    end)
+
+    ready = transfer_control(plan, room, support, attempt, :media_ready)
+    assert :ok = CallEngine.participant_transfer_control(ready)
+
+    assert_receive {:vxpipe_event, %ToolCallFailed{tool_call_id: "controlled-human-transfer"}},
+                   2_000
+
+    assert %{pending_participant_transfer: nil, text_capability: %{}} = :sys.get_state(authority)
+  end
+
+  defp awaiting_private_briefing do
     plan = compile_plan()
     caller = Map.fetch!(plan.participants, "caller")
     support = Map.fetch!(plan.participants, "human-support")
@@ -2210,6 +2229,12 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
               admission: :transfer_preparation,
               transfer_attempt_id: attempt_id
             }} = attach(plan, room, support, "support-connection", support_sink)
+
+    {plan, room, support, attempt_id}
+  end
+
+  test "only the exact destination connection can control the current attempt" do
+    {plan, room, support, attempt_id} = awaiting_private_briefing()
 
     stale =
       transfer_control(plan, room, support, "xfer_stale_attempt", :accept)

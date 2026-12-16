@@ -148,6 +148,11 @@ defmodule Vxpipe.CallEngine.CallVariables do
     {:reply, result, state}
   end
 
+  def handle_call({:data_access, caller, action}, _from, state) do
+    {:reply, Vxpipe.CallEngine.DataRequest.Access.authorize?(state.requests, caller, action),
+     state}
+  end
+
   def handle_call({:patch, principal, id, variables}, _from, state) do
     case Vxpipe.CallEngine.CallVariables.ExternalPatch.apply_patch(
            state,

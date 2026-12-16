@@ -247,7 +247,71 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     assert %{"found" => nil} = request.variables["customer"].value
   end
 
+  test "protected destinations and tool arguments require the current caller's trusted result" do
+    alias Vxpipe.CallEngine.DataRequest.Access
+    {server, context, destination} = data_room(protected: true, evidence: ["intake"])
+    {:dispatch, request} = CallVariables.request_data(server, context)
+
+    auth =
+      Map.merge(Map.take(request, [:tenant_id, :call_id, :incarnation_id]), %{
+        source: :data_request,
+        destination: destination
+      })
+
+    access = fn caller, action -> Access.allowed?(context.incarnation_id, caller, action) end
+    alias Vxpipe.CallEngine.Tool.{Context, CurrentTime, InvocationBinding, InvocationExecution}
+
+    binding = %InvocationBinding{
+      name: "lookup",
+      handler: {:host, CurrentTime},
+      conversation_mode: :blocking
+    }
+
+    [descriptor] = Access.bind([%{name: "lookup", binding: binding}], ["lookup"])
+
+    ctx =
+      struct!(
+        Context,
+        context
+        |> Map.delete(:activation_id)
+        |> Map.merge(%{connection_id: "c", command_id: "cmd", correlation_id: "event"})
+      )
+
+    run = fn -> InvocationExecution.run(descriptor.binding, %{}, ctx, 1024) end
+    assert {:error, :tool_failed} = run.()
+    caller = context.source_participant_id
+    refute access.(caller, {:transfer, "billing"})
+    refute access.(caller, {:tool, "lookup", %{}})
+
+    assert {:ok, _} =
+             CallVariables.patch(server, auth, request.id, %{
+               "customer" => %{"found" => true, "id" => "verified"}
+             })
+
+    assert {:ok, %{"timezone" => "UTC"}} = run.()
+    assert access.(caller, {:transfer, "billing"})
+    refute access.("new-caller", {:transfer, "billing"})
+    assert access.(caller, {:tool, "lookup", %{"id" => "verified"}})
+    refute access.(caller, {:tool, "lookup", %{"id" => "other"}})
+    refute access.(caller, {:tool, "lookup", %{"account" => "other"}})
+
+    api =
+      Map.merge(Map.take(request, [:tenant_id, :call_id, :incarnation_id]), %{
+        source: :api,
+        principal_id: "writer",
+        outputs: destination.fields
+      })
+
+    assert {:ok, _} =
+             CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
+
+    refute access.(caller, {:transfer, "billing"})
+    refute access.(caller, {:tool, "lookup", %{"id" => "verified"}})
+    assert {:error, :tool_failed} = run.()
+  end
+
   defp data_room(options \\ []) do
+    {protected, options} = Keyword.pop(options, :protected, false)
     {evidence, options} = Keyword.pop(options, :evidence, [])
 
     input =
@@ -271,6 +335,12 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     plan = resolved_plan(input)
     {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
     settings = flow.participants["reception"].tools["data_request"].settings
+
+    settings =
+      if protected,
+        do: %{settings | protected_transfers: ["billing"], protected_tools: ["lookup"]},
+        else: settings
+
     outputs = %{"customer" => ["found", "id"], "intake" => ["note", "priority"]}
 
     destination = %{
@@ -294,7 +364,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     context = %{
       tenant_id: plan.tenant_id,
       room_id: plan.room_id,
-      incarnation_id: "rinc-test",
+      incarnation_id: if(protected, do: "rinc-protected", else: "rinc-test"),
       agent_participant_id: owner.participant_id,
       activation_id: owner.activation_id,
       source_participant_id: plan.participants["caller"].participant_id,
@@ -303,7 +373,12 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     server =
       start_supervised!(
-        {CallVariables, [plan: plan, incarnation_id: "rinc-test", register: false] ++ options},
+        {CallVariables,
+         [
+           plan: plan,
+           incarnation_id: if(protected, do: "rinc-protected", else: "rinc-test"),
+           register: protected
+         ] ++ options},
         significant: false
       )
 

@@ -14,7 +14,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
         participant = Map.fetch!(plan.participants, key)
 
         {participant.participant_id,
-         %{binding: binding, lifecycle: Lifecycle.new(binding.settings)}}
+         %{binding: binding, subject: %{}, lifecycle: Lifecycle.new(binding.settings)}}
       end)
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
