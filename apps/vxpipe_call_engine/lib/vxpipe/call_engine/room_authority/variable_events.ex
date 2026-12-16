@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   alias Vxpipe.CallEngine.RoomAuthority.{
     AgentOutput,
     CallerIdle,
+    DataWait,
     Entry,
     TurnState,
     VariableUpdates
@@ -19,13 +20,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
   @derive {Inspect, only: [:notice]}
   @retry_ms 75
-  defstruct [:notice, :input, :ticket, :command, delay: @retry_ms, started?: false]
+  defstruct [:notice, :wait, :input, :ticket, :command, delay: @retry_ms, started?: false]
 
   def enqueue(state, %Notice{} = notice) do
     if notice.incarnation_id == state.snapshot.incarnation_id and
          CallVariables.whereis(notice.incarnation_id) == notice.writer and
          not Enum.any?(state.data_events, &(&1.notice.event_id == notice.event_id)) do
-      events = state.data_events ++ [%__MODULE__{notice: notice}]
+      {wait, state} = DataWait.notice(state, notice)
+      events = state.data_events ++ [%__MODULE__{notice: notice, wait: wait}]
       drain(%{state | data_events: events})
     else
       state
@@ -37,6 +39,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   def dispatched(%{data_dispatch: {ref, pid, entry}} = state, pid, event, :started)
       when entry.notice.event_id == event do
     _ = request(entry.notice, {:consumed, entry.ticket})
+    state = DataWait.consumed(state, entry.notice)
 
     if entry.command != nil and TurnState.active?(state, entry.command) do
       # Keep the monitor until playout settles. The room no longer needs
@@ -60,12 +63,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
         {_, command} -> TurnState.delete(state, command)
       end
 
-    if result == :deferred and current?(state, entry.notice) do
-      state = %{state | data_events: [backoff(entry) | state.data_events]}
-      if state.data_event_timer, do: state, else: schedule(state)
-    else
-      _ = request(entry.notice, {:consumed, entry.ticket})
-      CallerIdle.reconcile(state)
+    cond do
+      result == :deferred and current?(state, entry.notice) ->
+        state = %{state | data_events: [backoff(entry) | state.data_events]}
+        if state.data_event_timer, do: state, else: schedule(state)
+
+      result in [:stale, :deferred] ->
+        _ = request(entry.notice, :withdraw)
+        CallerIdle.reconcile(state)
+
+      true ->
+        _ = request(entry.notice, {:consumed, entry.ticket})
+        state |> DataWait.consumed(entry.notice) |> CallerIdle.reconcile()
     end
   end
 
@@ -83,6 +92,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
   defp drain(%{data_events: [entry | rest]} = state) do
     case dispatch(state, entry) do
+      :stale -> drain(DataWait.stale(%{state | data_events: rest}, entry))
       :discard -> drain(%{state | data_events: rest})
       {:ok, next} -> schedule(%{next | data_events: rest})
       {:wait, entry} -> schedule(%{state | data_events: [%{entry | delay: @retry_ms} | rest]})
@@ -162,7 +172,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   defp capable?(_, _), do: false
 
   defp idle?(state, connection) do
-    state.data_dispatch == nil and state.startup_ready? and
+    state.data_wait == nil and state.data_dispatch == nil and state.startup_ready? and
       state.pending_participant_transfer == nil and
       state.action_announcement == nil and MapSet.size(state.held_participant_ids) == 0 and
       Entry.admission(state) == :open and state.first_message.status == :completed and
@@ -181,7 +191,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
         accept(state, %{entry | input: input, ticket: ticket})
 
       {:error, :stale} ->
-        :discard
+        :stale
 
       :retry ->
         {:retry, entry}
@@ -192,8 +202,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
   defp accept(state, entry) do
     case request(entry.notice, {:accept, entry.ticket}) do
-      :ok -> continue(state, entry)
-      {:error, :stale} -> :discard
+      :ok -> continue(DataWait.accepted(state, entry.notice), entry)
+      {:error, :stale} -> :stale
       :retry -> {:retry, entry}
     end
   end

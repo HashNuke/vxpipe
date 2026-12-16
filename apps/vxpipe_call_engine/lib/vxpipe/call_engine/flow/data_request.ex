@@ -49,6 +49,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
              @message,
              path ++ ["timeout_seconds"]
            ),
+         :ok <- validate_expiry(timeout, path),
          {:ok, retries} <- retry_limit(Map.get(config, :retry_limit, 1), path),
          {:ok, field} <- success_field(config[:success_field], path ++ ["success_field"]) do
       {:ok,
@@ -97,6 +98,13 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
       _ ->
         invalid(path ++ ["url"], "choose an HTTPS destination without credentials or fragments")
     end
+  end
+
+  # The webhook and the persistent route must both carry a UTC expiry.
+  defp validate_expiry(timeout, path) do
+    if timeout <= DateTime.diff(~U[9999-12-31 23:59:59Z], DateTime.utc_now(), :second),
+      do: :ok,
+      else: invalid(path ++ ["timeout_seconds"], "must have a representable expiry")
   end
 
   defp retry_limit(value, _) when is_integer(value) and value >= 0, do: {:ok, value}

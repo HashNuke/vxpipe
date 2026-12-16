@@ -114,6 +114,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
           %{url: "https://user@example.com"},
           %{url: "https://example.com/#secret"},
           %{timeout_seconds: 0},
+          %{timeout_seconds: 1_000_000_000_000},
           %{retry_limit: -1},
           %{retry_limit: 1.5},
           %{extra: true},
