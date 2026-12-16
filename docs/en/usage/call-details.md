@@ -62,10 +62,20 @@ Keypad and agent transfer rows identify the trigger as
 **Keypad: Key 9 pressed by Front desk**, or **Agent tool call**, which links to
 the agent's tool call card. A staff member's press shows their participant name.
 
-The **Variables** tab lists each declared variable. The link icon before a
-variable's name jumps to the keypad press or tool call that last changed it. The
-icon is disabled when the variable was not set during the call. Calls recorded
-before this feature have no links.
+The **Variables** tab lists each declared variable. Select the link beside a
+variable to see what last changed it. The target can be a keypad press, a tool
+call, a **Data request response**, a **Data request decision cleared** event
+or an **API update**. The link is disabled
+when the source is unavailable, including for calls recorded before this feature.
+
+For a [data request](flows/calling-tools.md#request-data-during-a-call), the
+tool call starts the lookup. The response in **Conversation** shows the
+permitted changes and the decision when visible. If a single response changes
+both `crm_info.acquired` and `customer.tier`, both links open the same response.
+A later API edit of `customer.tier` moves its link. If the edit invalidates
+identity evidence, the success field also links to the event that cleared
+the decision. A retry can clear a previous decision in the same way.
+Unchanged fields keep their links. A duplicate callback adds no history item.
 
 ## Inspect a guardrail failure
 

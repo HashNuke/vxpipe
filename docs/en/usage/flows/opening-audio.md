@@ -48,7 +48,7 @@ call or a [transfer](transfers.md) is being prepared:
 | Slot | Who hears it, and when | Default |
 | --- | --- | --- |
 | **Call setup** | The caller, while the call starts up. | Phone ring |
-| **Transfer to agent** | The caller, while an agent starts after the opening or a transfer. | Cafe bossa |
+| **Transfer to agent** | The caller, while an agent starts after the opening or a transfer, and after the agent announces a [data request](calling-tools.md#what-the-caller-hears). | Cafe bossa |
 | **Transfer to human** | The caller, while a staff member is reached. | Phone ring |
 | **Transfer joining** | The staff member, while they are connected to the caller. | Cafe bossa |
 
