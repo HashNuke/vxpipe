@@ -9,8 +9,7 @@ defmodule Vxpipe.Calls.EngineArchiveProjection do
 
   @spec project(engine_record()) ::
           {:ok, CallFact.t() | VariableSnapshot.t()}
-          | {:error,
-             :invalid_call_fact | :invalid_variable_snapshot | :unsupported_engine_record}
+          | {:error, :invalid_call_fact | :invalid_variable_snapshot | :unsupported_engine_record}
   def project(%EngineFact{} = fact) do
     CallFact.new(
       id: fact.id,
@@ -54,6 +53,9 @@ defmodule Vxpipe.Calls.EngineArchiveProjection do
       source: snapshot.source,
       event_id: snapshot.event_id,
       changed_paths: snapshot.changed_paths,
+      request_id: snapshot.request_id,
+      success: snapshot.success,
+      changed_paths_by_section: snapshot.changed_paths_by_section,
       section: snapshot.section,
       section_revision: snapshot.section_revision
     )

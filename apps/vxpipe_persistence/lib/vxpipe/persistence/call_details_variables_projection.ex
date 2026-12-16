@@ -36,6 +36,9 @@ defmodule Vxpipe.Persistence.CallDetailsVariablesProjection do
       "source" => snapshot.source && Atom.to_string(snapshot.source),
       "event_id" => snapshot.event_id,
       "changed_paths" => snapshot.changed_paths,
+      "request_id" => snapshot.request_id,
+      "success" => snapshot.success,
+      "changed_paths_by_section" => snapshot.changed_paths_by_section,
       "source_policy" => snapshot.source_policy,
       "sections" => section_documents(snapshot.sections)
     })
