@@ -44,6 +44,55 @@ defmodule Vxpipe.CallEngine.DataRequest.LLMRoomTest do
     refute_received {:test_agent_runtime_stream, _, _}
   end
 
+  test "an authorized callback cannot enter a replacement running the same call plan", ctx do
+    alias Vxpipe.CallEngine
+    alias Vxpipe.CallEngine.{CallVariables, TestCallStartup, TestTransferConnection}
+
+    %{plan: plan, room: previous, principal: principal} = ctx
+    assert {:ok, target} = CallEngine.data_request_target(principal.destination, ctx.id)
+    assert target.incarnation_id == previous.incarnation_id
+    assert target.participant_key == plan.entry_receiver
+
+    assert {:ok, completion} =
+             CallEngine.monitor_room_completion(
+               plan.tenant_id,
+               plan.room_id,
+               previous.incarnation_id
+             )
+
+    assert :ok = CallEngine.hangup_call(plan.tenant_id, plan.room_id, previous.incarnation_id)
+    assert_receive {:DOWN, ^completion, :process, _, _}, 2_000
+    assert :ok = stop_supervised({TestTransferConnection, ctx.context.connection_id})
+
+    assert {:ok, room} = TestCallStartup.start_call(plan)
+    assert room.room_id == previous.room_id
+    refute room.incarnation_id == previous.incarnation_id
+    connection = ctx.context.connection_id
+
+    assert {:ok, _} =
+             TestCallStartup.attach_caller(plan, room, ctx.sink, connection_id: connection)
+
+    TestCallStartup.await_ready(plan.room_id, ctx.sink)
+    fresh = Voice.context(plan, room, ctx.caller, connection) |> Voice.request()
+    assert fresh.context.agent_participant_id == target.participant_id
+    assert fresh.context.activation_id == target.activation_id
+    refute fresh.context.attachment == ctx.context.attachment
+    refute fresh.id == ctx.id
+
+    assert {:error, :not_found} = CallEngine.data_request_target(principal.destination, ctx.id)
+    assert {:error, :expired} = Voice.respond(ctx)
+    assert {:error, :expired} = Voice.respond(%{ctx | id: fresh.id})
+    assert %{"crm" => %{"found" => nil}} = CallVariables.briefing_values(fresh.writer)
+    refute_received {:test_agent_runtime_stream, _, _}
+
+    assert {:ok, %{global_revision: 1, event_id: event}} = Voice.respond(fresh)
+    assert_receive {:test_agent_runtime_stream, model, input}, 1_000
+    assert_response(input, fresh, event)
+    reply(model, :listener, nil)
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{}}
+    refute_received {:test_agent_runtime_stream, _, _}
+  end
+
   test "an idle agent receives the committed response exactly once without an invented caller turn",
        ctx do
     assert {:ok, %{queued_at: nil, event_id: event}} = Voice.respond(ctx)
