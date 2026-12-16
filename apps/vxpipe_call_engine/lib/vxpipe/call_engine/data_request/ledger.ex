@@ -82,6 +82,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
              {ledger.connection, ctx.activation_id, ctx.tool_call_id},
              now
            ) do
+        {:dispatch, _, _} when ctx.context_complete? == false ->
+          {{:error, :caller_context_too_large}, state}
+
         {:dispatch, _, _} when map_size(ledger.attempts) >= 256 ->
           {{:error, :overloaded}, state}
 

@@ -9,7 +9,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
 
   alias Vxpipe.CallEngine.Id
   alias Vxpipe.CallEngine.MediaPolicy.{Effective, Snapshot}
-  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, EventPublisher}
+  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, CallerMessages, EventPublisher}
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Evidence
   alias Vxpipe.CallEngine.Speech.Event
 
@@ -166,6 +166,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
         virtual_recipient_participant_id: state.speech_to_speech_capability.participant_id
       )
 
+    state = CallerMessages.transcript(state, event, recipients)
     agent_id = state.speech_to_speech_capability.participant_id
 
     if final? and text != "" and recipient?(recipients, agent_id) do

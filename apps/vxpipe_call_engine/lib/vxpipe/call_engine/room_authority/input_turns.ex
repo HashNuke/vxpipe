@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
 
   alias Vxpipe.CallEngine.Archive.Recorder, as: ArchiveRecorder
   alias Vxpipe.CallEngine.Command.SendText
+  alias Vxpipe.CallEngine.RoomAuthority.CallerMessages
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Diagnostics.CaptureHandoff
 
@@ -341,11 +342,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
       occurred_at: DateTime.utc_now(:millisecond)
     }
 
-    {state, _source_policy} =
-      EventPublisher.publish_transcript(state, connection.pid, event,
-        media_policy_revision: turn.policy_revision
+    {state, _source_policy, recipients} =
+      EventPublisher.publish_transcript_with_recipients(state, connection.pid, event,
+        media_policy_revision: turn.policy_revision,
+        virtual_recipient_participant_id: CallerMessages.recipient(state, event)
       )
 
+    state = CallerMessages.transcript(state, event, recipients)
     %{state | next_sequence: state.next_sequence + 1}
   end
 
@@ -565,6 +568,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     %{
       command
       | model_input: input,
+        caller_observer: CallerMessages.observer(state, command),
         source_transcript_policy: source_policy,
         attachment: Map.fetch!(state.connections, command.connection_id).attachment
     }

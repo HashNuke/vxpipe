@@ -12,6 +12,41 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     ToolDescriptor
   }
 
+  test "the observer gets its original token only for an admitted caller input" do
+    session = start_session([], [])
+    token = make_ref()
+    correlation = %{request_id: "visible"}
+    observer = {self(), token}
+
+    submit = fn kind, input, id, allowed? ->
+      Session.request_guarded(session, kind, input, id, fn -> allowed? end, 2_000, observer)
+    end
+
+    assert {:error, :input_revoked} = submit.(:caller, "denied", correlation, false)
+    assert {:error, :invalid_input} = submit.(:caller, "", correlation, true)
+    refute_received {:agent_runtime_caller_admitted, _, _}
+
+    task = Task.async(fn -> submit.(:caller, "visible text", correlation, true) end)
+    assert_receive {:agent_runtime_caller_admitted, ^correlation, ^token}
+    assert {:error, :busy} = submit.(:caller, "busy", correlation, true)
+
+    release_pending_context("visible", [])
+    assert_receive {:model_provider_process, provider, _}
+    send(provider, {:test_model_response, ModelResponse.new(text: TestDialogue.speaker("Ok"))})
+    assert {:ok, %Result{status: :completed}} = Task.await(task)
+
+    private =
+      Task.async(fn ->
+        submit.(:private, "private feedback", %{request_id: "private"}, true)
+      end)
+
+    release_pending_context("private", [])
+    assert_receive {:model_provider_process, responder, _}
+    send(responder, {:test_model_response, ModelResponse.new(text: TestDialogue.speaker("Ok"))})
+    assert {:ok, %Result{status: :completed}} = Task.await(private)
+    refute_received {:agent_runtime_caller_admitted, _, _}
+  end
+
   test "oversized private input feedback ends before submitting the model request" do
     session = start_session([], maximum_model_context_bytes: 100)
 

@@ -76,6 +76,17 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
 
     Task.Supervisor.async_nolink(Keyword.fetch!(options, :request_supervisor), fn ->
       case Keyword.get(options, :guardrails) do
+        nil when not is_nil(command.caller_observer) ->
+          Session.request_guarded(
+            session,
+            :caller,
+            command.model_input,
+            correlation,
+            fn -> true end,
+            :infinity,
+            command.caller_observer
+          )
+
         nil ->
           Session.request(session, command.model_input || command.content, correlation, :infinity)
 
@@ -100,7 +111,15 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
             Participant.input_permitted?(server, command.participant_id, revision)
           end
 
-          Session.request_guarded(session, kind, input, correlation, permitted?, :infinity)
+          Session.request_guarded(
+            session,
+            kind,
+            input,
+            correlation,
+            permitted?,
+            :infinity,
+            command.caller_observer
+          )
       end
     end)
   end

@@ -8,6 +8,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     CallerIdle,
+    CallerMessages,
     Client,
     DataInput,
     DataPlayback,
@@ -75,8 +76,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
          true <- active?(state, ctx) and Deadline.open?(ctx.admit_by),
          true <- DataInput.available?(state, ctx, nil),
          writer when is_pid(writer) <- CallVariables.whereis(ctx.incarnation_id) do
-      ref = CallVariables.reserve_data(writer, ctx)
-      {:noreply, put_in(state.data_admissions[ref], {:admit, from, ctx})}
+      messages = CallerMessages.snapshot(state, ctx)
+
+      ref =
+        CallVariables.reserve_data(
+          writer,
+          Map.put(ctx, :context_complete?, CallerMessages.complete?(messages))
+        )
+
+      {:noreply, put_in(state.data_admissions[ref], {:admit, from, ctx, messages})}
     else
       _ -> {:reply, {:error, :forbidden}, state}
     end
@@ -88,11 +96,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     handle_response(state, operation, result)
   end
 
-  defp handle_response(state, {:admit, from, ctx}, result) do
+  defp handle_response(state, {:admit, from, ctx, messages}, result) do
     case result do
-      {:reply, {:dispatch, attempt}} -> admitted(state, from, ctx, attempt)
-      {:reply, reply} -> reply(state, from, reply)
-      _ -> reply(state, from, {:error, :unavailable})
+      {:reply, {:dispatch, attempt}} ->
+        admitted(state, from, ctx, %{attempt | caller_messages: CallerMessages.messages(messages)})
+
+      {:reply, reply} ->
+        reply(state, from, reply)
+
+      _ ->
+        reply(state, from, {:error, :unavailable})
     end
   end
 
@@ -163,6 +176,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   # A transferred caller can return to the same binding. Detachment
   # permanently revokes this attachment, including any background timers.
   def detached(state, connection_id) do
+    state = CallerMessages.detached(state, connection_id)
+
     Enum.reduce(state.data_deadlines, state, fn
       {id, %{connection: {^connection_id, _}}}, acc -> retire(acc, id)
       _, acc -> acc

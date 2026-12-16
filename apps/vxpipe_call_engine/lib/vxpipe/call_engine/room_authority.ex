@@ -65,8 +65,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     only: [handle_text_to_speech_playback: 4]
 
   def start_link(options) do
-    {tenant_id, room_id} = room_identity(options)
-    name = Client.via(tenant_id, room_id)
+    source = room_source(options)
+    name = Client.via(source.tenant_id, source.room_id)
     GenServer.start_link(__MODULE__, options, name: name)
   end
 
@@ -349,6 +349,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   def handle_info({{:tool_owner_down, id}, ref, :process, capability, _}, state) do
     {:noreply, state |> ToolCalls.owner_down(id, ref, capability) |> CallerIdle.reconcile()}
   end
+
+  def handle_info({:agent_runtime_caller_admitted, correlation, token}, state),
+    do:
+      {:noreply,
+       Vxpipe.CallEngine.RoomAuthority.CallerMessages.admitted(state, correlation, token)}
 
   def handle_info({:vxpipe_data_dispatch, pid, event, result}, state),
     do: {:noreply, VariableEvents.dispatched(state, pid, event, result)}
@@ -790,10 +795,5 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       {:ok, %ResolvedCallPlan{} = plan} -> plan
       :error -> Keyword.fetch!(options, :command)
     end
-  end
-
-  defp room_identity(options) do
-    source = room_source(options)
-    {source.tenant_id, source.room_id}
   end
 end
