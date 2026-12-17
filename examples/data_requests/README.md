@@ -9,8 +9,8 @@ mix test --include integration apps/vxpipe_console/test/integration/data_request
 ```
 
 Prepare a private JSON file outside the repository. Restrict its permissions
-to your account. Copy the verification values from **Manage credentials** in
-the [agent tool](../../docs/en/usage/integrations.md#register-the-receiver).
+to your account. Get the verification values from the tenant settings and
+registration API as described in [receiver setup](../../docs/en/usage/integrations.md#register-the-receiver).
 
 | Field | Value |
 | --- | --- |

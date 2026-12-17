@@ -20,22 +20,9 @@ import "../admin.css";
 import { setAgentModelMode } from "./agent-models";
 
 function storyWebhooks(dataDestinations: Webhook[]) {
-  let version = 1;
-  let keys = ["whpk_" + "A".repeat(43) + "="];
-  return createWebhookClient("demo", "fixture", async (input, init) => {
-    const action = String(input).split("/").pop();
-    if (init?.method === "DELETE") return new Response(null, {status: 204});
-    if (String(input).includes("/webhook-signing-keys")) {
-      if (action === "rotate") keys = ["whpk_" + "B".repeat(42) + "A=", keys[0]];
-      if (action === "retire-previous") keys = keys.slice(0, 1);
-      if (init?.method === "POST") version++;
-      return Response.json({ version, public_keys: keys });
-    }
-    return Response.json({
-      id: crypto.randomUUID(),
-      public_keys: keys, version,
-    }, {status: 201});
-  }, dataDestinations);
+  return createWebhookClient("demo", "fixture", async () =>
+    Response.json({ id: crypto.randomUUID() }, { status: 201 }), dataDestinations);
+
 }
 
 type Props = { dataDestinations?: Webhook[]; manyNumbers?: boolean; initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };

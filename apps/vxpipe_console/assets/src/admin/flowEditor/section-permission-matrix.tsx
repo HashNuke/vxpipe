@@ -10,7 +10,7 @@ export function SectionPermissionMatrix({ document, onChange, issues, agentKey }
   if (!sections.length) return <p className="text-sm text-muted-foreground">Sections and variables are defined in Call settings → Variables. Once a section exists, its access can be configured here for this participant.</p>;
   return <section className="space-y-3" aria-label="Section permissions"><h3 className="text-sm font-semibold">Section permissions</h3>
     <p className="text-xs text-muted-foreground">Sections and variables are defined in Call settings → Variables. This tab controls which sections this participant can read or write.</p>
-    <Table><TableHeader><TableRow><TableHead>Section</TableHead>{agents.map(([key]) => <TableHead key={key}>{effectiveParticipantName(document.source, key)}</TableHead>)}</TableRow></TableHeader><TableBody>
+    <Table><TableHeader><TableRow><TableHead>Section</TableHead>{agents.map(([key]) => <TableHead key={key}>{agentKey ? "Access" : effectiveParticipantName(document.source, key)}</TableHead>)}</TableRow></TableHeader><TableBody>
       {sections.map((section) => <TableRow key={section}><TableCell className="align-middle font-medium">{section}{!Object.hasOwn(declared, section) && <span className="block text-xs text-destructive">Missing section</span>}</TableCell>{agents.map(([key, participant]) => {
         if (participant.type !== "agent") return null;
         const grants = participant.variable_permissions;

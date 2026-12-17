@@ -38,6 +38,7 @@ defmodule Vxpipe.Calls.DataRequestSignatureTest do
     assert Map.new(headers) == %{
              "content-type" => "application/json",
              "webhook-id" => @id,
+             "webhook-endpoint-id" => @pin.id,
              "webhook-timestamp" => Integer.to_string(@timestamp),
              "webhook-signature" => @first
            }
