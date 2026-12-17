@@ -262,9 +262,16 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     if played_ms <= padded_ms, do: min(played_ms, source_ms), else: played_ms
   end
 
+  # A reversible hold always stops local playback. Providers without a wire
+  # cancellation command can finish generating into the fenced credit path.
+  def request_interrupt?(:hold, %{descriptor: %{output_on_hold: :drain}}), do: false
+  def request_interrupt?(:provider_reported, _state), do: false
+  def request_interrupt?(_source, _state), do: true
+
   def fence_output(state), do: fence_output(state, :request_interrupt)
 
-  def fence_output(state, source) when source in [:request_interrupt, :provider_reported] do
+  def fence_output(state, source)
+      when source in [:request_interrupt, :provider_reported, :hold] do
     case state.active_output do
       nil ->
         {0, state}
@@ -277,7 +284,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
           end
 
         _ = clear_sink(state)
-        if source == :request_interrupt, do: interrupt_provider(state, provider_turn)
+
+        if request_interrupt?(source, state), do: interrupt_provider(state, provider_turn)
+
         _ = settle_fenced_generation(state, output, played_ms)
         _ = emit_turn_usage(state, provider_turn, :cancelled, played_ms)
         state = cancel_text_deadline(state)

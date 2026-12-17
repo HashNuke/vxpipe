@@ -27,6 +27,7 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
                 continuity: nil,
                 tool_cancellation?: nil,
                 hold: nil,
+                output_on_hold: nil,
                 input_cutover: nil
               ]
 
@@ -53,6 +54,7 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
               :continuity,
               :tool_cancellation?,
               :hold,
+              :output_on_hold,
               :input_cutover
             ]
   @identity_pattern ~r/\A[A-Za-z0-9][A-Za-z0-9._\/-]*\z/
@@ -86,6 +88,7 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
           continuity: :resumption_handle | :history_reseed | :none | nil,
           tool_cancellation?: boolean() | nil,
           hold: :stop | :mute | nil,
+          output_on_hold: :interrupt | :drain | nil,
           input_cutover: :close | nil
         }
 
@@ -93,6 +96,11 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
   def new(fields) when is_list(fields) do
     if Keyword.keyword?(fields) and Enum.all?(Keyword.keys(fields), &(&1 in @fields)) and
          length(Keyword.keys(fields)) == length(Enum.uniq(Keyword.keys(fields))) do
+      fields =
+        if Keyword.get(fields, :kind) == :sts,
+          do: Keyword.put_new(fields, :output_on_hold, :interrupt),
+          else: fields
+
       descriptor = struct(__MODULE__, fields)
       with :ok <- validate(descriptor), do: {:ok, descriptor}
     else
@@ -186,6 +194,7 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
       descriptor.continuity in [:resumption_handle, :history_reseed, :none] and
       is_boolean(descriptor.tool_cancellation?) and
       descriptor.hold in [:stop, :mute] and
+      descriptor.output_on_hold in [:interrupt, :drain] and
       descriptor.input_cutover in [nil, :close] and
       (descriptor.input_cutover != :close or descriptor.hold == :stop) and
       (descriptor.endpointing != :inferred_gap or
@@ -198,7 +207,8 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
   defp duplex_facts_declared?(descriptor) do
     not is_nil(descriptor.output_shape) or not is_nil(descriptor.barge_in) or
       not is_nil(descriptor.continuity) or not is_nil(descriptor.tool_cancellation?) or
-      not is_nil(descriptor.hold) or not is_nil(descriptor.input_cutover)
+      not is_nil(descriptor.hold) or not is_nil(descriptor.output_on_hold) or
+      not is_nil(descriptor.input_cutover)
   end
 
   defp valid_kind?(%{kind: :stt, cache_identity: nil, input_format: nil} = descriptor),

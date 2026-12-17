@@ -14,7 +14,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Hold do
 
         case Output.retire_stale_pending(state) do
           {:ok, state} ->
-            {_played, state} = Output.fence_output(state)
+            {_played, state} = Output.fence_output(state, :hold)
             {:noreply, state} = Output.admit_next_pending(state)
             {:reply, :ok, %{state | external_activity_origin: nil}}
 
@@ -33,7 +33,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Hold do
 
     case Output.retire_stale_pending(state) do
       {:ok, state} ->
-        {_played, state} = Output.fence_output(state)
+        {_played, state} = Output.fence_output(state, :hold)
 
         if Input.input_quiescent?(state) do
           {:noreply, state} =
