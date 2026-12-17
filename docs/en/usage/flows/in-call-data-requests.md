@@ -94,6 +94,10 @@ General Support can still transfer directly to Billing if its own transfer
 settings allow it. If General Support also requires verification, it must
 get its own successful result. Intake's result cannot unlock that route.
 
+The editor lists destinations by participant name. Removing Billing from
+Intake's transfer destinations also clears its success requirement on Intake.
+If you add Billing back later, select it again to require verification.
+
 If Billing should only receive verified callers, route callers through Intake
 and remove any direct routes that would skip verification.
 

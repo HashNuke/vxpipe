@@ -4,7 +4,7 @@ import { keypadRows } from "./keypad-actions";
 import { record } from "./validationFields";
 import { editSource, requireIdentifier } from "./editSource";
 import { canonicalParticipantName, generatedParticipantNumber, nextParticipantKey, occupiedParticipantSequence, uniqueParticipantName } from "./participant-names";
-import type { FlowSource, MediaPolicy, Participant, SourceDocument } from "./types";
+import type { AgentParticipant, FlowSource, MediaPolicy, Participant, SourceDocument } from "./types";
 
 export { isTransferDestination };
 
@@ -79,6 +79,7 @@ export function setTransfer(document: SourceDocument, from: string, to: string, 
     }
     const transfers = participant.transfers ?? [];
     participant.transfers = enabled ? [...new Set([...transfers, to])] : transfers.filter((target) => target !== to);
+    if (!enabled) rewriteTransferRequirement(participant, to, null);
     cleanTransferVisibility(source, from);
   });
 }
@@ -95,6 +96,14 @@ function renameKey<T>(map: Record<string, T>, previous: string, next: string | n
 
 function references(values: string[], previous: string, next: string | null): string[] {
   return values.flatMap((value) => value === previous ? (next === null ? [] : [next]) : [value]);
+}
+
+export function rewriteTransferRequirement(owner: AgentParticipant, previous: string, next: string | null): void {
+  const request = owner.tools?.data_request;
+  const settings = request?.settings;
+  if (request?.type === "platform" && request.tool === "data_request" && Array.isArray(settings?.protected_transfers)) {
+    settings.protected_transfers = references(settings.protected_transfers, previous, next);
+  }
 }
 
 function routes(policy: MediaPolicy | undefined, previous: string, next: string | null): void {
@@ -126,7 +135,9 @@ function rewriteReferences(source: FlowSource, previous: string, next: string | 
       }
     }
     routes(participant.while_present, previous, next);
-    if (participant.type === "agent" && participant.transfers) {
+    if (participant.type !== "agent") continue;
+    rewriteTransferRequirement(participant, previous, next);
+    if (participant.transfers) {
       participant.transfers = references(participant.transfers, previous, next);
       cleanTransferVisibility(source, key);
     }

@@ -1,3 +1,5 @@
+import { applyJson } from "./json-edits";
+import { agent } from "./edits";
 import { expect, test } from "vitest";
 import { parseSource } from "./source";
 import { addParticipant, addParticipantWithDefaults, removeParticipant, renameParticipant, setParticipantName, setTransfer } from "./participants";
@@ -175,4 +177,45 @@ test("renaming participant keys preserves relative pressers and rewrites transfe
   expect(participants.staff?.keypad_actions).toEqual({ self: { "9": { type: "transfer", participant: "reception" } }, caller: { "9": { type: "transfer", participant: "customer" } } });
   expect(participants.observer?.keypad_actions).toEqual({ caller: { "3": { type: "variable", section: "human", path: ["human"] } } });
   expect(renameParticipant(customer, "staff", "caller").source.participants.caller?.keypad_actions).toEqual(participants.staff?.keypad_actions);
+});
+
+function protectedRoutes() {
+  const doc = addParticipant(document(), "billing", "agent");
+  for (const key of ["assistant", "observer"]) {
+    const owner = agent(doc.source, key);
+    owner.prompt = "Help the caller with billing and transfer them to a specialist when they need assistance with their account."
+    owner.transfers = ["billing", "human"];
+    owner.tools = { data_request: { type: "platform", tool: "data_request", settings: {
+      url: "https://example.com/check", success_field: { section: "crm", variable: key },
+      timeout_seconds: 120, retry_limit: 1, protected_transfers: ["billing", "human"],
+    } } };
+  }
+  return doc;
+}
+
+test("removing a route clears only that agent's matching data request requirement", () => {
+  const doc = protectedRoutes();
+  const next = setTransfer(doc, "assistant", "billing", false);
+  expect(agent(next.source, "assistant").tools?.data_request?.settings?.protected_transfers).toEqual(["human"]);
+  expect(next.source.participants.observer).toEqual(doc.source.participants.observer);
+  const none = setTransfer(next, "assistant", "human", false);
+  expect(agent(none.source, "assistant").tools?.data_request?.settings?.protected_transfers).toEqual([]);
+  const restored = setTransfer(none, "assistant", "billing", true);
+  expect(agent(restored.source, "assistant").tools?.data_request?.settings?.protected_transfers).toEqual([]);
+});
+
+test("data request requirements follow destination key renames and participant deletion", () => {
+  const renamed = renameParticipant(protectedRoutes(), "billing", "accounts");
+  const removed = removeParticipant(renamed, "accounts");
+  for (const key of ["assistant", "observer"]) {
+    expect(agent(renamed.source, key).tools?.data_request?.settings?.protected_transfers).toEqual(["accounts", "human"]);
+    expect(agent(removed.source, key).tools?.data_request?.settings?.protected_transfers).toEqual(["human"]);
+  }
+});
+
+test("removing a destination in participant JSON clears its saved requirement", () => {
+  const doc = protectedRoutes();
+  const participant = { ...agent(doc.source, "assistant"), transfers: ["human"] };
+  const next = applyJson(doc, JSON.stringify(participant), "assistant");
+  expect(agent(next.source, "assistant").tools?.data_request?.settings?.protected_transfers).toEqual(["human"]);
 });

@@ -15,6 +15,7 @@ function fixture(configured: boolean) {
   const document = structuredClone(editorStoryFixture);
   const intake = agent(document.source, "intake");
   intake.name = "Intake";
+  document.source.participants.specialist!.name = "Appointment specialist";
   intake.variable_permissions = { crm_info: ["read"], appointment: ["read", "write"] };
   if (configured) intake.tools = { ...intake.tools, data_request: { type: "platform", tool: "data_request", conversation_mode: "non_blocking",
     settings: { url: destinations[0]!.url, timeout_seconds: 120, retry_limit: 1, success_field: { section: "crm_info", variable: "acquired" },
