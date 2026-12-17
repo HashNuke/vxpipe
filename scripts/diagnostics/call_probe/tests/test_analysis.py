@@ -1,0 +1,118 @@
+import numpy as np
+import pytest
+
+from call_probe.analysis import Audio, compare, locate
+
+
+@pytest.fixture
+def speech():
+    rng = np.random.default_rng(42)
+    return rng.integers(-5000, 5000, 16000, dtype=np.int16)
+
+
+def test_lag_preserves_repeated_frames_and_dropouts(speech):
+    impaired = speech.copy()
+    impaired[3200:4160] = 0
+    impaired[9600:10560] = np.tile(impaired[9280:9600], 3)
+    result = compare(Audio(speech, 16000), Audio(np.pad(impaired, (800, 0)), 16000))
+    assert result["lag_ms"] == 50
+    assert result["issues"] == [
+        {"kind": "dropout", "start_ms": 200, "end_ms": 260},
+        {"kind": "repeat", "start_ms": 600, "end_ms": 660},
+    ]
+
+
+def test_localizes_first_change_across_stages_and_keeps_gaps(speech):
+    source = Audio(speech, 16000)
+    bad = speech.copy()
+    bad[640:960] = 0
+    stages = {
+        "source": source,
+        "sent": source,
+        "received": None,
+        "playout": Audio(bad, 16000),
+    }
+    result = locate(stages)
+    assert result["first_change"] == ["sent", "playout"]
+    assert result["missing"] == ["received"]
+    assert result["status"] == "partial"
+    assert locate({"source": source, "output": source})["status"] == "clean"
+    assert locate({"source": None, "playout": source})["status"] == "inconclusive"
+
+
+def test_silence_cannot_establish_alignment():
+    empty = Audio(np.zeros(16000, dtype=np.int16), 16000)
+    assert compare(empty, empty)["status"] == "inconclusive"
+
+
+@pytest.mark.parametrize("kind", ["clipping", "byte_order", "truncation", "rate"])
+def test_damage_even_when_transcript_matches(speech, kind):
+    damaged = {
+        "clipping": np.clip(speech.astype(float) * 12, -32768, 32767).astype(np.int16),
+        "byte_order": speech.byteswap(),
+        "truncation": speech[:-1600],
+        "rate": speech,
+    }[kind]
+    result = compare(
+        Audio(speech, 16000), Audio(damaged, 8000 if kind == "rate" else 16000)
+    )
+    assert kind in [issue["kind"] for issue in result["issues"]]
+
+
+def test_prefix_loss_and_edit_inside_speech(speech):
+    source = Audio(speech, 16000)
+    assert compare(source, Audio(speech[1600:], 16000))["issues"][0] == {
+        "kind": "truncation",
+        "start_ms": 0,
+        "end_ms": 100,
+    }
+    assert (
+        compare(source, Audio(np.delete(speech, np.s_[3200:4160]), 16000))["status"]
+        == "inconclusive"
+    )
+
+
+def test_quiet_dropout_level_and_noise(speech):
+    quiet = speech // 15
+    output = quiet.copy()
+    output[3200:4160] = 0
+    assert (
+        compare(Audio(quiet, 16000), Audio(output, 16000))["issues"][0]["kind"]
+        == "dropout"
+    )
+    assert (
+        compare(Audio(speech, 16000), Audio(speech // 10, 16000))["issues"][0]["kind"]
+        == "level"
+    )
+    assert (
+        compare(Audio(output, 16000), Audio(quiet, 16000))["issues"][0]["kind"]
+        == "unexpected_audio"
+    )
+
+
+def test_envelope_preserved_under_codec_noise_and_drift(speech):
+    t = np.arange(len(speech))
+    sped = np.interp(t * 1.003, t, speech).astype(np.int16)
+    result = compare(Audio(speech, 16000), Audio(sped, 16000))
+    assert result["issues"][0]["kind"] == "drift"
+    assert result["issues"][0]["ppm"] == pytest.approx(-3000, abs=150)
+
+
+def test_human_speech_codec_control():
+    import wave
+    from pathlib import Path
+
+    # Open Speech Repository, see the repository fixture attribution.
+    fixture = (
+        Path(__file__).resolve().parents[4]
+        / "apps/vxpipe_call_engine/test/fixtures/speech/acoustic_acceptance/OSR_us_000_0010_8k.wav"
+    )
+    if not fixture.exists():
+        pytest.skip("optional repository reference")
+    with wave.open(str(fixture)) as src:
+        pcm = np.frombuffer(src.readframes(32000), dtype="<i2")
+    reference = Audio(pcm, 8000)
+    # Block DC removal approximates the difference between source and voice-band audio.
+    frames = pcm.reshape((-1, 160)).astype(float)
+    filtered = (frames - frames.mean(axis=1, keepdims=True)).astype(np.int16).flatten()
+    assert compare(reference, Audio(filtered, 8000))["status"] == "clean"

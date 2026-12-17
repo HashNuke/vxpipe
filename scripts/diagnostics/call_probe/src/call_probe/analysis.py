@@ -1,0 +1,203 @@
+"""Compare authorized mono PCM windows from the same direction. No transcript input."""
+
+import itertools
+import os
+import subprocess
+from dataclasses import dataclass
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Audio:
+    samples: np.ndarray
+    rate: int
+
+    def __post_init__(self):
+        if self.samples.ndim != 1 or self.samples.dtype != np.int16:
+            raise ValueError("expected signed 16-bit mono audio")
+        if not 8000 <= self.rate <= 96000 or len(self.samples) > self.rate * 10:
+            raise ValueError("expected an audio window of at most ten seconds")
+
+    def resample(self, rate):
+        if self.rate == rate:
+            return self.samples
+        data = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-f",
+                "s16le",
+                "-ar",
+                str(self.rate),
+                "-ac",
+                "1",
+                "-i",
+                "pipe:0",
+                "-ar",
+                str(rate),
+                "-f",
+                "s16le",
+                "pipe:1",
+            ],
+            input=self.samples.astype("<i2").tobytes(),
+            capture_output=True,
+            env={"PATH": os.defpath},
+            check=True,
+            timeout=5,
+        )
+        return np.frombuffer(data.stdout, dtype="<i2")
+
+
+def _aligned(x, y):
+    # FFT of the linear cross-correlation. Preserve gaps rather than time-warping.
+    n = 1 << (len(x) + len(y) - 1).bit_length()
+    corr = np.fft.irfft(np.fft.rfft(y, n) * np.fft.rfft(x, n).conj(), n)
+    limit = min(8000, min(len(x), len(y)) // 2)
+    offsets = np.arange(-limit, limit + 1)
+    lag = int(offsets[np.argmax(corr[offsets])])
+    x, y = x[max(-lag, 0) :], y[max(lag, 0) :]
+    length = min(len(x), len(y))
+    return lag, x[:length], y[:length]
+
+
+def _similarity(x, y):
+    norm = np.sqrt(np.sum(x * x) * np.sum(y * y))
+    return float(np.sum(x * y) / norm) if norm else 0.0
+
+
+def _frames(x, y):
+    issues = []
+    previous = None
+    # Ignore weak room noise suppressed by an ordinary speech codec.
+    floor = max(32, 0.12 * np.percentile(np.abs(x), 98))
+    for start in range(0, len(x) - 319, 320):
+        a, b = x[start : start + 320], y[start : start + 320]
+        kind = None
+        if np.std(a) > floor:
+            if np.mean(b * b) < 32**2:
+                kind = "dropout"
+            elif (
+                previous is not None
+                and np.array_equal(b, previous)
+                and not np.array_equal(a, x[start - 320 : start])
+            ):
+                kind = "repeat"
+            elif np.mean(np.abs(b) >= 32767) > 0.05 and np.max(np.abs(a)) < 32767:
+                kind = "clipping"
+            elif (
+                _similarity(a - a.mean(), b - b.mean()) < 0.45
+                and _similarity(np.abs(np.fft.rfft(a))[1:], np.abs(np.fft.rfft(b))[1:])
+                < 0.7
+            ):
+                kind = "distortion"
+            elif not 0.02 <= np.mean(b * b) / np.mean(a * a) <= 50:
+                kind = "level"
+        elif np.std(a) < 32 and np.std(b) > max(128, floor * 2):
+            kind = "unexpected_audio"
+        previous = b
+        ms = start // 16
+        if kind:
+            if issues and issues[-1]["kind"] == kind and issues[-1]["end_ms"] == ms:
+                issues[-1]["end_ms"] += 20
+            else:
+                issues.append({"kind": kind, "start_ms": ms, "end_ms": ms + 20})
+    return issues
+
+
+def _drift(x, y):
+    # A single discontinuity does not establish a stable clock difference.
+    points = []
+    for i in np.linspace(0, min(len(x), len(y)) - 480, 11, dtype=int):
+        shift, left, right = _aligned(x[i : i + 480], y[i : i + 480])
+        if _similarity(left, right) > 0.52:
+            points.append((i, shift))
+    if len(points) < 6:
+        return None
+    t, offsets = np.array(points).T
+    slope, intercept = np.polyfit(t, offsets, 1)
+    if (
+        abs(slope) * np.ptp(t) > 6
+        and np.max(np.abs(offsets - (slope * t + intercept))) <= 1.5
+    ):
+        return {
+            "kind": "drift",
+            "ppm": round(slope * 1e6),
+            "start_ms": int(t[0]) / 16,
+            "end_ms": int(t[-1] + 480) / 16,
+        }
+    return None
+
+
+def compare(source: Audio, output: Audio):
+    a, b = source.samples, output.samples
+    unknown = {"status": "inconclusive", "issues": []}
+    if not len(a) or not len(b):
+        return unknown
+    if np.array_equal(a, b) and source.rate != output.rate:
+        return {"status": "changed", "issues": [{"kind": "rate"}]}
+    if (
+        source.rate == output.rate
+        and not np.array_equal(a, b)
+        and np.array_equal(a, b.byteswap())
+    ):
+        return {"status": "changed", "issues": [{"kind": "byte_order"}]}
+    x, y = (audio.resample(16000).astype(float) for audio in (source, output))
+    if min(len(x), len(y)) < 320 or np.mean(x * x) < 32**2:
+        return unknown
+    if min(len(x), len(y)) >= 8000 and (issue := _drift(x, y)):
+        return {"status": "changed", "issues": [issue]}
+    lag, left, right = _aligned(x, y)
+    confidence = _similarity(left, right)
+    if confidence < 0.45:
+        return unknown
+    issues = _frames(left, right)
+    if lag < 0:
+        # A peak after an internal splice does not prove a missing prefix.
+        if len(left) >= 1600 and _similarity(left[:1600], right[:1600]) < 0.45:
+            return unknown
+        for issue in issues:
+            issue["start_ms"] -= lag / 16
+            issue["end_ms"] -= lag / 16
+        if -lag >= 320 and np.mean(x[:-lag] ** 2) > 32**2:
+            issues.insert(0, {"kind": "truncation", "start_ms": 0, "end_ms": -lag / 16})
+    if len(x) - len(y) + lag >= 320:
+        issues.append(
+            {
+                "kind": "truncation",
+                "start_ms": (len(y) - lag) / 16,
+                "end_ms": len(x) / 16,
+            }
+        )
+    return {
+        "status": "changed" if issues else "clean",
+        "lag_ms": lag / 16,
+        "similarity": round(confidence, 4),
+        "issues": issues,
+    }
+
+
+def locate(stages: dict[str, Audio | None]):
+    observed = [(k, v) for k, v in stages.items() if v is not None]
+    missing = [k for k, v in stages.items() if v is None]
+    comparisons = []
+    first = None
+    for (a, x), (b, y) in itertools.pairwise(observed):
+        result = compare(x, y)
+        comparisons.append({"from": a, "to": b, **result})
+        if first is None and result["status"] == "changed":
+            first = [a, b]
+    if not comparisons or any(c["status"] == "inconclusive" for c in comparisons):
+        status = "inconclusive"
+    elif missing:
+        status = "partial"
+    else:
+        status = "changed" if first else "clean"
+    return {
+        "status": status,
+        "first_change": first,
+        "missing": missing,
+        "comparisons": comparisons,
+    }

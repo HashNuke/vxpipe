@@ -1,0 +1,214 @@
+"""One negotiated PCMU stream, using libsrtp and aiortc's G.711 codec."""
+
+import asyncio
+import base64
+import re
+import secrets
+import socket
+
+import av
+import pylibsrtp
+from aiortc.codecs.g711 import PcmuDecoder, PcmuEncoder
+from aiortc.jitterbuffer import JitterFrame
+from aiortc.rtcrtpreceiver import StreamStatistics
+from aiortc.rtp import RtcpReceiverInfo, RtcpRrPacket, RtpPacket
+
+from .media import tick
+
+
+def offer(ip, port, key):
+    return (
+        f"v=0\r\no=- {secrets.randbits(48)} 1 IN IP4 {ip}\r\ns=-\r\nc=IN IP4 {ip}\r\nt=0 0\r\n"
+        f"m=audio {port} RTP/SAVP 0 101\r\na=rtpmap:0 PCMU/8000\r\n"
+        f"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(key).decode()}\r\n"
+        "a=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
+    )
+
+
+def parse_answer(cfg, sdp):
+    lines = sdp.splitlines()
+    try:
+        [media] = [line for line in lines if line.startswith("m=")]
+        match = re.fullmatch(r"m=audio ([0-9]{1,5}) RTP/SAVP 0(?: 101)?", media)
+        if not match:
+            raise ValueError
+        port = int(match[1])
+        addresses = [line for line in lines if line.startswith("c=")]
+        if not addresses or any(line != f"c=IN IP4 {cfg.ip}" for line in addresses):
+            raise ValueError
+        if not cfg.remote_ports[0] <= port < cfg.remote_ports[1] or port % 2:
+            raise ValueError
+        [crypto] = [line for line in lines if line.startswith("a=crypto:")]
+        prefix = "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:"
+        if not crypto.startswith(prefix):
+            raise ValueError
+        key = base64.b64decode(crypto[len(prefix) :], validate=True)
+        if len(key) != 30:
+            raise ValueError
+        for line in lines:
+            if line.startswith(
+                (
+                    "a=rtcp",
+                    "a=inactive",
+                    "a=sendonly",
+                    "a=recvonly",
+                    "a=ice-",
+                    "a=candidate",
+                    "k=",
+                )
+            ):
+                raise ValueError
+            if line.startswith("a=ptime:") and line != "a=ptime:20":
+                raise ValueError
+            if (
+                line.startswith("a=rtpmap:0 ")
+                and line.upper() != "A=RTPMAP:0 PCMU/8000"
+            ):
+                raise ValueError
+        return port, key
+    except ValueError:
+        raise ValueError("unapproved PBX media answer") from None
+
+
+def bind_pair(ip):
+    for _ in range(32):
+        port = 30000 + 2 * secrets.randbelow(10000)
+        audio = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        control = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            audio.bind((ip, port))
+            control.bind((ip, port + 1))
+            audio.setblocking(False)
+            control.setblocking(False)
+            return audio, control
+        except OSError:
+            audio.close()
+            control.close()
+    raise OSError("no local media pair available")
+
+
+class Media:
+    def __init__(self, owner):
+        self.owner = owner
+        self.key = secrets.token_bytes(30)
+        self.ssrc = secrets.randbits(32)
+        self.audio, self.control = bind_pair(owner.cfg.bind)
+        self.stats = StreamStatistics(8000)
+        self.packets = {}
+        self.first = asyncio.Event()
+        self.remote_ssrc = None
+        self.next = None
+
+    def offer(self):
+        return offer(self.owner.cfg.bind, self.audio.getsockname()[1], self.key)
+
+    def start(self, answer):
+        cfg = self.owner.cfg
+        port, remote_key = parse_answer(cfg, answer)
+        self.audio.connect((cfg.ip, port))
+        self.control.connect((cfg.ip, port + 1))
+        self.sender = pylibsrtp.Session(
+            pylibsrtp.Policy(self.key, pylibsrtp.Policy.SSRC_SPECIFIC, self.ssrc)
+        )
+        self.receiver = pylibsrtp.Session(
+            pylibsrtp.Policy(remote_key, pylibsrtp.Policy.SSRC_ANY_INBOUND)
+        )
+
+    async def send(self):
+        encoder = PcmuEncoder()
+        sequence = secrets.randbits(16)
+        start = secrets.randbits(32)
+        marker = 1
+        while True:
+            frames, pts = encoder.encode(await self.owner.mic.recv())
+            for payload in frames:
+                packet = RtpPacket(
+                    0, marker, sequence, (start + pts) & 0xFFFFFFFF, self.ssrc, payload
+                )
+                await asyncio.get_running_loop().sock_sendall(
+                    self.audio, self.sender.protect(packet.serialize())
+                )
+                marker = 0
+                sequence = (sequence + 1) & 0xFFFF
+
+    async def receive(self):
+        decoder = PcmuDecoder()
+        while True:
+            data = await asyncio.get_running_loop().sock_recv(self.audio, 2048)
+            try:
+                packet = RtpPacket.parse(self.receiver.unprotect(data))
+            except (pylibsrtp.Error, ValueError):
+                self.owner.drops += 1
+                continue
+            if self.remote_ssrc is None:
+                self.remote_ssrc = packet.ssrc
+            if packet.ssrc != self.remote_ssrc:
+                self.owner.drops += 1
+                continue
+            self.stats.add(packet)
+            if packet.payload_type != 0 or len(packet.payload) != 160:
+                continue
+            self.owner.received += 1
+            if tap := getattr(self.owner, "tap", None):
+                for frame in decoder.decode(
+                    JitterFrame(packet.payload, packet.timestamp)
+                ):
+                    tap("sip_received", frame.to_ndarray().tobytes(), 8000)
+            if self.next is None:
+                self.next = packet.timestamp
+                self.first.set()
+            delta = (packet.timestamp - self.next) & 0xFFFFFFFF
+            if delta >= 0x80000000:
+                self.owner.drops += 1
+                continue
+            if delta >= 160 * 12 or delta % 160:
+                self.owner.drops += len(self.packets)
+                self.packets.clear()
+                self.next = packet.timestamp
+                self.owner.emit("receiver_overflow", self.owner.drops)
+            self.packets[packet.timestamp] = packet.payload
+
+    async def reports(self):
+        await self.first.wait()
+        stats = self.stats
+        while True:
+            await asyncio.sleep(2)
+            report = RtcpReceiverInfo(
+                self.remote_ssrc,
+                stats.fraction_lost,
+                stats.packets_lost,
+                stats.cycles + stats.max_seq,
+                stats.jitter,
+                0,
+                0,
+            )
+            data = self.sender.protect_rtcp(bytes(RtcpRrPacket(self.ssrc, [report])))
+            await asyncio.get_running_loop().sock_sendall(self.control, data)
+
+    async def playout(self):
+        decoder = PcmuDecoder()
+        resampler = av.AudioResampler(
+            format="s16", layout="mono", rate=16000, frame_size=320
+        )
+        await self.first.wait()
+        deadline = asyncio.get_running_loop().time() + 0.04
+        index = 0
+        while True:
+            deadline = await tick(deadline)
+            data = self.packets.pop(self.next, None)
+            self.next = (self.next + 160) & 0xFFFFFFFF
+            if data is None:
+                self.owner.emit("listener_gap", 20)
+            else:
+                self.owner.played += 1
+            for frame in decoder.decode(JitterFrame(data or b"\xff" * 160, index)):
+                for mono in resampler.resample(frame):
+                    if self.owner.output.full():
+                        self.owner.output.get_nowait()
+                        self.owner.emit("listener_gap", 20)
+                    self.owner.output.put_nowait(mono.to_ndarray().tobytes())
+            index += 160
+
+    def close(self):
+        self.audio.close()
+        self.control.close()
