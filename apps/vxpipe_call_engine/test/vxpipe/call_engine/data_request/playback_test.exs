@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
   use ExUnit.Case, async: false
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
-  alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ToolCallCompleted}
+  alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, AgentTurnFailed, ToolCallCompleted}
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestLookupAction}
   alias Vxpipe.CallEngine.TestDataRequestVoice, as: Voice
   alias Vxpipe.CallEngine.RoomAuthority.DataWait
@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     Vxpipe.CallEngine.TestDataRequestHTTP.configure()
 
     Voice.start(
+      first_message: tags[:first_message] || "wait_for_input",
       billing_transfer: tags[:transfer] || false,
       wait_sounds: if(tags[:silent], do: nil, else: %{call_setup: nil}),
       settings: %{timeout_seconds: tags[:seconds] || 120, evidence_sections: ["crm"]},
@@ -216,6 +217,67 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     timer = state.data_event_timer
     send(ctx.authority, {:timeout, timer, :data_request_delivery})
     _ = :sys.get_state(ctx.authority)
+  end
+
+  test "a coordinator lost before the initiating turn completes cannot block the response", ctx do
+    recover_initiating_turn(ctx, initiate(ctx))
+  end
+
+  @tag first_message: "generated"
+  test "a generated greeting lost during dispatch cannot block the response", ctx do
+    assert_receive {:test_agent_runtime_stream, provider, _request}
+    assert :sys.get_state(ctx.authority).first_message.status == :started
+    recover_initiating_turn(ctx, provider)
+    assert :sys.get_state(ctx.authority).first_message.status == :completed
+  end
+
+  @tag first_message: "generated"
+  test "a caller queued behind a lost greeting cannot strand the lookup", ctx do
+    assert_receive {:test_agent_runtime_stream, provider, _request}
+    queued = submit(ctx.room, ctx.caller, "Hello", "queued")
+    assert [_] = :sys.get_state(ctx.authority).first_message.pending_commands
+    recover_initiating_turn(ctx, provider, queued)
+  end
+
+  defp recover_initiating_turn(ctx, provider, queued \\ nil) do
+    alias Vxpipe.CallEngine.AgentActivationSupervisor
+    coordinator = AgentActivationSupervisor.whereis_child(ctx.context.activation_id, :coordinator)
+    :ok = :sys.suspend(coordinator)
+
+    try do
+      call(provider, "first")
+      assert_receive {:registered, worker, attempt}, 1_000
+      ctx = Map.put(ctx, :id, attempt.id)
+      send(worker, :registered)
+      assert_receive {:sent, ^worker, _body}, 1_000
+      send(worker, {:ack, 202})
+      assert {:ok, %{queued_at: nil}} = Voice.respond(ctx)
+      state = :sys.get_state(ctx.authority)
+      assert %{command: nil, source: source} = state.data_wait.cue
+      assert Enum.any?(state.agent_turns, fn {_, turn} -> turn.command.id == source end)
+      assert map_size(state.agent_turns) == if(queued, do: 2, else: 1)
+
+      during_restart(ctx, fn ->
+        if queued do
+          id = queued.id
+
+          assert_receive {:vxpipe_event,
+                          %AgentTurnFailed{command_id: ^id, reason: :provider_unavailable}},
+                         1_000
+
+          assert :sys.get_state(ctx.authority).agent_turns == %{}
+        end
+
+        refute_received {:test_agent_runtime_stream, _, _}
+      end)
+
+      assert_resume(ctx, "call_variables_updated")
+      assert {:ok, %{queued_at: %DateTime{}, global_revision: 1}} = Voice.respond(ctx)
+      assert :sys.get_state(ctx.authority).agent_turns == %{}
+    after
+      # A failed assertion before during_restart must also retire the suspended coordinator.
+      Process.exit(coordinator, :kill)
+    end
   end
 
   test "a lost announcement coordinator cannot strand the wait or orphan a turn", ctx do

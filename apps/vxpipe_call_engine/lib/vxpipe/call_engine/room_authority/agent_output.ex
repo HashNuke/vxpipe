@@ -166,6 +166,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
   end
 
   defp emit_turn_failed(command, reason, connection, state) do
+    _ = OutputHistory.settle(state, command)
+    publish_turn_failed(command, reason, connection, state)
+  end
+
+  # A locally refused submission has no coordinator output history to settle.
+  # Its caller has already checked the exact turn and connection in the room.
+  def publish_turn_failed(command, reason, connection, state) do
     event = %AgentTurnFailed{
       id: Id.generate(:event),
       sequence: state.next_sequence,
@@ -182,7 +189,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
       occurred_at: DateTime.utc_now(:millisecond)
     }
 
-    _ = OutputHistory.settle(state, command)
     state = EventPublisher.publish(state, connection.pid, event)
 
     # A failed opening releases its protection like a completed one; otherwise the
@@ -421,6 +427,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
         |> Verdicts.drop_for_command(command.id)
         |> ToolCalls.cancel_active(turn)
         |> TurnState.delete(command)
+        |> FirstMessage.complete(command)
     end
   end
 

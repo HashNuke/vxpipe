@@ -23,6 +23,13 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackLawsTest do
     law(played(), expects: NativeCue.spoken?(1) == true)
   end
 
+  # Each key identifies the exact connection, correlation and command.
+  # The initiating turn might already have left the room's active set.
+  laws "coordinator loss retires the source even before the continuation starts" do
+    law(early(), expects: DataPlayback.lost_turns(:source, nil) == [:source])
+    law(announcing(), expects: DataPlayback.lost_turns(:source, :cue) == [:source, :cue])
+  end
+
   # The room serializes turn settlement with transfer and response.
   laws "only a current unexpired wait can begin playing after a spoken cue" do
     law(waiting(), expects: DataPlayback.eligible?(true, true, true) == true)
