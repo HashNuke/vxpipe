@@ -39,4 +39,8 @@ Set VXPIPE_WRITE_TELEPHONY_CONNECTION_TYPES=true and configure VXPIPE_ASTERISK_S
 [{"server":"pbx.example.test","port":5061,"realm":"pbx.example.test","ip":"172.20.0.2","bind":"172.20.0.1","ca_file":"/run/vxpipe/pbx-ca/ca.crt","media_ports":[28020,28121],"remote_media_ports":[18000,18100]}]
 ```
 
+Allow a registration lifetime of 120 seconds. Vxpipe requests a refresh halfway through the lease. Asterisk does not need to answer CRLF keepalive probes.
+
+If a transfer rings and disconnects about 30 seconds after answer, check the PBX Contact in the successful INVITE response. For a numeric TLS Contact, advertise the approved private IPv4 address and TLS port. The gateway continues to verify the configured server name against the certificate.
+
 If calls connect with one-way audio, verify the addresses in the SDP, the allowed media ranges on both hosts and the selected codec. Check each direction in **Call details → Audio Quality** before attributing missing speech to the network.
