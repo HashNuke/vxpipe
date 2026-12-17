@@ -190,6 +190,7 @@ defmodule Vxpipe.Calls do
     Admissions,
     Archives,
     Artifacts,
+    AudioQualityReports,
     BillingEnrichments,
     CallReadAccess,
     CallDetailsInspections,
@@ -465,6 +466,12 @@ defmodule Vxpipe.Calls do
 
   def fetch_usage_report(principal, call_id, options \\ []),
     do: UsageProjections.fetch_report(principal, call_id, options)
+
+  def archive_audio_quality(record, options \\ []),
+    do: AudioQualityReports.store(record, options)
+
+  def fetch_audio_quality(authority, call_id, options \\ []),
+    do: AudioQualityReports.fetch(authority, call_id, options)
 
   def fetch_latency_report(authority, call_id, options \\ []),
     do: Vxpipe.Calls.LatencyReports.fetch(authority, call_id, options)

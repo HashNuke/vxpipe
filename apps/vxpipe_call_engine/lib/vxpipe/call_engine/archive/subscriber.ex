@@ -23,6 +23,9 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
   @spec handoff(pid()) :: Handoff.t()
   def handoff(subscriber), do: GenServer.call(subscriber, :handoff)
 
+  @doc false
+  def delivery_options(subscriber), do: GenServer.call(subscriber, :delivery_options, 250)
+
   @impl Vxpipe.CallEngine.Readiness.Adapter
   def readiness(subscriber) do
     GenServer.call(subscriber, :readiness, 1_000)
@@ -38,6 +41,8 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
          {:ok, drain_timeout_ms} <- positive_integer(options, :drain_timeout_ms),
          {:ok, now} <- now(options) do
       handoff = Handoff.new(self(), capacity)
+      maximum_attempts = Keyword.get(options, :maximum_attempts, :infinity)
+      if maximum_attempts != :infinity, do: Process.flag(:trap_exit, true)
 
       {:ok,
        %State{
@@ -49,7 +54,9 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
          pending: :queue.new(),
          current: nil,
          writer_task: nil,
-         source_monitor: nil,
+         source_monitor: if(options[:source], do: Process.monitor(options[:source])),
+         maximum_attempts: maximum_attempts,
+         attempt_timeout_ms: Keyword.get(options, :attempt_timeout_ms, :infinity),
          closing?: false,
          drain_timer: nil,
          archive_context: nil,
@@ -78,6 +85,17 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
 
   def handle_call(:handoff, _from, state), do: {:reply, state.handoff, state}
 
+  def handle_call(:delivery_options, _from, state) do
+    options = [
+      writer: state.writer,
+      maximum_pending_facts: state.handoff.capacity,
+      retry_delay_ms: state.retry_delay_ms,
+      drain_timeout_ms: state.drain_timeout_ms
+    ]
+
+    {:reply, {:ok, options}, state}
+  end
+
   @impl true
   def handle_info({:vxpipe_archive, kind, token, value}, state) do
     case Handoff.message(state.handoff, {kind, token, value}) do
@@ -93,13 +111,27 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
   def handle_info(:write_current, %State{writer_task: nil} = state) do
     {_origin, value} = state.current
 
-    task =
-      Task.Supervisor.async_nolink(
-        Vxpipe.CallEngine.ArchiveWriterTaskSupervisor,
-        fn -> safe_write(state.writer, value) end
-      )
+    writer = state.writer
+    supervisor = Vxpipe.CallEngine.ArchiveWriterTaskSupervisor
+    write = fn -> safe_write(writer, value) end
 
-    {:noreply, %{state | writer_task: task}}
+    # A finite attempt's deadline is owned here. Link it so a queue crash
+    # cannot leave a blocked writer behind without its deadline.
+    task =
+      if state.maximum_attempts == :infinity,
+        do: Task.Supervisor.async_nolink(supervisor, write),
+        else: Task.Supervisor.async(supervisor, write)
+
+    timer =
+      if state.attempt_timeout_ms != :infinity,
+        do: Process.send_after(self(), {:write_timeout, task.ref}, state.attempt_timeout_ms)
+
+    {:noreply, %{state | writer_task: task, attempts: state.attempts + 1, attempt_timer: timer}}
+  end
+
+  def handle_info({:write_timeout, reference}, %State{writer_task: %Task{ref: reference}} = state) do
+    Task.shutdown(state.writer_task, :brutal_kill)
+    state |> clear_task() |> retry() |> continue()
   end
 
   def handle_info(:retry_current, %State{current: nil} = state), do: continue(state)
@@ -111,7 +143,7 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
 
   def handle_info({reference, outcome}, %State{writer_task: %Task{ref: reference}} = state) do
     Process.demonitor(reference, [:flush])
-    state = %{state | writer_task: nil}
+    state = clear_task(state)
 
     case outcome do
       :ok -> state |> accepted() |> continue()
@@ -132,7 +164,7 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
         %State{writer_task: %Task{ref: reference}} = state
       ) do
     state
-    |> Map.put(:writer_task, nil)
+    |> clear_task()
     |> retry({:writer_exit, reason})
     |> continue()
   end
@@ -192,7 +224,7 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
     case :queue.out(state.pending) do
       {{:value, entry}, pending} ->
         send(self(), :write_current)
-        %{state | current: entry, pending: pending}
+        %{state | current: entry, pending: pending, attempts: 0}
 
       {:empty, _pending} ->
         state
@@ -225,13 +257,26 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
     |> start_next()
   end
 
+  defp clear_task(state) do
+    cancel_timer(state.attempt_timer)
+    %{state | writer_task: nil, attempt_timer: nil}
+  end
+
   defp retry(state), do: retry(state, :writer_retry)
 
   defp retry(state, _reason) do
-    :ok = Handoff.retry(state.handoff)
-    Process.send_after(self(), :retry_current, state.retry_delay_ms)
-    state
+    if retry?(state.attempts, state.maximum_attempts) do
+      :ok = Handoff.retry(state.handoff)
+      Process.send_after(self(), :retry_current, state.retry_delay_ms)
+      state
+    else
+      discarded(state)
+    end
   end
+
+  @doc false
+  def retry?(_attempts, :infinity), do: true
+  def retry?(attempts, limit), do: attempts < limit
 
   defp begin_drain(%State{closing?: true} = state, _reason), do: state
 

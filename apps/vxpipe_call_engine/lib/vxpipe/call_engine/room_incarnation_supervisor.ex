@@ -51,6 +51,13 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor do
 
   @impl true
   def init({options, diagnostic_children}) do
+    _ =
+      Vxpipe.CallEngine.AudioQuality.register(
+        options[:plan],
+        options[:incarnation_id],
+        options[:archive_handoff]
+      )
+
     {options, recording_children} = RecordingChildren.prepare(options)
     participant_supervisor = {RoomParticipantSupervisor, options}
     capability_supervisor = {RoomCapabilitySupervisor, options}
