@@ -418,3 +418,17 @@ test("Audio Quality falls back to Conversation for missing, empty or stale data"
   fireEvent.click(screen.getByRole("button", {name:"Filters"}));
   expect(screen.queryByRole("combobox",{name:"Audio Quality"})).toBeNull();
 });
+
+test("inspection shows coverage and source alongside measured loss and partial remote reports", () => {
+  const snapshot = mockEndpointResponse();
+  snapshot.audioQuality = {callId: snapshot.call.id, legs: [{
+    id: "stream", label:"Caller · SIP", codec:"PCMU",
+    inbound: { observation:"Local", coverageMs:1200, missing:1, expected:60, packetLossPercent:1.67, jitterMs:2 },
+    outbound: { observation:"Remote", stale:true, partial:true },
+  }]};
+  render(<CallConsole initialTab="audioQuality" controller={{ details:createCallDetailsStore(snapshot) }} />);
+  expect(screen.getByText("1 of 60")).toBeVisible();
+  expect(screen.getByText("1.67%")).toBeVisible();
+  expect(screen.getByText("1.2 s")).toBeVisible();
+  expect(screen.getByText(/Remote · Stale · Partial/)).toBeVisible();
+});

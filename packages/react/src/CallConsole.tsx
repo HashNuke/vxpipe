@@ -204,6 +204,7 @@ export function CallConsole({
   }
   const [evaluationTarget, setEvaluationTarget] = useState<{callId: string; id: string} | null>(null);
   const [requestedTab, setTab] = useState<Tab>(initialTab);
+  audioQuality ??= details.audioQuality;
   const quality = audioQuality?.callId === snapshot.callId && audioQuality.legs.length ? audioQuality : undefined;
   const showQuality = quality && historyFilters.audioQuality !== "Hide";
   const tab = requestedTab === "audioQuality" && !showQuality ? "chat" : requestedTab;
