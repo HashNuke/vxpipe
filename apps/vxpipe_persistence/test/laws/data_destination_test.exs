@@ -2,27 +2,34 @@ defmodule Vxpipe.Persistence.DataDestinationLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
   alias Vxpipe.Persistence.DataDestinationStore
-  alias Vxpipe.Persistence.DataDestinationCleanup
+  alias Vxpipe.Persistence.DataDestinationRetirement
   @moduletag :laws
 
-  # The repository supplies membership in saved/published and live call URL sets.
-  laws "retirement requires both sets to release a URL" do
-    law(live(),
-      expects: DataDestinationCleanup.unused?(false, true) == false,
+  # SQL supplies membership in current drafts/publications and presence of retired_at.
+  laws "only losing the last reference starts a grace period" do
+    law(referenced(),
+      expects: DataDestinationRetirement.action(true, false) == :keep,
       proof: ~LEAN"""
       rfl
       """
     )
 
-    law(saved(),
-      expects: DataDestinationCleanup.unused?(true, false) == false,
+    law(reused(),
+      expects: DataDestinationRetirement.action(true, true) == :restore,
       proof: ~LEAN"""
       rfl
       """
     )
 
     law(unused(),
-      expects: DataDestinationCleanup.unused?(false, false),
+      expects: DataDestinationRetirement.action(false, false) == :retire,
+      proof: ~LEAN"""
+      rfl
+      """
+    )
+
+    law(already_marked(),
+      expects: DataDestinationRetirement.action(false, true) == :keep,
       proof: ~LEAN"""
       rfl
       """
