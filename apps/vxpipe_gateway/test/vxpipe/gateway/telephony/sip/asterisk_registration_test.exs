@@ -13,6 +13,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     id: @id,
     tenant_key: @tenant,
     version: 1,
+    credential_revision: 1,
     name: "Library",
     service: "asterisk_" <> @id,
     server: @host,
@@ -59,9 +60,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     assert sip[:dialog_routing] == :pinned_proxy
     refute sip[:calling_number]
 
+    Agent.update(store, fn _ -> {:ok, %{account | version: 2, name: "Renamed"}} end)
+    assert {:ok, "fixture"} = Login.fetch_password(original)
+
     for change <- [
           %{tenant_key: "other"},
-          %{version: 2},
+          %{version: 2, credential_revision: 2},
           %{username: "other"},
           %{server: "other"},
           %{auth: nil},
@@ -71,8 +75,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
       assert :error = Login.fetch_password(original)
     end
 
-    Agent.update(store, fn _ -> {:ok, %{account | version: 2}} end)
-    assert {:ok, rotated} = Login.credential(%{@public | version: 2}, peer, options)
+    Agent.update(store, fn _ -> {:ok, %{account | version: 2, credential_revision: 2}} end)
+
+    assert {:ok, rotated} =
+             Login.credential(%{@public | version: 2, credential_revision: 2}, peer, options)
+
     assert {:resolver, Login, replacement} = rotated.source
     assert {:ok, "fixture"} = Login.fetch_password(replacement)
     assert :error = Login.fetch_password(original)
@@ -141,8 +148,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     monitor = Process.monitor(worker)
     refresh(store, directory, {:error, :repository_unavailable})
     assert [{^worker, :unreachable}] = Registry.lookup(LegRegistry, key)
-    refresh(store, directory, {:ok, [%{@public | version: 2}]})
+    refresh(store, directory, {:ok, [%{@public | version: 2, extension: "2002"}]})
+    assert [{^worker, :unreachable}] = Registry.lookup(LegRegistry, key)
+    assert :sys.get_state(worker).config[:numbers] == ["2002"]
+    send(worker, {:DOWN, make_ref(), :process, self(), :normal})
+    assert {:error, :unavailable} = Vxpipe.Gateway.Telephony.SIP.Trunk.port(worker)
+    refresh(store, directory, {:ok, [%{@public | version: 3, credential_revision: 2}]})
     assert_receive {:DOWN, ^monitor, :process, ^worker, _}
+    refresh(store, directory, {:ok, [%{@public | version: 3, credential_revision: 2}]})
     assert [{replacement, _}] = Registry.lookup(LegRegistry, key)
     replacement_monitor = Process.monitor(replacement)
     refresh(store, directory, {:ok, [%{@public | server: "other", version: 3}]})
@@ -150,7 +163,22 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     assert [] == Registry.lookup(LegRegistry, key)
   end
 
+  test "retirement waits for the last owned dialog and ignores unrelated monitor messages" do
+    alias Vxpipe.Gateway.Telephony.SIP.Trunk
+    first = make_ref()
+    last = make_ref()
+    state = %{draining: true, dialogs: MapSet.new([first, last])}
+
+    assert {:noreply, ^state} =
+             Trunk.handle_info({:DOWN, make_ref(), :process, self(), :normal}, state)
+
+    assert {:noreply, next} = Trunk.handle_info({:DOWN, first, :process, self(), :normal}, state)
+    assert {:stop, :normal, _} = Trunk.handle_info({:DOWN, last, :process, self(), :normal}, next)
+  end
+
   test "authentication failures stay distinct from network failures" do
+    assert :park == Registration.retry(:rejected, 1000)
+    assert Registration.retry(:unreachable, 30_000) in 15_000..30_000
     assert :rejected == Registration.failure(Sipper.Error.new(:auth_rejected, :register))
     assert :rejected == Registration.failure(Sipper.Error.new(:protocol, :register, status: 403))
     assert :unreachable == Registration.failure(Sipper.Error.new(:tls_handshake, :register))

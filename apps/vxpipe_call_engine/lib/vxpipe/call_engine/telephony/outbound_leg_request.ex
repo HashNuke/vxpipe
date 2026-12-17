@@ -88,8 +88,11 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
   end
 
   defp valid_addresses?(%{service_reference: %{provider: "asterisk"}}), do: false
-  defp valid_addresses?(%{service_id: "asterisk_" <> id}) when byte_size(id) == 36, do: false
-  defp valid_addresses?(request), do: phone_number?(request.from) and phone_number?(request.to)
+
+  defp valid_addresses?(request),
+    do:
+      is_nil(AsteriskAccount.id(request.service_id)) and phone_number?(request.from) and
+        phone_number?(request.to)
 
   defp valid_purpose?(%{purpose: :transfer}), do: true
 

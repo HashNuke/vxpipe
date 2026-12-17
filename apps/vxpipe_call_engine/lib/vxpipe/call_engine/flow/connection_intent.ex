@@ -162,8 +162,14 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
     end
   end
 
-  defp destination(input, "asterisk_" <> id, mode, code, message, path, options)
-       when byte_size(id) == 36 do
+  defp destination(input, service, mode, code, message, path, options) do
+    case AsteriskAccount.id(service) do
+      nil -> ordinary_destination(input, service, mode, code, message, path, options)
+      id -> pbx_destination(input, id, mode, code, message, path, options)
+    end
+  end
+
+  defp pbx_destination(input, id, mode, code, message, path, options) do
     if AsteriskAccount.destination?(
          input,
          id,
@@ -183,7 +189,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
 
   # An outgoing callee's number is fixed here or supplied by the outgoing call request's
   # `to`; a call variable never selects whom Vxpipe dials first.
-  defp destination(input, service, :dial, code, message, path, options)
+  defp ordinary_destination(input, service, :dial, code, message, path, options)
        when is_binary(service) do
     if Keyword.get(options, :outgoing_callee?, false) do
       callee_destination(input, code, message, path)
@@ -192,7 +198,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
     end
   end
 
-  defp destination(input, service, mode, code, message, path, _options),
+  defp ordinary_destination(input, service, mode, code, message, path, _options),
     do: destination(input, service, mode, code, message, path)
 
   defp callee_destination(input, code, message, path) do

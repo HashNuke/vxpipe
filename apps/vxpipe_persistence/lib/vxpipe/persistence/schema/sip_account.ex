@@ -5,6 +5,7 @@ defmodule Vxpipe.Persistence.Schema.SIPAccount do
     belongs_to(:tenant, Vxpipe.Persistence.Schema.Tenant)
     field(:public_id, Ecto.UUID)
     field(:version, :integer)
+    field(:credential_revision, :integer, default: 0)
     field(:name, :string)
     field(:server, :string, redact: true)
     field(:port, :integer)

@@ -128,7 +128,11 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
     id = event.provider_connection_id
 
     if event.connection_type == "sip" and AsteriskAccount.matches?(service, id) do
-      from = if AsteriskAccount.extension?(event.from), do: event.from, else: "anonymous"
+      from =
+        if AsteriskAccount.extension?(event.from),
+          do: event.from,
+          else: CallerIdentity.phone_number(event.from) || "anonymous"
+
       {:ok, %{event | from: from, to: id, caller_id_name: nil, from_sip_uri: nil}}
     else
       {:error, :telephony_service_mismatch}

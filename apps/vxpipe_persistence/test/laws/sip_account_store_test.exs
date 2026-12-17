@@ -4,6 +4,11 @@ defmodule Vxpipe.Persistence.SIPAccountStoreLawsTest do
   alias Vxpipe.Persistence.SIPAccountStore
   @moduletag :laws
 
+  laws "only a replacement credential requires new registration" do
+    law(rename(), expects: SIPAccountStore.next_credential_revision(7, false) === 7)
+    law(rotate(), expects: SIPAccountStore.next_credential_revision(7, true) === 8)
+  end
+
   # Login tuples include canonical host, port, registration user and auth user.
   # The runtime tests cover the encryption context and tenant row lock.
   laws "a blank edit cannot send a saved credential to a different login" do

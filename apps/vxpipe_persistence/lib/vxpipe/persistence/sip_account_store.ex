@@ -8,7 +8,7 @@ defmodule Vxpipe.Persistence.SIPAccountStore do
 
   @private [log: false, telemetry_event: nil]
   @fields [:name, :server, :port, :username, :auth, :extension]
-  @public [:public_id, :version | @fields]
+  @public [:public_id, :version, :credential_revision | @fields]
 
   def run(repo, _context, :active) do
     query = from(a in SIPAccount, join: t in assoc(a, :tenant), select: {t.key, map(a, @public)})
@@ -145,8 +145,19 @@ defmodule Vxpipe.Persistence.SIPAccountStore do
   defp password(_, _, %{password: password}) when is_binary(password), do: {:ok, password}
   defp password(context, row, change), do: decrypt(context, change.tenant_key, row)
 
+  @doc false
+  def next_credential_revision(revision, true), do: revision + 1
+  def next_credential_revision(revision, false), do: revision
+
   defp persist(repo, context, row, change, password) do
-    values = Map.put(Map.take(change, @fields), :version, row.version + 1)
+    revision = next_credential_revision(row.credential_revision, is_binary(change.password))
+
+    values =
+      Map.merge(Map.take(change, @fields), %{
+        version: row.version + 1,
+        credential_revision: revision
+      })
+
     credential = identity(change.tenant_key, struct!(row, values))
 
     with {:ok, key, ciphertext} <-
@@ -157,8 +168,13 @@ defmodule Vxpipe.Persistence.SIPAccountStore do
       |> Ecto.Changeset.unique_constraint([:server, :port, :username])
       |> repo.insert_or_update(@private)
       |> case do
-        {:error, _} -> {:error, :sip_account_conflict}
-        result -> result
+        {:error, %{errors: errors}} ->
+          if Keyword.has_key?(errors, :server),
+            do: {:error, :sip_account_unavailable},
+            else: {:error, :sip_account_conflict}
+
+        result ->
+          result
       end
     end
   end
@@ -188,7 +204,7 @@ defmodule Vxpipe.Persistence.SIPAccountStore do
 
   defp public(tenant, row, counts) do
     metadata(tenant, row)
-    |> Map.delete(:tenant_key)
+    |> Map.drop([:tenant_key, :credential_revision])
     |> Map.put(:flows, Map.get(counts, row.public_id, 0))
   end
 
@@ -196,6 +212,7 @@ defmodule Vxpipe.Persistence.SIPAccountStore do
     Map.merge(Map.take(row, @fields), %{
       id: row.public_id,
       version: row.version,
+      credential_revision: row.credential_revision,
       tenant_key: tenant,
       service: AsteriskAccount.service(row.public_id)
     })

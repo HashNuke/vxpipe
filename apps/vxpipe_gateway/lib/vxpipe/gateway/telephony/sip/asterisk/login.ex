@@ -4,11 +4,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
   alias Vxpipe.Calls.SIPAccounts
   alias Vxpipe.Gateway.Telephony.LegRegistry
 
-  @identity [:tenant_key, :id, :version, :server, :port, :username, :auth]
+  @identity [:tenant_key, :id, :credential_revision, :server, :port, :username, :auth]
 
   # A delayed challenge from a retired connection cannot resolve against
   # the credentials of a new registration under the same public account ID.
-  def locator(account), do: "#{account.tenant_key}/#{account.id}/#{account.version}"
+  def locator(account), do: "#{account.tenant_key}/#{account.id}/#{account.credential_revision}"
 
   def credential(account, peer, options) do
     locator = locator(account)
@@ -58,8 +58,22 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
       credentials: [credential, %{credential | scope: :proxy}]
     ]
 
-    port = 49_151 + :rand.uniform(16_384)
+    port = source_port()
     advertised = {to_string(:inet.ntoa(config.ip)), port}
     [admin: self(), account: account, ip: config.ip, port: port, advertised: advertised]
+  end
+
+  # Request an unused port from the OS without opening a listening socket.
+  # A bind race during handoff still follows the bounded network retry path.
+  defp source_port do
+    {:ok, socket} = :socket.open(:inet, :stream, :tcp)
+
+    try do
+      :ok = :socket.bind(socket, %{family: :inet, addr: :any, port: 0})
+      {:ok, %{port: port}} = :socket.sockname(socket)
+      port
+    after
+      :socket.close(socket)
+    end
   end
 end

@@ -26,10 +26,19 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk do
 
   def track(config) do
     if config[:provider] == :asterisk do
-      Process.monitor(config[:directory])
       key = {__MODULE__, config[:tenant], config[:trunk]}
-      {:ok, _} = Registry.register(LegRegistry, key, :registering)
+
+      case Registry.register(LegRegistry, key, :registering) do
+        {:ok, _} -> {:ok, Process.monitor(config[:directory])}
+        {:error, _} -> {:error, :already_registered}
+      end
+    else
+      {:ok, nil}
     end
+  end
+
+  def untrack(tenant, id) do
+    Registry.unregister(LegRegistry, {__MODULE__, tenant, id})
   end
 
   def update(config, status) do
