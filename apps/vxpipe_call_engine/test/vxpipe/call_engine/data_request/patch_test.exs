@@ -5,6 +5,36 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.CallVariables.{BaselineSnapshot, UpdateSnapshot}
 
+  test "a callback can update every declared field in the exported sections and no others" do
+    {server, context, destination} = data_room()
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    auth = callback(attempt, destination)
+    assert Enum.sort(Map.keys(attempt.variables)) == ["customer", "intake"]
+    original = CallVariables.briefing_values(server)
+    success = %{"customer" => %{"found" => true}}
+
+    # This URL's old field list allowed private.secret and omitted intake.summary.
+    # The authority belongs to the requesting participant instead.
+    for {section, patch} <- [{"private", %{"secret" => "no"}}, {"intake", %{"other" => "no"}}] do
+      assert {:error, :forbidden} =
+               CallVariables.patch(server, auth, attempt.id, Map.put(success, section, patch))
+
+      assert CallVariables.briefing_values(server) == original
+    end
+
+    payload = %{
+      "customer" => %{"found" => true, "profile" => %{"city" => "York"}},
+      "intake" => %{"summary" => "matched"}
+    }
+
+    assert {:ok, %{success: true}} = CallVariables.patch(server, auth, attempt.id, payload)
+
+    assert %{
+             "customer" => %{"profile" => %{"city" => "York"}},
+             "intake" => %{"summary" => "matched"}
+           } = CallVariables.briefing_values(server)
+  end
+
   test "a response validates every section then commits one private snapshot and replays its receipt" do
     {server, context, destination} = data_room(archive_handoff: open_archive())
     assert_receive {:test_archive_write, writer, %BaselineSnapshot{}}
@@ -33,7 +63,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
           put_in(values, ["customer", "found"], nil),
           put_in(values, ["customer", "found"], "true"),
           put_in(values, ["intake", "priority"], "bad"),
-          put_in(values, ["intake", "summary"], "secret")
+          put_in(values, ["intake", "undeclared"], "secret")
         ] do
       assert {:error, _} = CallVariables.patch(server, auth, id, invalid)
       assert CallVariables.briefing_values(server) == original
@@ -476,6 +506,59 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     assert %{"found" => nil} = request.variables["customer"].value
   end
 
+  test "verification on one route does not block another source going to the same destination" do
+    {server, context, destination} = data_room(protected: true)
+    transfer = transfer_check(server, context)
+
+    assert transfer.("direct", "billing")
+    assert transfer.("reception", "support")
+    refute transfer.("reception", "billing")
+
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    assert transfer.("direct", "billing")
+    refute transfer.("reception", "billing")
+
+    assert {:ok, _} =
+             CallVariables.patch(server, callback(attempt, destination), attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    assert transfer.("reception", "billing")
+    assert transfer.("direct", "billing")
+  end
+
+  test "two sources protecting the same destination each require their own success" do
+    {server, context, destination} = data_room(protected: true, second: true)
+    transfer = transfer_check(server, context)
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+
+    assert {:ok, _} =
+             CallVariables.patch(server, callback(attempt, destination), attempt.id, %{
+               "customer" => %{"found" => true}
+             })
+
+    assert transfer.("reception", "billing")
+    refute transfer.("second", "billing")
+  end
+
+  defp transfer_check(server, context) do
+    bindings =
+      Map.new(:sys.get_state(server).requests.owners, fn {_, owner} ->
+        {owner.participant_key, owner.binding}
+      end)
+
+    fn source, target ->
+      Vxpipe.CallEngine.DataRequest.Access.transfer?(%{data_requests: bindings}, %{
+        source_flow_key: source,
+        destination_flow_key: target,
+        caller_participant_id: context.source_participant_id,
+        incarnation_id: context.incarnation_id,
+        connection_id: context.connection_id,
+        attachment: context.attachment
+      })
+    end
+  end
+
   test "protected destinations and tool arguments require the current caller's trusted result" do
     alias Vxpipe.CallEngine.DataRequest.Access
     {server, context, destination} = data_room(protected: true, evidence: ["intake"])
@@ -512,7 +595,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     run = fn -> InvocationExecution.run(descriptor.binding, %{}, ctx, 1024) end
     assert {:error, :tool_failed} = run.()
     caller = context.source_participant_id
-    refute access.(caller, {:transfer, "billing"})
+    refute access.(caller, {:transfer, "reception", "billing"})
     refute access.(caller, {:tool, "lookup", %{}})
 
     assert {:ok, _} =
@@ -522,8 +605,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              })
 
     assert {:ok, %{"timezone" => "UTC"}} = run.()
-    assert access.(caller, {:transfer, "billing"})
-    refute access.("new-caller", {:transfer, "billing"})
+    assert access.(caller, {:transfer, "reception", "billing"})
+    refute access.("new-caller", {:transfer, "reception", "billing"})
     assert access.(caller, {:tool, "lookup", %{"id" => "verified"}})
     refute access.(caller, {:tool, "lookup", %{"id" => "other"}})
     refute access.(caller, {:tool, "lookup", %{"account" => "other"}})
@@ -541,7 +624,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
     assert {:ok, _} =
              CallVariables.patch(server, api, "edit", %{"intake" => %{"note" => "different"}})
 
-    refute access.(caller, {:transfer, "billing"})
+    refute access.(caller, {:transfer, "reception", "billing"})
     refute access.(caller, {:tool, "lookup", %{"id" => "verified"}})
     assert {:error, :tool_failed} = run.()
   end
@@ -666,13 +749,15 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     request =
       Map.merge(context, %{
+        source_flow_key: "reception",
         destination_flow_key: "billing",
         caller_participant_id: context.source_participant_id
       })
 
     plan = %{
       data_requests: %{
-        agent: :sys.get_state(server).requests.owners[context.agent_participant_id].binding
+        "reception" =>
+          :sys.get_state(server).requests.owners[context.agent_participant_id].binding
       }
     }
 
@@ -714,7 +799,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
         context.incarnation_id,
         context.source_participant_id,
         {context.connection_id, context.attachment},
-        {:transfer, "billing"}
+        {:transfer, "reception", "billing"}
       )
     end
 
@@ -783,7 +868,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
              context.incarnation_id,
              context.source_participant_id,
              {context.connection_id, context.attachment},
-             {:transfer, "billing"}
+             {:transfer, "reception", "billing"}
            )
   end
 end

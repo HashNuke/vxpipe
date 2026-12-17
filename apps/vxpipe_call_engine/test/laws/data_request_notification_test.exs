@@ -4,8 +4,7 @@ defmodule Vxpipe.CallEngine.DataRequest.NotificationLawsTest do
   alias Vxpipe.CallEngine.DataRequest.{Notifications, ReceiptRecorder}
   @moduletag :laws
 
-  # Projection operates on the bound participant's section grants, independently
-  # of the authenticated destination's wider write scope.
+  # A continuation rechecks the participant's readable sections after the write.
   laws "only a readable section may enter a participant continuation" do
     law(hidden(), expects: not Notifications.readable?(nil))
     law(write_only(), expects: not Notifications.readable?(:write))

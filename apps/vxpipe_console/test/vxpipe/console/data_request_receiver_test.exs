@@ -3,11 +3,14 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
   alias Vxpipe.Examples.DataRequestReceiver, as: Receiver
 
   @id "84c6848e-dab5-4807-92e2-d38fb3b41cdb"
+  @endpoint "234f0ee6-f751-46ba-aa0d-9e2eaac5c321"
   @now ~U[2026-01-02 12:00:00Z]
   @deadline ~U[2026-01-02 12:02:00Z]
+  @token "vxdr_" <> String.duplicate("a", 43)
   @body JSON.encode!(%{
           "tenant" => "demo",
           "request_id" => @id,
+          "response_token" => @token,
           "expires_at" => DateTime.to_iso8601(@deadline)
         })
 
@@ -17,10 +20,13 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
     overlap = signed([a, b])
 
     for key <- [a, b] do
-      assert {:ok, @id, @deadline} = Receiver.verify(receiver(key), overlap, @body, @now)
+      assert {:ok, @id, @deadline, @token} = Receiver.verify(receiver(key), overlap, @body, @now)
     end
 
     ctx = receiver(b)
+    assert :invalid = Receiver.verify(Map.put(ctx, :endpoint_id, @id), overlap, @body, @now)
+    legacy = List.keyreplace(overlap, "webhook-signature", 0, {"webhook-signature", "v1,legacy"})
+    assert :invalid = Receiver.verify(ctx, legacy, @body, @now)
     assert :invalid = Receiver.verify(ctx, signed([a]), @body, @now)
     assert :invalid = Receiver.verify(ctx, overlap, @body <> " ", @now)
     assert :invalid = Receiver.verify(ctx, overlap ++ [{"webhook-id", @id}], @body, @now)
@@ -36,8 +42,6 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
     end
 
     refute inspect(ctx) =~ Base.encode64(b)
-    {_, token} = ctx.credentials.()
-    refute inspect(ctx) =~ token
   end
 
   test "the Bandit child receives a redacted configuration even in supervision reports" do
@@ -45,9 +49,6 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
     config = receiver(key)
     assert Receiver.init(config) === config
     spec = Bandit.child_spec(plug: {Receiver, config})
-    {_, token} = config.credentials.()
-    refute inspect(spec) =~ token
-    refute inspect(spec, structs: false, limit: :infinity) =~ token
     refute inspect(spec) =~ Base.encode64(key)
   end
 
@@ -63,10 +64,12 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
   end
 
   defp receiver(key) do
+    {public, _} = :crypto.generate_key(:eddsa, :ed25519, key)
+
     Receiver.init(
       tenant: "demo",
-      signing_keys: ["whsec_" <> Base.encode64(key)],
-      callback_token: "vxd_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false),
+      endpoint_id: @endpoint,
+      public_keys: ["whpk_" <> Base.encode64(public)],
       origin: "http://127.0.0.1:4010",
       seen: self()
     )
@@ -75,10 +78,11 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
   defp signed(keys, offset \\ 0, body \\ @body) do
     time = Integer.to_string(DateTime.to_unix(@now) + offset)
 
+    digest = :crypto.hash(:sha256, @endpoint <> "." <> @id <> "." <> time <> "." <> body)
+
     values =
       Enum.map_join(keys, " ", fn key ->
-        "v1," <>
-          Base.encode64(:crypto.mac(:hmac, :sha256, key, @id <> "." <> time <> "." <> body))
+        "v2a," <> Base.encode64(:crypto.sign(:eddsa, :none, digest, [key, :ed25519]))
       end)
 
     [{"webhook-id", @id}, {"webhook-timestamp", time}, {"webhook-signature", values}]

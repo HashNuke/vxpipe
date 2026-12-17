@@ -9,15 +9,21 @@ unless Code.ensure_loaded?(DataRequestReceiver),
 
 case IO.read(:stdio, :eof) |> JSON.decode() do
   {:ok,
-   %{"tenant" => tenant, "signing_keys" => keys, "callback_token" => token, "origin" => origin} =
+   %{
+     "tenant" => tenant,
+     "endpoint_id" => endpoint_id,
+     "public_keys" => keys,
+     "origin" => origin
+   } =
        config}
-  when is_binary(tenant) and is_binary(token) and is_binary(origin) and is_list(keys) and
+  when is_binary(tenant) and is_binary(endpoint_id) and is_binary(origin) and
+         is_list(keys) and
          length(keys) in 1..2 ->
     options =
       DataRequestReceiver.init(
         tenant: tenant,
-        signing_keys: keys,
-        callback_token: token,
+        endpoint_id: endpoint_id,
+        public_keys: keys,
         origin: origin,
         seen: DataRequestReceiver.Seen
       )

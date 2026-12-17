@@ -1,3 +1,4 @@
+import type { WebhookClient } from "./webhook-client";
 import type { SipChoice } from "../sipCredentials";
 import type { IssueRequest } from "./issue-context";
 import type { SourceDocument, SourceIssue, ToolSelection } from "./types";
@@ -24,8 +25,7 @@ export type EditorLookups = {
   toolCatalog?: ToolCatalog;
 };
 export type AvailableTool = Pick<ToolSelection, "type" | "tool" | "integration"> & { description: string; registered_name?: string };
-export type DataDestination = { url: string; fields: Record<string, string[]> };
-export type ToolCatalog = { destinations?: DataDestination[]; tools: AvailableTool[]; mcpAvailable: boolean; integrationLabels?: Record<string, string> };
+export type ToolCatalog = { webhooks?: WebhookClient; tools: AvailableTool[]; mcpAvailable: boolean; integrationLabels?: Record<string, string> };
 
 export function integrationLabel(catalog: ToolCatalog, id: string) {
   const labels = catalog.integrationLabels;

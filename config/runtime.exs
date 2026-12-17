@@ -128,6 +128,18 @@ credential_keyring =
     end
   end
 
+webhook_keyring =
+  if config_env() == :test and Code.ensure_loaded?(Vxpipe.Persistence.CredentialKeyring) do
+    {:ok, ring} =
+      Vxpipe.Persistence.CredentialKeyring.new("test", %{"test" => :crypto.strong_rand_bytes(32)})
+
+    ring
+  else
+    credential_keyring
+  end
+
+config :vxpipe_persistence, :webhook_keyring, webhook_keyring
+
 {database_url, database_pool_size} =
   if config_env() == :test do
     {nil, nil}

@@ -4,7 +4,8 @@ import { parseFlowPublication } from "../flowPublication";
 import { parseSourceJson, stringifySourceJson } from "./source-json";
 import type { EditorSnapshot } from "./editor-state";
 import type { AuthoringError } from "./errorPresentation";
-import type { DataDestination, AvailableTool, EditorLookups, PhoneNumberPage } from "./inspectorTypes";
+import { createWebhookClient, isWebhook } from "./webhook-client";
+import type { AvailableTool, EditorLookups, PhoneNumberPage } from "./inspectorTypes";
 import { parseSource } from "./source";
 import type { ExecuteEditorRequest } from "./use-editor";
 import { record } from "./validationFields";
@@ -28,8 +29,6 @@ function decodeValidationErrors(value: unknown): AuthoringError[] | undefined {
   });
   return decoded.length ? decoded : undefined;
 }
-const dataDestination = (value: unknown): value is DataDestination => record(value) && typeof value.url === "string" &&
-  record(value.fields) && Object.values(value.fields).every(fields => Array.isArray(fields) && fields.every(field => typeof field === "string"));
 const availableTool = (value: unknown): value is AvailableTool => record(value) &&
   ["host", "platform", "mcp"].includes(value.type as string) && typeof value.tool === "string" &&
   (value.registered_name === undefined || typeof value.registered_name === "string") &&
@@ -136,7 +135,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     const catalog = value.tool_catalog;
     if (!record(catalog) || !Array.isArray(catalog.tools) || !catalog.tools.every(availableTool) || typeof catalog.mcp_available !== "boolean") throw new Error("Invalid tool catalog");
     return { credentialNames: value.credential_names as Record<string, string[]>, telephonyServices: value.telephony_services, mcpIntegrations: value.mcp_integrations,
-      toolCatalog: { ...(Array.isArray(catalog.destinations) && catalog.destinations.every(dataDestination) ? { destinations: catalog.destinations } : {}), tools: catalog.tools, mcpAvailable: catalog.mcp_available, ...(labels ? { integrationLabels: labels as Record<string, string> } : {}) } };
+      toolCatalog: { ...(Array.isArray(catalog.destinations) && catalog.destinations.every(isWebhook) ? { webhooks: createWebhookClient(tenant, csrf, fetch, catalog.destinations) } : {}), tools: catalog.tools, mcpAvailable: catalog.mcp_available, ...(labels ? { integrationLabels: labels as Record<string, string> } : {}) } };
   }
   async function phoneNumbers(service: string, search: string, page: string | null, signal: AbortSignal, flowId?: string): Promise<PhoneNumberPage> {
     const query = new URLSearchParams({ search });

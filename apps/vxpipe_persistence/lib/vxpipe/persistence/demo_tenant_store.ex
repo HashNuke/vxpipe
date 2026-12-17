@@ -6,7 +6,8 @@ defmodule Vxpipe.Persistence.DemoTenantStore do
   import Ecto.Query
 
   alias Vxpipe.Calls.Tenant, as: DomainTenant
-  alias Vxpipe.Persistence.Schema.{InstallationSetup, Tenant}
+  alias Vxpipe.Persistence.TenantProvisioning
+  alias Vxpipe.Persistence.Schema.InstallationSetup
 
   @setup_key "default"
 
@@ -27,7 +28,7 @@ defmodule Vxpipe.Persistence.DemoTenantStore do
 
   defp insert_binding(candidate, repo) do
     repo.transaction(fn ->
-      with {:ok, tenant} <- insert_tenant(repo, candidate),
+      with {:ok, tenant} <- TenantProvisioning.insert(repo, candidate),
            {:ok, _setup} <- insert_setup(repo, tenant.id) do
         to_domain(tenant)
       else
@@ -72,16 +73,6 @@ defmodule Vxpipe.Persistence.DemoTenantStore do
     end
   end
 
-  defp insert_tenant(repo, candidate) do
-    %Tenant{}
-    |> Tenant.changeset(%{key: candidate.key, name: candidate.name})
-    |> repo.insert()
-    |> case do
-      {:ok, tenant} -> {:ok, tenant}
-      {:error, changeset} -> {:error, tenant_error(changeset)}
-    end
-  end
-
   defp insert_setup(repo, tenant_id) do
     %InstallationSetup{}
     |> InstallationSetup.changeset(%{key: @setup_key, demo_tenant_id: tenant_id})
@@ -90,12 +81,6 @@ defmodule Vxpipe.Persistence.DemoTenantStore do
       {:ok, setup} -> {:ok, setup}
       {:error, _changeset} -> {:error, :setup_conflict}
     end
-  end
-
-  defp tenant_error(changeset) do
-    if Keyword.has_key?(changeset.errors, :key),
-      do: :tenant_key_conflict,
-      else: :tenant_insert_failed
   end
 
   defp to_domain(tenant) do

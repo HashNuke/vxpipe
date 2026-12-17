@@ -1,13 +1,15 @@
 defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
   @moduledoc false
-  alias Vxpipe.Persistence.{CredentialKeyring, DataDestinationStore, Repo}
+  alias Vxpipe.Persistence.{DataDestinationStore, Repo, TenantWebhookKeys}
   alias Vxpipe.Persistence.Schema.{Call, Flow, FlowRevision, Tenant}
 
   @now ~U[2026-12-16 12:30:00.000000Z]
   @url "https://example.com/crm"
 
   def tenant(name) do
-    Repo.insert!(%Tenant{key: Base.encode16(:crypto.strong_rand_bytes(8)), name: name})
+    tenant = Repo.insert!(%Tenant{key: Base.encode16(:crypto.strong_rand_bytes(8)), name: name})
+    :ok = TenantWebhookKeys.provision(TenantWebhookKeys.configured(Repo), tenant)
+    tenant
   end
 
   def create(tenant) do
@@ -43,8 +45,7 @@ defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
         started_at: @now
       })
 
-    {:ok, keyring} = CredentialKeyring.new("key", %{"key" => :crypto.strong_rand_bytes(32)})
-    ctx = [repo: Repo, keyring: keyring]
+    ctx = TenantWebhookKeys.configured(Repo)
 
     pin = destination(ctx, tenant.key)
 
@@ -61,6 +62,7 @@ defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
     request =
       Map.merge(route, %{
         id: Ecto.UUID.generate(),
+        token_digest: :crypto.strong_rand_bytes(32),
         requested_at: @now,
         expires_at: DateTime.add(@now, 120)
       })
@@ -69,7 +71,7 @@ defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
   end
 
   def destination(ctx, key) do
-    {:ok, _} = DataDestinationStore.create(ctx, key, @url, %{"crm" => ["found"]})
+    {:ok, _} = DataDestinationStore.create(ctx, key, @url)
     {:ok, pin} = DataDestinationStore.resolve(ctx, key, @url)
     pin
   end

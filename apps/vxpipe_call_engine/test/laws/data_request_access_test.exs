@@ -4,6 +4,13 @@ defmodule Vxpipe.CallEngine.DataRequest.AccessLawsTest do
   alias Vxpipe.CallEngine.DataRequest.Access
   @moduletag :laws
 
+  # Normal route permission is checked first. Selection includes legacy transfer-wide rules.
+  laws "only the source agent can require success for its outgoing transfer" do
+    law(direct(), expects: not Access.protects_route?(:c, :a, true))
+    law(selected(), expects: Access.protects_route?(:c, :c, true))
+    law(other_destination(), expects: not Access.protects_route?(:c, :c, false))
+  end
+
   # Both snapshots include the granted requests and the exact destination pins.
   laws "a destination check cannot revive an earlier decision" do
     law(lost(), expects: not Access.unchanged?(:grant, :forbidden))

@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { InspectorViewport, narrowViewport } from "./inspector-viewport";
 import { FlowEditorHeader, type EditorHeaderProps } from "./editor-header";
 import { FlowEditorToolbar } from "./editor-toolbar";
 import { FlowCanvas, type FlowCanvasProps } from "./flow-canvas";
@@ -8,7 +9,6 @@ function subscribeViewport(callback: () => void) {
   window.addEventListener("resize", callback);
   return () => window.removeEventListener("resize", callback);
 }
-const narrowViewport = () => window.innerWidth < 1024;
 const serverViewport = () => false;
 
 type Props = FlowCanvasProps & Omit<EditorHeaderProps, "flowName" | "readOnly"> & {
@@ -26,7 +26,10 @@ export function FlowEditorLayout({ document, selectedNodeId, issues, onConnect, 
   const [dismissedRequest, setDismissedRequest] = useState<number>();
   const requested = inspectorRequest !== undefined && inspectorRequest !== dismissedRequest;
   const settingsIssues = issues?.$settings ?? 0;
-  const narrow = useSyncExternalStore(subscribeViewport, narrowViewport, serverViewport);
+  const [pinnedViewport, setPinnedViewport] = useState<boolean>();
+  const viewport = useSyncExternalStore(subscribeViewport, narrowViewport, serverViewport);
+  const narrow = pinnedViewport ?? viewport;
+  const panel = <InspectorViewport value={setPinnedViewport}>{inspector}</InspectorViewport>;
   function selectNode(id: string | null) { onSelectNode(id); if (narrow) setInspectorOpen(true); }
   function selectEdge(id: string) { onSelectEdge(id); if (narrow) setInspectorOpen(true); }
   return (
@@ -36,10 +39,10 @@ export function FlowEditorLayout({ document, selectedNodeId, issues, onConnect, 
       <FlowEditorHeader {...header} flowName={document.source.name} readOnly={document.readOnly}
         toolbar={<FlowEditorToolbar onAddNode={onAddNode} onArrangeNodes={() => setArrangement((value) => value + 1)} onOpenCallSettings={() => selectNode(null)} settingsIssues={settingsIssues} readOnly={document.readOnly || header.loading || header.saving || header.publishing} />} />
       {document.notice && <p role="status" className="absolute left-4 right-4 top-44 z-10 rounded-md border bg-background p-3 text-sm lg:right-[35rem]">{document.notice}{noticeAction && <span className="mt-2 block">{noticeAction}</span>}</p>}
-      {!narrow && <section aria-label={inspectorTitle} data-flow-editor-sidebar className="absolute inset-y-0 right-0 z-10 flex w-[34rem] min-h-0 flex-col overflow-auto border-l border-border bg-background/95 shadow-xl backdrop-blur">{inspector}</section>}
+      {!narrow && <section aria-label={inspectorTitle} data-flow-editor-sidebar className="absolute inset-y-0 right-0 z-10 flex w-[34rem] max-w-full min-h-0 flex-col overflow-auto border-l border-border bg-background/95 shadow-xl backdrop-blur">{panel}</section>}
       {narrow && <Sheet open={inspectorOpen || requested} onOpenChange={(open) => { setInspectorOpen(open); if (!open) setDismissedRequest(inspectorRequest); }}><SheetContent className="w-full gap-0 overflow-y-auto pt-10 sm:max-w-[34rem]">
         <SheetHeader className="sr-only"><SheetTitle>{inspectorTitle}</SheetTitle><SheetDescription className="sr-only">Edit the selected flow settings.</SheetDescription></SheetHeader>
-        {inspector}
+        {panel}
       </SheetContent></Sheet>}
     </main>
   );

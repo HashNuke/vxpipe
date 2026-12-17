@@ -54,7 +54,7 @@ export function AgentInspector({ catalog, lookups, participantKey, onRemoved, ta
             <KeypadSection {...props} participantKey={participantKey} />
           </div>
           : id === "transfers" ? <AgentTransfersPanel {...props} participantKey={participantKey} />
-          : id === "tools" ? <AgentToolsPanel {...props} participantKey={participantKey} integrations={lookups.mcpIntegrations} catalog={lookups.toolCatalog} />
+          : id === "tools" ? <AgentToolsPanel key={participantKey} {...props} participantKey={participantKey} integrations={lookups.mcpIntegrations} catalog={lookups.toolCatalog} />
           : <MediaPolicyFields {...props} participantKey={participantKey} />}
       </TabsContent>)}
     </Tabs>

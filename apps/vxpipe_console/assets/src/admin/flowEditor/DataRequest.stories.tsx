@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, waitFor, userEvent, within } from "storybook/test";
 import page from "./flow_editor.stories";
 import "../admin.css";
 
 import { editorStoryFixture } from "./editorFixtures";
 import { agent } from "./edits";
-import type { DataDestination } from "./inspectorTypes";
-const destinations: DataDestination[] = [
-  { url: "https://example.com/crm", fields: { crm_info: ["acquired", "matched"] } },
-  { url: "https://example.com/verify", fields: { appointment: ["confirmed"] } },
+import type { Webhook } from "./webhook-client";
+const destinations: Webhook[] = [
+  { url: "https://example.com/crm", id: "234f0ee6-f751-46ba-aa0d-9e2eaac5c321" },
+  { url: "https://example.com/verify", id: "40dc741f-6153-4f2c-aae8-92ccef51c321" },
 ];
 
 function fixture(configured: boolean) {
@@ -18,7 +18,7 @@ function fixture(configured: boolean) {
   intake.variable_permissions = { crm_info: ["read"], appointment: ["read", "write"] };
   if (configured) intake.tools = { ...intake.tools, data_request: { type: "platform", tool: "data_request", conversation_mode: "non_blocking",
     settings: { url: destinations[0]!.url, timeout_seconds: 120, retry_limit: 1, success_field: { section: "crm_info", variable: "acquired" },
-      export_approved: true, evidence_sections: [], protected_tools: [], protected_transfers: [] } } };
+      protected_transfers: [] } } };
   document.source.call_variables = { sections: {
     crm_info: { schema: { type: "object", properties: {
       acquired: { type: ["boolean", "null"] }, matched: { type: "boolean" }, customer_name: { type: "string" },
@@ -56,7 +56,7 @@ export const Configure: Story = {
     const body = await toolsPanel(canvasElement);
     await userEvent.click(await body.findByRole("button", { name: "Add tool" }));
     await userEvent.click(await body.findByRole("button", { name: "data_request" }));
-    await expect(await body.findByLabelText(/Webhook URL/)).toBeRequired();
+    await expect(await body.findByRole("textbox", { name: /Webhook URL/ })).toBeRequired();
     await expect(body.getByRole("button", { name: "Save tool" })).toBeDisabled();
   },
 };
@@ -86,5 +86,25 @@ export const Search: Story = {
     await expect(await body.findByRole("option", { name: "crm_info.acquired" })).toBeVisible();
     await expect(body.getByRole("option", { name: "appointment.confirmed" })).toBeVisible();
     await expect(body.queryByRole("option", { name: /paid|customer_name|date/ })).toBeNull();
+  },
+};
+
+const legacy = fixture(true);
+agent(legacy.source, "intake").tools!.data_request!.settings!.export_approved = false;
+export const ReviewSharing: Story = {
+  args: { initialDocument: legacy },
+  play: async ({ canvasElement }) => {
+    const body = await toolsPanel(canvasElement);
+    await expect(await body.findByText(/Review the shared sections/)).toBeVisible();
+  },
+};
+
+export const NewWebhook: Story = {
+  args: { initialDocument: fixture(true), dataDestinations: [] },
+  play: async context => {
+    await Edit.play!(context);
+    const body = within(context.canvasElement.ownerDocument.body);
+    await userEvent.click(body.getByRole("button", { name: "Save tool" }));
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
   },
 };

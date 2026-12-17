@@ -58,7 +58,7 @@ defmodule Vxpipe.Console.Integration.DataRequestBrowserTest do
         assert body["caller"]["messages"] == ["Please check"]
         assert Enum.sort(Map.keys(body["caller"])) == ["messages", "participant_id"]
         assert Enum.sort(Map.keys(body["variables"])) == ["crm_info", "customer"]
-        assert {:ok, %{target: target}} = DataRequestStore.fetch(Repo, c.pin, id)
+        assert {:ok, %{target: target}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
         participant = target.participant_id
         assert participant == input.correlation.tool_context.agent_participant_id
         assert target.activation_id == input.correlation.tool_context.activation_id
@@ -124,7 +124,7 @@ defmodule Vxpipe.Console.Integration.DataRequestBrowserTest do
                  }
                } = JSON.decode!(event.content)
 
-        assert %{status: 200, body: queued} = callback(c, id, c.issued)
+        assert %{status: 200, body: queued} = callback(c, id)
         assert is_binary(queued["queued_at"])
         assert queued["event_id"] == JSON.decode!(event.content)["data"]["event_id"]
         # The response must silence the wait loop before the model speaks.
@@ -158,7 +158,7 @@ defmodule Vxpipe.Console.Integration.DataRequestBrowserTest do
                  200
 
         assert_receive {:DOWN, ^monitor, :process, _, _}, 5_000
-        assert callback(c, id, c.issued).status == 410
+        assert callback(c, id).status == 410
         evidence
       end)
 

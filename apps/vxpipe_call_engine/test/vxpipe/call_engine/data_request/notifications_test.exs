@@ -16,8 +16,7 @@ defmodule Vxpipe.CallEngine.DataRequest.NotificationsTest do
 
     values = %{
       "customer" => %{"found" => false, "id" => "customer-2"},
-      "intake" => %{"note" => "not located"},
-      "private" => %{"secret" => "withheld"}
+      "intake" => %{"note" => "not located"}
     }
 
     %{writer: writer, attempt: attempt, pin: pin, principal: principal, values: values}
@@ -59,6 +58,9 @@ defmodule Vxpipe.CallEngine.DataRequest.NotificationsTest do
        ctx do
     %{writer: writer, attempt: attempt, principal: auth, values: values, pin: pin} = ctx
     id = attempt.id
+    hidden = Map.put(values, "private", %{"secret" => "withheld"})
+    assert {:error, :forbidden} = CallVariables.patch(writer, auth, id, hidden)
+    refute_received {:vxpipe_data_request, _}
     assert {:ok, %{event_id: evt} = receipt} = CallVariables.patch(writer, auth, id, values)
 
     assert_receive {:vxpipe_data_request,
@@ -92,7 +94,7 @@ defmodule Vxpipe.CallEngine.DataRequest.NotificationsTest do
              "request_id" => id,
              "global_revision" => 1,
              "success" => false,
-             "changes" => Map.drop(values, ["private"])
+             "changes" => values
            }
 
     # Dropping the first reply cannot lose the input or stamp queue acceptance.

@@ -52,7 +52,7 @@ survive unrelated editor changes.
 - A staff member's [private briefing](transfers.md#private-briefings) can render
   any declared variable.
 - A [keypad action](keypad-menus.md) can set a boolean variable to `true`.
-- A [data request](calling-tools.md#request-data-during-a-call) reserves a
+- A [data request](in-call-data-requests.md) reserves a
   nullable boolean in a read-only section for the receiver's decision.
   Leave it out of initial variables. Participant tools, the keypad and
   ordinary API edits cannot set it.

@@ -594,10 +594,20 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
     state = :sys.get_state(context.authority)
     assert Enum.all?(state.speech_to_text_runtime, fn {_key, runtime} -> is_nil(runtime) end)
     assert :sys.get_state(context.capability).provider == RealtimeSession
-    modules = supervised_modules(context.room_tree)
+    modules = room_modules(context.room_tree)
     refute ActivitySupervisor in modules
     refute ActivityRuntime in modules
     refute ConversationalSTT in modules
+  end
+
+  # A temporary supervisor can retire between listing it and inspecting it.
+  # Take one fresh snapshot from the room root so replacements are checked too.
+  defp room_modules(root) do
+    supervised_modules(root)
+  catch
+    :exit, {reason, {GenServer, :call, [child, :which_children, _timeout]}}
+    when child != root and reason in [:shutdown, :noproc] ->
+      supervised_modules(root)
   end
 
   defp supervised_modules(supervisor) do

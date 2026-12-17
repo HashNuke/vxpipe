@@ -49,10 +49,17 @@ For Cloudflare R2, set `AWS_ENDPOINT_URL_S3` to
 `STORAGE_BUCKET` to the bucket name. Use the bucket's R2 S3 access key and secret.
 The endpoint is the account's S3 API URL, without a bucket path.
 
-Both encryption variables must be supplied together. Omitting both permits
-credential-free operation, but saved secrets cannot be provisioned or resolved.
+Set both encryption variables before creating a tenant or migrating an
+existing installation. The migration generates a signing key for each
+tenant and encrypts the private key with this keyring. New tenants get a
+key in the same transaction that creates the tenant. If the encryption
+key is unavailable, tenant creation or backfill fails. Configure receivers
+for [asymmetric webhook verification](integrations.md#upgrading-from-shared-signing-secrets)
+before accepting data requests. Drain calls and pause tenant creation on
+older versions during the migration.
+
 Never replace key bytes under an existing ID. Back up the keyring separately
-from PostgreSQL; losing it makes encrypted credentials unrecoverable.
+from PostgreSQL. Losing it makes encrypted credentials unrecoverable.
 
 Empty database settings are treated as absent. Invalid selected values fail
 startup instead of silently using a lower-priority alias. Development/test
@@ -140,7 +147,8 @@ new environment variables.
 
 ## Rotate the installation encryption key
 
-This changes encryption at rest, not the third-party API key:
+This changes encryption at rest. External API keys, tenant webhook public
+keys and signing versions stay the same.
 
 1. Add the new key to every reader while retaining the old active write key.
 2. Switch every writer to the new key ID, retaining both decrypt keys. Restart
@@ -151,11 +159,13 @@ This changes encryption at rest, not the third-party API key:
 ```shell
 mix vxpipe.provider_credential.reencrypt --batch-size 100
 mix vxpipe.mcp_credential.reencrypt --batch-size 100
+mix vxpipe.webhook_key.reencrypt --batch-size 100
 mix vxpipe.mcp_oauth.prune --batch-size 100
 ```
 
-4. Repeat until provider and MCP stores have no old-key rows. Inspect the prune
-   command's `pending_by_key`; retain old keys until pending OAuth attempts are
+4. Repeat until provider, MCP and tenant webhook stores each report an empty
+   `remaining_by_key`. Inspect the prune command's `pending_by_key`.
+   Retain old keys until pending OAuth attempts are
    claimed or expired and removed. A zero count from one store is insufficient.
 5. Remove the old key only after all writers/operations have switched, then
    restart and verify credential reads with the new key alone.

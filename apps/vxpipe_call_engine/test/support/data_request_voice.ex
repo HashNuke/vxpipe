@@ -4,10 +4,8 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
   alias Vxpipe.CallEngine.{CallVariables, TestVoiceToolRoom}
 
   @url "https://example.com/crm"
-  @fields %{"crm" => ["found", "reference"], "internal" => ["hidden"]}
   @values %{
-    "crm" => %{"found" => true, "reference" => "ref_1"},
-    "internal" => %{"hidden" => "restricted-data"}
+    "crm" => %{"found" => true, "reference" => "ref_1"}
   }
 
   def start(options \\ []) do
@@ -74,16 +72,17 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
       id: "destination",
       tenant: plan.tenant_id,
       revision: 1,
-      url: @url,
-      fields: @fields
+      url: @url
     }
 
     binding = %{
       flow: %{flow_id: plan.flow_id, name: "Support", published_version: 1},
       settings: settings,
-      outputs: @fields,
       destination: destination
     }
+
+    plan =
+      put_in(plan.call_variables.sections["internal"].value, %{"hidden" => "restricted-data"})
 
     %{plan | data_requests: %{key => binding}}
   end
