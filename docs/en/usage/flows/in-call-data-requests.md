@@ -35,10 +35,11 @@ agents can use this tool.
 6. Review the section names and choose **Save tool**. The webhook receives
    the values in all sections Intake can read, along with call and flow
    identifiers, caller details and visible caller messages.
-7. For a new URL, [configure the receiver](../integrations.md#register-the-receiver)
-   with the endpoint ID and tenant public key. Save the one-time callback
-   token before choosing **Done**. Other agents in this tenant using the
-   same URL share its registration. Each request carries its own section access.
+7. For a new URL, copy the **Callback token** from the **Tools** tab before
+   leaving it. [Configure the receiver](../integrations.md#register-the-receiver)
+   with this token, the endpoint ID and the tenant public key. Agents using
+   the same URL in this tenant share its registration. Each request carries
+   its own section access.
 8. Set the agent prompt, give the flow a name, save it and publish it.
    Requests require a named publication. Review the shared sections when you change
    the URL, variable definitions or read permissions.

@@ -1,7 +1,5 @@
-import { useId, useRef, useState } from "react";
-import { Check, Copy, Eye, EyeOff } from "lucide-react";
+import { WebhookCopyField as CopyField } from "../WebhookCopyField";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import type { useWebhookCredentials } from "./use-webhook-credentials";
 import type { Verification } from "./webhook-client";
@@ -25,8 +23,8 @@ const operations = {
   },
 };
 
-export function WebhookCredentials({ url, state, onCreated }: {
-  url: string; state: ReturnType<typeof useWebhookCredentials>; onCreated: () => void;
+export function WebhookCredentials({ url, state }: {
+  url: string; state: ReturnType<typeof useWebhookCredentials>;
 }) {
   const { view, busy, show, submit, error } = state;
   if (!view) return null;
@@ -39,7 +37,7 @@ export function WebhookCredentials({ url, state, onCreated }: {
     <VerificationFields keys={view.keys} />
     <CopyField secret label="Callback token" value={view.keys.callback_token}
       hint="You can only see this token once. Save it in your receiver to send results back to Vxpipe." />
-    <DialogFooter><Button type="button" onClick={() => view.created ? onCreated() : show()}>Done</Button></DialogFooter>
+    <DialogFooter><Button type="button" onClick={() => show()}>Done</Button></DialogFooter>
   </>;
   if (view.mode === "manage") {
     const signing = view.keys.public_keys.length === 2 ? "retire-previous" : "rotate-signing";
@@ -78,35 +76,4 @@ function VerificationFields({ keys }: { keys: Verification }) {
     {previous && <CopyField label="Previous public key" value={previous}
       hint="Vxpipe signs with both keys. Update every receiver before retiring the previous key." />}
   </>;
-}
-
-function CopyField({ label, value, hint, secret = false }: { label: string; value: string; hint?: string; secret?: boolean }) {
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [revealed, setRevealed] = useState(!secret);
-  const [feedback, setFeedback] = useState<string>();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setFeedback("Copied");
-    } catch {
-      setRevealed(true);
-      input.current?.select();
-      setFeedback("Select the value and copy it manually.");
-    }
-  }
-  return <div className="grid min-w-0 gap-1.5 text-sm">
-    <label className="font-medium" htmlFor={id}>{label}</label>
-    <div className="flex min-w-0 items-center gap-1">
-      <Input ref={input} id={id} type={revealed ? "text" : "password"} readOnly autoComplete="off" value={value} className="font-mono" />
-      {secret && <Button type="button" variant="ghost" className="size-9 shrink-0 px-0" aria-label={(revealed ? "Hide " : "Show ") + label} onClick={() => setRevealed(!revealed)}>
-        {revealed ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
-      </Button>}
-      <Button type="button" variant="outline" className="size-9 shrink-0 px-0" aria-label={"Copy " + label} onClick={copy}>
-        {feedback === "Copied" ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-      </Button>
-    </div>
-    {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    {feedback && <span role="status">{feedback}</span>}
-  </div>;
 }
