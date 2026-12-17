@@ -20,6 +20,15 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RegistrationTest do
     assert options[:contact_profile] == :legacy_tls
   end
 
+  test "private PBX registration refreshes without requiring a CRLF pong" do
+    options = Registration.options(:asterisk)
+    refute Keyword.has_key?(options, :keepalive)
+    assert options[:expires] == 120
+    assert options[:refresh] == {:percent, 50}
+    assert options[:contact_profile] == :legacy_tls
+    assert Registration.options(:telnyx) == Registration.options()
+  end
+
   test "signing rereads the bound login, including rotation and revocation" do
     login = %SIPCredentials{username: "testLogin", password: "example1"}
     store = start_supervised!({Agent, fn -> {:ok, login} end})
