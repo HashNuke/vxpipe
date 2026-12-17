@@ -15,23 +15,41 @@ from aiortc.jitterbuffer import JitterFrame
 from .analysis import Audio, locate
 
 
+def _advances(before, after, step, modulus):
+    if before is None:
+        return after is None
+    expected = before + step
+    return after == expected or before < modulus and after == expected % modulus
+
+
 def decode(packets):
     if not packets or len(packets) > 512:
         return None
-    formats = {(p["codec"], p["rate"], p["channels"], p["epoch"]) for p in packets}
+    formats = {
+        (
+            p["codec"],
+            p["rate"],
+            p["channels"],
+            p["epoch"],
+            p.get("clock_rate", p["rate"]),
+            p.get("segment"),
+        )
+        for p in packets
+    }
     if len(formats) != 1:
         return None
+    codec, rate, channels, _, clock, _ = formats.pop()
+    if rate <= 0 or clock <= 0:
+        return None
     for before, after in itertools.pairwise(packets):
-        if (
-            before.get("sequence") is not None
-            and after.get("sequence") != (before["sequence"] + 1) % 65536
+        if not _advances(before.get("sequence"), after.get("sequence"), 1, 65536):
+            return None
+        # Converted samples can retain the original sender's timestamp clock.
+        ticks, remainder = divmod(before.get("samples", 0) * clock, rate)
+        if remainder or not _advances(
+            before.get("timestamp"), after.get("timestamp"), ticks, 1 << 32
         ):
             return None
-        if before.get("timestamp") is not None and after.get("timestamp") != (
-            before["timestamp"] + before["samples"]
-        ) % (1 << 32):
-            return None
-    codec, rate, channels, _ = formats.pop()
     if codec == "pcmu" and rate == 8000:
         decoder = PcmuDecoder()
     elif codec == "opus" and rate == 48000:
@@ -57,6 +75,51 @@ def decode(packets):
         if size > rate * 20:
             return None
     return Audio(np.frombuffer(b"".join(raw), dtype="<i2"), rate) if size else None
+
+
+def _recent_segment(packets, window):
+    if not packets:
+        return []
+    # A withheld frame or observer drop starts a new stage-local segment.
+    # Even chunks without RTP coordinates must never bridge that boundary.
+    segment = packets[-1].get("segment")
+    cutoff = packets[-1]["at_us"] - window * 1000000
+    start = len(packets) - 1
+    while start:
+        packet = packets[start - 1]
+        if packet.get("segment") != segment or packet["at_us"] <= cutoff:
+            break
+        start -= 1
+    return packets[start:]
+
+
+def _compare_path(stages, names, epochs, complete):
+    observed = {name: stages.get(name) for name in names}
+    if len(set().union(*(epochs.get(name, set()) for name in names))) > 1:
+        return {
+            "status": "inconclusive",
+            "reason": "mixed_epochs",
+            "first_change": None,
+            "missing": [name for name, audio in observed.items() if not audio],
+            "comparisons": [],
+        }
+
+    report = locate(observed)
+    # Independent rolling windows may end at different times. Their common
+    # samples can still reveal damage, but a shorter edge alone proves nothing.
+    first = None
+    for pair in report["comparisons"]:
+        edge = [pair["from"], pair["to"]]
+        if not complete.issuperset(edge):
+            issues = [i for i in pair["issues"] if i["kind"] != "truncation"]
+            if len(issues) != len(pair["issues"]):
+                pair.update(issues=issues, uncertainty="rolling_window")
+                if not issues:
+                    pair["status"] = report["status"] = "inconclusive"
+        if pair["status"] == "changed" and first is None:
+            first = edge
+    report["first_change"] = first
+    return report
 
 
 class Evidence:
@@ -101,6 +164,8 @@ class Evidence:
             return {"status": "withheld"}
         stages = {}
         metadata = {}
+        epochs = {}
+        complete = set()
         for key, frames in (self.snapshot() if local is None else local).items():
             if frames and len({rate for _, _, rate in frames}) == 1:
                 rate = frames[0][2]
@@ -110,15 +175,15 @@ class Evidence:
                 stages[key] = Audio(samples[-window * rate :], rate)
         for entry in capture.get("stages", []):
             key = entry["stage"]
-            packets = entry["windows"]
-            if packets:
-                cutoff = packets[-1]["at_us"] - window * 1000000
-                packets = [p for p in packets if p["at_us"] > cutoff]
+            packets = _recent_segment(entry["windows"], window)
+            epochs[key] = {p["epoch"] for p in packets}
             metadata[key] = {
                 "coverage": entry["coverage"],
-                "frames": entry.get("frames", len(packets)),
+                "frames": entry.get("frames", len(entry["windows"])),
+                "excluded": entry.get("excluded", 0),
+                "observer_dropped": entry.get("observer_dropped", 0),
                 "filtered_tail": any(p.get("filtered_tail") for p in packets),
-                "epochs": len({p["epoch"] for p in packets}),
+                "epochs": len(epochs[key]),
             }
             if packets:
                 metadata[key].update(
@@ -126,11 +191,22 @@ class Evidence:
                     last_us=packets[-1]["at_us"],
                     codec=packets[0]["codec"],
                     rate=packets[0]["rate"],
+                    clock_rate=packets[0].get("clock_rate", packets[0]["rate"]),
                 )
             try:
-                stages[key] = decode(packets)
+                audio = decode(packets)
             except (ValueError, KeyError, av.error.FFmpegError):
-                stages[key] = None
+                audio = None
+            if audio and len(audio.samples) > window * audio.rate:
+                audio = Audio(audio.samples[-window * audio.rate :], audio.rate)
+            elif (
+                audio
+                and capture.get("status") == "finished"
+                and entry["coverage"] == "observed"
+                and metadata[key]["frames"] == len(packets)
+            ):
+                complete.add(key)
+            stages[key] = audio
         result = {
             "status": capture.get("status", "partial"),
             "stages": metadata,
@@ -152,7 +228,7 @@ class Evidence:
             ],
         }
         for direction, names in paths.items():
-            report = locate({name: stages.get(name) for name in names})
+            report = _compare_path(stages, names, epochs, complete)
             if (
                 capture.get("observer_dropped")
                 or any(
