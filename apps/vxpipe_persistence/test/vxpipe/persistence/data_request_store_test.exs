@@ -1,76 +1,17 @@
 defmodule Vxpipe.Persistence.DataRequestStoreTest do
   use Vxpipe.Persistence.DataCase, async: true
-  alias Vxpipe.Persistence.{CredentialKeyring, DataDestinationStore, DataRequestStore}
-  alias Vxpipe.Persistence.Schema.{Call, Flow, FlowRevision, Tenant}
+  alias Vxpipe.Persistence.{DataDestinationStore, DataRequestStore}
+  alias Vxpipe.Persistence.Schema.DataRequest
+  alias Vxpipe.Persistence.Test.DataRequestRegistration
 
   @now ~U[2026-12-16 12:30:00.000000Z]
-  @tenant "TENANT0000000001"
-  @url "https://example.com/crm"
   @digest :crypto.hash(:sha256, "normalized")
 
   setup do
-    tenant = Repo.insert!(%Tenant{key: @tenant, name: "Example"})
-    other = Repo.insert!(%Tenant{key: "TENANT0000000002", name: "Other"})
-    flow = Repo.insert!(%Flow{tenant_id: tenant.id})
-
-    revision =
-      Repo.insert!(%FlowRevision{
-        flow_id: flow.id,
-        revision: 1,
-        schema_version: "20260912.01",
-        source: %{},
-        source_digest: String.duplicate("a", 64),
-        compiled_metadata: %{},
-        validation_errors: []
-      })
-
-    call =
-      Repo.insert!(%Call{
-        public_id: Ecto.UUID.generate(),
-        tenant_id: tenant.id,
-        flow_revision_id: revision.id,
-        participant_routes: %{},
-        entry_caller: "caller",
-        entry_receiver: "intake",
-        initial_variables: %{},
-        resolved_plan: :erlang.term_to_binary(%{}),
-        plan_digest: :crypto.hash(:sha256, "plan"),
-        state: :running,
-        room_id: Ecto.UUID.generate(),
-        incarnation_id: "rinc-example",
-        incarnation_binding_verified: true,
-        created_at: @now,
-        started_at: @now
-      })
-
-    {:ok, keyring} = CredentialKeyring.new("key", %{"key" => :crypto.strong_rand_bytes(32)})
-    ctx = [repo: Repo, keyring: keyring]
-
-    [pin, other_pin] =
-      for key <- [tenant.key, other.key] do
-        {:ok, _} = DataDestinationStore.create(ctx, key, @url, %{"crm" => ["found"]})
-        {:ok, pin} = DataDestinationStore.resolve(ctx, key, @url)
-        pin
-      end
-
-    route = %{
-      tenant_id: tenant.key,
-      call_id: call.public_id,
-      room_id: call.room_id,
-      incarnation_id: call.incarnation_id,
-      participant_key: "intake",
-      participant_id: "part_intake",
-      activation_id: "act_test"
-    }
-
-    request =
-      Map.merge(route, %{
-        id: Ecto.UUID.generate(),
-        requested_at: @now,
-        expires_at: DateTime.add(@now, 120)
-      })
-
-    %{call: call, pin: pin, other_pin: other_pin, route: route, request: request, ctx: ctx}
+    tenant = DataRequestRegistration.tenant("Example")
+    other = DataRequestRegistration.tenant("Other")
+    fixture = DataRequestRegistration.create(tenant)
+    Map.put(fixture, :other_pin, DataRequestRegistration.destination(fixture.ctx, other.key))
   end
 
   test "registration returns only reported caller identity from the exact running call", ctx do
@@ -112,7 +53,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     assert {:error, :not_found} = DataRequestStore.fetch(Repo, %{pin | revision: 2}, request.id)
     Repo.delete!(ctx.call)
     assert {:error, :not_found} = DataRequestStore.fetch(Repo, pin, request.id)
-    assert Repo.aggregate("data_requests", :count) == 0
+    assert Repo.get(DataRequest, request.id) == nil
   end
 
   test "missing participant failure stores the first timestamp and digest without a commit",
@@ -134,7 +75,12 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
              DataRequestStore.record(Repo, pin, :crypto.hash(:sha256, "other"), failure)
 
     assert {:error, :conflict} =
-             DataRequestStore.record(Repo, pin, @digest, committed(request.id))
+             DataRequestStore.record(
+               Repo,
+               pin,
+               @digest,
+               DataRequestRegistration.committed(request)
+             )
 
     assert {:ok, %{receipt: ^failure, digest: @digest}} =
              DataRequestStore.fetch(Repo, pin, request.id)
@@ -143,7 +89,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
   test "delayed persistence can never rewind or change a terminal notification timestamp", ctx do
     %{pin: pin, request: request} = ctx
     {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
-    receipt = committed(request.id)
+    receipt = DataRequestRegistration.committed(request)
     queued = %{receipt | queued_at: DateTime.add(@now, 4)}
     assert {:ok, ^queued} = DataRequestStore.record(Repo, pin, @digest, queued)
     assert {:ok, ^queued} = DataRequestStore.record(Repo, pin, @digest, receipt)
@@ -164,9 +110,9 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
        ctx do
     %{pin: pin, request: request} = ctx
     {:ok, %{}} = DataRequestStore.register(Repo, pin, request)
-    receipt = committed(request.id)
+    receipt = DataRequestRegistration.committed(request)
     assert {:ok, ^receipt} = DataRequestStore.record(Repo, pin, @digest, receipt)
-    assert :ok = DataDestinationStore.disable(ctx.ctx, @tenant, pin.id)
+    assert :ok = DataDestinationStore.disable(ctx.ctx, pin.tenant, pin.id)
 
     assert {:error, :not_found} =
              DataRequestStore.register(Repo, pin, %{request | id: Ecto.UUID.generate()})
@@ -181,16 +127,4 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     Repo.update!(Ecto.Changeset.change(ctx.call, hangup_requested_at: @now))
     assert {:error, :not_found} = DataRequestStore.register(Repo, ctx.pin, ctx.request)
   end
-
-  defp committed(id),
-    do: %{
-      request_id: id,
-      committed_at: DateTime.add(@now, 2),
-      queued_at: nil,
-      superseded_at: nil,
-      event_id: "evt_id",
-      global_revision: 3,
-      section_revisions: %{"crm" => 1},
-      success: false
-    }
 end
