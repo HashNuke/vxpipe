@@ -1,5 +1,6 @@
 """A one-call transfer witness for the isolated private Asterisk fixture."""
 
+import argparse
 import asyncio
 import re
 import secrets
@@ -95,7 +96,11 @@ class Registration:
 
 
 class Answer:
-    def __init__(self, root, *, local_test=False):
+    def __init__(self, root, *, local_test=False, accept=False):
+        if local_test and accept:
+            raise ValueError("keypad acceptance requires the approved transfer source")
+        self.confirm_requested = accept
+        self.quiet_samples = 0
         self.origin = "1001" if local_test else "2001"
         self.cfg = fixture(root)
         self.heard = asyncio.Event()
@@ -119,8 +124,19 @@ class Answer:
             self.stopped.set()
 
     async def playback(self, pcm):
-        if np.max(np.frombuffer(pcm, "<i2")) > 500:
+        if np.max(np.abs(np.frombuffer(pcm, "<i2").astype(np.int32))) > 500:
             self.heard.set()
+            self.quiet_samples = 0
+        elif (
+            self.confirm_requested and self.heard.is_set() and not self.stopped.is_set()
+        ):
+            # Wait through the private briefing and a 1.5 s pause on the
+            # 16 kHz playout clock. Never press a second time after joining.
+            self.quiet_samples += len(pcm) // 2
+            if self.quiet_samples >= 24000:
+                self.confirm_requested = False
+                self.peer.media.accept_transfer()
+                print("Private transfer acceptance scheduled", flush=True)
 
     async def accept(self):
         d = self.dialog
@@ -173,7 +189,13 @@ class Answer:
 
 
 async def main():
-    answer = Answer(Path.home() / ".local/state/vxpipe/qa-pbx")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--accept", action="store_true", help="press 1 after the test briefing"
+    )
+    answer = Answer(
+        Path.home() / ".local/state/vxpipe/qa-pbx", accept=parser.parse_args().accept
+    )
     try:
         await answer.run()
     except (OSError, ValueError, TimeoutError, KeyError, RuntimeError):

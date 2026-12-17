@@ -84,3 +84,103 @@ async def test_real_private_transfer_answer_and_both_media_directions():
         if not task.done():
             task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+def test_witness_accepts_once_with_negotiated_digit_after_briefing(monkeypatch):
+    from call_probe import sip_media
+    from call_probe.sip_media import Media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+
+    media = Media(type("Peer", (), {"cfg": fixture(Path("/test"))})())
+    # Never schedule keypad packets for a PCMU-only connection.
+    with pytest.raises(ValueError):
+        media.accept_transfer()
+    media.telephone_events = True
+    media.accept_transfer()
+    packets = [
+        media.outgoing(65532 + i, 0xFFFFFF00 + 160 * i, 0, b"voice") for i in range(9)
+    ]
+    assert [p.payload_type for p in packets] == [101] * 8 + [0]
+    assert [p.sequence_number for p in packets] == [
+        65532,
+        65533,
+        65534,
+        65535,
+        0,
+        1,
+        2,
+        3,
+        4,
+    ]
+    assert {p.timestamp for p in packets[:-1]} == {0xFFFFFF00}
+    assert [p.marker for p in packets] == [1, 0, 0, 0, 0, 0, 0, 0, 1]
+    assert all(p.payload[0] == 1 for p in packets[:-1])
+    assert [int.from_bytes(p.payload[2:], "big") for p in packets[:-1]] == [
+        160,
+        320,
+        480,
+        640,
+        800,
+        960,
+        960,
+        960,
+    ]
+    assert [bool(p.payload[1] & 128) for p in packets[:-1]] == [False] * 5 + [True] * 3
+    assert packets[-1].payload == b"voice"
+    with pytest.raises(ValueError):
+        media.accept_transfer()
+
+
+async def test_acceptance_requires_opt_in_and_received_briefing():
+    from unittest.mock import Mock
+
+    answer = Answer(Path("/test"), accept=True)
+    answer.peer.media = Mock()
+    answer.stopped.set()
+    answer.heard.set()
+    await answer.playback(bytes(48000))
+    answer.peer.media.accept_transfer.assert_not_called()
+    answer.stopped.clear()
+    answer.confirm_requested = False
+    await answer.playback(bytes(48000))
+    answer.peer.media.accept_transfer.assert_not_called()
+    with pytest.raises(ValueError):
+        Answer(Path("/test"), local_test=True, accept=True)
+
+
+async def test_staff_keypad_waits_for_the_end_of_a_late_briefing():
+    from unittest.mock import Mock
+
+    answer = Answer(Path("/test"), accept=True)
+    answer.peer.media = Mock()
+    silence = bytes(640)
+    speech = np.full(320, -2000, dtype="<i2").tobytes()
+    for _ in range(600):
+        await answer.playback(silence)
+    answer.peer.media.accept_transfer.assert_not_called()
+    await answer.playback(speech)
+    for _ in range(65):
+        await answer.playback(silence)
+    await answer.playback(speech)
+    for _ in range(65):
+        await answer.playback(silence)
+    answer.peer.media.accept_transfer.assert_not_called()
+    for _ in range(12):
+        await answer.playback(silence)
+    answer.peer.media.accept_transfer.assert_called_once()
+    await answer.playback(speech)
+    for _ in range(100):
+        await answer.playback(silence)
+    answer.peer.media.accept_transfer.assert_called_once()
+
+
+def test_witness_requires_one_unambiguous_keypad_mapping():
+    from call_probe.sip_media import digit_one_available
+
+    sdp = "m=audio 18002 RTP/SAVP 0 101\r\na=rtpmap:101 telephone-event/8000\r\n"
+    assert digit_one_available(sdp, 18002)
+    assert digit_one_available(sdp + "a=fmtp:101 0-16\r\n", 18002)
+    assert not digit_one_available(sdp + "a=fmtp:101 2-9\r\n", 18002)
+    assert not digit_one_available(sdp + "a=rtpmap:101 PCMU/8000\r\n", 18002)
+    assert not digit_one_available(sdp.replace("0 101", "0"), 18002)
