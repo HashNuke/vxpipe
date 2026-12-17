@@ -169,3 +169,29 @@ def test_untimed_provider_chunks_do_not_cross_a_capture_gap(reason):
     )
     assert report["stages"]["provider_reply"][reason] == 1
     assert report["clips"]["provider_reply"]["duration_ms"] == 40
+
+
+@pytest.mark.parametrize("held,frames,excluded", [(1, 0, 0), (0, 2, 0), (0, 0, 1)])
+def test_parallel_transcription_cannot_fill_a_missing_native_stage(
+    held, frames, excluded
+):
+    evidence = Evidence()
+    evidence.enable(True)
+    samples = np.random.default_rng(42).integers(-3000, 3000, 16000, dtype=np.int16)
+    stages = [
+        dict(stage=stage, coverage="observed", windows=[packet(samples)])
+        for stage in ("normalized_input", "stt_accepted")
+    ]
+    stages.append(
+        dict(
+            stage="native_accepted",
+            frames=frames,
+            excluded=excluded,
+            coverage="unavailable",
+            windows=[],
+        )
+    )
+    capture = dict(recording=True, held_input_frames=held, stages=stages)
+    result = evidence.analyze(dict(recording=True, evidence=capture))
+    assert "native_accepted" in result["caller"]["missing"]
+    assert result["caller"]["comparisons"] == []

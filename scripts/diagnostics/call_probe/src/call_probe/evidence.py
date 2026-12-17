@@ -214,9 +214,13 @@ class Evidence:
             "observer_dropped": capture.get("observer_dropped"),
             "excluded": capture.get("excluded"),
         }
-        accepted = (
-            "native_accepted" if stages.get("native_accepted") else "stt_accepted"
+        # Caller transcription can run alongside native voice. Its acceptance
+        # cannot establish that the voice agent received a held or lost frame.
+        native = metadata.get("native_accepted", {})
+        native_path = result["held_input_frames"] or any(
+            native.get(key) for key in ("frames", "excluded", "observer_dropped")
         )
+        accepted = "native_accepted" if native_path else "stt_accepted"
         paths = {
             "caller": ["sent", "caller_rtp", "normalized_input", accepted],
             "reply": [
