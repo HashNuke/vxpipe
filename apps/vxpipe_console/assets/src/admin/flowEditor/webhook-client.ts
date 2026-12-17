@@ -4,8 +4,7 @@ import { record } from "./validationFields";
 
 export type Webhook = { id: string; url: string };
 export type Verification = SigningKeys & { id: string };
-export type Credentials = Verification & { callback_token: string };
-export type WebhookAction = "create" | "manage" | "rotate" | "rotate-signing" | "retire-previous" | "disable";
+export type WebhookAction = "create" | "manage" | "rotate-signing" | "retire-previous" | "disable";
 export type WebhookClient = ReturnType<typeof createWebhookClient>;
 export class WebhookError extends Error {}
 
@@ -30,20 +29,19 @@ function verification(data: Record<string, unknown>, id: unknown): Verification 
   return { id, ...signingKeys(data) };
 }
 
-// Keep only URL and ID for this editor session. The one-time token never enters flow history.
+// Keep only URL and ID for this editor session.
 export function createWebhookClient(tenant: string, csrf: string, fetch: EditorFetch, initial: Webhook[]) {
   const ids = new Map(initial.map(item => [item.url, item.id]));
   const base = "/api/tenants/" + encodeURIComponent(tenant);
   const destinations = base + "/data-destinations";
   const signing = base + "/webhook-signing-keys";
 
-  async function change(action: WebhookAction, url: string, signal: AbortSignal, version?: number): Promise<Verification | Credentials | null> {
+  async function change(action: WebhookAction, url: string, signal: AbortSignal, version?: number): Promise<Verification | null> {
     const id = ids.get(url);
     if (!validWebhookUrl(url) || !csrf || (action === "create" ? id : !id)) throw new Error();
     const paths = {
       create: destinations,
       manage: signing,
-      rotate: destinations + "/" + id + "/rotate",
       disable: destinations + "/" + id,
       "rotate-signing": signing + "/rotate",
       "retire-previous": signing + "/retire-previous",
@@ -71,9 +69,8 @@ export function createWebhookClient(tenant: string, csrf: string, fetch: EditorF
     if (signal.aborted || !record(data)) throw new Error();
     if (action === "manage" || tenantChange) return verification(data, id);
     const info = verification(data, data.id);
-    if ((id && id !== info.id) || typeof data.callback_token !== "string" || !data.callback_token.startsWith("vxd_")) throw new Error();
     ids.set(url, info.id);
-    return { ...info, callback_token: data.callback_token };
+    return info;
   }
   return { has: (url: string) => ids.has(url), change };
 }

@@ -5,7 +5,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   """
   import Ecto.Query
   alias Vxpipe.Calls.PublicId
-  alias Vxpipe.Persistence.{DataDestinationKeys, TenantWebhookKeys}
+  alias Vxpipe.Persistence.TenantWebhookKeys
   alias Vxpipe.Persistence.Schema.{DataDestination, Tenant, TenantWebhookKey}
   @private [log: false, telemetry_event: nil]
 
@@ -19,14 +19,14 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     with :ok <- validate(url),
          %Tenant{id: tenant_id} <- repo.get_by(Tenant, [key: tenant], @private),
          {:ok, public} <- verification(ctx, tenant) do
-      credentials = DataDestinationKeys.issue(PublicId.uuid(), public)
+      id = PublicId.uuid()
 
-      %DataDestination{id: credentials.id, tenant_id: tenant_id, url: url, fields: %{}}
-      |> Ecto.Changeset.change(callback_digest: digest(credentials.callback_token))
+      %DataDestination{id: id, tenant_id: tenant_id, url: url, fields: %{}}
+      |> Ecto.Changeset.change()
       |> Ecto.Changeset.unique_constraint([:tenant_id, :url])
       |> repo.insert(@private)
       |> case do
-        {:ok, _} -> {:ok, credentials}
+        {:ok, _} -> {:ok, Map.put(public, :id, id)}
         {:error, _} -> {:error, :destination_conflict}
       end
     else
@@ -48,27 +48,6 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     repo = ctx[:repo]
     repo.all(from(d in active(tenant), order_by: d.url), @private) |> Enum.map(&pin(tenant, &1))
   end
-
-  def authenticate(ctx, "vxd_" <> <<_::binary-size(43)>> = token) do
-    repo = ctx[:repo]
-    token_digest = digest(token)
-
-    query =
-      from(d in DataDestination,
-        join: t in Tenant,
-        on: t.id == d.tenant_id,
-        where: is_nil(d.disabled_at) and d.callback_digest == ^token_digest,
-        select: %{tenant: t.key, id: d.id, revision: d.revision, url: d.url}
-      )
-
-    callback(repo.one(query, @private))
-  end
-
-  def authenticate(_, _), do: {:error, :unauthorized}
-
-  @doc false
-  def callback(nil), do: {:error, :unauthorized}
-  def callback(destination), do: {:ok, destination}
 
   def sign_delivery(ctx, %{tenant: tenant, id: id} = expected, request_id, body, time)
       when is_binary(tenant) do
@@ -97,51 +76,29 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
 
   def matches_pin?(expected, actual), do: expected === actual
 
-  def rotate(ctx, tenant, id) do
-    change(ctx, tenant, id, &active/1, fn row ->
-      with {:ok, public} <- verification(ctx, tenant) do
-        keys = DataDestinationKeys.issue(row.id, public)
-        {:ok, [callback_digest: digest(keys.callback_token)], {:ok, keys}}
-      end
-    end)
-  end
-
   def disable(ctx, tenant, id) do
-    change(ctx, tenant, id, &owned/1, fn row ->
-      {:ok,
-       [
-         disabled_at: row.disabled_at || DateTime.utc_now(:microsecond),
-         callback_digest: nil,
-         ciphertext: nil,
-         key_id: nil
-       ], :ok}
-    end)
-  end
-
-  defp change(ctx, tenant, id, scope, operation) do
     repo = ctx[:repo]
 
-    result =
-      repo.transaction(
-        fn ->
-          with true <- is_binary(tenant) and Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
-               {:ok, uuid} <- Ecto.UUID.cast(id),
-               %DataDestination{} = row <-
-                 repo.get(lock(scope.(tenant), "FOR UPDATE"), uuid, @private),
-               {:ok, changes, reply} <- operation.(row) do
-            repo.update!(Ecto.Changeset.change(row, changes), @private)
-            reply
-          else
-            {:error, reason} -> repo.rollback(reason)
-            _ -> repo.rollback(:not_found)
-          end
-        end,
-        @private
-      )
+    with true <- is_binary(tenant) and Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
+         {:ok, uuid} <- Ecto.UUID.cast(id) do
+      query =
+        from(d in owned(tenant),
+          where: d.id == ^uuid,
+          update: [
+            set: [
+              disabled_at: coalesce(d.disabled_at, ^DateTime.utc_now(:microsecond)),
+              ciphertext: nil,
+              key_id: nil
+            ]
+          ]
+        )
 
-    case result do
-      {:ok, value} -> value
-      error -> error
+      case repo.update_all(query, [], @private) do
+        {1, _} -> :ok
+        _ -> {:error, :not_found}
+      end
+    else
+      _ -> {:error, :not_found}
     end
   end
 
@@ -157,8 +114,6 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
 
   defp pin(tenant, row),
     do: %{tenant: tenant, id: row.id, url: row.url, revision: row.revision}
-
-  defp digest(token), do: :crypto.hash(:sha256, token)
 
   defp validate(url) do
     with true <- is_binary(url) and byte_size(url) <= 2048 and String.valid?(url),

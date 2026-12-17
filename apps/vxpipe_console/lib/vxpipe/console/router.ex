@@ -368,10 +368,6 @@ defmodule Vxpipe.Console.Router do
          Vxpipe.Console.DataDestinationsController,
          :create, log: false, metadata: %{console_product_api: true}
 
-    post "/tenants/:tenant_key/data-destinations/:id/rotate",
-         Vxpipe.Console.DataDestinationsController,
-         :rotate, log: false, metadata: %{console_product_api: true}
-
     get "/tenants/:tenant_key/webhook-signing-keys",
         Vxpipe.Console.DataDestinationsController,
         :verification, log: false, metadata: %{console_product_api: true}

@@ -9,7 +9,6 @@ defmodule Vxpipe.Console.DataDestinationsController do
       when map_size(body) == 1, do: perform(conn, {:create, url})
 
   def create(conn, _), do: error(conn, :invalid_destination)
-  def rotate(conn, _), do: change(conn, :rotate)
   def verification(conn, _), do: perform(conn, :verification)
   def rotate_signing(conn, _), do: change_signing(conn, :rotate_signing)
   def retire_signing(conn, _), do: change_signing(conn, :retire_signing)
@@ -31,16 +30,8 @@ defmodule Vxpipe.Console.DataDestinationsController do
       {:ok, rows} when command == :list and is_list(rows) ->
         json(conn, %{destinations: Enum.map(rows, &Map.take(&1, [:id, :url]))})
 
-      {:ok, %{id: id, public_keys: keys, version: version, callback_token: token}} ->
-        case issuance(elem(command, 0)) do
-          nil ->
-            error(conn, :unavailable)
-
-          status ->
-            conn
-            |> put_status(status)
-            |> json(%{id: id, public_keys: keys, version: version, callback_token: token})
-        end
+      {:ok, %{id: id, public_keys: keys, version: version}} when elem(command, 0) == :create ->
+        conn |> put_status(201) |> json(%{id: id, public_keys: keys, version: version})
 
       {:ok, %{public_keys: keys, version: version}} ->
         json(conn, %{public_keys: keys, version: version})
@@ -58,11 +49,6 @@ defmodule Vxpipe.Console.DataDestinationsController do
   end
 
   defp perform(conn, _), do: error(conn, :invalid_destination)
-
-  @doc false
-  def issuance(:create), do: 201
-  def issuance(:rotate), do: 200
-  def issuance(_), do: nil
 
   @errors %{forbidden: 403, not_found: 404, invalid_destination: 422, destination_conflict: 409}
   defp error(conn, reason) when is_map_key(@errors, reason),

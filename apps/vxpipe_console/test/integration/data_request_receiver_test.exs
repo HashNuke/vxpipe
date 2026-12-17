@@ -9,7 +9,7 @@ defmodule Vxpipe.Console.Integration.DataRequestReceiverTest do
 
   test "a real HTTP callback precedes acknowledgement, redelivery posts only after an uncertain result" do
     {public, key} = :crypto.generate_key(:eddsa, :ed25519)
-    token = "vxd_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+    token = "vxdr_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
     seen = start_supervised!({Agent, fn -> %{} end})
     callback = serve(:callback, {__MODULE__, {self(), token}})
 
@@ -21,14 +21,15 @@ defmodule Vxpipe.Console.Integration.DataRequestReceiverTest do
            tenant: "demo",
            endpoint_id: @endpoint,
            public_keys: ["whpk_" <> Base.encode64(public)],
-           callback_token: token,
            origin: callback,
            seen: seen
          )}
       )
 
     expiry = DateTime.utc_now() |> DateTime.add(120) |> DateTime.to_iso8601()
-    raw = JSON.encode!(%{request_id: @id, tenant: "demo", expires_at: expiry})
+
+    raw =
+      JSON.encode!(%{request_id: @id, response_token: token, tenant: "demo", expires_at: expiry})
 
     {:ok, headers} =
       Vxpipe.Calls.DataRequestSignature.headers(

@@ -77,25 +77,22 @@ defmodule Vxpipe.Calls.DataDestinations do
        when action in [:rotate_signing, :retire_signing] and is_integer(version) and version > 0,
        do: Repositories.call(repo, action, [tenant, version])
 
-  defp destination(repo, tenant, {action, id})
-       when action in [:rotate, :disable] and is_binary(id) do
+  defp destination(repo, tenant, {:disable, id}) when is_binary(id) do
     if Regex.match?(
          ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i,
          id
        ),
-       do: change(repo, tenant, action, String.downcase(id, :ascii)),
+       do: disable(repo, tenant, String.downcase(id, :ascii)),
        else: {:error, :invalid_destination}
   end
 
   defp destination(_, _, _), do: {:error, :invalid_destination}
 
-  defp change(repo, tenant, :disable, id) do
+  defp disable(repo, tenant, id) do
     with :ok <- Repositories.call(repo, :disable, [tenant, id]) do
       Vxpipe.CallEngine.revoke_data_destination(tenant, id)
     end
   end
-
-  defp change(repo, tenant, action, id), do: Repositories.call(repo, action, [tenant, id])
 
   @route [
     :id,
@@ -111,8 +108,12 @@ defmodule Vxpipe.Calls.DataDestinations do
   ]
 
   def register(options, attempt) do
-    with {:ok, repo} <- Repositories.fetch(options, :data_request_repository) do
-      Repositories.call(repo, :register, [attempt.binding.destination, Map.take(attempt, @route)])
+    token = "vxdr_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+    route = attempt |> Map.take(@route) |> Map.put(:token_digest, :crypto.hash(:sha256, token))
+
+    with {:ok, repo} <- Repositories.fetch(options, :data_request_repository),
+         {:ok, facts} <- Repositories.call(repo, :register, [attempt.binding.destination, route]) do
+      {:ok, Map.put(facts, :response_token, token)}
     end
   end
 

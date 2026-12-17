@@ -7,7 +7,7 @@ defmodule Mix.Tasks.Vxpipe.WebhookKey.Reencrypt do
 
   @moduledoc """
   Re-encrypts stored webhook signing keys with the active installation key.
-  Tenant signing keys, versions, overlapping signatures and callback tokens stay unchanged.
+  Tenant signing keys, versions and overlapping signatures stay unchanged.
 
   Use --batch-size 1..500 (default 100). Keep both encryption keys available
   across every writer and reader until remaining_by_key is empty across all stores.

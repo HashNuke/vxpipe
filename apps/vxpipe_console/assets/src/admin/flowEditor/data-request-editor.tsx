@@ -18,8 +18,8 @@ const defaults = { url: "", field: "", timeout: "120", retries: "1", transfers: 
 type Settings = typeof defaults;
 const hint = "text-xs leading-5 text-muted-foreground";
 
-export function DataRequestEditor({ document, participantKey, onChange, onClose, onToken, webhooks }: InspectorProps & {
-  participantKey: string; onToken: (token?: string) => void; onClose: () => void; webhooks?: WebhookClient;
+export function DataRequestEditor({ document, participantKey, onChange, onClose, webhooks }: InspectorProps & {
+  participantKey: string; onClose: () => void; webhooks?: WebhookClient;
 }) {
   useKeepInspectorMounted();
   const owner = agent(document.source, participantKey);
@@ -30,7 +30,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     transfers: names(saved.protected_transfers),
   } : defaults);
   const [open, setOpen] = useState(false);
-  const credentials = useWebhookCredentials(webhooks, draft.url, onToken);
+  const credentials = useWebhookCredentials(webhooks, draft.url);
   const known = webhooks?.has(draft.url);
   const validUrl = validWebhookUrl(draft.url);
   const readable = Object.entries(document.source.call_variables?.sections ?? {}).filter(([section]) =>
@@ -68,15 +68,13 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     onClose();
   }
 
-  const issued = credentials.view?.mode === "issued";
-  return <Dialog open onOpenChange={visible => { if (!visible && !credentials.busy && !issued) onClose(); }}>
-    <DialogContent className={credentials.view ? "max-h-[90dvh] overflow-y-auto p-4 sm:p-6" : "block overflow-hidden p-0"} showCloseButton={!credentials.busy && !issued}>
+  return <Dialog open onOpenChange={visible => { if (!visible && !credentials.busy) onClose(); }}>
+    <DialogContent className={credentials.view ? "max-h-[90dvh] overflow-y-auto p-4 sm:p-6" : "block overflow-hidden p-0"} showCloseButton={!credentials.busy}>
     {credentials.view ? <WebhookCredentials url={draft.url} state={credentials} /> :
     <form className="flex max-h-[90dvh] min-w-0 flex-col" onSubmit={event => {
       event.preventDefault();
       if (!valid) return;
       if (known) {
-        if (draft.url !== saved?.url) onToken();
         save();
       } else void credentials.submit("create", save);
     }}>
@@ -98,7 +96,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
       {!webhooks ? <p role="alert" className="text-destructive">Webhook setup is unavailable.</p> :
         draft.url && !validUrl ? <p role="alert" className="text-destructive">Enter an HTTPS URL without credentials or a fragment.</p> :
         known ? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => void credentials.submit("manage")}>Manage credentials</Button> :
-        <p className={hint}>Save the tool to get a one-time callback token in the Tools tab.</p>}
+        <p className={hint}>Each webhook includes a temporary token to respond to that request.</p>}
       {credentials.error && <p role="alert" className="text-destructive">{credentials.error}</p>}
     </div>
     <div className="space-y-1">

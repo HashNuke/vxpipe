@@ -24,6 +24,7 @@ test("lists tenant in its own column and remotely selects the tenant for creatio
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
   await waitFor(() => expect(api.create).toHaveBeenCalledWith("Integration", "calls", "BBBBBBBBBBBBBBBB"));
   expect(await screen.findByDisplayValue("one-time-secret")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "API key created for Backend" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.queryByDisplayValue("one-time-secret")).not.toBeInTheDocument();
 });

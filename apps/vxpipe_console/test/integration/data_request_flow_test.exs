@@ -26,7 +26,10 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     {speaker, worker, _headers, raw} = lookup(active)
     body = JSON.decode!(raw)
     id = body["request_id"]
-    assert {:ok, %{target: target, receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+
+    assert {:ok, %{target: target, receipt: nil}} =
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
     assert target.participant_key == "intake"
     assert target.incarnation_id == active.call.incarnation_id
     assert target.room_id == active.call.room_id
@@ -45,7 +48,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert Enum.sort(Map.keys(body["caller"])) == ["messages", "participant_id"]
 
     assert Enum.sort(Map.keys(body)) ==
-             ~w(agent call_id caller expires_at flow request_id tenant variables)
+             ~w(agent call_id caller expires_at flow request_id response_token tenant variables)
 
     assert {:ok, expiry, _} = DateTime.from_iso8601(body["expires_at"])
     assert DateTime.diff(expiry, DateTime.utc_now()) in 110..120
@@ -56,10 +59,11 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
            }
 
     for inaccessible <- ["", "invalid", "d128b426-bc34-4636-843c-c61a7763b30e", active.call.id] do
-      assert callback(c, inaccessible, c.issued).status == 404
+      assert callback(c, inaccessible).status == 404
     end
 
-    assert callback(c, id, c.foreign).status == 404
+    assert callback_with_token(c, id, c.secret).status == 401
+    assert callback_with_token(c, id, c.foreign).status == 401
 
     for invalid <- [
           Map.delete(@values, "crm_info"),
@@ -67,21 +71,23 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
           put_in(@values, ["crm_info", "acquired"], "yes"),
           put_in(@values, ["customer", "name"], false)
         ] do
-      assert callback(c, id, c.issued, invalid).status == 422
+      assert callback(c, id, invalid).status == 422
     end
 
-    assert callback(c, id, c.issued, put_in(@values, ["customer", "unknown"], "value")).status ==
+    assert callback(c, id, put_in(@values, ["customer", "unknown"], "value")).status ==
              403
 
-    assert {:ok, %{receipt: nil, digest: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert {:ok, %{receipt: nil, digest: nil}} =
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
     send(worker, {:deliver, receiver})
     assert_receive {:ack, 204}, 3_000
-    assert {:ok, %{receipt: receipt}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert {:ok, %{receipt: receipt}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
 
     assert %{global_revision: 1, queued_at: nil, committed_at: %DateTime{}, success: true} =
              receipt
 
-    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert %{status: 202, body: pending} = callback(c, id)
 
     assert %{
              "global_revision" => 1,
@@ -106,7 +112,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     {:ok, replay} =
       Req.post(c.api <> "/api/data-requests/" <> id,
         headers: [
-          {"authorization", "Bearer " <> c.issued.callback_token},
+          {"authorization", "Bearer " <> response_token(c, id)},
           {"content-type", "application/json"}
         ],
         body: reordered,
@@ -116,24 +122,24 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert replay.status == 202
     assert replay.body == pending
 
-    assert callback(c, id, c.issued, put_in(@values, ["crm_info", "acquired"], false)).status ==
+    assert callback(c, id, put_in(@values, ["crm_info", "acquired"], false)).status ==
              409
 
-    assert callback(c, id, c.issued, put_in(@values, ["customer", "tier"], "silver")).status ==
+    assert callback(c, id, put_in(@values, ["customer", "tier"], "silver")).status ==
              409
 
     resume(speaker, target.participant_id, id)
-    assert %{status: 200, body: queued} = callback(c, id, c.issued)
+    assert %{status: 200, body: queued} = callback(c, id)
     assert is_binary(queued["queued_at"])
     assert Map.put(queued, "queued_at", nil) == pending
     refute_received {:test_agent_runtime_stream, _, _}
-    assert %{status: 200, body: ^queued} = callback(c, id, c.issued)
+    assert %{status: 200, body: ^queued} = callback(c, id)
     finish(c, active)
-    assert callback(c, id, c.issued).status == 410
+    assert callback(c, id).status == 410
   end
 
-  test "an old callback credential triggers HTTP redelivery under the rotated signing keys", c do
-    old_receiver = receiver(c, c.issued)
+  test "a failed receiver triggers HTTP redelivery under the rotated signing keys", c do
+    old_receiver = receiver(%{c | api: unavailable_api()}, c.issued)
     active = start_call(c)
     {speaker, worker, headers, raw} = lookup(active)
     id = JSON.decode!(raw)["request_id"]
@@ -141,14 +147,14 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert [first] = String.split(header(headers, "webhook-signature"))
     assert String.starts_with?(first, "v2a,")
 
-    {:ok, %{version: version}} =
+    {:ok, %{version: version} = signing} =
       DataDestinationStore.rotate_signing(c.store, c.tenant, c.issued.version)
 
-    {:ok, rotated} = DataDestinationStore.rotate(c.store, c.tenant, c.pin.id)
-    assert callback(c, id, c.issued).status == 401
+    rotated = Map.put(signing, :id, c.pin.id)
+    assert callback_with_token(c, id, "invalid").status == 401
     send(worker, {:deliver, old_receiver})
     assert_receive {:ack, 503}, 3_000
-    assert {:ok, %{receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert {:ok, %{receipt: nil}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
 
     receiver = receiver(c, rotated, :rotated)
     assert_receive {:delivery, ^worker, "/crm", next, ^raw}, 3_000
@@ -158,8 +164,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
              String.to_integer(header(headers, "webhook-timestamp"))
 
     assert [_, _] = String.split(header(next, "webhook-signature"))
-    # The previous verifier still authenticates during overlap. The rotated
-    # callback credential is required independently of signature validity.
+    # Both deliveries contain the same token. A failed receiver can retry.
     assert {:ok, %{status: 503}} =
              Req.post(old_receiver <> "/crm", headers: next, body: raw, retry: false)
 
@@ -178,16 +183,16 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert {:ok, %{status: 400}} =
              Req.post(receiver <> "/crm", headers: old, body: raw, retry: false)
 
-    assert {:ok, %{receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert {:ok, %{receipt: nil}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
     send(worker, {:deliver, receiver})
     assert_receive {:ack, 204}, 3_000
 
     assert {:ok, %{receipt: %{global_revision: 1}, target: target}} =
-             DataRequestStore.fetch(Repo, c.pin, id)
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
 
     resume(speaker, target.participant_id, id)
     assert {:ok, _} = DataDestinationStore.retire_signing(c.store, c.tenant, version)
-    assert %{status: 200, body: %{"global_revision" => 1}} = callback(c, id, rotated)
+    assert %{status: 200, body: %{"global_revision" => 1}} = callback(c, id)
     finish(c, active)
     refute_received {:test_agent_runtime_stream, _, _}
     refute_received {:delivery, _, _, _, _}
@@ -200,13 +205,13 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
     {speaker, worker, _, raw} = lookup(active)
     id = JSON.decode!(raw)["request_id"]
-    {:ok, %{target: target}} = DataRequestStore.fetch(Repo, c.pin, id)
+    {:ok, %{target: target}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
     send(worker, {:deliver, receiver})
     assert_receive {:ack, 204}, 3_000
-    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert %{status: 202, body: pending} = callback(c, id)
     response = pending["event_id"]
     resume(speaker, target.participant_id, id)
-    assert %{status: 200, body: %{"event_id" => ^response}} = callback(c, id, c.issued)
+    assert %{status: 200, body: %{"event_id" => ^response}} = callback(c, id)
 
     fields = %{"customer" => %{"tier" => "silver"}}
     assert patch(c, active, fields).status == 403
@@ -261,12 +266,12 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     {speaker, worker, _, raw} = lookup(active)
     send(worker, :acknowledge)
     id = JSON.decode!(raw)["request_id"]
-    {:ok, %{target: target}} = DataRequestStore.fetch(Repo, c.pin, id)
+    {:ok, %{target: target}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
     alternate = put_in(@values, ["customer", "tier"], "silver")
 
     results =
       [@values, alternate, @values, alternate, @values, alternate]
-      |> Task.async_stream(fn fields -> {fields, callback(c, id, c.issued, fields)} end,
+      |> Task.async_stream(fn fields -> {fields, callback(c, id, fields)} end,
         max_concurrency: 6,
         timeout: 10_000
       )
@@ -285,7 +290,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     assert receipt["global_revision"] == 1
     assert receipt["request_id"] == id
     resume(speaker, target.participant_id, id, winning)
-    assert %{status: 200, body: queued} = callback(c, id, c.issued, winning)
+    assert %{status: 200, body: queued} = callback(c, id, winning)
     assert Map.put(queued, "queued_at", nil) == receipt
     refute_receive {:test_agent_runtime_stream, _, _}, 150
     assert {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
@@ -342,7 +347,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
            } = JSON.decode!(event.content)
 
     refute_received {:delivery, _, _, _, _}
-    assert callback(c, id, c.issued).status == 410
+    assert callback(c, id).status == 410
 
     {:ok, tool} =
       Vxpipe.AgentRuntime.ToolCall.new(id: "retry", name: "data_request", arguments: %{})
@@ -359,10 +364,10 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     refute new_id == id
     assert fresh["caller"] == first["caller"]
     assert first["variables"] == fresh["variables"]
-    assert callback(c, id, c.issued).status == 410
-    assert %{status: 202, body: %{"global_revision" => 1}} = callback(c, new_id, c.issued)
+    assert callback(c, id).status == 410
+    assert %{status: 202, body: %{"global_revision" => 1}} = callback(c, new_id)
     resume(second, participant, new_id)
-    assert %{status: 200, body: %{"request_id" => ^new_id}} = callback(c, new_id, c.issued)
+    assert %{status: 200, body: %{"request_id" => ^new_id}} = callback(c, new_id)
     refute_received {:delivery, _, _, _, _}
     finish(c, active)
   end
@@ -382,7 +387,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
         Process.put(:before_patch, observer)
 
         Calls.respond_to_data_request(
-          c.issued.callback_token,
+          response_token(c, id),
           id,
           %{"variables" => @values},
           options
@@ -393,8 +398,11 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     finish(c, active)
     send(writer, :release)
     assert Task.await(task) == {:error, :unavailable}
-    assert callback(c, id, c.issued).status == 410
-    assert {:ok, %{receipt: nil, digest: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert callback(c, id).status == 410
+
+    assert {:ok, %{receipt: nil, digest: nil}} =
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
     ended = details(c, active, principal, 0)
     assert ended["call"]["state"] == "ended"
     refute Enum.any?(ended["timeline"], &get_in(&1, ["value", "variable_update"]))
@@ -421,12 +429,12 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     id = JSON.decode!(raw)["request_id"]
     {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
 
-    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert %{status: 202, body: pending} = callback(c, id)
     assert pending["global_revision"] == 1
     assert pending["queued_at"] == nil
     assert pending["superseded_at"] == nil
     finish(c, active)
-    assert callback(c, id, c.issued).status == 410
+    assert callback(c, id).status == 410
     receipt = await_withdrawal(c, id, System.monotonic_time(:millisecond) + 2_000)
     assert receipt.event_id == pending["event_id"]
     assert receipt.queued_at == nil
@@ -442,7 +450,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
   end
 
   defp await_withdrawal(c, id, deadline) do
-    {:ok, %{receipt: receipt}} = DataRequestStore.fetch(Repo, c.pin, id)
+    {:ok, %{receipt: receipt}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
 
     if receipt.superseded_at do
       receipt

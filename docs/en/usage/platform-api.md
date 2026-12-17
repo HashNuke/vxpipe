@@ -11,9 +11,9 @@ underlying operations directly, with its own protocol and OAuth authentication.
 
 ## Authentication
 
-External HTTP clients send `Authorization: Bearer <Vxpipe API key>`. The
-[data request endpoint](#respond-to-a-data-request) requires the destination's
-callback token in place of the API key. Browser
+External HTTP clients send `Authorization: Bearer <Vxpipe API key>`.
+[Data request responses](#respond-to-a-data-request) instead use the temporary
+token from the signed delivery. Browser
 clients use their login session and CSRF protection on writes. An Authorization
 header selects key authentication; an invalid key never falls back to a cookie.
 Standalone Gateway supports keys without the Console session adapter.
@@ -206,13 +206,14 @@ issue usable tokens. Treat the token as a secret and redeem it through the
 ## Respond to a data request
 
 Use the `request_id` from the [verified webhook](integrations.md#verify-a-delivery)
-in the URL. Authenticate with the destination’s callback token. Send only
+in the URL. Pass the same delivery's `response_token` as the Bearer
+credential. No tenant API key is required. Send only
 `variables` in the body. Include the configured success field as an explicit
 boolean and any other permitted fields in the same response.
 
 ```http
 POST /api/data-requests/84c6848e-dab5-4807-92e2-d38fb3b41cdb
-Authorization: Bearer YOUR_CALLBACK_TOKEN
+Authorization: Bearer RESPONSE_TOKEN_FROM_WEBHOOK
 Content-Type: application/json
 
 {"variables":{"crm_info":{"acquired":true,"customer_id":"C42"},"customer":{"tier":"gold"}}}
@@ -263,8 +264,14 @@ matching account can return the following body to record a negative decision.
 
 The room checks all fields before applying any of them. A missing, null or
 mistyped success field yields 422. Other boolean fields have no effect on
-the decision. A missing or invalid token yields 401. A disallowed write
-can return 403. Use a separate destination token for each receiver.
+the decision. A missing token, malformed token or API key yields 401.
+A token paired with a different request ID or a disabled destination yields
+404. Disallowed fields yield 403. The token expires at `expires_at` (410),
+including for receipt retries. Hangup can end access sooner.
+
+The requesting agent's shared sections determine which fields the receiver
+can return. The token grants access only to this request. Ordinary variable
+edits require separate authorization.
 
 Queue acceptance does not guarantee speech or durable history. After a lost
 acknowledgement or 503, repeat the same body at the same URL. The receipt

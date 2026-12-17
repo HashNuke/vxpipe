@@ -61,19 +61,15 @@ decision back to Vxpipe in a separate HTTP request.
 2. Review the sections the agent can read and choose **Save tool**.
    See [Webhook updates](flows/in-call-data-requests.md#webhook-updates)
    for the fields the receiver can change.
-3. For a new URL, **Save tool** closes the editor and shows the **Callback
-   token** in the **Tools** tab. Copy it into your receiver before dismissing
-   it or leaving the tab. Use it to [send the decision](platform-api.md#respond-to-a-data-request).
-   If you lose the token, rotate it and update all receivers using this URL.
-4. Edit the tool and choose **Manage credentials** to copy the **Endpoint ID**.
+3. Edit the tool and choose **Manage credentials** to copy the **Endpoint ID**.
    Copy the **Tenant public key** from **Tenant Settings → Webhook signing**
    or **Manage credentials**. Configure both values in the receiver before
    accepting deliveries. Vxpipe keeps the private signing key.
 
-Each registered URL in a tenant has its own endpoint ID and callback token.
-The flow stores only the URL. Saving or publishing a flow does not rotate
-the token. Other flows using the same URL in that tenant reuse it. Discarding
-a draft leaves the registration intact. Managing credentials requires
+Each registered URL in a tenant has its own endpoint ID. The flow stores
+only the URL. Each request carries its own temporary response token.
+Other flows using the same URL in that tenant reuse its registration.
+Discarding a draft leaves the registration intact. Managing webhooks requires
 permission to manage tenant services.
 
 ### Verify a delivery
@@ -84,6 +80,7 @@ the following lookup.
 ```json
 {
   "request_id": "84c6848e-dab5-4807-92e2-d38fb3b41cdb",
+  "response_token": "<temporary token for this request>",
   "tenant": "support_example1",
   "call_id": "04deac3d-432a-46b4-bba3-293eefb30de0",
   "expires_at": "2026-12-16T12:33:00Z",
@@ -128,8 +125,13 @@ signature prevents replaying a delivery at another URL in the same tenant.
    result so a repeat delivery cannot repeat a business operation. Reject
    reuse of the ID with a different body.
 5. Send the result to the [data request endpoint](platform-api.md#respond-to-a-data-request)
-   on your configured Vxpipe origin before expiry. The webhook acknowledgement
+   on your configured Vxpipe origin before expiry. Use the verified
+   `response_token` as the Bearer credential. The webhook acknowledgement
    alone leaves the agent waiting.
+
+Keep the token on the server. Exclude it from URLs, approval pages, logs
+and analytics. Redelivery uses the same token. A new request gets a new
+token even if it goes to the same webhook during the same call.
 
 Vxpipe can make up to three deliveries within the same request window.
 Transient network failures, HTTP 429 and 5xx can trigger retries after
@@ -152,10 +154,7 @@ available there for service managers without access to Tenant Settings.
   Vxpipe signs new deliveries with the current and previous keys. Update
   every receiver with the current public key, confirm verification and
   choose **Retire previous key**. Remove the old public key from receivers.
-  Finish this step before rotating again. Callback tokens stay valid.
-- **Rotate callback token** immediately revokes the old token for this exact
-  URL. Copy the replacement into the receiver. This affects every agent
-  using that URL. The signing key stays the same.
+  Finish this step before rotating again.
 - **Disable webhook** stops delivery and revokes callbacks for this URL,
   including outstanding requests. Before the next call, save the tool
   with an active URL, update the receiver, review sharing and republish
@@ -165,8 +164,12 @@ available there for service managers without access to Tenant Settings.
 
 Existing tenants get their own signing keys during migration. The sender
 switches to v2a. Update older HMAC receivers with the endpoint ID, tenant
-public key and an asymmetric verifier before resuming calls. The callback
-token and URL stay the same. A v1-only receiver will reject new deliveries.
+public key and an asymmetric verifier before resuming calls. A v1-only
+receiver will reject new deliveries.
+
+Receivers previously using per-URL credentials must read `response_token`
+from each verified delivery. The migration discards old credential digests.
+Endpoint IDs, URLs and signing keys remain valid.
 
 ## Connect an MCP
 

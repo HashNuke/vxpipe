@@ -32,7 +32,9 @@ defmodule Vxpipe.Persistence.Integration.DataRequestTransactionTest do
     )
 
     assert {:ok, ^queued} = replay.()
-    assert {:ok, %{receipt: ^queued}} = DataRequestStore.fetch(Repo, c.pin, c.request.id)
+
+    assert {:ok, %{receipt: ^queued}} =
+             DataRequestStore.fetch(Repo, c.request.token_digest, c.request.id)
   end
 
   test "an overlapping hangup fences registration before any delivery", c do
@@ -46,7 +48,9 @@ defmodule Vxpipe.Persistence.Integration.DataRequestTransactionTest do
     )
 
     assert {:error, :not_found} = register.()
-    assert {:error, :not_found} = DataRequestStore.fetch(Repo, c.pin, c.request.id)
+
+    assert {:error, :not_found} =
+             DataRequestStore.fetch(Repo, c.request.token_digest, c.request.id)
   end
 
   # Hold the first transaction open. A second connection must wait to read

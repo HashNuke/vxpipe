@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, waitFor, userEvent, within } from "storybook/test";
 import page from "./flow_editor.stories";
 import "../admin.css";
 
@@ -105,7 +105,6 @@ export const NewWebhook: Story = {
     await Edit.play!(context);
     const body = within(context.canvasElement.ownerDocument.body);
     await userEvent.click(body.getByRole("button", { name: "Save tool" }));
-    await expect(await body.findByLabelText("Callback token")).toBeVisible();
-    await expect(body.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
   },
 };

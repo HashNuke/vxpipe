@@ -36,9 +36,9 @@ defmodule Vxpipe.Persistence.TenantWebhookReencryptionTest do
     %{first: first, second: second, old: old_ctx, new: [repo: Repo, keyring: new]}
   end
 
-  test "bounded installation key changes preserve both signing keys, version and URL token", c do
-    {:ok, issued} = DataDestinationStore.create(c.old, c.first.key, "https://example.com/crm")
-    {:ok, pin} = DataDestinationStore.authenticate(c.old, issued.callback_token)
+  test "bounded installation key changes preserve both signing keys, version and endpoint", c do
+    {:ok, _} = DataDestinationStore.create(c.old, c.first.key, "https://example.com/crm")
+    {:ok, pin} = DataDestinationStore.resolve(c.old, c.first.key, "https://example.com/crm")
 
     {:ok, %{version: 2, public_keys: [_, _]} = info} =
       TenantWebhookKeys.rotate(c.old, c.first.key, 1)
@@ -55,7 +55,10 @@ defmodule Vxpipe.Persistence.TenantWebhookReencryptionTest do
     assert remaining == %{}
     assert %{"processed" => 0} = batch([])
     assert {:ok, ^info} = TenantWebhookKeys.verification(c.new, c.first.key)
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(c.new, issued.callback_token)
+
+    assert {:ok, ^pin} =
+             DataDestinationStore.resolve(c.new, c.first.key, "https://example.com/crm")
+
     assert {:ok, ^headers} = sign(c.new, pin)
     assert {:error, :credential_key_unavailable} = sign(c.old, pin)
     assert {:ok, _} = TenantWebhookKeys.retire_previous(c.new, c.first.key, info.version)

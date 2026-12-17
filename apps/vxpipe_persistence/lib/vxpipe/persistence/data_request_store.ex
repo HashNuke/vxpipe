@@ -12,7 +12,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
   @delivery [:queued_at, :superseded_at]
   @commit [:event_id, :success, :global_revision, :section_revisions, :committed_at] ++ @delivery
 
-  def register(repo, pin, request) do
+  def register(repo, pin, %{token_digest: <<_::256>>} = request) do
     repo.transaction(fn -> insert(repo, pin, request) end, @private)
   end
 
@@ -20,7 +20,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
     with true <- request.tenant_id == pin.tenant,
          {call, facts} <- current_call(repo, pin, request) do
       attributes =
-        Map.merge(Map.take(request, @owner ++ @times), %{
+        Map.merge(Map.take(request, @owner ++ @times ++ [:token_digest]), %{
           id: request.id,
           call_id: call,
           destination_id: pin.id,
@@ -67,19 +67,34 @@ defmodule Vxpipe.Persistence.DataRequestStore do
     repo.one(query, @private)
   end
 
-  def fetch(repo, pin, id) do
+  def fetch(repo, <<_::256>> = digest, id) do
     query =
-      from([c, _, d, r] in scoped(pin, id),
+      from([c, t, d, r] in registered(id),
+        where: r.token_digest == ^digest,
         where: is_nil(d.disabled_at),
-        select: {r, c.public_id, c.room_id}
+        select: {r, c.public_id, c.room_id, d.url, t.key}
       )
 
     case repo.one(query, @private) do
-      {row, call, room} ->
+      {row, call, room, url, tenant} ->
+        pin = %{
+          tenant: tenant,
+          id: row.destination_id,
+          revision: row.destination_revision,
+          url: url
+        }
+
         target =
           Map.merge(Map.take(row, @owner), %{tenant_id: pin.tenant, call_id: call, room_id: room})
 
-        {:ok, %{target: target, receipt: receipt(row), digest: row.response_digest}}
+        {:ok,
+         %{
+           destination: pin,
+           target: target,
+           expires_at: row.expires_at,
+           receipt: receipt(row),
+           digest: row.response_digest
+         }}
 
       nil ->
         {:error, :not_found}
@@ -141,20 +156,33 @@ defmodule Vxpipe.Persistence.DataRequestStore do
     row |> Map.take(fields) |> Map.put(:request_id, row.id)
   end
 
-  defp calls(pin) do
+  defp tenant_calls() do
     from(c in Call,
       join: t in Tenant,
       on: t.id == c.tenant_id,
       join: d in DataDestination,
-      on: d.tenant_id == t.id,
-      where:
-        t.key == ^pin.tenant and d.id == ^pin.id and d.revision == ^pin.revision and
-          d.url == ^pin.url
+      on: d.tenant_id == t.id
     )
   end
 
-  defp scoped(pin, id) do
-    from([c, _, d] in calls(pin),
+  defp calls(pin),
+    do:
+      from([_, t, d] in tenant_calls(),
+        where:
+          t.key == ^pin.tenant and d.id == ^pin.id and d.revision == ^pin.revision and
+            d.url == ^pin.url
+      )
+
+  defp scoped(pin, id),
+    do:
+      from([_, t, d, _] in registered(id),
+        where:
+          t.key == ^pin.tenant and d.id == ^pin.id and d.revision == ^pin.revision and
+            d.url == ^pin.url
+      )
+
+  defp registered(id) do
+    from([c, _, d] in tenant_calls(),
       join: r in DataRequest,
       on: r.call_id == c.id and r.destination_id == d.id,
       where: r.id == ^id and r.destination_revision == d.revision

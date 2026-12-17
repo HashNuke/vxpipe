@@ -44,15 +44,13 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert [different] = foreign.public_keys
     refute public == different
     refute Map.has_key?(issued, :signing_key)
-    refute inspect(issued) =~ issued.callback_token
+    assert Enum.sort(Map.keys(issued)) == [:id, :public_keys, :version]
     assert is_nil(Repo.get!(DataDestination, issued.id).ciphertext)
     assert {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
     assert pin.revision == 1
     assert issued.id == pin.id
     refute Map.has_key?(pin, :fields)
-    {:ok, second} = DataDestinationStore.authenticate(ctx, other.callback_token)
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, issued.callback_token)
-    assert {:error, :unauthorized} = DataDestinationStore.authenticate(ctx, public)
+    {:ok, second} = DataDestinationStore.resolve(ctx, tenant, @url <> "/billing")
     [signature] = signatures(ctx, pin)
     assert verifies?(public, pin, signature)
     assert verifies?(public, second, hd(signatures(ctx, second)))
@@ -68,12 +66,12 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     end
   end
 
-  test "tenant signing rotation overlaps everywhere and never rotates callback tokens", %{
+  test "tenant signing rotation overlaps across active URLs", %{
     ctx: ctx,
     tenant: tenant
   } do
     {:ok, first} = DataDestinationStore.create(ctx, tenant, @url)
-    {:ok, second} = DataDestinationStore.create(ctx, tenant, @url <> "/second")
+    {:ok, _} = DataDestinationStore.create(ctx, tenant, @url <> "/second")
     [previous] = first.public_keys
 
     assert {:ok, %{version: 2, public_keys: [fresh, ^previous]}} =
@@ -84,8 +82,8 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:error, :destination_conflict} = DataDestinationStore.retire_signing(ctx, tenant, 1)
     assert {:ok, %{version: 1}} = DataDestinationStore.verification(ctx, "example-tenant-b")
 
-    for dest <- [first, second] do
-      assert {:ok, pin} = DataDestinationStore.authenticate(ctx, dest.callback_token)
+    for url <- [@url, @url <> "/second"] do
+      assert {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, url)
       assert [new, old] = signatures(ctx, pin)
       assert verifies?(fresh, pin, new)
       assert verifies?(previous, pin, old)
@@ -94,21 +92,16 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:ok, %{version: 3, public_keys: [^fresh]}} =
              DataDestinationStore.retire_signing(ctx, tenant, 2)
 
-    assert {:ok, pin} = DataDestinationStore.authenticate(ctx, first.callback_token)
+    assert {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
     assert [new] = signatures(ctx, pin)
     assert verifies?(fresh, pin, new)
     refute verifies?(previous, pin, new)
 
-    assert {:ok, rotated} = DataDestinationStore.rotate(ctx, tenant, pin.id)
-    assert rotated.public_keys == [fresh]
-    assert rotated.version == 3
-    assert {:error, :unauthorized} = DataDestinationStore.authenticate(ctx, first.callback_token)
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, rotated.callback_token)
     assert {:error, :not_found} = DataDestinationStore.disable(ctx, "example-tenant-b", pin.id)
     assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
     assert {:error, :not_found} = sign(ctx, pin)
     assert {:error, :not_found} = DataDestinationStore.resolve(ctx, tenant, @url)
-    assert {:ok, remaining} = DataDestinationStore.authenticate(ctx, second.callback_token)
+    assert {:ok, remaining} = DataDestinationStore.resolve(ctx, tenant, @url <> "/second")
     assert [last] = signatures(ctx, remaining)
     assert verifies?(fresh, remaining, last)
   end
@@ -132,35 +125,6 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
 
     assert {:error, :provider_credential_unreadable} =
              DataDestinationStore.rotate_signing(ctx, tenant, 1)
-  end
-
-  test "callback tokens resolve exactly one active destination without a tenant parameter", %{
-    ctx: ctx,
-    tenant: tenant
-  } do
-    other = "example-tenant-b"
-    {:ok, first} = DataDestinationStore.create(ctx, tenant, @url)
-    {:ok, second} = DataDestinationStore.create(ctx, other, @url)
-    {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
-    {:ok, different} = DataDestinationStore.resolve(ctx, other, @url)
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, first.callback_token)
-    assert {:ok, ^different} = DataDestinationStore.authenticate(ctx, second.callback_token)
-    assert {:ok, rotated} = DataDestinationStore.rotate(ctx, tenant, pin.id)
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, rotated.callback_token)
-    assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
-    assert :ok = DataDestinationStore.disable(ctx, tenant, pin.id)
-
-    for invalid <- [
-          first.callback_token,
-          rotated.callback_token,
-          hd(rotated.public_keys),
-          nil,
-          "bad"
-        ] do
-      assert {:error, :unauthorized} = DataDestinationStore.authenticate(ctx, invalid)
-    end
-
-    assert {:ok, ^different} = DataDestinationStore.authenticate(ctx, second.callback_token)
   end
 
   test "malformed pins and unsafe webhook URLs fail closed", %{ctx: ctx, tenant: tenant} do

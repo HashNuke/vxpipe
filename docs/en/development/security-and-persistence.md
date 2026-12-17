@@ -57,12 +57,15 @@ fields. Copying ciphertext to another tenant or changing authenticated identity
 does not create a usable secret.
 
 Each tenant has a generated Ed25519 signing pair. The encrypted envelope
-binds the tenant, signing version and ordered public keys. A destination
-keeps a digest of its callback token. Deliveries use the active registration
+binds the tenant, signing version and ordered public keys. Deliveries use
+the active registration
 ID to bind a [v2a signature](../usage/integrations.md#verify-a-delivery) to
 the intended receiver. Only Vxpipe decrypts the private signing material.
-Rotating a tenant signing key allows one overlapping predecessor and keeps
-each URL's callback token valid.
+Rotating a tenant signing key allows one overlapping predecessor.
+Each signed webhook contains a random response token. Vxpipe stores only
+its SHA-256 digest on the data request. Authentication matches the digest
+and request ID, checks expiry and requires the active destination revision,
+original tenant, call and requesting agent.
 
 Key IDs are immutable; key material lives outside PostgreSQL. Reads of inventories
 use safe metadata without decrypting all rows. Private structs redact inspection,

@@ -36,12 +36,10 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
       unless Regex.match?(@request_id, endpoint_id) and length(keys) in 1..2,
         do: raise(ArgumentError, "expected endpoint ID and one or two tenant public keys")
 
-      token = Keyword.fetch!(options, :callback_token)
-
       %__MODULE__{
         tenant: Keyword.fetch!(options, :tenant),
         endpoint_id: endpoint_id,
-        credentials: fn -> {keys, token} end,
+        credentials: fn -> keys end,
         origin: String.trim_trailing(origin, "/"),
         seen: Keyword.fetch!(options, :seen)
       }
@@ -67,7 +65,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
 
         status =
           case verify(config, conn.req_headers, body, now) do
-            {:ok, id, deadline} -> receive_once(config, id, body, deadline, now)
+            {:ok, id, deadline, token} -> receive_once(config, id, token, body, deadline, now)
             :invalid -> 400
           end
 
@@ -86,7 +84,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
         raw,
         now
       ) do
-    {keys, _} = credentials.()
+    keys = credentials.()
 
     with [id] <- header(headers, "webhook-id"),
          true <- Regex.match?(@request_id, id),
@@ -95,11 +93,18 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
          true <- abs(DateTime.to_unix(now) - seconds) <= 300,
          [signature] <- header(headers, "webhook-signature"),
          true <- signed?(keys, [endpoint, ".", id, ".", time, ".", raw], signature),
-         {:ok, %{"request_id" => ^id, "tenant" => ^tenant, "expires_at" => expiry}}
-         when is_binary(expiry) <- JSON.decode(raw),
+         {:ok,
+          %{
+            "request_id" => ^id,
+            "response_token" => token,
+            "tenant" => ^tenant,
+            "expires_at" => expiry
+          }}
+         when is_binary(expiry) and is_binary(token) <- JSON.decode(raw),
+         true <- Regex.match?(~r/\Avxdr_[A-Za-z0-9_-]{43}\z/, token),
          {:ok, deadline, _} <- DateTime.from_iso8601(expiry),
          :gt <- DateTime.compare(deadline, now) do
-      {:ok, id, deadline}
+      {:ok, id, deadline, token}
     else
       _ -> :invalid
     end
@@ -120,7 +125,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
     end)
   end
 
-  defp receive_once(config, id, raw, deadline, now) do
+  defp receive_once(config, id, token, raw, deadline, now) do
     digest = :crypto.hash(:sha256, raw)
 
     decision =
@@ -151,7 +156,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
         409
 
       :send ->
-        status = respond(config, id)
+        status = respond(config, id, token)
         phase = if status == 204, do: :done, else: :retry
         Agent.update(config.seen, &finish(&1, id, digest, deadline, phase))
         status
@@ -171,9 +176,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
   def admit({digest, :done, _}, digest), do: :replay
   def admit(_, _), do: :conflict
 
-  defp respond(config, id) do
-    {_, token} = config.credentials.()
-
+  defp respond(config, id, token) do
     case Req.post(config.origin <> "/api/data-requests/" <> id,
            headers: [{"authorization", "Bearer " <> token}],
            json: @response,
