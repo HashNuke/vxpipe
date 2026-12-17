@@ -16,6 +16,7 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
         prepare_plan: &pin/2,
         speech_to_text:
           Keyword.get(options, :speech_to_text, %{provider: "morse", model: "morse"}),
+        first_message: Keyword.get(options, :first_message, "wait_for_input"),
         billing_transfer: Keyword.get(options, :billing_transfer, false),
         tools:
           Map.merge(

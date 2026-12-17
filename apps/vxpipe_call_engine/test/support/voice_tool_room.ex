@@ -70,6 +70,7 @@ defmodule Vxpipe.CallEngine.TestVoiceToolRoom do
         speech_to_text:
           Keyword.get(options, :speech_to_text, %{provider: "morse", model: "morse"}),
         agent_protocol: protocol,
+        first_message: Keyword.get(options, :first_message, "wait_for_input"),
         billing_transfer: Keyword.get(options, :billing_transfer, false),
         tools: Map.merge(idle, Keyword.get(options, :tools, %{})),
         wait_sounds: Keyword.get(options, :wait_sounds),

@@ -37,7 +37,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
       "receiver" => %{
         type: "agent",
         prompt: "Answer as a compact test assistant.",
-        first_message: %{mode: "wait_for_input"},
+        first_message: %{mode: Keyword.get(options, :first_message, "wait_for_input")},
         capabilities: output,
         tools: Keyword.get(options, :tools, %{}),
         variable_permissions: Keyword.get(options, :variable_permissions, %{}),

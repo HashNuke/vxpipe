@@ -3,14 +3,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataPlayback do
 
   alias Vxpipe.CallEngine.{Id, RoomCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.ContinueAgent
-  alias Vxpipe.CallEngine.RoomAuthority.{DataInput, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{AgentOutput, DataInput, State, TurnState}
 
   # An immediate callback can arrive before the tool has even returned.
   # The room retains the gate from reservation through the matching turn.
   # If the runtime never starts that turn, release a waiting response.
   @cue_start_ms 5_000
 
-  def arm(%{text_capability: %{pid: server}}, wait, %{command_id: source})
+  def arm(%{text_capability: %{pid: server}}, wait, %{command_id: source} = ctx)
       when is_binary(source) do
     case GenServer.whereis(server) do
       nil ->
@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataPlayback do
         cue = %{
           monitor: Process.monitor(pid),
           source: source,
+          source_turn: {ctx.connection_id, Map.get(ctx, :correlation_id), source},
           command: nil,
           until: System.monotonic_time(:millisecond) + @cue_start_ms
         }
@@ -52,13 +53,23 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataPlayback do
   def cancel(%{cue: %{monitor: ref}}), do: Process.demonitor(ref, [:flush])
   def cancel(_), do: :ok
 
-  def lost(%{data_wait: %{cue: %{command: command}}} = state) do
-    state = finish_cue(state, false)
+  # Registration can precede completion of the caller turn. A dead
+  # coordinator cannot finish that turn or its announcement continuation.
+  def lost(%{data_wait: %{cue: cue}} = state) do
+    continuation = if cue.command, do: TurnState.key(cue.command)
+    keys = lost_turns(cue.source_turn, continuation)
 
-    if command,
-      do: Vxpipe.CallEngine.RoomAuthority.AgentOutput.retire_lost_turn(state, command),
-      else: state
+    Enum.reduce(keys, finish_cue(state, false), fn key, acc ->
+      case Map.fetch(acc.agent_turns, key) do
+        {:ok, turn} -> AgentOutput.retire_lost_turn(acc, turn.command)
+        :error -> acc
+      end
+    end)
   end
+
+  @doc false
+  def lost_turns(source, nil), do: [source]
+  def lost_turns(source, continuation), do: [source, continuation]
 
   def failed(%{data_wait: %{tool_call_id: id, cue: %{command: nil}}} = state, id),
     do: finish_cue(state, false)
