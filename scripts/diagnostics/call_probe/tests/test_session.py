@@ -205,3 +205,16 @@ async def test_sip_returns_only_bound_destination_and_nonce():
     await api.prepare("lab", "open")
     assert await api.offer({}) == {"sip_extension": "2001", "sip_nonce": "abc"}
     await api.client.aclose()
+
+
+async def test_duration_stop_leaves_time_for_reconciliation(scenario):
+    run, _ = scenario
+    await run.start("open")
+    # Leave the server grant alive through media close and hangup.
+    assert 165 <= run.deadline - run.start_time <= 169
+    run.capture.enable(True)
+    run.deadline = 0
+    await run.lease(15000)
+    await run.terminated.wait()
+    assert run.state == "ended"
+    assert run.capture.enabled

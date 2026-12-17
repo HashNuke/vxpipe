@@ -110,9 +110,10 @@ class Session:
                 self.capture.enable(info.get("recording"))
                 self.emit("admitted", self.api.call_id)
                 self.remaining = min(4000, info["max_characters"])
-                self.deadline = self.start_time + min(
-                    180, info["max_duration_ms"] / 1000
-                )
+                duration = min(180, info["max_duration_ms"] / 1000)
+                # Reserve time for media close, hangup and final status while
+                # the server can still authorize retention of the report.
+                self.deadline = self.start_time + duration - min(12, duration / 4)
                 self.spawn(self.lease(info["lease_ms"]))
                 await self.speech.start(info["voice_id"], self.emit)
                 await self.peer.connect(self.api.offer)
@@ -151,6 +152,10 @@ class Session:
                     ms = await self.api.renew()
         except Exception:  # noqa: BLE001 - never include provider or transport exception details
             self.emit("renewal_failed", None)
+        else:
+            if ms > 0 and time.monotonic() >= self.deadline:
+                self.stop("duration_limit")
+                return
         self.capture.enable(False)
         self.stop("lease_expired")
 
