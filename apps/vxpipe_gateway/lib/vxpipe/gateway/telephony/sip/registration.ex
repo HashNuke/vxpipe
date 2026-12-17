@@ -42,8 +42,20 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
     [expires: 600, refresh: {:percent, 90}, keepalive: {:crlf, 180}, contact_profile: :legacy_tls]
   end
 
-  def listen(pid, peers) do
-    with {:ok, binding} <- Sipper.register(pid, options()),
+  # Asterisk accepts TLS registration without RFC 5626 CRLF ping/pong.
+  # Refresh the registration on the connection before its lease expires.
+  def options(provider) do
+    if require_pong?(provider),
+      do: options(),
+      else: [expires: 120, refresh: {:percent, 50}, contact_profile: :legacy_tls]
+  end
+
+  @doc false
+  def require_pong?(:asterisk), do: false
+  def require_pong?(_), do: true
+
+  def listen(pid, peers, provider) do
+    with {:ok, binding} <- Sipper.register(pid, options(provider)),
          :ok <- await_grant(binding),
          {:ok, port} <-
            Sipper.listen(pid, self(), binding: binding, peers: peers, routing: :loose_proxy) do

@@ -195,7 +195,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
     config = config |> Map.delete(:credential) |> Map.put_new(:username, credential.username)
 
     with {:ok, pid} <- start_account(settings) do
-      case Registration.listen(pid, config.peers) do
+      case Registration.listen(pid, config.peers, Map.get(config, :provider, :telnyx)) do
         {:ok, binding, port} ->
           {:ok,
            Map.merge(config, %{
