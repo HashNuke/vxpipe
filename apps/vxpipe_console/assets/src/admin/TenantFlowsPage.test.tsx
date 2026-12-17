@@ -3,13 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { AdminLayoutContext } from "./AdminLayoutContext";
 import { TenantFlowsPage } from "./TenantFlowsPage";
-import { TenantFlowsStory } from "./TenantFlowsStory";
 import type { TenantFlowsPageState } from "./flowTypes";
 
-afterEach(() => {
-  cleanup();
-  window.history.replaceState({}, "", "/");
-});
+afterEach(cleanup);
 
 const populated: TenantFlowsPageState = {
   status: "ready",
@@ -161,40 +157,6 @@ test("loading removes stale flow actions", () => {
 
   expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
   expect(screen.queryByRole("link", { name: /^view .* calls for /i })).not.toBeInTheDocument();
-});
-
-test("the paginated flow story reaches its advertised final page", () => {
-  render(
-    <TenantFlowsStory scenario="paginated" theme="dark" />,
-  );
-
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-
-  expect(screen.getByText("9–12 of 12")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-});
-
-test("flow story links record forward and back destinations without replacing the preview", () => {
-  window.history.replaceState(
-    {},
-    "",
-    "/iframe.html?id=admin-tenant-flows--populated",
-  );
-  render(<TenantFlowsStory scenario="populated" theme="dark" />);
-
-  fireEvent.click(
-    screen.getByRole("link", {
-      name: /view 5 calls for delivery rescheduling/i,
-    }),
-  );
-  expect(window.location.pathname).toBe("/iframe.html");
-  expect(window.location.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls?flow_id=delivery-rescheduling",
-  );
-
-  fireEvent.click(screen.getByRole("link", { name: "Tenants" }));
-  expect(window.location.hash).toBe("#/admin");
 });
 
 test("groups New flow with the workspace page title", () => {

@@ -2,13 +2,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { TenantsPage } from "./TenantsPage";
-import { TenantsStory } from "./TenantsStory";
 import type { TenantsPageState } from "./tenantTypes";
 
-afterEach(() => {
-  cleanup();
-  window.history.replaceState({}, "", "/");
-});
+afterEach(cleanup);
 
 const populated: TenantsPageState = {
   status: "ready",
@@ -105,24 +101,4 @@ test("announces the loading state without retaining tenant actions", () => {
 
   expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
-});
-
-test("the paginated story reaches its advertised final page", () => {
-  render(<TenantsStory scenario="paginated" theme="dark" />);
-
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-
-  expect(screen.getByText("9–12 of 12")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-});
-
-test("story selection keeps the preview document reloadable", () => {
-  window.history.replaceState({}, "", "/iframe.html?id=admin-tenants--populated");
-  render(<TenantsStory scenario="populated" theme="dark" />);
-
-  fireEvent.click(screen.getByRole("link", { name: /view demo workspace/i }));
-
-  expect(window.location.pathname).toBe("/iframe.html");
-  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01");
 });

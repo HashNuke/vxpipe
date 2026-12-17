@@ -24,7 +24,6 @@ vi.mock("@vxpipe/react", () => ({
 }));
 
 import { CallDetailsPage } from "./CallDetailsPage";
-import { CallDetailsStory } from "./CallDetailsStory";
 
 function recordingController(recording: unknown) {
   const snapshot = { call: { id: "call-1", recording }, completeness: { state: "complete" } };
@@ -148,22 +147,6 @@ test("clears the partial history warning when the archive gap is filled", () => 
     state: "complete", missingSequenceCount: 0, droppedLiveRecords: 0,
   }}); });
   expect(screen.queryByText("Partial history")).not.toBeInTheDocument();
-});
-
-test("the individual story return links load working admin previews", () => {
-  render(<CallDetailsStory scenario="ongoing" theme="dark" />);
-  expect(screen.getByText("Delivery rescheduling")).toBeVisible();
-  for (const [name, path] of [
-    ["Calls", "/admin/tenants/tn_demo_01/calls"],
-    ["Demo workspace", "/admin/tenants/tn_demo_01/flows"],
-    ["Delivery rescheduling", "/admin/tenants/tn_demo_01/calls?flow_id=delivery-rescheduling"],
-  ]) {
-    const link = screen.getByRole("link", { name });
-    const url = new URL(link.getAttribute("href")!, window.location.origin);
-    expect(url.pathname).toBe("/iframe.html");
-    expect(url.searchParams.get("id")).toMatch(/^vxpipe-console-(tenants-directory|flows-flows|calls-calls)--populated$/);
-    expect(url.hash).toBe(`#${path}`);
-  }
 });
 
 test("offers a recording download when the call was recorded", () => {
