@@ -192,6 +192,23 @@ class Peer:
         while True:
             await self.listener(await self.output.get())
 
+    async def inbound_stats(self):
+        # aiortc 1.17.2 reports jitter in seconds per inbound RTP stream.
+        try:
+            async with asyncio.timeout(0.5):
+                stats = await self.pc.getStats()
+            return [
+                {
+                    "received": row.packetsReceived,
+                    "lost": row.packetsLost,
+                    "jitter_ms": row.jitter * 1000,
+                }
+                for row in stats.values()
+                if row.type == "inbound-rtp" and row.kind == "audio"
+            ] or None
+        except Exception:  # noqa: BLE001 - optional telemetry must not break audio reports
+            return None
+
     async def close(self):
         self.closed = True
         self.mic.stop()

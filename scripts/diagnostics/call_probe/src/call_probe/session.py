@@ -274,6 +274,8 @@ class Session:
                     k: getattr(self.peer, k, None)
                     for k in ("received", "played", "drops")
                 }
+                inbound = getattr(self.peer, "inbound_stats", None)
+                report["receiver"]["inbound_rtp"] = await inbound() if inbound else None
             except ProbeError:
                 self.capture.enable(False)
             except Exception:  # noqa: BLE001 - never include provider or transport exception details

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Independent voice caller for isolated Vxpipe test flows"
 requires-python = ">=3.11,<3.15"
 dependencies = [
-  "aiortc>=1.14,<2",
+  "aiortc==1.17.2",
   "av>=14",
   "elevenlabs>=2,<4",
   "httpx>=0.28,<1",

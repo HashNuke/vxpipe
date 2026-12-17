@@ -44,3 +44,5 @@ Read a report during each turn. The server and caller keep at most ten seconds p
 End explicitly. An unconfirmed result requires checking the server. Leases and the server deadline limit abandoned calls. An ended call’s evidence expires within five minutes. Run the tagged deployment smoke check with VXPIPE_PROBE_PROFILE set to the absolute local TOML path and `bin/livetests run --only live_elevenlabs apps/vxpipe_console/test/integration/elevenlabs_call_probe_test.exs` from the repository root.
 
 The optional human reference test uses the [Open Speech Repository recordings](../../../apps/vxpipe_call_engine/test/fixtures/speech/acoustic_acceptance/README.md). FFmpeg handles conversion only.
+
+For WebRTC, `receiver.inbound_rtp` lists cumulative received and lost packet counts and current jitter in milliseconds per inbound audio stream. A null value means unavailable, including for SIP. Decoded frames played and queue drops are separate counters. The WebRTC receiver does not expose per-packet reordering, late discards or codec concealment. Do not infer those from playout gaps.

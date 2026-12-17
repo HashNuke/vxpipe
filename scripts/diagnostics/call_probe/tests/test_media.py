@@ -46,6 +46,11 @@ async def test_real_opus_round_trip_and_listener_during_silence():
                 if np.max(frame.to_ndarray()) > 1000:
                     break
             assert frame.sample_rate == 48000
+            stats = await peer.inbound_stats()
+            assert len(stats) == 1
+            assert stats[0]["received"] > 0
+            assert stats[0]["lost"] == 0
+            assert stats[0]["jitter_ms"] >= 0
             assert any(row[0] == "speech_started" for row in events)
     finally:
         await peer.close()
@@ -84,3 +89,11 @@ async def test_playout_gaps_and_failed_workers_are_observable():
 def test_mic_stop_uses_native_track_events():
     mic = Microphone(lambda kind, value: None)
     mic.stop()
+
+
+async def test_unavailable_packet_stats_are_unknown():
+    peer = Peer(None, lambda *args: None)
+    try:
+        assert await peer.inbound_stats() is None
+    finally:
+        await peer.close()
