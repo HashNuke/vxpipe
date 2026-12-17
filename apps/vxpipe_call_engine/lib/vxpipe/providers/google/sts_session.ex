@@ -36,6 +36,11 @@ defmodule Vxpipe.Providers.Google.STSSession do
       buffer_transcript: 2,
       publish_transcript: 1,
       open_output: 3,
+      current_legacy_turn?: 2,
+      drain_held: 2,
+      ordered_events: 2,
+      route_event: 2,
+      settle_output: 2,
       mark_generation_done: 1,
       drain_output: 1
     ]
@@ -72,6 +77,7 @@ defmodule Vxpipe.Providers.Google.STSSession do
     input_text: nil,
     input_ended?: false,
     audio_fenced?: false,
+    draining_turn: nil,
     generation_pending_done?: false,
     model_turn_complete?: true,
     awaiting_model_activity?: false,
@@ -508,15 +514,7 @@ defmodule Vxpipe.Providers.Google.STSSession do
         {:vxpipe_speech_output_settled, channel, turn, ref, _played_ms},
         %{channel: channel, output: %{turn_ref: turn, output_ref: ref}} = state
       ) do
-    output_text = if state.input_turn == turn, do: nil, else: state.output_text
-    state = %{state | output: nil, output_text: output_text}
-
-    state =
-      if state.input_turn == turn,
-        do: %{state | input_turn: nil, input_text: nil, input_ended?: false},
-        else: state
-
-    {:noreply, STSResumption.advance(state)}
+    {:noreply, state |> settle_output(turn) |> STSResumption.advance()}
   end
 
   def handle_info(
@@ -532,6 +530,9 @@ defmodule Vxpipe.Providers.Google.STSSession do
         {:stop, {:shutdown, :session_failed}, state}
     end
   end
+
+  def handle_info({:vxpipe_speech_output_drain, turn}, state) when is_reference(turn),
+    do: {:noreply, drain_held(state, turn)}
 
   def handle_info(_message, state), do: {:noreply, state}
 
@@ -565,7 +566,7 @@ defmodule Vxpipe.Providers.Google.STSSession do
   end
 
   defp apply_wire_events(events, state) do
-    Enum.reduce_while(events, {:ok, state}, fn event, {:ok, state} ->
+    Enum.reduce_while(ordered_events(state, events), {:ok, state}, fn event, {:ok, state} ->
       state =
         case event do
           :ready -> state
@@ -608,7 +609,13 @@ defmodule Vxpipe.Providers.Google.STSSession do
     end
   end
 
-  defp apply_wire_event(event, state), do: apply_session_event(event, state)
+  defp apply_wire_event(event, state) do
+    case route_event(state, event) do
+      :finish_drain -> apply_session_event(:generation_complete, state)
+      :discard -> {:ok, state}
+      {:deliver, next} -> apply_session_event(event, next)
+    end
+  end
 
   defp event_kind(event) when is_tuple(event), do: elem(event, 0)
   defp event_kind(event) when is_atom(event), do: event
@@ -742,10 +749,6 @@ defmodule Vxpipe.Providers.Google.STSSession do
 
   defp retirement_control?({kind, _value}) when kind in [:resumption, :go_away, :usage], do: true
   defp retirement_control?(_event), do: false
-
-  defp current_legacy_turn?(%{input_turn: turn}, turn) when is_reference(turn), do: true
-  defp current_legacy_turn?(%{output: %{turn_ref: turn}}, turn) when is_reference(turn), do: true
-  defp current_legacy_turn?(_state, _turn), do: false
 
   defp full_fence(state) do
     state = STSInput.interrupt_model(state)

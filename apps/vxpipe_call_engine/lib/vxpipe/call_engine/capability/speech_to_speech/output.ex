@@ -285,7 +285,11 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
 
         _ = clear_sink(state)
 
-        if request_interrupt?(source, state), do: interrupt_provider(state, provider_turn)
+        cond do
+          request_interrupt?(source, state) -> interrupt_provider(state, provider_turn)
+          source == :hold -> drain_provider(state, provider_turn)
+          true -> :ok
+        end
 
         _ = settle_fenced_generation(state, output, played_ms)
         _ = emit_turn_usage(state, provider_turn, :cancelled, played_ms)
@@ -359,6 +363,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
     case OutputSink.clear(state.sink) do
       {:ok, _dropped} -> :ok
       {:error, _reason} -> :ok
+    end
+  end
+
+  defp drain_provider(state, turn_ref) do
+    case Session.provider(state.session) do
+      provider when is_pid(provider) -> send(provider, {:vxpipe_speech_output_drain, turn_ref})
+      _unavailable -> :ok
     end
   end
 

@@ -88,6 +88,61 @@ defmodule Vxpipe.Providers.Google.STSOutput do
     }
   end
 
+  def current_legacy_turn?(%{input_turn: turn}, turn) when is_reference(turn), do: true
+  def current_legacy_turn?(%{output: %{turn_ref: turn}}, turn) when is_reference(turn), do: true
+  def current_legacy_turn?(_state, _turn), do: false
+
+  # Only the model currently producing untagged media may enter drain. A
+  # retained playback slot can outlive its model and overlap a newer reply.
+  def drain_held(%{response_start?: true, responses: %{wire: turn}} = state, turn),
+    do: %{state | draining_turn: turn}
+
+  def drain_held(
+        %{response_start?: false, output: %{turn_ref: turn}, model_turn_complete?: false} = state,
+        turn
+      ),
+      do: %{state | draining_turn: turn, output_text: nil}
+
+  def drain_held(state, _turn), do: state
+
+  # Gemini can report interrupted and turnComplete together. Finish handling
+  # all events owned by the held model before clearing its wire identity.
+  def ordered_events(%{draining_turn: nil}, events), do: events
+
+  def ordered_events(_state, events) do
+    {ends, rest} = Enum.split_with(events, &match?({:turn_complete, _}, &1))
+    rest ++ ends
+  end
+
+  def route_event(%{draining_turn: turn}, {kind, _})
+      when not is_nil(turn) and kind in [:audio, :output_transcript], do: :discard
+
+  # Legacy input_turn can already refer to the restored caller. An interruption
+  # closes only the old output, and a duplicate end cannot finish the new grant.
+  def route_event(%{response_start?: false, draining_turn: turn, output: output}, event)
+      when not is_nil(turn) and event in [:generation_complete, :interrupted] do
+    case output do
+      %{turn_ref: ^turn, generation_done?: false} -> :finish_drain
+      _other -> :discard
+    end
+  end
+
+  def route_event(state, {:turn_complete, _}), do: {:deliver, %{state | draining_turn: nil}}
+  def route_event(%{draining_turn: turn}, :interrupted) when not is_nil(turn), do: :finish_drain
+  def route_event(state, _event), do: {:deliver, state}
+
+  def settle_output(%{input_turn: turn} = state, turn),
+    do: %{
+      state
+      | output: nil,
+        output_text: nil,
+        input_turn: nil,
+        input_text: nil,
+        input_ended?: false
+    }
+
+  def settle_output(state, _turn), do: %{state | output: nil}
+
   def mark_generation_done(%{audio_fenced?: true} = state), do: state
 
   def mark_generation_done(%{output: nil} = state),
