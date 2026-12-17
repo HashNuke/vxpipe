@@ -90,3 +90,19 @@ test("edge accessible names use effective names and stay identifiable when dangl
   const danglingGraph = canvasGraph(dangling);
   expect(danglingGraph.edges.find((edge) => edge.id === "transfer:intake:constructor")).toMatchObject({ source: "intake", target: "constructor", ariaLabel: "Transfer from intake to constructor" });
 });
+
+test("selection highlights only the active node's incoming and outgoing connections", () => {
+  const document = structuredClone(editorFixture);
+  document.source.participants.triage = { type: "agent", prompt: "Route the caller.", transfers: ["intake", "specialist"] };
+  const edges = (id: string | null) => canvasGraph(document, id).edges;
+  const active = edges("intake");
+  const blue = { stroke: "var(--primary)", strokeWidth: 3 };
+  expect(active.find(edge => edge.id === "transfer:triage:intake")).toMatchObject({ label: "incoming", style: blue });
+  expect(active.find(edge => edge.id === "transfer:intake:specialist")).toMatchObject({ label: "outgoing", style: blue });
+  expect(active.find(edge => edge.id === "$entry-edge")).toMatchObject({ style: blue, deletable: false });
+  expect(active.find(edge => edge.id === "transfer:triage:specialist")).toMatchObject({
+    label: "transfer", style: { stroke: "var(--muted-foreground)" },
+  });
+  expect(edges("specialist").find(edge => edge.id === "transfer:intake:specialist")?.label).toBe("incoming");
+  expect(edges(null).every(edge => edge.style?.stroke === "var(--muted-foreground)")).toBe(true);
+});
