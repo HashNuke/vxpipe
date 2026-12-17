@@ -543,3 +543,12 @@ test("keeps a non-UTC day boundary and daylight saving offset in tenant time", (
   expect(time).toHaveTextContent("Jan 16, 2026, 09:20pm");
   expect(time?.getAttribute("title")).toMatch(/EST/);
 });
+
+test("SIP rows identify the remote extension and local account separately",()=>{
+  const calls = populated.calls.map((call,i)=>({...call,phoneNumber:i ? null : "1001",localAccountName:"Library",localExtension:"2001"}));
+  render(<FlowCallsPage state={{...populated,calls}} />);
+  expect(screen.getByText("1001")).toBeVisible();
+  expect(screen.getByRole("link",{name:/1001.*To Library · 2001/})).toBeVisible();
+  expect(screen.getByText("To Library · 2001")).toBeVisible();
+  expect(screen.getByText("From Library · 2001")).toBeVisible();
+});

@@ -29,6 +29,8 @@ export type CallDirectoryItem = {
   state: CallDirectoryState;
   direction: CallDirection;
   phoneNumber: string | null;
+  localAccountName?: string;
+  localExtension?: string | null;
   durationMs?: number | null;
   createdAt: string;
 };
