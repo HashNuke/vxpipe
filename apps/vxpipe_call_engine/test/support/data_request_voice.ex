@@ -131,6 +131,31 @@ defmodule Vxpipe.CallEngine.TestDataRequestVoice do
     }
   end
 
+  def rejoin_without_activation(ctx) do
+    alias Vxpipe.CallEngine
+    alias Vxpipe.CallEngine.Command.JoinParticipant
+    id = ctx.context.agent_participant_id
+    ref = :sys.get_state(ctx.authority).participant_supervisors[id]
+    pid = GenServer.whereis(ref)
+    monitor = Process.monitor(pid)
+    :ok = CallEngine.RoomParticipantSupervisor.stop_participant(ctx.room.incarnation_id, ref)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, _}, 1_000
+    assert_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 1_000
+
+    {:ok, command} =
+      JoinParticipant.new(
+        tenant_id: ctx.plan.tenant_id,
+        actor_id: ctx.plan.actor_id,
+        room_id: ctx.plan.room_id,
+        participant_id: id,
+        role: :agent,
+        deadline: DateTime.add(DateTime.utc_now(), 5, :second)
+      )
+
+    assert {:ok, %{participant_id: ^id, role: :agent}} =
+             CallEngine.join_participant(command, ctx.room.incarnation_id)
+  end
+
   def request(ctx) do
     assert {:dispatch, attempt} = CallVariables.request_data(ctx.writer, ctx.context)
     Map.put(ctx, :id, attempt.id)

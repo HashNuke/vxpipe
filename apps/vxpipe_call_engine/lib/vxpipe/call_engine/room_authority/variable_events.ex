@@ -121,8 +121,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
   defp current?(state, notice) do
     notice.status != :retry and
-      VariableUpdates.recipients(state)[notice.participant_key] == notice.participant_id and
-      VariableUpdates.activation(state) == notice.activation_id
+      VariableUpdates.requester(state) ==
+        {notice.participant_key, notice.participant_id, notice.activation_id}
   end
 
   defp dispatch(state, %{notice: notice} = entry) do
@@ -132,7 +132,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
     case route(current?(state, notice), attached?(state, notice), ready?) do
       :withdraw ->
-        withdraw(state, entry)
+        withdraw(entry)
 
       :wait ->
         {:wait, entry}
@@ -142,20 +142,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
     end
   end
 
-  # A committed event may race a one-for-all restart. Retry only
-  # while the original attachment, roster and activation are unchanged.
-  # Each retry still has to pass the complete current-recipient check.
-  defp withdraw(state, %{notice: notice, delay: delay} = entry) do
-    if delay < 1_000 and notice.status != :retry and attached?(state, notice) and
-         state.pending_participant_transfer == nil and capable?(state, notice) and
-         MapSet.member?(state.participant_ids, notice.participant_id) and
-         not MapSet.member?(state.committed_departures, notice.participant_id) do
-      {:retry, entry}
-    else
-      case request(notice, :withdraw) do
-        :retry -> {:retry, entry}
-        _ -> :discard
-      end
+  defp withdraw(%{notice: notice} = entry) do
+    case request(notice, :withdraw) do
+      :retry -> {:retry, entry}
+      _ -> :discard
     end
   end
 
@@ -166,11 +156,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
   defp capable?(
          %{
-           text_capability: %{module: Coordinator, participant_id: id, activation_id: activation}
+           text_capability: %{
+             module: Coordinator,
+             participant_id: id,
+             activation_id: activation,
+             pid: server
+           }
          },
          %{participant_id: id, activation_id: activation}
        ),
-       do: true
+       do: is_pid(GenServer.whereis(server))
 
   defp capable?(
          %{

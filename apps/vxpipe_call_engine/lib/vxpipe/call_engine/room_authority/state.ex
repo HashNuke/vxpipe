@@ -179,7 +179,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
     wait = state.data_wait || (state.data_playback && state.data_playback.wait)
 
     wait != nil and
-      wait.activation_id == Vxpipe.CallEngine.RoomAuthority.VariableUpdates.activation(state)
+      wait.activation_id ==
+        Vxpipe.CallEngine.RoomAuthority.VariableUpdates.activation(state, wait)
   end
 
   def conversation_held?(%{action_announcement: pending}, _participant_id)

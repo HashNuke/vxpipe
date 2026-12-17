@@ -266,9 +266,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
       TextCapability.stop(state)
     end
 
+    native = retire_binding(state.speech_to_speech_runtime, participant_id)
+
     state = %{
       state
-      | participant_monitors: participant_monitors,
+      | text_capability: retire_binding(state.text_capability, participant_id),
+        speech_to_speech_runtime: native,
+        speech_to_speech_recovery: if(native, do: state.speech_to_speech_recovery),
+        participant_monitors: participant_monitors,
         committed_departures: MapSet.delete(state.committed_departures, participant_id),
         participant_supervisors: Map.delete(state.participant_supervisors, participant_id),
         participant_ids: MapSet.delete(state.participant_ids, participant_id),
@@ -280,6 +285,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantLifecycle do
 
     %{state | archive_recorder: archive_recorder}
   end
+
+  # A later join can reuse this ID without an agent activation. Clear
+  # only this generation's binding, keeping any committed successor.
+  @doc false
+  def retire_binding(%{participant_id: id}, id), do: nil
+  def retire_binding(binding, _), do: binding
 
   # Losing private STT releases the prepared policy before the room necessarily
   # handles DOWN. Keep the staged identity reserved until that attempt unwinds.
