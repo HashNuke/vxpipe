@@ -70,6 +70,36 @@ defmodule Vxpipe.Gateway.AudioQuality.ObserverTest do
                     }}
   end
 
+  test "an incomplete identity disables observation without failing the media owner" do
+    assert Observer.start(%{}, "leg", {:sip, :pcmu}, :network) == nil
+  end
+
+  test "an early timer is rearmed and publishes at the next deadline" do
+    parent = self()
+    time = :atomics.new(1, [])
+
+    observer =
+      Observer.start(@identity, "leg", {:sip, :pcmu}, :network,
+        clock: fn ->
+          now = :atomics.get(time, 1)
+          send(parent, {:clock, now})
+          now
+        end,
+        open: fn @room -> {:ok, parent} end,
+        publish: fn pid, snapshot ->
+          send(pid, {:sample, snapshot})
+          :ok
+        end
+      )
+
+    assert_receive {:clock, 0}
+    :atomics.put(time, 1, 900)
+    assert_receive {:clock, 900}, 2000
+    :atomics.put(time, 1, 1000)
+    assert_receive {:sample, %{sequence: 1}}, 500
+    Observer.finish(observer)
+  end
+
   test "isolates stream restarts and remote reporting sources, rejecting unrelated SSRCs" do
     {observer, _} = start_observing()
     Observer.packet(observer, 21, 10000, 0, 0)

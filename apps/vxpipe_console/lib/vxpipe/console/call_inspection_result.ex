@@ -13,7 +13,7 @@ defmodule Vxpipe.Console.CallInspectionResult do
           prepared_call: PreparedCall.t(),
           history: CallHistory.t(),
           usage: availability(UsageReport.t()),
-          audio_quality: [map()],
+          audio_quality: [map()] | :unavailable,
           artifacts: [Vxpipe.Calls.CallArtifact.t()]
         }
 end

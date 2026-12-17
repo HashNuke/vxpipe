@@ -49,6 +49,18 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
     end
   end
 
+  test "a short final frame that only becomes playable on finish recovers the gap" do
+    {sink, clock, leg, module} = start_sink(:webrtc)
+    push(sink, leg, :webrtc)
+    advance(sink, clock, 20)
+    :atomics.put(clock, 1, 80)
+    push(sink, leg, :webrtc, :participant, 480)
+    assert :ok = OutputSink.finish(sink, "turn", self())
+    advance(sink, clock, 100)
+    stop_supervised!({module, leg})
+    assert_receive {:sample, %{final: true, underruns: 1, missing_audio_ms: 60}}
+  end
+
   test "a room-only WebSocket cannot claim zero direct underruns" do
     {sink, clock, leg, module} = start_sink(:websocket)
     push(sink, leg, :websocket, :room)
@@ -137,7 +149,7 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
     _ = :sys.get_state(sink)
   end
 
-  defp push(sink, leg, transport, origin \\ :participant) do
+  defp push(sink, leg, transport, origin \\ :participant, samples \\ 960) do
     frame = %AudioOutputFrame{
       tenant_id: "tenant",
       room_id: "room",
@@ -150,7 +162,7 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
       sample_rate: 48_000,
       channels: 1,
       byte_order: :little,
-      payload: :binary.copy(<<0, 0>>, 960),
+      payload: :binary.copy(<<0, 0>>, samples),
       reply_to: self(),
       origin: origin,
       audio_scope: if(origin == :room, do: :mixed, else: :conversation)

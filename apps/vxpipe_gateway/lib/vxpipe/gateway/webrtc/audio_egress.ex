@@ -515,7 +515,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
              %{
                state
                | pace_ref: pace_ref,
-                 playout: Playout.frame(state.playout, state.current, state.current.finished),
+                 playout: Playout.frame(state.playout, state.current),
                  queue: queue,
                  rtp_sequence: rem(state.rtp_sequence + 1, 65_536),
                  rtp_timestamp: rem(state.rtp_timestamp + @rtp_timestamp_step, 4_294_967_296)

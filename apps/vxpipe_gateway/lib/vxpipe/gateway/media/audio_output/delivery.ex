@@ -14,7 +14,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Delivery do
              %{
                state
                | in_flight: frame,
-                 playout: Playout.frame(state.playout, state.current, state.current.finished?),
+                 playout: Playout.frame(state.playout, state.current),
                  queue: queue,
                  delivered_sequence_next: frame.sequence_number + 1
              }}

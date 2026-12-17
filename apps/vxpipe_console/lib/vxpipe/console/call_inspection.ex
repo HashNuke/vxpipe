@@ -63,7 +63,12 @@ defmodule Vxpipe.Console.CallInspection do
            module.audio_quality(backend_options, authority, call_id, request_options) do
       streams
     else
-      _ -> []
+      {:error, reason}
+      when reason in [:repository_unavailable, :invalid_audio_quality, :storage_unavailable] ->
+        :unavailable
+
+      _ ->
+        []
     end
   end
 

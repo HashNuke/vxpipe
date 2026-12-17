@@ -59,6 +59,9 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   @quality_fields ~w(participant_id leg_id stream_epoch direction observation transport codec
     partial stale final expected missing jitter_ms peak_jitter_ms underruns missing_audio_ms buffer)a
 
+  defp put_quality(response, :unavailable),
+    do: Map.put(response, "audio_quality_unavailable", true)
+
   defp put_quality(response, []), do: response
 
   defp put_quality(response, streams) do

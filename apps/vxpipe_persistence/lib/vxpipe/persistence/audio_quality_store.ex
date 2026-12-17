@@ -26,6 +26,8 @@ defmodule Vxpipe.Persistence.AudioQualityStore do
 
       {:ok, %{ended: call.state in [:ended, :failed], streams: streams}}
     end
+  rescue
+    _error in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, :repository_unavailable}
   end
 
   defp call(repo, tenant_key, call_id) do
@@ -54,13 +56,16 @@ defmodule Vxpipe.Persistence.AudioQualityStore do
       not call.incarnation_binding_verified or call.incarnation_id != record.incarnation_id ->
         {:error, :call_incarnation_mismatch}
 
-      call.state not in [:admitting, :running, :ended] ->
+      not accepts_state?(call.state) ->
         {:error, :call_not_started}
 
       true ->
         :ok
     end
   end
+
+  @doc false
+  def accepts_state?(state), do: state in [:admitting, :running, :ended, :failed]
 
   defp upsert(repo, call_id, snapshot, observed_at) do
     row = %{

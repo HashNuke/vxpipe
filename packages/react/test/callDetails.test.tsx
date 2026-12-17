@@ -432,3 +432,9 @@ test("inspection shows coverage and source alongside measured loss and partial r
   expect(screen.getByText("1.2 s")).toBeVisible();
   expect(screen.getByText(/Remote · Stale · Partial/)).toBeVisible();
 });
+
+test("failed measurement reads keep conversation available without suggesting zero loss", () => {
+  render(<CallConsole controller={{details:createCallDetailsStore({...mockEndpointResponse(),audioQualityUnavailable:true})}}/>);
+  expect(screen.getByText("Audio quality measurements could not be loaded.")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Audio Quality"})).toBeNull();
+});

@@ -104,3 +104,18 @@ test("keeps local outbound playback separate from remote reception on the same s
   ]);
   expect(quality?.legs[0]?.label).toBe(quality?.legs[1]?.label);
 });
+
+test("compares receiver reports on one leg while keeping source epochs separate", () => {
+  const valid = adminCallDetailsResponse();
+  const stream = { leg_id:"leg", stream_epoch:"a", participant_id:"caller", transport:"sip",
+    direction:"inbound", codec:"pcmu", observation:"local", duration_ms:1200,
+    expected:60, missing:1, jitter_ms:2, peak_jitter_ms:3, underruns:null, missing_audio_ms:null,
+    buffer:null, partial:false, stale:false, final:true };
+  const inspection = { ...valid.inspection, audio_quality: [stream, {...stream, direction:"outbound",observation:"remote",stream_epoch:"b",jitter_ms:5}] };
+  const quality = parseAdminCallDetails({...valid, inspection}).snapshot.audioQuality;
+  expect(quality?.legs).toHaveLength(1);
+  expect(quality?.legs[0]?.outbound?.jitterMs).toBe(5);
+  expect(quality?.legs[0]?.inbound?.jitterMs).toBe(2);
+  inspection.audio_quality.push({...stream,stream_epoch:"c"});
+  expect(parseAdminCallDetails({...valid, inspection}).snapshot.audioQuality?.legs).toHaveLength(3);
+});

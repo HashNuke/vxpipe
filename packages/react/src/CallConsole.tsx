@@ -344,6 +344,9 @@ export function CallConsole({
           {error}
         </p>
       )}
+      {details.audioQualityUnavailable && !quality && historyFilters.audioQuality !== "Hide" && (
+        <p className="vx-notice" role="status">Audio quality measurements could not be loaded.</p>
+      )}
       {snapshot.notice && (
         <p className="vx-notice" role="status">
           {snapshot.notice}
