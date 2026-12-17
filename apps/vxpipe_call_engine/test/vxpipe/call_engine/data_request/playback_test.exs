@@ -228,6 +228,65 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     ctx = Map.put(ctx, :id, state.data_wait.id)
     assert {:ok, _} = Voice.respond(ctx)
 
+    during_restart(ctx, fn ->
+      timer = :sys.get_state(ctx.authority).data_event_timer
+      send(ctx.authority, {:timeout, timer, :data_request_delivery})
+      assert [_] = :sys.get_state(ctx.authority).data_events
+    end)
+
+    assert_resume(ctx, "call_variables_updated")
+    assert :sys.get_state(ctx.authority).data_wait == nil
+    assert :sys.get_state(ctx.authority).agent_turns == %{}
+    refute_received {:test_audio_output, _, %{audio_scope: :private}}
+  end
+
+  test "a response arriving while the coordinator restarts waits for delivery", ctx do
+    {_, _} = invoke(initiate(ctx), "first", false)
+    ctx = Map.put(ctx, :id, :sys.get_state(ctx.authority).data_wait.id)
+
+    during_restart(ctx, fn ->
+      assert_held(ctx)
+      assert {:error, :forbidden} = DataWait.request(ctx.context)
+
+      assert {:ok, %{committed_at: %DateTime{}, queued_at: nil, success: true} = pending} =
+               Voice.respond(ctx)
+
+      # Unlike a retired activation, a restarting coordinator may stay unavailable
+      # for more than one retry interval without withdrawing a committed update.
+      for _ <- 1..6 do
+        timer = :sys.get_state(ctx.authority).data_event_timer
+        assert is_reference(timer)
+        send(ctx.authority, {:timeout, timer, :data_request_delivery})
+      end
+
+      assert {:ok, ^pending} = Voice.respond(ctx)
+      refute_received {:test_agent_runtime_stream, _, _}
+    end)
+
+    assert_resume(ctx, "call_variables_updated")
+    assert {:ok, %{queued_at: %DateTime{}, global_revision: 1}} = Voice.respond(ctx)
+  end
+
+  @tag seconds: 1
+  test "a timeout during coordinator recovery still offers the original retry", ctx do
+    {ctx, _} = announce(ctx, initiate(ctx), "first", false)
+    release_playback(ctx.sink)
+    {_, audio} = playing(ctx)
+
+    during_restart(ctx, fn ->
+      assert_held(ctx)
+      assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 2_500
+      refute_received {:test_agent_runtime_stream, _, _}
+    end)
+
+    assert %{"outcome" => "timeout", "retry_eligible" => true} =
+             assert_resume(ctx, "data_request_status")
+  end
+
+  defp during_restart(ctx, fun) do
+    alias Vxpipe.CallEngine.AgentActivationSupervisor
+    coordinator = AgentActivationSupervisor.whereis_child(ctx.context.activation_id, :coordinator)
+
     supervisor =
       Vxpipe.CallEngine.ProcessNames.name(
         {:agent_activation, ctx.context.activation_id, :supervisor}
@@ -239,17 +298,10 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
       ref = Process.monitor(coordinator)
       Process.exit(coordinator, :kill)
       assert_receive {:DOWN, ^ref, :process, ^coordinator, _}
-      timer = :sys.get_state(ctx.authority).data_event_timer
-      send(ctx.authority, {:timeout, timer, :data_request_delivery})
-      assert [_] = :sys.get_state(ctx.authority).data_events
+      fun.()
     after
       :ok = :sys.resume(supervisor)
     end
-
-    assert_resume(ctx, "call_variables_updated")
-    assert :sys.get_state(ctx.authority).data_wait == nil
-    assert :sys.get_state(ctx.authority).agent_turns == %{}
-    refute_received {:test_audio_output, _, %{audio_scope: :private}}
   end
 
   defp withdraw(ctx) do

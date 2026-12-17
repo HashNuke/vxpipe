@@ -182,8 +182,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   defp active?(state, ctx) do
     state.startup_ready? and state.pending_participant_transfer == nil and
       state.snapshot.incarnation_id == ctx.incarnation_id and
-      VariableUpdates.activation(state) == ctx.activation_id and
-      ctx.agent_participant_id in Map.values(VariableUpdates.recipients(state)) and
+      VariableUpdates.callable?(state, ctx) and
       state.action_announcement == nil and MapSet.size(state.held_participant_ids) == 0
   end
 
@@ -237,9 +236,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
         state
 
       true ->
-        activation =
-          if VariableUpdates.recipients(state)[wait.participant_key] == wait.participant_id,
-            do: VariableUpdates.activation(state)
+        activation = VariableUpdates.activation(state, wait)
 
         ref = CallVariables.resolve_data(writer, wait.id, reason, activation)
         put_in(state.data_admissions[ref], operation)
@@ -304,7 +301,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     next =
       if restore?(
            state.data_wait == nil,
-           VariableUpdates.activation(state) == wait.activation_id,
+           VariableUpdates.activation(state, wait) == wait.activation_id,
            state.pending_participant_transfer == nil
          ),
          do: restore(state, wait),

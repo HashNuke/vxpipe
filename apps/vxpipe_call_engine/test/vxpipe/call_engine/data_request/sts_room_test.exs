@@ -50,6 +50,18 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     if tags[:waiting], do: ctx, else: Voice.request(ctx)
   end
 
+  @tag :lookup_rejoin
+  test "a generic agent joining with the departed ID cannot inherit its request", ctx do
+    Voice.rejoin_without_activation(ctx)
+    assert {:ok, %{failure_reason: :participant_unavailable} = failure} = Voice.respond(ctx)
+    assert {:ok, ^failure} = Voice.respond(ctx)
+
+    assert %{"crm" => %{"found" => nil}} =
+             Vxpipe.CallEngine.CallVariables.briefing_values(ctx.writer)
+
+    assert :sys.get_state(ctx.authority).data_events == []
+  end
+
   for success <- [true, false] do
     @success success
     @tag account: true, deliver: true, waiting: true

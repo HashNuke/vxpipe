@@ -52,10 +52,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
 
   defp commit(command, state) do
     with writer when is_pid(writer) <- CallVariables.whereis(state.snapshot.incarnation_id) do
+      {recipients, activation} =
+        case requester(state) do
+          {key, id, activation} -> {%{key => id}, activation}
+          nil -> {%{}, nil}
+        end
+
       principal =
         Map.merge(command.principal, %{
-          recipients: recipients(state),
-          recipient_activation_id: activation(state)
+          recipients: recipients,
+          recipient_activation_id: activation
         })
 
       trusted = %{command | principal: principal}
@@ -67,44 +73,58 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableUpdates do
     :exit, _ -> {:reply, {:error, :unavailable}, state}
   end
 
-  # Capability replacement can lag the handoff commit while media is releasing.
-  def recipients(%{participant_transfer_runtime: %{plan: plan}} = state) do
-    id = admitted_binding(state)
-
-    for {key, %{kind: :agent, participant_id: ^id}} <- plan.participants,
-        Map.get(state.participant_roles, id) == :agent,
-        MapSet.member?(state.participant_ids, id),
-        not MapSet.member?(state.committed_departures, id),
-        into: %{},
-        do: {key, id}
-  end
-
-  def recipients(_), do: %{}
-
-  def activation(%{
-        pending_participant_transfer: %{
-          handoff: %{stage: :releasing},
-          preparation: %{destination: %{participant: participant}}
-        }
-      }),
-      do: participant.activation_id
-
-  def activation(state) do
-    case State.active_participant(state) do
-      {%{kind: :agent}, activation, _} -> activation
+  # The room owns the activation across coordinator restarts and native
+  # input reallocation. Only a new invocation or dispatch needs a live PID.
+  def requester(%{participant_transfer_runtime: %{plan: plan}, startup_ready?: true} = state) do
+    with %{participant_id: id, activation_id: activation}
+         when is_binary(activation) and activation != "" <- request_binding(state),
+         true <- admitted?(state, id) do
+      Enum.find_value(plan.participants, fn
+        {key, %{kind: :agent, participant_id: ^id}} -> {key, id, activation}
+        _ -> nil
+      end)
+    else
       _ -> nil
     end
   end
 
-  defp admitted_binding(%{
-         pending_participant_transfer: %{handoff: %{stage: :releasing}, request: request}
+  def requester(_), do: nil
+
+  def activation(state, %{participant_key: key, participant_id: id}) do
+    case requester(state) do
+      {^key, ^id, activation} -> activation
+      _ -> nil
+    end
+  end
+
+  def callable?(state, %{agent_participant_id: id, activation_id: activation}) do
+    admitted?(state, id) and
+      match?(
+        {%{kind: :agent, participant_id: ^id}, ^activation, _},
+        State.active_participant(state)
+      )
+  end
+
+  defp admitted?(state, id) do
+    admitted?(
+      Map.get(state.participant_roles, id),
+      MapSet.member?(state.participant_ids, id),
+      MapSet.member?(state.committed_departures, id)
+    )
+  end
+
+  @doc false
+  def admitted?(:agent, true, false), do: true
+  def admitted?(_, _, _), do: false
+
+  # The incoming participant owns the binding after commit even while
+  # the previous media capability is still being released.
+  defp request_binding(%{
+         pending_participant_transfer: %{handoff: %{stage: :releasing}} = pending
        }),
-       do: request.destination_participant_id
+       do: pending.preparation.destination.participant
 
-  defp admitted_binding(state) do
-    case State.active_participant(state) do
-      {%{kind: :agent, participant_id: id}, _, _} -> id
-      _ -> nil
-    end
-  end
+  defp request_binding(%{accepted_staff: staff}) when not is_nil(staff), do: nil
+  defp request_binding(%{entry_run: entry}) when not is_nil(entry), do: nil
+  defp request_binding(state), do: state.text_capability || state.speech_to_speech_runtime
 end

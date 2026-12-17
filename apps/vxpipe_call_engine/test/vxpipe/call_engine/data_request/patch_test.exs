@@ -179,7 +179,10 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
         participant_roles: %{second.participant_id => :agent, attempt.participant_id => :agent},
         pending_participant_transfer: %{
           handoff: %{stage: :releasing},
-          request: %{destination_participant_id: attempt.participant_id}
+          request: %{destination_participant_id: attempt.participant_id},
+          preparation: %{
+            destination: %{participant: Map.put(agent, :activation_id, "handoff")}
+          }
         },
         text_capability: %{
           participant_id: second.participant_id,
@@ -190,11 +193,12 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
 
     for role <- [:human, :monitor] do
       reassigned = put_in(room.participant_roles[attempt.participant_id], role)
-      assert VariableUpdates.recipients(reassigned) == %{}
+      assert VariableUpdates.requester(reassigned) == nil
     end
 
     # A generic join with the same ID cannot stand in for an agent activation.
-    assert VariableUpdates.recipients(%{room | pending_participant_transfer: nil}) == %{}
+    assert VariableUpdates.requester(%{room | pending_participant_transfer: nil}) == nil
+    assert VariableUpdates.requester(room) == {"reception", attempt.participant_id, "handoff"}
 
     current = %{
       room
@@ -206,7 +210,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
         }
     }
 
-    assert VariableUpdates.recipients(current) == %{"reception" => attempt.participant_id}
+    assert VariableUpdates.requester(current) == {"reception", attempt.participant_id, "new"}
+    refute VariableUpdates.requester(put_in(current.text_capability.activation_id, nil))
 
     spoofed = callback(second, destination)
     absent = PatchVariables.new(spoofed, second.id, %{"customer" => %{"verified" => true}})
