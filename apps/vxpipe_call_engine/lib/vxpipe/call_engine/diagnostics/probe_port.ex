@@ -201,7 +201,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   defp deliver(port, stage, frame, bytes, {interval, version} = ticket) do
     if ProbePolicy.interval(port.gate) == interval and
          :ets.lookup_element(port.binding, :connection, 4) == version do
-      window = if bytes > 0, do: packet(port, frame, ticket)
+      window = if bytes > 0, do: packet(port, stage, frame, ticket)
       message = {:observation, port.token, stage, window, bytes}
 
       case :erlang.send(port.receiver, message, [:nosuspend, :noconnect]) do
@@ -231,19 +231,43 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   defp format(%{codec: :opus, payload: payload}),
     do: {"opus", div(Vxpipe.CallEngine.Media.OpusSilence.duration_us(payload) * 48, 1000)}
 
-  defp packet(port, frame, {interval, version}) do
+  # WebRTC keeps original RTP coordinates at PCM observation boundaries.
+  # Recognition and native speech receive timestamps scaled to their input rate.
+  @doc false
+  def timing(:webrtc, stage, _rate, timestamp) when stage in [:normalized_input, :egress_pcm],
+    do: {48_000, timestamp}
+
+  def timing(:sip, :egress_pcm, _rate, timestamp), do: {8_000, timestamp}
+
+  # SIP speech starts with milliseconds, then conversion scales that value
+  # by rate/8000. Recover milliseconds for rates with a fractional clock.
+  def timing(:sip, stage, rate, timestamp)
+      when stage in [:normalized_input, :stt_accepted, :native_accepted] and is_integer(timestamp) do
+    if rem(rate, 8) == 0,
+      do: {div(rate, 8), timestamp},
+      else: {1_000, div(timestamp * 8_000, rate)}
+  end
+
+  def timing(_, _, rate, timestamp), do: {rate, timestamp}
+
+  defp packet(port, stage, frame, {interval, version}) do
     {codec, samples} = format(frame)
+    transport = if is_binary(Map.get(port.scope, :connection_id)), do: :sip, else: :webrtc
+
+    {clock_rate, timestamp} =
+      timing(transport, stage, frame.sample_rate, position(Map.get(frame, :timestamp)))
 
     %{
       epoch: ProbePolicy.epoch(port.gate, interval) * 65536 + version,
       at_us: System.monotonic_time(:microsecond),
       rate: frame.sample_rate,
+      clock_rate: clock_rate,
       channels: channels(frame),
       codec: codec,
       samples: samples,
       filtered_tail: Map.get(frame, :filtered_tail, false),
       sequence: position(Map.get(frame, :sequence_number)),
-      timestamp: position(Map.get(frame, :timestamp)),
+      timestamp: timestamp,
       data: :binary.copy(frame.payload)
     }
   end

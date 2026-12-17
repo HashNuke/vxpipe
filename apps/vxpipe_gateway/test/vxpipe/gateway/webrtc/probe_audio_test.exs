@@ -91,6 +91,7 @@ defmodule Vxpipe.Gateway.WebRTC.ProbeAudioTest do
              %{
                codec: "opus",
                rate: 48000,
+               clock_rate: 48000,
                channels: 1,
                sequence: 496,
                timestamp: 960,
@@ -136,6 +137,20 @@ defmodule Vxpipe.Gateway.WebRTC.ProbeAudioTest do
     assert [%{codec: "s16le", data_b64: samples}] = windows(c, "normalized_input")
     assert Base.decode64!(samples) == normalized.activity_pcm.payload
     assert windows(c, "stt_accepted") == []
+
+    {:ok, _, input} =
+      Vxpipe.Gateway.WebRTC.SpeechInput.configure(track, %{
+        codec: :linear16,
+        sample_rate: 16000,
+        channels: 1
+      })
+
+    {:ok, remapped} =
+      Vxpipe.Gateway.WebRTC.SpeechInput.frame(%{frame | source_epoch: c.epoch}, input)
+
+    assert :ok = ProbeCapture.offer(:stt_accepted, remapped)
+    assert [_, %{clock_rate: 48000, rate: 16000, timestamp: 960}] = windows(c, "normalized_input")
+    assert [%{clock_rate: 16000, rate: 16000, timestamp: 320}] = windows(c, "stt_accepted")
   end
 
   for scope <- [:conversation, :mixed, :private] do

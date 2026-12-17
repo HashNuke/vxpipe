@@ -297,6 +297,44 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeCaptureTest do
     assert :ok = ProbeCapture.close(handle)
   end
 
+  test "consecutive 20ms frames keep the source clock through WebRTC conversion", c do
+    {:ok, handle} = ProbeCapture.open(c.opts)
+    f = c.frame
+    assert :ok = bind(f)
+
+    current =
+      Map.merge(f, %{
+        source_participant_id: c.opts.agent_id,
+        origin: :participant,
+        audio_scope: :conversation
+      })
+
+    for n <- [1, 2] do
+      input = %{f | sample_rate: 48000, sequence_number: n, timestamp: n * 960}
+      assert :ok = ProbeCapture.normalized(input, f.payload, f.sample_rate)
+      remapped = %{f | sequence_number: n, timestamp: n * 320}
+
+      for stage <- [:stt_accepted, :native_accepted],
+          do: assert(:ok == ProbeCapture.offer(stage, remapped))
+
+      packet = %{sequence_number: n, timestamp: n * 960, payload: <<0xF8, 0xFF, 0xFE>>}
+      assert :ok = ProbeCapture.egress(current, f.connection_id, f.payload, packet)
+    end
+
+    {:ok, report} = ProbeCapture.evidence(handle, recording: true)
+
+    for name <- ~w(normalized_input stt_accepted native_accepted egress_pcm egress_rtp) do
+      [one, two] = stage(report, name).windows
+
+      assert one.clock_rate ==
+               if(name in ~w(stt_accepted native_accepted), do: 16000, else: 48000)
+
+      assert one.samples * one.clock_rate == (two.timestamp - one.timestamp) * one.rate
+    end
+
+    assert :ok = ProbeCapture.close(handle)
+  end
+
   defp bind(frame), do: ProbeCapture.bind(frame, frame.connection_id, frame.source_epoch)
   defp stage(report, name), do: Enum.find(report.stages, &(&1.stage == name))
 end

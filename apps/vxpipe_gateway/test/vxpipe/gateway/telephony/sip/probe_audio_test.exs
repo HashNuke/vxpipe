@@ -86,7 +86,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ProbeAudioTest do
 
     ProbeAudio.received(c.binding, nil, c.source, c.source, packet, rtp)
 
-    assert [%{codec: "pcmu", timestamp: 104, sequence: 2, data_b64: raw}] =
+    assert [%{codec: "pcmu", clock_rate: 8000, timestamp: 104, sequence: 2, data_b64: raw}] =
              windows(c, "caller_rtp")
 
     assert Base.decode64!(raw) == pcmu
@@ -104,7 +104,25 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ProbeAudioTest do
       )
 
     {:ok, converted} = IncomingAudio.speech_frame(frame, :pcmu_to_pcm16)
-    assert [%{codec: "s16le", rate: 16000, data_b64: pcm}] = windows(c, "normalized_input")
+
+    {:ok, next} =
+      IncomingAudio.speech_frame(
+        %{frame | timestamp: 40, sequence_number: 65_539},
+        :pcmu_to_pcm16
+      )
+
+    for item <- [converted, next],
+        stage <- [:stt_accepted, :native_accepted],
+        do: ProbeCapture.offer(stage, item)
+
+    for name <- ~w(normalized_input stt_accepted native_accepted) do
+      assert [
+               %{codec: "s16le", rate: 16000, clock_rate: 2000, timestamp: 40, samples: 320},
+               %{clock_rate: 2000, timestamp: 80}
+             ] = windows(c, name)
+    end
+
+    [%{data_b64: pcm} | _] = windows(c, "normalized_input")
     assert Base.decode64!(pcm) == converted.payload
   end
 
@@ -173,13 +191,30 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ProbeAudioTest do
         ProbeAudio.sent(c.binding, reference, raw, :ok)
         ProbeAudio.sent(c.binding, reference, raw, :ok)
 
-        assert [%{codec: "pcmu", timestamp: stamp, sequence: sequence, data_b64: bytes}] =
+        assert [
+                 %{
+                   codec: "pcmu",
+                   clock_rate: 8000,
+                   timestamp: stamp,
+                   sequence: sequence,
+                   data_b64: bytes
+                 }
+               ] =
                  windows(c, "egress_rtp")
 
         assert stamp == packet.timestamp and sequence == packet.sequence_number
         assert Base.decode64!(bytes) == pcmu
 
-        assert [%{codec: "s16le", timestamp: ^stamp, sequence: ^sequence, data_b64: data}] =
+        assert [
+                 %{
+                   codec: "s16le",
+                   rate: 48000,
+                   clock_rate: 8000,
+                   timestamp: ^stamp,
+                   sequence: ^sequence,
+                   data_b64: data
+                 }
+               ] =
                  windows(c, "egress_pcm")
 
         assert Base.decode64!(data) == pcm
