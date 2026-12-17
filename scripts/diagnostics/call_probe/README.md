@@ -48,3 +48,5 @@ The optional human reference test uses the [Open Speech Repository recordings](.
 For WebRTC, `receiver.inbound_rtp` lists cumulative received and lost packet counts and current jitter in milliseconds per inbound audio stream. A null value means unavailable, including for SIP. Decoded frames played and queue drops are separate counters. The WebRTC receiver does not expose per-packet reordering, late discards or codec concealment. Do not infer those from playout gaps.
 
 The private staff witness remains passive by default. With `--accept` it sends digit 1 once after hearing the briefing and 1.5 seconds of quiet. Without a negotiated keypad it reports the limitation and waits for normal teardown.
+
+An all-zero output window with signal at the source reports `observed_silent_output`. Alignment remains inconclusive because the windows may cover different moments. Missing frames do not count as observed silence.

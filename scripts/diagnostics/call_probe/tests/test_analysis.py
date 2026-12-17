@@ -168,3 +168,17 @@ def test_narrowband_baseline_preserves_sibilants_and_detects_real_loss(speech):
     assert compare(source, Audio(phone, 8000))["issues"] == [
         {"kind": "dropout", "start_ms": 600, "end_ms": 660}
     ]
+
+
+def test_observed_all_zero_output_is_distinct_from_missing_frames(speech):
+    source = Audio(speech, 16000)
+    silence = Audio(np.zeros_like(speech), 16000)
+    missing = Audio(speech[:0], 16000)
+    result = compare(source, silence)
+    assert result == {
+        "status": "inconclusive",
+        "issues": [],
+        "reason": "observed_silent_output",
+    }
+    assert compare(source, missing).get("reason") != "observed_silent_output"
+    assert compare(silence, silence).get("reason") != "observed_silent_output"

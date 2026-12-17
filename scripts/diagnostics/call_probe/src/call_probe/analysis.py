@@ -189,6 +189,9 @@ def compare(source: Audio, output: Audio):
     x, y = (audio.resample(16000).astype(float) for audio in (source, output))
     if min(len(x), len(y)) < 320 or np.mean(x * x) < 32**2:
         return unknown
+    if not np.any(b):
+        # Silence is observable, but gives no alignment or proof of a mute.
+        return {**unknown, "reason": "observed_silent_output"}
     if min(len(x), len(y)) >= 8000 and (issue := _drift(x, y)):
         return {"status": "changed", "issues": [issue]}
     match = _aligned(x, y)
