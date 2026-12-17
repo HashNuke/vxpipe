@@ -127,6 +127,7 @@ async def test_call_scope_and_idempotency(scenario):
     with pytest.raises(ProbeError):
         await run.say("two", "too long")
     assert "sensitive" not in json.dumps(await run.report())
+    assert (await run.report())["receiver"]["inbound_rtp"] is None
     result = await run.end("stop")
     assert result["state"] == "ended"
     assert await run.end("stop") == result
