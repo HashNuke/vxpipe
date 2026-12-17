@@ -39,14 +39,16 @@ defmodule Vxpipe.Gateway.WebRTC.SpeechInput do
 
   def reset(_invalid), do: {:error, :unsupported_audio}
 
-  def frame(frame, nil), do: {:ok, frame}
-  def frame(frame, %{normalizer: nil}), do: {:ok, frame}
+  def frame(frame, input, observe? \\ true)
+  def frame(frame, nil, _observe?), do: {:ok, frame}
+  def frame(frame, %{normalizer: nil}, _observe?), do: {:ok, frame}
 
-  def frame(frame, %{normalizer: mode, decoder: decoder, output: output} = input) do
+  def frame(frame, %{normalizer: mode, decoder: decoder, output: output} = input, observe?) do
     with {:ok, channels} <- OpusInput.packet_channels(frame.payload),
          {:ok, mono} <- OpusDecoder.decode(decoder, frame.payload),
          {:ok, payload} <- normalize_payload(mode, channels, frame.payload, mono, input) do
-      _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.normalized(frame, mono, output.sample_rate)
+      if observe?,
+        do: Vxpipe.CallEngine.Diagnostics.ProbeCapture.normalized(frame, mono, output.sample_rate)
 
       {:ok,
        %{
