@@ -3,6 +3,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTCP do
   alias ExRTCP.CompoundPacket
   alias ExRTCP.Packet.{Goodbye, ReceiverReport, ReceptionReport, SenderReport, SourceDescription}
   alias ExRTCP.Packet.SourceDescription.Chunk
+  alias Vxpipe.Gateway.AudioQuality.Observer
 
   defstruct [
     :first,
@@ -38,20 +39,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTCP do
     }
   end
 
-  def receive_report(stats, source, raw) when byte_size(raw) <= 1500 do
+  def receive_report(stats, source, raw, quality) when byte_size(raw) <= 1500 do
     case CompoundPacket.decode(raw) do
-      {:ok, [%SenderReport{ssrc: ^source, ntp_timestamp: ntp} | _]} ->
-        %{
-          stats
-          | sender: {rem(div(ntp, 65536), 4_294_967_296), System.monotonic_time(:microsecond)}
-        }
+      {:ok, packets} ->
+        Enum.each(packets, &Observer.rtcp(quality, &1))
+        remember_sender(stats, source, packets)
 
       _ ->
         stats
     end
   end
 
-  def receive_report(stats, _, _), do: stats
+  def receive_report(stats, _, _, _), do: stats
+
+  defp remember_sender(stats, source, [%SenderReport{ssrc: source, ntp_timestamp: ntp} | _]) do
+    %{stats | sender: {rem(div(ntp, 65536), 4_294_967_296), System.monotonic_time(:microsecond)}}
+  end
+
+  defp remember_sender(stats, _, _), do: stats
 
   def report(stats, rtp, final?) do
     tx = rtp.tx

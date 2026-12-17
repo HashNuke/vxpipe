@@ -136,7 +136,9 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     [a, b] = Vxpipe.Gateway.TestSIPCaller.ports(2)
     {caller, _} = local_trunk("caller", origin, a, b, media)
     {receiver, _} = local_trunk("receiver", destination, b, a, media)
-    check_call(caller, receiver, origin, destination, Path.join(dir, "stop"), mode)
+    scope = if mode == :answer, do: quality_scope()
+    check_call(caller, receiver, origin, destination, Path.join(dir, "stop"), mode, scope)
+    if scope, do: assert_measurements(scope.call_id)
   end
 
   defp local_trunk(name, number, port, peer, media) do
@@ -194,7 +196,58 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     {service, pid}
   end
 
-  defp check_call(caller, receiver, origin, destination, stop, mode) do
+  defp quality_scope do
+    plan = Vxpipe.CallEngine.CallVariablesFixture.resolved_plan()
+    plan = %{plan | tenant_id: "tenantkey1234567"}
+
+    archive = [
+      enabled: true,
+      writer: {__MODULE__, self()},
+      maximum_pending_facts: 16,
+      retry_delay_ms: 10,
+      drain_timeout_ms: 2000
+    ]
+
+    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan, archive: archive)
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+    %{
+      tenant_id: plan.tenant_id,
+      call_id: plan.call_id,
+      room_id: plan.room_id,
+      incarnation_id: room.incarnation_id,
+      participant_id: caller.participant_id
+    }
+  end
+
+  def write(owner, %Vxpipe.CallEngine.AudioQuality{} = record) do
+    send(owner, {:quality, record.call_id, record.snapshot})
+    :ok
+  end
+
+  def write(_, _), do: :ok
+
+  defp assert_measurements(call) do
+    for leg <- ["qa-in", "qa-out"] do
+      assert_receive {:quality, ^call,
+                      %{
+                        leg_id: ^leg,
+                        direction: :inbound,
+                        final: true,
+                        transport: :sip,
+                        observation: :local,
+                        partial: false,
+                        received: received,
+                        expected: expected,
+                        missing: 0
+                      }},
+                     2000
+
+      assert received == expected and is_integer(received) and received > 0
+    end
+  end
+
+  defp check_call(caller, receiver, origin, destination, stop, mode, scope \\ nil) do
     assert origin != destination
     guard = start_supervised!({TestSIPCall, {self(), stop}})
 
@@ -207,7 +260,10 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
     try do
       assert {:ok, outgoing} = Adapter.dial(caller.adapter_options, dial)
-      binding = TestSIPCarrier.binding(caller, outgoing, "qa-out", guard)
+
+      binding =
+        TestSIPCarrier.binding(caller, outgoing, "qa-out", guard) |> Map.merge(scope || %{})
+
       :ok = TestSIPCall.attach(guard, :outgoing, outgoing.owner, binding)
 
       attempt =
@@ -237,7 +293,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
       assert {:ok, incoming} = Adapter.answer(receiver.adapter_options, answer)
       owners = for leg <- [incoming, outgoing], do: Process.monitor(leg.owner)
-      exercise(mode, guard, receiver, incoming, outgoing)
+      exercise(mode, guard, receiver, incoming, outgoing, scope)
       for ref <- owners, do: assert_receive({:DOWN, ^ref, :process, _, :normal}, 5000)
 
       assert {:error, :unknown_sip_invitation} = Adapter.answer(receiver.adapter_options, answer)
@@ -252,13 +308,15 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   end
 
   # Answer claims the invitation. Only attaching it sends the final response.
-  defp exercise(:cancel, guard, _receiver, _incoming, _outgoing) do
+  defp exercise(:cancel, guard, _receiver, _incoming, _outgoing, _scope) do
     :ok = TestSIPCall.hangup(guard, "qa-out")
     assert_receive {:sip_event, %Event{leg_id: "qa-out", kind: :ended, end_reason: :hangup}}, 5000
   end
 
-  defp exercise(mode, guard, receiver, incoming, outgoing) do
-    inbound = TestSIPCarrier.binding(receiver, incoming, "qa-in", guard)
+  defp exercise(mode, guard, receiver, incoming, outgoing, scope) do
+    inbound =
+      TestSIPCarrier.binding(receiver, incoming, "qa-in", guard) |> Map.merge(scope || %{})
+
     :ok = TestSIPCall.attach(guard, :incoming, incoming.owner, inbound)
 
     for kind <- [:answered, :media_started], id <- ["qa-in", "qa-out"] do

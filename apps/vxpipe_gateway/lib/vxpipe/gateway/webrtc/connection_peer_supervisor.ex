@@ -68,22 +68,25 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionPeerSupervisor do
           connection_id: connection_id,
           peer_connection: peer_connection,
           track_id: track_id,
+          quality_profile: {:webrtc, :opus},
           maximum_packets: maximum_packets
         ]
 
     with {:ok, native} <-
-           DynamicSupervisor.start_child(via(connection_id), {AudioEgress, options}) do
-      DynamicSupervisor.start_child(
-        via(connection_id),
-        {OutputArbiter,
-         identity ++
-           [
-             connection_id: connection_id,
-             native_output: native,
-             native_adapter: AudioEgress,
-             owner: self()
-           ]}
-      )
+           DynamicSupervisor.start_child(via(connection_id), {AudioEgress, options}),
+         {:ok, arbiter} <-
+           DynamicSupervisor.start_child(
+             via(connection_id),
+             {OutputArbiter,
+              identity ++
+                [
+                  connection_id: connection_id,
+                  native_output: native,
+                  native_adapter: AudioEgress,
+                  owner: self()
+                ]}
+           ) do
+      {:ok, arbiter, native}
     end
   end
 

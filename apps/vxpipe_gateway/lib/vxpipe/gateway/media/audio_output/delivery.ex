@@ -1,6 +1,7 @@
 defmodule Vxpipe.Gateway.Media.AudioOutput.Delivery do
   @moduledoc false
 
+  alias Vxpipe.Gateway.AudioQuality.Playout
   alias Vxpipe.Gateway.Media.AudioOutput.State
 
   @spec drain(State.t()) :: {:ok, State.t()} | {:error, term(), State.t()}
@@ -13,6 +14,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Delivery do
              %{
                state
                | in_flight: frame,
+                 playout: Playout.frame(state.playout, state.current, state.current.finished?),
                  queue: queue,
                  delivered_sequence_next: frame.sequence_number + 1
              }}
@@ -22,7 +24,11 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.Delivery do
         end
 
       {:empty, _queue} ->
-        {:ok, state}
+        if match?(%{started?: true, finished?: false}, state.current) do
+          {:ok, %{state | playout: Playout.empty(state.playout)}}
+        else
+          {:ok, state}
+        end
     end
   end
 

@@ -436,6 +436,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput do
     %{
       state
       | current: nil,
+        playout: Vxpipe.Gateway.AudioQuality.Playout.reset(state.playout),
         pace_ref: nil,
         in_flight: nil,
         pending_finish: nil,

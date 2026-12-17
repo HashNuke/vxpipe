@@ -9,6 +9,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
   alias Vxpipe.CallEngine.Media.AudioOutputFrame
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.CallEngine.Recording.EgressHandoff
+  alias Vxpipe.Gateway.AudioQuality.Playout
   alias Vxpipe.Gateway.Media.EgressAcceptance
   alias Vxpipe.Gateway.WebRTC.{EncodedAudioFrame, OpusEncoder}
 
@@ -52,6 +53,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
          %{
            connection_id: Keyword.fetch!(options, :connection_id),
            current: nil,
+           playout: Playout.new(options),
            room_format: format,
            frame_bytes: format.frame_samples * 2,
            encoder: encoder,
@@ -218,6 +220,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
           |> reply_to_pending_calls()
           |> Map.merge(%{
             current: nil,
+            playout: Playout.reset(state.playout),
             pace_ref: nil,
             pending_finish: nil,
             pending_push: nil,
@@ -256,6 +259,9 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
       {:error, reason} -> {:stop, reason, state}
     end
   end
+
+  def handle_info(:vxpipe_audio_quality_renegotiated, state),
+    do: {:noreply, %{state | playout: Playout.renegotiate(state.playout)}}
 
   def handle_info(_message, state), do: {:noreply, state}
 
@@ -418,7 +424,15 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
 
   defp complete_clear(state) do
     played = if state.current, do: state.current.played_packets * @frame_duration_ms, else: 0
-    {played, %{state | current: nil, pending_clear: nil, pace_ref: nil}}
+
+    {played,
+     %{
+       state
+       | current: nil,
+         playout: Playout.reset(state.playout),
+         pending_clear: nil,
+         pace_ref: nil
+     }}
   end
 
   defp enqueue_final_remainder(%{remainder: <<>>} = state), do: {:ok, state}
@@ -454,10 +468,20 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
 
   defp maybe_send_or_complete(state) do
     cond do
-      state.pace_ref != nil -> {:ok, state}
-      not :queue.is_empty(state.queue) -> send_next(state)
-      state.current != nil and state.current.finished -> {:ok, complete_turn(state)}
-      true -> {:ok, state}
+      state.pace_ref != nil ->
+        {:ok, state}
+
+      not :queue.is_empty(state.queue) ->
+        send_next(state)
+
+      state.current != nil and state.current.finished ->
+        {:ok, complete_turn(state)}
+
+      state.current != nil and state.current.started ->
+        {:ok, %{state | playout: Playout.empty(state.playout)}}
+
+      true ->
+        {:ok, state}
     end
   end
 
@@ -491,6 +515,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
              %{
                state
                | pace_ref: pace_ref,
+                 playout: Playout.frame(state.playout, state.current, state.current.finished),
                  queue: queue,
                  rtp_sequence: rem(state.rtp_sequence + 1, 65_536),
                  rtp_timestamp: rem(state.rtp_timestamp + @rtp_timestamp_step, 4_294_967_296)
@@ -617,7 +642,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
        {:completed, current.played_packets * @frame_duration_ms}}
     )
 
-    %{state | current: nil, remainder: <<>>}
+    %{state | current: nil, playout: Playout.reset(state.playout), remainder: <<>>}
   end
 
   defp send_rtp(peer_connection, track_id, packet) do

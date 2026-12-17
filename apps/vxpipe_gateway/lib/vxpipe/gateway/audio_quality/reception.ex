@@ -57,7 +57,7 @@ defmodule Vxpipe.Gateway.AudioQuality.Reception do
     if distance < state.expected and (state.seen &&& bit) == 0 do
       {:ok, accept(%{state | seen: state.seen ||| bit}, timestamp, arrival)}
     else
-      {:ok, state}
+      {:ok, %{state | candidate: nil}}
     end
   end
 
@@ -99,21 +99,35 @@ defmodule Vxpipe.Gateway.AudioQuality.Reception do
     delta = signed_delta(seq, state.high || seq, @timestamp_modulus)
 
     if delta < 0 do
-      {:restart, fresh} = restart_report(state.rate, seq, raw_loss, jitter)
-      {:restart, fresh}
+      earlier_report(state, seq, raw_loss, jitter)
     else
       baseline = state.baseline || loss
       expected = state.expected + delta
-      next = %{state | high: seq, baseline: baseline, expected: expected,
-                       received: expected - (loss - baseline)}
+
+      next = %{
+        state
+        | high: seq,
+          candidate: nil,
+          baseline: baseline,
+          expected: expected,
+          received: expected - (loss - baseline)
+      }
+
       {:ok, set_jitter(next, jitter * 1000 / state.rate)}
     end
   end
 
-  defp restart_report(rate, seq, raw_loss, jitter) do
-    {:ok, fresh} = report(new(rate), seq, raw_loss, jitter)
+  # A single older report can arrive out of order. Require a second
+  # advancing report below the previous high before restarting.
+  defp earlier_report(%{candidate: {prior, lost, ticks}} = state, seq, raw_loss, jitter)
+       when prior < seq do
+    {:ok, first} = report(new(state.rate), prior, lost, ticks)
+    {:ok, fresh} = report(first, seq, raw_loss, jitter)
     {:restart, fresh}
   end
+
+  defp earlier_report(state, seq, raw_loss, jitter),
+    do: {:ok, %{state | candidate: {seq, raw_loss, jitter}}}
 
   defp set_jitter(state, estimate),
     do: %{state | jitter: estimate, peak: max(state.peak || 0.0, estimate)}
@@ -126,7 +140,11 @@ defmodule Vxpipe.Gateway.AudioQuality.Reception do
   def metrics(state) do
     counts =
       if valid_counts?(state.expected, state.received) do
-        %{expected: state.expected, received: state.received, missing: state.expected - state.received}
+        %{
+          expected: state.expected,
+          received: state.received,
+          missing: state.expected - state.received
+        }
       else
         %{expected: nil, received: nil, missing: nil}
       end
