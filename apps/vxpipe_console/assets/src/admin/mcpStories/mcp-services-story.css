@@ -723,6 +723,18 @@
   flex-direction: column;
   gap: 4px;
 }
+.directory-category-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 8px 0 0 12px;
+  border-top: 1px solid var(--admin-row-line);
+}
+.directory-category-heading h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
 .directory-sidebar-notice {
   border: 1px solid color-mix(in oklab, var(--admin-red) 30%, var(--admin-row-line));
   border-radius: 8px;
@@ -925,6 +937,23 @@
   .service-directory-layout {
     display: block;
   }
+  .service-directory-categories.integration-navigation {
+    display: flex;
+  }
+  .directory-category-heading {
+    margin: 0 0 6px;
+    padding: 0;
+    border: 0;
+  }
+  .integration-navigation + .service-directory-mobile-category {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .integration-navigation .directory-category-skeleton > div {
+    margin: 12px 0;
+  }
+  .integration-navigation .directory-category-skeleton > div:not(:first-child),
+  .service-directory-categories.integration-navigation > a,
+  .service-directory-categories.integration-navigation > hr,
   .service-directory-categories {
     display: none;
   }

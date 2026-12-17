@@ -5,7 +5,16 @@ defmodule Vxpipe.Console.IntegrationsController do
   alias Vxpipe.Console.IntegrationsDirectory.Inventory
 
   def categories(conn, %{"tenant_key" => tenant}) do
-    case Vxpipe.Console.IntegrationsDirectory.Categories.list(conn.assigns.user_principal, tenant) do
+    mode =
+      case Plug.Conn.get_req_header(conn, "x-directory-mode") do
+        ["cached"] -> :cached
+        ["refresh"] -> :refresh
+        _ -> :browse
+      end
+
+    case Vxpipe.Console.IntegrationsDirectory.Categories.list(conn.assigns.user_principal, tenant,
+           mode: mode
+         ) do
       {:ok, categories} -> json(conn, categories)
       {:error, reason} -> conn |> put_status(status(reason)) |> json(%{error: %{code: reason}})
     end

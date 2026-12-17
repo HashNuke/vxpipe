@@ -187,3 +187,26 @@ it("enables an eligible listed OAuth connection using the existing dialog", asyn
   expect(screen.getByRole("dialog")).toBeVisible();
   expect(screen.queryByText("OAuth setup unavailable")).not.toBeInTheDocument();
 });
+
+it("reads cached categories on Connected and refreshes only the sidebar on demand", async () => {
+  let complete!: (result: Response) => void;
+  const pending = new Promise<Response>(resolve => { complete = resolve; });
+  const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(url).endsWith("/categories")) return response({ ...local, tenant: { key: "tenant-a", name: "Tenant A" } });
+    return new Headers(init?.headers).get("x-directory-mode") === "refresh" ? pending : response({ categories: [] });
+  });
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}><IntegrationsDirectory tenantKey="tenant-a" fetchImpl={fetcher} onManage={vi.fn()} /></MemoryRouter>);
+  const row = await screen.findByRole("article", { name: "Google AI Studio" });
+  const request = fetcher.mock.calls.find(([url]) => String(url).endsWith("/categories"));
+  expect(new Headers(request?.[1]?.headers).get("x-directory-mode")).toBe("cached");
+  expect(screen.getByRole("heading", { name: "Categories" })).toBeVisible();
+  const refresh = screen.getByRole("button", { name: "Refresh categories" });
+  fireEvent.click(refresh);
+  expect(refresh).toBeDisabled();
+  expect(screen.getByRole("status", { name: "Loading categories" })).toBeVisible();
+  complete(response({ categories: [{ id: "crm", name: "CRM", integration_count: 7 }] }));
+  expect(await screen.findByRole("link", { name: /CRM/ })).toBeVisible();
+  expect(refresh).toBeEnabled();
+  expect(row).toBeVisible();
+  expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/integrations?"))).toHaveLength(1);
+});

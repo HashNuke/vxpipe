@@ -234,7 +234,7 @@ test("the custom MCP action remains available while navigating integration categ
     expect(screen.getByRole("button", { name: "Connect other MCP" })).toBe(action);
     expect(action).toBeVisible();
     expect(action).toBeEnabled();
-    expect(screen.getByText("Loading integrations…")).toBeVisible();
+    expect(screen.getByRole("status", { name: "Loading integration directory" })).toBeVisible();
     await act(async () => complete(Response.json(inventory)));
     expect(screen.getByRole("button", { name: "Connect other MCP" })).toBe(action);
   }
