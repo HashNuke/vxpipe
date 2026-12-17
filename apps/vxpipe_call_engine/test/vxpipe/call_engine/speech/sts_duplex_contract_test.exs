@@ -30,6 +30,12 @@ defmodule Vxpipe.CallEngine.Speech.STSDuplexContractTest do
       assert :ok = Descriptor.validate(google)
     end
 
+    test "direct STS descriptors can omit the optional output hold setting" do
+      {:ok, base} = MorseSTS.configure([])
+      fields = base |> Map.from_struct() |> Map.delete(:output_on_hold)
+      assert :ok = Descriptor.validate(struct(Descriptor, fields))
+    end
+
     test "accepts a provider-owned duplex descriptor with inferred caller boundaries" do
       {:ok, base} = MorseSTS.configure([])
 
@@ -109,7 +115,8 @@ defmodule Vxpipe.CallEngine.Speech.STSDuplexContractTest do
             [barge_in: :provider],
             [continuity: :history_reseed],
             [tool_cancellation?: false],
-            [hold: :mute]
+            [hold: :mute],
+            [output_on_hold: :drain]
           ] do
         assert {:error, :invalid_descriptor} = Descriptor.validate(struct(base, facts))
       end

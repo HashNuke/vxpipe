@@ -194,7 +194,7 @@ defmodule Vxpipe.CallEngine.Speech.Descriptor do
       descriptor.continuity in [:resumption_handle, :history_reseed, :none] and
       is_boolean(descriptor.tool_cancellation?) and
       descriptor.hold in [:stop, :mute] and
-      descriptor.output_on_hold in [:interrupt, :drain] and
+      descriptor.output_on_hold in [nil, :interrupt, :drain] and
       descriptor.input_cutover in [nil, :close] and
       (descriptor.input_cutover != :close or descriptor.hold == :stop) and
       (descriptor.endpointing != :inferred_gap or
