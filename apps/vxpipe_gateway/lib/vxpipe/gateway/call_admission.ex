@@ -16,6 +16,8 @@ defmodule Vxpipe.Gateway.CallAdmission do
   }
 
   alias Vxpipe.Gateway.CallAdmission.{CallEngineOptions, Cleanup}
+  alias Vxpipe.Gateway.Probe.Run
+  alias Vxpipe.Gateway.Telephony.SIP.Incoming
 
   alias Vxpipe.Gateway.Telephony.{
     CallIngressBackend,
@@ -119,7 +121,17 @@ defmodule Vxpipe.Gateway.CallAdmission do
 
   @impl CallIngressBackend
   def claim_incoming(options, %IngressIdentity{} = identity, %Event{} = event) do
-    Calls.claim_incoming_telephony(identity.scope, identity.service_id, event, options)
+    case Incoming.diagnostic_nonce(identity, event) do
+      :ordinary ->
+        Calls.claim_incoming_telephony(identity.scope, identity.service_id, event, options)
+
+      {:ok, nonce} ->
+        {:tenant, tenant} = identity.scope
+        Run.incoming(tenant, identity.service_id, event, nonce, options)
+
+      {:error, _} = error ->
+        error
+    end
   end
 
   @impl CallIngressBackend
@@ -149,14 +161,17 @@ defmodule Vxpipe.Gateway.CallAdmission do
 
   @impl CallIngressBackend
   def identify_incoming(options, service, claim, room, leg) do
-    with :ok <- matching_incoming_service(service, claim) do
-      IncomingLegActivation.identify(
-        service,
-        claim,
-        room.incarnation_id,
-        leg,
-        telephony_activation_options(options)
-      )
+    with :ok <- matching_incoming_service(service, claim),
+         {:ok, identity} <-
+           IncomingLegActivation.identify(
+             service,
+             claim,
+             room.incarnation_id,
+             leg,
+             telephony_activation_options(options)
+           ),
+         :ok <- Run.bind_sip(claim, identity.binding) do
+      {:ok, identity}
     end
   end
 

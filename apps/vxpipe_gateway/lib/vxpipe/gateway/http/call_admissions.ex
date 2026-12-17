@@ -49,6 +49,21 @@ defmodule Vxpipe.Gateway.HTTP.CallAdmissions do
   def prepare(conn, %{enabled: false}, _tenant_key, _participant_key),
     do: send_resp(conn, 404, "not found")
 
+  def prepare(%{body_params: %{"diagnostics" => _}} = conn, options, tenant_key, participant_key) do
+    conn = put_resp_header(conn, "cache-control", "no-store")
+
+    with {:ok, secret} <- bearer(conn),
+         {:ok, principal} <- backend(options, :authenticate, [tenant_key, secret]),
+         {:ok, call, token, grant} <-
+           Vxpipe.Gateway.HTTP.Probes.prepare(conn, options, principal, participant_key, secret) do
+      body = %{"call" => prepared_call_public(call), "diagnostics" => grant}
+      body = if token, do: Map.put(body, "join_token", token_public(token)), else: body
+      send_json(conn, 201, body)
+    else
+      {:error, reason} -> send_management_error(conn, reason)
+    end
+  end
+
   def prepare(conn, options, tenant_key, participant_key) do
     with {:ok, secret} <- bearer(conn),
          {:ok, principal} <- backend(options, :authenticate, [tenant_key, secret]),
@@ -90,7 +105,8 @@ defmodule Vxpipe.Gateway.HTTP.CallAdmissions do
 
     with {:ok, token} <- bearer(conn),
          :ok <- empty_input(conn.body_params),
-         {:ok, claim} <- backend(options, :claim_token, [token, scope]) do
+         {:ok, claim} <- backend(options, :claim_token, [token, scope]),
+         :ok <- Vxpipe.Gateway.Probe.Run.admit(claim) do
       start_session(conn, options, claim)
     else
       {:error, reason} -> send_join_error(conn, reason)
@@ -224,7 +240,8 @@ defmodule Vxpipe.Gateway.HTTP.CallAdmissions do
   end
 
   defp issue_session(options, claim, incarnation_id, participant) do
-    with {:ok, cleanup_binding} <- Cleanup.session_binding(claim.call) do
+    with :ok <- Vxpipe.Gateway.Probe.Run.bind(claim, incarnation_id),
+         {:ok, cleanup_binding} <- Cleanup.session_binding(claim.call) do
       SessionSupervisor.issue(
         [
           tenant_id: participant.tenant_id,
@@ -343,6 +360,12 @@ defmodule Vxpipe.Gateway.HTTP.CallAdmissions do
     send_error(conn, 401, "invalid_api_key", "The API key is invalid.", false)
   end
 
+  defp send_management_error(conn, :probe_denied),
+    do: send_error(conn, 403, "probe_denied", "Diagnostic access denied.", false)
+
+  defp send_management_error(conn, :probe_conflict),
+    do: send_error(conn, 409, "probe_conflict", "This diagnostic is already reserved.", false)
+
   defp send_management_error(conn, :not_authorized) do
     send_error(conn, 403, "not_authorized", "The API key cannot manage calls.", false)
   end
@@ -373,6 +396,8 @@ defmodule Vxpipe.Gateway.HTTP.CallAdmissions do
   defp send_management_error(conn, _reason) do
     send_error(conn, 503, "call_management_unavailable", "Call management is unavailable.", true)
   end
+
+  defp send_join_error(conn, :probe_denied), do: send_management_error(conn, :probe_denied)
 
   defp send_join_error(conn, :invalid_request) do
     send_error(conn, 400, "invalid_request", "The request is invalid.", false)
