@@ -21,12 +21,23 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber.State do
     :completion_enqueued?,
     :completion_finished?
   ]
-  defstruct @enforce_keys ++ [readiness_resource: nil]
+  defstruct @enforce_keys ++
+              [
+                readiness_resource: nil,
+                maximum_attempts: :infinity,
+                attempts: 0,
+                attempt_timeout_ms: :infinity,
+                attempt_timer: nil
+              ]
 
   @type t :: %__MODULE__{
           handoff: Handoff.t(),
           readiness_resource: Vxpipe.CallEngine.Readiness.Resource.t(),
           writer: {module(), term()},
+          maximum_attempts: pos_integer() | :infinity,
+          attempts: non_neg_integer(),
+          attempt_timeout_ms: pos_integer() | :infinity,
+          attempt_timer: reference() | nil,
           retry_delay_ms: non_neg_integer(),
           drain_timeout_ms: pos_integer(),
           pending: :queue.queue(term()),
