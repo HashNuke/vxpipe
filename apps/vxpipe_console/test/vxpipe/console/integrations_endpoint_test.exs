@@ -78,6 +78,13 @@ defmodule Vxpipe.Console.IntegrationsEndpointTest do
         "password" => FakeUserIdentity.password()
       })
 
+    assert %{"categories" => []} =
+             authenticated
+             |> recycle()
+             |> Plug.Conn.put_req_header("x-directory-mode", "cached")
+             |> get("https://localhost/api/tenants/#{@tenant}/integrations/categories")
+             |> json_response(200)
+
     for path <- ["/platform/services/ai", "/t/#{@tenant}/services/calendar"] do
       assert authenticated |> recycle() |> get("https://localhost" <> path) |> html_response(200)
     end

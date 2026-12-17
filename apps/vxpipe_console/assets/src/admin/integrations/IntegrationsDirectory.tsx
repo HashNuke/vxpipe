@@ -1,16 +1,18 @@
 import { mcpApiPrefix, servicesPath } from "./mcpOwner";
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { CheckCheck, CircleAlert, Plug, Plus, RefreshCw, Search } from "lucide-react";
 import { Button } from "../Button";
 import { ServiceLogo } from "../ServiceLogo";
 import { capabilityLabels, type SetupProviderId } from "../setupCatalog";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
-import { integrationQuery, parseCategories, type IntegrationCategory, type IntegrationConnection, type McpConnection } from "./inventoryApi";
+import { integrationQuery, type IntegrationConnection, type McpConnection } from "./inventoryApi";
 import { CustomMcpDialog } from "./CustomMcpDialog";
+import { useIntegrationCategories } from "./useIntegrationCategories";
 import { useInventory, type IntegrationFetch } from "./useInventory";
 import { useOAuthReturn, type RestoredMcpDialog } from "./useOAuthReturn";
 import type { McpListing } from "./listedMcp";
+import { DirectorySkeleton } from "../mcpStories/DirectorySkeleton";
 import "../mcpStories/mcp-services-story.css";
 
 const defaultFetch: IntegrationFetch = (input, init) => window.fetch(input, init);
@@ -25,7 +27,6 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const categoryId = useId();
   const base = servicesPath(tenantKey);
   const prefix = mcpApiPrefix(tenantKey);
   const params = new URLSearchParams(location.search);
@@ -36,8 +37,9 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const [searchInput, setSearchInput] = useState(search);
   const [mcpDialog, setMcpDialog] = useState<(RestoredMcpDialog & { listing?: McpListing; tenantAccountEndpoint?: string }) | null>(null);
   const [retry, setRetry] = useState(0);
-  const [categories, setCategories] = useState<IntegrationCategory[]>([]);
-  const [categoriesFailed, setCategoriesFailed] = useState(false);
+  const categoryMode = tenantKey === null ? null : category === "connected" ? "cached" : "browse";
+  const { categories, categoriesFailed, loadingCategories, refreshCategories } =
+    useIntegrationCategories(prefix, categoryMode, fetchImpl, onSessionExpired);
   const query = integrationQuery(category, search, cursor);
   const context = `${prefix}:${category}:${search}`;
   const state = useInventory(`${prefix}/integrations?${query}`, context, tenantKey, fetchImpl, onSessionExpired, revision, retry, cursor);
@@ -62,20 +64,6 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
     }, 350);
     return () => window.clearTimeout(timer);
   }, [searchInput, search, base, navigate]);
-  useEffect(() => {
-    if (tenantKey === null) return;
-    const controller = new AbortController();
-    fetchImpl(`${prefix}/integrations/categories`, { credentials: "same-origin", headers: { accept: "application/json" }, signal: controller.signal })
-      .then(async response => {
-        if (controller.signal.aborted) return;
-        if (response.status === 401) { onSessionExpired(); return; }
-        if (!response.ok) throw new Error("categories unavailable");
-        const result = parseCategories(await response.json());
-        if (!controller.signal.aborted) { setCategories(result); setCategoriesFailed(false); }
-      }).catch(() => { if (!controller.signal.aborted) setCategoriesFailed(true); });
-    return () => controller.abort();
-  }, [prefix, tenantKey, fetchImpl, onSessionExpired, retry]);
-
   function selectCategory(value: string) { setSearchInput(""); navigate(`${base}/${value}`); }
   function selectCursor(value: string | null) {
     const next = new URLSearchParams(location.search);
@@ -103,22 +91,32 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
     </div>
     <div className="service-directory-layout">
       <aside className="service-directory-sidebar" aria-label="Integration categories and status">
-        <nav className="service-directory-categories" aria-label="Integration categories">{categoriesList.map((item, index) => <Fragment key={item.id}>
-          {(index === 1 || index === 3) && <hr className="service-directory-category-separator" />}
+        <nav className="service-directory-categories integration-navigation" aria-label="Integration categories">{(loadingCategories ? localCategories : categoriesList).map((item, index) => <Fragment key={item.id}>
+          {index === 1 && <div className="directory-category-heading">
+            <h2>Categories</h2>
+            {tenantKey && <Button variant="ghost" aria-label="Refresh categories" title="Refresh categories"
+              disabled={loadingCategories} onClick={refreshCategories}><RefreshCw size={15} aria-hidden /></Button>}
+          </div>}
+          {index === 3 && <hr className="service-directory-category-separator" />}
           <a href={`${base}/${item.id}`} aria-current={category === item.id ? "page" : undefined} onClick={event => { if (shouldInterceptNavigation(event)) { event.preventDefault(); selectCategory(item.id); } }}><span>{item.name}</span>{"count" in item && <span>{item.count}</span>}</a>
-        </Fragment>)}</nav>
-        <div className="service-directory-mobile-category"><label htmlFor={categoryId}>Category</label><select id={categoryId} value={category} onChange={event => selectCategory(event.target.value)}>
+        </Fragment>)}
+          {loadingCategories && <div className="directory-category-skeleton animate-pulse motion-reduce:animate-none" role="status" aria-label="Loading categories">
+            {[0, 1, 2].map(row => <div className="directory-skeleton-shape" key={row} />)}
+          </div>}
+        </nav>
+        <div className="service-directory-mobile-category"><select aria-label="Category" value={category} onChange={event => selectCategory(event.target.value)}>
           {categoriesList.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           {!categoriesList.some(item => item.id === category) && <option value={category}>{label}</option>}
         </select></div>
-        {(data?.status === "unavailable" || categoriesFailed) && <div className="directory-sidebar-notice" role="alert"><div><strong>Integration directory unavailable</strong><Button variant="ghost" aria-label="Retry directory" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden /></Button></div><p>Built-in and connected integrations remain available.</p></div>}
+        {tenantKey && categoriesFailed && <p role="alert" className="text-sm">Couldn’t load categories. Use Refresh categories to try again.</p>}
+        {data?.status === "unavailable" && <div className="directory-sidebar-notice" role="alert"><div><strong>Integration directory unavailable</strong><Button variant="ghost" aria-label="Retry directory" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden /></Button></div><p>Built-in and connected integrations remain available.</p></div>}
       </aside>
       <div className="service-directory-results" aria-busy={busy}>
         {state.status === "error" && <div className="directory-message" role="alert"><div><strong>{data ? "This page could not be loaded" : "Connection status unavailable"}</strong><p>{data ? "Your current results are still shown." : "Retry to load integrations and their current connection status."}</p></div><Button onClick={() => setRetry(value => value + 1)}>{data ? "Retry page" : "Retry connections"}</Button></div>}
         {state.status === "expired" && <div className="directory-message" role="alert"><span>This directory page has expired.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
         {state.status === "invalid-page" && <div className="directory-message" role="alert"><span>This page link is no longer valid for these results.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
         {state.status === "missing" && <div className="directory-message" role="alert">This integration category is unavailable. Choose another category.</div>}
-        {busy && !data && <p role="status">Loading integrations…</p>}
+        {busy && !data && <DirectorySkeleton />}
         {items && <section className="service-directory-group" aria-label={sectionName}>
           <h2>{sectionName}</h2>
           {items.length === 0 ? <div className="service-directory-empty" role="status"><h3>{category === "connected" ? "No connected integrations" : "No matching integrations"}</h3><p>{category === "connected" ? "Browse AI models or Telephony to connect an integration." : "Try a different search or category."}</p></div> : <div className="service-directory-list">{items.map(item => {

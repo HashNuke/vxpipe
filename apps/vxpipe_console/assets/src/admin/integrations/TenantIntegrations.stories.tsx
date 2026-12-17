@@ -20,7 +20,13 @@ function fixture(initialConnected: boolean, readOnly: boolean, inventoryDelay: n
     if (init?.method === "PATCH") { if (!body.refresh_tools) generation++; return Response.json({ connection: saved() }); }
     if (init?.method === "DELETE") { connected = false; generation++; return Response.json({ connection: { ...saved(), status: "revoked" } }); }
     if (path.endsWith("/mcp-connections/fixture-mcp")) return Response.json({ connection: { ...saved(), tools: [{ name: "list_events" }, { name: "create_event" }] } });
-    if (path.endsWith("/categories")) return Response.json({ categories: [] });
+    if (path.endsWith("/categories")) {
+      if (new Headers(init?.headers).get("x-directory-mode") === "refresh") {
+        await new Promise(resolve => setTimeout(resolve, inventoryDelay));
+        return Response.json({ categories: [{ id: "calendar", name: "Calendar", integration_count: 3 }] });
+      }
+      return Response.json({ categories: [] });
+    }
     if (path.includes("/integrations?")) return Response.json({ tenant, installation_version: "0.1.0", directory_status: "local", connections: [],
       mcp_connections: connected ? [saved()] : [], page: null, fallback_items: [], local_items: connected ? [{ id: "mcp-fixture-mcp", kind: "mcp", name: "Fixture tools",
         connection: { endpoint: saved().endpoint }, connections: [], mcp_connections: [saved()], can_connect: false }] : [] });
