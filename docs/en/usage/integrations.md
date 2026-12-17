@@ -61,21 +61,20 @@ decision back to Vxpipe in a separate HTTP request.
 2. Review the sections the agent can read and choose **Save tool**.
    See [Webhook updates](flows/in-call-data-requests.md#webhook-updates)
    for the fields the receiver can change.
-3. For a new URL, configure the receiver with the **Endpoint ID** and
-   **Tenant public key**. Store the **Callback token** securely before
-   choosing **Done**. You can only see the token once. Use it to
-   [send the decision](platform-api.md#respond-to-a-data-request).
-   Creating or managing credentials requires permission to manage
-   tenant services.
+3. For a new URL, **Save tool** closes the editor and shows the **Callback
+   token** in the **Tools** tab. Copy it into your receiver before dismissing
+   it or leaving the tab. Use it to [send the decision](platform-api.md#respond-to-a-data-request).
+   If you lose the token, rotate it and update all receivers using this URL.
+4. Edit the tool and choose **Manage credentials** to copy the **Endpoint ID**.
+   Copy the **Tenant public key** from **Tenant Settings → Webhook signing**
+   or **Manage credentials**. Configure both values in the receiver before
+   accepting deliveries. Vxpipe keeps the private signing key.
 
-Vxpipe generates a signing key pair when it creates a tenant. The private
-key stays in Vxpipe. Each registered URL in that tenant gets its own
-endpoint ID and callback token. Open **Manage credentials** under the URL
-to copy the public key and endpoint ID again. Configure the receiver with
-these trusted values before accepting deliveries.
-
-The flow stores the URL. Saving another tool with the same URL reuses
-the registration. Discarding a draft leaves the registration intact.
+Each registered URL in a tenant has its own endpoint ID and callback token.
+The flow stores only the URL. Saving or publishing a flow does not rotate
+the token. Other flows using the same URL in that tenant reuse it. Discarding
+a draft leaves the registration intact. Managing credentials requires
+permission to manage tenant services.
 
 ### Verify a delivery
 
@@ -144,8 +143,10 @@ The example keeps its deduplication records in memory.
 
 ### Rotate or disable credentials
 
-Edit the agent's `data_request` tool. Under **Webhook URL**, choose
-**Manage credentials**.
+Use **Tenant Settings → Webhook signing** to rotate or retire signing keys.
+For URL-specific actions, edit the agent's `data_request` tool and choose
+**Manage credentials** under **Webhook URL**. Signing controls are also
+available there for service managers without access to Tenant Settings.
 
 - **Rotate tenant signing key** affects every receiver in this tenant.
   Vxpipe signs new deliveries with the current and previous keys. Update

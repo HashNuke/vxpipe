@@ -98,3 +98,14 @@ export const ReviewSharing: Story = {
     await expect(await body.findByText(/Review the shared sections/)).toBeVisible();
   },
 };
+
+export const NewWebhook: Story = {
+  args: { initialDocument: fixture(true), dataDestinations: [] },
+  play: async context => {
+    await Edit.play!(context);
+    const body = within(context.canvasElement.ownerDocument.body);
+    await userEvent.click(body.getByRole("button", { name: "Save tool" }));
+    await expect(await body.findByLabelText("Callback token")).toBeVisible();
+    await expect(body.queryByRole("dialog")).toBeNull();
+  },
+};

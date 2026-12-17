@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { createEditorApi, type EditorFetch } from "./editor-api";
@@ -36,7 +37,14 @@ async function setup(existing = false, response = () => Response.json(issued, { 
     hidden: { schema: { type: "object", properties: { private: { type: "string" } } } },
   } };
   const onChange = vi.fn();
-  const panel = <AgentToolsPanel participantKey="intake" document={document} onChange={onChange} integrations={[]} catalog={catalog} />;
+  function Panel() {
+    const [draft, setDraft] = useState(document);
+    return <AgentToolsPanel participantKey="intake" document={draft} onChange={next => {
+      onChange(next);
+      setDraft(next);
+    }} integrations={[]} catalog={catalog} />;
+  }
+  const panel = <Panel />;
   const view = render(responsive ? <FlowEditorLayout document={document} backHref="/flows" onEditFlowName={vi.fn()} onSaveDraft={vi.fn()} onPublish={vi.fn()} onShowIssues={vi.fn()}
     onAddNode={vi.fn()} onConnect={vi.fn()} onSelectNode={vi.fn()} onSelectEdge={vi.fn()} selectedNodeId="intake"
     inspector={panel} inspectorTitle="Intake" /> : panel);
@@ -52,15 +60,17 @@ async function setup(existing = false, response = () => Response.json(issued, { 
   return { input, save: screen.getByRole("button", { name: "Save tool" }), onChange, change, view };
 }
 
-test("a new HTTPS webhook is configured in the tool without a list of writable fields", async () => {
+test("saving a new URL closes the editor and shows the one-time token inline", async () => {
   const { save, change, onChange } = await setup();
   expect(screen.queryByText(/hidden|private/)).toBeNull();
   expect(screen.getByText("library_card")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Add field" })).toBeNull();
   expect(change).not.toHaveBeenCalled();
   fireEvent.click(save);
-  expect(await screen.findByLabelText("Tenant public key")).toHaveValue(current);
-  expect(screen.getByLabelText("Endpoint ID")).toHaveValue(id);
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByLabelText("Tenant public key")).toBeNull();
+  expect(screen.queryByLabelText("Endpoint ID")).toBeNull();
   expect(screen.queryByLabelText("Signing key")).toBeNull();
   expect(screen.getByLabelText("Callback token")).toHaveAttribute("type", "password");
   expect(screen.getByText(/only see this token once/i)).toBeVisible();
@@ -70,7 +80,7 @@ test("a new HTTPS webhook is configured in the tool without a list of writable f
   expect(init?.method).toBe("POST");
   expect(new Headers(init?.headers).get("x-csrf-token")).toBe("csrf");
   expect(JSON.parse(String(init?.body))).toEqual({ url });
-  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss callback token" }));
   expect(screen.queryByDisplayValue(issued.callback_token)).toBeNull();
   expect(onChange).toHaveBeenCalledTimes(1);
   const source = onChange.mock.calls[0]![0].source;
@@ -179,7 +189,7 @@ test("legacy signing secrets are never displayed as public keys", async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test("switching to a phone viewport cannot discard the one-time token before Done", async () => {
+test("switching to a phone viewport cannot discard the one-time token before dismissal", async () => {
   vi.stubGlobal("innerWidth", 1280);
   const { save, onChange } = await setup(false, undefined, true);
   fireEvent.click(save);
@@ -187,8 +197,25 @@ test("switching to a phone viewport cannot discard the one-time token before Don
   vi.stubGlobal("innerWidth", 390);
   fireEvent(window, new Event("resize"));
   expect(screen.getByLabelText("Callback token")).toHaveValue(issued.callback_token);
-  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss callback token" }));
   expect(onChange).toHaveBeenCalledOnce();
   expect(screen.queryByLabelText("Callback token")).toBeNull();
   expect(document.querySelector("[data-flow-editor-sidebar]")).toBeNull();
+});
+
+test("rotating a newly registered callback token clears its original inline copy", async () => {
+  const { save, change } = await setup();
+  fireEvent.click(save);
+  await screen.findByLabelText("Callback token");
+  change.mockResolvedValueOnce(Response.json(info)).mockResolvedValueOnce(Response.json({
+    ...issued, callback_token: "vxd_replacement",
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit data_request" }));
+  fireEvent.click(screen.getByRole("button", { name: "Manage credentials" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Rotate callback token" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm rotation" }));
+  await screen.findByDisplayValue("vxd_replacement");
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByDisplayValue(issued.callback_token)).toBeNull();
 });

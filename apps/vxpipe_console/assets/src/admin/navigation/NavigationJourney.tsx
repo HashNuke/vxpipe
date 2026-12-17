@@ -14,6 +14,7 @@ import { AdminShell } from "../AdminShell";
 import { DirectorySkeleton, TenantDirectoryView } from "./TenantDirectoryView";
 import { Pagination } from "../Pagination";
 import { TenantCreationForm } from "./TenantCreationPage";
+import type { SigningAction } from "../webhookSigning";
 import { TenantEditForm } from "./TenantEditPage";
 import { canCreateTenants, canWritePlatformServices } from "../authentication/access";
 import { Button } from "../Button";
@@ -41,6 +42,14 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   initialTenantKeys?: Record<string, TenantApiKey[]>;
   creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: { role: Role; user: User }; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
 }) {
+  const [webhookApi] = useState(() => ({
+    async webhookKeys(_key: string, _signal: AbortSignal, change?: { action: SigningAction }) {
+      const current = "whpk_" + "A".repeat(43) + "=";
+      const next = "whpk_" + "B".repeat(42) + "A=";
+      if (change?.action === "rotate") return { version: 2, public_keys: [next, current] };
+      return { version: change ? 3 : 1, public_keys: [change ? next : current] };
+    },
+  }));
   const [tenantKeys, setTenantKeys] = useState(initialTenantKeys);
   const [connectionsApi] = useState(() => connectedClientsFixture());
   const [directoryTenants, setDirectoryTenants] = useState(initialTenants);
@@ -135,7 +144,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
     if (!editTenant) return shell(<main>{heading("Workspace unavailable")}{empty("Tenant access unavailable", "This tenant may no longer be available to you. Choose another tenant to continue.")}</main>);
     if (tenantEditOutcome === "unavailable") return shell(<main>{heading("Tenant unavailable")}<div role="alert">{empty("Tenant unavailable", "This tenant could not be loaded.")}</div></main>);
     const detail = tenantDetails[editKey] ?? { name: editTenant.name, timezone: "UTC" };
-    return shell(<TenantEditForm tenantKey={editKey} initialName={detail.name} initialTimezone={detail.timezone}
+    return shell(<TenantEditForm webhookApi={webhookApi} tenantKey={editKey} initialName={detail.name} initialTimezone={detail.timezone}
       onCancel={() => navigate("/tenants")}
       onSave={async (input) => {
         if (tenantEditOutcome === "error") throw new Error("Storybook save unavailable");

@@ -1,8 +1,9 @@
+import { signingKeys, type SigningKeys } from "../webhookSigning";
 import type { EditorFetch } from "./editor-api";
 import { record } from "./validationFields";
 
 export type Webhook = { id: string; url: string };
-export type Verification = { id: string; public_keys: string[]; version: number };
+export type Verification = SigningKeys & { id: string };
 export type Credentials = Verification & { callback_token: string };
 export type WebhookAction = "create" | "manage" | "rotate" | "rotate-signing" | "retire-previous" | "disable";
 export type WebhookClient = ReturnType<typeof createWebhookClient>;
@@ -25,11 +26,8 @@ export function isWebhook(value: unknown): value is Webhook {
 }
 
 function verification(data: Record<string, unknown>, id: unknown): Verification {
-  const { public_keys, version } = data;
-  if (!validId(id) || typeof version !== "number" || !Number.isSafeInteger(version) || version < 1 ||
-      !Array.isArray(public_keys) || public_keys.length < 1 || public_keys.length > 2 ||
-      !public_keys.every(key => typeof key === "string" && /^whpk_[a-zA-Z0-9+/]{43}=$/.test(key))) throw new Error();
-  return { id, version, public_keys };
+  if (!validId(id)) throw new Error();
+  return { id, ...signingKeys(data) };
 }
 
 // Keep only URL and ID for this editor session. The one-time token never enters flow history.

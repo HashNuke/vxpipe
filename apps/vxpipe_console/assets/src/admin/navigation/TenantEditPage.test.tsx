@@ -339,3 +339,32 @@ test("directory requires affirmative can_edit and hides edits without it", () =>
     tenants={[{ key: "acme_demo_000001", name: "Acme" }]} />);
   expect(screen.queryByRole("link", { name: "Edit Acme" })).not.toBeInTheDocument();
 });
+
+test("tenant settings can rotate and retire webhook keys without editing a flow or saving the form", async () => {
+  const path = "/api/tenants/acme_demo_000001/webhook-signing-keys";
+  const old = "whpk_" + "A".repeat(43) + "=";
+  const fresh = "whpk_" + "B".repeat(42) + "A=";
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PATCH") throw new Error("unexpected tenant save");
+    if (input === path) return response({ version: 1, public_keys: [old] });
+    if (input === path + "/rotate") return response({ version: 2, public_keys: [fresh, old] });
+    if (input === path + "/retire-previous") return response({ version: 3, public_keys: [fresh] });
+    return response(strictDetail());
+  });
+  editRoute({ session: { user: users[0], role: roles[0] }, fetchImpl });
+  expect(await screen.findByLabelText("Tenant public key")).toHaveValue(old);
+  fireEvent.click(screen.getByRole("button", { name: "Rotate tenant signing key" }));
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm rotation" }));
+  expect(await screen.findByLabelText("Previous public key")).toHaveValue(old);
+  expect(screen.getByLabelText("Tenant public key")).toHaveValue(fresh);
+  expect(fetchImpl).toHaveBeenCalledWith(path + "/rotate", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ version: 1 }), headers: expect.objectContaining({ "x-csrf-token": "csrf-token" }),
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Retire previous key" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm retirement" }));
+  await waitFor(() => expect(screen.queryByLabelText("Previous public key")).toBeNull());
+  expect(fetchImpl).toHaveBeenCalledWith(path + "/retire-previous", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ version: 2 }),
+  }));
+});

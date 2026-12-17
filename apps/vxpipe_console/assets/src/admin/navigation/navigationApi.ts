@@ -1,3 +1,4 @@
+import { signingKeys, type SigningAction, type SigningKeys } from "../webhookSigning";
 import { parseCallDirectoryItem, parseTenantPage, type TenantDirectoryPage } from "../adminApi";
 import type { CallDirectoryItem } from "../callTypes";
 import type { NavigationItem } from "./navigationPolicy";
@@ -59,6 +60,17 @@ export class NavigationApi {
     const detail = parseTenantDetail(data);
     if (detail.key !== tenantKey) throw invalid();
     return detail;
+  }
+
+  async webhookKeys(tenantKey: string, signal: AbortSignal, change?: { action: SigningAction; version: number }): Promise<SigningKeys> {
+    const path = `/api/tenants/${encodeURIComponent(tenantKey)}/webhook-signing-keys`;
+    const response = await this.fetchImpl(change ? path + "/" + change.action : path, {
+      method: change ? "POST" : "GET", signal, credentials: "same-origin", cache: "no-store", redirect: "error",
+      headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": this.csrfToken },
+      body: change ? JSON.stringify({ version: change.version }) : undefined,
+    });
+    if (response.status !== 200) throw new NavigationError(response.status);
+    return signingKeys(await response.json());
   }
 
   async updateTenant(tenantKey: string, input: { name: string; timezone: string }): Promise<TenantDetail> {
