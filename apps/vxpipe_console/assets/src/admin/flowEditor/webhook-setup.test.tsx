@@ -11,9 +11,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const base = "/api/tenants/demo/data-destinations";
 const url = "https://library.example.com:8792/webhook";
 const id = "234f0ee6-f751-46ba-aa0d-9e2eaac5c321";
-const signing = "/api/tenants/demo/webhook-signing-keys";
 const current = "whpk_" + "A".repeat(43) + "=";
-const fresh = "whpk_" + "B".repeat(42) + "A=";
 const info = { version: 1, public_keys: [current] };
 const issued = { id, ...info };
 
@@ -104,71 +102,11 @@ test("a refused webhook setup preserves the draft without saving the tool", asyn
   expect(input).toHaveValue(url);
 });
 
-test("managing an existing URL reads public information without token controls", async () => {
-  const { change } = await setup(true);
-  change.mockResolvedValueOnce(Response.json(info));
-  fireEvent.click(screen.getByRole("button", { name: "Manage credentials" }));
-  expect(await screen.findByLabelText("Endpoint ID")).toHaveValue(id);
-  expect(screen.getByLabelText("Tenant public key")).toHaveValue(current);
-  expect(screen.queryByLabelText("Callback token")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Retire previous key" })).toBeNull();
-  expect(change.mock.calls[0]![0]).toBe(signing);
-  expect(change.mock.calls[0]![1]?.method).toBe("GET");
-  expect(change.mock.calls[0]![1]?.body).toBeUndefined();
-  expect(screen.queryByRole("button", { name: /Rotate callback/ })).toBeNull();
-});
-
-test("tenant-wide signing rotation requires confirmation before retirement", async () => {
-  const { change, onChange } = await setup(true);
-  change.mockResolvedValueOnce(Response.json(info))
-    .mockResolvedValueOnce(Response.json({ version: 2, public_keys: [fresh, current] }))
-    .mockResolvedValueOnce(Response.json({ version: 3, public_keys: [fresh] }))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  fireEvent.click(screen.getByRole("button", { name: "Manage credentials" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Rotate tenant signing key" }));
-  expect(screen.getByText(/every webhook in this tenant/i)).toBeVisible();
-  expect(change).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Confirm rotation" }));
-  expect(await screen.findByLabelText("Previous public key")).toHaveValue(current);
-  expect(screen.getByLabelText("Tenant public key")).toHaveValue(fresh);
-  expect(screen.queryByLabelText("Callback token")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Rotate tenant signing key" })).toBeNull();
-  expect(change.mock.calls[1]![0]).toBe(signing + "/rotate");
-  expect(change.mock.calls[1]![1]?.method).toBe("POST");
-  expect(JSON.parse(String(change.mock.calls[1]![1]?.body))).toEqual({ version: 1 });
-  fireEvent.click(screen.getByRole("button", { name: "Retire previous key" }));
-  expect(change).toHaveBeenCalledTimes(2);
-  fireEvent.click(screen.getByRole("button", { name: "Confirm retirement" }));
-  expect(await screen.findByLabelText("Tenant public key")).toHaveValue(fresh);
-  expect(screen.queryByLabelText("Previous public key")).toBeNull();
-  expect(change.mock.calls[2]![0]).toBe(signing + "/retire-previous");
-  expect(JSON.parse(String(change.mock.calls[2]![1]?.body))).toEqual({ version: 2 });
-  fireEvent.click(screen.getByRole("button", { name: "Disable webhook" }));
-  expect(change).toHaveBeenCalledTimes(3);
-  fireEvent.click(screen.getByRole("button", { name: "Confirm disable" }));
-  expect(await screen.findByText(/Each webhook includes a temporary token/)).toBeVisible();
-  expect(change.mock.calls[3]![0]).toBe(base + "/" + id);
-  expect(change.mock.calls[3]![1]?.method).toBe("DELETE");
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-test("a stale tenant version cannot silently retire a different key", async () => {
-  const { change, onChange } = await setup(true);
-  change.mockResolvedValueOnce(Response.json({ version: 2, public_keys: [fresh, current] }))
-    .mockResolvedValueOnce(new Response(null, { status: 409 }));
-  fireEvent.click(screen.getByRole("button", { name: "Manage credentials" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Retire previous key" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm retirement" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(/reload/i);
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-test("legacy signing secrets are never displayed as public keys", async () => {
-  const { save, onChange } = await setup(false, () => Response.json({
-    ...issued, public_keys: ["whsec_invalid"],
-  }, { status: 201 }));
+test("an existing webhook has no credential controls and removing the tool only changes the draft", async () => {
+  const { save, onChange, change } = await setup(true);
+  expect(screen.queryByRole("button", { name: /Manage credentials|Disable webhook|Rotate/ })).toBeNull();
   fireEvent.click(save);
-  expect(await screen.findByRole("alert")).toBeVisible();
-  expect(screen.queryByDisplayValue("whsec_invalid")).toBeNull();
-  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove data_request" }));
+  expect(agent(onChange.mock.lastCall![0].source, "intake").tools?.data_request).toBeUndefined();
+  expect(change).not.toHaveBeenCalled();
 });

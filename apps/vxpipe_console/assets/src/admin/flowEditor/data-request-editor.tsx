@@ -2,8 +2,7 @@ import { useState } from "react";
 import { useKeepInspectorMounted } from "./inspector-viewport";
 import type { InspectorProps } from "./inspectorTypes";
 import { validWebhookUrl, type WebhookClient } from "./webhook-client";
-import { useWebhookCredentials } from "./use-webhook-credentials";
-import { WebhookCredentials } from "./webhook-credentials";
+import { useWebhookRegistration } from "./use-webhook-registration";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -30,7 +29,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     transfers: names(saved.protected_transfers),
   } : defaults);
   const [open, setOpen] = useState(false);
-  const credentials = useWebhookCredentials(webhooks, draft.url);
+  const registration = useWebhookRegistration(webhooks, draft.url);
   const known = webhooks?.has(draft.url);
   const validUrl = validWebhookUrl(draft.url);
   const readable = Object.entries(document.source.call_variables?.sections ?? {}).filter(([section]) =>
@@ -52,7 +51,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   const destinations = owner.transfers ?? [];
   const choices = [...new Set([...destinations, ...draft.transfers])];
   const stale = draft.transfers.some(value => !destinations.includes(value));
-  const valid = webhooks && validUrl && !credentials.busy && !stale && selected && !writable && Number.isSafeInteger(Number(draft.timeout))
+  const valid = webhooks && validUrl && !registration.busy && !stale && selected && !writable && Number.isSafeInteger(Number(draft.timeout))
     && Number(draft.timeout) > 0 && draft.retries !== "" && Number.isSafeInteger(Number(draft.retries)) && Number(draft.retries) >= 0;
 
   function save() {
@@ -68,36 +67,34 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     onClose();
   }
 
-  return <Dialog open onOpenChange={visible => { if (!visible && !credentials.busy) onClose(); }}>
-    <DialogContent className={credentials.view ? "max-h-[90dvh] overflow-y-auto p-4 sm:p-6" : "block overflow-hidden p-0"} showCloseButton={!credentials.busy}>
-    {credentials.view ? <WebhookCredentials url={draft.url} state={credentials} /> :
+  return <Dialog open onOpenChange={visible => { if (!visible && !registration.busy) onClose(); }}>
+    <DialogContent className="block overflow-hidden p-0" showCloseButton={!registration.busy}>
     <form className="flex max-h-[90dvh] min-w-0 flex-col" onSubmit={event => {
       event.preventDefault();
       if (!valid) return;
       if (known) {
         save();
-      } else void credentials.submit("create", save);
+      } else void registration.submit(save);
     }}>
     <DialogHeader className="shrink-0 border-b p-4 text-left sm:px-6">
       <DialogTitle>{saved ? "Edit tool" : "Add tool"}</DialogTitle>
       <DialogDescription>platform · data_request</DialogDescription>
     </DialogHeader>
     <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
-    <fieldset disabled={credentials.busy} className="min-w-0 space-y-3 sm:space-y-4">
+    <fieldset disabled={registration.busy} className="min-w-0 space-y-3 sm:space-y-4">
     <div className="space-y-1">
       <label className="block font-medium">Webhook URL (required)
         <Input type="url" required autoComplete="off" maxLength={2048} className="mt-1.5 font-normal"
           placeholder="https://example.com/webhook" value={draft.url} aria-invalid={!!draft.url && !validUrl}
           onChange={event => {
-            credentials.show();
+            registration.clearError();
             setDraft({ ...draft, url: event.target.value });
           }} />
       </label>
       {!webhooks ? <p role="alert" className="text-destructive">Webhook setup is unavailable.</p> :
         draft.url && !validUrl ? <p role="alert" className="text-destructive">Enter an HTTPS URL without credentials or a fragment.</p> :
-        known ? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => void credentials.submit("manage")}>Manage credentials</Button> :
         <p className={hint}>Each webhook includes a temporary token to respond to that request.</p>}
-      {credentials.error && <p role="alert" className="text-destructive">{credentials.error}</p>}
+      {registration.error && <p role="alert" className="text-destructive">{registration.error}</p>}
     </div>
     <div className="space-y-1">
       <label className="block font-medium" id="success-label">Success field (required)</label>
@@ -153,10 +150,10 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     </fieldset>
     </div>
     <DialogFooter className="shrink-0 flex-row justify-end border-t p-4 sm:px-6">
-      <Button type="button" disabled={credentials.busy} variant="outline" onClick={onClose}>Cancel</Button>
-      <Button type="submit" disabled={!valid}>{credentials.busy ? "Saving…" : "Save tool"}</Button>
+      <Button type="button" disabled={registration.busy} variant="outline" onClick={onClose}>Cancel</Button>
+      <Button type="submit" disabled={!valid}>{registration.busy ? "Saving…" : "Save tool"}</Button>
     </DialogFooter>
-    </form>}
+    </form>
     </DialogContent>
   </Dialog>;
 }

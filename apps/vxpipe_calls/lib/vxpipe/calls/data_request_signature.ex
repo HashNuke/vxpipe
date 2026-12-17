@@ -17,6 +17,7 @@ defmodule Vxpipe.Calls.DataRequestSignature do
       {:ok,
        [
          {"content-type", "application/json"},
+         {"webhook-endpoint-id", endpoint_id},
          {"webhook-id", id},
          {"webhook-timestamp", time},
          {"webhook-signature", signatures}

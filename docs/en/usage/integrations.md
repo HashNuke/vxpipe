@@ -61,16 +61,22 @@ decision back to Vxpipe in a separate HTTP request.
 2. Review the sections the agent can read and choose **Save tool**.
    See [Webhook updates](flows/in-call-data-requests.md#webhook-updates)
    for the fields the receiver can change.
-3. Edit the tool and choose **Manage credentials** to copy the **Endpoint ID**.
-   Copy the **Tenant public key** from **Tenant Settings → Webhook signing**
-   or **Manage credentials**. Configure both values in the receiver before
-   accepting deliveries. Vxpipe keeps the private signing key.
+3. Save the flow. Copy the tenant public key from **Tenant Settings → Webhook signing**.
+   For a receiver that verifies Standard Webhooks v2a, use an authenticated
+   console session to request `GET /api/tenants/:tenant_key/data-destinations`.
+   Find the exact URL in `destinations` and configure the receiver with its
+   `id` and the public key. Vxpipe keeps the private signing key.
 
 Each registered URL in a tenant has its own endpoint ID. The flow stores
 only the URL. Each request carries its own temporary response token.
 Other flows using the same URL in that tenant reuse its registration.
-Discarding a draft leaves the registration intact. Managing webhooks requires
-permission to manage tenant services.
+Registering a URL requires permission to manage tenant services.
+
+To stop using a webhook, remove the tool and save the flow. If the published
+flow still uses it, publish the change too. Every five minutes Vxpipe retires
+registrations older than one hour that no latest saved draft, published
+revision or active call uses. The first hour gives you time to save the flow.
+If you register a retired URL again, update the receiver with its new ID.
 
 ### Verify a delivery
 
@@ -107,7 +113,7 @@ or if the encoded body exceeds 256 KiB. Keep payloads out of routine logs.
 
 Use a [Standard Webhooks v2a](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
 verifier with the configured endpoint ID and tenant public key. Never
-take either from an incoming request. Binding the endpoint ID to the
+trust the incoming `webhook-endpoint-id` as the expected ID. Binding the endpoint ID to the
 signature prevents replaying a delivery at another URL in the same tenant.
 
 1. Retain the exact request bytes. Require one each of `webhook-id`,
@@ -143,22 +149,15 @@ Try the [local example receiver](../../../examples/data_requests/README.md)
 with synthetic calls. Its test runs an HTTP exchange without real credentials.
 The example keeps its deduplication records in memory.
 
-### Rotate or disable credentials
+### Rotate tenant signing keys
 
 Use **Tenant Settings → Webhook signing** to rotate or retire signing keys.
-For URL-specific actions, edit the agent's `data_request` tool and choose
-**Manage credentials** under **Webhook URL**. Signing controls are also
-available there for service managers without access to Tenant Settings.
 
-- **Rotate tenant signing key** affects every receiver in this tenant.
-  Vxpipe signs new deliveries with the current and previous keys. Update
-  every receiver with the current public key, confirm verification and
-  choose **Retire previous key**. Remove the old public key from receivers.
-  Finish this step before rotating again.
-- **Disable webhook** stops delivery and revokes callbacks for this URL,
-  including outstanding requests. Before the next call, save the tool
-  with an active URL, update the receiver, review sharing and republish
-  affected flows.
+Choosing **Rotate tenant signing key** affects every receiver in this tenant.
+Vxpipe signs new deliveries with the current and previous keys. Update
+every receiver with the current public key, confirm verification and
+choose **Retire previous key**. Remove the old public key from receivers.
+Finish this step before rotating again.
 
 ### Upgrading from shared signing secrets
 

@@ -12,6 +12,7 @@ defmodule Vxpipe.Persistence.MCP.CatalogJobsConfigurationTest do
     assert Keyword.fetch!(settings, :cron) == [
              crontab: [
                {"0 2 * * *", Vxpipe.Persistence.ModelsDevWorker},
+               {"*/5 * * * *", Vxpipe.Persistence.DataDestinationCleanup},
                {"* * * * *", CatalogSweepWorker}
              ]
            ]

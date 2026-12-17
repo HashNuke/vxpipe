@@ -31,8 +31,9 @@ names and audio recording setting before using it with your tenant.
 4. In the flow editor, open **Account verification → Tools** and edit
    `data_request`. Enter the HTTPS `/webhook` URL. Only this agent can read
    `library_card`. Leave `verified` unset and use it as the success field.
-   Review the shared data and save the tool. Reopen **Manage credentials**
-   to copy the endpoint ID and tenant public key.
+   Review the shared data and save the tool. Follow the
+   [receiver setup](../docs/en/usage/integrations.md#register-the-receiver)
+   to configure the endpoint ID and tenant public key.
    Save and validate the flow before publishing.
 
 ## Approve a demo renewal
