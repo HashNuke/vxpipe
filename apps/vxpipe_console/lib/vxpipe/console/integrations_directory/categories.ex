@@ -4,9 +4,14 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Categories do
   alias Vxpipe.Console.IntegrationsDirectory.{Cache, Request}
 
   def list(principal, tenant, options \\ []) do
+    mode = Keyword.get(options, :mode, :browse)
+
+    fetcher =
+      Keyword.get(options, :fetcher, fn :categories, params -> Cache.categories(params, mode) end)
+
     with :ok <- UserAuthorization.authorize_tenant_service_read(principal, tenant),
          {:ok, categories} <-
-           collect(Keyword.get(options, :fetcher, &Cache.fetch/2), nil, nil, [], MapSet.new(), 0) do
+           collect(fetcher, nil, nil, [], MapSet.new(), 0) do
       {:ok,
        %{
          categories: Enum.sort_by(categories, &{&1["order"], &1["id"]}),
@@ -38,6 +43,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Categories do
               collect(fetcher, next, page_identity, next_items, MapSet.put(seen, next), count + 1)
       end
     else
+      :miss -> {:ok, []}
       false -> {:error, :invalid_page}
       {:error, _reason} = error -> error
     end

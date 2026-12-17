@@ -457,7 +457,7 @@ export function ScopedServicesApp({
               }} />
           </>
         ) : phase === "loading" ? (
-          <p role="status">{renderInventory ? "Loading integrations…" : "Loading services…"}</p>
+          <p role="status">Loading services…</p>
         ) : (
           <TenantSetupPage
             presentation="workspace"

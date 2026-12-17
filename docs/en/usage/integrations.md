@@ -10,6 +10,12 @@ It shows connected integrations, the **AI models** and **Telephony** categories,
 and a search of the public directory. Superadmins and platform service writers
 manage shared connections the same way from the installation's **Services**. Tenants can use shared platform connections for native AI, telephony and custom MCP servers.
 
+Opening **Connected integrations** uses local connections and cached categories.
+If the cache is empty or expired, only **AI models** and **Telephony** appear
+under **Categories**. Select **Refresh categories** beside the heading to fetch
+the latest categories without reloading your connections. Browsing or searching
+also loads missing categories. Console caches categories for up to 24 hours by default.
+
 ## Native AI, speech and telephony
 
 Choose a provider, enter its credential fields, optionally **Test**, then **Save**.

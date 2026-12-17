@@ -314,6 +314,49 @@ defmodule Vxpipe.Console.IntegrationsDirectory.CacheTest do
     refute_received {:request, _, _}
   end
 
+  test "category reads can stay local for a day or explicitly revalidate" do
+    clock = start_supervised!({Agent, fn -> 0 end})
+    owner = self()
+
+    loader = fn request, etag ->
+      send(owner, {request.resource, etag})
+      {:ok, %{body: request.params, etag: "v1"}}
+    end
+
+    cache = start_cache(loader, clock: fn -> Agent.get(clock, & &1) end)
+    assert :miss = Cache.categories(%{}, :cached, cache)
+    refute_received {"categories", _}
+    assert {:ok, page} = Cache.fetch(:categories, %{}, cache)
+    assert_received {"categories", nil}
+    assert {:ok, _} = Cache.fetch(:integrations, %{}, cache)
+    assert_received {"integrations", nil}
+    Agent.update(clock, fn _ -> 86_399_999 end)
+    assert {:ok, _} = Cache.fetch(:integrations, %{}, cache)
+    assert_received {"integrations", "v1"}
+    assert {:ok, ^page} = Cache.categories(%{}, :cached, cache)
+    assert {:ok, ^page} = Cache.fetch(:categories, %{}, cache)
+    refute_received {"categories", _}
+    Agent.update(clock, fn _ -> 86_400_000 end)
+    assert :miss = Cache.categories(%{}, :cached, cache)
+    refute_received {"categories", _}
+    assert {:ok, ^page} = Cache.categories(%{}, :refresh, cache)
+    assert_received {"categories", "v1"}
+    assert {:ok, ^page} = Cache.categories(%{}, :refresh, cache)
+    assert_received {"categories", "v1"}
+  end
+
+  test "a failed manual refresh preserves a still-fresh category page" do
+    cache =
+      start_cache(fn
+        _, nil -> {:ok, %{body: %{"items" => []}, etag: "v1"}}
+        _, "v1" -> {:error, :unavailable}
+      end)
+
+    assert {:ok, page} = Cache.fetch(:categories, %{}, cache)
+    assert {:error, :unavailable} = Cache.categories(%{}, :refresh, cache)
+    assert {:ok, ^page} = Cache.categories(%{}, :cached, cache)
+  end
+
   defp start_cache(loader, options \\ []) do
     supervisor = start_supervised!({Task.Supervisor, []})
 
