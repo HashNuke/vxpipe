@@ -47,19 +47,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
     end
   end
 
+  def authority({ip, port}), do: "#{:inet.ntoa(ip)}:#{port}"
+
   def settings(%{peers: [peer]} = config, credential) do
     service = "sip:" <> config.domain
+    # Asterisk authenticates INVITE with an origin challenge. Sipper's
+    # proxy-only mode would strip that credential. Scope it to the PBX's
+    # numeric Contact so a signed dialog can acknowledge that exact peer.
+    invite = %{credential | service: "sip:" <> authority(peer)}
 
     account = [
       aor: "sip:#{config.username}@#{config.domain}",
       registrar: service,
       outbound_proxy: service,
-      dialog_routing: :pinned_proxy,
       transport: :tls,
       profile: :tls_legacy_digest,
       tls: [trust: {:cacertfile, config.ca_file}],
       next_hop: peer,
-      credentials: [credential, %{credential | scope: :proxy}]
+      credentials: [credential, invite, %{credential | scope: :proxy}]
     ]
 
     port = source_port()

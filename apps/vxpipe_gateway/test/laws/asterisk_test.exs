@@ -35,4 +35,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskLawsTest do
 
     law(private_transfer(), expects: OutgoingLegDialer.supported?(:asterisk, :transfer, true))
   end
+
+  # Peer list comes from the approved, fixed TLS route. Tests check the SIP
+  # URI, the certificate reference and the origin challenge scope together.
+  laws "a private INVITE targets exactly one approved PBX" do
+    law(fixed_peer(),
+      expects: Registration.invite_origin(:asterisk, [:approved], :name) == {:peer, :approved}
+    )
+
+    law(missing_peer(),
+      expects: Registration.invite_origin(:asterisk, [], :name) == :error
+    )
+
+    law(multiple_peers(),
+      expects: Registration.invite_origin(:asterisk, [:one, :two], :name) == :error
+    )
+
+    law(carrier_domain(),
+      expects: Registration.invite_origin(:telnyx, [:peer], :name) == {:domain, :name}
+    )
+  end
 end

@@ -11,6 +11,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
     Jitter,
     Ports,
     ProbeAudio,
+    Registration,
     RTCP,
     RTP,
     SDP,
@@ -329,8 +330,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   end
 
   defp submit(%{direction: :outgoing} = state) do
+    case Registration.target(state.config, state.dial.to) do
+      :error -> finish(state, :failed)
+      target -> submit_outgoing(state, target)
+    end
+  end
+
+  defp submit_outgoing(state, target) do
     config = state.config
-    target = "sip:#{state.dial.to}@#{config.domain}"
 
     offer =
       SDP.description(
