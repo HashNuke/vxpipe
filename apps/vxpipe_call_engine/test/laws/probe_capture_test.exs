@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.ProbeCaptureLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
-  alias Vxpipe.CallEngine.Diagnostics.ProbePort
+  alias Vxpipe.CallEngine.Diagnostics.{ProbeEvidence, ProbePort}
   @moduletag :laws
 
   # Inputs model the pending count and proposed byte total. The runtime
@@ -33,6 +33,16 @@ defmodule Vxpipe.CallEngine.ProbeCaptureLawsTest do
     law(no_timestamp(),
       expects: ProbePort.timing(:sip, :provider_reply, 24000, nil) === {24000, nil}
     )
+  end
+
+  # Every withheld or dropped frame creates a local discontinuity. The
+  # runtime tests exercise the atomic counters and room token exchange.
+  laws "a gate or observer gap cannot claim continuous coverage" do
+    law(unseen(), expects: ProbeEvidence.coverage(0, 0, true, 1) === "unavailable")
+    law(denied(), expects: ProbeEvidence.coverage(2, 0, false, 1) === "withheld")
+    law(gap(), expects: ProbeEvidence.coverage(2, 2, true, 1) === "partial")
+    law(expired(), expects: ProbeEvidence.coverage(2, 1, true, 0) === "partial")
+    law(intact(), expects: ProbeEvidence.coverage(2, 2, true, 0) === "observed")
   end
 
   # The committed interval identifies exactly one active sender.

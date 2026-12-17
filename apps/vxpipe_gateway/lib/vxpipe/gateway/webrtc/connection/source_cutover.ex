@@ -81,14 +81,6 @@ defmodule Vxpipe.Gateway.WebRTC.Connection.SourceCutover do
          ) do
       :ok ->
         if before_deadline?(scope.deadline_ms) do
-          _ =
-            Vxpipe.CallEngine.Diagnostics.ProbeCapture.advance(
-              Map.get(state, :session),
-              Map.get(state, :connection_id),
-              scope.receipt.old_epoch,
-              scope.active_epoch
-            )
-
           active = %{held?: false, token: scope.token, receipt: nil, status: :active}
 
           {:ok, scope.active_epoch,

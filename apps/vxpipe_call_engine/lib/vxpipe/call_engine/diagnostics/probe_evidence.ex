@@ -29,12 +29,16 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeEvidence do
     stages =
       for stage <- @caller ++ @reply do
         row = Map.fetch!(evidence, stage)
+        excluded = ProbePort.excluded(port, stage)
+        dropped = ProbePort.observer_dropped(port, stage)
 
         %{
           direction: if(stage in @caller, do: "caller", else: "reply"),
           stage: Atom.to_string(stage),
           frames: row.frames,
-          coverage: coverage(row, raw, lost),
+          excluded: excluded,
+          observer_dropped: dropped,
+          coverage: coverage(row.frames, row.count, raw, dropped + excluded),
           windows: if(raw, do: windows(row.queue), else: [])
         }
       end
@@ -50,10 +54,11 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeEvidence do
     }
   end
 
-  defp coverage(%{frames: 0}, _, _), do: "unavailable"
-  defp coverage(_, false, _), do: "withheld"
-  defp coverage(row, true, lost) when lost > 0 or row.count < row.frames, do: "partial"
-  defp coverage(_, true, _), do: "observed"
+  @doc false
+  def coverage(0, _, _, _), do: "unavailable"
+  def coverage(_, _, false, _), do: "withheld"
+  def coverage(frames, count, true, lost) when lost > 0 or count < frames, do: "partial"
+  def coverage(_, _, true, _), do: "observed"
 
   defp windows(queue) do
     queue

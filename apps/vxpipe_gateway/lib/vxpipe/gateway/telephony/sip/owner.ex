@@ -169,7 +169,6 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   def handle_info({:vxpipe_sts_source_arm, scope}, state) do
     case SourceEpoch.arm(state.source_epoch, state.source_gate, scope) do
       {:ok, epoch, gate} ->
-        _ = ProbeAudio.advance(state.binding, state.source_gate.old_epoch, epoch)
         SourceEpoch.reply(scope, :vxpipe_sts_source_arm_ack, {:ok, epoch})
         {:noreply, %{state | source_epoch: epoch, source_gate: gate}}
 
