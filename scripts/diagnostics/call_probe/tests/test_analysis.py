@@ -155,3 +155,16 @@ def test_human_speech_codec_control():
     frames = pcm.reshape((-1, 160)).astype(float)
     filtered = (frames - frames.mean(axis=1, keepdims=True)).astype(np.int16).flatten()
     assert compare(reference, Audio(filtered, 8000))["status"] == "clean"
+
+
+def test_narrowband_baseline_preserves_sibilants_and_detects_real_loss(speech):
+    # A 6 kHz consonant has no representation on an 8 kHz phone line.
+    samples = (speech.astype(float) / 3).astype(np.int16)
+    samples[3200:4160] += (6000 * np.sin(np.arange(960) * 0.75 * np.pi)).astype(np.int16)
+    source = Audio(samples, 16000)
+    phone = source.resample(8000).copy()
+    assert compare(source, Audio(phone, 8000))["issues"] == []
+    phone[4800:5280] = 0
+    assert compare(source, Audio(phone, 8000))["issues"] == [
+        {"kind": "dropout", "start_ms": 600, "end_ms": 660}
+    ]
