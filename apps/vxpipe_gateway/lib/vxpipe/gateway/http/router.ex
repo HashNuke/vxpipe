@@ -92,6 +92,13 @@ defmodule Vxpipe.Gateway.HTTP.Router do
     do: Vxpipe.Gateway.HTTP.TenantDirectory.show(conn, options.tenant_directory, tenant)
 
   def call(
+        %Plug.Conn{path_info: ["api", "tenants", tenant, "sip-accounts" | segments]} = conn,
+        options
+      ) do
+    Vxpipe.Gateway.HTTP.SIPAccounts.route(conn, options.account_management, tenant, segments)
+  end
+
+  def call(
         %Plug.Conn{path_info: ["api", "tenants", tenant, "providers" | segments]} = conn,
         options
       ) do
