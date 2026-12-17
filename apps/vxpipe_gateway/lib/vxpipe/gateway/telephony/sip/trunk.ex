@@ -5,7 +5,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
 
   alias Vxpipe.Calls.TelephonyServices
   alias Vxpipe.Gateway.Telephony.{LegRegistry, ServiceRegistry, SIP}
-  alias Vxpipe.Gateway.Telephony.SIP.{Owner, Registration}
+  alias Vxpipe.Gateway.Telephony.SIP.{Asterisk, Owner, Registration}
 
   def start_link({config, ingress}), do: GenServer.start_link(__MODULE__, {config, ingress})
 
@@ -15,6 +15,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   end
 
   def port(trunk), do: GenServer.call(trunk, :port)
+
+  def retire(pid) do
+    GenServer.call(pid, :retire, 15_000)
+  catch
+    :exit, _ -> DynamicSupervisor.terminate_child(SIP.Supervisor, pid)
+  end
 
   def dial(options, dial) do
     GenServer.call(via(options), {:dial, dial}, 3000)
@@ -29,12 +35,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   defp key(options),
     do:
       {__MODULE__, options[:tenant], options[:service], options[:trunk], options[:from],
-       options[:sip_credential_id]}
+       options[:sip_credential_id], options[:peer_key]}
 
   @impl true
   def init({config, ingress}) do
     Process.flag(:trap_exit, true)
     Process.flag(:sensitive, true)
+    Asterisk.track(config)
     {:ok, %{config: config, ingress: ingress, delay: 1000}, {:continue, :provision}}
   end
 
@@ -48,13 +55,18 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   # dial until the tenant service is available and the trunk ID matches.
   @impl true
   def handle_continue(:provision, pending) do
+    Asterisk.update(pending.config, :registering)
+
     with {:ok, service} <- resolve(pending.config, pending.ingress),
          {:ok, options} <- provision(service, pending),
          {:ok, state} <- open(options) do
       {:ok, _} = Registry.register(LegRegistry, key(service.adapter_options), nil)
+      Asterisk.update(pending.config, :registered)
       {:noreply, state}
     else
-      _ ->
+      failure ->
+        status = if failure == {:stop, :rejected}, do: :rejected, else: :unreachable
+        Asterisk.update(pending.config, status)
         Logger.warning("SIP listener unavailable, retrying tenant service and registration")
         Process.send_after(self(), :provision, pending.delay)
         {:noreply, %{pending | delay: min(pending.delay * 2, 30000)}}
@@ -65,16 +77,23 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
     options = [service: service, ingress: pending.ingress.handler] ++ pending.config
     id = service.adapter_options[:sip_credential_id]
 
-    if is_binary(id) and SIP.Configuration.telnyx?(options) do
-      repository =
-        Keyword.take(pending.ingress.registry.repository_options, [:telephony_service_repository])
+    repository =
+      Keyword.take(pending.ingress.registry.repository_options, [:telephony_service_repository])
 
-      with {:ok, credential} <-
-             Registration.credential(options[:tenant], options[:name], id, repository) do
-        {:ok, Keyword.put(options, :credential, credential)}
+    result =
+      cond do
+        service.identity.provider == :asterisk ->
+          Asterisk.Login.credential(options[:revision], Map.new(options), repository)
+
+        is_binary(id) and SIP.Configuration.telnyx?(options) ->
+          Registration.credential(options[:tenant], options[:name], id, repository)
+
+        true ->
+          {:ok, nil}
       end
-    else
-      {:ok, options}
+
+    with {:ok, credential} <- result do
+      {:ok, Keyword.put(options, :credential, credential)}
     end
   end
 
@@ -88,7 +107,10 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
              ingress.registry.repository_options
            ),
          {:ok, service} <- ServiceRegistry.configure(ingress.registry, snapshot),
-         true <- is_binary(service.outbound_number),
+         true <- service.identity.provider == Keyword.get(config, :provider, :telnyx),
+         true <- service.identity.scope == {:tenant, config[:tenant]},
+         true <- service.identity.service_id == config[:name],
+         true <- service.identity.provider == :asterisk or is_binary(service.outbound_number),
          true <-
            authorized?(
              service.identity.connection_type,
@@ -122,6 +144,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
       not profile_allowed?(transport, options[:media], not is_nil(login)) ->
         {:stop, :insecure_sip_transport}
 
+      options[:service].identity.provider == :asterisk ->
+        if Asterisk.approved?(options),
+          do: open_registered(Map.new(options), Asterisk.Login.locator(options[:revision])),
+          else: {:stop, :unapproved_sip_server}
+
       transport == :udp and SIP.Configuration.local?(options) ->
         open_local(options)
 
@@ -138,7 +165,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
          id
        ) do
     settings = Registration.settings(config, credential)
-    config = config |> Map.delete(:credential) |> Map.put(:username, credential.username)
+    config = config |> Map.delete(:credential) |> Map.put_new(:username, credential.username)
 
     with {:ok, pid} <- start_account(settings) do
       case Registration.listen(pid, config.peers) do
@@ -151,9 +178,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
              registration: binding
            })}
 
-        :error ->
+        {:error, status} ->
           Sipper.close(pid, 2500)
-          {:stop, :sip_registration_unavailable}
+          {:stop, status}
       end
     end
   end
@@ -200,6 +227,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   end
 
   @impl true
+  def handle_call(:retire, _, state) do
+    if Map.has_key?(state, :registration), do: Registration.unregister(state.registration)
+    {:stop, :normal, :ok, state}
+  end
+
   def handle_call(:port, _, %{delay: _} = state), do: {:reply, {:error, :unavailable}, state}
   def handle_call(:port, _, state), do: {:reply, state.local_port, state}
 
@@ -213,6 +245,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
 
   def handle_info({:DOWN, ref, :process, _, _}, %{monitor: ref} = state),
     do: {:stop, :account_down, state}
+
+  def handle_info({:DOWN, _, :process, _, _}, state), do: {:stop, :normal, state}
 
   def handle_info({:sipper_registration, binding, {event, _}}, %{registration: binding} = state)
       when event in [:lost, :ended], do: {:stop, :registration_lost, state}

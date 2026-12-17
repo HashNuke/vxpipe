@@ -48,18 +48,45 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
            Sipper.listen(pid, self(), binding: binding, peers: peers, routing: :loose_proxy) do
       {:ok, binding, port}
     else
-      _ -> :error
+      {:error, :rejected} -> {:error, :rejected}
+      _ -> {:error, :unreachable}
     end
   end
 
   defp await_grant(binding) do
     receive do
-      {:sipper_registration, ^binding, {:registered, _}} -> :ok
-      {:sipper_registration, ^binding, _} -> :error
+      {:sipper_registration, ^binding, {:registered, _}} ->
+        :ok
+
+      {:sipper_registration, ^binding, {:ended, {_, %Sipper.Error{} = error}}} ->
+        {:error, failure(error)}
+
+      {:sipper_registration, ^binding, _} ->
+        :error
     after
       8000 -> :error
     end
   end
+
+  def failure(%Sipper.Error{kind: kind})
+      when kind in [:auth_rejected, :auth_exhausted, :auth_scope],
+      do: :rejected
+
+  def failure(%Sipper.Error{status: status}) when status in [401, 403, 407], do: :rejected
+  def failure(_), do: :unreachable
+
+  def unregister(binding) do
+    with :ok <- Sipper.unregister(binding) do
+      receive do
+        {:sipper_registration, ^binding, {:ended, _}} -> :ok
+      after
+        1500 -> :unconfirmed
+      end
+    end
+  end
+
+  def settings(%{provider: :asterisk} = config, credential),
+    do: Vxpipe.Gateway.Telephony.SIP.Asterisk.Login.settings(config, credential)
 
   def settings(%{domain: @domain, peers: [peer | _]} = config, credential) do
     account = [

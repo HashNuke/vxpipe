@@ -14,7 +14,7 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredServiceProfile do
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
-          provider: :telnyx | :twilio,
+          provider: :telnyx | :twilio | :asterisk,
           provider_connection_id: String.t(),
           adapter: module(),
           adapter_options: keyword(),

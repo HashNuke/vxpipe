@@ -471,7 +471,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
     event = %Event{
       kind: kind,
-      provider: :telnyx,
+      provider: binding.provider,
       connection_type: "sip",
       remote_attempt_id: state.attempt,
       provider_call_control_id: nil,

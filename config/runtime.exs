@@ -658,3 +658,13 @@ if trunks = nonempty_env.("VXPIPE_SIP_TRUNKS") do
       raise "VXPIPE_SIP_TRUNKS must be a JSON array"
   end
 end
+
+if servers = nonempty_env.("VXPIPE_ASTERISK_SERVERS") do
+  case JSON.decode(servers) do
+    {:ok, entries} when is_list(entries) ->
+      config :vxpipe_gateway, Vxpipe.Gateway.Application, asterisk_servers: entries
+
+    _ ->
+      raise "VXPIPE_ASTERISK_SERVERS must be a JSON array"
+  end
+end

@@ -10,7 +10,7 @@ defmodule Vxpipe.Gateway.Telephony.IngressIdentity do
           service_id: String.t(),
           ingress_key: String.t(),
           scope: scope(),
-          provider: :telnyx | :twilio,
+          provider: :telnyx | :twilio | :asterisk,
           provider_connection_id: String.t(),
           connection_type: atom(),
           service_reference: Vxpipe.CallEngine.Telephony.ServiceReference.t() | nil
