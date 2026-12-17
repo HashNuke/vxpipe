@@ -530,7 +530,7 @@ defmodule Vxpipe.Calls.Flows do
         flow_revision: flow.revision,
         participant_ref: participant_ref,
         service: connection.service,
-        number: connection.number,
+        number: connection.number || connection.sip_credential_id,
         published_at: nil
       }
     end)
@@ -545,6 +545,15 @@ defmodule Vxpipe.Calls.Flows do
        })
        when is_binary(service) and is_binary(number),
        do: true
+
+  defp inbound_telephony?(%{
+         service: service,
+         mode: :receive,
+         admission: :start_call,
+         connection_type: "sip",
+         sip_credential_id: id
+       }),
+       do: Vxpipe.CallEngine.Telephony.AsteriskAccount.matches?(service, id)
 
   defp inbound_telephony?(_connection), do: false
 

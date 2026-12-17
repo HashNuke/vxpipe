@@ -21,5 +21,13 @@ defmodule Vxpipe.Providers.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
 
-  defp deps, do: [{:req, "~> 0.7.4", only: :test}]
+  defp deps do
+    [
+      {:req, "~> 0.7.4", only: :test},
+      {:lynx, "~> 0.2.0",
+       only: :test,
+       compile:
+         "MIX_ENV=test mix do compile.erlang + compile.elixir + compile.app && ln -sfn _build/test/lib/lynx/ebin ebin"}
+    ]
+  end
 end

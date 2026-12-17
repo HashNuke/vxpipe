@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.Schema.TelephonyLeg do
     ])
     |> validate_identity()
     |> unique_constraint(:remote_attempt_id, name: :telephony_direct_attempt_index)
-    |> validate_inclusion(:provider, ["telnyx", "twilio"])
+    |> validate_inclusion(:provider, ["telnyx", "twilio", "asterisk"])
     |> validate_inclusion(:state, ["admitting", "active", "ended"])
     |> validate_lengths()
     |> foreign_key_constraint(:tenant_id)

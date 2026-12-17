@@ -153,6 +153,14 @@ defmodule Vxpipe.Calls.TelephonyService do
 
   def credential_matches?(_service, _payload), do: false
 
+  defp provider_metadata?(%{provider: "asterisk"} = service) do
+    service.connection_type == "sip" and
+      Vxpipe.CallEngine.Telephony.AsteriskAccount.matches?(service.name, service.id) and
+      service.id == service.provider_connection_id and service.id == service.credential_id and
+      service.id == service.sip_credential_id and is_nil(service.outbound_number) and
+      is_nil(service.public_key)
+  end
+
   defp provider_metadata?(%{connection_type: "sip"} = service) do
     service.provider == "telnyx" and is_binary(service.outbound_number) and
       is_nil(service.credential_name) and

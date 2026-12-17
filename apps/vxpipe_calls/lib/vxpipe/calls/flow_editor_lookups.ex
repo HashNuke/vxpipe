@@ -27,6 +27,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
          {:ok, telephony} <- list_member_services(tenant, options, privileged),
          {:ok, applications} <- list_member_applications(tenant, options, privileged),
          {:ok, logins} <- TelnyxSIPLogins.list(tenant, bindings.bindings, :editor, options),
+         {:ok, accounts} <- editor_accounts(tenant, options),
          {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
       names =
         bindings.bindings
@@ -40,6 +41,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
        %{
          tenant: bindings.tenant,
          credential_names: names,
+         asterisk_accounts: accounts,
          telephony_services:
            (Enum.map(
               telephony.telephony_services,
@@ -68,6 +70,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
          {:ok, telephony} <- OperatorAdministration.list_services(authority, tenant, options),
          {:ok, applications} <- OperatorTelephonyApplications.list(authority, tenant, options),
          {:ok, logins} <- TelnyxSIPLogins.list(tenant, bindings.bindings, :editor, options),
+         {:ok, accounts} <- editor_accounts(tenant, options),
          {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
       names =
         bindings.bindings
@@ -78,6 +81,7 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
        %{
          tenant: bindings.tenant,
          credential_names: names,
+         asterisk_accounts: accounts,
          telephony_services:
            (Enum.map(
               telephony.telephony_services,
@@ -99,6 +103,14 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
   end
 
   def list(_authority, _tenant, _options), do: {:error, :installation_operator_required}
+
+  defp editor_accounts(tenant, options) do
+    case Vxpipe.Calls.SIPAccounts.list(tenant, options) do
+      {:ok, rows} -> {:ok, Enum.map(rows, &Map.take(&1, [:id, :service, :name, :extension]))}
+      {:error, :repository_unavailable} -> {:ok, []}
+      error -> error
+    end
+  end
 
   defp attach_logins(%{key: "telnyx", provider: "telnyx"} = service, [_ | _] = logins),
     do: Map.put(service, :sip_credentials, logins)

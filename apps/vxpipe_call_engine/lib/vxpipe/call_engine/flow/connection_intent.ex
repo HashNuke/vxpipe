@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
 
   alias Vxpipe.CallEngine.Flow.NumberFromVariable
   alias Vxpipe.CallEngine.FlowValidation
+  alias Vxpipe.CallEngine.Telephony.AsteriskAccount
 
   @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
 
@@ -157,6 +158,25 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
         code,
         message,
         path ++ ["admission"]
+      )
+    end
+  end
+
+  defp destination(input, "asterisk_" <> id, mode, code, message, path, options)
+       when byte_size(id) == 36 do
+    if AsteriskAccount.destination?(
+         input,
+         id,
+         mode,
+         Keyword.get(options, :outgoing_callee?, false)
+       ) do
+      {:ok, Map.get(input, :number), nil}
+    else
+      FlowValidation.invalid(
+        code,
+        message,
+        path,
+        "select a saved SIP account and supply an extension only for a transfer"
       )
     end
   end
