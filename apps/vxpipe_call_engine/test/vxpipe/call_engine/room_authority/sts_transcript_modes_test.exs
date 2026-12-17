@@ -799,6 +799,40 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
       assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
     end
 
+    @tag :lookup_gap
+    test "#{mode} retains a callback through a temporary loss of the native audio route" do
+      ctx = room(true, Voice.tools(%{}), :morse, unquote(mode), :deny_audio)
+      assert {:dispatch, attempt} = DataWait.request(ctx.data.context)
+      request = Map.put(ctx.data, :id, attempt.id)
+      state = :sys.get_state(ctx.authority)
+      privacy = state.participant_transfer_runtime.plan.participants["privacy"]
+      monitor = Process.monitor(ctx.capability)
+
+      assert {:ok, _} =
+               MediaPolicyAuthority.admit(state.media_policy_authority, privacy.participant_id)
+
+      assert_receive {:DOWN, ^monitor, :process, _, _}, 2_000
+
+      recovering = :sys.get_state(ctx.authority)
+      assert recovering.speech_to_speech_capability == nil
+      assert recovering.speech_to_speech_runtime.activation_id == attempt.activation_id
+      assert {:ok, %{success: true, queued_at: nil} = pending} = Voice.respond(request)
+      assert [%{notice: notice}] = :sys.get_state(ctx.authority).data_events
+      assert notice.activation_id == attempt.activation_id
+      assert {:ok, ^pending} = Voice.respond(request)
+      refute_received {:test_audio_output_finish, _, _}
+
+      assert {:ok, _} =
+               MediaPolicyAuthority.leave(state.media_policy_authority, privacy.participant_id)
+
+      assert_receive {:test_audio_output_finish, _, _}, 4_000
+      restored = :sys.get_state(ctx.authority).speech_to_speech_capability
+      assert restored.activation_id == attempt.activation_id
+      refute restored.pid == ctx.capability
+      assert {:ok, %{queued_at: %DateTime{}, global_revision: 1}} = Voice.respond(request)
+      refute_received {:test_audio_output_finish, _, _}
+    end
+
     @tag lookup_rebind: true
     test "#{mode} replacing a speaking allocation retires only its cue", _ do
       CallEngine.TestDataRequestHTTP.configure()
