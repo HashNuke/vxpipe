@@ -24,7 +24,7 @@ After checking the selected QA revision and both private routes, start the recei
 uv run --frozen python -m call_probe.answer
 ```
 
-Wait for the registration confirmation. This command handles a single transfer from 2001 to 1002. It sends a half-second tone on answer, counts incoming audio frames in memory and closes after hangup. It times out after four minutes. It has no speech provider and writes no audio files. Check the final registration removal confirmation before starting another receiver. A failed or interrupted cleanup requires checking the PBX contact list.
+Wait for the registration confirmation. This command handles a single transfer from 2001 to 1002. For the isolated QA transfer test, append `--accept` to schedule one keypad 1 after 1.5 seconds of quiet following the briefing if the witness negotiated telephone events. Without that flag the transfer should time out and return to the original agent. It sends a half-second tone on answer, counts incoming audio frames in memory and closes after hangup. It times out after four minutes. It has no speech provider and writes no audio files. Check the final registration removal confirmation before starting another receiver. A failed or interrupted cleanup requires checking the PBX contact list.
 
 ## Verify the PBX identity mapping
 

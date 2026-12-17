@@ -71,6 +71,17 @@ def parse_answer(cfg, sdp):
         raise ValueError("unapproved PBX media answer") from None
 
 
+def digit_one_available(sdp, port):
+    lines = sdp.lower().splitlines()
+    mappings = [line for line in lines if line.startswith("a=rtpmap:101 ")]
+    sets = [line for line in lines if line.startswith("a=fmtp:101 ")]
+    return (
+        f"m=audio {port} rtp/savp 0 101" in lines
+        and mappings == ["a=rtpmap:101 telephone-event/8000"]
+        and sets in ([], ["a=fmtp:101 0-15"], ["a=fmtp:101 0-16"])
+    )
+
+
 def bind_pair(ip):
     for _ in range(32):
         port = 30000 + 2 * secrets.randbelow(10000)
@@ -98,6 +109,8 @@ class Media:
         self.packets = {}
         self.first = asyncio.Event()
         self.remote_ssrc = None
+        self.telephone_events = False
+        self._accept_tick = None
         self.next = None
         self.empty_ticks = 0
 
@@ -107,6 +120,7 @@ class Media:
     def start(self, answer):
         cfg = self.owner.cfg
         port, remote_key = parse_answer(cfg, answer)
+        self.telephone_events = digit_one_available(answer, port)
         self.audio.connect((cfg.ip, port))
         self.control.connect((cfg.ip, port + 1))
         self.sender = pylibsrtp.Session(
@@ -114,6 +128,32 @@ class Media:
         )
         self.receiver = pylibsrtp.Session(
             pylibsrtp.Policy(remote_key, pylibsrtp.Policy.SSRC_ANY_INBOUND)
+        )
+
+    def accept_transfer(self):
+        if not self.telephone_events or self._accept_tick is not None:
+            raise ValueError("private keypad acceptance unavailable")
+        self._accept_tick = 0
+
+    def outgoing(self, sequence, timestamp, marker, payload):
+        # RFC 4733 shares the audio sequence and clock. Repeat the final
+        # event twice for loss recovery, keeping its onset and duration.
+        step = self._accept_tick
+        kind = 0
+        if step is not None and step <= 8:
+            self._accept_tick += 1
+            if step == 8:
+                marker = 1
+            else:
+                kind = 101
+                marker = int(step == 0)
+                timestamp -= 160 * step
+                duration = min(step + 1, 6) * 160
+                payload = bytes(
+                    [1, 10 | (128 if step >= 5 else 0)]
+                ) + duration.to_bytes(2, "big")
+        return RtpPacket(
+            kind, marker, sequence & 0xFFFF, timestamp & 0xFFFFFFFF, self.ssrc, payload
         )
 
     async def send(self):
@@ -124,9 +164,7 @@ class Media:
         while True:
             frames, pts = encoder.encode(await self.owner.mic.recv())
             for payload in frames:
-                packet = RtpPacket(
-                    0, marker, sequence, (start + pts) & 0xFFFFFFFF, self.ssrc, payload
-                )
+                packet = self.outgoing(sequence, start + pts, marker, payload)
                 await asyncio.get_running_loop().sock_sendall(
                     self.audio, self.sender.protect(packet.serialize())
                 )
