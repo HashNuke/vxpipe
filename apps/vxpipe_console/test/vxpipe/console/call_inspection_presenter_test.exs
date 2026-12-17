@@ -923,6 +923,13 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
            ]
   end
 
+  test "quality excludes private data and exposes duration instead of machine timestamps" do
+    stream = %{start_ms: -1234, end_ms: -34, expected: 60, address: "private"}
+    response = result() |> Map.put(:audio_quality, [stream]) |> CallInspectionPresenter.present()
+    assert response["audio_quality"] == [%{"expected" => 60, "duration_ms" => 1200}]
+    refute Map.has_key?(CallInspectionPresenter.present(result()), "audio_quality")
+  end
+
   defp result do
     snapshot = variable_snapshot()
 

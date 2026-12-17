@@ -16,6 +16,30 @@ defmodule Vxpipe.Console.CallInspectionQueryTest do
 
   @tenant_key "tenantkey1234567"
 
+  test "legacy backends without quality still support inspection" do
+    assert [] ==
+             Vxpipe.Console.CallInspection.audio_quality(principal(), "call-public-id",
+               backend: {__MODULE__, []}
+             )
+  end
+
+  test "loads only quality streams belonging to the inspected call" do
+    for {id, expected} <- [{"call-public-id", [%{expected: 20}]}, {"foreign", []}] do
+      backend =
+        backend(
+          inspect_call: {:ok, detail_page()},
+          fetch_prepared_call: {:ok, prepared_call()},
+          fetch_call_history: {:ok, call_history()},
+          audio_quality: {:ok, %{call_id: id, streams: [%{expected: 20}]}}
+        )
+
+      assert {:ok, result} =
+               CallInspectionQuery.run(principal(), "call-public-id", backend: backend)
+
+      assert result.audio_quality == expected
+    end
+  end
+
   test "assembles the authorized database inspection, resolved plan, history and usage" do
     backend =
       backend(

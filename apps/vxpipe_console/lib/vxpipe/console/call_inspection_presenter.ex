@@ -53,6 +53,24 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       "metrics_availability" => metrics_availability,
       "completeness" => completeness(result.history.archive_status)
     }
+    |> put_quality(result.audio_quality)
+  end
+
+  @quality_fields ~w(participant_id leg_id stream_epoch direction observation transport codec
+    partial stale final expected missing jitter_ms peak_jitter_ms underruns missing_audio_ms buffer)a
+
+  defp put_quality(response, []), do: response
+
+  defp put_quality(response, streams) do
+    rows =
+      Enum.map(streams, fn stream ->
+        stream
+        |> Map.take(@quality_fields)
+        |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
+        |> Map.put("duration_ms", stream.end_ms - stream.start_ms)
+      end)
+
+    Map.put(response, "audio_quality", rows)
   end
 
   defp recording(%CallInspectionResult{} = result) do
