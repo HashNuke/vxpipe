@@ -22,6 +22,45 @@ def test_lag_preserves_repeated_frames_and_dropouts(speech):
     ]
 
 
+@pytest.mark.parametrize("continuous_source", [True, False])
+def test_match_common_speech_across_several_seconds_of_silence(
+    speech, continuous_source
+):
+    damaged = speech.copy()
+    damaged[3200:4160] = 0
+    lead = 3 * 16000
+    x = np.pad(speech, (lead, 0)) if continuous_source else speech
+    y = damaged if continuous_source else np.pad(damaged, (lead, 16000))
+    result = compare(Audio(x, 16000), Audio(y, 16000))
+    start = 3000 if continuous_source else 0
+    assert result["status"] == "changed"
+    assert result["overlap"] == {
+        "source_start_ms": start,
+        "output_start_ms": 3000 - start,
+        "duration_ms": 1000,
+    }
+    assert result["issues"] == [
+        {"kind": "dropout", "start_ms": start + 200, "end_ms": start + 260}
+    ]
+
+
+def test_equally_plausible_speech_matches_are_not_localized(speech):
+    repeated = np.concatenate((speech, np.zeros_like(speech), speech))
+    result = compare(Audio(speech, 16000), Audio(repeated, 16000))
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == "ambiguous_alignment"
+    assert result["issues"] == []
+
+
+def test_silence_around_a_burst_is_not_missing_audio(speech):
+    burst = np.pad(speech, (3200, 0))
+    continuous = np.pad(burst, (48000, 48000))
+    result = compare(Audio(continuous, 16000), Audio(burst, 16000))
+    assert result["status"] == "clean"
+    assert result["overlap"]["duration_ms"] == 1200
+    assert result["issues"] == []
+
+
 def test_localizes_first_change_across_stages_and_keeps_gaps(speech):
     source = Audio(speech, 16000)
     bad = speech.copy()

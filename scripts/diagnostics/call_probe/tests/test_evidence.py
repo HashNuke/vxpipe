@@ -1,6 +1,7 @@
 import base64
 
 import numpy as np
+import pytest
 
 from call_probe.evidence import Evidence, decode
 
@@ -78,3 +79,93 @@ def test_packet_gap_or_reordering_prevents_splicing():
     assert decode([start, following]) is not None
     assert decode([start, following | {"sequence": 1}]) is None
     assert decode([start, following | {"timestamp": 320}]) is None
+
+
+@pytest.mark.parametrize("clock_rate", [2000, 8000, 16000, 48000])
+def test_pcm_continuity_uses_the_timestamp_clock_even_after_wrap(clock_rate):
+    start = packet(bytes(640)) | {
+        "clock_rate": clock_rate,
+        "samples": 320,
+        "sequence": 65535,
+        "timestamp": (1 << 32) - 20,
+    }
+    following = start | {
+        "sequence": 65536,
+        "timestamp": start["timestamp"] + clock_rate // 50,
+    }
+    assert len(decode([start, following]).samples) == 640
+    wrapped = following | {
+        "sequence": 0,
+        "timestamp": following["timestamp"] % (1 << 32),
+    }
+    assert len(decode([start, wrapped]).samples) == 640
+    assert decode([start, wrapped | {"timestamp": wrapped["timestamp"] + 1}]) is None
+    assert decode([start, wrapped | {"clock_rate": 24000}]) is None
+
+
+def reply_report(voice, converted, *, epoch=1, status="active", window=10):
+    evidence = Evidence()
+    evidence.enable(True)
+    stages = [
+        {"stage": "provider_reply", "windows": [packet(voice)], "coverage": "observed"},
+        {
+            "stage": "converted_reply",
+            "windows": [packet(converted, epoch)],
+            "coverage": "observed",
+        },
+    ]
+    return evidence.analyze(
+        {
+            "recording": True,
+            "evidence": {"recording": True, "status": status, "stages": stages},
+        },
+        window=window,
+    )
+
+
+def test_active_windows_are_not_proof_of_truncation():
+    voice = np.random.default_rng(42).integers(-3000, 3000, 16000, dtype=np.int16)
+    live = reply_report(voice, voice[:-1600])["reply"]
+    assert live["first_change"] is None
+    assert live["status"] == "inconclusive"
+    assert live["comparisons"][0]["issues"] == []
+    sealed = reply_report(voice, voice[:-1600], status="finished")["reply"]
+    assert sealed["comparisons"][0]["issues"][0]["kind"] == "truncation"
+
+
+def test_do_not_align_different_epochs_even_if_each_stage_has_only_one():
+    voice = np.random.default_rng(42).integers(-3000, 3000, 16000, dtype=np.int16)
+    damaged = voice.copy()
+    damaged[3200:4160] = 0
+    reply = reply_report(voice, damaged, epoch=2)["reply"]
+    assert reply["status"] == "inconclusive"
+    assert reply["first_change"] is None
+    assert reply["comparisons"] == []
+
+
+def test_burst_provider_samples_cannot_exceed_requested_window():
+    voice = np.random.default_rng(42).integers(-3000, 3000, 24000, dtype=np.int16)
+    report = reply_report(voice, voice, window=1)
+    assert report["clips"]["provider_reply"]["duration_ms"] == 1000
+
+
+@pytest.mark.parametrize("reason", ["excluded", "observer_dropped"])
+def test_untimed_provider_chunks_do_not_cross_a_capture_gap(reason):
+    head = packet(bytes(640)) | {"segment": 0}
+    tail = packet(bytes(640)) | {"segment": 1}
+    packets = [head, tail, tail]
+    assert decode(packets) is None
+    stage = {
+        "stage": "provider_reply",
+        "windows": packets,
+        "coverage": "partial",
+        reason: 1,
+        "frames": 3,
+    }
+    evidence = Evidence()
+    evidence.enable(True)
+    report = evidence.analyze(
+        {"recording": True, "evidence": {"recording": True, "stages": [stage]}}
+    )
+    assert report["stages"]["provider_reply"][reason] == 1
+    assert report["clips"]["provider_reply"]["duration_ms"] == 40

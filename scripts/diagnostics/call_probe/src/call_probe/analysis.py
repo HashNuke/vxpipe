@@ -51,13 +51,49 @@ class Audio:
         return np.frombuffer(data.stdout, dtype="<i2")
 
 
-def _aligned(x, y):
+def _overlap_lag(x, y, corr):
+    # Server and caller monotonic clocks have no shared origin. Search all
+    # offsets with at least 200 ms of overlap, or the whole shorter clip.
+    minimum = min(3200, len(x), len(y))
+    offsets = np.arange(minimum - len(x), len(y) - minimum + 1)
+    left = np.maximum(0, -offsets)
+    right = np.maximum(0, offsets)
+    length = np.minimum(len(x) - left, len(y) - right)
+
+    def energy(signal, start):
+        sums = np.r_[0.0, np.cumsum(signal * signal)]
+        return sums[start + length] - sums[start]
+
+    # Weight similarity by shared energy so a tiny matching edge cannot
+    # outrank a strong speech match that spans most of the window.
+    a, b = energy(x, left), energy(y, right)
+    scores = np.divide(
+        corr[offsets],
+        np.sqrt(np.sqrt(a * b)),
+        out=np.zeros(len(offsets)),
+        where=np.minimum(a, b) > length * 32**2,
+    )
+    peak = np.argmax(scores)
+    # Two nearly equal matches a packet or more apart give no unique interval.
+    if scores[peak] <= 0 or np.any(
+        (np.abs(offsets - offsets[peak]) >= 320) & (scores >= scores[peak] * 0.95)
+    ):
+        return None
+    return int(offsets[peak])
+
+
+def _aligned(x, y, *, local=False):
     # FFT of the linear cross-correlation. Preserve gaps rather than time-warping.
     n = 1 << (len(x) + len(y) - 1).bit_length()
     corr = np.fft.irfft(np.fft.rfft(y, n) * np.fft.rfft(x, n).conj(), n)
-    limit = min(8000, min(len(x), len(y)) // 2)
-    offsets = np.arange(-limit, limit + 1)
-    lag = int(offsets[np.argmax(corr[offsets])])
+    if local:
+        limit = min(len(x), len(y)) // 2
+        offsets = np.arange(-limit, limit + 1)
+        lag = int(offsets[np.argmax(corr[offsets])])
+    else:
+        lag = _overlap_lag(x, y, corr)
+        if lag is None:
+            return None
     x, y = x[max(-lag, 0) :], y[max(lag, 0) :]
     length = min(len(x), len(y))
     return lag, x[:length], y[:length]
@@ -111,7 +147,7 @@ def _drift(x, y):
     # A single discontinuity does not establish a stable clock difference.
     points = []
     for i in np.linspace(0, min(len(x), len(y)) - 480, 11, dtype=int):
-        shift, left, right = _aligned(x[i : i + 480], y[i : i + 480])
+        shift, left, right = _aligned(x[i : i + 480], y[i : i + 480], local=True)
         if _similarity(left, right) > 0.52:
             points.append((i, shift))
     if len(points) < 6:
@@ -149,21 +185,28 @@ def compare(source: Audio, output: Audio):
         return unknown
     if min(len(x), len(y)) >= 8000 and (issue := _drift(x, y)):
         return {"status": "changed", "issues": [issue]}
-    lag, left, right = _aligned(x, y)
+    match = _aligned(x, y)
+    if match is None:
+        return {**unknown, "reason": "ambiguous_alignment"}
+    lag, left, right = match
     confidence = _similarity(left, right)
     if confidence < 0.45:
         return unknown
     issues = _frames(left, right)
     if lag < 0:
         # A peak after an internal splice does not prove a missing prefix.
-        if len(left) >= 1600 and _similarity(left[:1600], right[:1600]) < 0.45:
+        if (
+            len(left) >= 1600
+            and np.mean(left[:1600] ** 2) > 32**2
+            and _similarity(left[:1600], right[:1600]) < 0.45
+        ):
             return unknown
         for issue in issues:
             issue["start_ms"] -= lag / 16
             issue["end_ms"] -= lag / 16
         if -lag >= 320 and np.mean(x[:-lag] ** 2) > 32**2:
             issues.insert(0, {"kind": "truncation", "start_ms": 0, "end_ms": -lag / 16})
-    if len(x) - len(y) + lag >= 320:
+    if len(x) - len(y) + lag >= 320 and np.mean(x[len(y) - lag :] ** 2) > 32**2:
         issues.append(
             {
                 "kind": "truncation",
@@ -174,6 +217,11 @@ def compare(source: Audio, output: Audio):
     return {
         "status": "changed" if issues else "clean",
         "lag_ms": lag / 16,
+        "overlap": {
+            "source_start_ms": max(0, -lag) / 16,
+            "output_start_ms": max(0, lag) / 16,
+            "duration_ms": len(left) / 16,
+        },
         "similarity": round(confidence, 4),
         "issues": issues,
     }
