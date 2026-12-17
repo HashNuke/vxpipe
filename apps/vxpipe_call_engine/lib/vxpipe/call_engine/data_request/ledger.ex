@@ -164,7 +164,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
       binding: owner.binding,
       deadline: deadline,
       expires_at: DateTime.add(requested_at, deadline - now, :millisecond),
-      revisions: Map.new(state.sections, fn {name, section} -> {name, section.revision} end),
+      # Only the exported section revisions survive dispatch. They also bound the reply.
+      revisions: Map.new(values, fn {name, section} -> {name, section.revision} end),
       variables: values
     }
   end

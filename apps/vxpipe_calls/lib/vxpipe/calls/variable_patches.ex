@@ -5,13 +5,15 @@ defmodule Vxpipe.Calls.VariablePatches do
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
 
   def respond(token, id, body, options) do
-    with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository),
-         {:ok, %{tenant: tenant} = destination} <- Repositories.call(repo, :authenticate, [token]),
+    with {:ok, digest} <- response_digest(token),
          :ok <- identifier(id),
          {:ok, fields} <- variables(body),
          {:ok, registered} <- Repositories.fetch(options, :data_request_repository),
-         {:ok, %{target: %{tenant_id: ^tenant} = target} = request} <-
-           Repositories.call(registered, :fetch, [destination, id]),
+         {:ok,
+          %{destination: %{tenant: tenant} = destination, target: %{tenant_id: tenant} = target} =
+            request} <-
+           Repositories.call(registered, :fetch, [digest, id]),
+         :ok <- unexpired(DateTime.compare(request.expires_at, DateTime.utc_now())),
          {:ok, call} <- fetch_call(tenant, target.call_id, options),
          :ok <- authorize_response(destination, target, call.plan),
          :ok <- active(call),
@@ -64,9 +66,17 @@ defmodule Vxpipe.Calls.VariablePatches do
        when reason in [:unauthorized, :forbidden, :expired, :invalid_patch, :not_found],
        do: {:error, reason}
 
+  defp failure({:ok, _}), do: {:error, :not_found}
   defp failure(_), do: {:error, :unavailable}
 
-  defp authenticate("vxd_" <> _, _, _), do: {:error, :unauthorized}
+  @doc false
+  def unexpired(:gt), do: :ok
+  def unexpired(_), do: {:error, :expired}
+
+  defp response_digest("vxdr_" <> <<_::binary-size(43)>> = token),
+    do: {:ok, :crypto.hash(:sha256, token)}
+
+  defp response_digest(_), do: {:error, :unauthorized}
 
   defp authenticate(token, tenant, options) do
     case ApiKeyAuthentication.authenticate(token, options) do

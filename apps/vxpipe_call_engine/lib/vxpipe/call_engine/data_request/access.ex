@@ -15,16 +15,16 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
   end
 
   def transfer?(plan, request) do
-    target = request.destination_flow_key
+    action = {:transfer, request.source_flow_key, request.destination_flow_key}
 
-    if Enum.any?(Map.get(plan, :data_requests, %{}), fn {_, binding} ->
-         protects?(binding.settings, {:transfer, target})
+    if Enum.any?(Map.get(plan, :data_requests, %{}), fn {key, binding} ->
+         protects?(key, binding.settings, action)
        end) do
       allowed?(
         request.incarnation_id,
         request.caller_participant_id,
         {request.connection_id, request.attachment},
-        {:transfer, target}
+        action
       )
     else
       true
@@ -67,7 +67,10 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
   def unchanged?(before, after_check), do: before === after_check
 
   def authorization(ledger, caller, connection, action) do
-    guards = for {_, owner} <- ledger.owners, protects?(owner.binding.settings, action), do: owner
+    guards =
+      for {_, owner} <- ledger.owners,
+          protects?(owner.participant_key, owner.binding.settings, action),
+          do: owner
 
     current =
       caller == ledger.caller_id and not is_nil(connection) and connection == ledger.connection
@@ -89,12 +92,19 @@ defmodule Vxpipe.CallEngine.DataRequest.Access do
   def grant?(true, true), do: true
   def grant?(_, _), do: false
 
-  defp protects?(settings, {:transfer, destination}),
-    do: destination in settings.protected_transfers or "transfer" in settings.protected_tools
+  defp protects?(key, settings, {:transfer, source, destination}) do
+    selected =
+      destination in settings.protected_transfers or "transfer" in settings.protected_tools
 
-  defp protects?(settings, {:tool, name, _}), do: name in settings.protected_tools
+    protects_route?(key, source, selected)
+  end
 
-  defp subject?(_, {:transfer, _}), do: true
+  defp protects?(_, settings, {:tool, name, _}), do: name in settings.protected_tools
+
+  @doc false
+  def protects_route?(key, source, selected), do: key == source and selected
+
+  defp subject?(_, {:transfer, _, _}), do: true
 
   defp subject?(subject, {:tool, _, arguments}) do
     Enum.all?(arguments, fn {key, value} ->

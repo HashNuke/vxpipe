@@ -6,17 +6,18 @@ defmodule Vxpipe.Calls.DataRequestSignatureTest do
   @timestamp 1_780_924_201
   @body "{ \"text\": \"Données\" }\n"
   @pin %{id: "destination", tenant: "tenant", revision: 3}
-  # Independent HMAC-SHA256 vectors over the literal UTF-8 bytes, including whitespace.
-  @first "v1,GXhkgGr1NvnuQDT63XU7do0uiVXs8aqkrDSUPunE4Zg="
-  @second "v1,yuXmp4H2kGNfprFDdu/gzkVRtNjogwNDEzVtKk9F4L8="
+  # Independent Python Ed25519 vectors over the exact endpoint, ID, time and UTF-8 bytes.
+  @first "v2a,5rqLvYWPI8+/FVM6y730OyQBLXgWbq/s3DepBu/bcJaiGlKSCsF4AJdYbKHf/tesYrsITQD9dVQy4BtNS3BNAQ=="
+  @second "v2a,GyOXW8nro/7EAHWOlZkymtZjtwLnICs6nCItDM4Y7fHxi8kIG7Du7TQDJoK3MqTX0F3nZKxV347n2mYI38LZDw=="
 
-  def signing_keys(keys, @pin) when is_list(keys), do: {:ok, keys}
-  def signing_keys(:offline, _), do: {:error, :unavailable}
-  def signing_keys(_, _), do: {:error, :not_found}
+  def sign_delivery(keys, @pin, id, body, timestamp) when is_list(keys),
+    do: Vxpipe.Calls.DataRequestSignature.headers(@pin.id, id, body, keys, timestamp)
+
+  def sign_delivery(:offline, _, _, _, _), do: {:error, :unavailable}
+  def sign_delivery(_, _, _, _, _), do: {:error, :not_found}
 
   defp key(start) do
-    bytes = for n <- start..(start + 31), into: <<>>, do: <<n>>
-    "whsec_" <> Base.encode64(bytes)
+    for n <- start..(start + 31), into: <<>>, do: <<n>>
   end
 
   defp sign(keys, overrides \\ []) do
@@ -37,6 +38,7 @@ defmodule Vxpipe.Calls.DataRequestSignatureTest do
     assert Map.new(headers) == %{
              "content-type" => "application/json",
              "webhook-id" => @id,
+             "webhook-endpoint-id" => @pin.id,
              "webhook-timestamp" => Integer.to_string(@timestamp),
              "webhook-signature" => @first
            }
@@ -56,8 +58,8 @@ defmodule Vxpipe.Calls.DataRequestSignatureTest do
     assert {:error, :revoked} = sign([key(0)], pin: %{@pin | revision: 4})
     assert {:error, :unavailable} = sign(:offline)
 
-    for keys <- [[], ["invalid"], [key(0), "whsec_bad"], [key(0), key(1), key(2)]] do
-      assert {:error, :invalid_signing_key} = sign(keys)
+    for keys <- [[], ["invalid"], [key(0), "invalid"], [key(0), key(1), key(2)]] do
+      assert {:error, :unavailable} = sign(keys)
     end
   end
 end

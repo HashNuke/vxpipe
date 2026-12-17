@@ -6,16 +6,19 @@ defmodule Vxpipe.Persistence.CredentialStore do
   import Ecto.Query
 
   alias Vxpipe.Calls.Tenant, as: DomainTenant
+  alias Vxpipe.Persistence.TenantProvisioning
   alias Vxpipe.Persistence.Schema.{ApiKey, Tenant}
 
   @private [log: false, telemetry_event: nil]
 
   @impl true
   def create_tenant(repo, %DomainTenant{} = tenant) do
-    case insert_tenant(repo, tenant) do
-      {:ok, stored} -> {:ok, to_domain_tenant(stored)}
-      error -> error
-    end
+    repo.transaction(fn ->
+      case TenantProvisioning.insert(repo, tenant) do
+        {:ok, stored} -> to_domain_tenant(stored)
+        {:error, reason} -> repo.rollback(reason)
+      end
+    end)
   rescue
     _ -> {:error, :tenant_creation_unavailable}
   end
@@ -23,7 +26,7 @@ defmodule Vxpipe.Persistence.CredentialStore do
   @impl true
   def bootstrap_tenant(repo, %DomainTenant{} = tenant, api_key) do
     repo.transaction(fn ->
-      with {:ok, stored_tenant} <- insert_tenant(repo, tenant),
+      with {:ok, stored_tenant} <- TenantProvisioning.insert(repo, tenant),
            {:ok, stored_key} <- insert_key(repo, stored_tenant, api_key) do
         {to_domain_tenant(stored_tenant), to_key_record(stored_key, tenant.key)}
       else
@@ -128,16 +131,6 @@ defmodule Vxpipe.Persistence.CredentialStore do
     end
   end
 
-  defp insert_tenant(repo, tenant) do
-    %Tenant{}
-    |> Tenant.changeset(%{key: tenant.key, name: tenant.name})
-    |> repo.insert()
-    |> case do
-      {:ok, stored} -> {:ok, stored}
-      {:error, changeset} -> {:error, tenant_error(changeset)}
-    end
-  end
-
   defp insert_key(repo, tenant, api_key) do
     attributes = %{
       public_id: api_key.id,
@@ -155,12 +148,6 @@ defmodule Vxpipe.Persistence.CredentialStore do
       {:ok, stored} -> {:ok, stored}
       {:error, changeset} -> {:error, api_key_error(changeset)}
     end
-  end
-
-  defp tenant_error(changeset) do
-    if Keyword.has_key?(changeset.errors, :key),
-      do: :tenant_key_conflict,
-      else: :tenant_insert_failed
   end
 
   defp api_key_error(changeset) do

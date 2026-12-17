@@ -11,11 +11,12 @@ defmodule Vxpipe.CallEngine.DataRequest.PayloadTest do
 
   test "a browser export includes only the pinned publication and the recipient's caller and variables",
        %{attempt: attempt} do
-    assert {:ok, bytes} = Payload.encode(attempt, %{})
-    assert {:ok, ^bytes} = Payload.encode(attempt, %{})
+    assert {:ok, bytes} = Payload.encode(attempt, %{response_token: "fixture"})
+    assert {:ok, ^bytes} = Payload.encode(attempt, %{response_token: "fixture"})
 
     assert JSON.decode!(bytes) == %{
              "request_id" => attempt.id,
+             "response_token" => "fixture",
              "tenant" => attempt.tenant_id,
              "call_id" => attempt.call_id,
              "agent" => %{"participant_id" => attempt.participant_id},
@@ -50,7 +51,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PayloadTest do
       messages: ["spoof"]
     }
 
-    assert {:ok, bytes} = Payload.encode(attempt, facts)
+    assert {:ok, bytes} = Payload.encode(attempt, Map.put(facts, :response_token, "fixture"))
 
     assert JSON.decode!(bytes)["caller"] == %{
              "participant_id" => attempt.caller_id,
@@ -68,7 +69,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PayloadTest do
           "   "
         ] do
       facts = %{caller_id_number: "sip:alice@example.org", caller_id_name: name}
-      assert {:ok, bytes} = Payload.encode(attempt, facts)
+      assert {:ok, bytes} = Payload.encode(attempt, Map.put(facts, :response_token, "fixture"))
       caller = JSON.decode!(bytes)["caller"]
       refute Map.has_key?(caller, "name")
       refute Map.has_key?(caller, "phone_number")
@@ -82,6 +83,8 @@ defmodule Vxpipe.CallEngine.DataRequest.PayloadTest do
     assert {:error, :incomplete_context} = Payload.encode(%{attempt | variables: nil}, %{})
 
     assert {:error, :payload_too_large} =
-             Payload.encode(%{attempt | caller_messages: [String.duplicate(<<1>>, 60_000)]}, %{})
+             Payload.encode(%{attempt | caller_messages: [String.duplicate(<<1>>, 60_000)]}, %{
+               response_token: "fixture"
+             })
   end
 end

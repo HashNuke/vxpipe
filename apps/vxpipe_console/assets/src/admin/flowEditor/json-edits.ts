@@ -1,4 +1,4 @@
-import { editSource, editableSchemaVersions, invalidateApproval } from "./editSource";
+import { editSource, editableSchemaVersions } from "./editSource";
 import type { ModelCatalog } from "../modelCatalog";
 import { DRAFT_ISSUE_CODES, isDraftIssueCode } from "./draft-issues";
 import { parsePortableJson, parseSource } from "./source";
@@ -19,7 +19,6 @@ export function applyJson(document: SourceDocument, text: string, participantKey
     const value = parsePortableJson(text, "participant");
     next = editSource(document, (source) => { source.participants[participantKey] = value as Participant; });
   }
-  invalidateApproval(document, next.source, true);
   const previous = new Set(validateSource(document.source).map((issue) => JSON.stringify(issue)));
   const combined = [...validateSource(next.source), ...(catalog ? voiceSelectionIssues(next.source, catalog) : [])];
   const issues = combined.filter((issue) => !isDraftIssueCode(issue.code) && (participantKey === undefined ||

@@ -13,6 +13,7 @@ defmodule Vxpipe.Persistence.Schema.DataRequest do
     field(:incarnation_id, :string)
     field(:requested_at, :utc_datetime_usec)
     field(:expires_at, :utc_datetime_usec)
+    field(:token_digest, :binary, redact: true)
     field(:response_digest, :binary, redact: true)
     field(:failed_at, :utc_datetime_usec)
     field(:failure_reason, Ecto.Enum, values: [:participant_unavailable])

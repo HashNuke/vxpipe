@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library card approval</title>
+<style>
+  body { margin: 15vh 8vw; background: #f7f5ea; color: #183d37; font: 1rem system-ui }
+  h1 { font: clamp(2rem, 5vw, 4rem)/1.1 Georgia; max-width: 20ch }
+  p { letter-spacing: .12em; font-weight: 600; font-size: .8rem }
+</style>
+<p>LIBRARY FRONTDESK</p>
+<h1 role="status">Updating call variables…</h1>
+<script>
+  fetch(location.pathname, {method: "POST", headers: {"X-Library-Approve": "1"}})
+    .then(response => response.text())
+    .catch(() => "Connection failed. Reload to retry.")
+    .then(text => document.querySelector("h1").textContent = text)
+</script>
+</html>

@@ -74,6 +74,7 @@ config :vxpipe_persistence, Oban,
   cron: [
     crontab: [
       {"0 2 * * *", Vxpipe.Persistence.ModelsDevWorker},
+      {"*/5 * * * *", Vxpipe.Persistence.DataDestinationCleanup},
       {"* * * * *", Vxpipe.Persistence.MCP.CatalogSweepWorker}
     ]
   ],

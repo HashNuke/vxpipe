@@ -9,7 +9,6 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   @moduletag :integration
   @moduletag capture_log: true
   @billing_url "https://example.com/billing"
-  @billing_scope %{"billing_info" => ["verified", "reference"]}
   @billing_values %{"billing_info" => %{"verified" => true, "reference" => "invoice-private-41"}}
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
 
@@ -22,24 +21,17 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
         {DataRequestStore, Repo}
       end
 
-    extras = if tags[:shared], do: @billing_scope, else: %{}
+    c = configure_flow(repository)
 
-    extras =
-      if tags[:protected],
-        do: Map.merge(extras, %{"reason" => ["message"], "internal" => ["private"]}),
-        else: extras
-
-    c = configure_flow(extras, repository)
-
-    {issued, billing} =
+    billing =
       if tags[:shared] do
-        {c.issued, c.pin}
+        c.pin
       else
-        {:ok, issued} =
-          DataDestinationStore.create(c.store, c.tenant, @billing_url, @billing_scope)
+        {:ok, _} =
+          DataDestinationStore.create(c.store, c.tenant, @billing_url)
 
         {:ok, billing} = DataDestinationStore.resolve(c.store, c.tenant, @billing_url)
-        {issued, billing}
+        billing
       end
 
     flow = dual_flow(billing.url)
@@ -69,7 +61,6 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     {peer, channel} = ready(active)
 
     Map.merge(c, %{
-      billing_issued: issued,
       billing: billing,
       active: active,
       principal: principal,
@@ -79,7 +70,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   end
 
   def register(_, pin, attempt), do: DataRequestStore.register(Repo, pin, attempt)
-  def fetch(_, pin, id), do: DataRequestStore.fetch(Repo, pin, id)
+  def fetch(_, digest, id), do: DataRequestStore.fetch(Repo, digest, id)
 
   def record(lost, pin, digest, receipt) do
     result = DataRequestStore.record(Repo, pin, digest, receipt)
@@ -98,19 +89,23 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
       transfer(c, first, "billing")
       {second, billing} = begin_request(c, "billing", c.billing)
       refute intake == billing
+
+      assert callback_with_token(c, billing, response_token(c, intake), @billing_values).status ==
+               404
+
+      assert callback_with_token(c, intake, response_token(c, billing)).status == 404
       refute participant(c, "intake") == participant(c, "billing")
 
-      if c.billing.id != c.pin.id do
-        assert callback(c, billing, c.issued, @billing_values).status == 404
-        assert callback(c, intake, c.billing_issued).status == 404
-      end
+      # Even when both agents use one tenant key, Billing cannot edit Intake's data.
+      outside = Map.put(@billing_values, "customer", %{"name" => "forbidden"})
+      assert %{status: 403} = callback(c, billing, outside)
 
       assert %{status: 202, body: accepted} =
-               callback(c, billing, c.billing_issued, @billing_values)
+               callback(c, billing, @billing_values)
 
       assert accepted["success"] == true and accepted["global_revision"] == 1
       assert accepted["request_id"] == billing
-      assert %{status: 200, body: failed} = callback(c, intake, c.issued)
+      assert %{status: 200, body: failed} = callback(c, intake)
 
       assert %{
                "failed_at" => time,
@@ -120,18 +115,18 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
 
       assert is_binary(time)
       refute Map.has_key?(failed, "committed_at")
-      assert %{status: 200, body: ^failed} = callback(c, intake, c.issued)
+      assert %{status: 200, body: ^failed} = callback(c, intake)
 
-      assert callback(c, intake, c.issued, put_in(values(), ["customer", "tier"], "changed")).status ==
+      assert callback(c, intake, put_in(values(), ["customer", "tier"], "changed")).status ==
                409
 
       assert {:ok, %{receipt: %{failed_at: failed_at, failure_reason: :participant_unavailable}}} =
-               DataRequestStore.fetch(Repo, c.pin, intake)
+               DataRequestStore.fetch(Repo, token_digest(c, intake), intake)
 
       assert DateTime.to_iso8601(failed_at) == time
       model = resume(c, second, "billing", billing, accepted, @billing_values)
       transfer(c, model, "intake")
-      assert %{status: 200, body: ^failed} = callback(c, intake, c.issued)
+      assert %{status: 200, body: ^failed} = callback(c, intake)
 
       assert {:ok, live} = Calls.inspect_live_call(c.principal, c.active.call.id, c.options)
       assert live.live_variable_revision == 1
@@ -154,7 +149,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
 
     outcomes =
       1..6
-      |> Task.async_stream(fn _ -> callback(c, id, c.issued) end,
+      |> Task.async_stream(fn _ -> callback(c, id) end,
         max_concurrency: 6,
         timeout: 10_000
       )
@@ -166,10 +161,12 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     assert %{"failed_at" => timestamp, "failure_reason" => "participant_unavailable"} =
              failed.body
 
-    assert {:ok, %{receipt: %{failed_at: stored}}} = DataRequestStore.fetch(Repo, c.pin, id)
+    assert {:ok, %{receipt: %{failed_at: stored}}} =
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
     assert DateTime.to_iso8601(stored) == timestamp
     transfer(c, ask(c, "billing", "Please go back"), "intake")
-    assert callback(c, id, c.issued) == failed
+    assert callback(c, id) == failed
 
     assert {:ok, %{live_variable_revision: 0}} =
              Calls.inspect_live_call(c.principal, c.active.call.id, c.options)
@@ -182,7 +179,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   test "a returning participant keeps the pending window and receives the first response on the current activation",
        c do
     {first, id} = begin_request(c, "intake", c.pin)
-    {:ok, %{target: original}} = DataRequestStore.fetch(Repo, c.pin, id)
+    {:ok, %{target: original}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
     transfer(c, first, "billing")
     transfer(c, ask(c, "billing", "Back to intake"), "intake")
     invoke(ask(c, "intake", "Check this again"), "again", "data_request", %{})
@@ -190,10 +187,10 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     refute request.correlation.tool_context.activation_id == original.activation_id
     assert List.last(request.messages).content =~ "pending"
     refute_received {:delivery, _, _, _, _}
-    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert %{status: 202, body: pending} = callback(c, id)
     provider = resume(c, speaker, "intake", id, pending, values())
     reply(provider, original.participant_id, "listener", nil)
-    assert %{status: 200, body: settled} = callback(c, id, c.issued)
+    assert %{status: 200, body: settled} = callback(c, id)
     assert is_binary(settled["queued_at"])
     assert settled["global_revision"] == 1
     refute_receive {:test_agent_runtime_stream, _, _}, 150
@@ -204,10 +201,10 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   test "a protected handoff after a commit supersedes the pending turn and retains setter links",
        c do
     {speaker, id} = begin_request(c, "intake", c.pin)
-    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert %{status: 202, body: pending} = callback(c, id)
     transfer(c, speaker, "billing")
     assert_quiet(c, "billing")
-    assert %{status: 200, body: withdrawn} = callback(c, id, c.issued)
+    assert %{status: 200, body: withdrawn} = callback(c, id)
     assert is_binary(withdrawn["superseded_at"])
     assert Map.put(withdrawn, "superseded_at", nil) == pending
 
@@ -229,12 +226,12 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   test "a protected handoff after acceptance preserves the queued timestamp and never replays to billing",
        c do
     {speaker, id} = begin_request(c, "intake", c.pin)
-    assert %{status: 202, body: pending} = callback(c, id, c.issued)
+    assert %{status: 202, body: pending} = callback(c, id)
     provider = resume(c, speaker, "intake", id, pending, values())
-    assert %{status: 200, body: accepted} = callback(c, id, c.issued)
+    assert %{status: 200, body: accepted} = callback(c, id)
     assert is_binary(accepted["queued_at"])
     transfer(c, provider, "billing")
-    assert %{status: 200, body: ^accepted} = callback(c, id, c.issued)
+    assert %{status: 200, body: ^accepted} = callback(c, id)
     assert_quiet(c, "billing")
     finish(c, c.active)
   end
@@ -262,14 +259,16 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
       |> put_in(["crm_info", "acquired"], false)
       |> put_in(["customer", "marketing_opt_in"], true)
       |> Map.put("reason", %{"message" => "no private match"})
-      |> Map.put("internal", %{"private" => "restricted-value"})
 
-    assert %{status: 202, body: decision} = callback(c, id, c.issued, rejected)
+    hidden = Map.put(rejected, "internal", %{"private" => "restricted-value"})
+    assert %{status: 403} = callback(c, id, hidden)
+
+    assert %{status: 202, body: decision} = callback(c, id, rejected)
     assert decision["success"] == false
-    provider = resume(c, speaker, "intake", id, decision, Map.delete(rejected, "internal"))
+    provider = resume(c, speaker, "intake", id, decision, rejected)
     model = deny(c, provider, "denied")
     reply(model, participant(c, "intake"), "listener", nil)
-    assert %{status: 200, body: settled} = callback(c, id, c.issued, rejected)
+    assert %{status: 200, body: settled} = callback(c, id, rejected)
     assert is_binary(settled["queued_at"])
     finish(c, c.active)
 
@@ -277,14 +276,14 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
              variable_updates(details(c, c.active, c.principal, 1))
 
     assert [%{"path" => ["message"], "value" => "no private match"}] = changes["reason"]
-    assert [%{"path" => ["private"], "value" => "restricted-value"}] = changes["internal"]
+    refute Map.has_key?(changes, "internal")
   end
 
   @tag protected: true, evidence: true
   test "an ordinary edit of decision evidence remains silent and withdraws a prior transfer grant",
        c do
     {speaker, id} = begin_request(c, "intake", c.pin)
-    assert %{status: 202, body: receipt} = callback(c, id, c.issued)
+    assert %{status: 202, body: receipt} = callback(c, id)
     provider = resume(c, speaker, "intake", id, receipt, values())
 
     assert :ok =
@@ -340,7 +339,10 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     assert id =~ @uuid
     assert id == header(headers, "webhook-id")
     assert body["agent"]["participant_id"] == participant(c, key)
-    assert {:ok, %{target: target, receipt: nil}} = DataRequestStore.fetch(Repo, pin, id)
+
+    assert {:ok, %{target: target, receipt: nil}} =
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
     assert target.participant_key == key
     assert target.participant_id == participant(c, key)
     assert target.incarnation_id == c.active.call.incarnation_id

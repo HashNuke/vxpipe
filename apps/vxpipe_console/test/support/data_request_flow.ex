@@ -10,18 +10,14 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
   alias Vxpipe.Examples.DataRequestReceiver, as: Receiver
 
   alias Vxpipe.Persistence.{
-    CredentialKeyring,
     DataDestinationStore,
     DataRequestStore,
+    TenantWebhookKeys,
     VariableGrants,
     Repo
   }
 
   @url "https://example.com/crm"
-  @fields %{
-    "crm_info" => ["acquired", "customer_id"],
-    "customer" => ["name", "tier", "marketing_opt_in"]
-  }
   @values %{
     "crm_info" => %{"acquired" => true, "customer_id" => "C42"},
     "customer" => %{"name" => "Sam", "tier" => "gold", "marketing_opt_in" => false}
@@ -29,9 +25,8 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
 
   def values, do: @values
 
-  def configure_flow(extra_fields \\ %{}, repository \\ {DataRequestStore, Repo}) do
-    {:ok, keyring} = CredentialKeyring.new("local", %{"local" => :crypto.strong_rand_bytes(32)})
-    store = [repo: Repo, keyring: keyring]
+  def configure_flow(repository \\ {DataRequestStore, Repo}) do
+    store = TenantWebhookKeys.configured(Repo)
 
     options =
       configure(
@@ -43,18 +38,16 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
 
     api = serve(:api, Vxpipe.Console.Endpoint)
     {:ok, tenant, key} = Calls.bootstrap_tenant("Local CRM", [:calls], options)
-    {:ok, other, _} = Calls.bootstrap_tenant("Other CRM", [:calls], options)
+    {:ok, _other, other_key} = Calls.bootstrap_tenant("Other CRM", [:calls], options)
 
-    {:ok, issued} =
-      DataDestinationStore.create(store, tenant.key, @url, Map.merge(@fields, extra_fields))
-
-    {:ok, foreign} = DataDestinationStore.create(store, other.key, @url, @fields)
+    {:ok, issued} = DataDestinationStore.create(store, tenant.key, @url)
     {:ok, pin} = DataDestinationStore.resolve(store, tenant.key, @url)
     {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
     assert draft.validation_errors == []
     {:ok, published} = Calls.publish_flow(tenant.key, draft.flow_id, draft.revision, options)
 
     owner = self()
+    tokens = start_supervised!({Agent, fn -> %{} end}, id: :response_tokens)
 
     configure_engine(options, fn {93, 184, 216, 34},
                                  %URI{host: "example.com"},
@@ -63,6 +56,8 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
                                  raw,
                                  _deadline
                                  when path in ["/crm", "/billing"] ->
+      %{"request_id" => id, "response_token" => token} = JSON.decode!(raw)
+      Agent.update(tokens, &Map.put_new(&1, id, token))
       send(owner, {:delivery, self(), path, headers, raw})
 
       receive do
@@ -87,7 +82,8 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
       api: api,
       options: options,
       issued: issued,
-      foreign: foreign,
+      tokens: tokens,
+      foreign: other_key.secret,
       pin: pin,
       store: store
     }
@@ -196,6 +192,10 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
     on_exit(fn -> Application.put_env(:vxpipe_call_engine, CallEngine.Application, original) end)
   end
 
+  def unavailable_api, do: serve(:unavailable_api, __MODULE__)
+  def init(options), do: options
+  def call(conn, _), do: Plug.Conn.send_resp(conn, 503, "")
+
   defp serve(id, plug) do
     server =
       start_supervised!({Bandit, plug: plug, ip: {127, 0, 0, 1}, port: 0, startup_log: false},
@@ -212,8 +212,8 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
     config =
       Receiver.init(
         tenant: c.tenant,
-        signing_keys: [issued.signing_key],
-        callback_token: issued.callback_token,
+        endpoint_id: issued.id,
+        public_keys: issued.public_keys,
         origin: c.api,
         seen: seen
       )
@@ -221,10 +221,18 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
     serve(name, {Receiver, config})
   end
 
-  def callback(c, id, issued, values \\ @values) do
+  def response_token(c, id),
+    do: Agent.get(c.tokens, &Map.get(&1, id, "vxdr_" <> String.duplicate("x", 43)))
+
+  def token_digest(c, id), do: :crypto.hash(:sha256, response_token(c, id))
+
+  def callback(c, id, values \\ @values),
+    do: callback_with_token(c, id, response_token(c, id), values)
+
+  def callback_with_token(c, id, token, values \\ @values) do
     {:ok, response} =
       Req.post(c.api <> "/api/data-requests/" <> id,
-        headers: [{"authorization", "Bearer " <> issued.callback_token}],
+        headers: [{"authorization", "Bearer " <> token}],
         json: %{variables: values},
         retry: false
       )

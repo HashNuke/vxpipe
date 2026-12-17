@@ -24,7 +24,7 @@ The rest of this section covers each part of a flow:
 | [Configuring telephony and models](telephony-and-models.md) | Phone numbers and carriers, and the LLM, speech and voice models agents use. |
 | [Variables](variables.md) | Structured call state and which agents can read or write it. |
 | [Calling tools](calling-tools.md) | Platform, variable and MCP tools available to agents. |
-| [Data requests](calling-tools.md#request-data-during-a-call) | Asking an external service for a decision, waiting and protecting actions. |
+| [In-call data requests](in-call-data-requests.md) | Asking an external service for a decision, waiting and restricting transfers. |
 | [Transfer to agents](transfers.md) | Handing the caller to another agent or a staff member. |
 | [Keypad menus](keypad-menus.md) | Phone keypad presses that transfer or set variables. |
 | [Recording](recording.md) | Whether call audio is recorded, and for whom. |

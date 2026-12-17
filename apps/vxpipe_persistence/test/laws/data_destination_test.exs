@@ -2,11 +2,31 @@ defmodule Vxpipe.Persistence.DataDestinationLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
   alias Vxpipe.Persistence.DataDestinationStore
+  alias Vxpipe.Persistence.DataDestinationCleanup
   @moduletag :laws
 
-  # SQL selects one active destination and its tenant by the unique digest.
-  laws "a missing or revoked callback token grants no destination" do
-    law(missing(), expects: DataDestinationStore.callback(nil) == {:error, :unauthorized})
+  # The repository supplies membership in saved/published and live call URL sets.
+  laws "retirement requires both sets to release a URL" do
+    law(live(),
+      expects: DataDestinationCleanup.unused?(false, true) == false,
+      proof: ~LEAN"""
+      rfl
+      """
+    )
+
+    law(saved(),
+      expects: DataDestinationCleanup.unused?(true, false) == false,
+      proof: ~LEAN"""
+      rfl
+      """
+    )
+
+    law(unused(),
+      expects: DataDestinationCleanup.unused?(false, false),
+      proof: ~LEAN"""
+      rfl
+      """
+    )
   end
 
   # Database tests cover the active tenant lookup that supplies the current pin.

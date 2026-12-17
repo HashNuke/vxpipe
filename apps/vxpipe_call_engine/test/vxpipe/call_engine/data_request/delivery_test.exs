@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.DataRequest.DeliveryTest do
 
   def register(opts, attempt) do
     send(self(), {:registered, attempt.id})
-    Map.get(opts, :register, {:ok, %{caller_id_name: "Test caller"}})
+    Map.get(opts, :register, {:ok, %{caller_id_name: "Test caller", response_token: "fixture"}})
   end
 
   def sign(opts, pin, id, body, time) do

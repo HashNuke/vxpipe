@@ -547,7 +547,7 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   defp fetch_tenant(repo, tenant_key) do
-    case repo.get_by(Tenant, key: tenant_key) do
+    case repo.one(from(t in Tenant, where: t.key == ^tenant_key, lock: "FOR SHARE")) do
       nil -> {:error, :tenant_not_found}
       tenant -> {:ok, tenant}
     end

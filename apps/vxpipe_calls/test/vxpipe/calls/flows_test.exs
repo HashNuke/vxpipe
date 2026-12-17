@@ -1266,7 +1266,7 @@ defmodule Vxpipe.Calls.FlowsTest do
   end
 
   def resolve(:destination, tenant, url) do
-    {:ok, %{id: "crm", tenant: tenant, revision: 2, url: url, fields: %{"crm" => ["found"]}}}
+    {:ok, %{id: "crm", tenant: tenant, revision: 2, url: url}}
   end
 
   defp data_source do
@@ -1366,8 +1366,8 @@ defmodule Vxpipe.Calls.FlowsTest do
     end
 
     for invalid <- [
-          %{original | outputs: %{"crm" => ["found", "extra"]}},
-          %{original | outputs: nil},
+          %{original | destination: %{original.destination | url: "https://example.com/other"}},
+          %{original | destination: %{original.destination | tenant: "other"}},
           %{original | settings: %{original.settings | timeout_seconds: 0}},
           %{
             original

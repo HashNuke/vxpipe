@@ -220,6 +220,7 @@ test("transfer settings show destinations without exposing historical transcript
 
 test("participant variables expose section access without schema editing controls", () => {
   render(<Harness initialTab="variables" />);
+  expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Section", "Access"]);
   expect(screen.getByRole("combobox", { name: "appointment access for intake" })).toBeEnabled();
   expect(screen.getByText("Sections and variables are defined in Call settings → Variables. This tab controls which sections this participant can read or write.")).toBeVisible();
   expect(screen.queryAllByRole("button", { name: /^(Add|Edit|Remove) (section|variable)/i })).toHaveLength(0);
@@ -318,7 +319,7 @@ test("section columns and access labels use effective names", async () => {
   const initial = structuredClone(editorFixture);
   initial.source.participants.intake!.name = "Reception";
   render(<Harness initial={initial} initialTab="variables" />);
-  expect(screen.getByRole("columnheader", { name: "Reception" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "Access" })).toBeVisible();
   expect(screen.queryByRole("columnheader", { name: "intake" })).not.toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "appointment access for Reception" })).toBeEnabled();
 });

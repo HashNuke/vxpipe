@@ -55,10 +55,14 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
       const sourceName = edge.source === "$entry" ? "Entry" : effectiveParticipantName(document.source, edge.source);
       const targetName = edge.target === "$entry" ? entryName : effectiveParticipantName(document.source, edge.target);
       const accessible = edge.locked ? `Entry to ${targetName}` : `Transfer from ${sourceName} to ${targetName}`;
+      const direction = edge.source === selectedNodeId ? "outgoing" : edge.target === selectedNodeId ? "incoming" : null;
       return {
         ...edge, type: "smoothstep", deletable: false, reconnectable: false, ariaLabel: accessible,
-        label: edge.locked ? undefined : "transfer", style: { stroke: "var(--muted-foreground)" },
-        labelStyle: { fill: "var(--foreground)" }, labelBgStyle: { fill: "var(--background)" },
+        label: edge.locked ? undefined : direction ?? "transfer",
+        zIndex: direction ? 1 : 0,
+        style: direction ? { stroke: "var(--primary)", strokeWidth: 3 } : { stroke: "var(--muted-foreground)" },
+        labelStyle: direction ? { fill: "var(--primary)", fontWeight: 600 } : { fill: "var(--foreground)" },
+        labelBgStyle: { fill: "var(--background)" },
       };
     }),
   };

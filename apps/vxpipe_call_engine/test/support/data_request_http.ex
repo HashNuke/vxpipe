@@ -33,7 +33,7 @@ defmodule Vxpipe.CallEngine.TestDataRequestHTTP do
     send(owner, {:registered, self(), attempt})
 
     receive do
-      :registered -> {:ok, %{}}
+      :registered -> {:ok, %{response_token: "fixture"}}
     after
       3_000 -> {:error, :unavailable}
     end

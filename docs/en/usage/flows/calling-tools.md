@@ -57,91 +57,9 @@ agents that should end calls themselves.
 
 ## Request data during a call
 
-Use `data_request` when an agent needs an answer from another system before
-continuing. For example, Intake can ask your CRM to verify the caller before
-transferring them to Billing. Both LLM agents with a voice and speech-to-speech
-agents can use this tool.
-
-### Set up Intake
-
-1. In [Variables](variables.md), create a section named `crm_info`. Add
-   `acquired` as a nullable boolean and `customer_id` as a string. Leave
-   `acquired` unset. Give Intake **Read** access in its **Data** tab.
-   No participant can have write access to this section. Put answers the
-   agent collects in a separate section.
-2. [Add a webhook destination](../integrations.md#data-request-destinations)
-   that may update both fields. Add any other fields your receiver will
-   return, such as `customer.tier`, to the flow and the destination.
-3. Select Intake in the editor. Open **Tools → Add tool**, search for
-   `data_request` and choose the built-in tool. Select the approved
-   **Webhook URL**. Under **Success field**, search for `crm_info.acquired`.
-   The picker searches boolean fields only in sections Intake can read.
-   Use a separate success field for each agent.
-4. Choose **Timeout (seconds)** and **Retry limit**. The defaults are
-   120 seconds per attempt and one additional attempt. Set the limit to
-   zero to disable retries.
-5. Under **Protected actions**, select the **Identity evidence** sections
-   that identify the account. Under **Require success before transfer**,
-   select Billing from Intake's allowed destinations. Use **Require
-   success before use** to protect selected tools.
-6. Review **Data sent to this destination**. The receiver gets every
-   section Intake can read, including the values in those sections, plus
-   caller details and visible caller messages. Reduce Intake's read access
-   before sharing if necessary. Select **Approve sharing this data** and
-   **Save tool**. The enabled tools list shows `crm_info.acquired`.
-7. Set the agent prompt, give the flow a name, save it and publish it.
-   Requests require a named publication. Review sharing again if you
-   change the destination, variable definitions or read permissions.
-
-The prompt tells the agent when to start a lookup and what to do next.
-For example, you could give Intake these instructions.
-
-> Once the caller provides their account reference, request verification
-> with data_request. Transfer to Billing only after a successful verification.
-> If the request times out and a retry is available, try once more. On a
-> rejection, delivery failure or final timeout, offer general support without
-> discussing account details. Keep customer identifiers private.
-
-### What the caller hears
-
-On a new attempt the agent says a short sentence such as “Let me check that
-for you.” After the announcement, the caller hears the [Transfer to agent
-wait sound](opening-audio.md#wait-sounds). Choose **Silence** in that slot
-for a quiet wait. Speaking during the wait neither interrupts it nor supplies
-another answer. The wait ends on a result, delivery failure or timeout, and
-also stops on transfer or hangup. A result during the announcement can skip
-the music.
-
-The timeout starts when Vxpipe accepts the request and includes the
-announcement and any network redelivery. After a timeout,
-the agent uses its prompt to decide whether to retry. A fresh attempt gets
-a new request ID, a new window, a retry announcement and another wait.
-Network redelivery keeps the original ID and does not repeat the announcement.
-The agent does not need to poll.
-
-### Use the decision
-
-Only the configured boolean decides the result. A true value grants this
-agent's approval for the current caller. A false value records a rejection.
-An unset value means there is no current decision. A timeout or delivery
-failure leaves it unset. An early rejection or delivery failure cannot open a
-new attempt before the original deadline. A delayed response after a delivery
-failure may still arrive before that deadline.
-
-Changing identity evidence, replacing the caller or disabling the destination
-invalidates a previous approval. A retry clears an earlier rejection.
-Transferring away and back preserves the agent's attempt count and deadline.
-
-Protection applies across the flow. When multiple agents protect the same
-action, **every** required approval must be current. The action must also
-be allowed by the agent's normal permissions. Each argument of a protected
-tool must match an unambiguous, non-null field in every required response
-by name, value and type. The success field is excluded. For example, return
-`customer_id` exactly once per response if the tool takes `customer_id`.
-
-The [response endpoint](../platform-api.md#respond-to-a-data-request)
-updates the active call. An agent that takes over later can read only the
-sections allowed by its own permissions.
+Use `data_request` to ask a webhook for information or verify a caller before
+a transfer. See [In-call data requests](in-call-data-requests.md) for setup,
+webhook updates and transfer rules.
 
 ## Transfers
 

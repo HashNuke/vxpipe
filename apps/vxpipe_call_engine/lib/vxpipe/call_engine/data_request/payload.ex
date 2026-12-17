@@ -9,7 +9,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Payload do
   def encode(
         %Attempt{caller_messages: messages, variables: variables, binding: %{flow: flow}} =
           attempt,
-        facts
+        %{response_token: token} = facts
       )
       when is_list(messages) and is_map(variables) and is_map(facts) do
     caller =
@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Payload do
     body =
       JSON.encode_to_iodata!(%{
         request_id: attempt.id,
+        response_token: token,
         tenant: attempt.tenant_id,
         call_id: attempt.call_id,
         agent: %{participant_id: attempt.participant_id},

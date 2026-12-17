@@ -32,7 +32,13 @@ defmodule Vxpipe.Console.RoutePermission do
       when method in ["GET", "POST"],
       do: {:tenant, "tenant_services.write", tenant}
 
-  def for_request("POST", ["api", "tenants", tenant, "data-destinations", _id, operation])
+  def for_request("POST", ["api", "tenants", tenant, "data-destinations", _id, "rotate"]),
+    do: {:tenant, "tenant_services.write", tenant}
+
+  def for_request("GET", ["api", "tenants", tenant, "webhook-signing-keys"]),
+    do: {:tenant, "tenant_services.write", tenant}
+
+  def for_request("POST", ["api", "tenants", tenant, "webhook-signing-keys", operation])
       when operation in ["rotate", "retire-previous"],
       do: {:tenant, "tenant_services.write", tenant}
 

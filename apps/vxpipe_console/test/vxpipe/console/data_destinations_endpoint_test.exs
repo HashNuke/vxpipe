@@ -7,7 +7,7 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
 
   alias Vxpipe.Persistence.{
     AccessKeyStore,
-    CredentialKeyring,
+    TenantWebhookKeys,
     CredentialStore,
     DataDestinationStore,
     Repo,
@@ -21,17 +21,22 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
   @tenant "DDDDDDDDDDDDDDDD"
   @other "EEEEEEEEEEEEEEEE"
   @base "https://localhost/api/tenants/#{@tenant}/data-destinations"
+  @signing "https://localhost/api/tenants/#{@tenant}/webhook-signing-keys"
   @url "https://example.com/crm"
   @fields %{"crm" => ["found", "customer.name"]}
-  @create %{"url" => @url, "fields" => @fields}
+  @create %{"url" => @url}
 
   setup do
     if is_nil(Process.whereis(Repo)), do: start_supervised!(Repo)
     sandbox = Ecto.Adapters.SQL.Sandbox.start_owner!(Repo, shared: true)
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(sandbox) end)
-    for tenant <- [@tenant, @other], do: Repo.insert!(%Tenant{key: tenant, name: "Request demo"})
-    {:ok, ring} = CredentialKeyring.new("local", %{"local" => :crypto.strong_rand_bytes(32)})
-    store = [repo: Repo, keyring: ring]
+    store = TenantWebhookKeys.configured(Repo)
+
+    for tenant <- [@tenant, @other] do
+      row = Repo.insert!(%Tenant{key: tenant, name: "Request demo"})
+      :ok = TenantWebhookKeys.provision(store, row)
+    end
+
     calls = Application.fetch_env!(:vxpipe_calls, Vxpipe.Calls)
 
     configure(
@@ -57,43 +62,58 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     %{auth: auth, csrf: csrf, store: store}
   end
 
-  test "a tenant operator gets one-time credentials, lists only scopes, rotates and disables the exact destination",
+  test "a tenant operator registers URLs, lists only webhook URLs and IDs, disables the exact destination",
        c do
     created = send_json(c, :post, @base, @create)
     assert get_resp_header(created, "cache-control") == ["private, no-store"]
     assert get_resp_header(created, "referrer-policy") == ["no-referrer"]
     keys = json_response(created, 201)
-    assert Enum.sort(Map.keys(keys)) == ~w(callback_token signing_key)
-    assert String.starts_with?(keys["signing_key"], "whsec_")
-    {:ok, pin} = DataDestinationStore.authenticate(c.store, keys["callback_token"])
+    assert Enum.sort(Map.keys(keys)) == ~w(id public_keys version)
+    assert [public] = keys["public_keys"]
+    assert String.starts_with?(public, "whpk_")
+    {:ok, pin} = DataDestinationStore.resolve(c.store, @tenant, @url)
     id = pin.id
-    assert {:ok, [signing]} = DataDestinationStore.signing_keys(c.store, pin)
-    assert signing == keys["signing_key"]
+    assert keys["id"] == id
+    assert keys["version"] == 1
     assert %{"destinations" => [row]} = json_response(get(recycle(c.auth), @base), 200)
-    assert row == %{"id" => id, "url" => @url, "fields" => @fields}
+    assert row == %{"id" => id, "url" => @url}
     assert send_json(c, :post, @base, @create).status == 409
     path = @base <> "/" <> id
 
-    assert send_json(c, :post, String.replace(path, @tenant, @other) <> "/rotate", %{}).status ==
-             404
-
-    rotated = json_response(send_json(c, :post, path <> "/rotate", %{}), 200)
-
-    assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(c.store, keys["callback_token"])
-
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(c.store, rotated["callback_token"])
-    assert {:ok, [fresh, ^signing]} = DataDestinationStore.signing_keys(c.store, pin)
-    assert fresh == rotated["signing_key"]
-    assert send_json(c, :post, path <> "/retire-previous", %{}).status == 204
-    assert {:ok, [^fresh]} = DataDestinationStore.signing_keys(c.store, pin)
     assert send_json(c, :delete, path, %{}).status == 204
     assert send_json(c, :delete, path, %{}).status == 204
-
-    assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(c.store, rotated["callback_token"])
+    assert {:error, :not_found} = DataDestinationStore.resolve(c.store, @tenant, @url)
 
     assert %{"destinations" => []} = json_response(get(recycle(c.auth), @base), 200)
+  end
+
+  test "tenant public verification keys exist independently and rotation is versioned", c do
+    assert %{"version" => 1, "public_keys" => [first]} =
+             initial = json_response(get(recycle(c.auth), @signing), 200)
+
+    assert Enum.sort(Map.keys(initial)) == ~w(public_keys version)
+    assert String.starts_with?(first, "whpk_")
+
+    for invalid <- [%{}, %{version: 0}, %{version: "1"}, %{version: 1, key: "chosen"}] do
+      assert send_json(c, :post, @signing <> "/rotate", invalid).status == 422
+    end
+
+    created = json_response(send_json(c, :post, @base, @create), 201)
+    assert created["public_keys"] == [first]
+    rotated = json_response(send_json(c, :post, @signing <> "/rotate", %{version: 1}), 200)
+    assert Enum.sort(Map.keys(rotated)) == ~w(public_keys version)
+    assert %{"version" => 2, "public_keys" => [second, ^first]} = rotated
+    assert send_json(c, :post, @signing <> "/rotate", %{version: 1}).status == 409
+    assert json_response(get(recycle(c.auth), @signing), 200) == rotated
+
+    assert %{"version" => 3, "public_keys" => [^second]} =
+             json_response(
+               send_json(c, :post, @signing <> "/retire-previous", %{version: 2}),
+               200
+             )
+
+    assert {:ok, %{id: id}} = DataDestinationStore.resolve(c.store, @tenant, @url)
+    assert id == created["id"]
   end
 
   test "destination operations require a CSRF-protected session with tenant service write permission",
@@ -112,18 +132,21 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     principal = FakeUserIdentity.principal()
     grants = MapSet.delete(principal.grants, "tenant_services.write")
     configure(:vxpipe_console, :navigation_test_principal, {:ok, %{principal | grants: grants}})
+    assert get(recycle(c.auth), @signing).status == 403
+    assert send_json(c, :post, @signing <> "/rotate", %{version: 1}).status == 403
     assert get(recycle(c.auth), @base).status == 403
     assert send_json(c, :post, @base, @create).status == 403
     assert DataDestinationStore.list(c.store, @tenant) == []
   end
 
-  test "only an HTTPS endpoint and explicit field scope may be supplied", c do
+  test "only a plain HTTPS URL may be supplied, never a caller-selected write scope", c do
     for invalid <- [
           %{},
           Map.put(@create, "tenant_key", @other),
           Map.put(@create, "token", "invalid"),
           %{@create | "url" => "http://example.org"},
-          %{@create | "fields" => %{}}
+          Map.put(@create, "fields", @fields),
+          Map.put(@create, "fields", %{})
         ] do
       assert send_json(c, :post, @base, invalid).status == 422
     end

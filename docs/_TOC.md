@@ -18,6 +18,7 @@ acceptance progress live in the [handbook milestone](https://github.com/HashNuke
   - [Configuring telephony and models](en/usage/flows/telephony-and-models.md)
   - [Variables](en/usage/flows/variables.md)
   - [Calling tools](en/usage/flows/calling-tools.md)
+  - [In-call data requests](en/usage/flows/in-call-data-requests.md)
   - [Transfer to agents](en/usage/flows/transfers.md)
   - [Keypad menus](en/usage/flows/keypad-menus.md)
   - [Recording](en/usage/flows/recording.md)

@@ -18,7 +18,8 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
     url: "https://example.com/crm",
     fields: %{"crm" => ["found"]}
   }
-  @key "vxd_" <> String.duplicate("x", 43)
+  @key "vxdr_" <> String.duplicate("x", 43)
+  @response_digest :crypto.hash(:sha256, @key)
   @digest :crypto.hash(:sha256, "example")
   @response_path "/api/data-requests/#{@request}"
   @body %{"variables" => %{"crm" => %{"found" => false}}}
@@ -32,12 +33,19 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
     participant_id: "part_origin",
     activation_id: "act_origin"
   }
-  def fetch(_, @destination, @request), do: {:ok, %{target: @target, digest: nil, receipt: nil}}
+  def fetch(_, @response_digest, @request),
+    do:
+      {:ok,
+       %{
+         expires_at: ~U[2099-01-01 10:00:00Z],
+         destination: @destination,
+         target: @target,
+         digest: nil,
+         receipt: nil
+       }}
+
   def fetch(_, _, _), do: {:error, :not_found}
   def record(_, @destination, _, receipt), do: {:ok, receipt}
-
-  def authenticate(_, @key), do: {:ok, @destination}
-  def authenticate(_, _), do: {:error, :unauthorized}
 
   def data_request_target(@destination, @request),
     do: {:ok, @target}
@@ -124,7 +132,6 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
   defp request(query, opts \\ []) do
     calls = [
       data_request_repository: {__MODULE__, nil},
-      data_destination_repository: {__MODULE__, nil},
       credential_repository: {__MODULE__, nil},
       variable_grant_repository: {__MODULE__, nil},
       call_repository: {__MODULE__, nil},
@@ -225,7 +232,7 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
            }
   end
 
-  test "ordinary API writes have a separate credential, are silent and require a retry key" do
+  test "ordinary API writes require explicit grants, are silent and require a retry key" do
     fields = %{"variables" => %{"crm" => %{"name" => "Example"}}}
     opts = [method: :patch, path: @path, key: "example", body: fields]
     assert request("", opts).status == 422
@@ -254,6 +261,7 @@ defmodule Vxpipe.Gateway.HTTP.VariablePatchesTest do
     assert request("", enabled: false).status == 404
     assert request("", key: nil).status == 401
     assert request("", key: "bad").status == 401
+    assert request("", key: "example").status == 401
 
     for {error, expected} <- [
           forbidden: 403,
