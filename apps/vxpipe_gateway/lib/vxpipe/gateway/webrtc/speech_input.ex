@@ -46,6 +46,8 @@ defmodule Vxpipe.Gateway.WebRTC.SpeechInput do
     with {:ok, channels} <- OpusInput.packet_channels(frame.payload),
          {:ok, mono} <- OpusDecoder.decode(decoder, frame.payload),
          {:ok, payload} <- normalize_payload(mode, channels, frame.payload, mono, input) do
+      _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.normalized(frame, mono, output.sample_rate)
+
       {:ok,
        %{
          frame

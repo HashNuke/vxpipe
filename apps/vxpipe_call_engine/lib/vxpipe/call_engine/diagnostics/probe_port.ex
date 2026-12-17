@@ -1,0 +1,281 @@
+defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
+  @moduledoc "Bounded producer for exact speech and WebRTC observations. No media waits on a probe."
+  alias Vxpipe.CallEngine.Diagnostics.ProbePolicy
+
+  @stride 4_294_967_296
+  @max_pending 64
+  @max_bytes 262_144
+  @input [:held_input, :caller_rtp, :normalized_input, :stt_accepted, :native_accepted]
+  @output [:provider_reply, :converted_reply, :egress_pcm, :egress_rtp]
+  @derive {Inspect, only: []}
+  defstruct [:receiver, :token, :binding, :stats, :gate, :owner, :authority, :expires, :scope]
+
+  def new(grant, token, authority, gate) do
+    binding = :ets.new(:probe_connection, [:set, :public, read_concurrency: true])
+
+    if id = Map.get(grant, :connection_id),
+      do: :ets.insert_new(binding, {:connection, id, :sip, 0})
+
+    %__MODULE__{
+      receiver: self(),
+      token: token,
+      gate: gate,
+      authority: authority,
+      owner: grant.owner,
+      expires: System.monotonic_time(:millisecond) + grant.ttl_ms,
+      scope:
+        Map.take(grant, [
+          :tenant_key,
+          :room_id,
+          :incarnation_id,
+          :participant_id,
+          :connection_id,
+          :recording
+        ]),
+      binding: binding,
+      stats: :atomics.new(4, signed: false)
+    }
+  end
+
+  def bind(port, session, id, epoch) do
+    if same_room?(port.scope, session) and session.participant_id == port.scope.participant_id and
+         is_binary(id) and byte_size(id) in 1..128 and is_reference(epoch) and
+         :ets.insert_new(port.binding, {:connection, id, epoch, 0}), do: :ok, else: :ignored
+  end
+
+  def advance(port, session, id, old, next)
+      when is_reference(old) and is_reference(next) and old != next do
+    with true <-
+           same_room?(port.scope, session) and session.participant_id == port.scope.participant_id,
+         [{:connection, ^id, ^old, version}] when version < 65535 <-
+           :ets.lookup(port.binding, :connection),
+         1 <- rotate(port.binding, id, old, next, version, version + 1) do
+      :ok
+    else
+      _ -> :ignored
+    end
+  end
+
+  defp rotate(table, id, old, next, version, new_version) do
+    :ets.select_replace(table, [
+      {{:connection, id, old, version}, [], [{{:connection, id, next, new_version}}]}
+    ])
+  end
+
+  def offer(port, stage, frame) do
+    interval = ProbePolicy.interval(port.gate)
+
+    with true <- interval > 0 and active?(port),
+         true <- same_room?(port.scope, frame),
+         [{:connection, connection, epoch, version}] <- :ets.lookup(port.binding, :connection),
+         true <- connection == frame.connection_id,
+         true <- supported?(frame),
+         true <- allowed?(port, stage, frame, epoch, ProbePolicy.peer(port.gate, interval)) do
+      if stage == :held_input,
+        do: :atomics.add(port.stats, 4, 1),
+        else: submit(port, stage, frame, {interval, version})
+    else
+      _ ->
+        :atomics.add(port.stats, 3, 1)
+        :ignored
+    end
+  end
+
+  def active?(port) do
+    Process.alive?(port.authority) and
+      Process.alive?(port.owner) and System.monotonic_time(:millisecond) < port.expires
+  end
+
+  defp same_room?(scope, frame) do
+    scope.tenant_key == frame.tenant_id and scope.room_id == frame.room_id and
+      scope.incarnation_id == frame.incarnation_id
+  end
+
+  # Only the authenticated socket owner can introduce the initial SIP epoch.
+  defp allowed?(port, :caller_rtp, %{codec: :pcmu} = frame, :sip, _) do
+    port.scope.participant_id == frame.participant_id and is_reference(frame.source_epoch) and
+      rotate(port.binding, frame.connection_id, :sip, frame.source_epoch, 0, 0) == 1
+  end
+
+  defp allowed?(port, stage, frame, epoch, _) when stage in @input do
+    port.scope.participant_id == frame.participant_id and is_reference(epoch) and
+      Map.get(frame, :source_epoch) == epoch
+  end
+
+  defp allowed?(_, stage, frame, _, peer) when stage in @output,
+    do: output_allowed?(peer, frame.participant_id, frame.audio_scope, frame.origin)
+
+  defp allowed?(_, _, _, _, _), do: false
+
+  @doc false
+  def output_allowed?(peer, peer, :conversation, :participant), do: true
+  def output_allowed?(_, _, _, _), do: false
+
+  # Only a single direct playback frame can be in flight. Its reference,
+  # never its PCM, travels through the media pipeline to the UDP owner.
+  def stage_sip(port, current, id, pcm) when byte_size(pcm) in [640, 1920] do
+    interval = ProbePolicy.interval(port.gate)
+
+    with true <- interval > 0 and active?(port) and same_room?(port.scope, current),
+         %{connection_id: ^id} <- port.scope,
+         peer = ProbePolicy.peer(port.gate, interval),
+         true <-
+           output_allowed?(
+             peer,
+             current.source_participant_id,
+             current.audio_scope,
+             current.origin
+           ) do
+      token = make_ref()
+      version = :ets.lookup_element(port.binding, :connection, 4)
+      if :ets.member(port.binding, :playout), do: dropped(port)
+      samples = if port.scope.recording, do: :binary.copy(pcm)
+
+      :ets.insert(
+        port.binding,
+        {:playout, token, {interval, version}, current.sample_rate, samples}
+      )
+
+      token
+    else
+      _ -> :ignored
+    end
+  end
+
+  def sent_sip(port, binding, token, packet) do
+    with true <- same_room?(port.scope, binding),
+         true <- port.scope.participant_id == binding.participant_id,
+         true <- port.scope.connection_id == binding.client_state_leg_id,
+         [{:playout, ^token, {interval, _} = ticket, rate, samples} = slot] <-
+           :ets.lookup(port.binding, :playout),
+         true <- :ets.delete_object(port.binding, slot),
+         true <- ProbePolicy.interval(port.gate) == interval and active?(port) do
+      frame = %{
+        channels: 1,
+        codec: :pcmu,
+        sample_rate: 8000,
+        payload: packet.payload,
+        sequence_number: packet.sequence_number,
+        timestamp: packet.timestamp
+      }
+
+      # On a metrics-only run samples is nil. The handoff sends only a counter.
+      submit(
+        port,
+        :egress_pcm,
+        %{frame | codec: :linear16, sample_rate: rate, payload: samples},
+        ticket
+      )
+
+      submit(port, :egress_rtp, frame, ticket)
+    else
+      _ -> :ignored
+    end
+  end
+
+  defp supported?(%{codec: :pcmu, sample_rate: 8000, channels: 1, payload: <<_::1280>>}), do: true
+
+  defp supported?(%{codec: :linear16, sample_rate: rate, channels: 1, payload: payload} = frame),
+    do:
+      rate in [8000, 12000, 16000, 24000, 32000, 44100, 48000] and
+        Map.get(frame, :byte_order, :little) == :little and is_binary(payload) and
+        byte_size(payload) in 2..65536 and rem(byte_size(payload), 2) == 0
+
+  defp supported?(%{codec: :opus, sample_rate: 48000, channels: channels, payload: payload}),
+    do:
+      channels in [1, 2] and is_binary(payload) and byte_size(payload) in 1..4096 and
+        Vxpipe.CallEngine.Media.OpusSilence.duration_us(payload) in 2500..120_000
+
+  defp supported?(_), do: false
+
+  defp submit(port, stage, frame, interval) do
+    bytes = if port.scope.recording, do: byte_size(frame.payload), else: 0
+
+    if reserve(port.stats, bytes, 8) do
+      deliver(port, stage, frame, bytes, interval)
+    else
+      dropped(port)
+    end
+  end
+
+  defp deliver(port, stage, frame, bytes, {interval, version} = ticket) do
+    if ProbePolicy.interval(port.gate) == interval and
+         :ets.lookup_element(port.binding, :connection, 4) == version do
+      window = if bytes > 0, do: packet(port, frame, ticket)
+      message = {:observation, port.token, stage, window, bytes}
+
+      case :erlang.send(port.receiver, message, [:nosuspend, :noconnect]) do
+        :ok ->
+          :ok
+
+        _ ->
+          release(port, bytes)
+          dropped(port)
+      end
+    else
+      release(port, bytes)
+      :ignored
+    end
+  end
+
+  def connection_id(port) do
+    case :ets.lookup(port.binding, :connection) do
+      [{:connection, id, _epoch, _version}] -> id
+      [] -> nil
+    end
+  end
+
+  defp format(%{codec: :pcmu, payload: payload}), do: {"pcmu", byte_size(payload)}
+  defp format(%{codec: :linear16, payload: payload}), do: {"s16le", div(byte_size(payload), 2)}
+
+  defp format(%{codec: :opus, payload: payload}),
+    do: {"opus", div(Vxpipe.CallEngine.Media.OpusSilence.duration_us(payload) * 48, 1000)}
+
+  defp packet(port, frame, {interval, version}) do
+    {codec, samples} = format(frame)
+
+    %{
+      epoch: ProbePolicy.epoch(port.gate, interval) * 65536 + version,
+      at_us: System.monotonic_time(:microsecond),
+      rate: frame.sample_rate,
+      channels: channels(frame),
+      codec: codec,
+      samples: samples,
+      filtered_tail: Map.get(frame, :filtered_tail, false),
+      sequence: position(Map.get(frame, :sequence_number)),
+      timestamp: position(Map.get(frame, :timestamp)),
+      data: :binary.copy(frame.payload)
+    }
+  end
+
+  defp channels(%{codec: :opus, payload: <<_::5, stereo::1, _::bitstring>>}), do: 1 + stereo
+  defp channels(_), do: 1
+
+  defp position(value) when value in 0..9_007_199_254_740_991, do: value
+  defp position(_), do: nil
+
+  defp reserve(_stats, _bytes, 0), do: false
+
+  defp reserve(stats, bytes, attempts) do
+    pending = :atomics.get(stats, 1)
+
+    cond do
+      not fits?(div(pending, @stride), rem(pending, @stride) + bytes) -> false
+      :atomics.compare_exchange(stats, 1, pending, pending + @stride + bytes) == :ok -> true
+      true -> reserve(stats, bytes, attempts - 1)
+    end
+  end
+
+  @doc false
+  def fits?(count, bytes), do: count < @max_pending and bytes <= @max_bytes
+
+  def release(port, bytes), do: :atomics.sub(port.stats, 1, @stride + bytes)
+  def held_input_frames(port), do: :atomics.get(port.stats, 4)
+  def observer_dropped(port), do: :atomics.get(port.stats, 2)
+  def excluded(port), do: :atomics.get(port.stats, 3)
+
+  defp dropped(port) do
+    :atomics.add(port.stats, 2, 1)
+    :ignored
+  end
+end

@@ -507,6 +507,14 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgress do
                 frame.pcm
               )
 
+            _ =
+              Vxpipe.CallEngine.Diagnostics.ProbeCapture.egress(
+                state.current,
+                state.connection_id,
+                frame.pcm,
+                packet
+              )
+
             state = maybe_notify_started(state)
             pace_ref = make_ref()
             _timer = state.schedule.(self(), {:vxpipe_audio_pace, pace_ref}, @frame_duration_ms)

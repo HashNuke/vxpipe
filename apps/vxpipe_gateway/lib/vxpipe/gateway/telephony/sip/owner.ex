@@ -5,7 +5,17 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   alias Vxpipe.CallEngine.Telephony.{Event, Submission}
   alias Vxpipe.Gateway.AudioQuality.Observer
   alias Vxpipe.Gateway.Telephony.{Leg, OutgoingLeg, SourceEpoch, TransportReadiness}
-  alias Vxpipe.Gateway.Telephony.SIP.{Incoming, Jitter, Ports, RTCP, RTP, SDP, SecureMedia}
+
+  alias Vxpipe.Gateway.Telephony.SIP.{
+    Incoming,
+    Jitter,
+    Ports,
+    ProbeAudio,
+    RTCP,
+    RTP,
+    SDP,
+    SecureMedia
+  }
 
   def start_link(args), do: GenServer.start_link(__MODULE__, args)
 
@@ -159,6 +169,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   def handle_info({:vxpipe_sts_source_arm, scope}, state) do
     case SourceEpoch.arm(state.source_epoch, state.source_gate, scope) do
       {:ok, epoch, gate} ->
+        _ = ProbeAudio.advance(state.binding, state.source_gate.old_epoch, epoch)
         SourceEpoch.reply(scope, :vxpipe_sts_source_arm_ack, {:ok, epoch})
         {:noreply, %{state | source_epoch: epoch, source_gate: gate}}
 
@@ -197,6 +208,16 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
     next =
       case result do
         {:audio, packet, next} ->
+          _ =
+            ProbeAudio.received(
+              state.binding,
+              state.source_gate,
+              state.source_epoch,
+              epoch,
+              packet,
+              next
+            )
+
           forward_audio(%{state | rtp: next}, %{
             packet
             | source_epoch: epoch,
@@ -242,11 +263,20 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   def handle_info({:sip_audio, id, <<_::1280>> = audio}, %{stream_id: id, rtp: rtp} = state)
       when not is_nil(rtp) do
+    handle_info({:sip_audio, id, audio, nil}, state)
+  end
+
+  def handle_info(
+        {:sip_audio, id, <<_::1280>> = audio, token},
+        %{stream_id: id, rtp: rtp} = state
+      )
+      when not is_nil(rtp) do
     {raw, next} = RTP.encode(rtp, audio)
 
     case SecureMedia.protect(state.crypto, :rtp, raw) do
       {:ok, wire} ->
-        :gen_udp.send(state.ports.rtp, rtp.peer.ip, rtp.peer.port, wire)
+        result = :gen_udp.send(state.ports.rtp, rtp.peer.ip, rtp.peer.port, wire)
+        _ = ProbeAudio.sent(state.binding, token, raw, result)
         {:noreply, %{state | rtp: next}}
 
       _ ->

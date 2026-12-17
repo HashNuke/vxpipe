@@ -29,9 +29,13 @@ defmodule Vxpipe.Gateway.Media.PCMSource do
     push(frame, state)
   end
 
+  defp probe_metadata(%PlaybackFrame{probe: token}) when is_reference(token), do: %{probe: token}
+  defp probe_metadata(_), do: %{}
+
   defp push(frame, state) do
     buffer = %Buffer{
       payload: frame.payload,
+      metadata: probe_metadata(frame),
       pts: div(frame.timestamp * Time.second(), frame.sample_rate)
     }
 

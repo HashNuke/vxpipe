@@ -88,9 +88,20 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechFormatTest do
     assert frame.output_generation == request.output_generation
   end
 
+  @tag :probe_capture
   test "credits a short 24 kHz chunk and drains filtered audio before finishing" do
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     {capability, wire} = start_capability(24_000, 16_000)
+    turn = request(sink)
+
+    handle =
+      Vxpipe.CallEngine.TestProbeCapture.open(
+        turn,
+        turn.participant_id,
+        turn.source_participant_id,
+        make_ref()
+      )
+
     assert :ok = TextToSpeech.synthesize(capability, request(sink))
     context = assert_open(wire)
     pcm = :binary.copy(<<1000::little-signed-16>>, 24)
@@ -101,6 +112,16 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechFormatTest do
     assert_receive {:test_audio_output, ^sink, frame}, 1_000
     assert {frame.sample_rate, byte_size(frame.payload)} == {16_000, 32}
     assert_receive {:test_audio_output_finish, ^sink, "turn-format"}, 1_000
+
+    assert [%{data_b64: original, rate: 24000}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "provider_reply")
+
+    assert Base.decode64!(original) == pcm
+
+    assert [%{data_b64: converted, rate: 16000, filtered_tail: true}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "converted_reply")
+
+    assert Base.decode64!(converted) == frame.payload
   end
 
   test "delivers native 16 kHz PCM byte-for-byte to a 16 kHz room" do

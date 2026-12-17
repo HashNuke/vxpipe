@@ -47,6 +47,7 @@ defmodule Vxpipe.Gateway.WebRTC.IncomingAudio do
                  Keyword.fetch!(options, :received_at)
                ) do
           frame = %{frame | source_epoch: Keyword.get(options, :source_epoch)}
+          _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:caller_rtp, frame)
           deliver(frame, options)
         else
           error -> {error, input}
