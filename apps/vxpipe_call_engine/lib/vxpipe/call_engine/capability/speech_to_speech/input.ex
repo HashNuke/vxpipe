@@ -123,9 +123,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Input do
       else: ResponseOrigins.submit(state, {:text, text})
   end
 
-  def submit_audio(state, pcm) do
+  def submit_audio(state, pcm), do: submit_audio(state, pcm, nil)
+
+  defp submit_audio(state, pcm, frame) do
     if state.opening_playing? or state.activity_admission == :suppressed or
          held_input?(state) do
+      if frame, do: Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:held_input, frame)
+
       if state.descriptor.output_shape == :continuous do
         # Keep a continuous provider's clock running without admitting caller
         # samples. Acknowledged held input is discarded, never replayed.
@@ -134,7 +138,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Input do
         {:ok, state}
       end
     else
-      ResponseOrigins.submit(state, {:audio, pcm})
+      {result, _} = submitted = ResponseOrigins.submit(state, {:audio, pcm})
+
+      if result == :ok and not is_nil(frame),
+        do: Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:native_accepted, frame)
+
+      submitted
     end
   end
 
@@ -142,7 +151,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Input do
     {result, state} =
       case validate(state, ingress, frame, revision, epoch) do
         :ok ->
-          submit_audio(state, frame.payload)
+          submit_audio(state, frame.payload, frame)
 
         error ->
           {error, state}

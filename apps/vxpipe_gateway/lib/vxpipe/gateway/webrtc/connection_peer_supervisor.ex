@@ -130,6 +130,14 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionPeerSupervisor do
     DynamicSupervisor.terminate_child(via(connection_id), pipeline)
   end
 
+  def start_room_audio(connection_id, attachment, identity, output, ingress_options) do
+    with {:ok, ingress} <-
+           start_room_audio_ingress(connection_id, attachment, identity, ingress_options),
+         {:ok, egress} <- start_room_audio_egress(connection_id, attachment, identity, output) do
+      {:ok, ingress, egress}
+    end
+  end
+
   def start_room_audio_ingress(connection_id, attachment, identity, options \\ []) do
     engine = Keyword.get(options, :engine, CallEngine)
 

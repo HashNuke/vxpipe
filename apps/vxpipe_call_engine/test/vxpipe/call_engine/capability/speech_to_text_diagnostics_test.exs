@@ -51,6 +51,27 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToTextDiagnosticsTest do
                     %Signal{kind: :turn_ended, turn_ref: ^next}}
   end
 
+  @tag :probe_capture
+  test "QA observes the exact bytes accepted by recognition" do
+    {capability, _, frame} = capability(:ok)
+
+    handle =
+      Vxpipe.CallEngine.TestProbeCapture.open(
+        frame,
+        "agent",
+        frame.participant_id,
+        frame.source_epoch
+      )
+
+    assert :ok = SpeechToText.push_audio(capability, frame)
+    assert_receive {:probe_input, _}
+
+    assert [%{codec: "s16le", data_b64: samples}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "stt_accepted")
+
+    assert Base.decode64!(samples) == frame.payload
+  end
+
   test "accepted PCM reaches its exact source tap without changing provider admission" do
     {capability, generation, frame} = capability(:ok)
     handoff = handoff(capability, maximum_count: 1)

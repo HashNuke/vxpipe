@@ -109,6 +109,11 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
     admission_monitor = if session.admission_owner, do: Process.monitor(session.admission_owner)
     source_epoch = make_ref()
 
+    identity =
+      session
+      |> Map.take([:tenant_id, :room_id, :incarnation_id, :participant_id])
+      |> Map.to_list()
+
     with {:ok, attach_command} <- attach_command(connection_id, session),
          {:ok, source_receiver} <-
            ConnectionPeerSupervisor.start_source_receiver(connection_id, self(), source_epoch),
@@ -126,36 +131,19 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
              peer_connection,
              output_track.id,
              Keyword.fetch!(options, :maximum_audio_packets),
-             tenant_id: session.tenant_id,
-             room_id: session.room_id,
-             incarnation_id: session.incarnation_id,
-             participant_id: session.participant_id
+             identity
            ),
+         _ <-
+           Vxpipe.CallEngine.Diagnostics.ProbeCapture.bind(session, connection_id, source_epoch),
          {:ok, %ConnectionAttachment{} = attachment} <-
            CallEngine.attach_connection(attach_command, audio_egress, true),
-         {:ok, room_audio_ingress} <-
-           ConnectionPeerSupervisor.start_room_audio_ingress(
+         {:ok, room_audio_ingress, room_audio_egress} <-
+           ConnectionPeerSupervisor.start_room_audio(
              connection_id,
              attachment,
-             [
-               tenant_id: session.tenant_id,
-               room_id: session.room_id,
-               incarnation_id: session.incarnation_id,
-               participant_id: session.participant_id
-             ],
+             identity,
+             audio_egress,
              jitter_latency_ms: Keyword.fetch!(options, :audio_jitter_latency_ms)
-           ),
-         {:ok, room_audio_egress} <-
-           ConnectionPeerSupervisor.start_room_audio_egress(
-             connection_id,
-             attachment,
-             [
-               tenant_id: session.tenant_id,
-               room_id: session.room_id,
-               incarnation_id: session.incarnation_id,
-               participant_id: session.participant_id
-             ],
-             audio_egress
            ) do
       {:ok,
        %{

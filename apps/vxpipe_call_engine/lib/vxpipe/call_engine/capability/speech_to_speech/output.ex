@@ -76,7 +76,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         finish_generation(state)
 
       {pcm, _} ->
-        {request, timer} = OutputSink.request_push(state.sink, playout_frame(output, pcm, state))
+        frame = playout_frame(output, pcm, state)
+        _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.filtered_tail(frame)
+        {request, timer} = OutputSink.request_push(state.sink, frame)
 
         {:noreply,
          %{state | output_delivery: %{request: request, timer: timer, tail: output.output.ref}}}
@@ -400,7 +402,16 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Output do
         filter: filter
     }
 
-    {playout_frame(output, pcm, state), %{state | active_output: updated}}
+    frame = playout_frame(output, pcm, state)
+
+    _ =
+      Vxpipe.CallEngine.Diagnostics.ProbeCapture.reply(
+        frame,
+        payload,
+        state.descriptor.format.sample_rate
+      )
+
+    {frame, %{state | active_output: updated}}
   end
 
   defp playout_frame(output, payload, state) do

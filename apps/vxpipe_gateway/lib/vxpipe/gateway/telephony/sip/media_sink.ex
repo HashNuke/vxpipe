@@ -21,7 +21,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaSink do
 
   @impl true
   def handle_buffer(:input, %Buffer{} = buffer, _context, state) do
-    send(state.socket_owner, {:sip_audio, state.stream_id, buffer.payload})
+    case buffer.metadata do
+      %{probe: token} when is_reference(token) ->
+        send(state.socket_owner, {:sip_audio, state.stream_id, buffer.payload, token})
+
+      _ ->
+        send(state.socket_owner, {:sip_audio, state.stream_id, buffer.payload})
+    end
+
     timestamp = Time.as_seconds(buffer.pts * state.room_sample_rate, :round)
 
     {[notify_parent: {:sent, timestamp}], state}
