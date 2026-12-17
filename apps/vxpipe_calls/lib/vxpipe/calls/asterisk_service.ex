@@ -15,7 +15,7 @@ defmodule Vxpipe.Calls.AsteriskService do
 
     identity = %ProviderCredential{
       id: service.id,
-      version: account.version,
+      version: account.credential_revision,
       tenant_key: tenant,
       provider: "asterisk",
       name: service.name,

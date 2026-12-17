@@ -16,11 +16,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
 
   def port(trunk), do: GenServer.call(trunk, :port)
 
-  def retire(pid) do
-    GenServer.call(pid, :retire, 15_000)
-  catch
-    :exit, _ -> DynamicSupervisor.terminate_child(SIP.Supervisor, pid)
-  end
+  def retire(pid), do: GenServer.cast(pid, :retire)
+  def relabel(pid, account), do: GenServer.cast(pid, {:relabel, account})
 
   def dial(options, dial) do
     GenServer.call(via(options), {:dial, dial}, 3000)
@@ -41,8 +38,15 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   def init({config, ingress}) do
     Process.flag(:trap_exit, true)
     Process.flag(:sensitive, true)
-    Asterisk.track(config)
-    {:ok, %{config: config, ingress: ingress, delay: 1000}, {:continue, :provision}}
+
+    case Asterisk.track(config) do
+      {:ok, monitor} ->
+        {:ok, %{config: config, ingress: ingress, delay: 1000, directory_monitor: monitor},
+         {:continue, :provision}}
+
+      {:error, reason} ->
+        {:stop, reason}
+    end
   end
 
   def init(options) do
@@ -60,15 +64,38 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
     with {:ok, service} <- resolve(pending.config, pending.ingress),
          {:ok, options} <- provision(service, pending),
          {:ok, state} <- open(options) do
-      {:ok, _} = Registry.register(LegRegistry, key(service.adapter_options), nil)
-      Asterisk.update(pending.config, :registered)
-      {:noreply, state}
+      case Registry.register(LegRegistry, key(service.adapter_options), nil) do
+        {:ok, _} ->
+          Asterisk.update(pending.config, :registered)
+
+          {:noreply,
+           Map.merge(state, %{
+             directory_monitor: pending.directory_monitor,
+             dialogs: MapSet.new(),
+             draining: false
+           })}
+
+        {:error, _} ->
+          {:stop, :already_registered, state}
+      end
     else
-      failure ->
-        status = if failure == {:stop, :rejected}, do: :rejected, else: :unreachable
-        Asterisk.update(pending.config, status)
+      {:stop, :rejected} -> retry(pending, :rejected)
+      _ -> retry(pending, :unreachable)
+    end
+  end
+
+  defp retry(pending, status) do
+    Asterisk.update(pending.config, status)
+    policy = if pending.config[:provider] == :asterisk, do: status, else: :unreachable
+
+    case Registration.retry(policy, pending.delay) do
+      :park ->
+        Logger.warning("SIP registration rejected, awaiting a new credential revision")
+        {:noreply, %{pending | delay: nil}}
+
+      interval ->
         Logger.warning("SIP listener unavailable, retrying tenant service and registration")
-        Process.send_after(self(), :provision, pending.delay)
+        Process.send_after(self(), :provision, interval)
         {:noreply, %{pending | delay: min(pending.delay * 2, 30000)}}
     end
   end
@@ -227,36 +254,89 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
   end
 
   @impl true
-  def handle_call(:retire, _, state) do
-    if Map.has_key?(state, :registration), do: Registration.unregister(state.registration)
-    {:stop, :normal, :ok, state}
+  def handle_cast({:relabel, account}, %{config: config} = pending) do
+    labels = [numbers: [account.extension || account.id], revision: account]
+    {:noreply, %{pending | config: Keyword.merge(config, labels)}}
   end
 
+  def handle_cast({:relabel, account}, state),
+    do: {:noreply, %{state | numbers: [account.extension || account.id], revision: account}}
+
+  def handle_cast(:retire, %{delay: _} = pending) do
+    Asterisk.untrack(pending.config[:tenant], pending.config[:trunk])
+    {:stop, :normal, pending}
+  end
+
+  def handle_cast(:retire, state) do
+    Registry.unregister(LegRegistry, key(state.service.adapter_options))
+    Asterisk.untrack(state.tenant, state.trunk)
+    drain(%{state | draining: true})
+  end
+
+  defp drain(%{draining: true} = state) do
+    if MapSet.size(state.dialogs) == 0 do
+      if Map.has_key?(state, :registration), do: Registration.unregister(state.registration)
+      {:stop, :normal, state}
+    else
+      {:noreply, state}
+    end
+  end
+
+  defp drain(state), do: {:noreply, state}
+
+  @impl true
   def handle_call(:port, _, %{delay: _} = state), do: {:reply, {:error, :unavailable}, state}
   def handle_call(:port, _, state), do: {:reply, state.local_port, state}
 
+  def handle_call({:dial, _}, _, %{draining: true} = state),
+    do: {:reply, {:error, :sip_trunk_unavailable}, state}
+
   def handle_call({:dial, dial}, _, state) do
-    result = DynamicSupervisor.start_child(SIP.Supervisor, {Owner, {state, dial}})
-    {:reply, Owner.submission(result), state}
+    result = start_dialog(state, dial)
+    {:reply, Owner.submission(result), track_dialog(state, result)}
   end
 
+  defp start_dialog(state, dial) do
+    config = Map.drop(state, [:dialogs, :directory_monitor])
+    DynamicSupervisor.start_child(SIP.Supervisor, {Owner, {config, dial}})
+  end
+
+  defp track_dialog(%{provider: :asterisk} = state, {:ok, pid}) do
+    %{state | dialogs: MapSet.put(state.dialogs, Process.monitor(pid))}
+  end
+
+  defp track_dialog(state, _), do: state
+
   @impl true
+  def handle_info(:provision, %{delay: nil} = state) do
+    {:noreply, state}
+  end
+
   def handle_info(:provision, %{delay: _} = state), do: {:noreply, state, {:continue, :provision}}
 
   def handle_info({:DOWN, ref, :process, _, _}, %{monitor: ref} = state),
     do: {:stop, :account_down, state}
 
-  def handle_info({:DOWN, _, :process, _, _}, state), do: {:stop, :normal, state}
+  def handle_info({:DOWN, ref, :process, _, _}, %{directory_monitor: ref} = state)
+      when is_reference(ref), do: {:stop, :normal, state}
+
+  def handle_info({:DOWN, ref, :process, _, _}, %{dialogs: dialogs} = state),
+    do: drain(%{state | dialogs: MapSet.delete(dialogs, ref)})
 
   def handle_info({:sipper_registration, binding, {event, _}}, %{registration: binding} = state)
       when event in [:lost, :ended], do: {:stop, :registration_lost, state}
 
+  def handle_info({:sipper_incoming, invitation, _}, %{draining: true} = state) do
+    Sipper.decline(invitation, :declined)
+    {:noreply, state}
+  end
+
   def handle_info({:sipper_incoming, invitation, admission}, state) do
     with {:ok, incoming} <- SIP.Incoming.new(state, invitation, admission),
-         {:ok, owner} <- DynamicSupervisor.start_child(SIP.Supervisor, {Owner, {state, incoming}}),
+         {:ok, owner} <- start_dialog(state, incoming),
          :ok <- Sipper.ring(invitation),
          :ok <- Sipper.assign(invitation, owner) do
-      {:noreply, state}
+      {:noreply, track_dialog(state, {:ok, owner})}
     else
       _ ->
         Sipper.decline(invitation, :declined)

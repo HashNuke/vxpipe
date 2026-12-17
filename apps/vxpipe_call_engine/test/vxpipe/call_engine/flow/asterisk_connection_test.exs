@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.Flow.AsteriskConnectionTest do
           %{receive_call | admission: "transfer"},
           Map.put(receive_call, :number, "+15555555555"),
           Map.put(dial, :caller_id, %{type: "incoming_number"}),
+          %{dial | admission: "start_call"},
           %{dial | number: "sip:user@remote"},
           %{dial | number: "+15555555555"},
           %{dial | sip_credential_id: "aa8bf3c6-824b-42ca-86c7-b89d6be83624"}
@@ -29,6 +30,33 @@ defmodule Vxpipe.CallEngine.Flow.AsteriskConnectionTest do
 
     assert {:error, _} =
              ConnectionIntent.new(%{dial | admission: "start_call"}, [], outgoing_callee?: true)
+  end
+
+  test "a 36-character custom carrier suffix is not a PBX registration" do
+    service = "asterisk_" <> String.duplicate("x", 36)
+
+    carrier = %{
+      service: service,
+      mode: "receive",
+      admission: "start_call",
+      number: "+15555555555"
+    }
+
+    assert {:ok, _} = ConnectionIntent.new(carrier, [])
+
+    request = %OutboundLegRequest{
+      tenant_id: "tenant",
+      actor_id: "agent",
+      call_id: "call",
+      room_id: "room",
+      incarnation_id: "instance",
+      participant_id: "human",
+      service_id: service,
+      from: "+15555555555",
+      to: "+15555555554"
+    }
+
+    assert OutboundLegRequest.valid?(request)
   end
 
   test "a PBX transfer uses the exact pinned local account and tenant" do

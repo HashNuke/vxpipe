@@ -75,6 +75,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   def failure(%Sipper.Error{status: status}) when status in [401, 403, 407], do: :rejected
   def failure(_), do: :unreachable
 
+  def retry?(:rejected), do: false
+  def retry?(:unreachable), do: true
+
+  def retry(status, delay) do
+    if retry?(status), do: div(delay, 2) + :rand.uniform(div(delay, 2)), else: :park
+  end
+
   def unregister(binding) do
     with :ok <- Sipper.unregister(binding) do
       receive do

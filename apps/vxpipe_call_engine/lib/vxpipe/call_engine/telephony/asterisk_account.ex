@@ -9,6 +9,9 @@ defmodule Vxpipe.CallEngine.Telephony.AsteriskAccount do
 
   def service(id), do: "asterisk_" <> id
 
+  def id("asterisk_" <> candidate), do: if(valid_id?(candidate), do: candidate)
+  def id(_), do: nil
+
   def matches?("asterisk_" <> id, id), do: valid_id?(id)
   def matches?(_, _), do: false
 

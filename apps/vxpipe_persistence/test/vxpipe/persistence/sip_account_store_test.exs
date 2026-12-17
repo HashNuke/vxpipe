@@ -58,6 +58,7 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
     assert {:ok, [public]} = SIPAccounts.active(c.options)
     refute Map.has_key?(public, :password)
     assert public.tenant_key == c.tenant
+    assert public.credential_revision == 1
     assert {:error, :sip_account_not_found} = SIPAccounts.resolve(c.other, account.id, c.options)
     assert {:ok, private} = SIPAccounts.resolve(c.tenant, account.id, c.options)
     assert private.password == c.attrs["password"]
@@ -77,6 +78,7 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
     assert renamed.id == account.id and renamed.version == 2
     assert {:ok, retained} = SIPAccounts.resolve(c.tenant, account.id, c.options)
     assert retained.password == private.password
+    assert retained.credential_revision == private.credential_revision
     assert {:error, :sip_account_conflict} = SIPAccounts.save(c.tenant, edit, c.options)
 
     assert {:ok, updated} =
@@ -88,6 +90,7 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
 
     assert {:ok, replacement} = SIPAccounts.resolve(c.tenant, updated.id, c.options)
     assert replacement.password == "replacement-marker"
+    assert replacement.credential_revision == private.credential_revision + 1
 
     assert {:error, :sip_account_not_found} =
              SIPAccounts.remove(c.other, updated.id, 3, c.options)
@@ -103,7 +106,7 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
     assert {:ok, _} = SIPAccounts.save(c.tenant, c.attrs, c.options)
 
     for tenant <- [c.tenant, c.other] do
-      assert {:error, :sip_account_conflict} =
+      assert {:error, :sip_account_unavailable} =
                SIPAccounts.save(tenant, %{c.attrs | "name" => "Duplicate"}, c.options)
     end
 
@@ -193,6 +196,36 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
     assert summary.local_extension == "2001"
     assert summary.phone_number == "1001"
     refute inspect(summary) =~ "private"
+  end
+
+  test "a validated outside caller routed by the PBX keeps its E.164 identity", c do
+    {:ok, account} = SIPAccounts.save(c.tenant, c.attrs, c.options)
+    publish(c, account)
+    assert {:ok, claim} = incoming(c, account, %{from: "+15550001234"})
+    assert claim.call.incoming_from == "+15550001234"
+    assert {:ok, [%{phone_number: "+15550001234"}]} = AdminStore.recent_calls(Repo, c.tenant, 10)
+  end
+
+  test "a deleted account cannot be saved as a new draft or republished from history", c do
+    {:ok, account} = SIPAccounts.save(c.tenant, c.attrs, c.options)
+    {:ok, draft} = Calls.save_flow(c.tenant, source(account, []), c.options)
+    opts = Keyword.merge(c.options, flow_id: draft.flow_id, base_revision: 1)
+
+    assert {:ok, _} =
+             Calls.save_flow(
+               c.tenant,
+               TestTelephonyAdmissionFixture.source()
+               |> put_in([:participants, "caller", :connection], %{
+                 service: "web",
+                 mode: "receive",
+                 admission: "start_call"
+               }),
+               opts
+             )
+
+    assert :ok = SIPAccounts.remove(c.tenant, account.id, account.version, c.options)
+    assert {:error, _} = Calls.save_flow(c.tenant, source(account, []), c.options)
+    assert {:error, _} = Calls.publish_flow(c.tenant, draft.flow_id, 1, c.options)
   end
 
   test "withheld identity and a missing local extension do not disclose the login", c do

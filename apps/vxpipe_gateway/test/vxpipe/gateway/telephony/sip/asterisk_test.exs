@@ -32,6 +32,10 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskTest do
     assert :unreachable = Asterisk.registration_status(@tenant, @id)
     assert_raise ArgumentError, fn -> Server.parse!([@entry, @entry]) end
 
+    assert_raise ArgumentError, fn ->
+      Server.parse!([@entry, %{@entry | "server" => "alias.test"}])
+    end
+
     for invalid <- [
           %{"ip" => "127.0.0.1"},
           %{"ip" => "203.0.113.8"},

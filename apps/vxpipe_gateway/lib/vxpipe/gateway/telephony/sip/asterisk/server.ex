@@ -44,7 +44,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Server do
 
   def lookup(servers, domain, port), do: Map.fetch(servers, {domain, port})
 
-  defp unique!(servers, count) when map_size(servers) == count, do: servers
+  defp unique!(servers, count) when map_size(servers) == count do
+    peers = Enum.flat_map(servers, fn {_, entry} -> entry.peers end)
+    true = Enum.uniq(peers) == peers
+    servers
+  end
 
   defp range([low, high]) when low in 1..65534 and high in 2..65535 and low < high, do: low..high
 

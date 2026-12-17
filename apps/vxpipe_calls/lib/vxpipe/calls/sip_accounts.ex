@@ -16,6 +16,7 @@ defmodule Vxpipe.Calls.SIPAccounts do
     :tenant_key,
     :id,
     :version,
+    :credential_revision,
     :name,
     :server,
     :port,

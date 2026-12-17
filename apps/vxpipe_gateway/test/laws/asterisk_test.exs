@@ -4,11 +4,17 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskLawsTest do
 
   alias Vxpipe.Gateway.Telephony.OutgoingLegDialer
   alias Vxpipe.Gateway.Telephony.SIP.Asterisk.Server
+  alias Vxpipe.Gateway.Telephony.SIP.Registration
 
   @moduletag :laws
 
   # Inputs have been parsed as IPv4 addresses. Exact server, port, account,
   # tenant and revision matching are exercised at the Gateway boundary.
+  laws "rejected logins stay parked until revision replacement" do
+    law(no_rejected_retry(), expects: not Registration.retry?(:rejected))
+    law(network_retry(), expects: Registration.retry?(:unreachable))
+  end
+
   laws "approved private IPv4 addresses" do
     law(private_first(), expects: Server.private?({172, 16, 0, 1}))
     law(private_last(), expects: Server.private?({172, 31, 255, 254}))
