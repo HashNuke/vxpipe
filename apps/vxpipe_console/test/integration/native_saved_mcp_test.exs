@@ -111,7 +111,7 @@ defmodule Vxpipe.Console.Integration.NativeSavedMCPTest do
 
     capability =
       CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
-        active.call.tenant_id,
+        active.call.tenant_key,
         active.call.room_id,
         agent.participant_id
       )

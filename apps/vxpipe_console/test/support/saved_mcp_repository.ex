@@ -6,6 +6,9 @@ defmodule Vxpipe.Console.Test.SavedMCPRepository do
   def list(state, tenant), do: call(state, :list, [tenant])
   def resolve(state, tenant, id), do: call(state, :resolve, [tenant, id])
 
+  def authorize_effective(state, tenant, id, generation),
+    do: call(state, :authorize_effective, [tenant, id, generation])
+
   def available(state, value), do: Agent.update(state, &%{&1 | available: value})
 
   def operations(state),
