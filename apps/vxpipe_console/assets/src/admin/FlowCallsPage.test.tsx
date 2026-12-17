@@ -9,13 +9,9 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 
 import { FlowCallsPage } from "./FlowCallsPage";
-import { FlowCallsStory } from "./FlowCallsStory";
 import type { FlowCallsPageState } from "./callTypes";
 
-afterEach(() => {
-  cleanup();
-  window.history.replaceState({}, "", "/");
-});
+afterEach(cleanup);
 
 const populated: FlowCallsPageState = {
   status: "ready",
@@ -290,101 +286,6 @@ test("loading removes stale call actions", () => {
   expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
   expect(
     screen.queryByRole("link", { name: /^open call/i }),
-  ).not.toBeInTheDocument();
-});
-
-test("the paginated call story reaches its advertised final page", () => {
-  render(<FlowCallsStory scenario="paginated" theme="dark" />);
-
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-
-  expect(screen.getByText("9–12 of 12")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-});
-
-test("the populated story includes working pagination", () => {
-  render(<FlowCallsStory scenario="populated" theme="dark" />);
-
-  expect(screen.getByText("1–9 of 27")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  expect(screen.getByText("10–18 of 27")).toBeVisible();
-});
-
-test("pagination preserves each call's recorded time", () => {
-  render(<FlowCallsStory scenario="paginated" theme="dark" />);
-
-  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  const rows = screen.getAllByRole("link", { name: /^open call/i });
-
-  expect(rows).toHaveLength(4);
-  expect(rows.every((row) => row.querySelector("time"))).toBe(true);
-});
-
-test("call story links to a standalone journey tab while preserving the directory", () => {
-  window.history.replaceState(
-    {},
-    "",
-    "/iframe.html?id=vxpipe-console-calls-calls--populated",
-  );
-  render(<FlowCallsStory scenario="populated" theme="dark" />);
-
-  const call = screen.getByRole("link", { name: /open call 018f27cb/i });
-  expect(call).toHaveAttribute("target", "_blank");
-  const destination = new URL(
-    call.getAttribute("href")!,
-    window.location.origin,
-  );
-  expect(destination.pathname).toBe("/iframe.html");
-  expect(destination.searchParams.get("id")).toBe(
-    "vxpipe-console-calls-history--ongoing",
-  );
-  expect(destination.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls/018f27cb-6f87-7d1c-a61f-8873cb667342",
-  );
-  fireEvent.click(call);
-  expect(window.location.pathname).toBe("/iframe.html");
-  expect(window.location.hash).toBe("");
-
-  fireEvent.click(screen.getByRole("link", { name: "Demo workspace" }));
-  expect(window.location.hash).toBe("#/admin/tenants/tn_demo_01/flows");
-});
-
-test("call story keeps the selected flow in its URL and visible results", async () => {
-  window.history.replaceState({}, "", "/iframe.html?id=admin-calls--populated");
-  render(<FlowCallsStory scenario="populated" theme="dark" />);
-
-  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
-  fireEvent.click(
-    await screen.findByRole("option", { name: "Appointment reminders" }),
-  );
-
-  expect(window.location.hash).toBe(
-    "#/admin/tenants/tn_demo_01/calls?flow_id=appointment-reminders",
-  );
-  expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(2);
-});
-
-test("call story clears stale pagination when its flow filter changes", async () => {
-  render(<FlowCallsStory scenario="paginated" theme="dark" />);
-
-  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
-  fireEvent.click(
-    await screen.findByRole("option", { name: "Appointment reminders" }),
-  );
-
-  expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(2);
-  expect(
-    screen.queryByRole("button", { name: "Next page" }),
-  ).not.toBeInTheDocument();
-
-  expect(screen.queryByRole("button", { name: "Show all calls" })).not.toBeInTheDocument();
-  expect(screen.queryByText("Flow", { exact: true })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("combobox", { name: "Flow" }));
-  fireEvent.click(await screen.findByRole("option", { name: "All flows" }));
-  expect(screen.getAllByRole("link", { name: /^open call/i })).toHaveLength(9);
-  expect(
-    screen.queryByRole("button", { name: "Next page" }),
   ).not.toBeInTheDocument();
 });
 

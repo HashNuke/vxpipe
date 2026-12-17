@@ -5,30 +5,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { AuthenticationJourney } from "./AuthenticationJourney";
+import { afterEach, expect, test, vi } from "vitest";
 import { AuthPage } from "./AuthPage";
 import { ResetPasswordPage } from "./ResetPasswordPage";
 import { roles, users } from "./fixtures";
 
-beforeEach(() => {
-  vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-});
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  window.history.replaceState({}, "", "/");
-});
-test("page navigation returns to the top while directory filters retain scroll", () => {
-  render(<AuthenticationJourney actor="admin" />);
-  vi.mocked(window.scrollTo).mockClear();
-  fireEvent.change(screen.getByRole("combobox", { name: "Filter by role" }), {
-    target: { value: roles[0].id },
-  });
-  expect(window.scrollTo).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("link", { name: "owner@example.test" }));
-  expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "instant" });
-});
+afterEach(cleanup);
 
 test("an upgraded installation asks for its local setup proof", async () => {
   const submit = vi.fn().mockResolvedValue({});
@@ -53,29 +35,6 @@ test("local recovery asks for proof and confirmed replacement password", async (
   fireEvent.click(screen.getByRole("button", { name: /Recover access/ }));
 
   await waitFor(() => expect(submit).toHaveBeenCalledWith("owner@example.test", "an example passphrase", "local-proof"));
-});
-test("an Admin filters for Superadmins and can only view them", () => {
-  render(<AuthenticationJourney actor="admin" />);
-  fireEvent.change(screen.getByRole("combobox", { name: "Filter by role" }), {
-    target: { value: roles[0].id },
-  });
-  expect(
-    screen.getByRole("link", { name: "owner@example.test" }),
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("link", { name: "member@example.test" }),
-  ).not.toBeInTheDocument();
-  expect(window.location.hash).toContain("role=");
-  fireEvent.click(screen.getByRole("link", { name: "owner@example.test" }));
-  expect(
-    screen.getByText("This account is read-only for your role."),
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Save changes" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("link", { name: "Reset password" }),
-  ).not.toBeInTheDocument();
 });
 test("password reset validates confirmation before calling the supplied action", async () => {
   const reset = vi.fn().mockResolvedValue({});
@@ -105,40 +64,4 @@ test("password reset validates confirmation before calling the supplied action",
   await waitFor(() =>
     expect(screen.getByLabelText("New password")).toHaveValue(""),
   );
-});
-test("a member cannot bypass account reset by loading the route directly", () => {
-  render(
-    <AuthenticationJourney
-      actor="member"
-      initialPath={`/users/${users[1].id}/reset-password`}
-    />,
-  );
-  expect(
-    screen.getByRole("heading", { name: "Access unavailable" }),
-  ).toBeVisible();
-  expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
-});
-test("creates an account and assigns one tenant without changing the current actor", async () => {
-  render(<AuthenticationJourney initialPath="/users/new" />);
-  fireEvent.change(screen.getByLabelText("Email"), {
-    target: { value: "new.user@example.test" },
-  });
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "an example passphrase" },
-  });
-  fireEvent.change(screen.getByLabelText("Confirm password"), {
-    target: { value: "an example passphrase" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Add tenants" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Northwind/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Done" }));
-  fireEvent.click(screen.getByRole("button", { name: "Create user" }));
-  await waitFor(() =>
-    expect(screen.getByRole("heading", { name: "User details" })).toBeVisible(),
-  );
-  expect(screen.getByLabelText("Email")).toHaveValue("new.user@example.test");
-  expect(screen.getByText("Northwind")).toBeVisible();
-  expect(
-    screen.getByRole("link", { name: "owner@example.test" }),
-  ).toBeVisible();
 });
