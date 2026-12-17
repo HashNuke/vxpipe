@@ -7,8 +7,8 @@ import type { NamedService, PhoneNumber, PhoneNumberLoader } from "./inspectorTy
 
 import type { CallerId } from "./types";
 
-export function PhoneConnectionDialog({ services, currentService, currentLogin, currentNumber, incoming, callerIdMode, staffCallerId, loadNumbers, onCancel, onSelect }: {
-  services: NamedService[]; currentService: string; currentLogin?: string; currentNumber?: string; incoming: boolean; callerIdMode?: boolean; loadNumbers?: PhoneNumberLoader;
+export function PhoneConnectionDialog({ services, fixedService, currentService, currentLogin, currentNumber, incoming, callerIdMode, staffCallerId, loadNumbers, onCancel, onSelect }: {
+  fixedService?: boolean; services: NamedService[]; currentService: string; currentLogin?: string; currentNumber?: string; incoming: boolean; callerIdMode?: boolean; loadNumbers?: PhoneNumberLoader;
   staffCallerId?: { current?: CallerId; incomingNumber: (service: string) => string | undefined };
   onCancel: () => void; onSelect: (service: string, number?: string, callerId?: CallerId, loginId?: string) => void;
 }) {
@@ -23,6 +23,8 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
   const login = logins.find(item => item.id === loginId);
   const service = sip ? login?.service ?? "" : parent;
   const telnyx = selected?.provider === "telnyx";
+  const fixed = fixedService && eligible.length === 1;
+  const incomingNumber = staffCallerId?.incomingNumber(service);
   const serviceId = useId();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -31,7 +33,8 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
   const [numbers, setNumbers] = useState<PhoneNumber[]>([]);
   const [nextPage, setNextPage] = useState<string | null>(null);
   const [callerMode, setCallerMode] = useState<"incoming_number" | "number" | "">(
-    staffCallerId?.current?.type ?? (staffCallerId?.incomingNumber(service) ? "incoming_number" : ""),
+    fixed && staffCallerId && !incomingNumber ? "number" :
+      staffCallerId?.current?.type ?? (incomingNumber ? "incoming_number" : ""),
   );
   const [number, setNumber] = useState(staffCallerId?.current?.type === "number" ? staffCallerId.current.number : currentNumber ?? "");
   const callerIdPicker = callerIdMode || (staffCallerId && callerMode === "number");
@@ -70,7 +73,7 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
 
   function changeInventory(value: string, keepSelection: boolean) {
     if (staffCallerId && !(keepSelection && callerMode === "number")) {
-      setCallerMode(staffCallerId.incomingNumber(value) ? "incoming_number" : "");
+      setCallerMode(staffCallerId.incomingNumber(value) ? "incoming_number" : fixed ? "number" : "");
     }
     if (!keepSelection) {
       setNumber(""); setQuery(""); setSearch("");
@@ -82,9 +85,11 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
     setParent(value); setLoginId(undefined); changeInventory(value, false);
   }
   const selectable = numbers.some(item => item.number === number && (item.available || callerIdPicker));
-  const dialogTitle = callerIdMode ? "Caller ID number" : "Phone connection";
+  const dialogTitle = fixed ? `${selected?.name} phone connection` : callerIdMode ? "Caller ID number" : "Phone connection";
   const dialogDescription = callerIdMode
     ? "Choose the number staff will see as caller ID, including numbers assigned to inbound routes."
+    : fixed && staffCallerId ? "Choose the caller ID the participant will see when you transfer a call."
+    : fixed ? "Choose the number that receives incoming calls."
     : incoming ? "Choose a telephony service and a phone number." : "Choose the service that will dial this person.";
   const unavailable = number !== "" && !selectable && !loading && !error;
   const unchangedNumber = !loadNumbers && staffCallerId?.current?.type === "number" &&
@@ -100,8 +105,8 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
       <DialogDescription>{dialogDescription}</DialogDescription>
     </DialogHeader>
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-3 sm:gap-4 sm:p-6 sm:pt-4">
-      <div className={telnyx ? "grid gap-3 min-[365px]:grid-cols-2" : "grid gap-3"}>
-        <div className="grid min-w-0 gap-1.5">
+      {(!fixed || telnyx) && <div className={telnyx && !fixed ? "grid gap-3 min-[365px]:grid-cols-2" : "grid gap-3"}>
+        {!fixed && <div className="grid min-w-0 gap-1.5">
           <label htmlFor={serviceId} className="shrink-0 text-sm font-medium">Telephony service</label>
           <Select value={parent} onValueChange={chooseService} disabled={!eligible.length || callerIdMode}>
             <SelectTrigger id={serviceId} className="w-full min-w-0"><SelectValue placeholder="Not configured" /></SelectTrigger>
@@ -113,7 +118,7 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
               })}
             </SelectContent>
           </Select>
-        </div>
+        </div>}
         {telnyx && <div className="grid min-w-0 gap-1.5">
           <label htmlFor={serviceId + "-type"} className="text-sm font-medium">Connection type</label>
           <Select value={sip ? login?.id ?? "unavailable" : "websocket"} disabled={callerIdMode} onValueChange={value => {
@@ -130,16 +135,16 @@ export function PhoneConnectionDialog({ services, currentService, currentLogin, 
             </SelectContent>
           </Select>
         </div>}
-      </div>
+      </div>}
       {sip && !login && <p role="alert" className="text-sm text-destructive">The saved SIP login is unavailable. Choose a new connection.</p>}
       {!eligible.length ? <p className="text-sm text-muted-foreground">Set up at least one telephony service to use Phone connections.</p> : <>
-        {staffCallerId && service && <div className="space-y-2">
+        {staffCallerId && service && (!fixed || incomingNumber) && <div className="space-y-2">
           <label id={serviceId + "-caller-label"} className="text-sm font-medium">Call from</label>
           <Select value={callerMode || "unset"} onValueChange={(value) => { setCallerMode(value === "unset" ? "" : value as "incoming_number" | "number"); setNumber(""); setPage(null); setQuery(""); setSearch(""); }}>
             <SelectTrigger className="w-full" aria-labelledby={serviceId + "-caller-label"}><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="unset">Choose caller ID</SelectItem>
-              <SelectItem value="incoming_number" disabled={!staffCallerId.incomingNumber(service)}>Same as incoming number</SelectItem>
+              {!fixed && <SelectItem value="unset">Choose caller ID</SelectItem>}
+              <SelectItem value="incoming_number" disabled={!incomingNumber}>{fixed && incomingNumber ? `Incoming number · ${incomingNumber}` : "Same as incoming number"}</SelectItem>
               <SelectItem value="number">Another number</SelectItem>
             </SelectContent>
           </Select>

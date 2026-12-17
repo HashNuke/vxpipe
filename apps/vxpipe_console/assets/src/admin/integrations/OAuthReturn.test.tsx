@@ -34,7 +34,7 @@ function mount(path: string, fetchImpl = fixture(), actorId = "actor", redirect 
 test("production handoff keeps the directory location and saves only a matching nonsecret draft", async () => {
   const fetchImpl = fixture(); const redirect = vi.fn();
   mount(returnTo, fetchImpl, "actor", redirect);
-  fireEvent.click(await screen.findByRole("button", { name: "Connect other MCP" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
   fireEvent.change(screen.getByLabelText("MCP server URL"), { target: { value: endpoint } });
   await waitFor(() => expect(screen.getByLabelText("Authentication Type")).toHaveValue("cimd"));
   fireEvent.change(screen.getByLabelText("Authentication Type"), { target: { value: "dcr" } });

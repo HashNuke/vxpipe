@@ -15,6 +15,6 @@ it("opens custom MCP setup from Platform Services for an installation writer", a
     <IntegrationsDirectory tenantKey={null} actorId="operator" canManageMcps
       csrfToken="fixture" onManage={vi.fn()} fetchImpl={fetcher} />
   </MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "Connect other MCP" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
   expect(screen.getByLabelText("MCP server URL")).toBeVisible();
 });

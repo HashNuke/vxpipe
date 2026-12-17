@@ -285,7 +285,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
         {replaceCredentials && <Button type="button" disabled={busy} onClick={() => replaceSavedCredentials(false)}>Cancel changes</Button>}
         <Button type="submit" className={replaceCredentials ? "mcp-primary" : undefined} disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Checking…" : replaceCredentials ? (usesBrowserSignIn ? "Continue to sign in" : "Save changes") : "Test connection"}</Button></div> : <footer className="mcp-dialog-footer"><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>{!readOnly && <Button type="submit" className="mcp-primary" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Connecting…" : reconnecting ? "Reconnect" : "Connect"}<ArrowRight size={15} aria-hidden /></Button>}</footer>}
     </form>;
-  const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect other MCP");
+  const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect MCP");
   const inherited = inheritedPlatform && !overriding;
   return <div className="mcp-services-preview"><SetupDialog title={title} onClose={onClose} busy={busy} anchorTop={!!saved && !reconnecting}
     headerContent={<ConnectionHeader name={title} logo={<Plug size={32} aria-hidden />}

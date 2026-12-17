@@ -78,11 +78,11 @@ test("the page-level custom MCP action remains available with any category or se
   fireEvent.change(screen.getByRole("searchbox"), {
     target: { value: "unlisted server" },
   });
-  const action = screen.getByRole("button", { name: "Connect other MCP" });
+  const action = screen.getByRole("button", { name: "Connect MCP" });
   expect(action).toBeVisible();
   fireEvent.click(action);
   expect(
-    screen.getByRole("dialog", { name: "Connect other MCP" }),
+    screen.getByRole("dialog", { name: "Connect MCP" }),
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(action).toHaveFocus();

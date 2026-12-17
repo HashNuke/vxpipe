@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { WebhookClient } from "./webhook-client";
 import type { SipChoice } from "../sipCredentials";
 import type { IssueRequest } from "./issue-context";
@@ -18,6 +19,7 @@ export type PhoneNumberPage = { numbers: PhoneNumber[]; nextPage: string | null 
  */
 export type PhoneNumberLoader = (service: string, search: string, page: string | null, signal: AbortSignal) => Promise<PhoneNumberPage>;
 export type EditorLookups = {
+  renderConnection?: (props: InspectorProps & { participantKey: string }) => ReactNode;
   phoneNumbers?: PhoneNumberLoader;
   telephonyServices: NamedService[];
   credentialNames: Record<string, string[]>;

@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { CallDetailsReader } from "@vxpipe/core";
-import type { HistoryFilters } from "@vxpipe/react";
+import type { CallConsoleProps, HistoryFilters } from "@vxpipe/react";
 import { AlertTriangle } from "lucide-react";
 
 import { InspectionConsole } from "../InspectionConsole";
@@ -19,13 +19,15 @@ export function CallDetailsPage({
   renderNavigationHeader,
   initialTab = "chat",
   initialHistoryFilters,
+  audioQuality,
 }: {
   state: CallDetailsPageState;
   theme?: "dark" | "light";
   contextHref?: (path: string) => string;
   renderNavigationHeader?: (state: CallDetailsPageState) => ReactNode;
   initialHistoryFilters?: Partial<HistoryFilters>;
-  initialTab?: "chat" | "variables" | "metrics" | "participants";
+  initialTab?: CallConsoleProps["initialTab"];
+  audioQuality?: CallConsoleProps["audioQuality"];
 }) {
   const flowLabel = state.flow
     ? state.flow.name ?? state.flow.id
@@ -76,6 +78,7 @@ export function CallDetailsPage({
             controller={state.controller}
             timeZone={state.tenant.timezone ?? "UTC"}
             initialHistoryFilters={initialHistoryFilters}
+            audioQuality={audioQuality}
             initialTab={initialTab}
             header={header}
             headerContext={callContext}

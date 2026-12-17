@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ListFilter, RotateCcw, ShieldCheck, Wrench, X } from "lucide-react";
+import { AudioLines, ListFilter, RotateCcw, ShieldCheck, Wrench, X } from "lucide-react";
 import { Icon } from "./Icon.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./Select.js";
 import { historyOptions as options, type HistoryFilters } from "./historyFilters.js";
@@ -9,7 +9,8 @@ const eventDescriptions: Partial<Record<HistoryFilters["events"], string>> = {
   "Call + technical events": "Also include turn, transcript, delivery, and usage events.",
 };
 
-export function ConversationHistoryFilters({ filters, defaults, change, theme }: {
+export function ConversationHistoryFilters({ filters, defaults, change, theme, hasAudioQuality }: {
+  hasAudioQuality?: boolean;
   filters: HistoryFilters;
   defaults: HistoryFilters;
   change: (value: HistoryFilters) => void;
@@ -27,7 +28,7 @@ export function ConversationHistoryFilters({ filters, defaults, change, theme }:
     return () => { trigger.current?.focus(); };
   }, [dialog]);
 
-  const atDefaults = (Object.keys(options) as (keyof HistoryFilters)[]).every(key => filters[key] === defaults[key]);
+  const atDefaults = (Object.keys(options) as (keyof HistoryFilters)[]).every(key => (key === "audioQuality" && !hasAudioQuality) || filters[key] === defaults[key]);
 
   function row(key: keyof HistoryFilters, label: string, icon: ReactNode) {
     const labelId = id + key;
@@ -73,6 +74,7 @@ export function ConversationHistoryFilters({ filters, defaults, change, theme }:
         {row("events", "Events", <Icon name="event" />)}
         {row("tools", "Tools", <Wrench aria-hidden="true" />)}
         {row("guardrails", "Guardrails", <ShieldCheck aria-hidden="true" />)}
+        {hasAudioQuality && row("audioQuality", "Audio Quality", <AudioLines aria-hidden="true" />)}
         <footer className="vx-history-filter-footer">
           <button type="button" className="vx-history-reset-defaults" aria-disabled={atDefaults}
             onClick={atDefaults ? undefined : () => change(defaults)}>

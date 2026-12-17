@@ -40,7 +40,7 @@ test("platform Integrations has connected, AI and telephony categories only", ()
   const categories = within(screen.getByRole("navigation", { name: "Integration categories" }));
   expect(categories.getAllByRole("link")).toHaveLength(3);
   expect(window.location.hash).toBe("#/platform/services/connected");
-  expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "connected" } });
   expect(screen.getByRole("region", { name: "AI services" })).toBeVisible();
   expect(screen.getByRole("region", { name: "Telephony" })).toBeVisible();

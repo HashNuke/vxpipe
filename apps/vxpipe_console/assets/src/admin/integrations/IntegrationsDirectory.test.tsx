@@ -78,7 +78,7 @@ describe("production integrations directory", () => {
     expect(manage).toHaveBeenCalledWith("google", undefined);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "google" } });
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url) === "/api/platform/integrations?q=google")).toBe(true));
-    expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   });
 
   it("keeps the current page and retries the failed cursor", async () => {
@@ -130,7 +130,7 @@ it.each(["local", "unavailable"])("connects, manages and disconnects a tenant MC
     return response({ ...local, directory_status: directoryStatus, local_items: [], tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: connected ? [saved] : [], [directoryStatus === "local" ? "local_items" : "fallback_items"]: connected ? [{ id: "mcp-mcp-id", kind: "mcp", name: "Tools server", connection: { endpoint: saved.endpoint }, connections: [], mcp_connections: [saved], can_connect: false }] : [] });
   });
   render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}><IntegrationsDirectory tenantKey="tenant-a" csrfToken="csrf" canManageMcps fetchImpl={fetcher} onManage={vi.fn()} /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "Connect other MCP" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
   fireEvent.change(screen.getByLabelText("MCP server URL"), { target: { value: saved.endpoint } });
   fireEvent.change(screen.getByLabelText("Authentication Type"), { target: { value: "none" } });
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));
@@ -147,7 +147,7 @@ it("read-only tenant users can inspect saved MCPs but cannot connect or disconne
   const fetcher = vi.fn(async (url: RequestInfo | URL) => response(String(url).endsWith("/categories") ? { categories: [] } : String(url).endsWith("/mcp-id") ? { connection: { ...saved, tools: [] } } : { ...local, tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: [saved], local_items: [{ id: "mcp-mcp-id", kind: "mcp", name: "Tools server", connection: { endpoint: saved.endpoint }, connections: [], mcp_connections: [saved], can_connect: false }] }));
   render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}><IntegrationsDirectory tenantKey="tenant-a" csrfToken="csrf" canEdit={false} fetchImpl={fetcher} onManage={vi.fn()} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Manage Tools server" }));
-  expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
 });
 

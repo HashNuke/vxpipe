@@ -98,7 +98,7 @@ test("tenant writer overrides inherited platform connection through the custom f
   fireEvent.change(screen.getByLabelText("Bearer token"), { target: { value: "tenant-token" } });
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));
   await waitFor(() => expect(onConnected).toHaveBeenCalled());
-  const call = fetchImpl.mock.calls.find(([url, init]) => init?.method === "POST");
+  const call = fetchImpl.mock.calls.find(([, init]) => init?.method === "POST");
   expect(String(call?.[0])).toBe("/api/tenants/tenant-a/mcp-connections");
   expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ endpoint, auth_method: "bearer" });
 });
@@ -108,5 +108,5 @@ test("platform reader inventory hides MCP mutation controls", async () => {
   const fetchImpl = vi.fn(async () => Response.json({ tenant: null, installation_version: "0.1.0", directory_status: "local", connections: [], page: null, local_items: [row], fallback_items: [] }));
   render(<MemoryRouter initialEntries={["/platform/services"]}><IntegrationsApp scope={{ kind: "platform" }} csrfToken="csrf" canEdit={false} canManageMcps={false} fetchImpl={fetchImpl} onNavigate={vi.fn()} /></MemoryRouter>);
   await screen.findByRole("heading", { name: "Google AI Studio" });
-  expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
 });
