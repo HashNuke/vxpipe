@@ -2,6 +2,8 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{ConnectionAttachment, STSInputHandle}
+  alias Vxpipe.CallEngine.Diagnostics.ProbeCapture
+  alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.Media.{AudioFrame, STSIngress}
   alias Vxpipe.CallEngine.MediaPolicy.{Effective, Enforcer, Snapshot}
   alias Vxpipe.Gateway.Media.STSInput
@@ -385,6 +387,109 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
              )
   end
 
+  for transport <- [:webrtc, :telephony], native_rate <- [16000, 24000] do
+    @tag :probe_normalization
+    test "#{transport} records one normalized window for simultaneous #{native_rate} Hz native speech and caller recognition" do
+      {attachment, sts, identity} = input(unquote(native_rate))
+      epoch = make_ref()
+      probe = open_probe(unquote(transport), identity, epoch)
+
+      stt =
+        start_supervised!(
+          {Vxpipe.CallEngine.Media.Ingress,
+           Map.to_list(identity) ++
+             [
+               capability: self(),
+               maximum_age_ms: 1000,
+               maximum_bytes: 4096,
+               maximum_frames: 5,
+               maximum_consecutive_overflows: 3
+             ]}
+        )
+
+      attachment = %{attachment | media_ingress: stt}
+      {track, payload} = source_audio(unquote(transport))
+      {:ok, _, prepared} = STSInput.prepare(attachment, track, nil, unquote(transport))
+      :ok = STSIngress.open(sts)
+      deliver = delivery(unquote(transport), attachment, identity, track, payload, epoch)
+
+      {expected, _} =
+        Enum.map_reduce([1, 2], prepared, fn n, input ->
+          assert {:ok, updated} = deliver.(n, input)
+          assert_receive {:vxpipe_sts_input, ^sts, sts_ref, native, 0}
+
+          assert_receive {:vxpipe_stt_audio, ^stt, stt_ref,
+                          %{sample_rate: 16000, sequence_number: ^n}, nil}
+
+          ack(sts, sts_ref)
+          send(stt, {:vxpipe_stt_audio_result, self(), stt_ref, n, :ok})
+          _ = :sys.get_state(stt)
+          {native.payload, updated}
+        end)
+
+      {:ok, report} = ProbeCapture.evidence(probe, recording: true)
+      stage = Enum.find(report.stages, &(&1.stage == "normalized_input"))
+      assert stage.frames == 2
+      assert [first, second] = stage.windows
+      assert first.sequence == 1 and second.sequence == 2
+      assert first.rate == unquote(native_rate) and first.rate == second.rate
+      assert second.timestamp - first.timestamp == div(first.clock_rate, 50)
+      assert Enum.map(stage.windows, &Base.decode64!(&1.data_b64)) == expected
+      :ok = ProbeCapture.close(probe)
+    end
+  end
+
+  defp open_probe(transport, identity, epoch) do
+    base = Vxpipe.Gateway.PhoneTransferScenario.compile_plan()
+
+    participants =
+      base.participants
+      |> Map.update!(base.entry_caller, &%{&1 | participant_id: identity.participant_id})
+      |> Map.update!(base.entry_receiver, &%{&1 | participant_id: "agent"})
+
+    plan = %{
+      base
+      | transport: if(transport == :telephony, do: :telephony, else: :web),
+        tenant_id: identity.tenant_id,
+        room_id: identity.room_id,
+        diagnostic: true,
+        participants: participants,
+        media_policy: %{base.media_policy | record_audio: true}
+    }
+
+    authority =
+      [plan: plan, incarnation_id: identity.incarnation_id]
+      |> Authority.child_spec()
+      |> Map.put(:significant, false)
+      |> start_supervised!()
+
+    {:ok, _} = Authority.admit(authority, "agent")
+    {:ok, _} = Authority.admit(authority, identity.participant_id)
+
+    scope = %{
+      tenant_key: identity.tenant_id,
+      room_id: identity.room_id,
+      incarnation_id: identity.incarnation_id,
+      call_id: plan.call_id,
+      participant_id: identity.participant_id,
+      agent_id: "agent",
+      owner: self(),
+      ttl_ms: 60000,
+      recording: true
+    }
+
+    case transport do
+      :telephony ->
+        {:ok, probe} = ProbeCapture.open(Map.put(scope, :connection_id, identity.connection_id))
+        probe
+
+      :webrtc ->
+        {:ok, probe} = ProbeCapture.open(scope)
+        assert :ok = ProbeCapture.bind(identity, identity.connection_id, epoch)
+        probe
+    end
+  end
+
   for transport <- [:webrtc, :telephony], blocked <- [:stt, :sts] do
     test "#{transport} continues the other input when #{blocked} exhausts its delivery credit" do
       {attachment, sts, identity} = input(16_000, maximum_frames: 1)
@@ -472,20 +577,30 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
     end
   end
 
-  defp delivery(:telephony, attachment, identity, track, payload) do
+  defp delivery(transport, attachment, identity, track, payload, epoch \\ nil)
+
+  defp delivery(:telephony, attachment, identity, track, payload, epoch) do
     fn sequence, input ->
+      caller = %{
+        frame(identity, track, payload, sequence)
+        | source_epoch: epoch,
+          timestamp: sequence * 20
+      }
+
+      if epoch, do: ProbeCapture.offer(:caller_rtp, %{caller | timestamp: sequence * 160})
+
       Vxpipe.Gateway.Telephony.IncomingAudio.deliver(
         Vxpipe.CallEngine,
         attachment,
         nil,
-        frame(identity, track, payload, sequence),
+        caller,
         :pcmu_to_pcm16,
         input
       )
     end
   end
 
-  defp delivery(:webrtc, attachment, identity, track, payload) do
+  defp delivery(:webrtc, attachment, identity, track, payload, epoch) do
     assert {:ok, _output, speech_input} =
              Vxpipe.Gateway.WebRTC.SpeechInput.configure(
                track,
@@ -517,7 +632,7 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
       packet = %ExRTP.Packet{
         payload_type: 111,
         sequence_number: sequence,
-        timestamp: 960,
+        timestamp: 960 * sequence,
         ssrc: 123,
         payload: payload
       }
@@ -528,6 +643,7 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
         attachment: attachment,
         speech_input: speech_input,
         sts_input: input,
+        source_epoch: epoch,
         received_at: System.monotonic_time(:millisecond)
       )
     end
@@ -549,7 +665,7 @@ defmodule Vxpipe.Gateway.Media.STSInputTest do
     identity = %{
       tenant_id: "tenant",
       room_id: "room",
-      incarnation_id: "incarnation",
+      incarnation_id: "input-#{System.unique_integer([:positive])}",
       participant_id: "caller",
       connection_id: "connection-#{System.unique_integer([:positive])}"
     }

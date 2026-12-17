@@ -57,9 +57,9 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
     end
   end
 
-  def speech_frame(frame, normalizer) do
+  def speech_frame(frame, normalizer, observe? \\ true) do
     case convert_frame(frame, normalizer) do
-      {:ok, %{codec: :linear16} = pcm} = result ->
+      {:ok, %{codec: :linear16} = pcm} = result when observe? ->
         _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:normalized_input, pcm)
         result
 
@@ -145,7 +145,13 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
 
     results = [
       sts_result,
-      deliver_speech_audio(engine, attachment, frame, normalizer),
+      deliver_speech_audio(
+        engine,
+        attachment,
+        frame,
+        normalizer,
+        STSInput.capture_recognition_normalization?(sts_result)
+      ),
       RoomAudioIngress.push(room_audio_ingress, frame)
     ]
 
@@ -175,12 +181,19 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
          _engine,
          %ConnectionAttachment{media_ingress: nil},
          _frame,
-         _normalizer
+         _normalizer,
+         _observe?
        ),
        do: :disabled
 
-  defp deliver_speech_audio(engine, %ConnectionAttachment{} = attachment, frame, normalizer) do
-    with {:ok, speech_frame} <- speech_frame(frame, normalizer),
+  defp deliver_speech_audio(
+         engine,
+         %ConnectionAttachment{} = attachment,
+         frame,
+         normalizer,
+         observe?
+       ) do
+    with {:ok, speech_frame} <- speech_frame(frame, normalizer, observe?),
          do: engine.push_audio(attachment, speech_frame)
   end
 
