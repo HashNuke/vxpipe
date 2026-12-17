@@ -9,3 +9,7 @@ export function sipIdentity(value: unknown): boolean {
   return typeof value === "object" && value !== null && "id" in value && sipId(value.id)
     && "username" in value && typeof value.username === "string" && /^[a-zA-Z0-9]{4,32}$/.test(value.username);
 }
+
+export function isAsteriskService(service: unknown) {
+  return typeof service === "string" && service.startsWith("asterisk_") && sipId(service.slice("asterisk_".length));
+}

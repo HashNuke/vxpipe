@@ -7,6 +7,7 @@ import { ServiceLogo } from "../ServiceLogo";
 import { capabilityLabels, type SetupProviderId } from "../setupCatalog";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { integrationQuery, type IntegrationConnection, type McpConnection } from "./inventoryApi";
+import { useSipAccounts } from "./useSipAccounts";
 import { CustomMcpDialog } from "./CustomMcpDialog";
 import { useIntegrationCategories } from "./useIntegrationCategories";
 import { useInventory, type IntegrationFetch } from "./useInventory";
@@ -33,6 +34,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const search = (params.get("q") ?? "").slice(0, 200);
   const pathCategory = location.pathname.startsWith(`${base}/`) ? location.pathname.slice(base.length + 1) : "connected";
   const category = search.trim() ? "search" : /^[a-z][a-z0-9-]{0,63}$/.test(pathCategory) ? pathCategory : "connected";
+  const sip = useSipAccounts(tenantKey, fetchImpl, csrfToken, canEdit, category, search, onSessionExpired);
   const cursor = category === "connected" ? null : params.get("cursor");
   const [searchInput, setSearchInput] = useState(search);
   const [mcpDialog, setMcpDialog] = useState<(RestoredMcpDialog & { listing?: McpListing; tenantAccountEndpoint?: string }) | null>(null);
@@ -87,7 +89,8 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
     <div className="mcp-page-heading service-directory-heading">
       <h1>{tenantKey === null ? "Platform Integrations" : "Integrations"}</h1>
       <div className="mcp-search"><Search size={17} aria-hidden /><input aria-label="Search integrations" type="search" placeholder="Search all integrations…" maxLength={200} value={searchInput} onChange={event => setSearchInput(event.target.value)} /></div>
-      {canManageMcps && csrfToken && <Button variant="primary" className="service-directory-custom-action" onClick={() => setMcpDialog({ tenantKey, actorId })}><Plus size={16} aria-hidden />Connect MCP</Button>}
+      <div className="flex flex-wrap gap-2">{sip.action}
+      {canManageMcps && csrfToken && <Button variant="primary" className="service-directory-custom-action" onClick={() => setMcpDialog({ tenantKey, actorId })}><Plus size={16} aria-hidden />Connect MCP</Button>}</div>
     </div>
     <div className="service-directory-layout">
       <aside className="service-directory-sidebar" aria-label="Integration categories and status">
@@ -112,6 +115,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
         {data?.status === "unavailable" && <div className="directory-sidebar-notice" role="alert"><div><strong>Integration directory unavailable</strong><Button variant="ghost" aria-label="Retry directory" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden /></Button></div><p>Built-in and connected integrations remain available.</p></div>}
       </aside>
       <div className="service-directory-results" aria-busy={busy}>
+        {sip.dialog}{sip.rows}
         {state.status === "error" && <div className="directory-message" role="alert"><div><strong>{data ? "This page could not be loaded" : "Connection status unavailable"}</strong><p>{data ? "Your current results are still shown." : "Retry to load integrations and their current connection status."}</p></div><Button onClick={() => setRetry(value => value + 1)}>{data ? "Retry page" : "Retry connections"}</Button></div>}
         {state.status === "expired" && <div className="directory-message" role="alert"><span>This directory page has expired.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
         {state.status === "invalid-page" && <div className="directory-message" role="alert"><span>This page link is no longer valid for these results.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
@@ -119,7 +123,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
         {busy && !data && <DirectorySkeleton />}
         {items && <section className="service-directory-group" aria-label={sectionName}>
           <h2>{sectionName}</h2>
-          {items.length === 0 ? <div className="service-directory-empty" role="status"><h3>{category === "connected" ? "No connected integrations" : "No matching integrations"}</h3><p>{category === "connected" ? "Browse AI models or Telephony to connect an integration." : "Try a different search or category."}</p></div> : <div className="service-directory-list">{items.map(item => {
+          {items.length === 0 ? sip.rows ? null : <div className="service-directory-empty" role="status"><h3>{category === "connected" ? "No connected integrations" : "No matching integrations"}</h3><p>{category === "connected" ? "Browse AI models or Telephony to connect an integration." : "Try a different search or category."}</p></div> : <div className="service-directory-list">{items.map(item => {
             const native = item.provider;
             return <article className="service-directory-row" aria-label={item.name} key={item.id}>
               {native ? <ServiceLogo provider={native} name={item.name} /> : <DirectoryLogo key={item.logoUrl ?? "none"} url={item.logoUrl} />}

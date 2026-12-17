@@ -526,9 +526,14 @@ function parseCall(value: unknown): CallDirectoryItem {
       "state",
       "direction",
       "phone_number",
+      ...(Object.hasOwn(value, "local_account_name") ? ["local_account_name", "local_extension"] : []),
       "created_at",
       ...(Object.hasOwn(value, "duration_ms") ? ["duration_ms"] : []),
     ]) ||
+    (Object.hasOwn(value,"local_account_name") && (
+      typeof value.local_account_name !== "string" || value.local_account_name.length === 0 ||
+      !(value.local_extension === null || (typeof value.local_extension === "string" && /^[0-9]+$/.test(value.local_extension)))
+    )) ||
     typeof value.id !== "string" ||
     value.id.length === 0 ||
     typeof value.flow_id !== "string" ||
@@ -559,6 +564,9 @@ function parseCall(value: unknown): CallDirectoryItem {
     state: value.state,
     direction: value.direction,
     phoneNumber: value.phone_number,
+    ...(typeof value.local_account_name === "string" && {
+      localAccountName: value.local_account_name, localExtension:value.local_extension as string | null,
+    }),
     createdAt: value.created_at,
     ...(Object.hasOwn(value, "duration_ms") ? { durationMs: value.duration_ms as number | null } : {}),
   };

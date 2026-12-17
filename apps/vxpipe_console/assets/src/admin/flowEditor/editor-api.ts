@@ -130,11 +130,15 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
         (service.sip_credentials === undefined || (service.provider === "telnyx" && Array.isArray(service.sip_credentials)
           && service.sip_credentials.every((entry: unknown) => record(entry) && Object.keys(entry).length === 3 && sipIdentity(entry)
             && typeof entry.service === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(entry.service)))))) throw new Error("Invalid editor lookups");
+    const accounts = value.asterisk_accounts ?? [];
+    if (!Array.isArray(accounts) || !accounts.every(account => record(account) && typeof account.name === "string" &&
+        typeof account.id === "string" && account.service === "asterisk_" + account.id &&
+        (account.extension === null || typeof account.extension === "string"))) throw new Error("Invalid SIP accounts");
     const labels = value.mcp_integration_labels;
     if (labels !== undefined && (!record(labels) || !Object.values(labels).every((label) => typeof label === "string"))) throw new Error("Invalid MCP integration labels");
     const catalog = value.tool_catalog;
     if (!record(catalog) || !Array.isArray(catalog.tools) || !catalog.tools.every(availableTool) || typeof catalog.mcp_available !== "boolean") throw new Error("Invalid tool catalog");
-    return { credentialNames: value.credential_names as Record<string, string[]>, telephonyServices: value.telephony_services, mcpIntegrations: value.mcp_integrations,
+    return { asteriskAccounts: accounts, credentialNames: value.credential_names as Record<string, string[]>, telephonyServices: value.telephony_services, mcpIntegrations: value.mcp_integrations,
       toolCatalog: { ...(Array.isArray(catalog.destinations) && catalog.destinations.every(isWebhook) ? { webhooks: createWebhookClient(tenant, csrf, fetch, catalog.destinations) } : {}), tools: catalog.tools, mcpAvailable: catalog.mcp_available, ...(labels ? { integrationLabels: labels as Record<string, string> } : {}) } };
   }
   async function phoneNumbers(service: string, search: string, page: string | null, signal: AbortSignal, flowId?: string): Promise<PhoneNumberPage> {

@@ -210,3 +210,31 @@ it("reads cached categories on Connected and refreshes only the sidebar on deman
   expect(row).toBeVisible();
   expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/integrations?"))).toHaveLength(1);
 });
+
+it("manages SIP credentials through the tenant endpoint and keeps the saved password masked", async () => {
+  const account = {id:"account",name:"Library",server:"pbx.example.test",port:5061,username:"2001",extension:"2001",
+    auth:null, version:2, service:"asterisk_account", flows:0, status:"registered"};
+  const updates: unknown[] = [];
+  const fetcher = async (url: RequestInfo | URL, init?:RequestInit) => {
+    if(String(url).includes("/sip-accounts")) {
+      if(init?.method==="PUT") updates.push(JSON.parse(String(init.body)));
+      return response({accounts:[account],account});
+    }
+    return response(String(url).endsWith("categories") ? {categories:[]} :
+      {...local,tenant:{key:"tenant-a",name:"Tenant A"},mcp_connections:[]});
+  };
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}>
+    <IntegrationsDirectory tenantKey="tenant-a" canManageMcps canEdit csrfToken="csrf" fetchImpl={fetcher} onManage={vi.fn()} />
+  </MemoryRouter>);
+  expect(screen.getByRole("button",{name:"Connect SIP"})).toBeVisible();
+  fireEvent.click(await screen.findByRole("button",{name:"Manage Library"}));
+  expect(screen.getByText("Password saved")).toBeInTheDocument();
+  expect(document.body).toHaveAttribute("data-admin-editor-theme","dark");
+  expect(screen.queryByLabelText("Password")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Edit credentials"}));
+  expect(screen.getByLabelText("Password")).toHaveValue("");
+  fireEvent.click(screen.getByRole("button",{name:"Save changes"}));
+  await waitFor(()=>expect(updates).toHaveLength(1));
+  expect(updates[0]).toMatchObject({name:"Library", version:2, port:5061});
+  expect(updates[0]).not.toHaveProperty("password");
+});
