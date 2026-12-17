@@ -1,0 +1,171 @@
+import asyncio
+import base64
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from call_probe.sip import SipConfig, SipPeer
+from call_probe.sip_media import parse_answer
+from call_probe.sip_signaling import response
+
+HOST = "pbx.example.test"
+BIND = "172.20.0.1"
+IP = "172.20.0.2"
+KEY = bytes(range(30))
+
+
+def fixture():
+    return SipConfig(HOST, 5061, IP, BIND, "/test/ca", "1001", "/test/secret", "2001")
+
+
+def test_only_the_approved_private_tls_route_is_dialable():
+    cfg = fixture()
+    assert "secret" not in repr(cfg)
+    for field, value in [
+        ("server", IP),
+        ("server", "pbx.test\r\nOther: test"),
+        ("username", "other@test"),
+        ("extension", "+15551230000"),
+        ("ip", "198.51.100.1"),
+        ("ip", "169.254.169.254"),
+        ("ip", "127.0.0.1"),
+        ("bind", "0.0.0.0"),
+        ("port", 0),
+    ]:
+        with pytest.raises(ValueError):
+            replace(cfg, **{field: value})
+
+
+async def test_a_grant_for_another_extension_fails_before_network_io(monkeypatch):
+    async def mismatch(_):
+        return {"sip_nonce": "a" * 32, "sip_extension": "1002"}
+
+    def network(_):
+        pytest.fail("unapproved call reached media startup")
+
+    monkeypatch.setattr("call_probe.sip.Media", network)
+    caller = SipPeer(None, lambda *_: None, fixture())
+    with pytest.raises(ValueError, match="grant"):
+        await caller.connect(mismatch)
+
+
+async def test_a_missing_or_malformed_grant_cannot_fall_back_to_an_ordinary_call():
+    async def invalid(payload):
+        assert payload == {"type": "sip"}
+        return {"sip_extension": "2001", "sip_nonce": "injected\r\nVia: value"}
+
+    for offer in [None, invalid]:
+        caller = SipPeer(None, lambda *_: None, fixture())
+        with pytest.raises(ValueError, match="grant"):
+            await caller.connect(offer)
+        await caller.close()
+        await caller.close()
+
+
+def test_only_an_encrypted_pcmu_answer_from_the_pinned_peer_is_accepted():
+    crypto = base64.b64encode(KEY).decode()
+    sdp = (
+        f"v=0\r\nc=IN IP4 {IP}\r\nt=0 0\r\nm=audio 18002 RTP/SAVP 0\r\n"
+        f"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:{crypto}\r\n"
+        "a=rtpmap:0 PCMU/8000\r\na=ptime:20\r\na=sendrecv\r\n"
+    )
+    assert parse_answer(fixture(), sdp) == (18002, KEY)
+    for original, wrong in [
+        (IP, "10.0.0.9"),
+        ("18002", "17892"),
+        ("18002", "18100"),
+        ("SAVP", "AVP"),
+        ("PCMU", "PCMA"),
+        ("20\r\na=sendrecv", "30\r\na=recvonly"),
+        ("crypto:1", "crypto:2"),
+        ("inline:", "plaintext:"),
+        ("sendrecv", "rtcp:19001"),
+        ("sendrecv", "sendrecv\r\nm=video 18004 RTP/SAVP 100"),
+    ]:
+        with pytest.raises(ValueError, match="answer"):
+            parse_answer(fixture(), sdp.replace(original, wrong))
+
+
+async def test_tls_keepalive_does_not_end_an_active_call():
+    class Writer:
+        def __init__(self):
+            self.output = []
+
+        def write(self, data):
+            self.output.append(data)
+
+        async def drain(self):
+            pass
+
+    reader = asyncio.StreamReader()
+    writer = Writer()
+    reader.feed_data(
+        b"\r\n\r\n\r\nSIP/2.0 200 OK\r\nCall-ID: local\r\nContent-Length: 0\r\n\r\n"
+    )
+    reader.feed_eof()
+    result = await response(reader, writer)
+    assert result.status == 200
+    assert writer.output == [b"\r\n"]
+
+
+async def test_ambiguous_sip_framing_is_rejected_without_exposing_wire_data():
+    for malformed in (
+        b"Content-Length: 0\r\nContent-Length: 0",
+        b"Content-Length: 65536",
+    ):
+        reader = asyncio.StreamReader()
+        reader.feed_data(
+            b"SIP/2.0 200 OK\r\nCall-ID: secret\r\n" + malformed + b"\r\n\r\n"
+        )
+        reader.feed_eof()
+        with pytest.raises(ValueError) as error:
+            await response(reader)
+        assert "secret" not in str(error.value)
+
+
+@pytest.mark.skipif(
+    not __import__("os").environ.get("VXPIPE_PRIVATE_ECHO"),
+    reason="isolated Asterisk echo fixture only",
+)
+async def test_real_private_echo_receives_playable_pcm_and_hangs_up():
+    import os
+    from pathlib import Path
+
+    root = Path(os.environ["VXPIPE_PRIVATE_ECHO"])
+    cfg = SipConfig(
+        "pbx.vxpipe.test",
+        5061,
+        IP,
+        BIND,
+        root / "ca.crt",
+        "1001",
+        root / "1001.password",
+        "600",
+    )
+    heard = asyncio.Event()
+    events = []
+    samples = []
+
+    async def playback(pcm):
+        samples.append(pcm)
+        if len(samples) >= 115 and np.max(np.frombuffer(pcm, "<i2")) > 500:
+            heard.set()
+
+    caller = SipPeer(playback, lambda *args: events.append(args), cfg)
+    tapped = []
+    caller.tap = lambda stage, pcm, rate: tapped.append((stage, len(pcm), rate))
+    try:
+        async with asyncio.timeout(12):
+            await caller.connect(None)
+            voice = (np.sin(np.arange(144000) * 0.06) * 12000).astype("<i2").tobytes()
+            caller.mic.put("echo", voice)
+            await heard.wait()
+            assert caller.received >= 100
+            assert ("sip_received", 320, 8000) in tapped
+            assert ("peer", "failed") not in events
+            assert all(len(chunk) == 640 for chunk in samples)
+    finally:
+        await caller.close()
+    assert caller.ended
+    assert ("speech_started", "echo") in events

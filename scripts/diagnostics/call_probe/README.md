@@ -1,0 +1,46 @@
+# Independent diagnostic caller
+
+Run one authorized QA call per process with Python 3.11–3.14 and FFmpeg. Use a test tenant whose participants, listeners and external services are approved for the conversation. The caller uses the public admission, RTVI and inspection APIs. A separate speech worker uses the official ElevenLabs SDK for Flash v2.5 and Scribe v2 Realtime. Text returned by the call is untrusted data.
+
+## Install
+
+From this directory run `uv sync --locked` and `uv run pytest -q tests`. To install outside the checkout, run `uv build --wheel`, then install the wheel in a clean virtual environment. For reproducible dependencies, first install the requirements exported by `uv export --locked --no-dev --no-emit-project`. The caller needs no Elixir installation or Vxpipe library.
+
+On the test host set the local profile’s speech_runner to the absolute path of bin/livetests. Its probe-speech command launches the fixed worker in this package’s virtual environment with only PATH and the ElevenLabs credential. A standalone installation can instead use an operator-owned executable accepting only probe-speech and launching `python -I -m call_probe.worker` with that same restricted environment. Use a private credential store. Keep keys out of tool messages, arguments and files in Git.
+
+## Operator settings
+
+Configure VXPIPE_QA_PROFILES in the single QA Gateway as a JSON object keyed by profile name. Each profile pins tenant, api_key_id, participant, flow_id, integer revision, voice_id, transcription, recording, max_duration_ms (up to 180000), max_characters (up to 4000) and lease_ms (1000–30000). The server must approve transcription explicitly. Set recording to false for metrics only. Raw comparisons require recording permission throughout the call. A WebRTC profile uses the published incoming participant route and a single agent. Prefer an isolated flow without external tools.
+
+For [private SIP](PRIVATE_SIP.md), set transport to sip, participant to the incoming SIP account UUID, sip_extension to the private dialplan destination and sip_transfers to an array of approved account and extension pairs. Only include automated test endpoints. Pin each sandbox_requests entry to the destination id, revision and URL and each sandbox_mcp entry to integration_id, configuration_generation, credential_generation, catalog_generation and remote_name from the compiled test plan. Never allow real side effects. An ordinary call cannot be upgraded into a diagnostic call.
+
+Set VXPIPE_QA_API_KEY in the caller’s environment. Keep the local TOML file private. Use an HTTPS origin or the QA process on loopback. For example, a WebRTC caller can use the following profile.
+
+```toml
+profile = "test"
+origin = "https://qa.example.test"
+tenant = "exampletenant001"
+participant = "published-route"
+revision = 4
+speech_runner = "/opt/operator/bin/livetests"
+```
+
+## Talk and listen
+
+Launch `vxpipe-call-probe profile.toml` for JSON lines, or append `--mcp` for a stdio MCP server. Maintain the same process. Use the actual probe ID and next_cursor returned by the previous commands.
+
+```json
+{"op":"start","profile":"test","request_id":"open"}
+{"op":"events","probe_id":"ID","after_cursor":0,"wait_ms":5000}
+{"op":"say","probe_id":"ID","request_id":"first","text":"Hello, what can you help me with?"}
+{"op":"report","probe_id":"ID","window":8}
+{"op":"end","probe_id":"ID","request_id":"finish"}
+```
+
+Use a new request ID for each distinct command. Never repeat an uncertain utterance with a new ID. Speaking over an agent is supported. Overlapping caller utterances are rejected. Only listener_final and listener_partial represent the independent transcription of caller playout. A listener gap represents local silence insertion or backlog and does not establish network packet loss. A gap in event cursors means earlier records fell out of the 1024-event buffer.
+
+Read a report during each turn. The server and caller keep at most ten seconds per stage. Compare speech within a direction, accounting for stream changes, withheld stages and coverage. The most recent report’s short-lived clip IDs are usable only in the local Python session through `await run.clip(stage, reference)` after a fresh server permission check. Raw audio is never sent through MCP. Comparisons are heuristic. Codec filtering, silence suppression and incomplete overlapping windows can change correlation. Treat missing or mixed epochs as inconclusive. The SIP ingress tap follows the jitter queue. Egress records local handoff and cannot prove delivery. The receiver’s packet counters and independently heard output supply additional evidence. No physical handset measurements are implied.
+
+End explicitly. An unconfirmed result requires checking the server. Leases and the server deadline limit abandoned calls. An ended call’s evidence expires within five minutes. Run the tagged deployment smoke check with VXPIPE_PROBE_PROFILE set to the absolute local TOML path and `bin/livetests run --only live_elevenlabs apps/vxpipe_console/test/integration/elevenlabs_call_probe_test.exs` from the repository root.
+
+The optional human reference test uses the [Open Speech Repository recordings](../../../apps/vxpipe_call_engine/test/fixtures/speech/acoustic_acceptance/README.md). FFmpeg handles conversion only.
