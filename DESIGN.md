@@ -395,7 +395,7 @@ HTML: scalable SVG first, otherwise the highest-resolution declared favicon.
 Neutral frames preserve original colors in both themes; missing or failed images
 use the same Plug placeholder rather than initials or invented brand styling.
 
-The header places title, search and the permission-scoped Connect other MCP action in
+The header places title, search and the permission-scoped Connect MCP action in
 that order on one desktop row. Narrow layouts stack these controls. The
 Integrations breadcrumb returns to Connected integrations. Directory rows resolve
 local saved state first: Connect when absent, Edit with a double checkmark when

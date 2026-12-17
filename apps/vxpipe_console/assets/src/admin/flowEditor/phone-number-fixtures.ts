@@ -33,3 +33,9 @@ export const storyTelnyx = { key: "telnyx", name: "Telnyx", provider: "telnyx" a
     { id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" },
     { id: "22222222-1234-4321-8000-098765432100", username: "demoSales", service: "sales" },
   ] };
+
+export const storyTwilio = { key: "twilio", name: "Twilio", provider: "twilio" as const };
+export const storyTwilioNumbers = inventory([
+  { id: "twilio-1", number: "+12025550144", name: "Circulation", available: true, assignedTo: [] },
+  { id: "twilio-2", number: "+12025550145", name: "Reference desk", available: true, assignedTo: [] },
+], 3);

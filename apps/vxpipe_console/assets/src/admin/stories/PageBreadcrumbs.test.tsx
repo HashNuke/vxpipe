@@ -22,10 +22,10 @@ test("integration categories share one tenant breadcrumb", () => {
 test("directory search precedes the renamed other-MCP action", () => {
   render(<McpServicesStory scenario="picker" />);
   const search = screen.getByRole("searchbox", { name: "Search integrations" });
-  const action = screen.getByRole("button", { name: "Connect other MCP" });
+  const action = screen.getByRole("button", { name: "Connect MCP" });
   expect(search.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(action);
-  expect(screen.getByRole("dialog", { name: "Connect other MCP" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Connect MCP" })).toBeVisible();
 });
 
 test.each([["Flows", FlowsPageStory], ["Calls", CallsPageStory]] as const)("%s stories show a tenant-first breadcrumb with a working tenant link", (label, Story) => {

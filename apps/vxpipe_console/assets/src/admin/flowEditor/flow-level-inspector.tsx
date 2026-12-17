@@ -22,7 +22,7 @@ const flowTabs = [
 ] as const;
 export type CallSettingsTab = typeof flowTabs[number]["id"];
 
-export function FlowLevelInspector({ catalog, lookups, tab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: Pick<EditorLookups, "telephonyServices" | "phoneNumbers">; tab?: CallSettingsTab; onTabChange?: (tab: CallSettingsTab) => void }) {
+export function FlowLevelInspector({ catalog, lookups, tab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: Pick<EditorLookups, "telephonyServices" | "phoneNumbers" | "renderConnection">; tab?: CallSettingsTab; onTabChange?: (tab: CallSettingsTab) => void }) {
   const [activeTab, setActiveTab] = useState<CallSettingsTab>("connection");
   function selectTab(next: CallSettingsTab) { setActiveTab(next); onTabChange?.(next); }
   const tabBar = useRef<HTMLDivElement>(null);

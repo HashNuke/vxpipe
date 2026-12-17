@@ -26,7 +26,7 @@ test("platform stories use the directory without tenant MCP categories", () => {
   render(<SetupStory scenario="platform-services" theme="dark" />);
   browseAndChoose();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   const nav = within(screen.getByRole("navigation", { name: "Integration categories" }));
   expect(nav.getAllByRole("link")).toHaveLength(3);
 });

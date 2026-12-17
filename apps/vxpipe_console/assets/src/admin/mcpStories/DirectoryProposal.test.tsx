@@ -32,8 +32,8 @@ test("an outage immediately offers installed providers and clearly limits search
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Google" } });
   expect(screen.getByText("Showing built-in AI and telephony services")).toBeVisible();
   expect(screen.getByRole("button", { name: "Connect Google AI Studio" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Connect other MCP" }));
-  expect(screen.getByRole("dialog", { name: "Connect other MCP" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Connect MCP" }));
+  expect(screen.getByRole("dialog", { name: "Connect MCP" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Retry directory" }));
   expect(screen.getByRole("searchbox")).toHaveValue("Google");
@@ -56,7 +56,7 @@ test("an outage search with no installed matches remains a limited search, not a
   expect(screen.getByRole("heading", { name: "No matching installed integrations" })).toBeVisible();
   expect(screen.queryByText("Category unavailable")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Retry directory" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Connect other MCP" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Connect MCP" })).toBeVisible();
 });
 
 test("platform fallback never offers MCP setup even in an empty search", () => {
@@ -64,7 +64,7 @@ test("platform fallback never offers MCP setup even in an empty search", () => {
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Calendar" } });
   expect(screen.getByRole("heading", { name: "No matching installed integrations" })).toBeVisible();
   expect(screen.queryByText(/MCP listings/)).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
 });
 
 test("unsupported automatic registration hands the draft to manual OAuth client setup", () => {
