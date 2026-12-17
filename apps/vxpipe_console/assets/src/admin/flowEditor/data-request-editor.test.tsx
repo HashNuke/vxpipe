@@ -1,3 +1,4 @@
+import { IssueScope } from "./issue-scope";
 import { applyJson } from "./json-edits";
 import { setSectionPermission, setVariableField } from "./variables";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -96,4 +97,22 @@ test("the generic picker never adds data_request without settings", () => {
   render(<AgentToolsPanel participantKey="intake" document={editorStoryFixture} onChange={vi.fn()} integrations={[]} catalog={catalog} />);
   fireEvent.click(screen.getByRole("button", { name: "Add tool" }));
   expect(screen.queryByRole("button", { name: "data_request" })).toBeNull();
+});
+
+test("an older data request explains how to recover inside its own tool row", async () => {
+  const document = structuredClone(editorStoryFixture);
+  const intake = agent(document.source, "intake");
+  intake.variable_permissions = { crm: ["read"] };
+  document.source.call_variables = { sections: { crm: { schema: { type: "object", properties: { found: { type: "boolean" } } } } } };
+  intake.tools = { ...intake.tools, data_request: { type: "platform", tool: "data_request", settings: {
+    url, success_field: { section: "crm", variable: "found" }, timeout_seconds: 120, retry_limit: 1,
+    protected_transfers: [], export_approved: false,
+  } } };
+  const issues = validateSource(document.source).filter(issue => issue.path.includes("export_approved"));
+  render(<IssueScope issues={issues}><AgentToolsPanel participantKey="intake" document={document}
+    onChange={vi.fn()} integrations={[]} catalog={catalogWithWebhook()} /></IssueScope>);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Review the shared sections, then select “Save tool”.");
+  expect(screen.getByText("crm.found").closest('[data-slot="item"]')).toContainElement(alert);
+  expect(screen.getByText("platform · transfer").closest('[data-slot="item"]')).not.toContainElement(alert);
 });

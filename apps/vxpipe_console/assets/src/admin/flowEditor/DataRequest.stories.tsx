@@ -88,3 +88,13 @@ export const Search: Story = {
     await expect(body.queryByRole("option", { name: /paid|customer_name|date/ })).toBeNull();
   },
 };
+
+const legacy = fixture(true);
+agent(legacy.source, "intake").tools!.data_request!.settings!.export_approved = false;
+export const ReviewSharing: Story = {
+  args: { initialDocument: legacy },
+  play: async ({ canvasElement }) => {
+    const body = await toolsPanel(canvasElement);
+    await expect(await body.findByText(/Review the shared sections/)).toBeVisible();
+  },
+};
