@@ -69,7 +69,7 @@ test("only transfers are selectable and older restrictions survive edits", () =>
   const settings = { url, success_field: { section: "crm", variable: "found" }, timeout_seconds: 120, retry_limit: 1, export_approved: true,
     protected_tools: ["hangup"], evidence_sections: ["crm"], protected_transfers: ["removed"] };
   intake.tools = { hangup: { type: "platform", tool: "hangup" }, data_request: { type: "platform", tool: "data_request", settings } };
-  document.source.participants.other = { ...intake, tools: { data_request: { type: "platform", tool: "data_request", settings: {
+  document.source.participants.other = { ...intake, name: "Library front desk", tools: { data_request: { type: "platform", tool: "data_request", settings: {
     ...settings, success_field: { section: "crm", variable: "taken" },
   } } } };
   const catalog = catalogWithWebhook();
@@ -80,7 +80,7 @@ test("only transfers are selectable and older restrictions survive edits", () =>
   expect(screen.queryByText(/Protected actions|Identity evidence|Require success before use/)).toBeNull();
   expect(screen.getByText("Require success before transfer")).toBeVisible();
   expect(screen.getByText(/Only transfers from this agent/)).toBeVisible();
-  fireEvent.click(screen.getByRole("checkbox", { name: "other" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Library front desk" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /removed/ }));
   expect(screen.getByRole("button", { name: "Save tool" })).toBeEnabled();
   fireEvent.click(screen.getByRole("combobox", { name: /Success field/ }));
