@@ -179,19 +179,19 @@ def test_parallel_transcription_cannot_fill_a_missing_native_stage(
     evidence.enable(True)
     samples = np.random.default_rng(42).integers(-3000, 3000, 16000, dtype=np.int16)
     stages = [
-        dict(stage=stage, coverage="observed", windows=[packet(samples)])
+        {"stage": stage, "coverage": "observed", "windows": [packet(samples)]}
         for stage in ("normalized_input", "stt_accepted")
     ]
     stages.append(
-        dict(
-            stage="native_accepted",
-            frames=frames,
-            excluded=excluded,
-            coverage="unavailable",
-            windows=[],
-        )
+        {
+            "stage": "native_accepted",
+            "frames": frames,
+            "excluded": excluded,
+            "coverage": "unavailable",
+            "windows": [],
+        }
     )
-    capture = dict(recording=True, held_input_frames=held, stages=stages)
-    result = evidence.analyze(dict(recording=True, evidence=capture))
+    capture = {"recording": True, "held_input_frames": held, "stages": stages}
+    result = evidence.analyze({"recording": True, "evidence": capture})
     assert "native_accepted" in result["caller"]["missing"]
     assert result["caller"]["comparisons"] == []
