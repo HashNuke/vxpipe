@@ -1,6 +1,8 @@
 defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
   @moduledoc "Exact room destination authorized for one provider-neutral outbound phone leg."
 
+  alias Vxpipe.CallEngine.Telephony.{AsteriskAccount, ServiceReference}
+
   @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
 
   @derive {Inspect,
@@ -63,8 +65,31 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
         request.service_id
       ],
       &present?/1
-    ) and phone_number?(request.from) and phone_number?(request.to) and valid_purpose?(request)
+    ) and valid_addresses?(request) and valid_purpose?(request)
   end
+
+  defp valid_addresses?(%{
+         purpose: :transfer,
+         tenant_id: tenant,
+         service_id: name,
+         service_reference: %ServiceReference{
+           provider: "asterisk",
+           connection_type: "sip",
+           tenant_id: tenant,
+           name: name,
+           service_id: id,
+           credential_id: id,
+           provider_connection_id: id
+         },
+         from: id,
+         to: extension
+       }) do
+    AsteriskAccount.matches?(name, id) and AsteriskAccount.extension?(extension)
+  end
+
+  defp valid_addresses?(%{service_reference: %{provider: "asterisk"}}), do: false
+  defp valid_addresses?(%{service_id: "asterisk_" <> id}) when byte_size(id) == 36, do: false
+  defp valid_addresses?(request), do: phone_number?(request.from) and phone_number?(request.to)
 
   defp valid_purpose?(%{purpose: :transfer}), do: true
 

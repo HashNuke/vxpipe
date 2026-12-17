@@ -21,6 +21,9 @@ defmodule Vxpipe.Calls.TelephonyServiceRepository do
   @callback with_configuration(term(), :platform | String.t(), (-> term())) :: term()
   @optional_callbacks with_configuration: 3
 
+  @callback sip_accounts(term(), term()) :: :ok | {:ok, term()} | {:error, atom()}
+  @optional_callbacks sip_accounts: 2
+
   @callback sip_credentials(
               term(),
               String.t(),

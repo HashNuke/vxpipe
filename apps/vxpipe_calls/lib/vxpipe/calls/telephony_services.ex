@@ -65,6 +65,9 @@ defmodule Vxpipe.Calls.TelephonyServices do
       {:ok, revision} when is_binary(revision) ->
         current == expected
 
+      _ when service.provider == "asterisk" ->
+        false
+
       _ ->
         {:ok, default} = Vxpipe.Providers.TelephonyConnection.stored(service.provider, nil, [])
         fields = [:connection_type, :configuration_revision]
@@ -207,6 +210,19 @@ defmodule Vxpipe.Calls.TelephonyServices do
         ProviderCredential.owner(credential) == service.credential_owner and
         credential.name == service.credential_name
 
+  defp validate_auth(
+         %{provider: "asterisk", name: name},
+         %{auth_kind: "sip", name: name},
+         payload
+       )
+       when payload == %{}, do: :ok
+
+  defp validate_auth(service, credential, payload) do
+    with :ok <- ProviderAuth.validate(credential.provider, credential.auth_kind, payload),
+         true <- TelephonyService.credential_matches?(service, payload),
+         do: :ok
+  end
+
   defp validate_snapshot(snapshot, tenant_key, name) do
     service = snapshot.service
     credential = snapshot.credential.credential
@@ -217,13 +233,7 @@ defmodule Vxpipe.Calls.TelephonyServices do
            credential.id == service.credential_id and
              credential_owner_matches?(service, credential),
          true <- credential.provider == service.provider and credential.status == :active,
-         :ok <-
-           ProviderAuth.validate(
-             credential.provider,
-             credential.auth_kind,
-             snapshot.credential.payload
-           ),
-         true <- TelephonyService.credential_matches?(service, snapshot.credential.payload) do
+         :ok <- validate_auth(service, credential, snapshot.credential.payload) do
       :ok
     else
       _invalid -> {:error, :provider_credential_unavailable}

@@ -49,7 +49,7 @@ defmodule Vxpipe.Calls.TelephonyAdmissionClaim do
 
   @doc "Checks the claim against the immutable prepared entry service before using its authority."
   def valid_service?(%__MODULE__{service_id: id, provider: provider} = claim)
-      when is_binary(id) and provider in [:telnyx, :twilio] do
+      when is_binary(id) and provider in [:telnyx, :twilio, :asterisk] do
     case Map.get(claim.call.plan.participants, claim.participant_ref) do
       %{participant_id: participant_id, telephony_service: %ServiceReference{} = reference} ->
         claim.call.entry_caller == claim.participant_ref and

@@ -50,6 +50,8 @@ defmodule Vxpipe.Persistence.Schema.Call do
     field(:from_number, :string)
     field(:incoming_from, :string)
     field(:incoming_to, :string)
+    field(:local_account_name, :string)
+    field(:local_extension, :string)
     field(:caller_id_number, :string)
     field(:caller_id_name, :string)
     field(:caller_sip_uri, :string)

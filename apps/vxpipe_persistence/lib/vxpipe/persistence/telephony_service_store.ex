@@ -76,6 +76,13 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
   end
 
   @impl true
+  def sip_accounts(context, operation) do
+    with_repository(context, fn repo ->
+      Vxpipe.Persistence.SIPAccountStore.run(repo, context, operation)
+    end)
+  end
+
+  @impl true
   def sip_credentials(context, tenant, name, operation) do
     with_repository(context, fn repo ->
       transaction(repo, fn ->
@@ -186,6 +193,12 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
   end
 
   @impl true
+  def fetch(context, tenant_key, "asterisk_" <> id) when byte_size(id) == 36 do
+    with_repository(context, fn repo ->
+      Vxpipe.Persistence.SIPAccountStore.fetch_service(repo, tenant_key, id)
+    end)
+  end
+
   def fetch(context, tenant_key, name) do
     with_repository(context, fn repo ->
       query =
@@ -322,6 +335,9 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
         repo.rollback({:provider_credential_unavailable, requirement.path})
     end
   end
+
+  defp resolve_locked(context, tenant_key, "asterisk_" <> id) when byte_size(id) == 36,
+    do: Vxpipe.Persistence.SIPAccountStore.resolve_locked(context, tenant_key, id)
 
   defp resolve_locked(context, tenant_key, name) do
     repo = Keyword.fetch!(context, :repo)

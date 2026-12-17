@@ -188,8 +188,11 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
         fetch_selection(repo, call.tenant_key, call.flow_id, call.flow_revision)
       end)
       |> Multi.run(:credentials, fn _repo, _changes -> authorize.() end)
-      |> Multi.insert(:call, fn %{selection: {tenant, _flow, revision}} ->
-        PreparedCallRecord.changeset(call, tenant, revision)
+      |> Multi.run(:display, fn repo, _changes -> account_display(repo, claim) end)
+      |> Multi.insert(:call, fn %{selection: {tenant, _flow, revision}, display: display} ->
+        call
+        |> PreparedCallRecord.changeset(tenant, revision)
+        |> Ecto.Changeset.change(display)
       end)
       |> Multi.insert(:telephony_leg, fn %{
                                            selection: {tenant, _flow, _revision},
@@ -218,6 +221,20 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
         {:error, reason}
     end
   end
+
+  # The credential check holds the account lock until this transaction commits.
+  defp account_display(repo, %{provider: :asterisk, call: call, service_id: id}) do
+    with {:ok, account} <- Vxpipe.Persistence.SIPAccountStore.fetch(repo, call.tenant_key, id) do
+      {:ok,
+       %{
+         incoming_to: account.extension || id,
+         local_account_name: account.name,
+         local_extension: account.extension
+       }}
+    end
+  end
+
+  defp account_display(_repo, _claim), do: {:ok, %{}}
 
   defp fetch_selection(repo, tenant_key, flow_id, revision_number) do
     query =
@@ -485,6 +502,7 @@ defmodule Vxpipe.Persistence.TelephonyCallStore do
     end
   end
 
+  defp stored_provider("asterisk"), do: :asterisk
   defp stored_provider("telnyx"), do: :telnyx
   defp stored_provider("twilio"), do: :twilio
 

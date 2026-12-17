@@ -57,7 +57,7 @@ defmodule Vxpipe.Persistence.SIPDirectory do
 
   # Count a flow once even when both its latest draft and published revision
   # use the login, or multiple participants reference the same login.
-  defp usage(repo, tenant) do
+  def usage(repo, tenant) do
     sql = """
     SELECT participant.value #>> '{connection,sip_credential_id}', count(DISTINCT f.id)
     FROM flows f
