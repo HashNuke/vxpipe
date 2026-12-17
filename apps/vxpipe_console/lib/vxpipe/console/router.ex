@@ -372,9 +372,17 @@ defmodule Vxpipe.Console.Router do
          Vxpipe.Console.DataDestinationsController,
          :rotate, log: false, metadata: %{console_product_api: true}
 
-    post "/tenants/:tenant_key/data-destinations/:id/retire-previous",
+    get "/tenants/:tenant_key/webhook-signing-keys",
+        Vxpipe.Console.DataDestinationsController,
+        :verification, log: false, metadata: %{console_product_api: true}
+
+    post "/tenants/:tenant_key/webhook-signing-keys/rotate",
          Vxpipe.Console.DataDestinationsController,
-         :retire_previous, log: false, metadata: %{console_product_api: true}
+         :rotate_signing, log: false, metadata: %{console_product_api: true}
+
+    post "/tenants/:tenant_key/webhook-signing-keys/retire-previous",
+         Vxpipe.Console.DataDestinationsController,
+         :retire_signing, log: false, metadata: %{console_product_api: true}
 
     delete "/tenants/:tenant_key/data-destinations/:id",
            Vxpipe.Console.DataDestinationsController,

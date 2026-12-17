@@ -10,9 +10,9 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
   alias Vxpipe.Examples.DataRequestReceiver, as: Receiver
 
   alias Vxpipe.Persistence.{
-    CredentialKeyring,
     DataDestinationStore,
     DataRequestStore,
+    TenantWebhookKeys,
     VariableGrants,
     Repo
   }
@@ -26,8 +26,7 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
   def values, do: @values
 
   def configure_flow(repository \\ {DataRequestStore, Repo}) do
-    {:ok, keyring} = CredentialKeyring.new("local", %{"local" => :crypto.strong_rand_bytes(32)})
-    store = [repo: Repo, keyring: keyring]
+    store = TenantWebhookKeys.configured(Repo)
 
     options =
       configure(
@@ -207,7 +206,8 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
     config =
       Receiver.init(
         tenant: c.tenant,
-        signing_keys: [issued.signing_key],
+        endpoint_id: issued.id,
+        public_keys: issued.public_keys,
         callback_token: issued.callback_token,
         origin: c.api,
         seen: seen

@@ -51,7 +51,9 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
   def create(_, @tenant, @url), do: {:ok, :issued}
   def rotate(_, @tenant, @id), do: {:ok, :rotated}
   def disable(_, @tenant, @id), do: :ok
-  def retire_previous(_, @tenant, @id), do: :ok
+  def verification(_, @tenant), do: {:ok, :public}
+  def rotate_signing(_, @tenant, 1), do: {:ok, :overlap}
+  def retire_signing(_, @tenant, 2), do: {:ok, :retired}
   def replace(_, @tenant, "key", "1", @fields), do: :ok
 
   test "only tenant administrators may provision, rotate, revoke and assign machine grants" do
@@ -64,7 +66,9 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
             :list,
             {:create, @url},
             {:rotate, @id},
-            {:retire_previous, @id},
+            :verification,
+            {:rotate_signing, 1},
+            {:retire_signing, 2},
             {:disable, @id},
             {:grants, "key"},
             {:grant, "key", "1", @fields}
@@ -82,7 +86,20 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
              DataDestinations.manage(@admin, @tenant, {:create, @url}, options())
 
     assert {:ok, :rotated} = DataDestinations.manage(@admin, @tenant, {:rotate, @id}, options())
-    assert :ok = DataDestinations.manage(@admin, @tenant, {:retire_previous, @id}, options())
+    assert {:ok, :public} = DataDestinations.manage(@admin, @tenant, :verification, options())
+
+    assert {:ok, :overlap} =
+             DataDestinations.manage(@admin, @tenant, {:rotate_signing, 1}, options())
+
+    assert {:ok, :retired} =
+             DataDestinations.manage(@admin, @tenant, {:retire_signing, 2}, options())
+
+    assert {:error, :invalid_destination} =
+             DataDestinations.manage(@admin, @tenant, {:rotate_signing, 0}, options())
+
+    assert {:error, :invalid_destination} =
+             DataDestinations.manage(@admin, @tenant, {:retire_previous, @id}, options())
+
     assert :ok = DataDestinations.manage(@admin, @tenant, {:disable, @id}, options())
 
     assert :ok =

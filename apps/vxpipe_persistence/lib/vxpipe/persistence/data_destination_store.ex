@@ -4,29 +4,30 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   destination. Key rotation preserves a pin, while disable permanently revokes it.
   """
   import Ecto.Query
-  alias Vxpipe.Calls.{ProviderCredential, PublicId}
-  alias Vxpipe.Persistence.{CredentialCipher, DataDestinationKeys}
-  alias Vxpipe.Persistence.Schema.{DataDestination, Tenant}
+  alias Vxpipe.Calls.PublicId
+  alias Vxpipe.Persistence.{DataDestinationKeys, TenantWebhookKeys}
+  alias Vxpipe.Persistence.Schema.{DataDestination, Tenant, TenantWebhookKey}
   @private [log: false, telemetry_event: nil]
+
+  defdelegate verification(ctx, tenant), to: TenantWebhookKeys
+  defdelegate rotate_signing(ctx, tenant, version), to: TenantWebhookKeys, as: :rotate
+  defdelegate retire_signing(ctx, tenant, version), to: TenantWebhookKeys, as: :retire_previous
 
   def create(ctx, tenant, url) do
     repo = ctx[:repo]
 
     with :ok <- validate(url),
-         %Tenant{id: tenant_id} <- repo.get_by(Tenant, [key: tenant], @private) do
-      row = %DataDestination{id: PublicId.uuid(), tenant_id: tenant_id, url: url, fields: %{}}
-      credentials = DataDestinationKeys.issue(row.id)
+         %Tenant{id: tenant_id} <- repo.get_by(Tenant, [key: tenant], @private),
+         {:ok, public} <- verification(ctx, tenant) do
+      credentials = DataDestinationKeys.issue(PublicId.uuid(), public)
 
-      with {:ok, changes} <-
-             encrypt(ctx, tenant, row, [credentials.signing_key], credentials.callback_token) do
-        row
-        |> Ecto.Changeset.change(changes)
-        |> Ecto.Changeset.unique_constraint([:tenant_id, :url])
-        |> repo.insert(@private)
-        |> case do
-          {:ok, _} -> {:ok, credentials}
-          {:error, _} -> {:error, :destination_conflict}
-        end
+      %DataDestination{id: credentials.id, tenant_id: tenant_id, url: url, fields: %{}}
+      |> Ecto.Changeset.change(callback_digest: digest(credentials.callback_token))
+      |> Ecto.Changeset.unique_constraint([:tenant_id, :url])
+      |> repo.insert(@private)
+      |> case do
+        {:ok, _} -> {:ok, credentials}
+        {:error, _} -> {:error, :destination_conflict}
       end
     else
       nil -> {:error, :not_found}
@@ -69,40 +70,38 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   def callback(nil), do: {:error, :unauthorized}
   def callback(destination), do: {:ok, destination}
 
-  def signing_keys(ctx, %{tenant: tenant, id: id} = expected) when is_binary(tenant) do
+  def sign_delivery(ctx, %{tenant: tenant, id: id} = expected, request_id, body, time)
+      when is_binary(tenant) do
     repo = ctx[:repo]
 
     with true <- Regex.match?(~r/\A[A-Za-z0-9_-]{16}\z/, tenant),
          {:ok, uuid} <- Ecto.UUID.cast(id),
-         %DataDestination{} = row <- repo.get(active(tenant), uuid, @private),
+         {row, key} <- repo.one(signing_query(tenant, uuid), @private),
          true <- matches_pin?(expected, pin(tenant, row)) do
-      decrypt(ctx, tenant, row)
+      TenantWebhookKeys.sign(ctx, tenant, key, uuid, request_id, body, time)
     else
       _ -> {:error, :not_found}
     end
   end
 
-  def signing_keys(_, _), do: {:error, :not_found}
+  def sign_delivery(_, _, _, _, _), do: {:error, :not_found}
+
+  defp signing_query(tenant, id) do
+    from(d in active(tenant),
+      join: k in TenantWebhookKey,
+      on: k.tenant_id == d.tenant_id,
+      where: d.id == ^id,
+      select: {struct(d, [:id, :url, :revision]), k}
+    )
+  end
 
   def matches_pin?(expected, actual), do: expected === actual
 
   def rotate(ctx, tenant, id) do
     change(ctx, tenant, id, &active/1, fn row ->
-      keys = DataDestinationKeys.issue(row.id)
-
-      with {:ok, [previous | _]} <- decrypt(ctx, tenant, row),
-           {:ok, changes} <-
-             encrypt(ctx, tenant, row, [keys.signing_key, previous], keys.callback_token) do
-        {:ok, changes, {:ok, keys}}
-      end
-    end)
-  end
-
-  def retire_previous(ctx, tenant, id) do
-    change(ctx, tenant, id, &active/1, fn row ->
-      with {:ok, [current | _]} <- decrypt(ctx, tenant, row),
-           {:ok, changes} <- encrypt(ctx, tenant, row, [current], nil) do
-        {:ok, changes, :ok}
+      with {:ok, public} <- verification(ctx, tenant) do
+        keys = DataDestinationKeys.issue(row.id, public)
+        {:ok, [callback_digest: digest(keys.callback_token)], {:ok, keys}}
       end
     end)
   end
@@ -160,42 +159,6 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
     do: %{tenant: tenant, id: row.id, url: row.url, revision: row.revision}
 
   defp digest(token), do: :crypto.hash(:sha256, token)
-
-  # The legacy field map is part of the authenticated ciphertext identity. Preserve
-  # it for old credentials. New webhooks store an empty map and grant no fields.
-  defp identity(tenant, row) do
-    %ProviderCredential{
-      id: row.id,
-      tenant_key: tenant,
-      provider: "data_request",
-      auth_kind: "webhook",
-      version: row.revision,
-      name: JSON.encode!([row.url, Enum.sort(row.fields) |> Enum.map(&Tuple.to_list/1)])
-    }
-  end
-
-  defp encrypt(ctx, tenant, row, keys, token) do
-    with {:ok, key_id, ciphertext} <-
-           CredentialCipher.encrypt(ctx[:keyring], identity(tenant, row), %{"keys" => keys}) do
-      {:ok,
-       [
-         key_id: key_id,
-         ciphertext: ciphertext,
-         callback_digest: if(token, do: digest(token), else: row.callback_digest)
-       ]}
-    end
-  end
-
-  defp decrypt(ctx, tenant, row) do
-    with {:ok, %{"keys" => keys}} <-
-           CredentialCipher.decrypt(
-             ctx[:keyring],
-             identity(tenant, row),
-             row.key_id,
-             row.ciphertext
-           ),
-         do: {:ok, keys}
-  end
 
   defp validate(url) do
     with true <- is_binary(url) and byte_size(url) <= 2048 and String.valid?(url),

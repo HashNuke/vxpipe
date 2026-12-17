@@ -18,7 +18,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
       c
       | private_values: [
           c.secret,
-          c.issued.signing_key,
+          hd(c.issued.public_keys),
           c.issued.callback_token | c.private_values
         ]
     }

@@ -49,11 +49,20 @@ origin checks.
 
 ## Encryption at rest
 
-Provider and outbound MCP secrets use the installation keyring with OTP
-AES-256-GCM, fresh nonces and authenticated identity metadata. The envelope is
+Provider secrets, outbound MCP credentials and tenant webhook private keys
+use the installation keyring with OTP AES-256-GCM, fresh nonces and
+authenticated identity metadata. The envelope is
 bound to its purpose, owner, record identity and relevant version/configuration
 fields. Copying ciphertext to another tenant or changing authenticated identity
 does not create a usable secret.
+
+Each tenant has a generated Ed25519 signing pair. The encrypted envelope
+binds the tenant, signing version and ordered public keys. A destination
+keeps a digest of its callback token. Deliveries use the active registration
+ID to bind a [v2a signature](../usage/integrations.md#verify-a-delivery) to
+the intended receiver. Only Vxpipe decrypts the private signing material.
+Rotating a tenant signing key allows one overlapping predecessor and keeps
+each URL's callback token valid.
 
 Key IDs are immutable; key material lives outside PostgreSQL. Reads of inventories
 use safe metadata without decrypting all rows. Private structs redact inspection,
@@ -70,8 +79,8 @@ keeps its tenant-bound identity. Platform envelopes use a separate authenticated
 identity and version.
 
 See [Operations](../usage/operations.md#rotate-the-installation-encryption-key)
-for coordinated key rotation across provider records, MCP grants and pending
-authorization attempts. Re-encryption must not change the external credential.
+for coordinated key rotation across provider records, tenant webhook keys,
+MCP grants and pending authorization attempts. Re-encryption must not change the external credential.
 
 ## Inbound platform MCP OAuth
 

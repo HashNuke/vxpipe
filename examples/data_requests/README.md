@@ -8,7 +8,20 @@ From the project root, run the focused integration test to see an HTTP exchange 
 mix test --include integration apps/vxpipe_console/test/integration/data_request_receiver_test.exs
 ```
 
-To run the receiver yourself, prepare a private JSON file outside the repository. Restrict its permissions to your account. Set `tenant` to the tenant key, `origin` to the Vxpipe HTTPS origin, `signing_keys` to a list containing the destination’s current signing key and optionally its previous key, and `callback_token` to its current callback credential. The optional `port` defaults to 4100. Do not put credentials in the URL or command line.
+Prepare a private JSON file outside the repository. Restrict its permissions
+to your account. Copy the verification values from **Manage credentials** in
+the [agent tool](../../docs/en/usage/integrations.md#register-the-receiver).
+
+| Field | Value |
+| --- | --- |
+| `tenant` | Expected tenant key |
+| `origin` | Vxpipe HTTPS origin |
+| `endpoint_id` | Endpoint ID for this URL |
+| `public_keys` | Array of tenant public keys, current first and optionally the previous key during rotation |
+| `callback_token` | Current callback token for this URL |
+| `port` | Optional local port, defaults to 4100 |
+
+Keep credentials out of the URL and command line.
 
 ```sh
 mix run --no-start examples/data_requests/run.exs < "$HOME/.config/vxpipe/receiver.json"
@@ -16,6 +29,6 @@ mix run --no-start examples/data_requests/run.exs < "$HOME/.config/vxpipe/receiv
 
 Use a dedicated public HTTPS destination that forwards only `POST /crm` to the local listener. Vxpipe rejects loopback destinations. The example accepts a loopback HTTP origin only for a local Vxpipe test server. It never uses a callback address from a webhook.
 
-Declare `crm_info.acquired`, `crm_info.customer_id`, `customer.name`, `customer.tier` and `customer.marketing_opt_in`. Give the requesting agent read access to both sections. Keep `crm_info` read-only for all agents. In the agent's [data_request tool](../../docs/en/usage/flows/calling-tools.md#request-data-during-a-call), enter your HTTPS webhook URL and select the nullable boolean `crm_info.acquired` as the success field. Approve sharing, save the tool and configure the receiver with the two credentials shown on first use. The receiver can update the declared fields in these sections. The marketing opt-in is deliberately false even when the lookup succeeds.
+Declare `crm_info.acquired`, `crm_info.customer_id`, `customer.name`, `customer.tier` and `customer.marketing_opt_in`. Give the requesting agent read access to both sections. Keep `crm_info` read-only for all agents. In the agent's [data_request tool](../../docs/en/usage/flows/calling-tools.md#request-data-during-a-call), enter your HTTPS webhook URL and select the nullable boolean `crm_info.acquired` as the success field. Approve sharing, save the tool and save the callback token before dismissing the one-time view. The receiver can update the declared fields in these sections. The marketing opt-in is deliberately false even when the lookup succeeds.
 
 Use one receiver per tenant and destination. The example verifies the signature over the exact request bytes, allows five minutes of clock skew and rejects expired requests. A bounded in-memory ledger coalesces duplicate deliveries until expiry. An uncertain callback may be retried with the same ID and body. A real integration should durably record its job before acknowledging delivery and preserve deduplication across restarts. A 2xx callback can include a terminal missing-participant receipt. Inspect the receipt before assuming any value changed.

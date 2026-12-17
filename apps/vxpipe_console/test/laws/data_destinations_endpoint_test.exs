@@ -10,6 +10,8 @@ defmodule Vxpipe.Console.DataDestinationsEndpointLawsTest do
     law(rotate(), expects: Destinations.issuance(:rotate) == 200)
     law(inventory(), expects: Destinations.issuance(:list) == nil)
     law(disable(), expects: Destinations.issuance(:disable) == nil)
-    law(retire(), expects: Destinations.issuance(:retire_previous) == nil)
+    law(verify(), expects: Destinations.issuance(:verification) == nil)
+    law(rotate_signing(), expects: Destinations.issuance(:rotate_signing) == nil)
+    law(retire(), expects: Destinations.issuance(:retire_signing) == nil)
   end
 end

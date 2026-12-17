@@ -1,5 +1,5 @@
 import base64
-import hmac
+import hashlib
 import json
 import os
 import time
@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from starlette.testclient import TestClient
 
 import server
@@ -58,7 +59,8 @@ class LibraryTest(unittest.TestCase):
 class ApprovalTest(unittest.TestCase):
     rid = "84c6848e-dab5-4807-92e2-d38fb3b41cdb"
     path = "/approve/" + rid
-    key = b"x" * 32
+    endpoint = "234f0ee6-f751-46ba-aa0d-9e2eaac5c321"
+    key = Ed25519PrivateKey.generate()
 
     def setUp(self):
         self.sent = []
@@ -81,7 +83,9 @@ class ApprovalTest(unittest.TestCase):
                 LIBRARY_API="https://example.test",
                 LIBRARY_TENANT="demo",
                 LIBRARY_CALLBACK_TOKEN="fixture",
-                LIBRARY_SIGNING_KEY="whsec_" + base64.b64encode(self.key).decode(),
+                LIBRARY_ENDPOINT_ID=self.endpoint,
+                LIBRARY_PUBLIC_KEYS="whpk_"
+                + base64.b64encode(self.key.public_key().public_bytes_raw()).decode(),
             )
         )
         make_client = httpx.AsyncClient
@@ -103,7 +107,7 @@ class ApprovalTest(unittest.TestCase):
         )
         self.expires = time.time() + 120
 
-    def deliver(self, *, age=0, key=None, **changes):
+    def deliver(self, *, age=0, key=None, endpoint=None, duplicate=None, **changes):
         data = {
             "request_id": self.rid,
             "tenant": "demo",
@@ -112,19 +116,23 @@ class ApprovalTest(unittest.TestCase):
         }
         body = json.dumps(data | changes).encode()
         stamp = str(int(time.time()) - age)
-        signed = f"{self.rid}.{stamp}.".encode() + body
-        signature = base64.b64encode(
-            hmac.digest(key or self.key, signed, "sha256")
-        ).decode()
-        return self.web.post(
-            "/webhook",
-            content=body,
-            headers={
-                "webhook-id": self.rid,
-                "webhook-timestamp": stamp,
-                "webhook-signature": "v1," + signature,
-            },
-        ).status_code
+        signed = f"{endpoint or self.endpoint}.{self.rid}.{stamp}.".encode() + body
+        digest = hashlib.sha256(signed).digest()
+        signature = base64.b64encode((key or self.key).sign(digest)).decode()
+        headers = {
+            "webhook-id": self.rid,
+            "webhook-timestamp": stamp,
+            "webhook-signature": "v2a," + signature,
+        }
+        pairs = list(headers.items())
+        if duplicate:
+            pairs.append((duplicate, headers[duplicate]))
+        return self.web.post("/webhook", content=body, headers=pairs).status_code
+
+    def test_rejects_duplicate_signature_headers(self):
+        for name in ("webhook-id", "webhook-timestamp", "webhook-signature"):
+            self.assertEqual(self.deliver(duplicate=name), 401)
+        self.assertFalse(server.deadlines)
 
     def test_signed_approval(self):
         self.assertEqual(self.deliver(), 202)
@@ -162,8 +170,22 @@ class ApprovalTest(unittest.TestCase):
             },
         )
 
+    def test_requires_trusted_configuration(self):
+        for name in (
+            "LIBRARY_PUBLIC_KEYS",
+            "LIBRARY_ENDPOINT_ID",
+            "LIBRARY_CALLBACK_TOKEN",
+        ):
+            with patch.dict(os.environ, {name: ""}):
+                self.assertEqual(self.deliver(), 503)
+        with patch.dict(os.environ, LIBRARY_PUBLIC_KEYS="malformed"):
+            self.assertEqual(self.deliver(), 503)
+        self.assertFalse(server.deadlines)
+
     def test_rejected(self):
-        self.assertEqual(self.deliver(key=b"wrong"), 401)
+        self.assertEqual(self.web.post("/webhook").status_code, 401)
+        self.assertEqual(self.deliver(endpoint=self.rid), 401)
+        self.assertEqual(self.deliver(key=Ed25519PrivateKey.generate()), 401)
         self.assertEqual(self.deliver(age=600), 401)
         self.assertEqual(self.deliver(tenant="other"), 403)
         self.assertEqual(self.deliver(request_id="other"), 400)

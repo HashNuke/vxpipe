@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useKeepInspectorMounted } from "./inspector-viewport";
 import type { InspectorProps } from "./inspectorTypes";
 import { validWebhookUrl, type WebhookClient } from "./webhook-client";
 import { useWebhookCredentials } from "./use-webhook-credentials";
@@ -20,6 +21,7 @@ const hint = "text-xs leading-5 text-muted-foreground";
 export function DataRequestEditor({ document, participantKey, onChange, onClose, webhooks }: InspectorProps & {
   participantKey: string; onClose: () => void; webhooks?: WebhookClient;
 }) {
+  useKeepInspectorMounted();
   const owner = agent(document.source, participantKey);
   const existing = owner.tools?.data_request;
   const saved = existing?.settings;
@@ -77,7 +79,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     onClose();
   }
 
-  const issued = typeof credentials.view === "object";
+  const issued = credentials.view?.mode === "issued";
   return <Dialog open onOpenChange={visible => { if (!visible && !credentials.busy && !issued) onClose(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto p-4 sm:p-6" showCloseButton={!credentials.busy && !issued}>
     {credentials.view ? <WebhookCredentials url={draft.url} state={credentials} onCreated={save} /> :
@@ -103,8 +105,8 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
       </label>
       {!webhooks ? <p role="alert" className="text-destructive">Webhook setup is unavailable.</p> :
         draft.url && !validUrl ? <p role="alert" className="text-destructive">Enter an HTTPS URL without credentials or a fragment.</p> :
-        known ? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => credentials.show("manage")}>Manage credentials</Button> :
-        <p className={hint}>Save the tool to get a signing key and callback token for this URL.</p>}
+        known ? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => void credentials.submit("manage")}>Manage credentials</Button> :
+        <p className={hint}>Save the tool to get the endpoint ID, tenant public key and callback token.</p>}
       {credentials.error && <p role="alert" className="text-destructive">{credentials.error}</p>}
     </div>
     <div className="space-y-1">

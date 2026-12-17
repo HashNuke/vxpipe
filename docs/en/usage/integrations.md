@@ -55,15 +55,21 @@ decision back to Vxpipe in a separate HTTP request.
 2. Review the sections the agent can read. The webhook receives those
    sections and can update their declared fields, except for other agents'
    success fields. Approve sharing and choose **Save tool**.
-3. For a new URL, save the **Signing key** and **Callback token** in your
-   receiver's secret store before selecting **Done**. They appear only
-   once. Creating or managing credentials requires permission to manage
-   tenant services. Use the key to verify incoming webhooks and the token
-   to [send the decision](platform-api.md#respond-to-a-data-request).
+3. For a new URL, configure the receiver with the **Endpoint ID** and
+   **Tenant public key**. Store the **Callback token** securely before
+   choosing **Done**. You can only see the token once. Use it to
+   [send the decision](platform-api.md#respond-to-a-data-request).
+   Creating or managing credentials requires permission to manage
+   tenant services.
 
-The flow stores the URL. Credentials belong to the exact URL in that tenant
-and survive discarding a draft. Saving another tool with the same URL
-reuses them.
+Vxpipe generates a signing key pair when it creates a tenant. The private
+key stays in Vxpipe. Each registered URL in that tenant gets its own
+endpoint ID and callback token. Open **Manage credentials** under the URL
+to copy the public key and endpoint ID again. Configure the receiver with
+these trusted values before accepting deliveries.
+
+The flow stores the URL. Saving another tool with the same URL reuses
+the registration. Discarding a draft leaves the registration intact.
 
 ### Verify a delivery
 
@@ -97,17 +103,19 @@ prompts, tool traces and private transfer briefings. Vxpipe refuses an
 incomplete export if the caller context exceeds 128 messages or 64 KiB,
 or if the encoded body exceeds 256 KiB. Keep payloads out of routine logs.
 
-Use a [Standard Webhooks v1](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
-verifier with the signing key for this destination.
+Use a [Standard Webhooks v2a](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
+verifier with the configured endpoint ID and tenant public key. Never
+take either from an incoming request. Binding the endpoint ID to the
+signature prevents replaying a delivery at another URL in the same tenant.
 
 1. Retain the exact request bytes. Require one each of `webhook-id`,
    `webhook-timestamp` and `webhook-signature`. Check the Unix timestamp
    in seconds against your clock. The example allows five minutes of skew.
-2. Verify the signature before parsing JSON. For a manual implementation,
-   Base64-decode the part of the key after `whsec_`. Compute HMAC-SHA256
-   over the ID, a period, the timestamp, a period and the raw body bytes,
-   in that order. Prefix the Base64 digest with `v1,`. Use a constant-time
-   comparison against each space-separated signature and require a match.
+2. Verify before parsing JSON. The signed value is the raw SHA-256 digest
+   of `endpoint_id.webhook-id.webhook-timestamp.` followed by the exact
+   body bytes. Verify at least one space-separated `v2a,` signature with
+   Ed25519. The signature after the comma and the public key after
+   `whpk_` use standard Base64. Reject missing or invalid signatures.
 3. Check that the signed tenant is the one you expect, that `request_id`
    equals `webhook-id` and that `expires_at` is still in the future.
 4. Save the job durably before returning a small 2xx acknowledgement.
@@ -131,18 +139,27 @@ The example keeps its deduplication records in memory.
 ### Rotate or disable credentials
 
 Edit the agent's `data_request` tool. Under **Webhook URL**, choose
-**Manage credentials**. Changes apply to every agent in the tenant using
-that URL.
+**Manage credentials**.
 
-Use **Rotate credentials** to issue a new pair. The previous callback
-token stops working immediately. Update the receiver with the new token
-and signing key. During rotation Vxpipe signs deliveries with both keys.
-After verifying the new signature, select **Retire previous key**. A further
-rotation also ends the older key's overlap.
+- **Rotate tenant signing key** affects every receiver in this tenant.
+  Vxpipe signs new deliveries with the current and previous keys. Update
+  every receiver with the current public key, confirm verification and
+  choose **Retire previous key**. Remove the old public key from receivers.
+  Finish this step before rotating again. Callback tokens stay valid.
+- **Rotate callback token** immediately revokes the old token for this exact
+  URL. Copy the replacement into the receiver. This affects every agent
+  using that URL. The signing key stays the same.
+- **Disable webhook** stops delivery and revokes callbacks for this URL,
+  including outstanding requests. Before the next call, save the tool
+  with an active URL, update the receiver, review sharing and republish
+  affected flows.
 
-**Disable webhook** revokes the credentials and active approvals immediately.
-Before the next call, save the tool with an active URL, update the receiver,
-review sharing and republish affected flows.
+### Upgrading from shared signing secrets
+
+Existing tenants get their own signing keys during migration. The sender
+switches to v2a. Update older HMAC receivers with the endpoint ID, tenant
+public key and an asymmetric verifier before resuming calls. The callback
+token and URL stay the same. A v1-only receiver will reject new deliveries.
 
 ## Connect an MCP
 

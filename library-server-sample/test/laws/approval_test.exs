@@ -4,6 +4,15 @@ defmodule Library.ApprovalTest do
   use ExUnit.Case
   use Lynx.Case
 
+  # Treat SDK verification of the signed body, timestamp and configured
+  # endpoint as one result. Python tests separately exercise the wire format.
+  laws "only verified deliveries with a callback token can open an approval" do
+    law(unsigned(), expects: not Library.Model.open?(true, false))
+    law(incomplete(), expects: not Library.Model.open?(false, true))
+    law(missing(), expects: not Library.Model.open?(false, false))
+    law(ready(), expects: Library.Model.open?(true, true))
+  end
+
   laws "library approval" do
     law(rejection_and_uncertainty(),
       expects:

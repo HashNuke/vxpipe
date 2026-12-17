@@ -7,7 +7,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
   @behaviour Plug
   import Plug.Conn
 
-  @enforce_keys [:tenant, :credentials, :origin, :seen]
+  @enforce_keys [:tenant, :endpoint_id, :credentials, :origin, :seen]
   defstruct @enforce_keys
 
   @request_id ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
@@ -30,11 +30,17 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
          true <- scheme == "https" or (scheme == "http" and host == "127.0.0.1") do
       # The standalone script loads after protocol consolidation. Keep secrets
       # out of supervisor reports even when Inspect derivation is unavailable.
-      keys = Enum.map(Keyword.fetch!(options, :signing_keys), &decode_key/1)
+      endpoint_id = Keyword.fetch!(options, :endpoint_id)
+      keys = Enum.map(Keyword.fetch!(options, :public_keys), &decode_key/1)
+
+      unless Regex.match?(@request_id, endpoint_id) and length(keys) in 1..2,
+        do: raise(ArgumentError, "expected endpoint ID and one or two tenant public keys")
+
       token = Keyword.fetch!(options, :callback_token)
 
       %__MODULE__{
         tenant: Keyword.fetch!(options, :tenant),
+        endpoint_id: endpoint_id,
         credentials: fn -> {keys, token} end,
         origin: String.trim_trailing(origin, "/"),
         seen: Keyword.fetch!(options, :seen)
@@ -44,14 +50,14 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
     end
   end
 
-  defp decode_key("whsec_" <> encoded) do
+  defp decode_key("whpk_" <> encoded) do
     case Base.decode64(encoded) do
       {:ok, <<key::binary-size(32)>>} -> key
-      _ -> raise ArgumentError, "invalid webhook key"
+      _ -> raise ArgumentError, "invalid webhook public key"
     end
   end
 
-  defp decode_key(_), do: raise(ArgumentError, "invalid webhook key")
+  defp decode_key(_), do: raise(ArgumentError, "invalid webhook public key")
 
   @impl true
   def call(%{method: "POST", request_path: "/crm"} = conn, config) do
@@ -74,7 +80,12 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
 
   def call(conn, _), do: send_resp(conn, 404, "")
 
-  def verify(%{tenant: tenant, credentials: credentials}, headers, raw, now) do
+  def verify(
+        %{tenant: tenant, endpoint_id: endpoint, credentials: credentials},
+        headers,
+        raw,
+        now
+      ) do
     {keys, _} = credentials.()
 
     with [id] <- header(headers, "webhook-id"),
@@ -83,7 +94,7 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
          {seconds, ""} <- Integer.parse(time),
          true <- abs(DateTime.to_unix(now) - seconds) <= 300,
          [signature] <- header(headers, "webhook-signature"),
-         true <- signed?(keys, [id, ".", time, ".", raw], signature),
+         true <- signed?(keys, [endpoint, ".", id, ".", time, ".", raw], signature),
          {:ok, %{"request_id" => ^id, "tenant" => ^tenant, "expires_at" => expiry}}
          when is_binary(expiry) <- JSON.decode(raw),
          {:ok, deadline, _} <- DateTime.from_iso8601(expiry),
@@ -97,14 +108,15 @@ defmodule Vxpipe.Examples.DataRequestReceiver do
   defp header(headers, name), do: for({^name, value} <- headers, do: value)
 
   defp signed?(keys, message, signature) do
-    candidates = String.split(signature, " ", trim: true)
+    digest = :crypto.hash(:sha256, message)
+
+    signatures =
+      for "v2a," <> encoded <- String.split(signature, " ", trim: true),
+          {:ok, <<value::binary-size(64)>>} <- [Base.decode64(encoded)],
+          do: value
 
     Enum.any?(keys, fn key ->
-      expected = "v1," <> Base.encode64(:crypto.mac(:hmac, :sha256, key, message))
-
-      Enum.any?(candidates, fn candidate ->
-        byte_size(candidate) == byte_size(expected) and :crypto.hash_equals(candidate, expected)
-      end)
+      Enum.any?(signatures, &:crypto.verify(:eddsa, :none, digest, &1, [key, :ed25519]))
     end)
   end
 

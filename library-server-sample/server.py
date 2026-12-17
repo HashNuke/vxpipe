@@ -9,7 +9,7 @@ from uuid import UUID
 import httpx
 import uvicorn
 from mcp.server.fastmcp import FastMCP
-from standardwebhooks.webhooks import Webhook, WebhookVerificationError
+from standardwebhooks.webhooks import WebhookAsymmetric, WebhookVerificationError
 from starlette.responses import FileResponse, PlainTextResponse, Response
 
 from books import BOOKS
@@ -34,11 +34,19 @@ def search_books(query: str) -> str:
 
 @mcp.custom_route("/webhook", methods=["POST"])
 async def webhook(request):
-    secret = os.getenv("LIBRARY_SIGNING_KEY")
-    if not secret:
+    endpoint = os.getenv("LIBRARY_ENDPOINT_ID")
+    keys = os.getenv("LIBRARY_PUBLIC_KEYS", "").split()
+    if not endpoint or not keys or not os.getenv("LIBRARY_CALLBACK_TOKEN"):
+        return Response(status_code=503)
+    headers = ("webhook-id", "webhook-timestamp", "webhook-signature")
+    if any(len(request.headers.getlist(name)) != 1 for name in headers):
+        return Response(status_code=401)
+    try:
+        verifier = WebhookAsymmetric(endpoint, keys)
+    except RuntimeError:
         return Response(status_code=503)
     try:
-        data = Webhook(secret).verify(await request.body(), dict(request.headers))
+        data = verifier.verify(await request.body(), dict(request.headers))
         rid = data["request_id"]
         if rid != request.headers["webhook-id"] or UUID(rid).version != 4:
             return Response(status_code=400)
@@ -127,10 +135,13 @@ async def approve(request):
 app = mcp.streamable_http_app()
 
 if __name__ == "__main__":
-    if os.getenv("LIBRARY_SIGNING_KEY") and (
-        not os.environ["LIBRARY_API"].startswith("https://")
-        or not os.environ["LIBRARY_TENANT"]
-        or not os.environ["LIBRARY_CALLBACK_TOKEN"]
+    if os.getenv("LIBRARY_CALLBACK_TOKEN") and (
+        not os.getenv("LIBRARY_API", "").startswith("https://")
+        or not os.getenv("LIBRARY_TENANT")
+        or not os.getenv("LIBRARY_ENDPOINT_ID")
+        or not os.getenv("LIBRARY_PUBLIC_KEYS")
     ):
-        raise SystemExit("Set the HTTPS API origin, tenant and callback token.")
+        raise SystemExit(
+            "Set the HTTPS API origin, tenant, endpoint ID and public key."
+        )
     uvicorn.run(app, host="127.0.0.1", port=8791, proxy_headers=False, access_log=False)

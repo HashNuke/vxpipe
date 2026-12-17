@@ -70,8 +70,15 @@ defmodule Vxpipe.Calls.DataDestinations do
   defp destination(repo, tenant, {:create, url}),
     do: Repositories.call(repo, :create, [tenant, url])
 
+  defp destination(repo, tenant, :verification),
+    do: Repositories.call(repo, :verification, [tenant])
+
+  defp destination(repo, tenant, {action, version})
+       when action in [:rotate_signing, :retire_signing] and is_integer(version) and version > 0,
+       do: Repositories.call(repo, action, [tenant, version])
+
   defp destination(repo, tenant, {action, id})
-       when action in [:rotate, :retire_previous, :disable] and is_binary(id) do
+       when action in [:rotate, :disable] and is_binary(id) do
     if Regex.match?(
          ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i,
          id
@@ -109,12 +116,12 @@ defmodule Vxpipe.Calls.DataDestinations do
     end
   end
 
-  # Fetch the current key set for every delivery. Persistence matches
-  # the complete active destination pin before decrypting anything.
+  # The repository checks the active destination on each delivery and
+  # returns only signed headers. No private key enters the room.
   def sign(options, pin, id, body, timestamp) do
     with {:ok, repo} <- Repositories.fetch(options, :data_destination_repository),
-         {:ok, keys} <- Repositories.call(repo, :signing_keys, [pin]) do
-      Vxpipe.Calls.DataRequestSignature.headers(id, body, keys, timestamp)
+         {:ok, headers} <- Repositories.call(repo, :sign_delivery, [pin, id, body, timestamp]) do
+      {:ok, headers}
     else
       {:error, :not_found} -> {:error, :revoked}
       _ -> {:error, :unavailable}
