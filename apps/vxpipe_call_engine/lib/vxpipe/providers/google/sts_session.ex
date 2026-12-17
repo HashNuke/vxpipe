@@ -128,7 +128,8 @@ defmodule Vxpipe.Providers.Google.STSSession do
         barge_in: :room,
         continuity: :resumption_handle,
         tool_cancellation?: true,
-        hold: :stop
+        hold: :stop,
+        output_on_hold: :drain
       )
     else
       _invalid -> {:error, :invalid_configuration}

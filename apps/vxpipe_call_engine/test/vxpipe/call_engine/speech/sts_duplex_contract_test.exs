@@ -17,6 +17,7 @@ defmodule Vxpipe.CallEngine.Speech.STSDuplexContractTest do
       assert descriptor.continuity == :none
       assert descriptor.tool_cancellation? == true
       assert descriptor.hold == :stop
+      assert descriptor.output_on_hold == :interrupt
       assert :ok = Descriptor.validate(descriptor)
 
       {:ok, google} = Vxpipe.Providers.Google.STSSession.configure([])
@@ -25,6 +26,7 @@ defmodule Vxpipe.CallEngine.Speech.STSDuplexContractTest do
       assert google.continuity == :resumption_handle
       assert google.tool_cancellation? == true
       assert google.hold == :stop
+      assert google.output_on_hold == :drain
       assert :ok = Descriptor.validate(google)
     end
 
@@ -92,6 +94,7 @@ defmodule Vxpipe.CallEngine.Speech.STSDuplexContractTest do
             barge_in: :caller,
             continuity: :resume,
             hold: :pause,
+            output_on_hold: :ignore,
             tool_cancellation?: :maybe
           ] do
         assert {:error, :invalid_descriptor} = Descriptor.validate(Map.put(base, field, value))

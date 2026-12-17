@@ -701,6 +701,44 @@ defmodule Vxpipe.CallEngine.Capability.GoogleSTSControllerTest do
     refute_received {:vxpipe_sts_agent_transcript, ^capability, _, "LATE OLD", _, _, _, _}
   end
 
+  for profile <- [false, true] do
+    test "transfer hold fences a live tool response and permits rollback with response-start #{profile}" do
+      context = start_controller("provider", response_start?: unquote(profile))
+      capability = context.capability
+      wire = context.wire
+      assert :ok = SpeechToSpeech.push_audio(capability, "caller", <<1, 0>>)
+      settle_audio_caller(context)
+      deliver(context, audio_message(1))
+      assert_receive {:vxpipe_sts_turn_started, ^capability, "agent", turn, _}, 1_000
+      assert_audio(context, 1)
+
+      deliver(context, %{
+        "toolCall" => %{
+          "functionCalls" => [%{"id" => "transfer-1", "name" => "transfer", "args" => %{}}]
+        }
+      })
+
+      assert_receive {:vxpipe_sts_tool_event, ^capability, "agent",
+                      %{event: %Event{kind: :tool_call, call_ref: call}}},
+                     1_000
+
+      assert :ok = SpeechToSpeech.hold(capability)
+      assert_receive {:vxpipe_sts_interrupted, ^capability, "agent", ^turn, 0, :no_prefix, _}
+      assert :ok = SpeechToSpeech.release(capability, make_ref())
+      refute_received {:test_google_sts_control, ^wire, _cancel}
+      deliver(context, content(%{"outputTranscription" => %{"text" => "STALE"}}))
+      deliver(context, audio_message(2))
+      deliver(context, content(%{"generationComplete" => true}))
+      deliver(context, interaction_end("IDLE"))
+      refute_received {:test_audio_output, _, _}
+      refute_received {:vxpipe_sts_agent_transcript, ^capability, _, _, ^turn, _, _, _}
+      refute_received {:vxpipe_sts_turn_completed, ^capability, _, ^turn, _}
+      assert :ok = SpeechToSpeech.send_tool_result(capability, call, %{"value" => "failed"})
+      assert_receive {:test_google_sts_control, ^wire, result}, 1_000
+      assert JSON.decode!(result)["toolResponse"]
+    end
+  end
+
   test "manual interruption of the current Google response closes its allocation without old history" do
     context = start_controller()
     capability = context.capability
