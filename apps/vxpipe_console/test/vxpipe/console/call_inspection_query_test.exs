@@ -16,6 +16,13 @@ defmodule Vxpipe.Console.CallInspectionQueryTest do
 
   @tenant_key "tenantkey1234567"
 
+  test "distinguishes a failed quality read from a call without measurements" do
+    assert :unavailable ==
+             Vxpipe.Console.CallInspection.audio_quality(principal(), "call-public-id",
+               backend: backend(audio_quality: {:error, :repository_unavailable})
+             )
+  end
+
   test "legacy backends without quality still support inspection" do
     assert [] ==
              Vxpipe.Console.CallInspection.audio_quality(principal(), "call-public-id",

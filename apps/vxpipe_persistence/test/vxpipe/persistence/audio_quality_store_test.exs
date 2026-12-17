@@ -8,6 +8,18 @@ defmodule Vxpipe.Persistence.AudioQualityStoreTest do
   alias Vxpipe.Persistence.{ArchiveStore, EctoStorage, Repo}
   alias Vxpipe.Persistence.TestTelephonyAdmissionFixture, as: Fixture
 
+  def one(_query), do: raise(DBConnection.ConnectionError, message: "unavailable")
+
+  test "a database failure is isolated to the optional quality result" do
+    assert {:error, :repository_unavailable} =
+             Vxpipe.Persistence.AudioQualityStore.fetch(
+               __MODULE__,
+               "tenant",
+               Ecto.UUID.generate(),
+               128
+             )
+  end
+
   setup do
     data = Fixture.new()
     Fixture.publish(data, Fixture.source())
@@ -90,6 +102,23 @@ defmodule Vxpipe.Persistence.AudioQualityStoreTest do
              Calls.fetch_audio_quality(c.principal, c.call.id, c.options)
 
     assert {:ok, []} = Calls.fetch_call_facts(c.principal, c.call.id, c.options)
+  end
+
+  test "a verified room can finish reporting after the call fails", c do
+    Vxpipe.Persistence.Schema.Call
+    |> Repo.get_by!(public_id: c.call.id)
+    |> Vxpipe.Persistence.Schema.Call.failure_changeset(:session_start_failed, DateTime.utc_now())
+    |> Repo.update!()
+
+    final = %{c.record | snapshot: %{c.record.snapshot | final: true}}
+
+    assert {:discard, :call_incarnation_mismatch} =
+             EctoStorage.write(c.options, %{final | incarnation_id: "stale"})
+
+    assert :ok = EctoStorage.write(c.options, final)
+
+    assert {:ok, %{streams: [%{final: true, expected: 50}]}} =
+             Calls.fetch_audio_quality(c.principal, c.call.id, c.options)
   end
 
   test "retries and stale updates cannot replace a final snapshot or hide a gap", c do

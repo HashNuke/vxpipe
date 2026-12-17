@@ -79,6 +79,7 @@ export function parseCallInspectionResponse(value: unknown): CallDetailsSnapshot
     call: identity,
     incarnation: incarnation(root.incarnation),
     participants,
+    ...(root.audio_quality_unavailable === true && {audioQualityUnavailable: true}),
     ...(root.audio_quality !== undefined && {
       audioQuality: parseAudioQuality(root.audio_quality, identity.id, participants),
     }),

@@ -9,10 +9,9 @@ defmodule Vxpipe.Gateway.AudioQualityLawsTest do
   # Inputs are integer counts from one epoch. ExUnit covers parsing,
   # reordering, process scheduling and observer admission.
   laws "direct playout recovery" do
-    law(no_initial_gap(now), expects: Playout.missing_ms(nil, now, false) == 0)
-    law(no_tail_gap(), expects: Playout.missing_ms(20, 200, true) == 0)
-    law(no_partial_frame(), expects: Playout.missing_ms(20, 39, false) == 0)
-    law(three_frames(), expects: Playout.missing_ms(20, 80, false) == 60)
+    law(no_initial_gap(now), expects: Playout.missing_ms(nil, now) == 0)
+    law(no_partial_frame(), expects: Playout.missing_ms(20, 39) == 0)
+    law(three_frames(), expects: Playout.missing_ms(20, 80) == 60)
   end
 
   laws "receiver measurement availability" do

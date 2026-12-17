@@ -3,7 +3,8 @@ defmodule Vxpipe.Gateway.AudioQuality.Playout do
   Observes the existing direct output pacer without adding playback timers.
   A gap starts only when a played frame expires during an unfinished turn
   with no playable successor. Count complete 20 ms frames on recovery.
-  Finish, clear, interruption and shutdown discard unconfirmed gaps.
+  A padded final frame can recover playback. Clear, interruption, empty
+  finish and shutdown discard unconfirmed gaps.
   """
   alias Vxpipe.Gateway.AudioQuality.Observer
 
@@ -39,20 +40,19 @@ defmodule Vxpipe.Gateway.AudioQuality.Playout do
     reset(state)
   end
 
-  def frame(nil, _, _), do: nil
+  def frame(nil, _), do: nil
 
-  def frame(state, %{origin: :room}, _), do: reset(state)
-  def frame(state, %{audio_scope: :mixed}, _), do: reset(state)
+  def frame(state, %{origin: :room}), do: reset(state)
+  def frame(state, %{audio_scope: :mixed}), do: reset(state)
 
-  def frame(state, _, finishing?) do
+  def frame(state, _) do
     now = state.clock.()
-    Observer.playout(state.observer, missing_ms(state.empty_since, now, finishing?), now)
+    Observer.playout(state.observer, missing_ms(state.empty_since, now), now)
     reset(state)
   end
 
   @doc false
-  def missing_ms(nil, _, _), do: 0
-  def missing_ms(_, _, true), do: 0
-  def missing_ms(start, now, false) when now >= start + 20, do: div(now - start, 20) * 20
-  def missing_ms(_, _, _), do: 0
+  def missing_ms(nil, _), do: 0
+  def missing_ms(start, now) when now >= start + 20, do: div(now - start, 20) * 20
+  def missing_ms(_, _), do: 0
 end

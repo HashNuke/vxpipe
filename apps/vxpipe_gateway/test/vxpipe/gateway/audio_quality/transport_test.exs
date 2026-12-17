@@ -60,6 +60,28 @@ defmodule Vxpipe.Gateway.AudioQuality.TransportTest do
                     }}
   end
 
+  test "comfort noise and alternate PCMU durations occupy valid sequence positions" do
+    observer = observe({:sip, :pcmu}, 123)
+    rtp = RTP.new(%{ip: @ip, port: 18000, dtmf: 101})
+
+    for {seq, pt, size} <- [{1, 0, 160}, {2, 13, 1}, {3, 0, 80}, {4, 0, 320}, {5, 0, 160}] do
+      payload = :binary.copy(<<0xAB>>, size)
+
+      frame =
+        Packet.new(payload,
+          payload_type: pt,
+          sequence_number: seq,
+          timestamp: seq * 160,
+          ssrc: 11
+        )
+
+      RTP.observe(observer, rtp, Packet.encode(frame))
+    end
+
+    Observer.finish(observer)
+    assert_receive {:sample, %{direction: :inbound, received: 5, missing: 0}}
+  end
+
   test "WebRTC uses the negotiated Opus clock and the sender SSRC for incoming RTCP" do
     observer = observe({:webrtc, :opus}, 123)
 

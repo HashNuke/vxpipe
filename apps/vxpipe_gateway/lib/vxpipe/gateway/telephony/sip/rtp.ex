@@ -55,19 +55,15 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
     arrival = System.monotonic_time(:microsecond)
 
     with {:ok, packet} <- Packet.decode(raw),
-         true <- state.source in [nil, packet.ssrc],
-         {:ok, ts} <- sample_timestamp(packet, state.peer.dtmf) do
-      Observer.packet(observer, packet.ssrc, packet.sequence_number, ts, arrival)
+         true <- state.source in [nil, packet.ssrc] do
+      # Comfort noise, telephone events and other payload types still
+      # consume sequence numbers. Only negotiated PCMU informs jitter.
+      timestamp = if packet.payload_type == 0, do: packet.timestamp
+      Observer.packet(observer, packet.ssrc, packet.sequence_number, timestamp, arrival)
     end
   end
 
   def observe(_, _, _), do: :ok
-
-  defp sample_timestamp(%Packet{payload_type: 0, payload: <<_::1280>>, timestamp: ts}, _),
-    do: {:ok, ts}
-
-  defp sample_timestamp(%Packet{payload_type: pt, payload: <<_::32>>}, pt), do: {:ok, nil}
-  defp sample_timestamp(_, _), do: :drop
 
   def receive_packet(%{peer: peer} = state, source, raw) do
     with {:ok, packet} <- Packet.decode(raw),

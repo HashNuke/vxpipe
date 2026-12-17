@@ -16,7 +16,15 @@ defmodule Vxpipe.Gateway.AudioQuality.Observer do
   @max_restarts 16
   @interval 1000
 
-  def start(identity, leg, {transport, codec}, mode, options \\ []) do
+  def start(identity, leg, profile, mode, options \\ [])
+
+  def start(
+        %{tenant_id: _, room_id: _, incarnation_id: _, participant_id: _} = identity,
+        leg,
+        {transport, codec},
+        mode,
+        options
+      ) do
     counters = :atomics.new(2, [])
     room = Map.take(identity, [:tenant_id, :room_id, :incarnation_id])
 
@@ -38,6 +46,8 @@ defmodule Vxpipe.Gateway.AudioQuality.Observer do
   catch
     :exit, _ -> nil
   end
+
+  def start(_, _, _, _, _), do: nil
 
   def start_link(args), do: GenServer.start_link(__MODULE__, args)
 
@@ -103,12 +113,13 @@ defmodule Vxpipe.Gateway.AudioQuality.Observer do
         clock = Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end)
         kinds = if mode == :network, do: [:inbound, :remote], else: [:playout]
         next = clock.() + @interval
-        Process.send_after(self(), :publish, @interval)
+        timer = Process.send_after(self(), :publish, @interval)
 
         {:noreply,
          Map.merge(state, %{
            clock: clock,
            next: next,
+           timer: timer,
            port: port,
            publish: Keyword.get(options, :publish, &AudioQuality.publish/2),
            sender: Keyword.get(options, :sender),
@@ -133,12 +144,13 @@ defmodule Vxpipe.Gateway.AudioQuality.Observer do
   def handle_info(:publish, state) do
     now = state.clock.()
 
-    if now >= state.next do
-      Process.send_after(self(), :publish, @interval)
-      {:noreply, publish(%{state | next: now + @interval}, false)}
-    else
-      {:noreply, state}
-    end
+    Process.cancel_timer(state.timer)
+
+    state =
+      if now >= state.next, do: publish(%{state | next: now + @interval}, false), else: state
+
+    timer = Process.send_after(self(), :publish, state.next - now)
+    {:noreply, %{state | timer: timer}}
   end
 
   def handle_info(:finish, state), do: {:stop, :normal, publish(state, true)}
