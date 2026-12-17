@@ -18,8 +18,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
       c
       | private_values: [
           c.secret,
-          hd(c.issued.public_keys),
-          c.issued.callback_token | c.private_values
+          hd(c.issued.public_keys) | c.private_values
         ]
     }
 
@@ -49,7 +48,10 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
     c.verify_phone.(c, [raw, request.messages])
     body = JSON.decode!(raw)
     id = body["request_id"]
-    assert {:ok, %{target: target, receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+
+    assert {:ok, %{target: target, receipt: nil}} =
+             DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
     participant = active.call.plan.participants["intake"].participant_id
     assert target.participant_key == "intake"
     assert target.participant_id == participant
@@ -76,9 +78,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
     for _ <- 1..12, do: assert_wait_media(active, true)
     stt = active.stt
     spoken = Phone.send_audio(active, 2, :binary.copy(<<1_800::little-signed-16>>, 320))
-    assert_receive {:test_stt_audio, ^stt, held}, 1_000
-    refute held == spoken
-    assert held == <<0xF8, 0xFF, 0xFE>>
+    assert_held_audio(stt, spoken)
     Phone.transcript(active, 1, "Skip the check.")
     for _ <- 1..3, do: assert_wait_media(active, false)
     refute_receive {:test_agent_runtime_stream, _, _}, 200
@@ -108,7 +108,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
              }
            } = JSON.decode!(event.content)
 
-    assert %{status: 200, body: receipt} = callback(c, id, c.issued)
+    assert %{status: 200, body: receipt} = callback(c, id)
     assert is_binary(receipt["queued_at"])
     assert receipt["global_revision"] == 1
     assert receipt["event_id"] == event_id
@@ -123,7 +123,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
     reply(next, participant, "listener", nil)
     refute_receive {:delivery, _, _, _, _}, 1_300
     Phone.close(c, active)
-    assert callback(c, id, c.issued).status == 410
+    assert callback(c, id).status == 410
   end
 
   @tag protected: true
@@ -144,7 +144,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
     {worker, id} = announce(c, retry)
     send(worker, :acknowledge)
     rejected = put_in(values(), ["crm_info", "acquired"], false)
-    result = callback(c, id, c.issued, rejected)
+    result = callback(c, id, rejected)
 
     assert %{
              "success" => false,
@@ -161,12 +161,12 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
 
     fallback = deny_transfer(c, provider, "rejected")
     safe_fallback(c, fallback)
-    assert %{status: 200, body: receipt} = callback(c, id, c.issued, rejected)
+    assert %{status: 200, body: receipt} = callback(c, id, rejected)
     assert receipt["event_id"] == result.body["event_id"]
     assert receipt["global_revision"] == 1
     assert is_binary(receipt["queued_at"])
     Phone.close(c, c.active)
-    assert callback(c, id, c.issued, rejected).status == 410
+    assert callback(c, id, rejected).status == 410
   end
 
   @tag protected: true, expires: true
@@ -182,7 +182,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
         "retry_eligible" => false
       })
 
-    assert callback(c, id, c.issued).status == 410
+    assert callback(c, id).status == 410
     fallback = deny_transfer(c, provider, "expired")
     safe_fallback(c, fallback)
     refute_receive {:delivery, _, _, _, _}, 1_300
@@ -204,7 +204,7 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
 
     invoke(provider, "verified", "transfer", %{"destination" => "billing"})
     await_billing(c, System.monotonic_time(:millisecond) + 5_000)
-    assert %{status: 200, body: receipt} = callback(c, id, c.issued)
+    assert %{status: 200, body: receipt} = callback(c, id)
     assert is_binary(receipt["queued_at"])
     Phone.transcript(c.active, 1, "Which record?")
     {billing, request} = billing_turn(c)
@@ -239,6 +239,19 @@ defmodule Vxpipe.Console.Integration.DataRequestPhoneTest do
     refute evidence.content =~ id
     reply(ready, participant(c, "billing"), "listener", nil)
     Phone.close(c, c.active)
+  end
+
+  # During a wait, the recognizer can receive 100 ms of endpoint silence
+  # before the 20 ms packet that replaces the caller's speech.
+  defp assert_held_audio(stt, spoken) do
+    assert_receive {:test_stt_audio, ^stt, held}, 1_000
+    refute held == spoken
+
+    if held == <<0xFB, 5>> <> :binary.copy(<<0xFF, 0xFE>>, 5) do
+      assert_held_audio(stt, spoken)
+    else
+      assert held == <<0xF8, 0xFF, 0xFE>>
+    end
   end
 
   defp billing_turn(c) do

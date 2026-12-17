@@ -3,6 +3,13 @@ defmodule Vxpipe.Calls.VariablePatchLawsTest do
   use Lynx.Case
   alias Vxpipe.Calls.VariablePatches
   @moduletag :laws
+  # A digest match identifies one immutable registration. The deadline is exclusive.
+  laws "the response token expires even for an identical retry" do
+    law(before_deadline(), expects: VariablePatches.unexpired(:gt) == :ok)
+    law(at_deadline(), expects: VariablePatches.unexpired(:eq) == {:error, :expired})
+    law(past_deadline(), expects: VariablePatches.unexpired(:lt) == {:error, :expired})
+  end
+
   # The active call and registered target are independent snapshots.
   laws "a request cannot be rerouted to a different incarnation or room" do
     law(replaced(), expects: VariablePatches.original(true, false) == {:error, :expired})

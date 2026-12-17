@@ -6,9 +6,11 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
   @endpoint "234f0ee6-f751-46ba-aa0d-9e2eaac5c321"
   @now ~U[2026-01-02 12:00:00Z]
   @deadline ~U[2026-01-02 12:02:00Z]
+  @token "vxdr_" <> String.duplicate("a", 43)
   @body JSON.encode!(%{
           "tenant" => "demo",
           "request_id" => @id,
+          "response_token" => @token,
           "expires_at" => DateTime.to_iso8601(@deadline)
         })
 
@@ -18,7 +20,7 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
     overlap = signed([a, b])
 
     for key <- [a, b] do
-      assert {:ok, @id, @deadline} = Receiver.verify(receiver(key), overlap, @body, @now)
+      assert {:ok, @id, @deadline, @token} = Receiver.verify(receiver(key), overlap, @body, @now)
     end
 
     ctx = receiver(b)
@@ -40,8 +42,6 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
     end
 
     refute inspect(ctx) =~ Base.encode64(b)
-    {_, token} = ctx.credentials.()
-    refute inspect(ctx) =~ token
   end
 
   test "the Bandit child receives a redacted configuration even in supervision reports" do
@@ -49,9 +49,6 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
     config = receiver(key)
     assert Receiver.init(config) === config
     spec = Bandit.child_spec(plug: {Receiver, config})
-    {_, token} = config.credentials.()
-    refute inspect(spec) =~ token
-    refute inspect(spec, structs: false, limit: :infinity) =~ token
     refute inspect(spec) =~ Base.encode64(key)
   end
 
@@ -73,7 +70,6 @@ defmodule Vxpipe.Console.DataRequestReceiverTest do
       tenant: "demo",
       endpoint_id: @endpoint,
       public_keys: ["whpk_" <> Base.encode64(public)],
-      callback_token: "vxd_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false),
       origin: "http://127.0.0.1:4010",
       seen: self()
     )

@@ -29,7 +29,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     assert {:ok, facts} = DataRequestStore.register(Repo, pin, request)
     assert facts == %{caller_id_number: "+12025550123", caller_id_name: "Example"}
     assert {:ok, ^facts} = DataRequestStore.register(Repo, pin, request)
-    assert {:ok, stored} = DataRequestStore.fetch(Repo, pin, request.id)
+    assert {:ok, stored} = DataRequestStore.fetch(Repo, request.token_digest, request.id)
     refute inspect(stored) =~ "+1202555"
   end
 
@@ -48,11 +48,14 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     assert {:error, :conflict} =
              DataRequestStore.register(Repo, pin, %{request | participant_key: "billing"})
 
-    assert {:ok, %{target: ^route, receipt: nil}} = DataRequestStore.fetch(Repo, pin, request.id)
-    assert {:error, :not_found} = DataRequestStore.fetch(Repo, ctx.other_pin, request.id)
-    assert {:error, :not_found} = DataRequestStore.fetch(Repo, %{pin | revision: 2}, request.id)
+    assert {:ok, %{destination: ^pin, target: ^route, receipt: nil}} =
+             DataRequestStore.fetch(Repo, request.token_digest, request.id)
+
+    assert {:error, :not_found} =
+             DataRequestStore.fetch(Repo, :crypto.strong_rand_bytes(32), request.id)
+
     Repo.delete!(ctx.call)
-    assert {:error, :not_found} = DataRequestStore.fetch(Repo, pin, request.id)
+    assert {:error, :not_found} = DataRequestStore.fetch(Repo, request.token_digest, request.id)
     assert Repo.get(DataRequest, request.id) == nil
   end
 
@@ -83,7 +86,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
              )
 
     assert {:ok, %{receipt: ^failure, digest: @digest}} =
-             DataRequestStore.fetch(Repo, pin, request.id)
+             DataRequestStore.fetch(Repo, request.token_digest, request.id)
   end
 
   test "delayed persistence can never rewind or change a terminal notification timestamp", ctx do
@@ -103,7 +106,8 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     assert {:error, :conflict} =
              DataRequestStore.record(Repo, pin, @digest, %{queued | success: true})
 
-    assert {:ok, %{receipt: ^queued}} = DataRequestStore.fetch(Repo, pin, request.id)
+    assert {:ok, %{receipt: ^queued}} =
+             DataRequestStore.fetch(Repo, request.token_digest, request.id)
   end
 
   test "disable blocks new routes and public reads but still records withdrawal of existing work",
@@ -117,7 +121,7 @@ defmodule Vxpipe.Persistence.DataRequestStoreTest do
     assert {:error, :not_found} =
              DataRequestStore.register(Repo, pin, %{request | id: Ecto.UUID.generate()})
 
-    assert {:error, :not_found} = DataRequestStore.fetch(Repo, pin, request.id)
+    assert {:error, :not_found} = DataRequestStore.fetch(Repo, request.token_digest, request.id)
     withdrawn = %{receipt | superseded_at: DateTime.add(@now, 7)}
     assert {:ok, ^withdrawn} = DataRequestStore.record(Repo, pin, @digest, withdrawn)
     assert {:ok, ^withdrawn} = DataRequestStore.record(Repo, pin, @digest, receipt)

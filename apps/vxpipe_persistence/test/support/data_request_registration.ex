@@ -62,6 +62,7 @@ defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
     request =
       Map.merge(route, %{
         id: Ecto.UUID.generate(),
+        token_digest: :crypto.strong_rand_bytes(32),
         requested_at: @now,
         expires_at: DateTime.add(@now, 120)
       })

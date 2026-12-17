@@ -4,11 +4,6 @@ defmodule Vxpipe.Persistence.DataDestinationLawsTest do
   alias Vxpipe.Persistence.DataDestinationStore
   @moduletag :laws
 
-  # SQL selects one active destination and its tenant by the unique digest.
-  laws "a missing or revoked callback token grants no destination" do
-    law(missing(), expects: DataDestinationStore.callback(nil) == {:error, :unauthorized})
-  end
-
   # Database tests cover the active tenant lookup that supplies the current pin.
   laws "sign only for the exact prepared destination" do
     law(stale(a, b),

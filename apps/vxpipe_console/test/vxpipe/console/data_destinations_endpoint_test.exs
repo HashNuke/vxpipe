@@ -62,16 +62,16 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     %{auth: auth, csrf: csrf, store: store}
   end
 
-  test "a tenant operator gets one-time credentials, lists only webhook URLs and IDs, rotates and disables the exact destination",
+  test "a tenant operator registers URLs, lists only webhook URLs and IDs, disables the exact destination",
        c do
     created = send_json(c, :post, @base, @create)
     assert get_resp_header(created, "cache-control") == ["private, no-store"]
     assert get_resp_header(created, "referrer-policy") == ["no-referrer"]
     keys = json_response(created, 201)
-    assert Enum.sort(Map.keys(keys)) == ~w(callback_token id public_keys version)
+    assert Enum.sort(Map.keys(keys)) == ~w(id public_keys version)
     assert [public] = keys["public_keys"]
     assert String.starts_with?(public, "whpk_")
-    {:ok, pin} = DataDestinationStore.authenticate(c.store, keys["callback_token"])
+    {:ok, pin} = DataDestinationStore.resolve(c.store, @tenant, @url)
     id = pin.id
     assert keys["id"] == id
     assert keys["version"] == 1
@@ -80,23 +80,9 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     assert send_json(c, :post, @base, @create).status == 409
     path = @base <> "/" <> id
 
-    assert send_json(c, :post, String.replace(path, @tenant, @other) <> "/rotate", %{}).status ==
-             404
-
-    rotated = json_response(send_json(c, :post, path <> "/rotate", %{}), 200)
-
-    assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(c.store, keys["callback_token"])
-
-    assert {:ok, ^pin} = DataDestinationStore.authenticate(c.store, rotated["callback_token"])
-    assert rotated["public_keys"] == [public]
-    assert rotated["version"] == 1
-    refute Map.has_key?(rotated, "signing_key")
     assert send_json(c, :delete, path, %{}).status == 204
     assert send_json(c, :delete, path, %{}).status == 204
-
-    assert {:error, :unauthorized} =
-             DataDestinationStore.authenticate(c.store, rotated["callback_token"])
+    assert {:error, :not_found} = DataDestinationStore.resolve(c.store, @tenant, @url)
 
     assert %{"destinations" => []} = json_response(get(recycle(c.auth), @base), 200)
   end
@@ -126,7 +112,8 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
                200
              )
 
-    assert {:ok, _} = DataDestinationStore.authenticate(c.store, created["callback_token"])
+    assert {:ok, %{id: id}} = DataDestinationStore.resolve(c.store, @tenant, @url)
+    assert id == created["id"]
   end
 
   test "destination operations require a CSRF-protected session with tenant service write permission",

@@ -57,7 +57,10 @@ defmodule Vxpipe.Console.Integration.DataRequestNativeTest do
       assert body["agent"]["participant_id"] == intake.participant_id
       assert body["call_id"] == active.call.id
       assert header(headers, "webhook-id") == id
-      assert {:ok, %{target: target, receipt: nil}} = DataRequestStore.fetch(Repo, c.pin, id)
+
+      assert {:ok, %{target: target, receipt: nil}} =
+               DataRequestStore.fetch(Repo, token_digest(c, id), id)
+
       assert target.participant_key == "intake"
       assert target.participant_id == intake.participant_id
       assert target.activation_id == intake.activation_id
@@ -65,16 +68,16 @@ defmodule Vxpipe.Console.Integration.DataRequestNativeTest do
 
       fields = put_in(values(), ["crm_info", "acquired"], unquote(success))
       deliver(c, worker, id, fields, unquote(success))
-      assert %{status: 202, body: pending} = callback(c, id, c.issued, fields)
+      assert %{status: 202, body: pending} = callback(c, id, fields)
       assert pending["success"] == unquote(success)
       assert pending["global_revision"] == 1
       assert pending["queued_at"] == nil
 
       assert_speech(peer, channel, ["CHECKING", unquote(result)], id)
-      assert %{status: 200, body: queued} = callback(c, id, c.issued, fields)
+      assert %{status: 200, body: queued} = callback(c, id, fields)
       assert is_binary(queued["queued_at"])
       assert Map.put(queued, "queued_at", nil) == pending
-      assert %{status: 200, body: ^queued} = callback(c, id, c.issued, fields)
+      assert %{status: 200, body: ^queued} = callback(c, id, fields)
 
       # Keep observing the ordered channel through the next normal reply.
       # A replay must not start another announcement or result turn.
@@ -82,7 +85,7 @@ defmodule Vxpipe.Console.Integration.DataRequestNativeTest do
       assert_speech(peer, channel, ["RECEIVED OK"], id)
       refute_received {:test_agent_runtime_stream, _, _}
       finish(c, active)
-      assert callback(c, id, c.issued, fields).status == 410
+      assert callback(c, id, fields).status == 410
       {:ok, principal} = Calls.authenticate_api_key(c.secret, c.options)
       ended = details(c, active, principal, 1)
 
@@ -162,7 +165,7 @@ defmodule Vxpipe.Console.Integration.DataRequestNativeTest do
 
   defp deliver(c, worker, id, fields, false) do
     send(worker, :acknowledge)
-    assert %{status: 202} = callback(c, id, c.issued, fields)
+    assert %{status: 202} = callback(c, id, fields)
   end
 
   defp assert_speech(peer, channel, expected, request_id) do

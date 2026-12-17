@@ -31,9 +31,8 @@ names and audio recording setting before using it with your tenant.
 4. In the flow editor, open **Account verification → Tools** and edit
    `data_request`. Enter the HTTPS `/webhook` URL. Only this agent can read
    `library_card`. Leave `verified` unset and use it as the success field.
-   Review the shared data, approve it and save the tool. Copy the endpoint ID,
-   tenant public key and one-time callback token into the receiver settings
-   described below, then choose **Done**.
+   Review the shared data and save the tool. Reopen **Manage credentials**
+   to copy the endpoint ID and tenant public key.
    Save and validate the flow before publishing.
 
 ## Approve a demo renewal
@@ -47,13 +46,13 @@ process through your private environment before starting it.
 | LIBRARY_TENANT | Expected tenant key from Console |
 | LIBRARY_ENDPOINT_ID | Endpoint ID for this exact webhook URL |
 | LIBRARY_PUBLIC_KEYS | Tenant public key (`whpk_`), optionally followed by a space and the previous public key during rotation |
-| LIBRARY_CALLBACK_TOKEN | Separate destination callback token, sent as Bearer |
 
 Use one tenant, one webhook URL and one process. The sample verifies
 [Standard Webhooks v2a](../docs/en/usage/integrations.md#verify-a-delivery)
 with the configured endpoint ID and public key. Only Vxpipe signs deliveries.
-Reopen **Manage credentials** to copy the public values or rotate a lost
-token. Keep credentials out of flow JSON, logs and URLs. Restart the sample
+The signed body supplies a temporary `response_token` for this request.
+No tenant API key is needed. The approval link carries only the request ID.
+Keep credentials out of flow JSON, logs and URLs. Restart the sample
 after changing settings, between calls.
 
 After a signed `POST /webhook`, open the printed loopback link in a trusted browser
@@ -71,7 +70,7 @@ HTTP 200 with `participant_unavailable` means the agent left and no variables
 changed. A committed update can have a queued, pending (202) or withdrawn
 notification. Queue acceptance does not confirm speech.
 Reopening the link relies on Vxpipe's receipt handling.
-Request IDs and deadlines stay in memory until restart. Use synthetic
+The server keeps each token in memory until its request expires or the process restarts. Use synthetic
 calls only. A click simulates verification. No real library account is checked.
 
 ## Tests

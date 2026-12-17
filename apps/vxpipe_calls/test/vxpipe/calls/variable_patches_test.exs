@@ -16,7 +16,8 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
   }
   @values %{"crm" => %{"name" => "Demo"}}
   @api %{"variables" => @values}
-  @token "vxd_" <> String.duplicate("x", 43)
+  @token "vxdr_" <> String.duplicate("a", 43)
+  @response_digest :crypto.hash(:sha256, @token)
   @digest :crypto.hash(:sha256, "example")
   @target %{
     tenant_id: @tenant,
@@ -27,7 +28,7 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
     participant_id: "part_intake",
     activation_id: "act_intake"
   }
-  @registered %{target: @target, digest: nil, receipt: nil}
+  @registered %{expires_at: ~U[2099-01-01 10:00:00Z], target: @target, digest: nil, receipt: nil}
   @decision :crypto.hash(:sha256, :erlang.term_to_binary(@values, [:deterministic]))
   @failure %{
     request_id: @id,
@@ -45,9 +46,6 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
     event_id: "event"
   }
 
-  def authenticate(pin, @token), do: {:ok, pin}
-  def authenticate(_, _), do: {:error, :unauthorized}
-
   def data_request_target(@destination, @id) do
     send(self(), :resolved)
     Process.get(:response, {:ok, @target})
@@ -60,9 +58,15 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
   def fetch_call(_, _, _), do: {:error, :not_found}
   def fetch(scope, @tenant, "key", "flow"), do: scope
 
-  def fetch(options, @destination, @id) do
+  def fetch(options, @response_digest, @id) do
     send(self(), :route_fetched)
-    {:ok, Keyword.get(options, :route, @registered)}
+
+    {:ok,
+     Map.put(
+       Keyword.get(options, :route, @registered),
+       :destination,
+       Keyword.get(options, :pin, @destination)
+     )}
   end
 
   def fetch(_, _, _), do: {:error, :not_found}
@@ -97,7 +101,6 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
 
     [
       data_request_repository: {__MODULE__, overrides},
-      data_destination_repository: {__MODULE__, Keyword.get(overrides, :pin, @destination)},
       credential_repository: {__MODULE__, Map.merge(key, Keyword.get(overrides, :key, %{}))},
       call_repository: {__MODULE__, Map.merge(call, Keyword.get(overrides, :call, %{}))},
       variable_grant_repository: {__MODULE__, Keyword.get(overrides, :grant, {:ok, @fields})},
@@ -113,8 +116,8 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
     Calls.respond_to_data_request(@token, @id, @api, opts(overrides))
   end
 
-  test "authenticate the destination before looking up the original incarnation" do
-    assert {:error, :unauthorized} = Calls.respond_to_data_request("vxd_bad", @id, @api, opts([]))
+  test "authenticate a request token before looking up the original incarnation" do
+    assert {:error, :unauthorized} = Calls.respond_to_data_request("invalid", @id, @api, opts([]))
     assert {:error, :unauthorized} = Calls.respond_to_data_request("example", @id, @api, opts([]))
     refute_received :route_fetched
     refute_received :resolved
@@ -122,6 +125,9 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
     assert_received :route_fetched
     assert_received :resolved
     assert_received {:record, @decision, @receipt}
+
+    assert {:error, :expired} =
+             respond(route: %{@registered | expires_at: ~U[2000-01-01 00:00:00Z]})
 
     assert_received {:applied,
                      %{
@@ -221,7 +227,6 @@ defmodule Vxpipe.Calls.VariablePatchesTest do
              patch("example", @api, "retry", key: %{revoked_at: DateTime.utc_now()})
 
     assert {:error, :invalid_patch} = patch("example", Map.put(@api, "request_id", @id), "retry")
-    assert {:error, :unauthorized} = patch(@token, @api, "retry")
 
     for id <- [nil, "", "bad\n", String.duplicate("a", 257)] do
       assert {:error, :invalid_patch} = patch("example", @api, id)

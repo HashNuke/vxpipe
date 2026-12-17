@@ -148,7 +148,7 @@ new environment variables.
 ## Rotate the installation encryption key
 
 This changes encryption at rest. External API keys, tenant webhook public
-keys, signing versions and callback tokens stay the same.
+keys and signing versions stay the same.
 
 1. Add the new key to every reader while retaining the old active write key.
 2. Switch every writer to the new key ID, retaining both decrypt keys. Restart

@@ -321,7 +321,7 @@
 }
 .setup-key-created {
   border-block: 1px solid var(--admin-line);
-  padding: 24px 0 12px;
+  padding: 24px 0;
 }
 .setup-key-created h2 {
   display: flex;

@@ -13,11 +13,10 @@ case IO.read(:stdio, :eof) |> JSON.decode() do
      "tenant" => tenant,
      "endpoint_id" => endpoint_id,
      "public_keys" => keys,
-     "callback_token" => token,
      "origin" => origin
    } =
        config}
-  when is_binary(tenant) and is_binary(endpoint_id) and is_binary(token) and is_binary(origin) and
+  when is_binary(tenant) and is_binary(endpoint_id) and is_binary(origin) and
          is_list(keys) and
          length(keys) in 1..2 ->
     options =
@@ -25,7 +24,6 @@ case IO.read(:stdio, :eof) |> JSON.decode() do
         tenant: tenant,
         endpoint_id: endpoint_id,
         public_keys: keys,
-        callback_token: token,
         origin: origin,
         seen: DataRequestReceiver.Seen
       )

@@ -6,7 +6,7 @@ defmodule Library.ApprovalTest do
 
   # Treat SDK verification of the signed body, timestamp and configured
   # endpoint as one result. Python tests separately exercise the wire format.
-  laws "only verified deliveries with a callback token can open an approval" do
+  laws "only verified deliveries with a request token can open an approval" do
     law(unsigned(), expects: not Library.Model.open?(true, false))
     law(incomplete(), expects: not Library.Model.open?(false, true))
     law(missing(), expects: not Library.Model.open?(false, false))

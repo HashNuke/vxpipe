@@ -92,10 +92,10 @@ export function ApiKeysPage({ api, initialCreating = false, initialKind = "calls
   </main>;
 }
 function KeyReveal({ value, onDone }: { value: { key: AccessKey; secret: string }; onDone: () => void }) {
-  return <section className="setup-key-created max-w-xl" aria-label="API key created"><h2><Check size={18} aria-hidden />API key created</h2><strong>{value.key.name}</strong>
-    <p>Copy this key now. It will not be shown again.</p>
-    <label className="setup-key-name">API key<input readOnly value={value.secret} onFocus={event => event.target.select()} /></label>
-    <div className="flex gap-2"><CopyButton value={value.secret} label="Copy API key" errorMessage="Copy failed. Select the key and copy it manually." /><Button onClick={onDone}>Done</Button></div>
+  return <section className="setup-key-created min-w-0 max-w-xl" aria-label="API key created"><h2><Check size={18} className="shrink-0" aria-hidden /><span className="min-w-0 wrap-anywhere">API key created for {value.key.name}</span></h2>
+    <p className="mt-2">Copy this key now. It will not be shown again.</p>
+    <label className="setup-key-name">API key<input readOnly autoComplete="off" value={value.secret} onFocus={event => event.target.select()} /></label>
+    <div className="flex flex-wrap gap-2"><CopyButton value={value.secret} label="Copy API key" errorMessage="Copy failed. Select the key and copy it manually." /><Button variant="ghost" onClick={onDone}>Done</Button></div>
   </section>;
 }
 function CreatedTime({ value }: { value: string }) {

@@ -31,11 +31,10 @@ function storyWebhooks(dataDestinations: Webhook[]) {
       if (init?.method === "POST") version++;
       return Response.json({ version, public_keys: keys });
     }
-    const rotate = action === "rotate";
     return Response.json({
-      id: rotate ? String(input).split("/").at(-2) : crypto.randomUUID(),
-      public_keys: keys, version, callback_token: "vxd_storybook-example",
-    }, {status: rotate ? 200 : 201});
+      id: crypto.randomUUID(),
+      public_keys: keys, version,
+    }, {status: 201});
   }, dataDestinations);
 }
 

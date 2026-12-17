@@ -39,17 +39,18 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
         variables: %{"private" => "value"}
       })
 
-    assert {:ok, %{caller_id_name: "Example"}} =
+    assert {:ok, %{caller_id_name: "Example", response_token: token}} =
              DataDestinations.register([data_request_repository: {__MODULE__, nil}], attempt)
 
-    assert_received {:registered, ^route}
+    assert "vxdr_" <> <<_::binary-size(43)>> = token
+    assert_received {:registered, stored}
+    assert stored == Map.put(route, :token_digest, :crypto.hash(:sha256, token))
   end
 
   def resolve(pin, @tenant, @url), do: {:ok, pin}
   def list(pin, @tenant), do: [Map.put(pin, :ciphertext, "private")]
   def list(_, @tenant, "key"), do: {:ok, [%{flow_id: "1", fields: @fields}]}
   def create(_, @tenant, @url), do: {:ok, :issued}
-  def rotate(_, @tenant, @id), do: {:ok, :rotated}
   def disable(_, @tenant, @id), do: :ok
   def verification(_, @tenant), do: {:ok, :public}
   def rotate_signing(_, @tenant, 1), do: {:ok, :overlap}
@@ -65,7 +66,6 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
       for action <- [
             :list,
             {:create, @url},
-            {:rotate, @id},
             :verification,
             {:rotate_signing, 1},
             {:retire_signing, 2},
@@ -85,7 +85,6 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
     assert {:ok, :issued} =
              DataDestinations.manage(@admin, @tenant, {:create, @url}, options())
 
-    assert {:ok, :rotated} = DataDestinations.manage(@admin, @tenant, {:rotate, @id}, options())
     assert {:ok, :public} = DataDestinations.manage(@admin, @tenant, :verification, options())
 
     assert {:ok, :overlap} =

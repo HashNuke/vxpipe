@@ -54,7 +54,7 @@ export function TenantWebhookKeys({ api, tenantKey }: { api: Pick<NavigationApi,
         hint="Deliveries use both keys. Update every receiver before retiring the previous key." />}
       {confirm ? <div className="space-y-3 rounded-md border p-3">
         <p>{previous ? "Receivers using only the previous key will stop accepting deliveries." :
-          "This changes signing for every webhook in this tenant. Both keys will work until you retire the previous key. Callback tokens stay valid."}</p>
+          "This changes signing for every webhook in this tenant. Both keys will work until you retire the previous key."}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
           <Button type="button" disabled={busy} onClick={() => void change()}>{busy ? "Updating…" : previous ? "Confirm retirement" : "Confirm rotation"}</Button>

@@ -5,13 +5,9 @@ import type { useWebhookCredentials } from "./use-webhook-credentials";
 import type { Verification } from "./webhook-client";
 
 const operations = {
-  rotate: {
-    title: "Rotate callback token", confirm: "Confirm rotation",
-    description: "The current token stops working immediately for every agent using this URL. Update this receiver with the new token. The tenant signing key stays the same.",
-  },
   "rotate-signing": {
     title: "Rotate tenant signing key", confirm: "Confirm rotation",
-    description: "This affects every webhook in this tenant. Vxpipe will sign with both keys until you retire the previous one. Update all receivers with the new public key. Callback tokens stay the same.",
+    description: "This affects every webhook in this tenant. Vxpipe will sign with both keys until you retire the previous one. Update all receivers with the new public key.",
   },
   "retire-previous": {
     title: "Retire previous key", confirm: "Confirm retirement",
@@ -19,7 +15,7 @@ const operations = {
   },
   disable: {
     title: "Disable webhook", confirm: "Confirm disable",
-    description: "This stops deliveries and revokes the callback token for every agent using this URL. Active requests lose access immediately.",
+    description: "This stops deliveries for every agent using this URL. Active requests lose access immediately.",
   },
 };
 
@@ -32,13 +28,6 @@ export function WebhookCredentials({ url, state }: {
     <DialogTitle>{title}</DialogTitle>
     <DialogDescription className="wrap-anywhere">{url}</DialogDescription>
   </DialogHeader>;
-  if (view.mode === "issued") return <>
-    {header("Webhook credentials")}
-    <VerificationFields keys={view.keys} />
-    <CopyField secret label="Callback token" value={view.keys.callback_token}
-      hint="You can only see this token once. Save it in your receiver to send results back to Vxpipe." />
-    <DialogFooter><Button type="button" onClick={() => show()}>Done</Button></DialogFooter>
-  </>;
   if (view.mode === "manage") {
     const signing = view.keys.public_keys.length === 2 ? "retire-previous" : "rotate-signing";
     return <>
@@ -47,8 +36,7 @@ export function WebhookCredentials({ url, state }: {
       <Button type="button" variant="outline" onClick={() => show(signing)}>{operations[signing].title}</Button>
       <div className="space-y-2 border-t pt-4">
         <p className="text-sm font-medium">This webhook only</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button type="button" variant="outline" onClick={() => show("rotate")}>Rotate callback token</Button>
+        <div className="grid gap-2">
           <Button type="button" variant="outline" onClick={() => show("disable")}>Disable webhook</Button>
         </div>
       </div>

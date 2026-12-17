@@ -76,13 +76,12 @@ class ApprovalTest(unittest.TestCase):
             self.sent.append(request)
             return httpx.Response(self.status, json=self.receipt)
 
-        server.deadlines.clear()
+        server.pending.clear()
         self.enterContext(
             patch.dict(
                 os.environ,
                 LIBRARY_API="https://example.test",
                 LIBRARY_TENANT="demo",
-                LIBRARY_CALLBACK_TOKEN="fixture",
                 LIBRARY_ENDPOINT_ID=self.endpoint,
                 LIBRARY_PUBLIC_KEYS="whpk_"
                 + base64.b64encode(self.key.public_key().public_bytes_raw()).decode(),
@@ -110,6 +109,7 @@ class ApprovalTest(unittest.TestCase):
     def deliver(self, *, age=0, key=None, endpoint=None, duplicate=None, **changes):
         data = {
             "request_id": self.rid,
+            "response_token": "vxdr_" + "a" * 43,
             "tenant": "demo",
             "call_id": "call_7",
             "expires_at": datetime.fromtimestamp(self.expires, UTC).isoformat(),
@@ -132,11 +132,12 @@ class ApprovalTest(unittest.TestCase):
     def test_rejects_duplicate_signature_headers(self):
         for name in ("webhook-id", "webhook-timestamp", "webhook-signature"):
             self.assertEqual(self.deliver(duplicate=name), 401)
-        self.assertFalse(server.deadlines)
+        self.assertFalse(server.pending)
 
     def test_signed_approval(self):
         self.assertEqual(self.deliver(), 202)
         self.assertEqual(self.deliver(), 202)
+        self.assertEqual(self.deliver(response_token="vxdr_" + "b" * 43), 409)
         self.assertEqual(self.deliver(expires_at="2099-12-01T00:00:00Z"), 409)
         self.assertEqual(self.web.post(self.path).status_code, 404)
         self.assertEqual(
@@ -149,6 +150,7 @@ class ApprovalTest(unittest.TestCase):
         self.assertFalse(self.sent)
         self.assertEqual(self.local.post(self.path).text, "Call variables updated!")
         self.assertEqual(self.local.post(self.path).status_code, 200)
+        self.assertNotIn("vxdr_", repr(server.pending))
         request, replay = self.sent
         self.assertEqual(request.content, replay.content)
         self.assertEqual(request.method, "POST")
@@ -156,7 +158,7 @@ class ApprovalTest(unittest.TestCase):
             str(request.url),
             f"https://example.test/api/data-requests/{self.rid}",
         )
-        self.assertEqual(request.headers["authorization"], "Bearer fixture")
+        self.assertEqual(request.headers["authorization"], "Bearer vxdr_" + "a" * 43)
         self.assertEqual(
             json.loads(request.content),
             {
@@ -170,20 +172,42 @@ class ApprovalTest(unittest.TestCase):
             },
         )
 
+    def test_expired_approval_never_sends_the_token(self):
+        self.assertEqual(self.deliver(), 202)
+        with patch("server.time") as clock:
+            clock.time.return_value = server.pending[self.rid].expires_at
+            self.assertEqual(self.local.post(self.path).status_code, 410)
+        self.assertFalse(self.sent)
+
+    def test_approval_uses_only_the_matching_request_token(self):
+        self.assertEqual(self.deliver(), 202)
+        original = self.rid
+        self.rid = "22222222-2222-4222-8222-222222222222"
+        other = "vxdr_" + "b" * 43
+        self.assertEqual(self.deliver(response_token=other), 202)
+        self.receipt["request_id"] = self.rid
+        self.assertEqual(self.local.post("/approve/" + self.rid).status_code, 200)
+        self.receipt["request_id"] = original
+        self.assertEqual(self.local.post(self.path).status_code, 200)
+        self.assertEqual(self.sent[0].headers["authorization"], "Bearer " + other)
+        self.assertEqual(self.sent[1].headers["authorization"], "Bearer vxdr_" + "a" * 43)
+        self.assertNotIn("vxdr_", self.local.get(self.path).text)
+
     def test_requires_trusted_configuration(self):
         for name in (
             "LIBRARY_PUBLIC_KEYS",
             "LIBRARY_ENDPOINT_ID",
-            "LIBRARY_CALLBACK_TOKEN",
         ):
             with patch.dict(os.environ, {name: ""}):
                 self.assertEqual(self.deliver(), 503)
         with patch.dict(os.environ, LIBRARY_PUBLIC_KEYS="malformed"):
             self.assertEqual(self.deliver(), 503)
-        self.assertFalse(server.deadlines)
+        self.assertFalse(server.pending)
 
     def test_rejected(self):
         self.assertEqual(self.web.post("/webhook").status_code, 401)
+        self.assertEqual(self.deliver(response_token=None), 400)
+        self.assertEqual(self.deliver(response_token="bad"), 400)
         self.assertEqual(self.deliver(endpoint=self.rid), 401)
         self.assertEqual(self.deliver(key=Ed25519PrivateKey.generate()), 401)
         self.assertEqual(self.deliver(age=600), 401)

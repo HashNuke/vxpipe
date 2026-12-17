@@ -1,7 +1,10 @@
 """Run one local library demo with the official Python MCP SDK."""
 
+import asyncio
 import os
+import re
 import time
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
@@ -16,7 +19,15 @@ from books import BOOKS
 
 ORIGIN = "http://127.0.0.1:8791"
 CARD = {"verified": True, "status": "active", "renew_by": "2027-06-30"}
-deadlines = {}
+
+
+@dataclass(frozen=True)
+class Approval:
+    expires_at: float
+    token: str = field(repr=False)
+
+
+pending: dict[str, Approval] = {}
 mcp = FastMCP("Library", stateless_http=True, json_response=True, log_level="WARNING")
 
 
@@ -36,7 +47,7 @@ def search_books(query: str) -> str:
 async def webhook(request):
     endpoint = os.getenv("LIBRARY_ENDPOINT_ID")
     keys = os.getenv("LIBRARY_PUBLIC_KEYS", "").split()
-    if not endpoint or not keys or not os.getenv("LIBRARY_CALLBACK_TOKEN"):
+    if not endpoint or not keys:
         return Response(status_code=503)
     headers = ("webhook-id", "webhook-timestamp", "webhook-signature")
     if any(len(request.headers.getlist(name)) != 1 for name in headers):
@@ -52,6 +63,9 @@ async def webhook(request):
             return Response(status_code=400)
         if data["tenant"] != os.environ["LIBRARY_TENANT"]:
             return Response(status_code=403)
+        token = data["response_token"]
+        if not isinstance(token, str) or not re.fullmatch(r"vxdr_[A-Za-z0-9_-]{43}", token):
+            return Response(status_code=400)
         expiry = datetime.fromisoformat(data["expires_at"]).timestamp()
     except WebhookVerificationError:
         return Response(status_code=401)
@@ -61,8 +75,11 @@ async def webhook(request):
     if expiry <= time.time():
         return Response(status_code=410)
     # Keep no caller speech or account data. Vxpipe owns callback idempotency.
-    if deadlines.setdefault(rid, expiry) != expiry:
-        return Response(status_code=409)
+    approval = Approval(expiry, token)
+    if rid in pending:
+        return Response(status_code=202 if pending[rid] == approval else 409)
+    pending[rid] = approval
+    asyncio.get_running_loop().call_later(expiry - time.time(), pending.pop, rid, None)
     print(f"Approve demo renewal {ORIGIN}/approve/{rid}", flush=True)
     return Response(status_code=202)
 
@@ -90,19 +107,18 @@ async def approve(request):
         return Response(status_code=403)
 
     rid = request.path_params["rid"]
-    if rid not in deadlines:
+    approval = pending.get(rid)
+    if approval is None:
         return PlainTextResponse("Unknown request.", 404)
-    expiry = deadlines[rid]
-    if expiry <= time.time():
+    if approval.expires_at <= time.time():
         return PlainTextResponse("Request expired.", 410)
 
     api = os.environ["LIBRARY_API"].rstrip("/")
-    token = os.environ["LIBRARY_CALLBACK_TOKEN"]
     try:
         async with httpx.AsyncClient(trust_env=False) as client:
             response = await client.post(
                 f"{api}/api/data-requests/{rid}",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={"Authorization": f"Bearer {approval.token}"},
                 json={"variables": {"library_card": CARD}},
             )
     except httpx.HTTPError:
@@ -135,7 +151,7 @@ async def approve(request):
 app = mcp.streamable_http_app()
 
 if __name__ == "__main__":
-    if os.getenv("LIBRARY_CALLBACK_TOKEN") and (
+    if (os.getenv("LIBRARY_ENDPOINT_ID") or os.getenv("LIBRARY_PUBLIC_KEYS")) and (
         not os.getenv("LIBRARY_API", "").startswith("https://")
         or not os.getenv("LIBRARY_TENANT")
         or not os.getenv("LIBRARY_ENDPOINT_ID")
