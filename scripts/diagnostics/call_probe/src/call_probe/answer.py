@@ -135,6 +135,9 @@ class Answer:
             self.quiet_samples += len(pcm) // 2
             if self.quiet_samples >= 24000:
                 self.confirm_requested = False
+                if not self.peer.media.telephone_events:
+                    print("Private transfer keypad unavailable", flush=True)
+                    return
                 self.peer.media.accept_transfer()
                 print("Private transfer acceptance scheduled", flush=True)
 

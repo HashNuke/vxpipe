@@ -184,3 +184,15 @@ def test_witness_requires_one_unambiguous_keypad_mapping():
     assert not digit_one_available(sdp + "a=fmtp:101 2-9\r\n", 18002)
     assert not digit_one_available(sdp + "a=rtpmap:101 PCMU/8000\r\n", 18002)
     assert not digit_one_available(sdp.replace("0 101", "0"), 18002)
+
+
+async def test_staff_without_negotiated_keypad_remains_passive(capsys):
+    from unittest.mock import Mock
+
+    answer = Answer(Path("/test"), accept=True)
+    answer.peer.media = Mock(telephone_events=False)
+    answer.heard.set()
+    await answer.playback(bytes(48000))
+    await answer.playback(bytes(48000))
+    answer.peer.media.accept_transfer.assert_not_called()
+    assert capsys.readouterr().out.count("keypad unavailable") == 1
