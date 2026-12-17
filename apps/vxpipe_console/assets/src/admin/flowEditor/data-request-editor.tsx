@@ -14,7 +14,7 @@ import { agent } from "./edits";
 import { setTool, fieldLabel } from "./tool-edits";
 import { booleanPaths } from "./keypad-actions";
 const names = (value: unknown) => Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
-const defaults = { url: "", field: "", timeout: "120", retries: "1", approved: false, evidence: [] as string[], transfers: [] as string[], tools: [] as string[] };
+const defaults = { url: "", field: "", timeout: "120", retries: "1", transfers: [] as string[] };
 type Settings = typeof defaults;
 const hint = "text-xs leading-5 text-muted-foreground";
 
@@ -27,7 +27,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   const saved = existing?.settings;
   const [draft, setDraft] = useState<Settings>(() => saved ? {
     url: saved.url, field: fieldLabel(saved), timeout: String(saved.timeout_seconds ?? 120), retries: String(saved.retry_limit ?? 1),
-    approved: saved.export_approved, evidence: names(saved.evidence_sections), transfers: names(saved.protected_transfers), tools: names(saved.protected_tools),
+    transfers: names(saved.protected_transfers),
   } : defaults);
   const [open, setOpen] = useState(false);
   const credentials = useWebhookCredentials(webhooks, draft.url);
@@ -49,58 +49,48 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   const selected = fields.find(field => fieldLabel({ success_field: field }) === draft.field);
   const writable = selected && Object.values(document.source.participants).some(participant =>
     participant.type === "agent" && names(participant.variable_permissions?.[selected.section]).includes("write"));
-  const options = {
-    evidence: readable.map(([key]) => key), transfers: owner.transfers ?? [],
-    tools: Object.keys(owner.tools ?? {}).filter(name => name !== "data_request"),
-  };
-  const stale = (["evidence", "transfers", "tools"] as const).some(key => draft[key].some(value => !options[key].includes(value)));
-  const valid = webhooks && validUrl && !credentials.busy && !stale && selected && !writable && draft.approved && Number.isSafeInteger(Number(draft.timeout))
+  const destinations = owner.transfers ?? [];
+  const choices = [...new Set([...destinations, ...draft.transfers])];
+  const stale = draft.transfers.some(value => !destinations.includes(value));
+  const valid = webhooks && validUrl && !credentials.busy && !stale && selected && !writable && Number.isSafeInteger(Number(draft.timeout))
     && Number(draft.timeout) > 0 && draft.retries !== "" && Number.isSafeInteger(Number(draft.retries)) && Number(draft.retries) >= 0;
-
-  function choices(label: string, key: keyof typeof options) {
-    const values = [...new Set([...options[key], ...draft[key]])];
-    if (!values.length) return null;
-    return <fieldset className="space-y-1"><legend className="font-medium">{label}</legend>
-      {values.map(value => <label key={value} className="flex items-center gap-2">
-        <input type="checkbox" checked={draft[key].includes(value)} onChange={event => setDraft({ ...draft,
-          [key]: event.target.checked ? [...draft[key], value] : draft[key].filter(item => item !== value),
-        })} />{value}{!options[key].includes(value) && " (unavailable)"}
-      </label>)}
-    </fieldset>;
-  }
 
   function save() {
     if (!valid || !selected) return;
     onChange(setTool(document, participantKey, existing ? "data_request" : undefined, "data_request", {
       type: "platform", tool: "data_request", conversation_mode: "non_blocking",
       settings: { url: draft.url, success_field: selected, timeout_seconds: Number(draft.timeout), retry_limit: Number(draft.retries),
-        export_approved: true, evidence_sections: draft.evidence, protected_transfers: draft.transfers, protected_tools: draft.tools },
+        protected_transfers: draft.transfers,
+        // Keep protections from older flows when editing unrelated settings.
+        ...(saved?.evidence_sections?.length && { evidence_sections: saved.evidence_sections }),
+        ...(saved?.protected_tools?.length && { protected_tools: saved.protected_tools }) },
     }));
     onClose();
   }
 
   const issued = credentials.view?.mode === "issued";
   return <Dialog open onOpenChange={visible => { if (!visible && !credentials.busy && !issued) onClose(); }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto p-4 sm:p-6" showCloseButton={!credentials.busy && !issued}>
+    <DialogContent className={credentials.view ? "max-h-[90dvh] overflow-y-auto p-4 sm:p-6" : "block overflow-hidden p-0"} showCloseButton={!credentials.busy && !issued}>
     {credentials.view ? <WebhookCredentials url={draft.url} state={credentials} onCreated={save} /> :
-    <form onSubmit={event => {
+    <form className="flex max-h-[90dvh] min-w-0 flex-col" onSubmit={event => {
       event.preventDefault();
       if (!valid) return;
       if (known) save();
       else void credentials.submit("create");
     }}>
-    <fieldset disabled={credentials.busy} className="min-w-0 space-y-3 sm:space-y-4">
-    <DialogHeader className="text-left">
+    <DialogHeader className="shrink-0 border-b p-4 text-left sm:px-6">
       <DialogTitle>{saved ? "Edit tool" : "Add tool"}</DialogTitle>
       <DialogDescription>platform · data_request</DialogDescription>
     </DialogHeader>
+    <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
+    <fieldset disabled={credentials.busy} className="min-w-0 space-y-3 sm:space-y-4">
     <div className="space-y-1">
       <label className="block font-medium">Webhook URL (required)
         <Input type="url" required autoComplete="off" maxLength={2048} className="mt-1.5 font-normal"
           placeholder="https://example.com/webhook" value={draft.url} aria-invalid={!!draft.url && !validUrl}
           onChange={event => {
             credentials.show();
-            setDraft({ ...draft, url: event.target.value, approved: false });
+            setDraft({ ...draft, url: event.target.value });
           }} />
       </label>
       {!webhooks ? <p role="alert" className="text-destructive">Webhook setup is unavailable.</p> :
@@ -144,24 +134,28 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
       </div>
       <p className={hint}>Set the retry limit to 0 to disable retries.</p>
     </div>
-    {stale && <p role="alert" className="text-destructive">Clear unavailable selections under Protected actions.</p>}
-    <details className="space-y-2">
-      <summary className="cursor-pointer font-medium">Protected actions</summary>
-      {choices("Identity evidence", "evidence")}
-      {choices("Require success before transfer", "transfers")}
-      {choices("Require success before use", "tools")}
-    </details>
-    <div className="space-y-2 rounded-md border p-3">
-      <p className="font-medium">Data shared with the webhook</p>
-      <p className={hint}>The webhook receives call and flow identifiers, caller details, visible caller messages and the sections below. It can update fields in these sections except other agents’ success fields.</p>
-      {readable.map(([key, { schema }]) => <p key={key} className={hint + " wrap-anywhere"}>{key} · {Object.keys(schema.properties ?? {}).join(", ") || "All fields"}</p>)}
-      <label className="flex items-center gap-2"><input type="checkbox" checked={draft.approved} onChange={event => setDraft({ ...draft, approved: event.target.checked })} />Approve sharing this data</label>
+    {choices.length > 0 && <fieldset className="space-y-1">
+      <legend className="font-medium">Require success before transfer</legend>
+      <p className={hint}>Only transfers from this agent to the selected destinations require this request to succeed.</p>
+      {choices.map(value => <label key={value} className="flex items-center gap-2 wrap-anywhere">
+        <input type="checkbox" checked={draft.transfers.includes(value)} onChange={event => setDraft({ ...draft,
+          transfers: event.target.checked ? [...draft.transfers, value] : draft.transfers.filter(item => item !== value),
+        })} />{value}{!destinations.includes(value) && " (unavailable)"}
+      </label>)}
+      {stale && <p role="alert" className="text-destructive">Clear unavailable transfer destinations.</p>}
+    </fieldset>}
+    <div className={hint}>
+      <p>The webhook receives call and flow identifiers, caller details, visible caller messages and the variable sections this agent can read.</p>
+      {readable.length > 0 && <ul className="mt-1 flex flex-wrap gap-2">
+        {readable.map(([key]) => <li key={key} className="rounded bg-muted px-1.5 font-mono wrap-anywhere">{key}</li>)}
+      </ul>}
     </div>
-    <DialogFooter className="flex-row justify-end">
-      <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+    </fieldset>
+    </div>
+    <DialogFooter className="shrink-0 flex-row justify-end border-t p-4 sm:px-6">
+      <Button type="button" disabled={credentials.busy} variant="outline" onClick={onClose}>Cancel</Button>
       <Button type="submit" disabled={!valid}>{credentials.busy ? "Saving…" : "Save tool"}</Button>
     </DialogFooter>
-    </fieldset>
     </form>}
     </DialogContent>
   </Dialog>;

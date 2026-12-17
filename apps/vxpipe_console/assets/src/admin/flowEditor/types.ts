@@ -36,10 +36,10 @@ export type DataRequestSettings = {
   timeout_seconds: number;
   retry_limit: number;
   success_field: { section: string; variable: string };
-  export_approved: boolean;
-  evidence_sections: string[];
+  export_approved?: boolean;
+  evidence_sections?: string[];
   protected_transfers: string[];
-  protected_tools: string[];
+  protected_tools?: string[];
 };
 export type ToolSelection = {
   settings?: DataRequestSettings;

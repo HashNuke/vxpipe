@@ -68,7 +68,7 @@ call, a **Data request response**, a **Data request decision cleared** event
 or an **API update**. The link is disabled
 when the source is unavailable, including for calls recorded before this feature.
 
-For a [data request](flows/calling-tools.md#request-data-during-a-call), the
+For a [data request](flows/in-call-data-requests.md), the
 tool call starts the lookup. The response in **Conversation** shows the
 permitted changes and the decision when visible. If a single response changes
 both `crm_info.acquired` and `customer.tier`, both links open the same response.

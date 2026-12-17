@@ -11,7 +11,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
   @enforce_keys [:url, :timeout_seconds, :retry_limit, :success_field]
   @derive {Inspect, except: [:url]}
   @policy [
-    export_approved: false,
+    export_approved: true,
     evidence_sections: [],
     protected_tools: [],
     protected_transfers: []

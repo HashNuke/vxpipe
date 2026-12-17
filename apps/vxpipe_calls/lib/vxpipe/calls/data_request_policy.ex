@@ -51,7 +51,7 @@ defmodule Vxpipe.Calls.DataRequestPolicy do
              :invalid_flow,
              "The flow is invalid.",
              ["participants", key, "tools", "data_request", "settings"],
-             "approve sharing and save the HTTPS webhook in this agent’s data_request settings"
+             "save the HTTPS webhook in this agent’s data_request settings"
            )}
       end
     end)

@@ -49,15 +49,13 @@ async function setup(existing = false, response = () => Response.json(issued, { 
   fireEvent.change(input, { target: { value: url } });
   fireEvent.click(screen.getByRole("combobox", { name: /Success field/ }));
   fireEvent.click(await screen.findByText("library_card.verified"));
-  const approval = screen.getByRole("checkbox", { name: /Approve/ });
-  fireEvent.click(approval);
-  return { input, approval, save: screen.getByRole("button", { name: "Save tool" }), onChange, change, view };
+  return { input, save: screen.getByRole("button", { name: "Save tool" }), onChange, change, view };
 }
 
 test("a new HTTPS webhook is configured in the tool without a list of writable fields", async () => {
   const { save, change, onChange } = await setup();
   expect(screen.queryByText(/hidden|private/)).toBeNull();
-  expect(screen.getByText(/verified, status/)).toBeVisible();
+  expect(screen.getByText("library_card")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Add field" })).toBeNull();
   expect(change).not.toHaveBeenCalled();
   fireEvent.click(save);
@@ -77,23 +75,20 @@ test("a new HTTPS webhook is configured in the tool without a list of writable f
   expect(onChange).toHaveBeenCalledTimes(1);
   const source = onChange.mock.calls[0]![0].source;
   expect(agent(source, "intake").tools?.data_request?.settings).toMatchObject({
-    url, success_field: { section: "library_card", variable: "verified" }, export_approved: true,
+    url, success_field: { section: "library_card", variable: "verified" },
   });
   expect(JSON.stringify(source)).not.toMatch(/whsec_|whpk_|vxd_|"fields"/);
   expect(JSON.stringify(source)).not.toContain(id);
 });
 
-test("reusing a URL keeps its keys and editing it requires fresh approval", async () => {
-  const { input, approval, save, change, onChange } = await setup(true);
+test("reusing a URL keeps its keys and invalid URLs prevent saving", async () => {
+  const { input, save, change, onChange } = await setup(true);
   for (const invalid of ["http://example.com", "https://user@example.com", "https://example.com/#fragment",
     "https://@example.com", "https:///example.com", "https://example.com:0"]) {
     fireEvent.change(input, { target: { value: invalid } });
-    expect(approval).not.toBeChecked();
-    fireEvent.click(approval);
     expect(save).toBeDisabled();
   }
   fireEvent.change(input, { target: { value: url } });
-  fireEvent.click(approval);
   fireEvent.click(save);
   expect(onChange).toHaveBeenCalledTimes(1);
   expect(change).not.toHaveBeenCalled();
