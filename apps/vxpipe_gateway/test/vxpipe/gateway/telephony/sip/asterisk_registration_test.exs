@@ -113,6 +113,67 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
              "sip:+15550000000@carrier.test"
   end
 
+  test "signed ACK and BYE retain the verified TLS hop for the private PBX Contact" do
+    {:ok, peer} = Server.lookup(Server.parse!([@entry]), @host, 5061)
+    assert {:ok, credential} = Login.credential(@public, peer, [])
+    config = Map.merge(peer, %{provider: :asterisk, username: @public.username})
+    account = Registration.settings(config, credential)[:account]
+    target = Registration.target(config, "1002")
+
+    policy = %{
+      dialog_routing: Keyword.get(account, :dialog_routing, :standard),
+      socket: account[:next_hop],
+      proxy: Sipper.URI.parse(account[:outbound_proxy]),
+      origin: Sipper.URI.parse(target)
+    }
+
+    invite =
+      Sipper.Message.request("INVITE", target)
+      |> Sipper.Message.add("From", "<#{account[:aor]}>;tag=caller")
+      |> Sipper.Message.add("To", "<#{target}>")
+      |> Sipper.Message.add("Call-ID", "private-qa")
+      |> Sipper.Message.add("CSeq", "2 INVITE")
+
+    for transport <- ["tls", "TLS"], signed <- [true, false] do
+      contact = "sip:172.20.0.2:5061;transport=" <> transport
+
+      response =
+        Sipper.Message.response(200, "OK")
+        |> Sipper.Message.add("To", "<#{target}>;tag=pbx")
+        |> Sipper.Message.add("Contact", "<#{contact}>")
+
+      assert Sipper.SecureRoute.single_contact?(response)
+      dialog = Sipper.Dialog.from_response(invite, response)
+      assert {:ok, ^dialog, route} = Sipper.SecureRoute.plan(dialog, policy, signed)
+      assert Sipper.Dialog.request(dialog, "BYE").request_uri == contact
+      assert route[:tls_reference] == @host
+      assert route[:destination] == account[:next_hop]
+      assert route[:dialog_proxy] == account[:outbound_proxy]
+      assert Sipper.SecureRoute.supports_hop?(Sipper.URI.parse(route[:dialog_proxy]), :tls)
+    end
+
+    for contact <- [
+          "sip:172.20.0.3:5061;transport=tls",
+          "sip:172.20.0.2:5062;transport=tls",
+          "sip:172.20.0.2:5061;transport=udp",
+          "sip:172.20.0.2:5061;transport=tls;maddr=172.20.0.3"
+        ] do
+      dialog = %Sipper.Dialog{remote_target: contact}
+      assert {:error, :secure_route_required} = Sipper.SecureRoute.plan(dialog, policy, true)
+    end
+
+    dialog = %Sipper.Dialog{remote_target: "sip:172.20.0.2:5061;transport=tls"}
+
+    for other <- [
+          %{policy | socket: {{172, 20, 0, 3}, 5061}},
+          %{policy | proxy: nil},
+          %{policy | dialog_routing: :pinned_proxy},
+          %{policy | origin: Sipper.URI.parse("sip:1002@pbx.example.test")}
+        ] do
+      assert {:error, :secure_route_required} = Sipper.SecureRoute.plan(dialog, other, false)
+    end
+  end
+
   test "explicit and implicit authentication usernames identify the same login" do
     {:ok, peer} = Server.lookup(Server.parse!([@entry]), @host, 5061)
     account = struct!(SIPAccounts, Map.put(@public, :password, "fixture"))

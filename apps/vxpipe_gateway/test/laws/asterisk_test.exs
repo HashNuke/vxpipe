@@ -55,4 +55,48 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskLawsTest do
       expects: Registration.invite_origin(:telnyx, [:peer], :name) == {:domain, :name}
     )
   end
+
+  # Registration tests exercise the exact numeric origin, port, proxy and
+  # route set. This gate compares the parsed Contact against the fixed peer.
+  laws "only the pinned private socket accepts the PBX transport spelling" do
+    law(pbx_contact(),
+      expects:
+        Sipper.SecureRoute.pinned_pbx_contact?(
+          {172, 20, 0, 2},
+          {:ok, {172, 20, 0, 2}},
+          "transport",
+          "tls"
+        )
+    )
+
+    law(other_socket(),
+      expects:
+        not Sipper.SecureRoute.pinned_pbx_contact?(
+          {172, 20, 0, 3},
+          {:ok, {172, 20, 0, 2}},
+          "transport",
+          "tls"
+        )
+    )
+
+    law(public_socket(),
+      expects:
+        not Sipper.SecureRoute.pinned_pbx_contact?(
+          {203, 0, 113, 1},
+          {:ok, {203, 0, 113, 1}},
+          "transport",
+          "tls"
+        )
+    )
+
+    law(no_downgrade(),
+      expects:
+        not Sipper.SecureRoute.pinned_pbx_contact?(
+          {10, 0, 0, 1},
+          {:ok, {10, 0, 0, 1}},
+          "transport",
+          "udp"
+        )
+    )
+  end
 end
