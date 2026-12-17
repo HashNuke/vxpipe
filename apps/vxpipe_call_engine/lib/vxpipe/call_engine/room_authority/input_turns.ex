@@ -434,11 +434,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
                 |> TurnState.put(command, observation)
 
               {:error, reason} ->
-                reject_audio_turn(state, command, reason)
+                reject_audio_turn(state, connection, command, reason)
             end
 
           {:error, reason} ->
-            reject_audio_turn(state, command, reason)
+            reject_audio_turn(state, connection, command, reason)
         end
 
       _empty_or_invalid ->
@@ -446,16 +446,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
     end
   end
 
-  defp reject_audio_turn(state, command, reason) do
+  # The room committed this audio turn, but the coordinator refused it.
+  # Publish the failure immediately, while this connection still owns it.
+  defp reject_audio_turn(state, connection, command, reason) do
     state = TurnState.put(state, command)
-
-    send(
-      self(),
-      {:vxpipe_capability_failed, state.text_capability.pid, command,
-       AgentOutput.failure_reason(reason)}
-    )
-
-    state
+    state = AgentOutput.publish_turn_failed(command, reason, connection, state)
+    CallerIdle.reconcile(state)
   end
 
   defp matching_active_turn?(nil, _signal), do: false

@@ -63,12 +63,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
       Entry.admission(state) == :open and
       state.first_message.status == :completed and
       map_size(state.agent_turns) == 0 and
-      state.idle_wait == nil and state.data_wait == nil and state.data_playback == nil and
-      state.data_events == [] and
+      state.idle_wait == nil and
+      data_idle?(state.data_wait, state.data_playback, state.data_events) and
       map_size(state.background_tool_calls) == 0 and
       TextCapability.ready?(state) and
       waiting_connection(state) != nil
   end
+
+  @doc false
+  def data_idle?(nil, nil, []), do: true
+  def data_idle?(_, _, _), do: false
 
   defp notification_command(state) do
     {connection_id, _connection} = waiting_connection(state)

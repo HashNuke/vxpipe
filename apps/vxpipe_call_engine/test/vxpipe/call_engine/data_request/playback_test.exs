@@ -1,7 +1,14 @@
 defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
   use ExUnit.Case, async: false
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
-  alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, AgentTurnFailed, ToolCallCompleted}
+
+  alias Vxpipe.CallEngine.Event.{
+    AgentTurnCompleted,
+    AgentTurnFailed,
+    ParticipantTurnStarted,
+    ToolCallCompleted
+  }
+
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestLookupAction}
   alias Vxpipe.CallEngine.TestDataRequestVoice, as: Voice
   alias Vxpipe.CallEngine.RoomAuthority.DataWait
@@ -12,6 +19,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     Vxpipe.CallEngine.TestDataRequestHTTP.configure()
 
     Voice.start(
+      speech_to_text: tags[:recognizer] || %{provider: "morse", model: "morse"},
       first_message: tags[:first_message] || "wait_for_input",
       billing_transfer: tags[:transfer] || false,
       wait_sounds: if(tags[:silent], do: nil, else: %{call_setup: nil}),
@@ -217,6 +225,50 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     timer = state.data_event_timer
     send(ctx.authority, {:timeout, timer, :data_request_delivery})
     _ = :sys.get_state(ctx.authority)
+  end
+
+  @tag recognizer: true
+  test "audio ending during coordinator loss cannot block a committed response", ctx do
+    assert_receive {:test_stt_transport_started, stt, _}
+    _provider = initiate(ctx)
+    assert {:dispatch, attempt} = DataWait.request(ctx.context)
+    ctx = Map.put(ctx, :id, attempt.id)
+    assert {:ok, %{queued_at: nil}} = Voice.respond(ctx)
+    assert :sys.get_state(ctx.authority).data_wait == nil
+
+    # The lookup has returned but the prior turn has not settled. Caller
+    # audio can now start while the response waits for an idle boundary.
+    refuse_audio_during_restart(ctx, stt, :inactive)
+    assert_resume(ctx, "call_variables_updated")
+    assert {:ok, %{queued_at: %DateTime{}, global_revision: 1}} = Voice.respond(ctx)
+  end
+
+  @tag recognizer: true
+  test "a refused audio turn restores the ordinary idle timer without a pending response", ctx do
+    assert_receive {:test_stt_transport_started, stt, _}
+    refuse_audio_during_restart(ctx, stt, :armed)
+  end
+
+  defp refuse_audio_during_restart(ctx, stt, expected_idle) do
+    turn(stt, "StartOfTurn", 1, "Hello")
+
+    assert_receive {:vxpipe_event,
+                    %ParticipantTurnStarted{modality: :audio, command_id: command}},
+                   1_000
+
+    during_restart(ctx, fn ->
+      turn(stt, "EndOfTurn", 2, "Hello")
+
+      assert_receive {:vxpipe_event,
+                      %AgentTurnFailed{command_id: ^command, reason: :provider_unavailable}},
+                     1_000
+
+      state = :sys.get_state(ctx.authority)
+      assert state.agent_turns == %{}
+      assert :sys.get_state(state.call_lifecycle).idle == expected_idle
+      refute_received {:vxpipe_event, %AgentTurnFailed{command_id: ^command}}
+      refute_received {:test_agent_runtime_stream, _, _}
+    end)
   end
 
   test "a coordinator lost before the initiating turn completes cannot block the response", ctx do

@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.DataRequest.PlaybackLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
-  alias Vxpipe.CallEngine.RoomAuthority.{DataPlayback, NativeCue}
+  alias Vxpipe.CallEngine.RoomAuthority.{AgentOutput, CallerIdle, DataPlayback, NativeCue}
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.DataOutput
   @moduletag :laws
 
@@ -28,6 +28,24 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackLawsTest do
   laws "coordinator loss retires the source even before the continuation starts" do
     law(early(), expects: DataPlayback.lost_turns(:source, nil) == [:source])
     law(announcing(), expects: DataPlayback.lost_turns(:source, :cue) == [:source, :cue])
+  end
+
+  # The room tests cover exact command retirement and one continuation.
+  # Refusal while a lookup is queued is a failure of the caller turn only.
+  laws "a refused start never fabricates a model timeout or invalid reply" do
+    law(restarting(), expects: AgentOutput.failure_reason(:unavailable) == :provider_unavailable)
+    law(full(), expects: AgentOutput.failure_reason(:queue_full) == :provider_unavailable)
+    law(coordinator_busy(), expects: AgentOutput.failure_reason(:busy) == :provider_unavailable)
+    law(timeout(), expects: AgentOutput.failure_reason(:provider_timeout) == :provider_timeout)
+  end
+
+  # Other idle eligibility conditions, including active speech, are
+  # checked by the room before the lifecycle arms its timer.
+  laws "a refused caller turn cannot arm the idle timer over a lookup" do
+    law(no_lookup(), expects: CallerIdle.data_idle?(nil, nil, []) == true)
+    law(in_wait(), expects: CallerIdle.data_idle?(:wait, nil, []) == false)
+    law(stopping(), expects: CallerIdle.data_idle?(nil, :playing, []) == false)
+    law(queued(), expects: CallerIdle.data_idle?(nil, nil, [:event]) == false)
   end
 
   # The room serializes turn settlement with transfer and response.
