@@ -73,9 +73,13 @@ Other flows using the same URL in that tenant reuse its registration.
 Registering a URL requires permission to manage tenant services.
 
 To stop using a webhook, remove the tool and save the flow. If the published
-flow still uses it, publish the change too. Every five minutes Vxpipe retires
-registrations older than one hour that no latest saved draft, published
-revision or active call uses. The first hour gives you time to save the flow.
+flow still uses it, publish the change too. When you save or publish, Vxpipe marks
+each webhook URL that no saved draft or published flow in the tenant uses.
+
+Existing calls can use a marked URL for 10 more minutes. Further saves
+do not restart the timer. Saving or publishing a flow that uses the URL
+again before cleanup cancels retirement. The cleanup job runs every five
+minutes and disables registrations marked for at least 10 minutes.
 If you register a retired URL again, update the receiver with its new ID.
 
 ### Verify a delivery

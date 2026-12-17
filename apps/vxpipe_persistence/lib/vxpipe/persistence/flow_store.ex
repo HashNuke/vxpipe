@@ -5,7 +5,7 @@ defmodule Vxpipe.Persistence.FlowStore do
 
   import Ecto.Query
 
-  alias Vxpipe.Persistence.{FlowId, FlowPublications, TelnyxRouting}
+  alias Vxpipe.Persistence.{DataDestinationRetirement, FlowId, FlowPublications, TelnyxRouting}
   alias Ecto.Multi
   alias Vxpipe.Calls.{FlowRevision, FlowVoiceSummaries, ParticipantRoute, TelephonyRoute}
   alias Vxpipe.Persistence.Schema.{Flow, Tenant}
@@ -132,6 +132,9 @@ defmodule Vxpipe.Persistence.FlowStore do
       end)
       |> Multi.run(:telephony_routes, fn repo, %{tenant: tenant, revision: stored_revision} ->
         insert_telephony_routes(repo, tenant, stored_revision, revision.telephony_routes)
+      end)
+      |> Multi.run(:webhooks, fn repo, %{tenant: tenant} ->
+        DataDestinationRetirement.reconcile(repo, tenant.id)
       end)
       |> Multi.run(:voice_summaries, fn repo, %{flow: flow} ->
         if revision.revision > 1 do
@@ -352,6 +355,9 @@ defmodule Vxpipe.Persistence.FlowStore do
         published_at: published_at
       })
     end)
+    |> Multi.run(:webhooks, fn repo, %{flow: flow} ->
+      DataDestinationRetirement.reconcile(repo, flow.tenant_id)
+    end)
     |> Multi.run(:publication, fn repo, %{flow: flow} ->
       repo.insert(%Vxpipe.Persistence.Schema.FlowPublication{
         flow_id: flow.id,
@@ -547,7 +553,7 @@ defmodule Vxpipe.Persistence.FlowStore do
   end
 
   defp fetch_tenant(repo, tenant_key) do
-    case repo.one(from(t in Tenant, where: t.key == ^tenant_key, lock: "FOR SHARE")) do
+    case repo.one(from(t in Tenant, where: t.key == ^tenant_key, lock: "FOR NO KEY UPDATE")) do
       nil -> {:error, :tenant_not_found}
       tenant -> {:ok, tenant}
     end
