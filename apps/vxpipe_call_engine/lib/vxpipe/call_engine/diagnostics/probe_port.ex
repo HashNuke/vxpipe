@@ -7,6 +7,8 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   @max_bytes 262_144
   @input [:held_input, :caller_rtp, :normalized_input, :stt_accepted, :native_accepted]
   @output [:provider_reply, :converted_reply, :egress_pcm, :egress_rtp]
+  @stages (@input -- [:held_input]) ++ @output
+  @indices @stages |> Enum.with_index(5) |> Map.new()
   @derive {Inspect, only: []}
   defstruct [:receiver, :token, :binding, :stats, :gate, :owner, :authority, :expires, :scope]
 
@@ -33,7 +35,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
           :recording
         ]),
       binding: binding,
-      stats: :atomics.new(4, signed: false)
+      stats: :atomics.new(4 + 2 * length(@stages), signed: false)
     }
   end
 
@@ -43,13 +45,24 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
          :ets.insert_new(port.binding, {:connection, id, epoch, 0}), do: :ok, else: :ignored
   end
 
-  def advance(port, session, id, old, next)
-      when is_reference(old) and is_reference(next) and old != next do
-    with true <-
-           same_room?(port.scope, session) and session.participant_id == port.scope.participant_id,
-         [{:connection, ^id, ^old, version}] when version < 65535 <-
+  # The room owns cutover decisions. Even the first SIP packet must wait
+  # for the room to reopen its inputs after a hold or overlapping transfer.
+  def hold_source(port, room, id, token) when is_reference(token) do
+    with true <- same_room?(port.scope, room),
+         [{:connection, ^id, _, version}] <- :ets.lookup(port.binding, :connection) do
+      :ets.insert(port.binding, {:connection, id, {:held, token}, version})
+      :ok
+    else
+      _ -> :ignored
+    end
+  end
+
+  def commit_source(port, room, id, token, next)
+      when is_reference(token) and is_reference(next) do
+    with true <- same_room?(port.scope, room),
+         [{:connection, ^id, {:held, ^token} = held, version}] when version < 65535 <-
            :ets.lookup(port.binding, :connection),
-         1 <- rotate(port.binding, id, old, next, version, version + 1) do
+         1 <- rotate(port.binding, id, held, next, version, version + 1) do
       :ok
     else
       _ -> :ignored
@@ -71,13 +84,14 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
          true <- connection == frame.connection_id,
          true <- supported?(frame),
          true <- allowed?(port, stage, frame, epoch, ProbePolicy.peer(port.gate, interval)) do
-      if stage == :held_input,
-        do: :atomics.add(port.stats, 4, 1),
-        else: submit(port, stage, frame, {interval, version})
+      if stage == :held_input do
+        exclude(port, :native_accepted)
+        :atomics.add(port.stats, 4, 1)
+      else
+        submit(port, stage, frame, {interval, version})
+      end
     else
-      _ ->
-        :atomics.add(port.stats, 3, 1)
-        :ignored
+      _ -> exclude(port, stage)
     end
   end
 
@@ -128,7 +142,12 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
            ) do
       token = make_ref()
       version = :ets.lookup_element(port.binding, :connection, 4)
-      if :ets.member(port.binding, :playout), do: dropped(port)
+
+      if :ets.member(port.binding, :playout) do
+        dropped(port, :egress_pcm)
+        dropped(port, :egress_rtp)
+      end
+
       samples = if port.scope.recording, do: :binary.copy(pcm)
 
       :ets.insert(
@@ -138,7 +157,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
 
       token
     else
-      _ -> :ignored
+      _ -> exclude_playout(port)
     end
   end
 
@@ -169,7 +188,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
 
       submit(port, :egress_rtp, frame, ticket)
     else
-      _ -> :ignored
+      _ -> exclude_playout(port)
     end
   end
 
@@ -194,13 +213,14 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
     if reserve(port.stats, bytes, 8) do
       deliver(port, stage, frame, bytes, interval)
     else
-      dropped(port)
+      dropped(port, stage)
     end
   end
 
   defp deliver(port, stage, frame, bytes, {interval, version} = ticket) do
     if ProbePolicy.interval(port.gate) == interval and
-         :ets.lookup_element(port.binding, :connection, 4) == version do
+         :ets.lookup_element(port.binding, :connection, 4) == version and
+         (stage not in @input or is_reference(:ets.lookup_element(port.binding, :connection, 3))) do
       window = if bytes > 0, do: packet(port, stage, frame, ticket)
       message = {:observation, port.token, stage, window, bytes}
 
@@ -210,11 +230,11 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
 
         _ ->
           release(port, bytes)
-          dropped(port)
+          dropped(port, stage)
       end
     else
       release(port, bytes)
-      :ignored
+      exclude(port, stage)
     end
   end
 
@@ -260,6 +280,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
     %{
       epoch: ProbePolicy.epoch(port.gate, interval) * 65536 + version,
       at_us: System.monotonic_time(:microsecond),
+      segment: excluded(port, stage) + observer_dropped(port, stage),
       rate: frame.sample_rate,
       clock_rate: clock_rate,
       channels: channels(frame),
@@ -298,8 +319,29 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   def observer_dropped(port), do: :atomics.get(port.stats, 2)
   def excluded(port), do: :atomics.get(port.stats, 3)
 
-  defp dropped(port) do
+  def observer_dropped(port, stage), do: :atomics.get(port.stats, Map.fetch!(@indices, stage))
+
+  def excluded(port, stage),
+    do: :atomics.get(port.stats, Map.fetch!(@indices, stage) + length(@stages))
+
+  defp exclude_playout(port) do
+    exclude(port, :egress_pcm)
+    exclude(port, :egress_rtp)
+  end
+
+  defp exclude(port, :held_input), do: exclude(port, :native_accepted)
+
+  defp exclude(port, stage) when stage in @stages do
+    :atomics.add(port.stats, 3, 1)
+    :atomics.add(port.stats, Map.fetch!(@indices, stage) + length(@stages), 1)
+    :ignored
+  end
+
+  defp exclude(_, _), do: :ignored
+
+  defp dropped(port, stage) do
     :atomics.add(port.stats, 2, 1)
+    :atomics.add(port.stats, Map.fetch!(@indices, stage), 1)
     :ignored
   end
 end

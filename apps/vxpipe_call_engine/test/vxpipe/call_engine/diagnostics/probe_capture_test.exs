@@ -137,6 +137,10 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeCaptureTest do
 
     assert lost > 0
     assert stage(report, "stt_accepted").coverage == "partial"
+    assert stage(report, "stt_accepted").observer_dropped == lost
+    assert :ok = ProbeCapture.offer(:stt_accepted, c.frame)
+    {:ok, more} = ProbeCapture.evidence(handle, recording: true)
+    assert List.last(stage(more, "stt_accepted").windows).segment == lost
     assert {:ok, _} = Authority.admit(c.authority, "staff")
     assert {:error, :capture_unavailable} = ProbeCapture.evidence(handle, recording: true)
     assert_receive {:DOWN, ^monitor, :process, _, _}
@@ -252,9 +256,14 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeCaptureTest do
     assert :ok = bind(f)
     assert :ok = ProbeCapture.offer(:normalized_input, f)
     next = %{f | source_epoch: make_ref()}
-    assert :ignored = ProbeCapture.advance(f, "wrong", f.source_epoch, next.source_epoch)
-    assert :ignored = ProbeCapture.advance(f, f.connection_id, make_ref(), next.source_epoch)
-    assert :ok = ProbeCapture.advance(f, f.connection_id, f.source_epoch, next.source_epoch)
+    token = make_ref()
+    assert :ignored = ProbeCapture.hold_source(f, "wrong", token)
+    assert :ok = ProbeCapture.hold_source(f, f.connection_id, token)
+
+    assert :ignored =
+             ProbeCapture.commit_source(f, f.connection_id, make_ref(), next.source_epoch)
+
+    assert :ok = ProbeCapture.commit_source(f, f.connection_id, token, next.source_epoch)
     assert :ignored = ProbeCapture.offer(:normalized_input, f)
     assert :ok = ProbeCapture.offer(:normalized_input, next)
     {:ok, report} = ProbeCapture.evidence(handle, recording: true)
@@ -332,6 +341,62 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeCaptureTest do
       assert one.samples * one.clock_rate == (two.timestamp - one.timestamp) * one.rate
     end
 
+    assert :ok = ProbeCapture.close(handle)
+  end
+
+  test "a policy pause or exclusion separates only the affected stage windows", c do
+    {:ok, handle} = ProbeCapture.open(c.opts)
+    f = c.frame
+    assert :ok = bind(f)
+
+    reply =
+      Map.merge(f, %{
+        participant_id: c.opts.agent_id,
+        origin: :participant,
+        audio_scope: :conversation,
+        sequence_number: nil,
+        timestamp: nil
+      })
+
+    assert :ok = ProbeCapture.offer(:converted_reply, reply)
+    assert :ok = ProbeCapture.offer(:provider_reply, reply)
+    assert :ignored = ProbeCapture.offer(:converted_reply, %{reply | audio_scope: :private})
+    assert :ok = ProbeCapture.offer(:converted_reply, reply)
+    assert :ok = ProbeCapture.offer(:native_accepted, f)
+    assert :ok = ProbeCapture.offer(:held_input, f)
+    assert :ok = ProbeCapture.offer(:native_accepted, f)
+    {:ok, _} = Authority.leave(c.authority, c.opts.agent_id)
+    assert :ignored = ProbeCapture.offer(:converted_reply, reply)
+    {:ok, report} = ProbeCapture.evidence(handle, recording: true)
+
+    assert %{
+             excluded: 2,
+             coverage: "partial",
+             windows: [%{segment: 0, epoch: a}, %{segment: 1, epoch: b}]
+           } = stage(report, "converted_reply")
+
+    assert a == b
+
+    assert %{excluded: 1, coverage: "partial", windows: [%{segment: 0}, %{segment: 1}]} =
+             stage(report, "native_accepted")
+
+    assert %{excluded: 0, coverage: "observed", windows: [%{segment: 0}]} =
+             stage(report, "provider_reply")
+
+    assert :ok = ProbeCapture.close(handle)
+  end
+
+  @tag :sip
+  test "a held SIP source requires a committed room cutover even before its first packet", c do
+    {:ok, handle} = ProbeCapture.open(Map.put(c.opts, :connection_id, c.frame.connection_id))
+    f = %{c.frame | codec: :pcmu, sample_rate: 8000, payload: :binary.copy(<<42>>, 160)}
+    token = make_ref()
+    assert :ok = ProbeCapture.hold_source(f, f.connection_id, token)
+    assert :ignored = ProbeCapture.offer(:caller_rtp, f)
+    assert :ignored = ProbeCapture.commit_source(f, f.connection_id, make_ref(), f.source_epoch)
+    assert :ignored = ProbeCapture.offer(:caller_rtp, f)
+    assert :ok = ProbeCapture.commit_source(f, f.connection_id, token, f.source_epoch)
+    assert :ok = ProbeCapture.offer(:caller_rtp, f)
     assert :ok = ProbeCapture.close(handle)
   end
 

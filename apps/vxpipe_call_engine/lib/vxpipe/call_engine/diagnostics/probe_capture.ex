@@ -46,9 +46,13 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeCapture do
   @doc "Bind the one authenticated web connection before accepting early media."
   def bind(session, id, epoch), do: with_port(session, &ProbePort.bind(&1, session, id, epoch))
 
-  @doc "Move the existing caller source only after an authenticated transport cutover."
-  def advance(session, id, old, next),
-    do: with_port(session, &ProbePort.advance(&1, session, id, old, next))
+  @doc "Fence caller capture when the room closes its speech inputs."
+  def hold_source(room, id, token),
+    do: with_port(room, &ProbePort.hold_source(&1, room, id, token))
+
+  @doc "Advance only on the room's final successful reopen."
+  def commit_source(room, id, token, epoch),
+    do: with_port(room, &ProbePort.commit_source(&1, room, id, token, epoch))
 
   @doc "Stage at most one eligible PCM frame pending its exact SIP send acknowledgement."
   def stage_sip(current, id, pcm),

@@ -28,11 +28,6 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ProbeAudio do
   def eligible?(false, true), do: true
   def eligible?(_, _), do: false
 
-  def advance(%{provider: :asterisk} = binding, old, next),
-    do: ProbeCapture.advance(binding, binding.client_state_leg_id, old, next)
-
-  def advance(_, _, _), do: :ignored
-
   def sent(%{provider: :asterisk} = binding, reference, raw, :ok) when is_reference(reference) do
     with {:ok, packet} <- ExRTP.Packet.decode(raw),
          do: ProbeCapture.sent_sip(binding, reference, packet)
