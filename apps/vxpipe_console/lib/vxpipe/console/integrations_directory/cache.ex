@@ -10,8 +10,16 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Cache do
   end
 
   def fetch(resource, params, server \\ __MODULE__) do
+    read(resource, params, :browse, server)
+  end
+
+  def categories(params, mode, server \\ __MODULE__) when mode in [:cached, :refresh, :browse] do
+    read(:categories, params, mode, server)
+  end
+
+  defp read(resource, params, mode, server) do
     with {:ok, request} <- Request.build(resource, params) do
-      GenServer.call(server, {:fetch, request}, 15_000)
+      GenServer.call(server, {:fetch, request, mode}, 15_000)
     end
   end
 
@@ -25,7 +33,9 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Cache do
        tasks: %{},
        sequence: 0,
        bytes: 0,
-       ttl: Keyword.get(options, :ttl, 3_600_000),
+       ttl: Keyword.get(options, :ttl, :timer.hours(1)),
+       category_ttl:
+         Keyword.get(options, :category_ttl, Keyword.get(options, :ttl, :timer.hours(24))),
        max_entries: Keyword.get(options, :max_entries, 128),
        max_bytes: Keyword.get(options, :max_bytes, 16 * 1_048_576),
        max_tasks: Keyword.get(options, :max_tasks, 8),
@@ -39,16 +49,20 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Cache do
   end
 
   @impl true
-  def handle_call({:fetch, request}, from, state) do
-    case Map.get(state.entries, request) do
-      %{expires: expires, response: response} ->
-        if expires > state.clock.() do
-          {:reply, {:ok, response}, touch(state, request)}
-        else
-          enqueue(state, request, from)
-        end
+  def handle_call({:fetch, request, mode}, from, state) do
+    entry = Map.get(state.entries, request)
 
-      _missing ->
+    cond do
+      mode == :refresh ->
+        enqueue(state, request, from)
+
+      entry && entry.expires > state.clock.() ->
+        {:reply, {:ok, entry.response}, touch(state, request)}
+
+      mode == :cached ->
+        {:reply, :miss, state}
+
+      true ->
         enqueue(state, request, from)
     end
   end
@@ -140,11 +154,16 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Cache do
         state =
           case result do
             {:ok, response} -> store(state, job.request, response)
-            {:error, _reason} -> delete_entry(state, job.request)
+            {:error, _reason} -> discard_expired(state, job.request)
           end
 
         {:noreply, state}
     end
+  end
+
+  defp discard_expired(state, request) do
+    entry = Map.get(state.entries, request)
+    if entry && entry.expires <= state.clock.(), do: delete_entry(state, request), else: state
   end
 
   defp rate_limit({:error, {:rate_limited, delay}}, state, request)
@@ -199,10 +218,12 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Cache do
     if size <= state.max_bytes and state.max_entries > 0 do
       sequence = state.sequence + 1
 
+      ttl = if request.resource == "categories", do: state.category_ttl, else: state.ttl
+
       entry = %{
         response: response,
         size: size,
-        expires: state.clock.() + state.ttl,
+        expires: state.clock.() + ttl,
         touched: sequence
       }
 
