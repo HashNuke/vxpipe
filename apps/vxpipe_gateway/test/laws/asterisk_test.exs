@@ -1,0 +1,32 @@
+defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  alias Vxpipe.Gateway.Telephony.OutgoingLegDialer
+  alias Vxpipe.Gateway.Telephony.SIP.Asterisk.Server
+
+  @moduletag :laws
+
+  # Inputs have been parsed as IPv4 addresses. Exact server, port, account,
+  # tenant and revision matching are exercised at the Gateway boundary.
+  laws "approved private IPv4 addresses" do
+    law(private_first(), expects: Server.private?({172, 16, 0, 1}))
+    law(private_last(), expects: Server.private?({172, 31, 255, 254}))
+    law(private_off_by_one(), expects: not Server.private?({172, 32, 0, 1}))
+    law(no_metadata(), expects: not Server.private?({169, 254, 169, 254}))
+    law(no_loopback(), expects: not Server.private?({127, 0, 0, 1}))
+    law(no_public(), expects: not Server.private?({203, 0, 113, 12}))
+  end
+
+  laws "private transfers have no carrier fallback" do
+    law(no_telnyx(), expects: not OutgoingLegDialer.supported?(:telnyx, :transfer, true))
+    law(no_twilio(), expects: not OutgoingLegDialer.supported?(:twilio, :transfer, true))
+    law(no_initial(), expects: not OutgoingLegDialer.supported?(:asterisk, :initial, true))
+
+    law(no_carrier_reference(),
+      expects: not OutgoingLegDialer.supported?(:asterisk, :transfer, false)
+    )
+
+    law(private_transfer(), expects: OutgoingLegDialer.supported?(:asterisk, :transfer, true))
+  end
+end

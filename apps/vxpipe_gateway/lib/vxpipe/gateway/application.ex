@@ -48,7 +48,13 @@ defmodule Vxpipe.Gateway.Application do
         http
       )
 
-    children ++ cleanup_children(settings) ++ trunks ++ http_children(http)
+    registrations =
+      Vxpipe.Gateway.Telephony.SIP.Asterisk.Directory.children(
+        Keyword.get(settings, :asterisk_servers, []),
+        http
+      )
+
+    children ++ cleanup_children(settings) ++ trunks ++ registrations ++ http_children(http)
   end
 
   @doc "Composes the same trusted admission configuration for standalone and embedded HTTP."

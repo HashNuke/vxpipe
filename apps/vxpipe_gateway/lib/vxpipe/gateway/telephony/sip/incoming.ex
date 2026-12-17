@@ -26,13 +26,34 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
          invitation: invitation,
          deadline: admission.deadline,
          peer: peer,
-         from: from || "anonymous",
+         from: caller(config, from),
          to: to
        }}
     else
       _ -> {:error, :unsupported_invitation}
     end
   end
+
+  defp caller(%{provider: :asterisk}, from) when is_binary(from),
+    do:
+      if(Regex.match?(~r/\A(?:[0-9]{1,32}|\+[1-9][0-9]{1,14})\z/, from),
+        do: from,
+        else: "anonymous"
+      )
+
+  defp caller(_, from), do: from || "anonymous"
+
+  defp destination(
+         %{provider: :asterisk, transport: :tls, domain: domain, username: login, numbers: [to]},
+         %{transport: :tls, verified_identity: domain} = admission
+       ) do
+    case Sipper.URI.parse(admission.target) do
+      %Sipper.URI{user: ^login} -> {:ok, to}
+      _ -> :error
+    end
+  end
+
+  defp destination(%{provider: :asterisk}, _), do: :error
 
   defp destination(
          %{transport: :tls, domain: domain, username: login},
@@ -63,7 +84,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
 
     event = %Event{
       kind: :incoming,
-      provider: :telnyx,
+      provider: config.service.identity.provider,
       provider_call_control_id: nil,
       provider_connection_id: config.service.identity.provider_connection_id,
       remote_attempt_id: attempt,
@@ -98,5 +119,5 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
   defp key(options, attempt),
     do:
       {__MODULE__, options[:tenant], options[:service], options[:trunk],
-       options[:sip_credential_id], attempt}
+       options[:sip_credential_id], options[:peer_key], attempt}
 end

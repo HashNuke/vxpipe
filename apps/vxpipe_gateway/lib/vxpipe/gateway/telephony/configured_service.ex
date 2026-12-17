@@ -109,12 +109,24 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
       when name != "telnyx" and type != "sip",
       do: {:error, :invalid_telephony_service_configuration}
 
+  def from_snapshot(
+        %ResolvedTelephonyService{service: %{provider: "asterisk"} = service},
+        _origin,
+        _adapters
+      )
+      when service.connection_type != "sip" or service.id != service.provider_connection_id or
+             service.id != service.credential_id or service.id != service.sip_credential_id,
+      do: {:error, :invalid_telephony_service_configuration}
+
   def from_snapshot(%ResolvedTelephonyService{} = snapshot, public_base_url, adapters) do
     stored = snapshot.service
     payload = snapshot.credential.payload
 
     {provider, authentication} =
       case stored do
+        %{provider: "asterisk", connection_type: "sip"} ->
+          {:asterisk, []}
+
         %{provider: "telnyx", connection_type: "sip"} ->
           {:telnyx, []}
 
@@ -134,7 +146,8 @@ defmodule Vxpipe.Gateway.Telephony.ConfiguredService do
       ingress_key: stored.ingress_key,
       scope: {:tenant, stored.tenant_key},
       provider: provider,
-      provider_connection_id: if(provider == :telnyx, do: stored.provider_connection_id),
+      provider_connection_id:
+        if(provider in [:telnyx, :asterisk], do: stored.provider_connection_id),
       public_key: stored.public_key,
       outbound_number: stored.outbound_number,
       public_base_url: public_base_url,

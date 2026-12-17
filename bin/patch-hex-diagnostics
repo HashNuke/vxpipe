@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fix compiler diagnostics in the locked Qex and Unifex releases."""
+"""Prepare reviewed compatibility fixes for locked Hex releases."""
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -10,20 +10,52 @@ PATCHES = [
         "qex/lib/qex.ex",
         "d38d1a59a9d89c10d6945a0ce95b211bed0763e45bbc271b09a39505090da2dd",
         "dd281f716cc62537a72d80f3fc4cec7f8290df1ad185d84ed1687bc4d3827262",
-        b"def new(x..y) do", b"def new(x..y//_) do",
+        [(b"def new(x..y) do", b"def new(x..y//_) do")],
     ),
     (
         "unifex/c_src/unifex/cnode/unifex/cnode.c",
         "ffef915f16483863251cdd736b33c94c4d79f91dffc8dcdc4918edfb0d3b48f9",
         "72f779eb0f3c1e70f5d0aea87e18f1e9a35ef3bc61fce54210a3fe9dce836478",
-        b"calloc(sizeof(char), 256)", b"calloc(256, sizeof(char))",
+        [(b"calloc(sizeof(char), 256)", b"calloc(256, sizeof(char))")],
+    ),
+    # Sipper 0.7.2 ignores :port on outgoing TLS sockets. Asterisk can reuse
+    # a verified flow only when its advertised Contact has the same source
+    # port. Opt in with an explicit matching bind and advertised port. Keep
+    # the default dynamic port for other accounts, including Telnyx.
+    (
+        "sipper/lib/sipper/endpoint.ex",
+        "7b8193e0ca82d300962f7333cb73d581e83a95cf82617061d6278e5bbdf6e9f8",
+        "18e0a58e07ed0afc9dab49a8663eb107daaf5d35595fbff802df2d5909c624ae",
+        [
+            (
+                b"      tls: Keyword.get(opts, :tls, []),",
+                b"""      tls:
+        case {Keyword.get(opts, :advertised), Keyword.get(opts, :tls_listen)} do
+          {{_, ^port}, nil} when port > 0 ->
+            [{:bind_port, port} | Keyword.get(opts, :tls, [])]
+
+          _ ->
+            Keyword.get(opts, :tls, [])
+        end,""",
+            ),
+            (
+                b"    tcp_opts = [:binary, active: false, ip: bind_ip, nodelay: true]",
+                b"""    {local_port, tls_opts} =
+      case tls_opts do
+        [{:bind_port, local_port} | rest] -> {local_port, rest}
+        _ -> {0, tls_opts}
+      end
+
+    tcp_opts = [:binary, active: false, ip: bind_ip, port: local_port, nodelay: true]""",
+            ),
+        ],
     ),
 ]
 
 
 def main():
     pending = []
-    for name, original, patched, old, new in PATCHES:
+    for name, original, patched, changes in PATCHES:
         path = DEPS / name
         data = path.read_bytes()
         digest = sha256(data).hexdigest()
@@ -31,7 +63,9 @@ def main():
             continue
         if digest != original:
             raise ValueError(f"{name} differs from the reviewed dependency source")
-        result = data.replace(old, new)
+        result = data
+        for old, new in changes:
+            result = result.replace(old, new)
         if sha256(result).hexdigest() != patched:
             raise ValueError(f"{name} patch failed checksum verification")
         pending.append((path, result))
