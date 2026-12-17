@@ -57,7 +57,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     assert sip[:transport] == :tls
     assert sip[:tls] == [trust: {:cacertfile, peer.ca_file}]
     assert sip[:outbound_proxy] == sip[:registrar]
-    assert sip[:dialog_routing] == :pinned_proxy
+    refute Keyword.has_key?(sip, :dialog_routing)
     refute sip[:calling_number]
 
     Agent.update(store, fn _ -> {:ok, %{account | version: 2, name: "Renamed"}} end)
@@ -87,6 +87,30 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     Agent.update(store, fn _ -> {:error, :sip_account_not_found} end)
     assert :error = Login.fetch_password(replacement)
     assert :error = Login.fetch_password(original)
+  end
+
+  test "an outbound INVITE can answer a PBX origin challenge and acknowledge its numeric Contact" do
+    {:ok, peer} = Server.lookup(Server.parse!([@entry]), @host, 5061)
+    assert {:ok, credential} = Login.credential(@public, peer, [])
+    config = Map.merge(peer, %{provider: :asterisk, username: @public.username})
+    account = Registration.settings(config, credential)[:account]
+
+    # Sipper strips origin credentials from managed calls in proxy-only mode.
+    refute account[:dialog_routing] == :pinned_proxy
+    assert account[:registrar] == "sip:pbx.example.test"
+    assert account[:outbound_proxy] == account[:registrar]
+    assert account[:next_hop] == {{172, 20, 0, 2}, 5061}
+    assert Registration.target(config, "1002") == "sip:1002@172.20.0.2:5061"
+    assert Registration.target(%{config | peers: []}, "1002") == :error
+    assert Registration.target(%{config | peers: peer.peers ++ peer.peers}, "1002") == :error
+
+    invite = %{credential | service: "sip:172.20.0.2:5061"}
+    assert credential in account[:credentials]
+    assert invite in account[:credentials]
+    assert Sipper.Credential.valid?(invite)
+
+    assert Registration.target(%{provider: :telnyx, domain: "carrier.test"}, "+15550000000") ==
+             "sip:+15550000000@carrier.test"
   end
 
   test "explicit and implicit authentication usernames identify the same login" do

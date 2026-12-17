@@ -3,6 +3,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   @behaviour Sipper.CredentialResolver
   alias Vxpipe.Calls.SIPCredentials
   alias Vxpipe.Gateway.Telephony.LegRegistry
+  alias Vxpipe.Gateway.Telephony.SIP.Asterisk.Login
 
   @domain "sip.telnyx.eu"
   @service "sip:" <> @domain
@@ -93,7 +94,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   end
 
   def settings(%{provider: :asterisk} = config, credential),
-    do: Vxpipe.Gateway.Telephony.SIP.Asterisk.Login.settings(config, credential)
+    do: Login.settings(config, credential)
 
   def settings(%{domain: @domain, peers: [peer | _]} = config, credential) do
     account = [
@@ -116,4 +117,19 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
     advertised = Map.get(config, :advertised, {to_string(:inet.ntoa(config.ip)), config.port})
     [admin: self(), account: account, ip: config.ip, advertised: advertised]
   end
+
+  # The TLS proxy name and next hop remain fixed independently of the
+  # Request-URI. Never infer an Asterisk destination from a received header.
+  def target(config, number) do
+    case invite_origin(Map.get(config, :provider), Map.get(config, :peers), config.domain) do
+      {:peer, peer} -> "sip:#{number}@#{Login.authority(peer)}"
+      {:domain, domain} -> "sip:#{number}@#{domain}"
+      :error -> :error
+    end
+  end
+
+  @doc false
+  def invite_origin(:asterisk, [peer], _), do: {:peer, peer}
+  def invite_origin(:asterisk, _, _), do: :error
+  def invite_origin(_, _, domain), do: {:domain, domain}
 end
