@@ -26,6 +26,11 @@ defmodule Vxpipe.Console.CallsInspectionBackend do
   end
 
   @impl true
+  def audio_quality(options, principal, call_id, request_options) do
+    Calls.fetch_audio_quality(principal, call_id, Keyword.merge(request_options, options))
+  end
+
+  @impl true
   def usage_report(options, principal, call_id, request_options) do
     Calls.fetch_usage_report(principal, call_id, Keyword.merge(request_options, options))
   end

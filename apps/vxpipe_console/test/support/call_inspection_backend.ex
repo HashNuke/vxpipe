@@ -30,6 +30,12 @@ defmodule Vxpipe.Console.TestCallInspectionBackend do
   end
 
   @impl true
+  def audio_quality({observer, responses}, principal, call_id, options) do
+    send(observer, {:audio_quality, principal, call_id, options})
+    Map.get(responses, :audio_quality, {:error, :unavailable})
+  end
+
+  @impl true
   def usage_report({observer, responses}, principal, call_id, options) do
     send(observer, {:usage_report, principal, call_id, options})
     Map.get(responses, :usage_report, {:ok, %UsageReport{amounts: [], totals: []}})

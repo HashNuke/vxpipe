@@ -24,6 +24,9 @@ defmodule Vxpipe.Console.CallInspectionBackend do
   @callback fetch_call_history(term(), CallReadAccess.authority(), String.t(), keyword()) ::
               {:ok, CallHistory.t()} | {:error, term()}
 
+  @callback audio_quality(term(), CallReadAccess.authority(), String.t(), keyword()) ::
+              {:ok, map()} | {:error, term()}
+
   @callback usage_report(term(), CallReadAccess.authority(), String.t(), keyword()) ::
               {:ok, UsageReport.t()} | {:error, term()}
 
@@ -33,5 +36,5 @@ defmodule Vxpipe.Console.CallInspectionBackend do
   @callback fetch_call_artifacts(term(), CallReadAccess.authority(), String.t(), keyword()) ::
               {:ok, [Vxpipe.Calls.CallArtifact.t()]} | {:error, term()}
 
-  @optional_callbacks fetch_call_artifacts: 4
+  @optional_callbacks fetch_call_artifacts: 4, audio_quality: 4
 end

@@ -51,6 +51,7 @@ defmodule Vxpipe.Console.CallInspectionQuery do
          call: persisted.call,
          prepared_call: prepared_call,
          history: history,
+         audio_quality: CallInspection.audio_quality(authority, call_id, backend_option(backend)),
          usage: load_usage(authority, call_id, backend),
          artifacts: artifacts
        }}
