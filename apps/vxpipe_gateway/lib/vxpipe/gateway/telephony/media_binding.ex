@@ -87,7 +87,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
          provider: :asterisk,
          connection_type: "sip",
          direct_profile: Vxpipe.Gateway.Telephony.SIP.Asterisk.Profile
-       }), do: true
+       }),
+       do: true
 
   defp valid_provider?(binding), do: binding.provider in [:telnyx, :twilio]
 
