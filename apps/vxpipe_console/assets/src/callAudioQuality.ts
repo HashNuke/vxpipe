@@ -3,20 +3,23 @@ import { array, invalid, member, nullableNonnegativeNumber, nullableString, obje
 
 export function parseAudioQuality(value: unknown, callId: string, participants: CallDetailsSnapshot["participants"]): CallAudioQuality {
   const legs = new Map<string, CallAudioQuality["legs"][number]>();
+  const legNumbers = new Map<string, number>();
   const names = new Map(participants.map(p => [p.id, p.value.name]));
   for (const raw of array(value, "audio_quality")) {
     const row = object(raw, "stream");
     const idPart = (key: string) => string(row[key], key);
     const person = idPart("participant_id");
-    const id = JSON.stringify([person, idPart("leg_id"), idPart("stream_epoch"), idPart("transport"), idPart("codec")]);
+    const legKey = JSON.stringify([person, idPart("leg_id")]);
+    if (!legNumbers.has(legKey)) legNumbers.set(legKey, legNumbers.size + 1);
+    const id = JSON.stringify([legKey, idPart("stream_epoch"), idPart("transport"), idPart("codec"), idPart("observation")]);
     const direction = member(row.direction, ["inbound", "outbound"], "direction");
     const observation = member(row.observation, ["local", "remote"], "observation");
     const leg = legs.get(id) ?? {
       id,
-      label: (names.get(person) ?? "Participant") + " · Leg " + (legs.size + 1),
-      codec: idPart("transport").toUpperCase() + " · " + idPart("codec").toUpperCase(),
+      label: (names.get(person) ?? "Participant") + " · Leg " + legNumbers.get(legKey),
+      codec: idPart("transport").toUpperCase() + " · " + idPart("codec").toUpperCase() + " · Stream " + (legs.size + 1),
     };
-    if (leg[direction] || typeof row.stale !== "boolean" || typeof row.partial !== "boolean") invalid("stream");
+    if (leg[direction] || typeof row.final !== "boolean" || typeof row.stale !== "boolean" || typeof row.partial !== "boolean") invalid("stream");
     const expected = row.expected === null ? null : revision(row.expected, "expected");
     const missing = row.missing === null ? null : revision(row.missing, "missing");
     if (expected !== null && missing !== null && missing > expected) invalid("missing");
@@ -24,10 +27,10 @@ export function parseAudioQuality(value: unknown, callId: string, participants: 
     leg[direction] = {
       observation: observation === "local" ? "Local" : "Remote",
       coverageMs: revision(row.duration_ms, "duration_ms"),
-      stale: row.stale, partial: row.partial, expected, missing,
+      final: row.final, stale: row.stale, partial: row.partial, expected, missing,
       packetLossPercent: expected && missing !== null ? Math.round(missing * 10000 / expected) / 100 : null,
       jitterMs: ms("jitter_ms"), peakJitterMs: ms("peak_jitter_ms"),
-      buffer: nullableString(row.buffer, "buffer"),
+      buffer: row.buffer === "direct_playout" ? "Direct playback" : nullableString(row.buffer, "buffer"),
       underruns: row.underruns === null ? null : revision(row.underruns, "underruns"),
       missingAudioMs: ms("missing_audio_ms"),
     };
