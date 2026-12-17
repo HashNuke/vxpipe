@@ -1,10 +1,14 @@
 defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
   @moduledoc "Resolves a private login at signing time for the approved account revision."
   @behaviour Sipper.CredentialResolver
-  alias Vxpipe.Calls.SIPAccounts
+  alias Vxpipe.Calls.{AsteriskService, SIPAccounts}
   alias Vxpipe.Gateway.Telephony.LegRegistry
 
-  @identity [:tenant_key, :id, :credential_revision, :server, :port, :username, :auth]
+  defp identity(account) do
+    account
+    |> Map.take([:tenant_key, :id, :credential_revision])
+    |> Map.put(:login, AsteriskService.login(account))
+  end
 
   # A delayed challenge from a retired connection cannot resolve against
   # the credentials of a new registration under the same public account ID.
@@ -13,7 +17,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
   def credential(account, peer, options) do
     locator = locator(account)
     key = {__MODULE__, locator}
-    identity = Map.take(account, @identity)
+    identity = identity(account)
     Registry.unregister(LegRegistry, key)
 
     with true <- peer.domain == account.server,
@@ -36,7 +40,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
     with [{_, {identity, options}}] <- Registry.lookup(LegRegistry, {__MODULE__, locator}),
          {:ok, %SIPAccounts{} = current} <-
            SIPAccounts.resolve(identity.tenant_key, identity.id, options),
-         ^identity <- Map.take(current, @identity) do
+         ^identity <- identity(current) do
       {:ok, current.password}
     else
       _ -> :error

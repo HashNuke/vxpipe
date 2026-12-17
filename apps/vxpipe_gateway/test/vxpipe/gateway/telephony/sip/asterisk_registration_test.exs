@@ -89,6 +89,21 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     assert :error = Login.fetch_password(original)
   end
 
+  test "explicit and implicit authentication usernames identify the same login" do
+    {:ok, peer} = Server.lookup(Server.parse!([@entry]), @host, 5061)
+    account = struct!(SIPAccounts, Map.put(@public, :password, "fixture"))
+    store = start_supervised!({Agent, fn -> {:ok, account} end})
+    options = [telephony_service_repository: {__MODULE__, store}]
+
+    for {original, edited} <- [{nil, @public.username}, {@public.username, nil}] do
+      public = %{@public | auth: original}
+      assert {:ok, credential} = Login.credential(public, peer, options)
+      assert {:resolver, Login, key} = credential.source
+      Agent.update(store, fn _ -> {:ok, %{account | auth: edited, version: 2}} end)
+      assert {:ok, "fixture"} = Login.fetch_password(key)
+    end
+  end
+
   test "the direct profile refuses cross-account credentials" do
     snapshot = AsteriskService.snapshot(@tenant, Map.put(@public, :public_id, @id))
     assert {:ok, %{adapter: Asterisk.Profile}} = ConfiguredService.from_snapshot(snapshot, nil)
