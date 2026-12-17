@@ -169,3 +169,74 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up():
         await caller.close()
     assert caller.ended
     assert ("speech_started", "echo") in events
+
+
+@pytest.mark.parametrize("advance", [0, 170 * 160, 170 * 160 + 51])
+async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets(
+    monkeypatch, advance
+):
+    """Drive the listener clock independently of the PBX's RTP clock."""
+    from types import SimpleNamespace
+
+    from aiortc.rtp import RtpPacket
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    caller = SipPeer(None, lambda *_: None, fixture())
+    media = sip_media.Media(caller)
+    media.receiver = SimpleNamespace(unprotect=lambda wire: wire)
+    wire = asyncio.Queue()
+    ready = asyncio.Event()
+    start = (1 << 32) - 195 * 160
+
+    async def read(_socket, _size):
+        ready.set()
+        return await wire.get()
+
+    async def deliver(index, offset=0):
+        await ready.wait()
+        ready.clear()
+        packet = RtpPacket(
+            sequence_number=(65341 + index) & 0xFFFF,
+            timestamp=(start + index * 160 + offset) & 0xFFFFFFFF,
+            payload=b"\x80" * 160,
+        )
+        wire.put_nowait(packet.serialize())
+        await ready.wait()
+
+    samples = []
+    clock = iter(range(195 + 170 + 372 + 3))
+
+    async def tick(deadline):
+        frame = next(clock, None)
+        if frame is None:
+            raise StopAsyncIteration
+        if not caller.output.empty():
+            pcm = caller.output.get_nowait()
+            if frame == 500:
+                samples.append(pcm)
+        if 0 < frame < 195:
+            await deliver(frame)
+        if frame == 363:
+            # A pre-pause packet must not be used to restart the clock.
+            await deliver(190)
+        if 365 <= frame < 365 + 372:
+            await deliver(frame - 170, advance)
+        return deadline + 0.02
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "sock_recv", read)
+    monkeypatch.setattr(sip_media, "tick", tick)
+    receiver = asyncio.create_task(media.receive())
+    try:
+        async with asyncio.timeout(3):
+            await deliver(0)
+            with pytest.raises(StopAsyncIteration):
+                await media.playout()
+        assert caller.played == 195 + 372
+        assert caller.drops == 1
+        assert caller.received == caller.played + caller.drops
+        assert np.max(np.frombuffer(samples[0], "<i2")) > 500
+    finally:
+        receiver.cancel()
+        await asyncio.gather(receiver, return_exceptions=True)

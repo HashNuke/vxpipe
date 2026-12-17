@@ -12,6 +12,7 @@ from aiortc.codecs.g711 import PcmuDecoder, PcmuEncoder
 from aiortc.jitterbuffer import JitterFrame
 from aiortc.rtcrtpreceiver import StreamStatistics
 from aiortc.rtp import RtcpReceiverInfo, RtcpRrPacket, RtpPacket
+from aiortc.utils import uint16_gt
 
 from .media import tick
 
@@ -98,6 +99,7 @@ class Media:
         self.first = asyncio.Event()
         self.remote_ssrc = None
         self.next = None
+        self.empty_ticks = 0
 
     def offer(self):
         return offer(self.owner.cfg.bind, self.audio.getsockname()[1], self.key)
@@ -145,6 +147,7 @@ class Media:
             if packet.ssrc != self.remote_ssrc:
                 self.owner.drops += 1
                 continue
+            previous = self.stats.max_seq
             self.stats.add(packet)
             if packet.payload_type != 0 or len(packet.payload) != 160:
                 continue
@@ -157,6 +160,15 @@ class Media:
             if self.next is None:
                 self.next = packet.timestamp
                 self.first.set()
+            elif self.empty_ticks >= 3 and not self.packets:
+                # A PBX can pause its RTP clock during silence while listener
+                # playout keeps ticking. Refill the 40 ms jitter cushion only
+                # from a new sequence position, never a delayed old packet.
+                if not uint16_gt(packet.sequence_number, previous):
+                    self.owner.drops += 1
+                    continue
+                self.next = (packet.timestamp - 2 * 160) & 0xFFFFFFFF
+                self.empty_ticks = 0
             delta = (packet.timestamp - self.next) & 0xFFFFFFFF
             if delta >= 0x80000000:
                 self.owner.drops += 1
@@ -198,8 +210,10 @@ class Media:
             data = self.packets.pop(self.next, None)
             self.next = (self.next + 160) & 0xFFFFFFFF
             if data is None:
+                self.empty_ticks += 1
                 self.owner.emit("listener_gap", 20)
             else:
+                self.empty_ticks = 0
                 self.owner.played += 1
             for frame in decoder.decode(JitterFrame(data or b"\xff" * 160, index)):
                 for mono in resampler.resample(frame):
