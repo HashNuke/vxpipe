@@ -5,6 +5,36 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
   alias Vxpipe.CallEngine.CallVariables
   alias Vxpipe.CallEngine.CallVariables.{BaselineSnapshot, UpdateSnapshot}
 
+  test "a callback can update every declared field in the exported sections and no others" do
+    {server, context, destination} = data_room()
+    {:dispatch, attempt} = CallVariables.request_data(server, context)
+    auth = callback(attempt, destination)
+    assert Enum.sort(Map.keys(attempt.variables)) == ["customer", "intake"]
+    original = CallVariables.briefing_values(server)
+    success = %{"customer" => %{"found" => true}}
+
+    # This URL's old field list allowed private.secret and omitted intake.summary.
+    # The authority belongs to the requesting participant instead.
+    for {section, patch} <- [{"private", %{"secret" => "no"}}, {"intake", %{"other" => "no"}}] do
+      assert {:error, :forbidden} =
+               CallVariables.patch(server, auth, attempt.id, Map.put(success, section, patch))
+
+      assert CallVariables.briefing_values(server) == original
+    end
+
+    payload = %{
+      "customer" => %{"found" => true, "profile" => %{"city" => "York"}},
+      "intake" => %{"summary" => "matched"}
+    }
+
+    assert {:ok, %{success: true}} = CallVariables.patch(server, auth, attempt.id, payload)
+
+    assert %{
+             "customer" => %{"profile" => %{"city" => "York"}},
+             "intake" => %{"summary" => "matched"}
+           } = CallVariables.briefing_values(server)
+  end
+
   test "a response validates every section then commits one private snapshot and replays its receipt" do
     {server, context, destination} = data_room(archive_handoff: open_archive())
     assert_receive {:test_archive_write, writer, %BaselineSnapshot{}}
@@ -33,7 +63,7 @@ defmodule Vxpipe.CallEngine.DataRequest.PatchTest do
           put_in(values, ["customer", "found"], nil),
           put_in(values, ["customer", "found"], "true"),
           put_in(values, ["intake", "priority"], "bad"),
-          put_in(values, ["intake", "summary"], "secret")
+          put_in(values, ["intake", "undeclared"], "secret")
         ] do
       assert {:error, _} = CallVariables.patch(server, auth, id, invalid)
       assert CallVariables.briefing_values(server) == original

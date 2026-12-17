@@ -5,10 +5,10 @@ import "../admin.css";
 
 import { editorStoryFixture } from "./editorFixtures";
 import { agent } from "./edits";
-import type { DataDestination } from "./inspectorTypes";
-const destinations: DataDestination[] = [
-  { url: "https://example.com/crm", fields: { crm_info: ["acquired", "matched"] } },
-  { url: "https://example.com/verify", fields: { appointment: ["confirmed"] } },
+import type { Webhook } from "./webhook-client";
+const destinations: Webhook[] = [
+  { url: "https://example.com/crm", id: "234f0ee6-f751-46ba-aa0d-9e2eaac5c321" },
+  { url: "https://example.com/verify", id: "40dc741f-6153-4f2c-aae8-92ccef51c321" },
 ];
 
 function fixture(configured: boolean) {
@@ -56,7 +56,7 @@ export const Configure: Story = {
     const body = await toolsPanel(canvasElement);
     await userEvent.click(await body.findByRole("button", { name: "Add tool" }));
     await userEvent.click(await body.findByRole("button", { name: "data_request" }));
-    await expect(await body.findByLabelText(/Webhook URL/)).toBeRequired();
+    await expect(await body.findByRole("textbox", { name: /Webhook URL/ })).toBeRequired();
     await expect(body.getByRole("button", { name: "Save tool" })).toBeDisabled();
   },
 };

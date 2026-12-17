@@ -6,9 +6,14 @@ import { AgentToolsPanel } from "./agent-tools-panel";
 import { editorStoryFixture } from "./editorFixtures";
 import { agent } from "./edits";
 import { validateSource } from "./validation";
+import { createWebhookClient } from "./webhook-client";
 
 afterEach(cleanup);
 const url = "https://example.com/crm";
+function catalogWithWebhook() {
+  const webhooks = createWebhookClient("demo", "fixture", vi.fn(), [{ url, id: "234f0ee6-f751-46ba-aa0d-9e2eaac5c321" }]);
+  return { tools: [], mcpAvailable: true, webhooks };
+}
 test("a data request saves explicit export approval and its literal field into the agent", async () => {
   const document = structuredClone(editorStoryFixture);
   const intake = agent(document.source, "intake");
@@ -18,7 +23,7 @@ test("a data request saves explicit export approval and its literal field into t
     hidden: { schema: { type: "object", properties: { found: { type: "boolean" } } } },
   } };
   const onChange = vi.fn();
-  const catalog = { tools: [], mcpAvailable: true, destinations: [{ url, fields: { crm: ["lookup.found"] } }] };
+  const catalog = catalogWithWebhook();
   render(<AgentToolsPanel participantKey="intake" document={document} onChange={onChange} integrations={[]} catalog={catalog} />);
   fireEvent.click(screen.getByRole("button", { name: "Add tool" }));
   fireEvent.click(screen.getByRole("button", { name: "data_request" }));
@@ -61,7 +66,7 @@ test("removed actions must be cleared and only eligible literal flags can be cho
   document.source.participants.other = { ...intake, tools: { data_request: { type: "platform", tool: "data_request", settings: {
     ...settings, success_field: { section: "crm", variable: "taken" },
   } } } };
-  const catalog = { tools: [], mcpAvailable: true, destinations: [{ url, fields: { crm: ["found"] } }] };
+  const catalog = catalogWithWebhook();
   render(<AgentToolsPanel participantKey="intake" document={document} onChange={vi.fn()} integrations={[]} catalog={catalog} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit data_request" }));
   expect(screen.getByRole("button", { name: "Save tool" })).toBeDisabled();

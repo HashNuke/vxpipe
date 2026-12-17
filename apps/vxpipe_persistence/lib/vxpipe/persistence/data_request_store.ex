@@ -149,7 +149,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
       on: d.tenant_id == t.id,
       where:
         t.key == ^pin.tenant and d.id == ^pin.id and d.revision == ^pin.revision and
-          d.url == ^pin.url and d.fields == ^pin.fields
+          d.url == ^pin.url
     )
   end
 

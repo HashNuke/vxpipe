@@ -23,7 +23,7 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
   @base "https://localhost/api/tenants/#{@tenant}/data-destinations"
   @url "https://example.com/crm"
   @fields %{"crm" => ["found", "customer.name"]}
-  @create %{"url" => @url, "fields" => @fields}
+  @create %{"url" => @url}
 
   setup do
     if is_nil(Process.whereis(Repo)), do: start_supervised!(Repo)
@@ -57,20 +57,21 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     %{auth: auth, csrf: csrf, store: store}
   end
 
-  test "a tenant operator gets one-time credentials, lists only scopes, rotates and disables the exact destination",
+  test "a tenant operator gets one-time credentials, lists only webhook URLs and IDs, rotates and disables the exact destination",
        c do
     created = send_json(c, :post, @base, @create)
     assert get_resp_header(created, "cache-control") == ["private, no-store"]
     assert get_resp_header(created, "referrer-policy") == ["no-referrer"]
     keys = json_response(created, 201)
-    assert Enum.sort(Map.keys(keys)) == ~w(callback_token signing_key)
+    assert Enum.sort(Map.keys(keys)) == ~w(callback_token id signing_key)
     assert String.starts_with?(keys["signing_key"], "whsec_")
     {:ok, pin} = DataDestinationStore.authenticate(c.store, keys["callback_token"])
     id = pin.id
+    assert keys["id"] == id
     assert {:ok, [signing]} = DataDestinationStore.signing_keys(c.store, pin)
     assert signing == keys["signing_key"]
     assert %{"destinations" => [row]} = json_response(get(recycle(c.auth), @base), 200)
-    assert row == %{"id" => id, "url" => @url, "fields" => @fields}
+    assert row == %{"id" => id, "url" => @url}
     assert send_json(c, :post, @base, @create).status == 409
     path = @base <> "/" <> id
 
@@ -117,13 +118,14 @@ defmodule Vxpipe.Console.DataDestinationsEndpointTest do
     assert DataDestinationStore.list(c.store, @tenant) == []
   end
 
-  test "only an HTTPS endpoint and explicit field scope may be supplied", c do
+  test "only a plain HTTPS URL may be supplied, never a caller-selected write scope", c do
     for invalid <- [
           %{},
           Map.put(@create, "tenant_key", @other),
           Map.put(@create, "token", "invalid"),
           %{@create | "url" => "http://example.org"},
-          %{@create | "fields" => %{}}
+          Map.put(@create, "fields", @fields),
+          Map.put(@create, "fields", %{})
         ] do
       assert send_json(c, :post, @base, invalid).status == 422
     end

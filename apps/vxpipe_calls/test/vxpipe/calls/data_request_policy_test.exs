@@ -8,8 +8,7 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
     id: "destination",
     tenant: "demo",
     revision: 1,
-    url: @url,
-    fields: %{"crm" => ["found", "id"]}
+    url: @url
   }
   @binding %DataRequest{
     url: @url,
@@ -26,9 +25,9 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
   defp participant(settings), do: %{tools: %{"data_request" => %{settings: settings}}}
   defp participants, do: %{"intake" => participant(@binding)}
 
-  test "editor receives only the destination URL and write scope" do
+  test "editor receives only the webhook identity without a field list" do
     catalog = EditorToolCatalog.list("demo", options(@pin))
-    assert catalog.destinations == [Map.take(@pin, [:url, :fields])]
+    assert catalog.destinations == [Map.take(@pin, [:id, :url])]
 
     assert [%{type: "platform", tool: "data_request"}] =
              Enum.filter(catalog.tools, &(&1.tool == "data_request"))
@@ -38,13 +37,13 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
     refute Enum.any?(unconfigured.tools, &(&1.tool == "data_request"))
   end
 
-  test "resolve only explicitly approved exports and the correct tenant and output scope" do
+  test "resolve only explicitly approved exports and the correct tenant and URL" do
     assert {:ok, %{"intake" => %{destination: @pin, settings: @binding}}} =
              DataRequestPolicy.resolve(participants(), "demo", options(@pin))
 
     for {agents, tenant, pin} <- [
           {participants(), "other", @pin},
-          {participants(), "demo", %{@pin | fields: %{"crm" => ["id"]}}},
+          {participants(), "demo", %{@pin | url: "https://example.com/wrong"}},
           {%{"intake" => participant(%{@binding | export_approved: false})}, "demo", @pin}
         ] do
       assert {:error, %{code: :invalid_flow}} =
@@ -52,12 +51,11 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
     end
   end
 
-  test "two requests to one destination can never write each other's success flag" do
-    other = %{@binding | success_field: %{section: "crm", variable: "paid"}}
+  test "agents can share a webhook without declaring writable fields on the URL" do
+    other = %{@binding | success_field: %{section: "billing", variable: "paid"}}
     agents = Map.put(participants(), "billing", participant(other))
-    pin = %{@pin | fields: %{"crm" => ["found", "paid", "id"]}}
-    assert {:ok, bindings} = DataRequestPolicy.resolve(agents, "demo", options(pin))
-    assert bindings["intake"].outputs == %{"crm" => ["found", "id"]}
-    assert bindings["billing"].outputs == %{"crm" => ["paid", "id"]}
+    assert {:ok, bindings} = DataRequestPolicy.resolve(agents, "demo", options(@pin))
+    assert bindings["intake"] == %{destination: @pin, settings: @binding}
+    assert bindings["billing"] == %{destination: @pin, settings: other}
   end
 end

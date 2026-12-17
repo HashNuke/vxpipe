@@ -63,12 +63,12 @@ defmodule Vxpipe.Calls.DataDestinations do
     {:ok,
      for(
        %{tenant: ^tenant} = row <- rows,
-       do: Map.take(row, [:id, :tenant, :url, :fields, :revision])
+       do: Map.take(row, [:id, :tenant, :url, :revision])
      )}
   end
 
-  defp destination(repo, tenant, {:create, url, fields}),
-    do: Repositories.call(repo, :create, [tenant, url, fields])
+  defp destination(repo, tenant, {:create, url}),
+    do: Repositories.call(repo, :create, [tenant, url])
 
   defp destination(repo, tenant, {action, id})
        when action in [:rotate, :retire_previous, :disable] and is_binary(id) do

@@ -2,7 +2,8 @@ import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigat
 import { demoTenant } from "../flowFixtures";
 import { toolCatalogFixture } from "./toolCatalogFixture";
 import { manyStoryPhoneNumbers, storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { createWebhookClient, type Webhook } from "./webhook-client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { Button } from "../components/ui/button";
@@ -18,12 +19,21 @@ import "../admin.css";
 
 import { setAgentModelMode } from "./agent-models";
 
-type Props = { dataDestinations?: import("./inspectorTypes").DataDestination[]; manyNumbers?: boolean; initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
+type Props = { dataDestinations?: Webhook[]; manyNumbers?: boolean; initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
 // Adapted from Callpipe's flow_editor.stories: whole-page fixtures and real UI actions.
 function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
   const [destination, setDestination] = useState<string>();
   const [retried, setRetried] = useState(false);
   const [revision, setRevision] = useState(() => pageSnapshot(scenario).saved?.revision ?? 0);
+  const webhooks = useMemo(() => dataDestinations && createWebhookClient("demo", "fixture", async (input, init) => {
+    const action = String(input).split("/").pop();
+    if (init?.method === "DELETE" || action === "retire-previous") return new Response(null, {status: 204});
+    const rotate = action === "rotate";
+    return Response.json({
+      id: rotate ? String(input).split("/").at(-2) : crypto.randomUUID(),
+      signing_key: "whsec_storybook-example", callback_token: "vxd_storybook-example",
+    }, {status: rotate ? 200 : 201});
+  }, dataDestinations), [dataDestinations]);
   const snapshot = pageSnapshot(scenario);
   if (initialDocument) snapshot.document = initialDocument;
   if (transferExample) {
@@ -60,7 +70,7 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
     <p className="text-sm text-muted-foreground">Navigation confirmed. Return to the editor to continue the prototype.</p>
     <Button variant="outline" onClick={() => setDestination(undefined)}>Return to editor</Button>
   </main> : pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref="#flows" onRetry={() => setRetried(true)} />
-    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, destinations: dataDestinations } }}
+    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
       backHref="#flows" servicesHref="#services" onNavigate={setDestination} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
         if (outcome) return outcome;

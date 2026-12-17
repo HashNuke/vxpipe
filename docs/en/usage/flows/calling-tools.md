@@ -69,14 +69,16 @@ agents can use this tool.
    `acquired` unset. Give Intake **Read** access in its **Data** tab.
    No participant can have write access to this section. Put answers the
    agent collects in a separate section.
-2. [Add a webhook destination](../integrations.md#data-request-destinations)
-   that may update both fields. Add any other fields your receiver will
-   return, such as `customer.tier`, to the flow and the destination.
-3. Select Intake in the editor. Open **Tools → Add tool**, search for
-   `data_request` and choose the built-in tool. Select the approved
-   **Webhook URL**. Under **Success field**, search for `crm_info.acquired`.
-   The picker searches boolean fields only in sections Intake can read.
-   Use a separate success field for each agent.
+2. Give Intake **Read** access to any other sections the receiver needs,
+   such as `customer` for `customer.tier`. The receiver can update declared
+   fields in every section Intake can read, even if Intake cannot write to
+   it. Another agent's success field stays protected. Keep unrelated data
+   in separate sections.
+3. Select Intake. Open **Tools → Add tool**, search for `data_request` and
+   choose the built-in tool. Type your HTTPS endpoint in **Webhook URL**.
+   Under **Success field**, search for `crm_info.acquired`. The picker
+   searches boolean fields only in sections Intake can read. Use a separate
+   success field for each agent.
 4. Choose **Timeout (seconds)** and **Retry limit**. The defaults are
    120 seconds per attempt and one additional attempt. Set the limit to
    zero to disable retries.
@@ -84,14 +86,17 @@ agents can use this tool.
    that identify the account. Under **Require success before transfer**,
    select Billing from Intake's allowed destinations. Use **Require
    success before use** to protect selected tools.
-6. Review **Data sent to this destination**. The receiver gets every
-   section Intake can read, including the values in those sections, plus
-   caller details and visible caller messages. Reduce Intake's read access
-   before sharing if necessary. Select **Approve sharing this data** and
-   **Save tool**. The enabled tools list shows `crm_info.acquired`.
-7. Set the agent prompt, give the flow a name, save it and publish it.
-   Requests require a named publication. Review sharing again if you
-   change the destination, variable definitions or read permissions.
+6. Review **Data shared with the webhook**. In addition to the listed
+   sections, the receiver gets call and flow identifiers, caller details
+   and visible caller messages. Select **Approve sharing this data** and
+   **Save tool**.
+7. For a new URL, [store both credentials](../integrations.md#register-the-receiver)
+   in your receiver before choosing **Done**. Saving the tool sets up the
+   credentials immediately. Other agents in this tenant using the exact same
+   URL share those credentials. Each request carries its own section access.
+8. Set the agent prompt, give the flow a name, save it and publish it.
+   Requests require a named publication. Recheck sharing when you change
+   the URL, variable definitions or read permissions.
 
 The prompt tells the agent when to start a lookup and what to do next.
 For example, you could give Intake these instructions.

@@ -5,7 +5,7 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
   @id "abcdef01-1111-4111-8111-111111111111"
   @url "https://example.com/crm"
   @fields %{"crm" => ["found"]}
-  @pin %{id: @id, url: @url, tenant: @tenant, fields: @fields, revision: 1}
+  @pin %{id: @id, url: @url, tenant: @tenant, revision: 1}
   @admin %Principal{tenant_key: @tenant, api_key_id: "key", scopes: MapSet.new([:admin])}
   defp options(pin \\ @pin),
     do: [
@@ -48,7 +48,7 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
   def resolve(pin, @tenant, @url), do: {:ok, pin}
   def list(pin, @tenant), do: [Map.put(pin, :ciphertext, "private")]
   def list(_, @tenant, "key"), do: {:ok, [%{flow_id: "1", fields: @fields}]}
-  def create(_, @tenant, @url, @fields), do: {:ok, :issued}
+  def create(_, @tenant, @url), do: {:ok, :issued}
   def rotate(_, @tenant, @id), do: {:ok, :rotated}
   def disable(_, @tenant, @id), do: :ok
   def retire_previous(_, @tenant, @id), do: :ok
@@ -62,7 +62,7 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
         ] do
       for action <- [
             :list,
-            {:create, @url, @fields},
+            {:create, @url},
             {:rotate, @id},
             {:retire_previous, @id},
             {:disable, @id},
@@ -79,7 +79,7 @@ defmodule Vxpipe.Calls.DataDestinationsTest do
     assert {:ok, [@pin]} = DataDestinations.manage(@admin, @tenant, :list, options())
 
     assert {:ok, :issued} =
-             DataDestinations.manage(@admin, @tenant, {:create, @url, @fields}, options())
+             DataDestinations.manage(@admin, @tenant, {:create, @url}, options())
 
     assert {:ok, :rotated} = DataDestinations.manage(@admin, @tenant, {:rotate, @id}, options())
     assert :ok = DataDestinations.manage(@admin, @tenant, {:retire_previous, @id}, options())

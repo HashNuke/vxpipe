@@ -19,7 +19,7 @@ import { integrationLabel, type InspectorProps, type ToolCatalog } from "./inspe
 
 export function AgentToolsPanel({ participantKey, integrations, catalog, ...props }: InspectorProps & { participantKey: string; integrations: string[]; catalog?: ToolCatalog }) {
   const [editing, setEditing] = useState<{ name?: string } | null>(null);
-  const custom = catalog?.destinations !== undefined;
+  const custom = catalog?.webhooks !== undefined;
   const pickerCatalog = catalog ? { ...catalog, tools: [
     ...(custom ? [{ type: "platform" as const, tool: "data_request", description: "Request live call data from an external app." }] : []),
     ...catalog.tools.filter(item => item.type !== "platform" || item.tool !== "data_request"),
@@ -60,7 +60,7 @@ export function AgentToolsPanel({ participantKey, integrations, catalog, ...prop
       </Item></IssueAnchor>
     </Fragment>)}{!Object.keys(tools).length && <Item size="sm"><ItemContent><ItemDescription>No tools enabled for this agent.</ItemDescription></ItemContent></Item>}</ItemGroup>
     {selected && (selected.name === "data_request" && (configured.data_request ? configured.data_request.type === "platform" && configured.data_request.tool === "data_request" : custom) ?
-      <DataRequestEditor destinations={catalog?.destinations ?? []} {...props} participantKey={participantKey} onClose={close} /> :
+      <DataRequestEditor webhooks={catalog?.webhooks} {...props} participantKey={participantKey} onClose={close} /> :
       selected.name === "transfer" ? <TransferToolEditor {...props} participantKey={participantKey} onClose={close} /> : selected.name !== undefined ? <EditToolModal key={`${selected.name}:${request?.id ?? "manual"}`} {...props} participantKey={participantKey} name={selected.name} catalog={catalog} onClose={close} /> : <AddToolsModal {...props} participantKey={participantKey} integrations={integrations} catalog={pickerCatalog} onSelectPlatform={custom ? { tool: "data_request", open: () => setEditing({ name: "data_request" }) } : undefined} onClose={close} />)}
   </div></TooltipProvider>;
 }

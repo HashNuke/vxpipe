@@ -1220,7 +1220,6 @@ function ScopedServicesRoute({ platform = false, ...props }: AppProps & { platfo
         : canWriteTenantCredentials(principal.role, membershipAccess(principal.user, tenantKey)))}
       canEditApplications={canManageServices}
       canManageMcps={canManageServices}
-      canManageDestinations={!platform && canManageServices}
       actorId={principal?.user.id}
       headerActions={
         principal ? (

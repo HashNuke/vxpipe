@@ -9,7 +9,6 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   @moduletag :integration
   @moduletag capture_log: true
   @billing_url "https://example.com/billing"
-  @billing_scope %{"billing_info" => ["verified", "reference"]}
   @billing_values %{"billing_info" => %{"verified" => true, "reference" => "invoice-private-41"}}
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
 
@@ -22,21 +21,14 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
         {DataRequestStore, Repo}
       end
 
-    extras = if tags[:shared], do: @billing_scope, else: %{}
-
-    extras =
-      if tags[:protected],
-        do: Map.merge(extras, %{"reason" => ["message"], "internal" => ["private"]}),
-        else: extras
-
-    c = configure_flow(extras, repository)
+    c = configure_flow(repository)
 
     {issued, billing} =
       if tags[:shared] do
         {c.issued, c.pin}
       else
         {:ok, issued} =
-          DataDestinationStore.create(c.store, c.tenant, @billing_url, @billing_scope)
+          DataDestinationStore.create(c.store, c.tenant, @billing_url)
 
         {:ok, billing} = DataDestinationStore.resolve(c.store, c.tenant, @billing_url)
         {issued, billing}
@@ -104,6 +96,10 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
         assert callback(c, billing, c.issued, @billing_values).status == 404
         assert callback(c, intake, c.billing_issued).status == 404
       end
+
+      # Even when both agents use one URL and token, Billing cannot edit Intake's data.
+      outside = Map.put(@billing_values, "customer", %{"name" => "forbidden"})
+      assert %{status: 403} = callback(c, billing, c.billing_issued, outside)
 
       assert %{status: 202, body: accepted} =
                callback(c, billing, c.billing_issued, @billing_values)
@@ -262,11 +258,13 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
       |> put_in(["crm_info", "acquired"], false)
       |> put_in(["customer", "marketing_opt_in"], true)
       |> Map.put("reason", %{"message" => "no private match"})
-      |> Map.put("internal", %{"private" => "restricted-value"})
+
+    hidden = Map.put(rejected, "internal", %{"private" => "restricted-value"})
+    assert %{status: 403} = callback(c, id, c.issued, hidden)
 
     assert %{status: 202, body: decision} = callback(c, id, c.issued, rejected)
     assert decision["success"] == false
-    provider = resume(c, speaker, "intake", id, decision, Map.delete(rejected, "internal"))
+    provider = resume(c, speaker, "intake", id, decision, rejected)
     model = deny(c, provider, "denied")
     reply(model, participant(c, "intake"), "listener", nil)
     assert %{status: 200, body: settled} = callback(c, id, c.issued, rejected)
@@ -277,7 +275,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
              variable_updates(details(c, c.active, c.principal, 1))
 
     assert [%{"path" => ["message"], "value" => "no private match"}] = changes["reason"]
-    assert [%{"path" => ["private"], "value" => "restricted-value"}] = changes["internal"]
+    refute Map.has_key?(changes, "internal")
   end
 
   @tag protected: true, evidence: true

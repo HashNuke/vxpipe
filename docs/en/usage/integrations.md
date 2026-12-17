@@ -40,30 +40,30 @@ file outside source control, restrict its permissions and remove it when no
 longer needed. CLI default bindings and Console-created binding names can differ;
 select the intended saved credential rather than assuming an arbitrary name.
 
-## Data request destinations
+## Data request webhooks
 
-A destination connects an agent's [Data request tool](flows/calling-tools.md#request-data-during-a-call)
-to a service you run. Vxpipe sends a signed webhook to your service. Your
-service sends the decision back to Vxpipe in a separate HTTP request.
+Configure a webhook in the flow editor, on the agent that needs the data.
+Vxpipe sends a signed webhook to your service. Your service sends the
+decision back to Vxpipe in a separate HTTP request.
 
 ### Register the receiver
 
-In the tenant's **Services → Connected integrations → Data requests**,
-choose **Manage destinations → Add destination**. This requires permission
-to manage tenant services.
+1. Open the agent's [Data request tool](flows/calling-tools.md#request-data-during-a-call).
+   Enter an HTTPS URL such as `https://crm.example.com/lookup`. Omit
+   credentials and fragments. Vxpipe checks the resolved addresses on each
+   delivery and rejects private networks, loopback and redirects.
+2. Review the sections the agent can read. The webhook receives those
+   sections and can update their declared fields, except for other agents'
+   success fields. Approve sharing and choose **Save tool**.
+3. For a new URL, save the **Signing key** and **Callback token** in your
+   receiver's secret store before selecting **Done**. They appear only
+   once. Creating or managing credentials requires permission to manage
+   tenant services. Use the key to verify incoming webhooks and the token
+   to [send the decision](platform-api.md#respond-to-a-data-request).
 
-1. Enter a public HTTPS URL such as `https://crm.example.com/lookup`.
-   Keep credentials out of the URL. Vxpipe checks the resolved addresses on
-   each delivery and rejects private networks, loopback and redirects.
-2. Add the exact section and field names the receiver may update. For
-   example, add `crm_info` with `acquired` and `customer_id` as separate
-   rows. Include the success field. Dots in a field name are literal.
-   These rows control writes. The agent's read permissions control what
-   Vxpipe sends.
-3. Choose **Create destination**. Store the **Signing key** and **Callback
-   token** in your receiver's secret store before closing the dialog. You
-   can see them only once. Use the key to verify incoming webhooks and the
-   token to [send the decision](platform-api.md#respond-to-a-data-request).
+The flow stores the URL. Credentials belong to the exact URL in that tenant
+and survive discarding a draft. Saving another tool with the same URL
+reuses them.
 
 ### Verify a delivery
 
@@ -130,15 +130,19 @@ The example keeps its deduplication records in memory.
 
 ### Rotate or disable credentials
 
+Edit the agent's `data_request` tool. Under **Webhook URL**, choose
+**Manage credentials**. Changes apply to every agent in the tenant using
+that URL.
+
 Use **Rotate credentials** to issue a new pair. The previous callback
 token stops working immediately. Update the receiver with the new token
 and signing key. During rotation Vxpipe signs deliveries with both keys.
 After verifying the new signature, select **Retire previous key**. A further
 rotation also ends the older key's overlap.
 
-**Disable destination** permanently blocks new deliveries and callbacks
-for that destination and revokes its active approvals. Choose a replacement
-in the affected flows, approve sharing and republish.
+**Disable webhook** revokes the credentials and active approvals immediately.
+Before the next call, save the tool with an active URL, update the receiver,
+review sharing and republish affected flows.
 
 ## Connect an MCP
 
