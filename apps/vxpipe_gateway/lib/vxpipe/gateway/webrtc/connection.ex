@@ -11,6 +11,7 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
   alias Vxpipe.CallEngine.ConnectionAttachment
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Readiness.Resource
+  alias Vxpipe.Gateway.AudioQuality.Observer
   alias Vxpipe.Gateway.Media.STSInput
   alias Vxpipe.Gateway.WebRTC.Connection.Readiness
   alias Vxpipe.Gateway.WebRTC.Connection.SourceAudio
@@ -119,7 +120,7 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
            ),
          :ok <- SourceReceiver.bind_peer(source_receiver, peer_connection, 1_000),
          {:ok, output_track} <- add_output_track(peer_connection),
-         {:ok, audio_egress} <-
+         {:ok, audio_egress, native_egress} <-
            ConnectionPeerSupervisor.start_audio_egress(
              connection_id,
              peer_connection,
@@ -163,6 +164,7 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
          private_media: nil,
          attach_command: attach_command,
          audio_egress: audio_egress,
+         native_egress: native_egress,
          audio_tracks: %{},
          speech_input: nil,
          sts_input: nil,
@@ -178,6 +180,7 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
              binding: connection_id
            ),
          negotiation_revision: 0,
+         quality: nil,
          output_track_id: output_track.id,
          peer_connection: peer_connection,
          source_receiver: source_receiver,
@@ -281,7 +284,28 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
 
   def handle_call({:negotiate, offer}, _from, state) do
     reply = negotiate_peer(state.peer_connection, offer, state.candidate_gathering_timeout_ms)
-    {:reply, reply, %{state | negotiation_revision: state.negotiation_revision + 1}}
+
+    quality =
+      case reply do
+        {:ok, _} ->
+          if state.negotiation_revision > 0,
+            do: send(state.native_egress, :vxpipe_audio_quality_renegotiated)
+
+          Observer.finish(state.quality)
+
+          SourceAudio.observe(
+            state.session,
+            state.connection_id,
+            state.peer_connection,
+            state.output_track_id
+          )
+
+        _ ->
+          state.quality
+      end
+
+    {:reply, reply,
+     %{state | negotiation_revision: state.negotiation_revision + 1, quality: quality}}
   end
 
   def handle_call({:add_ice_candidates, candidates}, _from, state) do
@@ -327,6 +351,11 @@ defmodule Vxpipe.Gateway.WebRTC.Connection do
 
   def handle_info({:ex_webrtc, _peer, {:rtp, _track, _rid, _packet}} = message, state),
     do: SourceAudio.peer(message, state)
+
+  def handle_info({:ex_webrtc, peer, {:rtcp, packets}}, %{peer_connection: peer} = state) do
+    Enum.each(packets, fn {_track, report} -> Observer.rtcp(state.quality, report) end)
+    {:noreply, state}
+  end
 
   # Media owners can exit together when a room closes. Keep the existing peer-left
   # grace after the first notification so queued terminal progress can reach the

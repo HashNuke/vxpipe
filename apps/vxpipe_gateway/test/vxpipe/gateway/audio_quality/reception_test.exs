@@ -5,7 +5,9 @@ defmodule Vxpipe.Gateway.AudioQuality.ReceptionTest do
 
   test "counts unique packets across gaps, duplicates, wrap and late recovery" do
     reception = Reception.new(8000)
-    assert %{expected: nil, received: nil, missing: nil, jitter_ms: nil} = Reception.metrics(reception)
+
+    assert %{expected: nil, received: nil, missing: nil, jitter_ms: nil} =
+             Reception.metrics(reception)
 
     sample = packets(reception, [65_534, 0, 1, 1])
     assert %{expected: 4, received: 3, missing: 1} = Reception.metrics(sample)
@@ -39,11 +41,32 @@ defmodule Vxpipe.Gateway.AudioQuality.ReceptionTest do
     {:ok, first} = Reception.report(remote, 65534, 3, 80)
     assert %{expected: nil, missing: nil, jitter_ms: 10.0} = Reception.metrics(first)
     {:ok, second} = Reception.report(first, 65544, 5, 40)
-    assert %{expected: 10, received: 8, missing: 2, peak_jitter_ms: 10.0} = Reception.metrics(second)
+
+    assert %{expected: 10, received: 8, missing: 2, peak_jitter_ms: 10.0} =
+             Reception.metrics(second)
+
     {:ok, corrected} = Reception.report(second, 65544, 4, 40)
     assert %{expected: 10, received: 9, missing: 1} = Reception.metrics(corrected)
     {:ok, invalid} = Reception.report(corrected, 65547, 16_777_215, 40)
     assert %{expected: nil, received: nil, missing: nil} = Reception.metrics(invalid)
+  end
+
+  test "an intervening duplicate cancels restart probation" do
+    reception = packets(Reception.new(8000), [1000, 0, 1000, 1, 1001])
+    assert %{expected: 2, received: 2, missing: 0} = Reception.metrics(reception)
+  end
+
+  test "a reordered remote report cannot create overlapping measurement intervals" do
+    reception =
+      Enum.reduce([100, 120, 110, 130], Reception.new(8000), fn seq, acc ->
+        {:ok, next} = Reception.report(acc, seq, 0, 40)
+        next
+      end)
+
+    assert %{expected: 30, missing: 0} = Reception.metrics(reception)
+    {:ok, suspect} = Reception.report(reception, 1, 0, 80)
+    {:restart, fresh} = Reception.report(suspect, 11, 1, 40)
+    assert %{expected: 10, missing: 1, peak_jitter_ms: 10.0} = Reception.metrics(fresh)
   end
 
   defp packets(reception, sequences) do

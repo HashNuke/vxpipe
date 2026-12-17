@@ -3,6 +3,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   use GenServer, restart: :temporary
 
   alias Vxpipe.CallEngine.Telephony.{Event, Submission}
+  alias Vxpipe.Gateway.AudioQuality.Observer
   alias Vxpipe.Gateway.Telephony.{Leg, OutgoingLeg, SourceEpoch, TransportReadiness}
   alias Vxpipe.Gateway.Telephony.SIP.{Incoming, Jitter, Ports, RTCP, RTP, SDP, SecureMedia}
 
@@ -63,6 +64,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
            source_epoch: make_ref(),
            briefing: nil,
            stats: RTCP.new(),
+           quality: nil,
            stream_id: nil,
            readiness_resource: nil,
            ending: false
@@ -177,6 +179,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
     with true <- ip == rtp.peer.ip and port == rtp.peer.port,
          {:ok, plain} <- SecureMedia.unprotect(state.crypto, :rtp, raw) do
+      RTP.observe(state.quality, rtp, plain)
+
       {:noreply,
        %{state | queue: Jitter.enqueue(rtp, state.queue, {ip, port}, plain, state.source_epoch)}}
     else
@@ -224,7 +228,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
            ip == rtp.peer.ip and port == rtp.peer.port + 1 and
              port in state.config.remote_media_ports,
          {:ok, plain} <- SecureMedia.unprotect(state.crypto, :rtcp, raw) do
-      {:noreply, %{state | stats: RTCP.receive_report(state.stats, rtp.source, plain)}}
+      {:noreply,
+       %{state | stats: RTCP.receive_report(state.stats, rtp.source, plain, state.quality)}}
     else
       _ -> {:noreply, state}
     end
@@ -381,7 +386,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
          :ok <- :inet.setopts(state.ports.rtp, active: :once),
          :ok <- :inet.setopts(state.ports.rtcp, active: :once) do
       Process.send_after(self(), :report, 1250 + :rand.uniform(2500))
-      {:noreply, state}
+      Observer.finish(state.quality)
+
+      quality =
+        Observer.start(state.binding, state.binding.client_state_leg_id, {:sip, :pcmu}, :network,
+          sender: state.rtp.tx.ssrc
+        )
+
+      {:noreply, %{state | quality: quality}}
     else
       _ -> hangup(state)
     end
@@ -425,6 +437,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   defp release(state) do
     Process.send_after(self(), :end_deadline, 5000)
+    Observer.finish(state.quality)
     report(state, true)
     Ports.close(state.ports)
     %{state | rtp: nil, ending: true}
@@ -433,6 +446,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   defp finish(%{binding: nil} = state, _), do: {:stop, :normal, state}
 
   defp finish(state, reason) do
+    Observer.finish(state.quality)
     dispatch(state, :ended, end_reason: reason)
     {:stop, :normal, state}
   end

@@ -28,6 +28,7 @@ defmodule Vxpipe.Gateway.Application do
       Vxpipe.Gateway.CallCleanupSupervisor,
       {Registry, keys: :unique, name: Vxpipe.Gateway.SessionRegistry},
       SessionSupervisor,
+      {DynamicSupervisor, strategy: :one_for_one, name: Vxpipe.Gateway.AudioQuality.Supervisor},
       {Registry, keys: :unique, name: Vxpipe.Gateway.Telephony.LegRegistry},
       MediaAdmission,
       DialSupervisor,
