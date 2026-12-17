@@ -180,6 +180,12 @@ def compare(source: Audio, output: Audio):
         and np.array_equal(a, b.byteswap())
     ):
         return {"status": "changed", "issues": [{"kind": "byte_order"}]}
+    # Compare only the shared passband. Keep the unfiltered clips for listening.
+    if min(source.rate, output.rate) == 8000 and source.rate != output.rate:
+        if source.rate > 8000:
+            source = Audio(source.resample(8000), 8000)
+        else:
+            output = Audio(output.resample(8000), 8000)
     x, y = (audio.resample(16000).astype(float) for audio in (source, output))
     if min(len(x), len(y)) < 320 or np.mean(x * x) < 32**2:
         return unknown
