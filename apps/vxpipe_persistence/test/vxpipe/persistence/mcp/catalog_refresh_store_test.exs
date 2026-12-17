@@ -4,7 +4,7 @@ defmodule Vxpipe.Persistence.MCP.CatalogRefreshStoreTest do
   import Ecto.Query
   alias Vxpipe.Calls.Administration
   alias Vxpipe.Persistence.{CredentialKeyring, CredentialStore, Repo}
-  alias Vxpipe.Persistence.MCP.{CatalogRefreshStore, ConnectionStore}
+  alias Vxpipe.Persistence.MCP.{CatalogRefreshStore, CatalogRefreshWorker, ConnectionStore}
   alias Vxpipe.Persistence.Schema.MCPConnection
 
   @now ~U[2026-11-08 12:00:00.000000Z]
@@ -37,7 +37,7 @@ defmodule Vxpipe.Persistence.MCP.CatalogRefreshStoreTest do
     context = Keyword.delete(data.context, :keyring)
 
     assert {:ok, 2} = CatalogRefreshStore.enqueue_due(context, @policy)
-    jobs = Repo.all(from(j in Oban.Job, order_by: j.id))
+    jobs = Repo.all(from(j in refresh_jobs(), order_by: j.id))
     assert Enum.map(jobs, & &1.args["connection_id"]) == [unknown.public_id, boundary.public_id]
 
     for job <- jobs do
@@ -60,7 +60,7 @@ defmodule Vxpipe.Persistence.MCP.CatalogRefreshStoreTest do
     assert Repo.get!(MCPConnection, recent.id).refresh_scheduled_at == ago(300)
     assert Repo.get!(MCPConnection, fresh.id).refresh_scheduled_at == nil
     assert {:ok, 0} = CatalogRefreshStore.enqueue_due(context, @policy)
-    assert Repo.aggregate(Oban.Job, :count) == 2
+    assert Repo.aggregate(refresh_jobs(), :count) == 2
   end
 
   test "incomplete jobs older than the window cannot starve later batches", data do
@@ -78,7 +78,7 @@ defmodule Vxpipe.Persistence.MCP.CatalogRefreshStoreTest do
 
     assert {:ok, 2} = CatalogRefreshStore.enqueue_due(data.context, policy)
     assert {:ok, 1} = CatalogRefreshStore.enqueue_due(data.context, policy)
-    assert Repo.aggregate(Oban.Job, :count) == 5
+    assert Repo.aggregate(refresh_jobs(), :count) == 5
     assert {:ok, 0} = CatalogRefreshStore.enqueue_due(data.context, policy)
 
     for record <- Enum.take(records, 2) do
@@ -89,7 +89,7 @@ defmodule Vxpipe.Persistence.MCP.CatalogRefreshStoreTest do
   test "terminal job history permits a new refresh after the suppression window", data do
     record = connection!(data, nil, nil)
     assert {:ok, 1} = CatalogRefreshStore.enqueue_due(data.context, @policy)
-    original = Repo.one!(Oban.Job)
+    original = Repo.one!(refresh_jobs())
     Repo.update!(Ecto.Changeset.change(original, state: "completed", completed_at: @now))
 
     Repo.update!(
@@ -99,8 +99,13 @@ defmodule Vxpipe.Persistence.MCP.CatalogRefreshStoreTest do
     )
 
     assert {:ok, 1} = CatalogRefreshStore.enqueue_due(data.context, @policy)
-    assert Repo.aggregate(Oban.Job, :count) == 2
+    assert Repo.aggregate(refresh_jobs(), :count) == 2
     assert Repo.get!(MCPConnection, record.id).refresh_scheduled_at == @now
+  end
+
+  defp refresh_jobs do
+    worker = Oban.Worker.to_string(CatalogRefreshWorker)
+    from(j in Oban.Job, where: j.worker == ^worker)
   end
 
   defp connection!(data, refreshed_at, scheduled_at) do
