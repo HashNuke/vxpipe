@@ -189,7 +189,11 @@ export function ConnectionPicker({
               }
             }}
           >
-            {current ? preview(current) : "Choose a connection"}
+            {current
+              ? preview(current)
+              : isAsteriskService(selected)
+                ? "SIP account unavailable · Choose another"
+                : "Choose a connection"}
             <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
           </Button>
         </PopoverTrigger>

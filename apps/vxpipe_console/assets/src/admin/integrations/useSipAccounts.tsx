@@ -7,6 +7,7 @@ import type { IntegrationFetch } from "./useInventory";
 
 type Saved = Account & { id: string; version: number; service: string; flows: number };
 const errors: Record<string, string> = {
+  sip_account_unavailable: "This account is unavailable. Check your account details.",
   sip_account_conflict: "The account changed or already exists. Refresh and retry.",
   sip_account_in_use: "Remove this account from drafts and published flows first.",
   sip_server_not_allowed: "This SIP server and port have not been approved by your administrator.",

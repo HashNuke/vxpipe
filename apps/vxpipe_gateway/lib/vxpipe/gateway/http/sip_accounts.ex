@@ -76,8 +76,12 @@ defmodule Vxpipe.Gateway.HTTP.SIPAccounts do
        )
        when is_integer(version) do
     case Calls.SIPAccounts.remove(tenant, id, version, options) do
-      :ok -> send_resp(conn, 204, "")
-      result -> failure(conn, result)
+      :ok ->
+        Asterisk.Directory.refresh()
+        send_resp(conn, 204, "")
+
+      result ->
+        failure(conn, result)
     end
   end
 
@@ -87,8 +91,12 @@ defmodule Vxpipe.Gateway.HTTP.SIPAccounts do
     opts = Keyword.put(options, :sip_server_allowed?, &Asterisk.allowed?/2)
 
     case Calls.SIPAccounts.save(tenant, body, opts) do
-      {:ok, account} -> json(conn, status, %{account: public(account, :registering)})
-      result -> failure(conn, result)
+      {:ok, account} ->
+        Asterisk.Directory.refresh()
+        json(conn, status, %{account: public(account, :registering)})
+
+      result ->
+        failure(conn, result)
     end
   end
 
@@ -109,7 +117,7 @@ defmodule Vxpipe.Gateway.HTTP.SIPAccounts do
     do: error(conn, 404, :sip_account_not_found)
 
   defp failure(conn, {:error, reason})
-       when reason in [:invalid_sip_account, :sip_server_not_allowed],
+       when reason in [:invalid_sip_account, :sip_server_not_allowed, :sip_account_unavailable],
        do: error(conn, 422, reason)
 
   defp failure(conn, _), do: error(conn, 503, :sip_accounts_unavailable)

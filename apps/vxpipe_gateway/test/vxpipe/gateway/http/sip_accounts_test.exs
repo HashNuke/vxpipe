@@ -112,6 +112,36 @@ defmodule Vxpipe.Gateway.HTTP.SIPAccountsTest do
            }
   end
 
+  test "an unavailable login gives no details about other tenants" do
+    endpoint =
+      Endpoint.init(
+        account_management: [
+          enabled: true,
+          calls_options: [
+            credential_repository: {__MODULE__, self()},
+            telephony_service_repository: {__MODULE__, self()}
+          ]
+        ]
+      )
+
+    response =
+      conn(
+        :delete,
+        "/api/tenants/#{@tenant}/sip-accounts/11111111-1234-4321-8000-000000000001",
+        JSON.encode!(%{version: 1})
+      )
+      |> put_req_header("authorization", "Bearer admin")
+      |> put_req_header("content-type", "application/json")
+      |> Endpoint.call(endpoint)
+
+    assert response.status == 422
+
+    assert JSON.decode!(response.resp_body) == %{
+             "error" => %{"code" => "sip_account_unavailable"}
+           }
+  end
+
+  def sip_accounts(_owner, {:remove, @tenant, _, _}), do: {:error, :sip_account_unavailable}
   def sip_accounts(_owner, {:list, @tenant}), do: {:ok, [%{id: "id", password: "discard"}]}
 
   def fetch_api_key_by_digest(:offline, _digest), do: {:error, :repository_unavailable}

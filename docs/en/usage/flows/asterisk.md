@@ -22,6 +22,8 @@ In **Calls**, the first line identifies the remote party. **To** or **From** ide
 
 ## Host configuration
 
+Enable the registration directory on a single Gateway for each PBX. Two independent Gateways registering the same login may displace each other. Use one canonical server name per private address and port.
+
 Configure the Asterisk endpoints with TLS, SDES SRTP, PCMU, direct media disabled and contact rewriting for connection reuse. Restrict signaling and RTP to private peers. Give Vxpipe a dedicated dialplan context that cannot dial public numbers. For example, with registered PJSIP endpoints 2001 and 1002, these two contexts allow incoming calls to the flow and a transfer to the desk.
 
 ```ini

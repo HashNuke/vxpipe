@@ -93,3 +93,19 @@ test("keeps a custom carrier key beginning with asterisk", () => {
     ),
   ).toEqual([]);
 });
+
+test("explains an unavailable saved SIP account without displaying its ID", () => {
+  const view = render(<Editor entry />);
+  fireEvent.click(screen.getByRole("combobox", { name: "Incoming connection" }));
+  fireEvent.click(screen.getByRole("option", { name: /Library/ }));
+  const saved = lookups.asteriskAccounts;
+  try {
+    lookups.asteriskAccounts = [];
+    view.rerender(<Editor entry />);
+    expect(screen.getByRole("combobox", { name: "Incoming connection" })).toHaveTextContent(
+      "SIP account unavailable",
+    );
+  } finally {
+    lookups.asteriskAccounts = saved;
+  }
+});
