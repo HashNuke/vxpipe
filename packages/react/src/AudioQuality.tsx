@@ -2,7 +2,7 @@ import type { AudioQualityDirection, CallAudioQuality } from "@vxpipe/core";
 export type { AudioQualityDirection, CallAudioQuality } from "@vxpipe/core";
 
 const rows: readonly [string, (data: AudioQualityDirection) => string | number | null | undefined, string][] = [
-  ["Observation", d => [d.observation, d.stale && "Stale", d.partial && "Partial"].filter(Boolean).join(" · ") || null, ""],
+  ["Observation", d => [d.observation, d.stale && "Stale", d.partial && "Partial", d.final === false && "Provisional"].filter(Boolean).join(" · ") || null, ""],
   ["Coverage", d => d.coverageMs == null ? null : d.coverageMs / 1000, " s"],
   ["Missing packets", d => d.expected && d.missing != null ? d.missing + " of " + d.expected : null, ""],
   ["Packet loss", d => d.packetLossPercent, "%"],

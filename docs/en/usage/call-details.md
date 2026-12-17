@@ -36,6 +36,27 @@ Messages, tool actions, failures and interruptions remain visible by default.
 Filtering changes presentation only: archived evidence and Usage totals remain
 intact. Large filtered conversations show 100 items per page.
 
+## Audio quality
+
+Open **Audio Quality** to compare samples received by Vxpipe with audio sent
+to the other end. The tab appears when the call has measurements. Use
+**Conversation → Filters** to show or hide it. Each leg can have multiple
+streams. Local observations and reports from the remote receiver have
+separate coverage intervals.
+
+- **Missing packets** counts gaps in the observed sequence. Late packets can
+  reduce that count. Compare the loss percentage over similar coverage periods.
+- **Latest jitter** and **Peak jitter** describe variation in packet arrival
+  timing. A large value alone cannot tell you how much delay a caller heard.
+- **Buffer underruns** count interruptions to scheduled playback. **Missing
+  audio** totals the duration of these interruptions. One 60 ms shortage may
+  span three consecutive 20 ms frames.
+
+A dash means unavailable. **Provisional** means the final sample has yet to
+arrive. **Stale** means updates stopped and **Partial** indicates gaps in
+coverage. Unsupported transport metrics remain unavailable. For example,
+WebSocket audio alone cannot establish RTP packet loss.
+
 ## Recording and published details
 
 Recordings and immutable call-detail publications are separate artifacts. They

@@ -89,3 +89,18 @@ test("parses measured streams, preserving unavailable loss and separating epochs
   expect(quality?.legs[0]?.inbound).toMatchObject({packetLossPercent:1.67, observation:"Local", coverageMs:1200});
   expect(quality?.legs[1]?.inbound?.packetLossPercent).toBeNull();
 });
+
+test("keeps local outbound playback separate from remote reception on the same stream", () => {
+  const valid = adminCallDetailsResponse();
+  const stream = { leg_id:"leg", stream_epoch:"a", participant_id:"caller", transport:"sip",
+    direction:"outbound", codec:"pcmu", observation:"local", duration_ms:1200,
+    expected:null, missing:null, jitter_ms:null, peak_jitter_ms:null, underruns:1, missing_audio_ms:60,
+    buffer:"playout", partial:false, stale:false, final:true };
+  const inspection = { ...valid.inspection, audio_quality: [stream, {...stream, observation:"remote",
+    buffer:null, underruns:null, missing_audio_ms:null, jitter_ms:3}] };
+  const quality = parseAdminCallDetails({...valid, inspection}).snapshot.audioQuality;
+  expect(quality?.legs.map(leg => leg.outbound)).toMatchObject([
+    {observation:"Local", underruns:1}, {observation:"Remote", jitterMs:3},
+  ]);
+  expect(quality?.legs[0]?.label).toBe(quality?.legs[1]?.label);
+});

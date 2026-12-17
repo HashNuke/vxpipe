@@ -95,8 +95,8 @@ export function SipCallDetails({
             id: "sip",
             label: call.incoming ? call.remote + " → " + call.local : call.local + " → " + call.remote,
             codec: "Asterisk · SIP · PCMU · 8 kHz",
-            inbound: { packetLossPercent: 0.4, peakJitterMs: 24, underruns: 2, missingAudioMs: 60 },
-            outbound: { packetLossPercent: 0.1, peakJitterMs: 9 },
+            inbound: { observation: "Local", coverageMs: 20000, expected: 1000, missing: 4, jitterMs: 4, packetLossPercent: 0.4, peakJitterMs: 24, underruns: 2, missingAudioMs: 60 },
+            outbound: { observation: "Remote", partial: true, coverageMs: 20000, expected: 1000, missing: 1, jitterMs: 3, packetLossPercent: 0.1, peakJitterMs: 9 },
           },
         ],
       }}

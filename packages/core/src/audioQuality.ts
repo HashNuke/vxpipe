@@ -3,6 +3,7 @@ export type AudioQualityDirection = {
   coverageMs?: number;
   expected?: number | null;
   missing?: number | null;
+  final?: boolean;
   stale?: boolean;
   partial?: boolean;
   buffer?: string | null;
