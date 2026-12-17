@@ -13,6 +13,14 @@ defmodule Vxpipe.CallEngine.DataRequest.HostedLawsTest do
     law(finished(), expects: STSResumption.settled?(:idle, true) == true)
   end
 
+  # The capability has already settled its selected caller source. A second,
+  # late transcript still belongs to the old turn, even after its model reply.
+  laws "only a live caller blocks an otherwise settled same-origin event" do
+    law(active(), expects: STSResumption.platform_caller_idle?(%{ended?: false}) == false)
+    law(late(), expects: STSResumption.platform_caller_idle?(%{ended?: true}) == true)
+    law(quiet(), expects: STSResumption.platform_caller_idle?(nil) == true)
+  end
+
   # These bounds apply only with no active caller, tool or model work.
   laws "a buffered signal defers while VAD can classify it, with a finite noise guard" do
     law(recent(), expects: InputSignal.elapsed?(999, 2999) == false)

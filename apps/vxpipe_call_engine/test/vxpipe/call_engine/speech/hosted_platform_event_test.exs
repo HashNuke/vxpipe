@@ -253,6 +253,60 @@ defmodule Vxpipe.CallEngine.Speech.HostedPlatformEventTest do
     refute_received {:test_google_sts_control, ^wire, _}
   end
 
+  for control <- ["external", "provider"] do
+    @control control
+    test "Gemini #{@control} completes a lookup without its own final when a separate recognizer owns the caller" do
+      {session, wire} = google(true, @control)
+      assert_receive {:test_google_sts_control, ^wire, _setup}
+      options = [response_context: make_ref()]
+      input = Vxpipe.CallEngine.TestNativeDataRequest.response()
+
+      google_activity(@control, session, wire, :started, options)
+      google_activity(@control, session, wire, :ended, options)
+      caller = event(session, :turn_ended)
+      assert {:error, :busy} = Session.platform_event(session, input, options)
+
+      google_frame(session, wire, %{
+        "serverContent" => %{"turnComplete" => true, "interactionStatus" => "IDLE"}
+      })
+
+      # An absent unselected transcript must still fence an origin change.
+      assert {:error, :busy} =
+               Session.platform_event(session, input, response_context: make_ref())
+
+      refute_received {:test_google_sts_control, ^wire, _}
+      assert :ok = Session.platform_event(session, input, options)
+      assert_receive {:test_google_sts_control, ^wire, payload}
+      content = JSON.decode!(payload)["realtimeInput"]["text"]
+      assert JSON.decode!(content) == JSON.decode!(input.content)
+      _ = event(session, :input_submitted)
+      assert {:error, :busy} = Session.platform_event(session, input, options)
+
+      for text <- [content, "Please check"] do
+        google_frame(session, wire, %{
+          "serverContent" => %{"inputTranscription" => %{"text" => text}}
+        })
+      end
+
+      final = event(session, :input_transcript)
+      assert final.turn_ref == caller.turn_ref
+      assert final.text == "Please check"
+      refute_received {:vxpipe_speech, %Event{session: ^session, kind: :input_transcript}}
+    end
+  end
+
+  defp google_activity("external", session, wire, boundary, options) do
+    assert :ok = Session.input_activity(session, boundary, options)
+    assert_receive {:test_google_sts_control, ^wire, _activity}
+  end
+
+  defp google_activity("provider", session, wire, boundary, options) do
+    if boundary == :started, do: assert(:ok = Session.push_audio(session, <<0, 0>>, options))
+    kind = if boundary == :started, do: "ACTIVITY_START", else: "ACTIVITY_END"
+    google_frame(session, wire, %{"voiceActivity" => %{"type" => kind}})
+    if boundary == :started, do: event(session, :speech_started)
+  end
+
   @tag :private_recovery
   test "a resumed Google allocation never resubmits the private data or attributes its echo to the caller" do
     {session, wire} = google(true)
@@ -616,8 +670,8 @@ defmodule Vxpipe.CallEngine.Speech.HostedPlatformEventTest do
     refute_received {:realtime_sent, _, _}
   end
 
-  defp google(native?) do
-    options = [model: "gemini-3.8-live", voice: "Kore", turn_control: "provider"]
+  defp google(native?, control \\ "provider") do
+    options = [model: "gemini-3.8-live", voice: "Kore", turn_control: control]
     {:ok, config} = STS.new([api_key: "synthetic"] ++ options)
 
     session =

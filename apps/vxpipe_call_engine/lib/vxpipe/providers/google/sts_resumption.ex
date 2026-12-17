@@ -280,9 +280,17 @@ defmodule Vxpipe.Providers.Google.STSResumption do
   def platform_ready?(state) do
     state.ready? and is_pid(state.wire) and not state.resuming? and
       settled?(state.last_completion, state.model_turn_complete?) and
-      is_nil(state.caller) and map_size(state.pending_tools) == 0 and
+      platform_caller_idle?(state.caller) and map_size(state.pending_tools) == 0 and
       output_idle?(state) and InputSignal.ready?(state)
   end
+
+  # DataEvents also waits for the selected recognizer. An ended Gemini
+  # caller can be waiting indefinitely for an optional final. Retain its
+  # turn reference for late text and the stricter reconnect/origin checks.
+  @doc false
+  def platform_caller_idle?(nil), do: true
+  def platform_caller_idle?(%{ended?: true}), do: true
+  def platform_caller_idle?(_), do: false
 
   @doc false
   def settled?(:idle, true), do: true
