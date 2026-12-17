@@ -14,8 +14,7 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
     url: @url,
     timeout_seconds: 120,
     retry_limit: 1,
-    success_field: %{section: "crm", variable: "found"},
-    export_approved: true
+    success_field: %{section: "crm", variable: "found"}
   }
   def list(pin, "demo"), do: [Map.put(pin, :private, "excluded")]
   def resolve(pin, "demo", @url), do: {:ok, pin}
@@ -37,7 +36,7 @@ defmodule Vxpipe.Calls.DataRequestPolicyTest do
     refute Enum.any?(unconfigured.tools, &(&1.tool == "data_request"))
   end
 
-  test "resolve only explicitly approved exports and the correct tenant and URL" do
+  test "resolve a configured webhook without an approval flag and respect legacy opt-outs" do
     assert {:ok, %{"intake" => %{destination: @pin, settings: @binding}}} =
              DataRequestPolicy.resolve(participants(), "demo", options(@pin))
 

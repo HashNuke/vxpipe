@@ -18,7 +18,7 @@ function fixture(configured: boolean) {
   intake.variable_permissions = { crm_info: ["read"], appointment: ["read", "write"] };
   if (configured) intake.tools = { ...intake.tools, data_request: { type: "platform", tool: "data_request", conversation_mode: "non_blocking",
     settings: { url: destinations[0]!.url, timeout_seconds: 120, retry_limit: 1, success_field: { section: "crm_info", variable: "acquired" },
-      export_approved: true, evidence_sections: [], protected_tools: [], protected_transfers: [] } } };
+      protected_transfers: [] } } };
   document.source.call_variables = { sections: {
     crm_info: { schema: { type: "object", properties: {
       acquired: { type: ["boolean", "null"] }, matched: { type: "boolean" }, customer_name: { type: "string" },

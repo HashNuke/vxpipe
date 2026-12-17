@@ -11,10 +11,12 @@ defmodule Vxpipe.Calls.DataRequestPolicyLawsTest do
     law(unchanged(), expects: EditorToolCatalog.available?("hangup", false))
   end
 
-  # The flow parser supplies a boolean. Destination checks have separate integration tests.
-  laws "operator approval precedes export" do
-    law(no_consent(), expects: not DataRequestPolicy.approved?(false))
-    law(no_implicit_consent(), expects: not DataRequestPolicy.approved?(nil))
+  # Tenant and URL checks are covered separately. Older drafts can explicitly block export.
+  @default_export Vxpipe.CallEngine.Flow.DataRequest.__struct__().export_approved
+  laws "a configured request needs no additional checkbox" do
+    law(default(), expects: DataRequestPolicy.approved?(@default_export))
+    law(legacy_block(), expects: not DataRequestPolicy.approved?(false))
+    law(malformed(), expects: not DataRequestPolicy.approved?(nil))
     law(approved(), expects: DataRequestPolicy.approved?(true))
   end
 end

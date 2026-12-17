@@ -54,13 +54,13 @@ decision back to Vxpipe in a separate HTTP request.
 
 ### Register the receiver
 
-1. Open the agent's [Data request tool](flows/calling-tools.md#request-data-during-a-call).
+1. Open the agent's [Data request tool](flows/in-call-data-requests.md).
    Enter an HTTPS URL such as `https://crm.example.com/lookup`. Omit
    credentials and fragments. Vxpipe checks the resolved addresses on each
    delivery and rejects private networks, loopback and redirects.
-2. Review the sections the agent can read. The webhook receives those
-   sections and can update their declared fields, except for other agents'
-   success fields. Approve sharing and choose **Save tool**.
+2. Review the sections the agent can read and choose **Save tool**.
+   See [Webhook updates](flows/in-call-data-requests.md#webhook-updates)
+   for the fields the receiver can change.
 3. For a new URL, configure the receiver with the **Endpoint ID** and
    **Tenant public key**. Store the **Callback token** securely before
    choosing **Done**. You can only see the token once. Use it to
