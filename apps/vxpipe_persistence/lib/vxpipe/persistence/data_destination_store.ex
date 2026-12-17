@@ -1,6 +1,6 @@
 defmodule Vxpipe.Persistence.DataDestinationStore do
   @moduledoc """
-  Tenant-owned destinations. Replacing the URL or field policy requires a new
+  Tenant-owned webhook credentials. Replacing the URL requires a new
   destination. Key rotation preserves a pin, while disable permanently revokes it.
   """
   import Ecto.Query
@@ -9,13 +9,13 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   alias Vxpipe.Persistence.Schema.{DataDestination, Tenant}
   @private [log: false, telemetry_event: nil]
 
-  def create(ctx, tenant, url, fields) do
+  def create(ctx, tenant, url) do
     repo = ctx[:repo]
 
-    with :ok <- validate(url, fields),
+    with :ok <- validate(url),
          %Tenant{id: tenant_id} <- repo.get_by(Tenant, [key: tenant], @private) do
-      row = %DataDestination{id: PublicId.uuid(), tenant_id: tenant_id, url: url, fields: fields}
-      credentials = DataDestinationKeys.issue()
+      row = %DataDestination{id: PublicId.uuid(), tenant_id: tenant_id, url: url, fields: %{}}
+      credentials = DataDestinationKeys.issue(row.id)
 
       with {:ok, changes} <-
              encrypt(ctx, tenant, row, [credentials.signing_key], credentials.callback_token) do
@@ -57,7 +57,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
         join: t in Tenant,
         on: t.id == d.tenant_id,
         where: is_nil(d.disabled_at) and d.callback_digest == ^token_digest,
-        select: %{tenant: t.key, id: d.id, revision: d.revision, fields: d.fields, url: d.url}
+        select: %{tenant: t.key, id: d.id, revision: d.revision, url: d.url}
       )
 
     callback(repo.one(query, @private))
@@ -88,7 +88,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
 
   def rotate(ctx, tenant, id) do
     change(ctx, tenant, id, &active/1, fn row ->
-      keys = DataDestinationKeys.issue()
+      keys = DataDestinationKeys.issue(row.id)
 
       with {:ok, [previous | _]} <- decrypt(ctx, tenant, row),
            {:ok, changes} <-
@@ -157,10 +157,12 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
       )
 
   defp pin(tenant, row),
-    do: %{tenant: tenant, id: row.id, url: row.url, fields: row.fields, revision: row.revision}
+    do: %{tenant: tenant, id: row.id, url: row.url, revision: row.revision}
 
   defp digest(token), do: :crypto.hash(:sha256, token)
 
+  # The legacy field map is part of the authenticated ciphertext identity. Preserve
+  # it for old credentials. New webhooks store an empty map and grant no fields.
   defp identity(tenant, row) do
     %ProviderCredential{
       id: row.id,
@@ -195,11 +197,10 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
          do: {:ok, keys}
   end
 
-  defp validate(url, fields) do
-    with true <- is_binary(url) and byte_size(url) <= 2048,
+  defp validate(url) do
+    with true <- is_binary(url) and byte_size(url) <= 2048 and String.valid?(url),
          {:ok, %URI{scheme: "https", host: host, userinfo: nil, fragment: nil, port: port}}
-         when host not in [nil, ""] and port in 1..65535 <- URI.new(url),
-         true <- Vxpipe.Persistence.VariableWriteScope.valid?(fields) do
+         when host not in [nil, ""] and port in 1..65535 <- URI.new(url) do
       :ok
     else
       _ -> {:error, :invalid_destination}

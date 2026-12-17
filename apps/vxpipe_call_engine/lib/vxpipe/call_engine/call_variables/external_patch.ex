@@ -71,8 +71,7 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
            %{
              key: {:data_request, destination.id, id},
              source: :data_request,
-             request: request,
-             fields: request.binding.outputs
+             request: request
            }}
         end
 
@@ -249,17 +248,30 @@ defmodule Vxpipe.CallEngine.CallVariables.ExternalPatch do
   end
 
   defp permitted?(ledger, principal, section, patch, schema) do
-    allowed = Map.get(principal.fields, section, [])
     properties = Map.get(schema, "properties", %{})
 
     Enum.all?(Map.keys(patch), fn key ->
-      key in allowed and Map.has_key?(properties, key) and
-        Enum.all?(ledger.owners, fn {participant, owner} ->
-          owner.binding.settings.success_field != %{section: section, variable: key} or
-            match?(%{participant_id: ^participant}, principal.request)
+      declared? = Map.has_key?(properties, key)
+
+      protected? =
+        Enum.any?(ledger.owners, fn {participant, owner} ->
+          owner.binding.settings.success_field == %{section: section, variable: key} and
+            not match?(%{participant_id: ^participant}, principal.request)
         end)
+
+      case principal do
+        %{source: :data_request, request: request} ->
+          callback_field?(Map.has_key?(request.revisions, section), declared?, protected?)
+
+        %{source: :api, fields: grants} ->
+          declared? and not protected? and key in Map.get(grants, section, [])
+      end
     end)
   end
+
+  @doc false
+  def callback_field?(true, true, false), do: true
+  def callback_field?(_, _, _), do: false
 
   defp settle(ledger, nil, _, _, _), do: {:ok, ledger}
 

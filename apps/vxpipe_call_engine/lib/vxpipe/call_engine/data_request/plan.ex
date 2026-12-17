@@ -63,23 +63,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Plan do
       %{name: "data_request", type: :platform, action: Action, conversation_mode: :non_blocking},
       owner.tools["data_request"]
     ) and
-      voice_path?(owner) and valid_settings?(binding.settings) and
-      Enum.all?(binding.outputs, fn {section, values} ->
-        is_list(values) and is_list(binding.destination.fields[section]) and
-          Enum.all?(values, fn value ->
-            value in Map.get(binding.destination.fields, section, []) and
-              Enum.all?(plan.data_requests, fn
-                {^key, _} ->
-                  true
-
-                {_, %{settings: %DataRequest{success_field: field}}} ->
-                  field != %{section: section, variable: value}
-
-                _ ->
-                  false
-              end)
-          end)
-      end)
+      voice_path?(owner) and valid_settings?(binding.settings)
   end
 
   # Call startup validates each selected adapter. A missing selection is
@@ -120,23 +104,18 @@ defmodule Vxpipe.CallEngine.DataRequest.Plan do
              tenant: tenant,
              id: dest_id,
              revision: revision,
-             url: url,
-             fields: fields
+             url: url
            },
            settings: %DataRequest{
              export_approved: true,
              url: url,
              success_field: %{section: section, variable: variable}
-           },
-           outputs: outputs
+           }
          },
          plan
        ) do
     id == plan.flow_id and tenant == plan.tenant_id and is_binary(name) and name != "" and
       is_binary(dest_id) and dest_id != "" and positive?(revision) and positive?(version) and
-      is_map(outputs) and is_map(fields) and is_list(outputs[section]) and
-      variable in outputs[section] and
-      is_list(fields[section]) and variable in fields[section] and
       unseeded?(plan.call_variables.sections[section], variable)
   end
 

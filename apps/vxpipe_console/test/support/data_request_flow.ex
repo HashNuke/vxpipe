@@ -18,10 +18,6 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
   }
 
   @url "https://example.com/crm"
-  @fields %{
-    "crm_info" => ["acquired", "customer_id"],
-    "customer" => ["name", "tier", "marketing_opt_in"]
-  }
   @values %{
     "crm_info" => %{"acquired" => true, "customer_id" => "C42"},
     "customer" => %{"name" => "Sam", "tier" => "gold", "marketing_opt_in" => false}
@@ -29,7 +25,7 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
 
   def values, do: @values
 
-  def configure_flow(extra_fields \\ %{}, repository \\ {DataRequestStore, Repo}) do
+  def configure_flow(repository \\ {DataRequestStore, Repo}) do
     {:ok, keyring} = CredentialKeyring.new("local", %{"local" => :crypto.strong_rand_bytes(32)})
     store = [repo: Repo, keyring: keyring]
 
@@ -45,10 +41,9 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
     {:ok, tenant, key} = Calls.bootstrap_tenant("Local CRM", [:calls], options)
     {:ok, other, _} = Calls.bootstrap_tenant("Other CRM", [:calls], options)
 
-    {:ok, issued} =
-      DataDestinationStore.create(store, tenant.key, @url, Map.merge(@fields, extra_fields))
+    {:ok, issued} = DataDestinationStore.create(store, tenant.key, @url)
 
-    {:ok, foreign} = DataDestinationStore.create(store, other.key, @url, @fields)
+    {:ok, foreign} = DataDestinationStore.create(store, other.key, @url)
     {:ok, pin} = DataDestinationStore.resolve(store, tenant.key, @url)
     {:ok, draft} = Calls.save_flow(tenant.key, source(), options)
     assert draft.validation_errors == []

@@ -7,7 +7,6 @@ import { ServiceLogo } from "../ServiceLogo";
 import { capabilityLabels, type SetupProviderId } from "../setupCatalog";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { integrationQuery, parseCategories, type IntegrationCategory, type IntegrationConnection, type McpConnection } from "./inventoryApi";
-import { DataDestinations } from "./DataDestinations";
 import { CustomMcpDialog } from "./CustomMcpDialog";
 import { useInventory, type IntegrationFetch } from "./useInventory";
 import { useOAuthReturn, type RestoredMcpDialog } from "./useOAuthReturn";
@@ -18,9 +17,9 @@ const defaultFetch: IntegrationFetch = (input, init) => window.fetch(input, init
 const sessionExpired = () => window.location.assign("/auth/login");
 const localCategories: { id: string; name: string; count?: number }[] = [{ id: "connected", name: "Connected integrations" }, { id: "ai", name: "AI models" }, { id: "telephony", name: "Telephony" }];
 
-export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedirect, fetchImpl = defaultFetch, onSessionExpired = sessionExpired, onManage, onRemove, removingProvider, revision, csrfToken = "", canEdit = false, canEditApplications = canEdit, canManageMcps = false, canManageDestinations = false }: {
+export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedirect, fetchImpl = defaultFetch, onSessionExpired = sessionExpired, onManage, onRemove, removingProvider, revision, csrfToken = "", canEdit = false, canEditApplications = canEdit, canManageMcps = false }: {
   actorId?: string; onAuthorizationRedirect?: (url: string) => void;
-  csrfToken?: string; canEdit?: boolean; canEditApplications?: boolean; canManageMcps?: boolean; canManageDestinations?: boolean; tenantKey: string | null; fetchImpl?: IntegrationFetch; onSessionExpired?: () => void;
+  csrfToken?: string; canEdit?: boolean; canEditApplications?: boolean; canManageMcps?: boolean; tenantKey: string | null; fetchImpl?: IntegrationFetch; onSessionExpired?: () => void;
   onManage: (provider: SetupProviderId, connection?: IntegrationConnection) => void;
   onRemove?: (provider: SetupProviderId, bindingName: string) => void; removingProvider?: SetupProviderId | null; revision?: unknown;
 }) {
@@ -147,8 +146,6 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
             </article>;
           })}</div>}
         </section>}
-        {category === "connected" && tenantKey && canManageDestinations && csrfToken &&
-          <DataDestinations key={JSON.stringify([tenantKey, actorId])} tenant={tenantKey} csrf={csrfToken} fetchImpl={fetchImpl} expired={onSessionExpired} />}
         {data?.pagination && <nav className="mt-6 flex items-center justify-between gap-4" aria-label="Directory pages"><span className="text-sm text-[var(--admin-muted)]">{data.pagination.start}–{data.pagination.end} of {data.pagination.total}</span><div className="flex gap-2"><Button disabled={busy || !data.pagination.previous} onClick={() => selectCursor(data.pagination?.previous ?? null)}>Previous</Button><Button disabled={busy || !data.pagination.next} onClick={() => selectCursor(data.pagination?.next ?? null)}>Next</Button></div></nav>}
       </div>
     </div>

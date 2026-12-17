@@ -4,7 +4,6 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
   alias Vxpipe.Persistence.Schema.Tenant
 
   @url "https://example.com/crm"
-  @scope %{"crm" => ["found", "customer_id"]}
   setup do
     {:ok, keyring} =
       CredentialKeyring.new("current", %{"current" => :crypto.strong_rand_bytes(32)})
@@ -15,12 +14,13 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     %{ctx: [repo: Repo, keyring: keyring], tenant: "example-tenant-a"}
   end
 
-  test "tenant-scoped destination pins write scope and revision, separates callback and signing keys",
+  test "tenant-scoped webhook pins URL and revision, separates callback and signing keys",
        %{ctx: ctx, tenant: tenant} do
-    assert {:ok, issued} = DataDestinationStore.create(ctx, tenant, @url, @scope)
+    assert {:ok, issued} = DataDestinationStore.create(ctx, tenant, @url)
     assert {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
     assert pin.revision == 1
-    assert pin.fields == @scope
+    refute Map.has_key?(pin, :fields)
+    assert issued.id == pin.id
     assert {:error, :not_found} = DataDestinationStore.resolve(ctx, "example-tenant-b", @url)
     assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, issued.callback_token)
 
@@ -33,7 +33,10 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     refute inspect(issued) =~ issued.callback_token
 
     assert {:error, :not_found} =
-             DataDestinationStore.signing_keys(ctx, %{pin | fields: %{"other" => ["field"]}})
+             DataDestinationStore.signing_keys(
+               ctx,
+               Map.put(pin, :fields, %{"other" => ["field"]})
+             )
 
     assert {:error, :not_found} =
              DataDestinationStore.signing_keys(ctx, %{pin | url: "https://example.com/other"})
@@ -43,7 +46,7 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     ctx: ctx,
     tenant: tenant
   } do
-    {:ok, first} = DataDestinationStore.create(ctx, tenant, @url, @scope)
+    {:ok, first} = DataDestinationStore.create(ctx, tenant, @url)
     {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
     assert {:ok, second} = DataDestinationStore.rotate(ctx, tenant, pin.id)
 
@@ -72,8 +75,8 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     tenant: tenant
   } do
     other = "example-tenant-b"
-    {:ok, first} = DataDestinationStore.create(ctx, tenant, @url, @scope)
-    {:ok, second} = DataDestinationStore.create(ctx, other, @url, @scope)
+    {:ok, first} = DataDestinationStore.create(ctx, tenant, @url)
+    {:ok, second} = DataDestinationStore.create(ctx, other, @url)
     {:ok, pin} = DataDestinationStore.resolve(ctx, tenant, @url)
     {:ok, different} = DataDestinationStore.resolve(ctx, other, @url)
     assert {:ok, ^pin} = DataDestinationStore.authenticate(ctx, first.callback_token)
@@ -90,7 +93,7 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
     assert {:ok, ^different} = DataDestinationStore.authenticate(ctx, second.callback_token)
   end
 
-  test "malformed pins and non-JSON field names fail closed", %{ctx: ctx, tenant: tenant} do
+  test "malformed pins and unsafe webhook URLs fail closed", %{ctx: ctx, tenant: tenant} do
     for pin <- [
           %{},
           %{id: nil, tenant: tenant},
@@ -101,9 +104,16 @@ defmodule Vxpipe.Persistence.DataDestinationStoreTest do
       assert {:error, :not_found} = DataDestinationStore.signing_keys(ctx, pin)
     end
 
-    for field <- [<<255>>, "x\0y"] do
+    for url <- [
+          <<255>>,
+          "http://example.org",
+          "https://user@example.com",
+          "https://example.org/#pwd",
+          "https://example.com/x y",
+          123
+        ] do
       assert {:error, :invalid_destination} =
-               DataDestinationStore.create(ctx, tenant, @url, %{"crm" => [field]})
+               DataDestinationStore.create(ctx, tenant, url)
     end
   end
 end

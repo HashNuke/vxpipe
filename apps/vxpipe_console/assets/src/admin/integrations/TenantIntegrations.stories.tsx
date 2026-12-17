@@ -1,6 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, within } from "storybook/test";
-import type { Destination } from "./dataDestinationsApi";
 import { useMemo } from "react";
 import { MemoryRouter } from "react-router";
 import { IntegrationsApp } from "../../IntegrationsApp";
@@ -10,30 +8,11 @@ import { modelCatalogFixture } from "../modelCatalogFixtures";
 function fixture(initialConnected: boolean, readOnly: boolean, inventoryDelay: number) {
   let connected = initialConnected;
   let generation = 1;
-  let destinations: Destination[] = [{
-    id: "234f0ee6-f751-46ba-aa0d-9e2eaac5c321", url: "https://crm.example.com/lookup",
-    fields: { crm_info: ["acquired", "customer_id"], customer: ["name", "tier"] },
-  }];
   const tenant = { key: "fixture", name: "Fixture" };
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     if (path.includes("/integrations?") && inventoryDelay) await new Promise(resolve => setTimeout(resolve, inventoryDelay));
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (path.includes("/data-destinations")) {
-      if (readOnly) return new Response(null, { status: 403 });
-      if (init?.method === "GET") return Response.json({ destinations });
-      if (init?.method === "DELETE") {
-        destinations = destinations.filter(destination => !path.endsWith("/" + destination.id));
-        return new Response(null, { status: 204 });
-      }
-      if (path.endsWith("/retire-previous")) return new Response(null, { status: 204 });
-      const create = path.endsWith("/data-destinations");
-      if (create) {
-        if (destinations.some(destination => destination.url === body.url)) return new Response(null, { status: 409 });
-        destinations.push({ id: crypto.randomUUID(), url: body.url, fields: body.fields });
-      }
-      return Response.json({ signing_key: "whsec_storybook-example", callback_token: "vxd_storybook-example" }, { status: create ? 201 : 200 });
-    }
     const saved = () => ({ id: "fixture-mcp", tenant_key: tenant.key, server_name: "Fixture tools",
       endpoint: "https://mcp.example.test/mcp", auth_method: "none", generation, status: "connected", tool_count: 2, can_edit: !readOnly });
     if (path.endsWith("/mcp-discovery")) return Response.json({ discovery: { ...body, outcome: "anonymous", suggested_method: "none", server_name: "Fixture tools" } });
@@ -51,7 +30,7 @@ function fixture(initialConnected: boolean, readOnly: boolean, inventoryDelay: n
 function Preview({ connected = false, readOnly = false, inventoryDelay = 0 }: { connected?: boolean; readOnly?: boolean; inventoryDelay?: number }) {
   const fetchImpl = useMemo(() => fixture(connected, readOnly, inventoryDelay), [connected, readOnly, inventoryDelay]);
   return <StoryWorkspace path="/t/fixture/services" tenant={{ key: "fixture", name: "Fixture" }} theme="light"><MemoryRouter initialEntries={["/t/fixture/services"]}>
-    <IntegrationsApp scope={{ kind: "tenant", tenantKey: "fixture", tenantName: "Fixture" }} csrfToken="fixture" canEdit={!readOnly} canManageMcps={!readOnly} canManageDestinations={!readOnly} fetchImpl={fetchImpl} onNavigate={() => undefined} />
+    <IntegrationsApp scope={{ kind: "tenant", tenantKey: "fixture", tenantName: "Fixture" }} csrfToken="fixture" canEdit={!readOnly} canManageMcps={!readOnly} fetchImpl={fetchImpl} onNavigate={() => undefined} />
   </MemoryRouter></StoryWorkspace>;
 }
 const meta = { title: "Vxpipe/Console/Integrations/Production tenant inventory", component: Preview,
@@ -62,14 +41,6 @@ type Story = StoryObj<typeof meta>;
 export const Connect: Story = {};
 export const SlowNavigation: Story = { args: { connected: true, inventoryDelay: 3000 } };
 export const Connected: Story = { args: { connected: true } };
-export const DataRequests: Story = {
-  args: { connected: true },
-  async play({ canvasElement }) {
-    const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await body.findByRole("button", { name: "Manage destinations" }));
-    await body.findByText("https://crm.example.com/lookup");
-  },
-};
 export const ReadOnly: Story = { args: { connected: true, readOnly: true } };
 
 function InheritedPreview() {

@@ -1,5 +1,5 @@
 defmodule Vxpipe.Persistence.VariableWriteScope do
-  @moduledoc "Literal section and top-level field grants shared by API writers and webhook destinations."
+  @moduledoc "Literal section and top-level field grants for ordinary API writers."
 
   def valid?(fields),
     do: is_map(fields) and map_size(fields) > 0 and Enum.all?(fields, &valid_section?/1)

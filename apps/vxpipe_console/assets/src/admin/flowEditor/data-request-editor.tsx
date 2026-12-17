@@ -1,5 +1,8 @@
 import { useState } from "react";
-import type { InspectorProps, DataDestination } from "./inspectorTypes";
+import type { InspectorProps } from "./inspectorTypes";
+import { validWebhookUrl, type WebhookClient } from "./webhook-client";
+import { useWebhookCredentials } from "./use-webhook-credentials";
+import { WebhookCredentials } from "./webhook-credentials";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -12,11 +15,10 @@ import { booleanPaths } from "./keypad-actions";
 const names = (value: unknown) => Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
 const defaults = { url: "", field: "", timeout: "120", retries: "1", approved: false, evidence: [] as string[], transfers: [] as string[], tools: [] as string[] };
 type Settings = typeof defaults;
-const selectStyle = "mt-1.5 h-9 w-full rounded-md border border-control-border bg-background px-2 font-normal";
 const hint = "text-xs leading-5 text-muted-foreground";
 
-export function DataRequestEditor({ document, participantKey, onChange, onClose, destinations }: InspectorProps & {
-  participantKey: string; onClose: () => void; destinations: DataDestination[];
+export function DataRequestEditor({ document, participantKey, onChange, onClose, webhooks }: InspectorProps & {
+  participantKey: string; onClose: () => void; webhooks?: WebhookClient;
 }) {
   const owner = agent(document.source, participantKey);
   const existing = owner.tools?.data_request;
@@ -26,8 +28,9 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     approved: saved.export_approved, evidence: names(saved.evidence_sections), transfers: names(saved.protected_transfers), tools: names(saved.protected_tools),
   } : defaults);
   const [open, setOpen] = useState(false);
-  const available = destinations.length > 0;
-  const destination = destinations.find(item => item.url === draft.url);
+  const credentials = useWebhookCredentials(webhooks, draft.url);
+  const known = webhooks?.has(draft.url);
+  const validUrl = validWebhookUrl(draft.url);
   const readable = Object.entries(document.source.call_variables?.sections ?? {}).filter(([section]) =>
     names(owner.variable_permissions?.[section]).includes("read"));
   const taken = new Set(Object.entries(document.source.participants).flatMap(([key, participant]) =>
@@ -44,13 +47,12 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   const selected = fields.find(field => fieldLabel({ success_field: field }) === draft.field);
   const writable = selected && Object.values(document.source.participants).some(participant =>
     participant.type === "agent" && names(participant.variable_permissions?.[selected.section]).includes("write"));
-  const allowed = selected && names(destination?.fields[selected.section]).includes(selected.variable);
   const options = {
     evidence: readable.map(([key]) => key), transfers: owner.transfers ?? [],
     tools: Object.keys(owner.tools ?? {}).filter(name => name !== "data_request"),
   };
   const stale = (["evidence", "transfers", "tools"] as const).some(key => draft[key].some(value => !options[key].includes(value)));
-  const valid = !stale && selected && allowed && !writable && draft.approved && Number.isSafeInteger(Number(draft.timeout))
+  const valid = webhooks && validUrl && !credentials.busy && !stale && selected && !writable && draft.approved && Number.isSafeInteger(Number(draft.timeout))
     && Number(draft.timeout) > 0 && draft.retries !== "" && Number.isSafeInteger(Number(draft.retries)) && Number(draft.retries) >= 0;
 
   function choices(label: string, key: keyof typeof options) {
@@ -65,31 +67,45 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     </fieldset>;
   }
 
-  return <Dialog open onOpenChange={visible => { if (!visible) onClose(); }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto">
-    <form className="space-y-4 text-sm" onSubmit={event => {
+  function save() {
+    if (!valid || !selected) return;
+    onChange(setTool(document, participantKey, existing ? "data_request" : undefined, "data_request", {
+      type: "platform", tool: "data_request", conversation_mode: "non_blocking",
+      settings: { url: draft.url, success_field: selected, timeout_seconds: Number(draft.timeout), retry_limit: Number(draft.retries),
+        export_approved: true, evidence_sections: draft.evidence, protected_transfers: draft.transfers, protected_tools: draft.tools },
+    }));
+    onClose();
+  }
+
+  const issued = typeof credentials.view === "object";
+  return <Dialog open onOpenChange={visible => { if (!visible && !credentials.busy && !issued) onClose(); }}>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto p-4 sm:p-6" showCloseButton={!credentials.busy && !issued}>
+    {credentials.view ? <WebhookCredentials url={draft.url} state={credentials} onCreated={save} /> :
+    <form onSubmit={event => {
       event.preventDefault();
-      if (!valid || !selected) return;
-      onChange(setTool(document, participantKey, existing ? "data_request" : undefined, "data_request", {
-        type: "platform", tool: "data_request", conversation_mode: "non_blocking",
-        settings: { url: draft.url, success_field: selected, timeout_seconds: Number(draft.timeout), retry_limit: Number(draft.retries),
-          export_approved: true, evidence_sections: draft.evidence, protected_transfers: draft.transfers, protected_tools: draft.tools },
-      }));
-      onClose();
+      if (!valid) return;
+      if (known) save();
+      else void credentials.submit("create");
     }}>
+    <fieldset disabled={credentials.busy} className="min-w-0 space-y-3 sm:space-y-4">
     <DialogHeader className="text-left">
       <DialogTitle>{saved ? "Edit tool" : "Add tool"}</DialogTitle>
       <DialogDescription>platform · data_request</DialogDescription>
     </DialogHeader>
     <div className="space-y-1">
       <label className="block font-medium">Webhook URL (required)
-        <select required disabled={!available} className={selectStyle} value={draft.url}
-          onChange={event => setDraft({ ...draft, url: event.target.value, approved: false, field: "" })}>
-          <option value="">Choose an approved URL</option>
-          {available && destinations.map(({ url }) => <option key={url}>{url}</option>)}
-        </select>
+        <Input type="url" required autoComplete="off" maxLength={2048} className="mt-1.5 font-normal"
+          placeholder="https://example.com/webhook" value={draft.url} aria-invalid={!!draft.url && !validUrl}
+          onChange={event => {
+            credentials.show();
+            setDraft({ ...draft, url: event.target.value, approved: false });
+          }} />
       </label>
-      {!available && <p role="alert" className="text-destructive">Ask an admin to add an approved HTTPS URL.</p>}
+      {!webhooks ? <p role="alert" className="text-destructive">Webhook setup is unavailable.</p> :
+        draft.url && !validUrl ? <p role="alert" className="text-destructive">Enter an HTTPS URL without credentials or a fragment.</p> :
+        known ? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => credentials.show("manage")}>Manage credentials</Button> :
+        <p className={hint}>Save the tool to get a signing key and callback token for this URL.</p>}
+      {credentials.error && <p role="alert" className="text-destructive">{credentials.error}</p>}
     </div>
     <div className="space-y-1">
       <label className="block font-medium" id="success-label">Success field (required)</label>
@@ -114,7 +130,6 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
         </PopoverContent>
       </Popover>
       {writable && <p role="alert" className="text-destructive">Choose a section that no agent can write. Change section permissions in Data.</p>}
-      {selected && destination && !allowed && <p role="alert" className="text-destructive">This destination cannot update the selected field.</p>}
     </div>
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-3">
@@ -125,7 +140,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
           <Input className="mt-1.5 font-normal" required type="number" min={0} value={draft.retries} onChange={event => setDraft({ ...draft, retries: event.target.value })} />
         </label>
       </div>
-      <p className={hint}>The agent can retry after the timeout. Set 0 to disable retries.</p>
+      <p className={hint}>Set the retry limit to 0 to disable retries.</p>
     </div>
     {stale && <p role="alert" className="text-destructive">Clear unavailable selections under Protected actions.</p>}
     <details className="space-y-2">
@@ -135,16 +150,17 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
       {choices("Require success before use", "tools")}
     </details>
     <div className="space-y-2 rounded-md border p-3">
-      <p className="font-medium">Data sent to this destination</p>
-      <p className={hint}>Call and flow identifiers, caller details, visible caller messages and all readable variables. Audio is excluded.</p>
+      <p className="font-medium">Data shared with the webhook</p>
+      <p className={hint}>The webhook receives call and flow identifiers, caller details, visible caller messages and the sections below. It can update fields in these sections except other agents’ success fields.</p>
       {readable.map(([key, { schema }]) => <p key={key} className={hint + " wrap-anywhere"}>{key} · {Object.keys(schema.properties ?? {}).join(", ") || "All fields"}</p>)}
       <label className="flex items-center gap-2"><input type="checkbox" checked={draft.approved} onChange={event => setDraft({ ...draft, approved: event.target.checked })} />Approve sharing this data</label>
     </div>
     <DialogFooter className="flex-row justify-end">
       <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-      <Button type="submit" disabled={!valid}>Save tool</Button>
+      <Button type="submit" disabled={!valid}>{credentials.busy ? "Saving…" : "Save tool"}</Button>
     </DialogFooter>
-    </form>
+    </fieldset>
+    </form>}
     </DialogContent>
   </Dialog>;
 }

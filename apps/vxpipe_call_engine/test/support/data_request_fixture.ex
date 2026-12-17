@@ -50,6 +50,8 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
         do: %{settings | protected_transfers: ["billing"], protected_tools: ["lookup"]},
         else: settings
 
+    # Old plans could carry a URL-wide field list. The request must ignore it.
+    # The independent ordinary PATCH tests also reuse it for machine grants.
     outputs = %{
       "customer" => ["found", "id"],
       "intake" => ["note", "priority"],
@@ -68,8 +70,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
     binding = %{
       flow: %{flow_id: "support", name: "Support", published_version: 3},
       settings: settings,
-      destination: destination,
-      outputs: outputs
+      destination: destination
     }
 
     plan = %{plan | data_requests: %{"reception" => binding}}
@@ -85,7 +86,6 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
         }
 
         binding = put_in(binding.settings.success_field.variable, "verified")
-        binding = put_in(binding.outputs["customer"], ["verified", "id"])
 
         plan
         |> put_in([Access.key!(:participants), "second"], other)

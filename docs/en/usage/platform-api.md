@@ -218,9 +218,14 @@ Content-Type: application/json
 {"variables":{"crm_info":{"acquired":true,"customer_id":"C42"},"customer":{"tier":"gold"}}}
 ```
 
-The request ID identifies the agent that requested the data. Omit query
-parameters and the Idempotency-Key header. If your client supplies that
-header, its value must equal the request ID.
+The request ID identifies the requesting agent. You can update any declared
+top-level field in the sections included in that request's `variables`, even
+in a section the agent can only read. Other agents' success fields stay
+protected. Sharing a webhook URL across agents keeps these permissions
+separate. A disallowed field rejects the entire patch.
+
+Omit query parameters and the Idempotency-Key header. If your client supplies
+that header, its value must equal the request ID.
 
 Both this endpoint and the ordinary variable edit endpoint accept a
 nonempty `variables` object of at most 16 KiB when re-encoded as JSON.

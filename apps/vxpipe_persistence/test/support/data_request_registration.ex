@@ -69,7 +69,7 @@ defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
   end
 
   def destination(ctx, key) do
-    {:ok, _} = DataDestinationStore.create(ctx, key, @url, %{"crm" => ["found"]})
+    {:ok, _} = DataDestinationStore.create(ctx, key, @url)
     {:ok, pin} = DataDestinationStore.resolve(ctx, key, @url)
     pin
   end

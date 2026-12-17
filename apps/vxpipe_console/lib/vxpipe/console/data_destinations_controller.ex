@@ -1,12 +1,12 @@
 defmodule Vxpipe.Console.DataDestinationsController do
-  @moduledoc "Session-only management of a tenant’s approved data request destinations."
+  @moduledoc "Session-only management of a tenant’s data request webhook credentials."
   use Phoenix.Controller, formats: [:json]
   alias Vxpipe.Calls.DataDestinations
 
   def index(conn, _), do: perform(conn, :list)
 
-  def create(%{body_params: %{"url" => url, "fields" => fields} = body} = conn, _)
-      when map_size(body) == 2, do: perform(conn, {:create, url, fields})
+  def create(%{body_params: %{"url" => url} = body} = conn, _)
+      when map_size(body) == 1, do: perform(conn, {:create, url})
 
   def create(conn, _), do: error(conn, :invalid_destination)
   def rotate(conn, _), do: change(conn, :rotate)
@@ -21,12 +21,15 @@ defmodule Vxpipe.Console.DataDestinationsController do
   defp perform(%{query_string: "", path_params: %{"tenant_key" => tenant}} = conn, command) do
     case DataDestinations.manage(conn.assigns.user_principal, tenant, command) do
       {:ok, rows} when command == :list and is_list(rows) ->
-        json(conn, %{destinations: Enum.map(rows, &Map.take(&1, [:id, :url, :fields]))})
+        json(conn, %{destinations: Enum.map(rows, &Map.take(&1, [:id, :url]))})
 
-      {:ok, %{signing_key: key, callback_token: token}} ->
+      {:ok, %{id: id, signing_key: key, callback_token: token}} ->
         case issuance(elem(command, 0)) do
-          nil -> error(conn, :unavailable)
-          status -> conn |> put_status(status) |> json(%{signing_key: key, callback_token: token})
+          nil ->
+            error(conn, :unavailable)
+
+          status ->
+            conn |> put_status(status) |> json(%{id: id, signing_key: key, callback_token: token})
         end
 
       :ok ->
