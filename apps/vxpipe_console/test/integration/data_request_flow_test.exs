@@ -139,7 +139,11 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
     id = JSON.decode!(raw)["request_id"]
     assert header(headers, "webhook-id") == id
     assert [first] = String.split(header(headers, "webhook-signature"))
-    assert String.starts_with?(first, "v1,")
+    assert String.starts_with?(first, "v2a,")
+
+    {:ok, %{version: version}} =
+      DataDestinationStore.rotate_signing(c.store, c.tenant, c.issued.version)
+
     {:ok, rotated} = DataDestinationStore.rotate(c.store, c.tenant, c.pin.id)
     assert callback(c, id, c.issued).status == 401
     send(worker, {:deliver, old_receiver})
@@ -163,10 +167,11 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
              Req.post(receiver <> "/crm", headers: next, body: raw <> " ", retry: false)
 
     {:ok, old} =
-      Calls.DataRequestSignature.headers(
+      DataDestinationStore.sign_delivery(
+        c.store,
+        c.pin,
         id,
         raw,
-        [rotated.signing_key],
         System.system_time(:second) - 301
       )
 
@@ -181,7 +186,7 @@ defmodule Vxpipe.Console.Integration.DataRequestFlowTest do
              DataRequestStore.fetch(Repo, c.pin, id)
 
     resume(speaker, target.participant_id, id)
-    assert :ok = DataDestinationStore.retire_previous(c.store, c.tenant, c.pin.id)
+    assert {:ok, _} = DataDestinationStore.retire_signing(c.store, c.tenant, version)
     assert %{status: 200, body: %{"global_revision" => 1}} = callback(c, id, rotated)
     finish(c, active)
     refute_received {:test_agent_runtime_stream, _, _}

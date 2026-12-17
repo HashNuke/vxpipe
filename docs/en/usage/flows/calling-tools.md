@@ -90,10 +90,10 @@ agents can use this tool.
    sections, the receiver gets call and flow identifiers, caller details
    and visible caller messages. Select **Approve sharing this data** and
    **Save tool**.
-7. For a new URL, [store both credentials](../integrations.md#register-the-receiver)
-   in your receiver before choosing **Done**. Saving the tool sets up the
-   credentials immediately. Other agents in this tenant using the exact same
-   URL share those credentials. Each request carries its own section access.
+7. For a new URL, [configure the receiver](../integrations.md#register-the-receiver)
+   with the endpoint ID and tenant public key. Save the one-time callback
+   token before choosing **Done**. Other agents in this tenant using the
+   same URL share its registration. Each request carries its own section access.
 8. Set the agent prompt, give the flow a name, save it and publish it.
    Requests require a named publication. Recheck sharing when you change
    the URL, variable definitions or read permissions.

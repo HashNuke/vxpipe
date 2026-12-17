@@ -31,8 +31,9 @@ names and audio recording setting before using it with your tenant.
 4. In the flow editor, open **Account verification → Tools** and edit
    `data_request`. Enter the HTTPS `/webhook` URL. Only this agent can read
    `library_card`. Leave `verified` unset and use it as the success field.
-   Review the shared data, approve it and save the tool. Install the two
-   credentials shown for a new URL as described below, then choose **Done**.
+   Review the shared data, approve it and save the tool. Copy the endpoint ID,
+   tenant public key and one-time callback token into the receiver settings
+   described below, then choose **Done**.
    Save and validate the flow before publishing.
 
 ## Approve a demo renewal
@@ -43,12 +44,17 @@ process through your private environment before starting it.
 | Variable | Value |
 | --- | --- |
 | LIBRARY_API | Vxpipe HTTPS origin, without an API path |
-| LIBRARY_TENANT | Tenant key from the signed delivery |
-| LIBRARY_SIGNING_KEY | Destination's Standard Webhooks signing key |
+| LIBRARY_TENANT | Expected tenant key from Console |
+| LIBRARY_ENDPOINT_ID | Endpoint ID for this exact webhook URL |
+| LIBRARY_PUBLIC_KEYS | Tenant public key (`whpk_`), optionally followed by a space and the previous public key during rotation |
 | LIBRARY_CALLBACK_TOKEN | Separate destination callback token, sent as Bearer |
 
-Use one tenant, one webhook URL and one process. Keep credentials out of
-flow JSON, logs and URLs. Restart the sample after configuring them.
+Use one tenant, one webhook URL and one process. The sample verifies
+[Standard Webhooks v2a](../docs/en/usage/integrations.md#verify-a-delivery)
+with the configured endpoint ID and public key. Only Vxpipe signs deliveries.
+Reopen **Manage credentials** to copy the public values or rotate a lost
+token. Keep credentials out of flow JSON, logs and URLs. Restart the sample
+after changing settings, between calls.
 
 After a signed `POST /webhook`, open the printed loopback link in a trusted browser
 on the server machine. Opening the page approves immediately. Keep logs private.
@@ -75,4 +81,4 @@ uv run --with-requirements requirements.txt python -B -m unittest
 ```
 
 The tests use signed fixtures and a mock callback. With the umbrella's Lynx tools
-installed, `bash test/laws.sh` checks the separate acknowledgement model.
+installed, `bash test/laws.sh` checks the verification and acknowledgement models.

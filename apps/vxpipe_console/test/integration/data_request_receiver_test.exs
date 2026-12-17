@@ -4,10 +4,11 @@ defmodule Vxpipe.Console.Integration.DataRequestReceiverTest do
 
   @moduletag :integration
   @moduletag capture_log: true
+  @endpoint "234f0ee6-f751-46ba-aa0d-9e2eaac5c321"
   @id "84c6848e-dab5-4807-92e2-d38fb3b41cdb"
 
   test "a real HTTP callback precedes acknowledgement, redelivery posts only after an uncertain result" do
-    key = "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
+    {public, key} = :crypto.generate_key(:eddsa, :ed25519)
     token = "vxd_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
     seen = start_supervised!({Agent, fn -> %{} end})
     callback = serve(:callback, {__MODULE__, {self(), token}})
@@ -18,7 +19,8 @@ defmodule Vxpipe.Console.Integration.DataRequestReceiverTest do
         {Receiver,
          Receiver.init(
            tenant: "demo",
-           signing_keys: [key],
+           endpoint_id: @endpoint,
+           public_keys: ["whpk_" <> Base.encode64(public)],
            callback_token: token,
            origin: callback,
            seen: seen
@@ -29,7 +31,13 @@ defmodule Vxpipe.Console.Integration.DataRequestReceiverTest do
     raw = JSON.encode!(%{request_id: @id, tenant: "demo", expires_at: expiry})
 
     {:ok, headers} =
-      Vxpipe.Calls.DataRequestSignature.headers(@id, raw, [key], System.system_time(:second))
+      Vxpipe.Calls.DataRequestSignature.headers(
+        @endpoint,
+        @id,
+        raw,
+        [key],
+        System.system_time(:second)
+      )
 
     send_body = fn -> post(receiver, headers, raw) end
     first = Task.async(send_body)
@@ -56,6 +64,7 @@ defmodule Vxpipe.Console.Integration.DataRequestReceiverTest do
 
     {:ok, other} =
       Vxpipe.Calls.DataRequestSignature.headers(
+        @endpoint,
         @id,
         raw <> " ",
         [key],

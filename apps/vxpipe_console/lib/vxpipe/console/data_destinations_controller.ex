@@ -10,8 +10,16 @@ defmodule Vxpipe.Console.DataDestinationsController do
 
   def create(conn, _), do: error(conn, :invalid_destination)
   def rotate(conn, _), do: change(conn, :rotate)
-  def retire_previous(conn, _), do: change(conn, :retire_previous)
+  def verification(conn, _), do: perform(conn, :verification)
+  def rotate_signing(conn, _), do: change_signing(conn, :rotate_signing)
+  def retire_signing(conn, _), do: change_signing(conn, :retire_signing)
   def delete(conn, _), do: change(conn, :disable)
+
+  defp change_signing(%{body_params: %{"version" => version} = body} = conn, operation)
+       when map_size(body) == 1 and is_integer(version) and version > 0,
+       do: perform(conn, {operation, version})
+
+  defp change_signing(conn, _), do: error(conn, :invalid_destination)
 
   defp change(%{body_params: body, path_params: %{"id" => id}} = conn, operation)
        when map_size(body) == 0, do: perform(conn, {operation, id})
@@ -23,14 +31,19 @@ defmodule Vxpipe.Console.DataDestinationsController do
       {:ok, rows} when command == :list and is_list(rows) ->
         json(conn, %{destinations: Enum.map(rows, &Map.take(&1, [:id, :url]))})
 
-      {:ok, %{id: id, signing_key: key, callback_token: token}} ->
+      {:ok, %{id: id, public_keys: keys, version: version, callback_token: token}} ->
         case issuance(elem(command, 0)) do
           nil ->
             error(conn, :unavailable)
 
           status ->
-            conn |> put_status(status) |> json(%{id: id, signing_key: key, callback_token: token})
+            conn
+            |> put_status(status)
+            |> json(%{id: id, public_keys: keys, version: version, callback_token: token})
         end
+
+      {:ok, %{public_keys: keys, version: version}} ->
+        json(conn, %{public_keys: keys, version: version})
 
       :ok ->
         send_resp(conn, 204, "")
