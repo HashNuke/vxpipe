@@ -8,11 +8,19 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
     plan
     |> map_references(&wire_reference/1)
     |> omit_empty_requests()
+    |> omit_ordinary_call()
     |> :erlang.term_to_binary([:deterministic])
   end
 
   def upgrade(plan),
-    do: plan |> map_references(&upgrade_reference/1) |> Map.put_new(:data_requests, %{})
+    do:
+      plan
+      |> map_references(&upgrade_reference/1)
+      |> Map.put_new(:data_requests, %{})
+      |> Map.put_new(:diagnostic, false)
+
+  defp omit_ordinary_call(%{diagnostic: false} = plan), do: Map.delete(plan, :diagnostic)
+  defp omit_ordinary_call(plan), do: plan
 
   defp omit_empty_requests(%{data_requests: requests} = plan) when requests == %{},
     do: Map.delete(plan, :data_requests)

@@ -35,6 +35,13 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
            ),
          {:ok, call} <- PreparedCallFactory.build(revision, %{}, :telephony, options),
          :ok <- entry_caller(route.participant_ref, call.entry_caller),
+         :ok <-
+           Vxpipe.Calls.ProbePolicy.validate(
+             Keyword.get(options, :probe_actor),
+             event.provider_connection_id,
+             call,
+             options
+           ),
          {:ok, participant} <- Map.fetch(call.plan.participants, route.participant_ref),
          {:ok, repository} <- Repositories.fetch(options, :call_repository) do
       claim = %TelephonyAdmissionClaim{

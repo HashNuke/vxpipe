@@ -35,6 +35,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
   defstruct @enforce_keys ++
               [
                 data_requests: %{},
+                diagnostic: false,
                 tenant_timezone: "UTC",
                 credential_bindings: nil,
                 agent_protocol: nil,
@@ -144,6 +145,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
           call_id: String.t(),
           room_id: String.t(),
           transport: :web,
+          diagnostic: boolean(),
           entry_caller: String.t(),
           entry_receiver: String.t(),
           direction: :incoming | :outgoing,
