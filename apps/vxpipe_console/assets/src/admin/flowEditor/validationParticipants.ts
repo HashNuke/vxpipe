@@ -135,7 +135,7 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
         const list = settings[key];
         if (list !== undefined && (!Array.isArray(list) || list.some(value => typeof value !== "string") || new Set(list).size !== list.length)) fields.issue([...path, key], "must contain unique names");
       }
-      if (settings.export_approved !== undefined && settings.export_approved !== true) fields.issue([...path,"export_approved"], "reopen and save the data request tool");
+      if (settings.export_approved !== undefined && settings.export_approved !== true) fields.issue([...path,"export_approved"], "Review the shared sections, then select “Save tool”.");
       if (settings.timeout_seconds !== undefined) fields.integer(settings.timeout_seconds, [...path,"timeout_seconds"], 1, Number.MAX_SAFE_INTEGER);
       if (settings.retry_limit !== undefined) fields.integer(settings.retry_limit, [...path,"retry_limit"], 0, Number.MAX_SAFE_INTEGER);
     }
