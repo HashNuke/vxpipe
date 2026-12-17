@@ -107,7 +107,8 @@ defmodule Vxpipe.Persistence.Integration.CallHangupTransactionTest do
 
     commit(writer, monitor)
     assert {:ok, :cancel, bound} = Calls.bind_call_admission(claim, "owner", c.options)
-    assert bound.call == %{intent | incarnation_id: "owner"}
+    refute intent.incarnation_binding_verified
+    assert bound.call == %{intent | incarnation_id: "owner", incarnation_binding_verified: true}
 
     assert {:error, :call_unavailable} =
              Calls.mark_call_started(claim, "owner", DateTime.utc_now(), c.options)
