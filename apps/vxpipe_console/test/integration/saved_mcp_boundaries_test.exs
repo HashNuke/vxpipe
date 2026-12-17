@@ -184,7 +184,11 @@ defmodule Vxpipe.Console.Integration.SavedMCPBoundariesTest do
     configure_admission(c.options)
     active = admit_web_call(c, prepare_web_call(c, source(c.connection.id)))
     complete_lookup(c, active, "before-outage", "customer-42")
-    SavedMCPRepository.operations(repository)
+
+    assert {:authorize_effective, [c.tenant, c.connection.id, c.connection.generation]} in SavedMCPRepository.operations(
+             repository
+           )
+
     :ok = SavedMCPRepository.available(repository, false)
     {provider, _request} = model_input(c, active, "Find another customer.")
     reply_tool(provider, "during-outage", "customer-43")
