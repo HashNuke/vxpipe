@@ -76,3 +76,16 @@ test("passes the call recording status through to the snapshot", () => {
     status: "not_requested",
   });
 });
+
+test("parses measured streams, preserving unavailable loss and separating epochs", () => {
+  const valid = adminCallDetailsResponse();
+  const stream = { leg_id:"leg", stream_epoch:"a", participant_id:"caller", transport:"sip",
+    direction:"inbound", codec:"pcmu", observation:"local", duration_ms:1200,
+    expected:60, missing:1, jitter_ms:2, peak_jitter_ms:3, underruns:null, missing_audio_ms:null,
+    buffer:null, partial:false, stale:false, final:true };
+  const inspection = { ...valid.inspection, audio_quality: [stream, {...stream, stream_epoch:"b", expected:0, missing:0}] };
+  const quality = parseAdminCallDetails({...valid, inspection}).snapshot.audioQuality;
+  expect(quality?.legs).toHaveLength(2);
+  expect(quality?.legs[0]?.inbound).toMatchObject({packetLossPercent:1.67, observation:"Local", coverageMs:1200});
+  expect(quality?.legs[1]?.inbound?.packetLossPercent).toBeNull();
+});
