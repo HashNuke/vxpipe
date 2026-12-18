@@ -5,13 +5,45 @@ import type { Visibility } from "./types";
 const levels = [{ value: "hidden", label: "Hidden" }, { value: "metadata", label: "Metadata" }, { value: "full", label: "Full" }];
 export function AdvancedPanel({ document, onChange, issues }: InspectorProps) {
   const { source, readOnly } = document;
+  return <AdvancedPanelView schema={source.schema_version} readOnly={readOnly} issues={issues}
+    visibility={source.tool_visibility ?? "hidden"} duration={source.limits?.max_duration_ms}
+    timeout={source.transfer_policy?.attempt_timeout_ms}
+    onVisibility={value => onChange(editSource(document, next => {
+      if (value === "hidden") delete next.tool_visibility;
+      else next.tool_visibility = value as Visibility;
+    }))}
+    onDuration={value => onChange(editSource(document, next => {
+      next.limits ??= {};
+      if (value === undefined) delete next.limits.max_duration_ms;
+      else next.limits.max_duration_ms = value;
+    }))}
+    onTimeout={value => onChange(editSource(document, next => {
+      next.transfer_policy ??= {};
+      if (value === undefined) delete next.transfer_policy.attempt_timeout_ms;
+      else next.transfer_policy.attempt_timeout_ms = value;
+    }))}
+  />;
+}
+
+export function AdvancedPanelView({
+  schema, readOnly, issues, visibility, duration, timeout, onVisibility, onDuration, onTimeout,
+}: Pick<InspectorProps, "issues"> & {
+  schema: string;
+  readOnly: boolean;
+  visibility: Visibility;
+  duration?: number;
+  timeout?: number;
+  onVisibility: (value: string) => void;
+  onDuration: (milliseconds?: number) => void;
+  onTimeout: (milliseconds?: number) => void;
+}) {
   return <fieldset disabled={readOnly} className="space-y-5">
-    <p className="text-xs text-muted-foreground">Schema {source.schema_version}</p>
-    <ChoiceField layout="responsive-inline" labelClassName="sm:w-60" label="Default tool visibility" path={["tool_visibility"]} issues={issues} disabled={readOnly} value={source.tool_visibility ?? "hidden"} choices={levels}
-      onChange={(value) => onChange(editSource(document, (next) => { if (value === "hidden") delete next.tool_visibility; else next.tool_visibility = value as Visibility; }))} />
-    <DurationField layout="responsive-inline" labelClassName="sm:w-60" label="Max call duration (seconds)" path={["limits", "max_duration_ms"]} issues={issues} disabled={readOnly} hint="Leave blank to use the runtime default." value={source.limits?.max_duration_ms}
-      onChange={(value) => onChange(editSource(document, (next) => { next.limits ??= {}; if (value === undefined) delete next.limits.max_duration_ms; else next.limits.max_duration_ms = value; }))} />
-    <DurationField layout="responsive-inline" labelClassName="sm:w-60" label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={readOnly} hint="1–120 seconds. Leave blank to use the runtime default." value={source.transfer_policy?.attempt_timeout_ms}
-      onChange={(value) => onChange(editSource(document, (next) => { next.transfer_policy ??= {}; if (value === undefined) delete next.transfer_policy.attempt_timeout_ms; else next.transfer_policy.attempt_timeout_ms = value; }))} />
+    <p className="text-xs text-muted-foreground">Schema {schema}</p>
+    <ChoiceField layout="responsive-inline" labelClassName="sm:w-60" label="Default tool visibility" path={["tool_visibility"]} issues={issues} disabled={readOnly} value={visibility} choices={levels}
+      onChange={onVisibility} />
+    <DurationField layout="responsive-inline" labelClassName="sm:w-60" label="Max call duration (seconds)" path={["limits", "max_duration_ms"]} issues={issues} disabled={readOnly} hint="Leave blank to use the runtime default." value={duration}
+      onChange={onDuration} />
+    <DurationField layout="responsive-inline" labelClassName="sm:w-60" label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={readOnly} hint="1–120 seconds. Leave blank to use the runtime default." value={timeout}
+      onChange={onTimeout} />
   </fieldset>;
 }
