@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { MemoryRouter } from "react-router";
 import { StoryWorkspace } from "../stories/StoryWorkspace";
 import { IntegrationsApp } from "../../IntegrationsApp";
-import { fixtureTenant, tenantDirectoryFixture } from "./tenantDirectoryFixture";
+import { fixtureTenant, tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import type { Theme } from "../authentication/types";
 
 const saved = { id: "saved-tools", tenant_key: "fixture", endpoint: "https://mcp.example.test/mcp", server_name: "Team tools", auth_method: "none", generation: 1, status: "connected", tool_count: 0, can_edit: true };

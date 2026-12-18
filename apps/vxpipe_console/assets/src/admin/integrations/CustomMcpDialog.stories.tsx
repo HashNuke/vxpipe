@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { userEvent, within } from "storybook/test";
 import { IntegrationsApp } from "../../IntegrationsApp";
 import type { Theme } from "../authentication/types";
-import { fixtureTenant, tenantDirectoryFixture } from "./tenantDirectoryFixture";
+import { fixtureTenant, tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import { StoryWorkspace } from "../stories/StoryWorkspace";
 import type { OAuthMethod } from "./oauthForm";
 

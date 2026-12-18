@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { StoryWorkspace } from "../stories/StoryWorkspace";
 import { IntegrationsApp } from "../../IntegrationsApp";
-import { fixtureTenant, tenantDirectoryFixture } from "./tenantDirectoryFixture";
+import { fixtureTenant, tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import type { Theme } from "../authentication/types";
 import { saveOAuthDraft } from "./oauthDraft";
 

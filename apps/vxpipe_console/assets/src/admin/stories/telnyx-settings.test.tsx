@@ -24,7 +24,7 @@ test("the empty SIP fixture leaves saved logins out", async () => {
 test.each([TelnyxCredentials.args, TelnyxInheritedCredentials.args])(
   "SIP settings require a tenant-owned key for $scenario", async (args) => {
     render(<settings.component {...settings.args} {...args} />);
-    fireEvent.click(await screen.findByRole("button", { name: args.scenario === "telnyx-credentials" ? "Connect Telnyx" : "Edit Telnyx" }));
+    fireEvent.click(await screen.findByRole("button", { name: args?.scenario === "telnyx-credentials" ? "Connect Telnyx" : "Edit Telnyx" }));
     fireEvent.mouseDown(await screen.findByRole("tab", { name: "SIP credentials" }), { button: 0 });
     expect(screen.getByText(/Save this tenant’s own Telnyx API key/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add credentials" })).toBeNull();

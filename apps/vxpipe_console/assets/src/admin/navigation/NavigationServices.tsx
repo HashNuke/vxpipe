@@ -2,7 +2,7 @@ import { AdminLayoutContext } from "../AdminLayoutContext";
 import { useMemo } from "react";
 import { DirectoryRouter } from "../integrations/DirectoryRouter";
 import { IntegrationsApp } from "../../IntegrationsApp";
-import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
+import { tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import type { SetupTenant } from "../setupCatalog";
 
 export function NavigationServices({ tenant, platform = false, readOnly = false, canEditCredentials = !readOnly, onNavigate, category, configured = true }: {

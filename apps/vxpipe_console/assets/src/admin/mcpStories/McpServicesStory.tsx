@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { IntegrationsApp } from "../../IntegrationsApp";
 import { DirectoryRouter } from "../integrations/DirectoryRouter";
-import { fixtureTenant } from "../integrations/tenantDirectoryFixture";
+import { fixtureTenant } from "../stories/tenantDirectoryFixture";
 import { StoryWorkspace } from "../stories/StoryWorkspace";
 import { directoryFixture, initialCategory } from "./directoryFixture";
 import type { Scenario } from "./fixtures";

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { DirectoryRouter } from "./integrations/DirectoryRouter";
 import { IntegrationsApp } from "../IntegrationsApp";
 import { serviceFixture, type ServiceFixtureScenario } from "./serviceFixtures";
-import { tenantDirectoryFixture } from "./integrations/tenantDirectoryFixture";
+import { tenantDirectoryFixture } from "./stories/tenantDirectoryFixture";
 import type { SetupTenant } from "./setupCatalog";
 
 const submitStates = ["validation-error", "submission-pending", "save-failure", "duplicate-conflict", "save-success"];

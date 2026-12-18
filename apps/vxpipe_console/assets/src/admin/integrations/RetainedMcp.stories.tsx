@@ -5,7 +5,7 @@ import { userEvent, within } from "storybook/test";
 import { IntegrationsApp } from "../../IntegrationsApp";
 import { StoryWorkspace } from "../stories/StoryWorkspace";
 import type { Theme } from "../authentication/types";
-import { fixtureTenant, tenantDirectoryFixture } from "./tenantDirectoryFixture";
+import { fixtureTenant, tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import { saveOAuthDraft } from "./oauthDraft";
 
 type Scenario = "custom" | "listed" | "connected" | "cancelled_oauth";

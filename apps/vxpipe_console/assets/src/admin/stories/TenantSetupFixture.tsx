@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { IntegrationsApp } from "../../IntegrationsApp";
 import { DirectoryRouter } from "../integrations/DirectoryRouter";
-import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
+import { tenantDirectoryFixture } from "./tenantDirectoryFixture";
 import { OnboardingPage } from "../OnboardingPage";
 import type { OnboardingScenario } from "./SetupStory";
 type SipPreview = "saved" | "empty" | "add";
