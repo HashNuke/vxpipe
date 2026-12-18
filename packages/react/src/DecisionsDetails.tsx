@@ -1,7 +1,10 @@
 import type { GuardrailAttempt, GuardrailEvaluation } from "@vxpipe/core";
 import { useEffect, useRef } from "react";
-import { attemptsFor, decisionEvents, decisionTotals, failedQuestions, questionsFor, type DecisionsGroup } from "./decisionsMetrics.js";
+import { decisionEvents, decisionTotals, type DecisionsGroup } from "./decisionsMetrics.js";
 
+import { projectDecisionGroup, type DecisionCheck } from "./decisionDetailsProjection.js";
+
+type DetailGroup = ReturnType<typeof projectDecisionGroup>;
 const format = (value: number) => value.toLocaleString();
 const count = (n: number, singular: string, plural = singular + "s") => `${format(n)} ${n === 1 ? singular : plural}`;
 const readable = (value: string) => value[0]!.toUpperCase() + value.slice(1).replaceAll("_", " ");
@@ -21,12 +24,8 @@ function Attempt({ attempt }: { attempt: GuardrailAttempt }) {
   </li>;
 }
 
-function Check({ check, onShowGuardrail }: { check: GuardrailEvaluation; onShowGuardrail?: (id: string) => void }) {
-  const questions = questionsFor(check);
-  const attempts = attemptsFor(check);
-  const failed = failedQuestions(check);
-  const hasTurn = !!(check.sourceTurnId || check.responseTurnId);
-  const model = [check.actualProvider, check.actualModel].filter(Boolean).join(" · ");
+function Check({ check, onShowGuardrail }: { check: DecisionCheck; onShowGuardrail?: (id: string) => void }) {
+  const { questions, attempts, failed, hasTurn, model } = check;
   return <details className="vx-decisions-check" data-outcome={check.outcome}>
     <summary><strong>{decisionEvents[check.event]}</strong> · {readable(check.outcome)}
       {check.outcome === "blocked" && failed !== undefined && ` · ${failed} of ${questions.length} questions failed`}
@@ -38,12 +37,12 @@ function Check({ check, onShowGuardrail }: { check: GuardrailEvaluation; onShowG
       {check.transferInvocationId && <p>Transfer {check.transferInvocationId}{check.destinationParticipantId && " · To " + check.destinationParticipantId}{check.transferOutcome && " · " + readable(check.transferOutcome)}</p>}
       {!hasTurn && !check.transferInvocationId && <p>Turn unavailable</p>}
       {check.errorCode && <p>{readable(check.errorCode)}</p>}
-      {check.checkedText && !check.contentUnavailable && <p>{check.event === "before_turn" ? "Checked input" : check.outcome === "blocked" ? "Withheld draft" : "Checked candidate"} · {check.checkedText}</p>}
+      {check.checkedText && <p>{check.event === "before_turn" ? "Checked input" : check.outcome === "blocked" ? "Withheld draft" : "Checked candidate"} · {check.checkedText}</p>}
       {model && <p>Reported by {model}</p>}
       {onShowGuardrail && <button type="button" className="vx-decisions-link" onClick={() => onShowGuardrail(check.id)}>
         {hasTurn ? "Show evaluation in conversation" : "Show evaluation in private activity"}</button>}
-      {check.contentUnavailable || (check.questionIds?.length ?? 0) > questions.length || !questions.length ?
-        <p>Question details unavailable{check.contentUnavailable === "denied" && " under the call’s history permissions"}.</p> : null}
+      {check.missingQuestions ?
+        <p>Question details unavailable{check.denied && " under the call’s history permissions"}.</p> : null}
       {questions.length > 0 && <ol className="vx-decisions-list">{questions.map(q =>
         <li key={q.id}><strong>{q.question ?? "Question unavailable"}</strong>
           <p>{readable(q.outcome)} · Required {readable(q.requiredAnswer)} · Answer {q.inferredAnswer ? readable(q.inferredAnswer) : "unavailable"}</p>
@@ -53,45 +52,36 @@ function Check({ check, onShowGuardrail }: { check: GuardrailEvaluation; onShowG
         </li>)}</ol>}
       <h4>API attempts</h4>
       {attempts.length > 0 && <ol className="vx-decisions-list">{attempts.map(attempt => <Attempt key={attempt.id} attempt={attempt} />)}</ol>}
-      {check.attemptIds?.some(id => !attempts.some(attempt => attempt.id === id)) ?
+      {check.missingAttempts ?
         <p>Some submitted requests have no attempt detail.</p> : attempts.length === 0 && <p>No recorded API attempts.</p>}
     </div>
   </details>;
 }
 
-function TurnChecks({ checks, onShowGuardrail }: { checks: GuardrailEvaluation[]; onShowGuardrail?: (id: string) => void }) {
-  const byOwner = new Map<string, GuardrailEvaluation[]>();
-  for (const check of checks) {
-    const turn = check.event === "before_turn" ? check.sourceTurnId : check.responseTurnId ?? check.sourceTurnId;
-    const owner = turn ? "Turn " + turn : check.transferInvocationId ? "Transfer " + check.transferInvocationId : "Unassigned checks";
-    const entries = byOwner.get(owner) ?? [];
-    entries.push(check);
-    byOwner.set(owner, entries);
-  }
-  return [...byOwner].map(([owner, entries]) => {
-    const totals = decisionTotals(entries);
-    return <section className="vx-decisions-owner" key={owner} aria-label={owner}>
-      <h4>{owner}</h4>
-      <p>{count(totals.evaluations, "evaluation")} · {count(totals.requests, "API request")}</p>
-      {entries.map(check => <Check key={check.id} check={check} onShowGuardrail={onShowGuardrail} />)}
-    </section>;
-  });
-}
-
-function Timing({ label, values }: { label: string; values: number[] }) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-  return <p>{label} · Median {duration(median)} · p95 {duration(sorted[Math.ceil(sorted.length * 0.95) - 1]!)} · {count(sorted.length, "measurement")}</p>;
+function Timing({ label, summary }: { label: string; summary: DetailGroup["gate"] }) {
+  if (!summary) return null;
+  return <p>{label} · Median {duration(summary.median)} · p95 {duration(summary.p95)} · {count(summary.count, "measurement")}</p>;
 }
 
 export function DecisionsDetails({ checks, group, participantName, id, onShowGuardrail, unlinkedRequests, rewrites }: {
   checks: GuardrailEvaluation[]; unlinkedRequests: number; rewrites: number; group?: DecisionsGroup; participantName?: string; id: string; onShowGuardrail?: (id: string) => void;
 }) {
+  const totals = decisionTotals(checks);
+  return <DecisionsDetailsView {...{ participantName, id, onShowGuardrail, rewrites }}
+    totals={{ ...totals, requests: totals.requests + unlinkedRequests,
+      retries: unlinkedRequests > 0 ? undefined : totals.retries }} group={group && projectDecisionGroup(group)} />;
+}
+
+export function DecisionsDetailsView({ totals, group, participantName, id, onShowGuardrail, rewrites }: {
+  totals: ReturnType<typeof decisionTotals>;
+  group?: DetailGroup;
+  participantName?: string;
+  id: string;
+  onShowGuardrail?: (id: string) => void;
+  rewrites: number;
+}) {
   const target = useRef<HTMLElement>(null);
   useEffect(() => { if (group) target.current?.focus(); }, [group?.key]);
-  const totals = decisionTotals(checks);
   return <section className="vx-decisions-details" aria-label="Decisions detail" id={id}>
     <h2>Decisions</h2>
     <div className="vx-decisions-totals">
@@ -99,23 +89,23 @@ export function DecisionsDetails({ checks, group, participantName, id, onShowGua
       {totals.errors > 0 && <span>{count(totals.errors, "checker error")}</span>}
       {totals.cancelled > 0 && <span>{count(totals.cancelled, "cancellation")}</span>}
       <span>{totals.failed === undefined ? "Question counts unavailable" : count(totals.failed, "failed question")}</span>
-      <span>{count(totals.requests + unlinkedRequests, "API request")}</span>
-      {totals.retries === undefined || unlinkedRequests > 0 ? <span>Retry count unavailable</span> : totals.retries > 0 && <span>{count(totals.retries, "transport retry", "transport retries")}</span>}
+      <span>{count(totals.requests, "API request")}</span>
+      {totals.retries === undefined ? <span>Retry count unavailable</span> : totals.retries > 0 && <span>{count(totals.retries, "transport retry", "transport retries")}</span>}
       {rewrites > 0 && <span>{count(rewrites, "LLM rewrite")}</span>}
     </div>
     {group && <section ref={target} tabIndex={-1} aria-label={participantName + " · " + group.model}>
       <h3>{participantName} · {group.model}</h3>
-      <div className="vx-decisions-counts">{Object.entries(decisionEvents).map(([key, label]) => {
-        const matches = group.checks.filter(check => check.event === key);
-        if (!matches.length) return null;
-        const outcomes = new Map<string, number>();
-        for (const check of matches) outcomes.set(check.outcome, (outcomes.get(check.outcome) ?? 0) + 1);
-        return <p key={key}>{label} · {[...outcomes].map(([outcome, n]) => n + " " + outcome.replaceAll("_", " ")).join(" · ")}</p>;
-      })}
-      <Timing label="Gate latency" values={group.checks.flatMap(c => c.durationMs === undefined ? [] : [c.durationMs])} />
-      <Timing label="API latency" values={group.checks.flatMap(c => attemptsFor(c).flatMap(a => a.durationMs === undefined ? [] : [a.durationMs]))} />
+      <div className="vx-decisions-counts">{group.events.map(({ key, label, outcomes }) =>
+        <p key={key}>{label} · {outcomes.map(([outcome, n]) => n + " " + outcome.replaceAll("_", " ")).join(" · ")}</p>)}
+      <Timing label="Gate latency" summary={group.gate} />
+      <Timing label="API latency" summary={group.api} />
       </div>
-      <TurnChecks checks={group.checks} onShowGuardrail={onShowGuardrail} />
+      {group.owners.map(({ owner, totals, entries }) =>
+        <section className="vx-decisions-owner" key={owner} aria-label={owner}>
+          <h4>{owner}</h4>
+          <p>{count(totals.evaluations, "evaluation")} · {count(totals.requests, "API request")}</p>
+          {entries.map(check => <Check key={check.id} check={check} onShowGuardrail={onShowGuardrail} />)}
+        </section>)}
     </section>}
   </section>;
 }
