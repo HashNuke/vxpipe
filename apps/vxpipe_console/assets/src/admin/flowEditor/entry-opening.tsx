@@ -1,5 +1,5 @@
 import { Button } from "../components/ui/button";
-import type { CapabilitySelection } from "./types";
+import type { CapabilitySelection, EntryOpening as Opening } from "./types";
 import type { ModelCatalog } from "../modelCatalog";
 import { CapabilityFields } from "./capability-fields";
 import { ChoiceField, TextField } from "./editor-fields";
@@ -13,7 +13,7 @@ export function EntryOpening({ document, onChange, issues, catalog }: Props) {
   const { source, readOnly } = document;
   const entry = source.participants.__entry__;
   const opening = entry?.opening;
-  const type = opening?.type ?? "none";
+
 
   function changeOpening(next: "none" | "text" | "file_url") {
     onChange(editSource(document, (draft) => {
@@ -62,6 +62,25 @@ export function EntryOpening({ document, onChange, issues, catalog }: Props) {
   const callTts = source.defaults?.capabilities?.text_to_speech;
   const override = entry?.capabilities?.text_to_speech;
 
+  return <EntryOpeningView {...{ opening, readOnly, issues, catalog, override, callTts,
+    changeOpening, changeText, changeUrl, changeVoice }} languages={source.conversation_languages} />;
+}
+
+export function EntryOpeningView({ opening, readOnly, issues, catalog, override, callTts, languages,
+  changeOpening, changeText, changeUrl, changeVoice }: {
+  opening?: Opening;
+  readOnly: boolean;
+  issues?: InspectorProps["issues"];
+  catalog: ModelCatalog;
+  override?: CapabilitySelection;
+  callTts?: CapabilitySelection;
+  languages?: string[];
+  changeOpening: (next: "none" | "text" | "file_url") => void;
+  changeText: (text: string) => void;
+  changeUrl: (url: string) => void;
+  changeVoice: (selection?: CapabilitySelection) => void;
+}) {
+  const type = opening?.type ?? "none";
   return <section className="space-y-4 rounded-md border border-border/70 bg-muted/30 p-3" aria-label="Entry opening">
     <ChoiceField label="Opening" path={["participants", "__entry__", "opening"]} issues={issues} disabled={readOnly} value={type}
       choices={[{ value: "none", label: "None" }, { value: "text", label: "Text" }, { value: "file_url", label: "Audio file URL" }]}
@@ -74,7 +93,7 @@ export function EntryOpening({ document, onChange, issues, catalog }: Props) {
         {override ? <Button type="button" size="sm" variant="outline" disabled={readOnly} onClick={() => changeVoice()}>
           Use call voice
         </Button> : callTts && <p className="text-xs text-muted-foreground">Using the call’s Text-to-Speech voice.</p>}
-        <CapabilityFields conversationLanguages={source.conversation_languages} kind="text_to_speech"
+        <CapabilityFields conversationLanguages={languages} kind="text_to_speech"
           path={["participants", "__entry__", "capabilities", "text_to_speech"]}
           value={override ?? callTts} inherited={callTts} catalog={catalog} issues={issues} disabled={readOnly}
           onChange={changeVoice} />
