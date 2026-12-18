@@ -207,30 +207,64 @@ function CapabilityEditor({ kind, path, value, onChange, catalog, modelClient: m
   const languages = value?.provider === "sarvam" ? model?.languages : undefined;
   const preferences = conversationLanguages ?? value?.languages ?? [];
   const locale = languages && (preferences.map(tag => languages.values.find(code => code === tag || code === tag + "-IN")).find(Boolean) ?? languages.default);
+  function onProvider(provider: string) {
+    if (provider === inherited?.provider) { requestRef.current++; setPendingProvider(null); setFailedProvider(null); onChange(undefined); return; }
+    if (!provider) { requestRef.current++; setPendingProvider(null); setFailedProvider(null); onChange(undefined); return; }
+    if (selectKnownProvider(provider)) return;
+    selectAsyncProvider(provider);
+  }
+  function onModel(id: string) {
+    const selected = models.find((model) => model.id === id);
+    if (selected && value && id !== value.model) {
+      if (kind !== "text_to_speech" && value.provider === inherited?.provider && id === inherited.model) { onChange(undefined); return; }
+      const next = { ...value };
+      delete next.options;
+      delete next.languages;
+      onChange({ ...next, ...selectionForModel(value.provider, selected, kind) });
+    }
+  }
+  return <CapabilityFieldsView {...{ path, issues, disabled, models, modelsLoading, summary, locale, loadError, retryLoad, onProvider, onModel }}
+    provider={activeProvider ?? ""}
+    providerChoices={[...(inherited ? [] : [{ value: "", label: defaultLabel, disabled: defaultDisabled }]), ...providerChoices]}
+    model={pendingProvider ? "" : value?.model ?? ""}
+    voiceLoading={modelsLoading && (kind === "text_to_speech" || kind === "speech_to_speech")}
+    voiceField={value && !pendingProvider && <>
+      {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
+        ? <VoiceField languages={preferences} filterLanguages={model?.languages?.values} client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
+          defaultVoice={kind === "speech_to_speech" ? defaultVoice : undefined} value={typeof voice === "string" ? voice : ""} onChange={voice => onChange({ ...value, options: { ...value.options, [voices.parameter]: voice } })} />
+        : <UnavailableVoice hasVoice={Boolean(typeof voice === "string" && voice)} />)}
+    </>} />;
+}
+
+export function CapabilityFieldsView({ path, issues, disabled, provider, providerChoices, model, models,
+  modelsLoading, summary, locale, loadError, retryLoad, onProvider, onModel, voiceLoading, voiceField }: {
+  path: string[];
+  issues?: SourceIssue[];
+  disabled?: boolean;
+  provider: string;
+  providerChoices: { value: string; label: string; disabled?: boolean }[];
+  model: string;
+  models: ModelDescriptor[];
+  modelsLoading: boolean;
+  summary?: string | null;
+  locale?: string;
+  loadError?: string | null;
+  retryLoad: () => void;
+  onProvider: (provider: string) => void;
+  onModel: (id: string) => void;
+  voiceLoading: boolean;
+  voiceField?: React.ReactNode;
+}) {
   return <fieldset disabled={disabled} className="@container grid min-w-0 grid-cols-1 gap-4 [&_[data-field-path]]:space-y-1.5 [&_[data-slot=label]]:text-xs [&_[data-slot=label]]:text-muted-foreground">
     <div className="grid grid-cols-1 items-start gap-3 @sm:grid-cols-2">
       <ChoiceField label="Provider" path={[...path, "provider"]} issues={issues} disabled={disabled}
-        value={pendingProvider ?? value?.provider ?? ""} choices={[...(inherited ? [] : [{ value: "", label: defaultLabel, disabled: defaultDisabled }]), ...providerChoices]}
-        onChange={(provider) => {
-          if (provider === inherited?.provider) { requestRef.current++; setPendingProvider(null); setFailedProvider(null); onChange(undefined); return; }
-          if (!provider) { requestRef.current++; setPendingProvider(null); setFailedProvider(null); onChange(undefined); return; }
-          if (selectKnownProvider(provider)) return;
-          selectAsyncProvider(provider);
-        }} />
-      <ModelField path={[...path, "model"]} issues={issues} disabled={disabled || !activeProvider} loading={modelsLoading} value={pendingProvider ? "" : value?.model ?? ""} models={models}
-        onChange={(id) => {
-          const selected = models.find((model) => model.id === id);
-          if (selected && value && id !== value.model) {
-            if (kind !== "text_to_speech" && value.provider === inherited?.provider && id === inherited.model) { onChange(undefined); return; }
-            const next = { ...value };
-            delete next.options;
-            delete next.languages;
-            onChange({ ...next, ...selectionForModel(value.provider, selected, kind) });
-          }
-        }} />
+        value={provider} choices={providerChoices}
+        onChange={onProvider} />
+      <ModelField path={[...path, "model"]} issues={issues} disabled={disabled || !provider} loading={modelsLoading} value={model} models={models}
+        onChange={onModel} />
     </div>
     {loadError && <p role="alert" className="text-xs text-destructive">{loadError} <button type="button" className="underline underline-offset-4" onClick={retryLoad}>Retry loading models</button></p>}
-    {modelsLoading && (kind === "text_to_speech" || kind === "speech_to_speech") &&
+    {voiceLoading &&
       <div role="status" aria-label="Loading voice details" className="space-y-1.5">
         <span className="text-xs text-muted-foreground">Voice</span>
         <Skeleton className="h-11 w-full" />
@@ -239,11 +273,11 @@ function CapabilityEditor({ kind, path, value, onChange, catalog, modelClient: m
     {locale && !modelsLoading && <p className="text-xs text-muted-foreground">
       {locale === "automatic" ? "Recognition language: Automatic" : `Speech language: ${new Intl.DisplayNames(["en"], {type: "language"}).of(locale)} (${locale})`}
     </p>}
-    {value && !pendingProvider && <>
-      {voices && (voiceCatalog && (kind === "text_to_speech" || kind === "speech_to_speech")
-        ? <VoiceField languages={preferences} filterLanguages={model?.languages?.values} client={voiceCatalog} provider={value.provider} model={value.model} capability={kind} credential_name={value.credential_name} path={[...path, "options", voices.parameter]} issues={issues} disabled={disabled}
-          defaultVoice={kind === "speech_to_speech" ? defaultVoice : undefined} value={typeof voice === "string" ? voice : ""} onChange={voice => onChange({ ...value, options: { ...value.options, [voices.parameter]: voice } })} />
-        : <Button variant="outline" disabled aria-label={`Voice: ${typeof voice === "string" && voice ? "Voice name unavailable" : "Choose a voice"}`}>{typeof voice === "string" && voice ? "Voice name unavailable" : "Choose a voice"}</Button>)}
-    </>}
+    {voiceField}
   </fieldset>;
+}
+
+function UnavailableVoice({ hasVoice }: { hasVoice: boolean }) {
+  const label = hasVoice ? "Voice name unavailable" : "Choose a voice";
+  return <Button variant="outline" disabled aria-label={`Voice: ${label}`}>{label}</Button>;
 }
