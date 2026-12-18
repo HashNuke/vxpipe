@@ -3,7 +3,7 @@ import { DirectoryRecoveryPreview } from "./DirectoryRecoveryStory";
 
 const meta = { title: "Vxpipe/Console/Integrations/Directory recovery", component: DirectoryRecoveryPreview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
-  parameters: { layout: "fullscreen", docs: { description: { component: "Production cursor recovery with local fixture responses; no directory HTTP requests." } } },
+  parameters: { layout: "fullscreen", docs: { description: { component: "Tenant directory outages and missing logos with local fixture responses." } } },
 } satisfies Meta<typeof DirectoryRecoveryPreview>;
 export default meta;
 type Story = StoryObj<typeof meta>;

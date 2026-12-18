@@ -1,8 +1,24 @@
+import { adminStoryHref } from "./adminStoryHref";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { ServiceInventoryStory } from "./stories/ResourceStories";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  history.replaceState({}, "", "/");
+});
+
+test("the integration link opens the tenant inventory with its scope and theme", async () => {
+  const path = "/admin/tenants/library/services";
+  const link = new URL(adminStoryHref(path, "dark"), location.href);
+  expect(link.searchParams.get("id")).toBe("vxpipe-console-integrations-tenant-inventory--populated");
+  expect(link.searchParams.get("args")).toBe("theme:dark");
+  expect(link.hash).toBe("#" + path);
+  history.replaceState({}, "", link.hash);
+  render(<ServiceInventoryStory scenario="populated" theme="dark" />);
+  expect(await screen.findByRole("article", { name: "Google AI Studio" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "City Library" })).toBeVisible();
+});
 
 test("tenant inventory opens an existing credential from the production directory", async () => {
   render(<ServiceInventoryStory scenario="populated" theme="dark" />);
