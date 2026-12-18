@@ -1,3 +1,4 @@
+import { VoicePickerView } from "./voice-picker-view";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -289,4 +290,37 @@ test("refreshes the selected cached catalog without changing the saved voice", a
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(await screen.findByText("Voice refresh queued")).toBeVisible();
   expect(screen.getByTestId("value")).toHaveTextContent("voice-1");
+});
+
+test("the picker view stages a voice and submits search without a catalog client", () => {
+  const changeQuery = vi.fn();
+  const select = vi.fn();
+  render(<VoicePickerView current={skylar} onSelect={select} onClose={vi.fn()} onReturnFocus={vi.fn()}
+    descriptor={{ providerName: "Demo", modelName: "Speech", search: true, filters: [] }}
+    query={{ search: "", filters: {}, cursor: null }} page={{ voices: [skylar, river], nextCursor: null }}
+    loading={false} error={false} refreshing={false} refreshMessage="" onQuery={changeQuery} onRetry={vi.fn()} />);
+  fireEvent.click(screen.getByRole("radio", { name: /River/ }));
+  expect(select).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Sky" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(changeQuery).toHaveBeenCalledWith({ search: "Sky", filters: {}, cursor: null });
+  fireEvent.click(screen.getByRole("button", { name: "Use voice" }));
+  expect(select).toHaveBeenCalledWith(river.id, river);
+});
+
+test("refresh completion reloads the newest applied search", async () => {
+  let complete!: (result: "queued") => void;
+  const catalog = client({
+    refresh: () => new Promise(resolve => { complete = resolve; }),
+    describe: async () => ({ ...descriptor, cached: true }),
+  });
+  render(<Harness catalog={catalog} />);
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh voices" }));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "River" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await screen.findByText("Results updated");
+  complete("queued");
+  await waitFor(() => expect(catalog.list).toHaveBeenCalledTimes(3));
+  expect(catalog.list).toHaveBeenLastCalledWith(expect.anything(), { search: "River", filters: {}, cursor: null }, expect.any(AbortSignal));
 });
