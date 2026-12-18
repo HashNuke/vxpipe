@@ -6,6 +6,7 @@ afterEach(cleanup);
 
 test("SIP stories enter through General and use the production add dialog", async () => {
   render(<settings.component {...settings.args} {...TelnyxSipAdd.args} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Telnyx" }));
   expect(await screen.findByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "SIP credentials" }), { button: 0 });
   expect(screen.getByRole("button", { name: "Remove demoSupport" })).toBeDisabled();
@@ -15,6 +16,7 @@ test("SIP stories enter through General and use the production add dialog", asyn
 
 test("the empty SIP fixture leaves saved logins out", async () => {
   render(<settings.component {...settings.args} {...TelnyxSipEmpty.args} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Telnyx" }));
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "SIP credentials" }), { button: 0 });
   expect(screen.getByText(/No SIP logins yet/)).toBeVisible();
 });
@@ -22,6 +24,7 @@ test("the empty SIP fixture leaves saved logins out", async () => {
 test.each([TelnyxCredentials.args, TelnyxInheritedCredentials.args])(
   "SIP settings require a tenant-owned key for $scenario", async (args) => {
     render(<settings.component {...settings.args} {...args} />);
+    fireEvent.click(await screen.findByRole("button", { name: args.scenario === "telnyx-credentials" ? "Connect Telnyx" : "Edit Telnyx" }));
     fireEvent.mouseDown(await screen.findByRole("tab", { name: "SIP credentials" }), { button: 0 });
     expect(screen.getByText(/Save this tenant’s own Telnyx API key/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add credentials" })).toBeNull();
