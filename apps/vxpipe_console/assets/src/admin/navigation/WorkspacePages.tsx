@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { DirectoryEmpty as Empty, DirectorySkeleton, TenantDirectoryView } from "./TenantDirectoryView";
-import { RecentCalls } from "./RecentCalls";
-import { TenantContextLine } from "./ConsoleNavigation";
+import { TenantDirectoryView } from "./TenantDirectoryView";
+import { DashboardView } from "./DashboardView";
 import { useConsoleNavigation } from "./navigationContext";
 import type { DashboardData } from "./navigationApi";
 import { useTenantDirectory } from "./useTenantDirectory";
@@ -46,12 +45,14 @@ function TenantDashboard() {
   }, [api, data, tenantKey, fail]);
   const current = result?.tenant.key === tenantKey ? result : undefined;
   const tenant = current?.tenant ?? data.tenant;
-  return <main>{tenant ? <TenantContextLine tenant={tenant} /> : null}<div className="navigation-heading"><div><h1>Dashboard</h1><p>Your tenant workspace.</p></div></div>
-    {unavailable ? <div role="alert"><Empty title="Dashboard unavailable">Your workspace could not be loaded.</Empty></div>
-      : !current ? <DirectorySkeleton label="Loading dashboard" /> : data.tenant?.capabilities.calls.read && current.recentCalls ? <section aria-label="Recent calls"><div className="navigation-section-title"><h2>Recent calls</h2><Link to={`/t/${tenantKey}/calls`}>View all calls</Link></div>
-        {current.recentCalls.status === "unavailable" ? <div role="alert"><Empty title="Recent calls unavailable">The call directory could not be loaded. Your other workspace tools are available.</Empty></div>
-          : current.recentCalls.calls.length ? <RecentCalls timezone={current.tenant.timezone} calls={current.recentCalls.calls} callHref={id => `/admin/tenants/${tenantKey}/calls/${encodeURIComponent(id)}`} />
-            : <Empty title="No calls yet">Calls will appear here when this tenant starts receiving traffic.</Empty>}
-      </section> : null}
-  </main>;
+  return (
+    <DashboardView
+      tenant={tenant ? { name: tenant.name, dashboardPath: tenant.dashboardPath, timezone: tenant.timezone } : undefined}
+      state={unavailable ? "unavailable" : current ? "ready" : "loading"}
+      recentCalls={data.tenant?.capabilities.calls.read ? current?.recentCalls : undefined}
+      callsPath={`/t/${tenantKey}/calls`}
+      callHref={id => `/admin/tenants/${tenantKey}/calls/${encodeURIComponent(id)}`}
+      link={(href, label) => <Link to={href}>{label}</Link>}
+    />
+  );
 }

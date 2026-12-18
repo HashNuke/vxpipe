@@ -1,3 +1,5 @@
+import { adminStoryPath } from "../adminStoryRoute";
+import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { ApiKeysPage } from "../apiKeys/ApiKeysPage";
 import { apiKeysFixture } from "../apiKeys/apiKeysFixtures";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -26,7 +28,7 @@ import { flows } from "../flowFixtures";
 import { CallDetailsStory } from "../CallDetailsStory";
 import type { TenantApiKey } from "../tenantApiKeys";
 import { NavigationAuxiliary } from "./NavigationAuxiliary";
-import { RecentCalls } from "./RecentCalls";
+import { DashboardView } from "./DashboardView";
 import { navigationFixture, type Persona } from "./navigationFixtures";
 import { NavigationShell } from "./NavigationShell";
 import { NavigationEditor } from "./NavigationEditor";
@@ -37,7 +39,8 @@ import { landingPath, navigationItems, tenantAccess, visibleTenants } from "./na
 import "./navigation.css";
 
 export type NavigationState = "ready" | "loading" | "unavailable" | "empty";
-export function NavigationJourney({ persona = "all", initialPath = "/", theme = "dark", state = "ready", pickerState = "ready", initialTenants = tenants, directoryPageSize = 25, creationOutcome = "ready", tenantEditOutcome = "ready", initialTenantDetails = {}, identity, initialTenantKeys = {} }: {
+export function NavigationJourney({ persona = "all", initialPath = "/", theme = "dark", state = "ready", pickerState = "ready", initialTenants = tenants, directoryPageSize = 25, creationOutcome = "ready", tenantEditOutcome = "ready", initialTenantDetails = {}, identity, initialTenantKeys = {}, recentCallsUnavailable = false }: {
+  recentCallsUnavailable?: boolean;
   tenantEditOutcome?: "ready" | "error" | "pending" | "unavailable"; initialTenantDetails?: Record<string, { name: string; timezone: string }>;
   initialTenantKeys?: Record<string, TenantApiKey[]>;
   creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: { role: Role; user: User }; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
@@ -60,7 +63,8 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const keysApi = useMemo(() => apiKeysFixture(role, user, directoryTenants), [role, user, directoryTenants]);
   const visible = visibleTenants(role, user, directoryTenants);
   const landing = landingPath(role, user, directoryTenants);
-  const [path, setPath] = useState(initialPath === "/" ? landing : initialPath.split("?")[0]);
+  const entryPath = initialPath === "/" ? landing : initialPath.split("?")[0];
+  const [path, setPath] = useState(entryPath);
   const demo = directoryTenants[0];
   const [onboardingPending, setOnboardingPending] = useState(initialPath === "/getting-started");
   const [demoServices, setDemoServices] = useState<SetupProviderId[]>([]);
@@ -77,10 +81,14 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const key = editMatch ? decodeURIComponent(editMatch[1]) : path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
   const tenant = visible.find(item => item.key === key);
   useEffect(() => {
-    const listener = () => { const next = window.location.hash.slice(1); if (next.startsWith("/") && !next.startsWith("/admin")) setPath(next === "/" ? landing : next); };
+    const listener = () => {
+      const next = window.location.hash.slice(1);
+      if (!next && entryPath.endsWith("/dashboard")) setPath(entryPath);
+      else if (next.startsWith("/") && !next.startsWith("/admin")) setPath(next === "/" ? landing : next);
+    };
     window.addEventListener("popstate", listener);
     return () => window.removeEventListener("popstate", listener);
-  }, [landing]);
+  }, [entryPath, landing]);
   function navigate(next: string, saved = false) {
     setTenantSaved(saved);
     if (tenant) setSelection(tenant.key);
@@ -90,7 +98,13 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
     window.dispatchEvent(new Event("storynavigate"));
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  const link = (href: string, label: ReactNode, className?: string) => <a className={className} href={`#${href}`} onClick={event => { event.preventDefault(); navigate(href); }}>{label}</a>;
+  const link = (href: string, label: ReactNode, className?: string) => (
+    <a className={className} href={`#${href}`} onClick={event => {
+      if (!shouldInterceptNavigation(event)) return;
+      event.preventDefault();
+      navigate(href);
+    }}>{label}</a>
+  );
   const shell = (content: ReactNode, activePath = path) => <NavigationShell previewIntegrations role={role} user={user} tenants={visible} selected={tenant} path={activePath} onNavigate={navigate} onLogout={() => { setSignedOut(true); setSelection(undefined); }} theme={theme} pickerState={pickerPhase} onRetry={() => setPickerPhase("ready")}><StoryNavigationContext value={storyNavigation(activePath, navigate, tenant)}>{activePath !== "/tenants" && /^\/(users|roles|account|tenants|platform\/installation)(\/|$)/.test(activePath) && <StoryPageBreadcrumbs items={storyPathCrumbs(activePath)} />}{content}</StoryNavigationContext></NavigationShell>;
   const heading = (title: string, description?: string, action?: ReactNode) => <div className="navigation-heading"><div><h1>{title}</h1>{description ? <p>{description}</p> : null}</div>{action}</div>;
   const context = tenant ? <StoryPageBreadcrumbs items={storyPathCrumbs(path)} /> : null;
@@ -158,17 +172,29 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const leaf = path.split("/")[3];
   const nav = navigationItems(role, user, tenant).tenant;
   const canCalls = tenantAccess(role, user, tenant, "calls") !== "none";
+  if (leaf === "dashboard") {
+    const state = phase === "empty" ? "ready" : phase;
+    const recentCalls = !canCalls || state !== "ready" ? undefined
+      : recentCallsUnavailable ? { status: "unavailable" as const }
+      : { status: "ready" as const, calls: phase === "empty" ? [] : callsForTenant().slice(0, 5) };
+    return shell(<DashboardView
+      tenant={{ name: tenant.name, dashboardPath: path, timezone: tenantDetails[tenant.key]?.timezone }}
+      state={state}
+      recentCalls={recentCalls}
+      callsPath={`/t/${tenant.key}/calls`}
+      callHref={callId => `?id=vxpipe-console-calls-history--ended&viewMode=story&args=theme:${theme}#${adminStoryPath({ page: "call-details", tenantKey: tenant.key, callId })}`}
+      link={link}
+    />);
+  }
   const list = callsForTenant().filter(call => !filter || call.flowId === filter);
   const callHref = (id: string) => `?id=vxpipe-console-calls-history--ended&viewMode=story#/t/${tenant.key}/calls/${id}`;
-  const calls = leaf === "dashboard" ? <RecentCalls timezone={tenantDetails[tenant.key]?.timezone} calls={list.slice(0, 5)} callHref={callHref} /> : <CallList calls={list} tenant={tenant} callHref={callHref} />;
-  if (leaf !== "dashboard" && !["api-keys", "samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
+  if (!["api-keys", "samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
   if (leaf === "services") return shell(<main><NavigationServices key={tenant.key} tenant={tenant} canManagePlatform={canWritePlatformServices(role)} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} /></main>);
   if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "api-keys" && tenantAccess(role, user, tenant, "tenant_api_keys") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (["api-keys", "samples", "legacy-services"].includes(leaf)) return shell(<>{!["api-keys", "legacy-services"].includes(leaf) ? context : null}<NavigationAuxiliary keys={tenantKeys[tenant.key] ?? []} onKeysChange={keys => setTenantKeys(current => ({ ...current, [tenant.key]: keys }))} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
-  const title = leaf === "dashboard" ? "Dashboard" : leaf === "calls" ? "Calls" : "Flows";
+  const title = leaf === "calls" ? "Calls" : "Flows";
   return shell(<main>{context}{heading(title, undefined,
     leaf === "calls" ? <div className="w-64 min-w-0"><FlowCombobox options={flows} selectedId={filter} unknownSelection={false} onSelect={setFilter} /></div> : leaf === "flows" && tenantAccess(role, user, tenant, "flows") === "write" ? <Button variant="primary" onClick={() => window.open("?id=vxpipe-console-flow-editor-page--new-flow&viewMode=story", "_blank", "noopener")}>New flow</Button> : undefined)}
-    {leaf === "dashboard" && canCalls ? <div className="navigation-section-title"><h2>Recent calls</h2>{link(`/t/${tenant.key}/calls`, "View all calls")}</div> : null}
-    {phase === "loading" ? <DirectorySkeleton label={leaf === "dashboard" ? "Loading dashboard" : leaf === "flows" ? "Loading flows" : "Loading calls"} /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : leaf === "flows" ? <FlowList flows={flows} tenant={tenant} onSelectFlow={id => { navigate(`/t/${tenant.key}/calls`); setFilter(id); }} onEditFlow={() => navigate(`/t/${tenant.key}/editor`)} /> : canCalls ? calls : null}
+    {phase === "loading" ? <DirectorySkeleton label={leaf === "flows" ? "Loading flows" : "Loading calls"} /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : leaf === "flows" ? <FlowList flows={flows} tenant={tenant} onSelectFlow={id => { navigate(`/t/${tenant.key}/calls`); setFilter(id); }} onEditFlow={() => navigate(`/t/${tenant.key}/editor`)} /> : canCalls ? <CallList calls={list} tenant={tenant} callHref={callHref} /> : null}
   </main>);
 }
