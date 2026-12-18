@@ -304,3 +304,16 @@ it.each([true, false])("projects SIP actions for editable=%s and protects accoun
     expect(screen.queryByRole("button", { name: "Connect SIP" })).toBeNull();
   }
 });
+
+it("shows one tenant breadcrumb and keeps the selected category in the results heading", async () => {
+  const fetchImpl = async (input: RequestInfo | URL) => response(String(input).endsWith("/categories") ?
+    { categories: [] } : { ...local, tenant: { key: "tenant-a", name: "Library" }, mcp_connections: [] });
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services/ai"]}>
+    <IntegrationsDirectory tenantKey="tenant-a" fetchImpl={fetchImpl} onManage={vi.fn()} />
+  </MemoryRouter>);
+  expect(await screen.findByRole("heading", { name: "AI models" })).toBeVisible();
+  const crumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+  expect(within(crumb).getByRole("link", { name: "Library" })).toHaveAttribute("href", "/t/tenant-a/dashboard");
+  expect(crumb).toHaveTextContent("LibraryIntegrations");
+  expect(screen.queryByRole("navigation", { name: "Integration breadcrumb" })).toBeNull();
+});
