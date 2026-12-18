@@ -18,6 +18,7 @@ export function TenantFlowsPage({
   onSelectFlow,
   onEditFlow,
   onNewFlow,
+  newFlowHref,
   onSelectWorkspace,
   onPreviousPage,
   onNextPage,
@@ -30,6 +31,7 @@ export function TenantFlowsPage({
   onSelectTenants?: () => void;
   onSelectFlow?: (flowId: string) => void;
   onEditFlow?: (flowId: string) => void;
+  newFlowHref?: string;
   onNewFlow?: () => void;
   onSelectWorkspace?: (destination: TenantDestination) => void;
   onPreviousPage?: () => void;
@@ -42,7 +44,7 @@ export function TenantFlowsPage({
   const newFlowAction = onNewFlow ? (
     <Button asChild variant="primary">
       <a
-        href={`/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows/new`}
+        href={newFlowHref ?? `/admin/tenants/${encodeURIComponent(state.tenant.key)}/flows/new`}
         onClick={(event) => {
           if (shouldInterceptNavigation(event)) {
             event.preventDefault();

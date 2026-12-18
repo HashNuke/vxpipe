@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { TenantContext } from "./flowTypes";
 
 import {
   flowFixture,
@@ -7,16 +7,25 @@ import {
 import { TenantFlowsPage } from "./TenantFlowsPage";
 
 export function TenantFlowsStory({
+  tenant,
+  canCreate = true,
+  page = 1,
+  onPage,
   scenario,
   onNavigate,
   theme,
 }: {
+  tenant?: TenantContext;
+  canCreate?: boolean;
+  page?: number;
+  onPage?: (page: number) => void;
   onNavigate?: (path: string) => void;
   scenario: FlowFixtureScenario;
   theme: "dark" | "light";
 }) {
-  const [page, setPage] = useState(1);
-  const baseState = flowFixture(scenario);
+  const newFlowHref = `?id=vxpipe-console-flow-editor-page--new-flow&viewMode=story&args=theme:${theme}`;
+  const fixture = flowFixture(scenario);
+  const baseState = tenant ? { ...fixture, tenant } : fixture;
   const state =
     scenario === "paginated" && baseState.status === "ready" && page > 1
       ? {
@@ -37,10 +46,11 @@ export function TenantFlowsStory({
 
   return (
     <TenantFlowsPage
-      onNewFlow={onNavigate ? () => onNavigate(`/t/${state.tenant.key}/editor`) : undefined}
+      newFlowHref={newFlowHref}
+      onNewFlow={canCreate && onNavigate ? () => window.open(newFlowHref, "_blank", "noopener") : undefined}
       onEditFlow={onNavigate ? () => onNavigate(`/t/${state.tenant.key}/editor`) : undefined}
-      onNextPage={() => setPage((current) => Math.min(3, current + 1))}
-      onPreviousPage={() => setPage((current) => Math.max(1, current - 1))}
+      onNextPage={() => onPage?.(Math.min(3, page + 1))}
+      onPreviousPage={() => onPage?.(Math.max(1, page - 1))}
       onSelectFlow={(flowId) => {
         if (onNavigate) { onNavigate(`/t/${state.tenant.key}/calls?flow_id=${encodeURIComponent(flowId)}`); return; }
         window.history.pushState(
