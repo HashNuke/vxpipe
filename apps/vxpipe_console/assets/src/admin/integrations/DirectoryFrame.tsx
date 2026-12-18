@@ -31,6 +31,7 @@ export function DirectoryFrame({
   children: ReactNode;
 }) {
   return <>
+    {base === "/platform/services" && <nav aria-label="Integration breadcrumb" className="mb-6 text-sm text-[var(--admin-muted)]">Integrations <span aria-hidden="true"> / </span><span className="text-[var(--admin-ink)]">{label}</span></nav>}
     {tenant && <nav aria-label="Breadcrumb" className="mb-6 flex min-w-0 items-center gap-2 text-[13px] text-[var(--admin-muted)]">
       <Building2 size={15} className="shrink-0" aria-hidden />
       <Link className="truncate hover:underline" to={`/t/${encodeURIComponent(tenant.key)}/dashboard`}>{tenant.name}</Link>

@@ -35,6 +35,7 @@ describe("production integrations directory", () => {
     render(<MemoryRouter initialEntries={["/platform/services/ai"]}><IntegrationsDirectory tenantKey={null} fetchImpl={async () => response(inventory)} onManage={vi.fn()} /></MemoryRouter>);
 
     const card = await screen.findByRole("article", { name: "ZenMux" });
+    expect(screen.getByRole("navigation", { name: "Integration breadcrumb" })).toHaveTextContent("Integrations / AI models");
     expect(card).toHaveTextContent("Text-to-speech");
     expect(card).not.toHaveTextContent("ZenMux uses the language of the input text.");
   });
