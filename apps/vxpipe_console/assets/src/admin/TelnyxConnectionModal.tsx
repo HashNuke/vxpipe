@@ -71,20 +71,9 @@ export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, on
   }
 
   let content: ReactNode;
-  if (!connection) content = <div className="connection-form">
-    <div className="connection-body connection-loading">
-      {message ? <div><p role="alert">{message}</p><Button onClick={() => setRetry(value => value + 1)}>Retry</Button></div>
-        : <p role="status"><LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Loading Telnyx settings…</p>}
-    </div>
-    <footer className="connection-footer"><Button variant="ghost" onClick={onClose}>Cancel</Button></footer>
-  </div>;
-  else if (connection.applications.length > 1 && !selection) content = <div className="connection-form">
-    <div className="connection-body connection-selection">
-      <h3>Choose voice application</h3>
-      {connection.applications.map(application => <Button key={application.id} onClick={() => setSelection(application.id)}>{application.name}</Button>)}
-    </div>
-    <footer className="connection-footer"><Button variant="ghost" onClick={onClose}>Cancel</Button></footer>
-  </div>;
+  if (!connection) content = <TelnyxLoadView state="loading" message={message} retry={() => setRetry(value => value + 1)} onClose={onClose} />;
+  else if (connection.applications.length > 1 && !selection) content = <TelnyxLoadView state="selection"
+    applications={connection.applications.map(({ id, name }) => ({ id, name }))} select={setSelection} onClose={onClose} />;
   const application = connection?.applications.find(item => item.id === selection);
   const displayScope = scope.kind === "tenant" && connection?.tenantName
     ? { ...scope, tenantName: connection.tenantName } : scope;
@@ -100,4 +89,28 @@ export function TelnyxConnectionModal({ scope, csrfToken, fetchImpl, onClose, on
     applicationId={tenantKey ? application?.provider_connection_id ?? "" : connection?.platformApplicationId ?? ""}
     applicationExists={!tenantKey || Boolean(application)} platformApplicationId={connection?.platformApplicationId ?? ""}
     webhookUrls={connection?.webhookUrls} onTest={onTest} onClose={() => { if (!saving.current) onClose(); }} onSave={save} />;
+}
+
+export function TelnyxLoadView(props: { onClose: () => void } & (
+  | { state: "loading"; message?: string; retry: () => void }
+  | { state: "selection"; applications: { id: string; name: string }[]; select: (id: string) => void }
+)) {
+  const { onClose } = props;
+  if (props.state === "loading") {
+    const { message, retry } = props;
+    return <div className="connection-form">
+    <div className="connection-body connection-loading">
+      {message ? <div><p role="alert">{message}</p><Button onClick={retry}>Retry</Button></div>
+        : <p role="status"><LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Loading Telnyx settings…</p>}
+    </div>
+    <footer className="connection-footer"><Button variant="ghost" onClick={onClose}>Cancel</Button></footer>
+  </div>;
+  }
+  return <div className="connection-form">
+    <div className="connection-body connection-selection">
+      <h3>Choose voice application</h3>
+      {props.applications.map(application => <Button key={application.id} onClick={() => props.select(application.id)}>{application.name}</Button>)}
+    </div>
+    <footer className="connection-footer"><Button variant="ghost" onClick={onClose}>Cancel</Button></footer>
+  </div>;
 }
