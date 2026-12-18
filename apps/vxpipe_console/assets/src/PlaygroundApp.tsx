@@ -40,11 +40,11 @@ function PlaygroundSession() {
     return <CreateRoomPage onCreated={setConnection} />;
   }
 
+  const transferHref = connection.call
+    ? `/admin/samples/transfer?tenant_key=${encodeURIComponent(connection.call.tenantKey)}&call_id=${encodeURIComponent(connection.call.callId)}`
+    : undefined;
   return (
-    <main className="console-page">
-      {connection.call ? <nav aria-label="Call tools">
-        <a href={`/admin/samples/transfer?tenant_key=${encodeURIComponent(connection.call.tenantKey)}&call_id=${encodeURIComponent(connection.call.callId)}`} target="_blank" rel="noreferrer">Open transfer desk</a>
-      </nav> : null}
+    <PlaygroundSessionView transferHref={transferHref}>
       <ConsoleTemplate
         key={connection.incarnationId}
         transportType="smallwebrtc"
@@ -58,6 +58,17 @@ function PlaygroundSession() {
         titleText="Vxpipe RTVI Playground"
         noBotVideo
       />
+    </PlaygroundSessionView>
+  );
+}
+
+export function PlaygroundSessionView({ transferHref, children }: { transferHref?: string; children: ReactNode }) {
+  return (
+    <main className="console-page">
+      {transferHref ? <nav aria-label="Call tools">
+        <a href={transferHref} target="_blank" rel="noreferrer">Open transfer desk</a>
+      </nav> : null}
+      {children}
     </main>
   );
 }
