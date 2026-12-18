@@ -39,7 +39,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
 
   @spec options() :: [Sipper.register_option()]
   def options do
-    [expires: 600, refresh: {:percent, 90}, keepalive: {:crlf, 180}, contact_profile: :legacy_tls]
+    [
+      expires: 600,
+      refresh: {:percent, 90},
+      keepalive: {:crlf, 180},
+      contact_profile: :explicit_tls_transport
+    ]
   end
 
   # Asterisk accepts TLS registration without RFC 5626 CRLF ping/pong.
@@ -47,7 +52,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   def options(provider) do
     if require_pong?(provider),
       do: options(),
-      else: [expires: 120, refresh: {:percent, 50}, contact_profile: :legacy_tls]
+      else: [expires: 120, refresh: {:percent, 50}, contact_profile: :explicit_tls_transport]
   end
 
   @doc false
@@ -115,7 +120,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
       outbound_proxy: @service,
       dialog_routing: :pinned_proxy,
       transport: :tls,
-      profile: :tls_legacy_digest,
+      profile: :digest_md5_tls,
       next_hop: peer,
       credentials: [credential, %{credential | scope: :proxy}]
     ]
