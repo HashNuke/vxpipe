@@ -35,6 +35,7 @@ def test_one_way_burst_and_unmodified_control():
     "kw",
     [
         {"loss": "other"},
+        {"order": "random"},
         {"direction": "both_legs"},
         {"seed": True},
         {"delay_ms": (-1, 2)},
@@ -106,3 +107,34 @@ def test_profile_normalizes_delay_and_rejects_unknown_fields(tmp_path):
     with pytest.raises(ValueError, match="network"):
         configured(path)
     assert Impairment(delay_ms=[1, 2]) == Impairment(delay_ms=(1, 2))
+
+
+def test_reorder_only_delays_one_packet_per_second_without_loss():
+    spec = Impairment(seed=391, direction="reply", order="swap")
+    link = Link(spec, "reply")
+    delays = [link.plan() for _ in range(150)]
+    swaps = [i for i, t in enumerate(delays) if t == 30]
+    assert len(swaps) == 3 and swaps[0] < 49
+    assert swaps == [swaps[0] + i * 50 for i in range(3)]
+    assert delays.count(0) == 147
+    other = Link(spec, "caller")
+    assert all(other.plan() == 0 for _ in delays)
+
+
+@pytest.mark.parametrize("options", [{"loss": "burst"}, {"delay_ms": (15, 65)}])
+def test_swap_profile_is_isolated(options):
+    with pytest.raises(ValueError):
+        Impairment(order="swap", **options)
+
+
+@pytest.mark.asyncio
+async def test_ordered_delay_prevents_overtaking(monkeypatch):
+    link = Link(Impairment(order="preserve"), "reply")
+    delays = iter([50, 0, 15])
+    monkeypatch.setattr(link, "plan", lambda: next(delays))
+    for payload in range(3):
+        link.submit(payload)
+    async with asyncio.timeout(1):
+        assert [await link.receive() for _ in range(3)] == [0, 1, 2]
+    assert link.report()["reordered"] == 0
+    link.close()

@@ -13,6 +13,7 @@ class Impairment:
     direction: str = "both"
     delay_ms: tuple[int, int] = (0, 0)
     loss: str = "none"
+    order: str = "natural"
 
     def __post_init__(self):
         if (
@@ -21,12 +22,15 @@ class Impairment:
             or self.direction not in ("caller", "reply", "both")
             or not isinstance(self.loss, str)
             or self.loss not in LOSS
+            or self.order not in ("natural", "swap", "preserve")
             or not isinstance(self.delay_ms, (tuple, list))
             or len(self.delay_ms) != 2
             or any(type(ms) is not int for ms in self.delay_ms)
             or not 0 <= self.delay_ms[0] <= self.delay_ms[1] <= 200
         ):
             raise ValueError("invalid impairment profile")
+        if self.order == "swap" and (self.loss != "none" or any(self.delay_ms)):
+            raise ValueError("isolated swaps require zero delay and no loss")
         object.__setattr__(self, "delay_ms", tuple(self.delay_ms))
 
 
@@ -37,6 +41,8 @@ class Link:
         self.loss = random.Random(f"{spec.seed}:{lane}:loss")
         self.delay = random.Random(f"{spec.seed}:{lane}:delay")
         self.offset = self.loss.randrange(145)
+        self.swap = random.Random(f"{spec.seed}:{lane}:swap").randrange(49)
+        self.last_due = 0.0
         self.slot = 0
         self.ready = asyncio.Queue(32)
         self.timers = {}
@@ -49,6 +55,9 @@ class Link:
         if not self.enabled:
             return 0
         slot = self.slot
+        if self.spec.order == "swap":
+            self.slot = (slot + 1) % 50
+            return 30 if slot == self.swap else 0
         self.slot = (slot + 1) % 147
         delay = self.delay.randint(*self.spec.delay_ms)
         if self.spec.loss == "burst":
@@ -75,9 +84,13 @@ class Link:
             return
         loop = asyncio.get_running_loop()
         index = self.total
-        self.timers[index] = loop.call_later(
-            delay / 1000, self.arrive, index, loop.time(), data
-        )
+        start = loop.time()
+        due = start + delay / 1000
+        if self.enabled and self.spec.order == "preserve":
+            # Equal asyncio deadlines have unspecified ordering.
+            due = max(due, self.last_due + 0.000001)
+            self.last_due = due
+        self.timers[index] = loop.call_at(due, self.arrive, index, start, data)
         self.high_water = max(self.high_water, self.pending)
 
     def arrive(self, index, start, data):
