@@ -61,6 +61,8 @@ const descriptors: Record<string, Omit<VoiceCatalogDescriptor, "modelName">> = {
   ] },
 };
 const entries: Record<string, Entry[]> = {
+  morse_code_api: [voice("morse", "Morse 700 Hz", "", {}, [])],
+  fixture: [voice("a", "Alpha", "", {}, []), voice("b", "Beta", "", {}, [])],
   soniox: [voice("Adrian", "Adrian", "Clear delivery.", {gender: "male"}, ["Male"]), voice("Maya", "Maya", "Measured delivery.", {accent: "british"}, ["British"])],
   inworld: [{id: "Ashley", name: "Ashley", description: "Sample voice", facets: {language: "en"}, attributes: [{key: "language", label: "Native language", value: "en-US"}]}],
   sarvam: [voice("simran_en_customer", "Simran", "customer", {style: "customer"}, []), voice("shubh_enhi_ads", "Shubh", "ads", {style: "ads"}, [])],
@@ -80,7 +82,7 @@ const entries: Record<string, Entry[]> = {
   zenmux: names(["Kore", "Puck", "Aoede"]),
   google: [voice("Kore", "Kore", "Firm", {}, []), voice("Puck", "Puck", "Upbeat", {}, []), voice("Aoede", "Aoede", "Breezy", {}, [])],
   openai: names(["marin", "cedar", "alloy", "ash"]),
-  deepgram: [voice("hannah", "Hannah", "Clear and thoughtful.", { accent: "american" }, ["American", "Female", "Young"]), voice("kit", "Kit", "Friendly and energetic.", { accent: "british" }, ["British", "Male", "Young adult"])],
+  deepgram: [voice("hannah", "Hannah", "Clear and thoughtful.", { accent: "american" }, ["American", "Female", "Young"]), voice("kit", "Kit", "Friendly and energetic.", { accent: "british" }, ["British", "Male", "Young adult"]), voice("haley", "Haley", "", {}, [])],
   rime: [voice("astra", "Astra", "Bright and expressive.", { gender: "Female", age: "Young Adult", country: "US" }, ["Female", "Young adult"]), voice("cupola", "Cupola", "Confident, with a warm delivery.", { gender: "Male", age: "Middle Aged", country: "US" }, ["Male", "Middle aged"])],
 };
 const publicVoice = (item: Entry): Voice => ({ id: item.id, name: item.name, description: item.description, attributes: item.attributes });

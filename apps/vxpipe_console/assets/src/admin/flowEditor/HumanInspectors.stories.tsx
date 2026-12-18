@@ -1,3 +1,4 @@
+import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -37,6 +38,7 @@ overrides.source.participants.specialist!.capabilities = { speech_to_text: { pro
 overrides.source.participants.specialist!.while_present = { record_audio: false, transcript_routes: { caller: ["specialist"] } };
 
 const meta = {
+  decorators: [withStoryVoiceCatalog],
   title: "Vxpipe/Console/Flow editor/components/Human inspectors",
   component: HumanInspectorStory,
   parameters: { layout: "fullscreen" },
