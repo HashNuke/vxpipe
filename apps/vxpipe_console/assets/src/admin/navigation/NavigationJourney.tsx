@@ -28,7 +28,6 @@ import { FlowCallsStory } from "../FlowCallsStory";
 import { TenantFlowsStory } from "../TenantFlowsStory";
 import { callsForTenant } from "../callFixtures";
 import { CallDetailsStory } from "../CallDetailsStory";
-import type { TenantApiKey } from "../tenantApiKeys";
 import { NavigationAuxiliary } from "./NavigationAuxiliary";
 import { DashboardView } from "./DashboardView";
 import { navigationFixture, type Persona } from "./navigationFixtures";
@@ -58,14 +57,12 @@ function WebhookKeysFixture({ outcome }: { outcome: WebhookOutcome }) {
 }
 
 export type NavigationState = "ready" | "loading" | "unavailable" | "empty";
-export function NavigationJourney({ persona = "all", initialPath = "/", theme = "dark", state = "ready", pickerState = "ready", initialTenants = tenants, directoryPageSize = 25, creationOutcome = "ready", tenantEditOutcome = "ready", initialTenantDetails = {}, identity, initialTenantKeys = {}, recentCallsUnavailable = false, webhookOutcome = "ready" }: {
+export function NavigationJourney({ persona = "all", initialPath = "/", theme = "dark", state = "ready", pickerState = "ready", initialTenants = tenants, directoryPageSize = 25, creationOutcome = "ready", tenantEditOutcome = "ready", initialTenantDetails = {}, identity, recentCallsUnavailable = false, webhookOutcome = "ready" }: {
   webhookOutcome?: WebhookOutcome;
   recentCallsUnavailable?: boolean;
   tenantEditOutcome?: "ready" | "error" | "pending" | "unavailable"; initialTenantDetails?: Record<string, { name: string; timezone: string }>;
-  initialTenantKeys?: Record<string, TenantApiKey[]>;
   creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: ReturnType<typeof navigationFixture>; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
 }) {
-  const [tenantKeys, setTenantKeys] = useState(initialTenantKeys);
   const connections = useConnectedClientsFixture();
   const [directoryTenants, setDirectoryTenants] = useState(initialTenants);
   const [tenantDetails, setTenantDetails] = useState(initialTenantDetails);
@@ -241,10 +238,10 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       link={link}
     />);
   }
-  if (!["api-keys", "samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
+  if (!["samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
   if (leaf === "services") return shell(<main><NavigationServices key={tenant.key} tenant={tenant} canManagePlatform={canWritePlatformServices(role)} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} /></main>);
-  if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "api-keys" && tenantAccess(role, user, tenant, "tenant_api_keys") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
-  if (["api-keys", "samples", "legacy-services"].includes(leaf)) return shell(<>{!["api-keys", "legacy-services"].includes(leaf) ? context : null}<NavigationAuxiliary keys={tenantKeys[tenant.key] ?? []} onKeysChange={keys => setTenantKeys(current => ({ ...current, [tenant.key]: keys }))} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
+  if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
+  if (["samples", "legacy-services"].includes(leaf)) return shell(<>{leaf === "samples" ? context : null}<NavigationAuxiliary canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
   if (leaf === "flows") return shell(
     <AdminLayoutContext value>
       <TenantFlowsStory
