@@ -11,6 +11,7 @@ import { DiagnosticsSettingsFixture, type DiagnosticsScenario } from "./Diagnost
 import { FormMessage } from "./FormField";
 import { ResetPasswordPage } from "./ResetPasswordPage";
 import { RoleEditorPage } from "./RoleEditorPage";
+import { roleDirectory } from "./roleDirectory";
 import { RolesPage } from "./RolesPage";
 import { UserEditorPage } from "./UserEditorPage";
 import { userDirectory } from "./userDirectory";
@@ -53,7 +54,7 @@ export function AuthenticationJourney({
     initialPath.startsWith("/auth/") ? null : seedUsers[actorIndex[actor]].id,
   );
   const [location, setLocation] = useState(() =>
-    followLocation && /^#\/(users|roles|account)(\/|$)/.test(window.location.hash)
+    followLocation && /^#\/(users|roles|account)([/?]|$)/.test(window.location.hash)
       ? window.location.hash.slice(1)
       : initialPath,
   );
@@ -61,8 +62,9 @@ export function AuthenticationJourney({
   const [publicUrl, setPublicUrl] = useState(initialPublicUrl);
   useEffect(() => {
     const update = () => {
-      if (window.location.hash.startsWith("#/"))
-        setLocation(window.location.hash.slice(1));
+      const hash = window.location.hash;
+      if (!hash) setLocation(initialPath);
+      else if (hash.startsWith("#/")) setLocation(hash.slice(1));
     };
     window.addEventListener("popstate", update);
     window.addEventListener("hashchange", update);
@@ -70,7 +72,7 @@ export function AuthenticationJourney({
       window.removeEventListener("popstate", update);
       window.removeEventListener("hashchange", update);
     };
-  }, []);
+  }, [initialPath]);
   function managementHref(path: string) {
     return `?id=vxpipe-console-users-management-journey--superadmin&viewMode=story&args=actor:${actor};theme:${theme}#${path}`;
   }
@@ -281,22 +283,22 @@ export function AuthenticationJourney({
           }}
         />
       );
-  } else if (path === "/roles")
-    page = currentRole.kind ? (
-      <RolesPage
-        roles={roles}
-        affectedUsers={Object.fromEntries(
-          roles.map((role) => [
-            role.id,
-            users.filter((user) => user.roleId === role.id).length,
-          ]),
-        )}
-        onNavigate={navigate}
-      />
-    ) : (
-      denied
+  } else if (path === "/roles") {
+    const pageSize = 25;
+    const requested = Number(route.searchParams.get("page"));
+    const totalPages = Math.ceil(roles.length / pageSize);
+    const number = Number.isSafeInteger(requested) && requested > 0 && requested <= totalPages ? requested : 1;
+    const visible = roles.slice((number - 1) * pageSize, number * pageSize);
+    page = !currentRole.kind ? denied : state !== "ready" ? <RolesPage state={state} /> : (
+      <RolesPage state="ready" directory={roleDirectory({
+        roles: visible,
+        affectedUsers: Object.fromEntries(visible.map(role => [role.id, users.filter(user => user.roleId === role.id).length])),
+        onNavigate: navigate, hrefFor: managementHref,
+        pagination: { page: number, total: roles.length, total_pages: totalPages },
+        onPage: next => navigate(next === 1 ? "/roles" : `/roles?page=${next}`),
+      })} />
     );
-  else if (path.startsWith("/roles/")) {
+  } else if (path.startsWith("/roles/")) {
     const id = path.split("/")[2];
     const role = roles.find((item) => item.id === id);
     page =

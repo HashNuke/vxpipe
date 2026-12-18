@@ -93,6 +93,7 @@ import { AuthPage } from "./admin/authentication/AuthPage";
 import { AuthenticationApi, AuthenticationError, isForbidden, isSessionExpired } from "./admin/authentication/authenticationApi";
 import { ResetPasswordPage } from "./admin/authentication/ResetPasswordPage";
 import { RoleEditorPage } from "./admin/authentication/RoleEditorPage";
+import { roleDirectory } from "./admin/authentication/roleDirectory";
 import { RolesPage } from "./admin/authentication/RolesPage";
 import { UserEditorPage } from "./admin/authentication/UserEditorPage";
 import { userDirectory } from "./admin/authentication/userDirectory";
@@ -784,23 +785,16 @@ function RolesRoute(props: AppProps) {
     >
       {(current) => {
         if (directoryState === "loading") {
-          return <main className="access-page" role="status">Loading roles…</main>;
+          return <RolesPage state="loading" />;
         }
         if (directoryState === "denied" || !current.role.kind) {
           return <AccessDenied />;
         }
-        if (directoryState === "unavailable") {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Roles unavailable"
-                message="Roles could not be loaded. Try again shortly."
-              />
-            </main>
-          );
-        }
-        return <RolesPage roles={roles} affectedUsers={affectedUsers} onNavigate={navigate} pagination={pagination} onPage={(next) => setQuery(next === 1 ? {} : {page:String(next)})} />;
+        if (directoryState === "unavailable") return <RolesPage state="unavailable" />;
+        return <RolesPage state="ready" directory={roleDirectory({
+          roles, affectedUsers, onNavigate: navigate, pagination,
+          onPage: next => setQuery(next === 1 ? {} : { page: String(next) }),
+        })} />;
       }}
     </AccessShell>
   );
