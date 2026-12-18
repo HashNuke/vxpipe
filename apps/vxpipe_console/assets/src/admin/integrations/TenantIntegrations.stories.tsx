@@ -16,7 +16,7 @@ function Preview({ theme = "dark", connected = false, readOnly = false, inventor
 }
 const meta = { title: "Vxpipe/Console/Integrations/Connections", component: Preview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
-  parameters: { layout: "fullscreen", docs: { description: { component: "Production tenant inventory and MCP dialogs with in-memory responses; no real network or credentials." } } },
+  parameters: { layout: "fullscreen", docs: { description: { component: "Tenant connections with inherited provider access, saved MCP connections, delayed loading and read-only permissions. All data is local." } } },
 } satisfies Meta<typeof Preview>;
 export default meta;
 type Story = StoryObj<typeof meta>;
