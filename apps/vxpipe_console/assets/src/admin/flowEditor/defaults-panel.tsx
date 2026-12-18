@@ -21,7 +21,7 @@ const labels: Record<DefaultModelKind, string> = {
   model_inference: "LLM",
 };
 export function DefaultsPanel(props: DefaultsPanelProps) {
-  const { document, catalog, issues } = props;
+  const { document, catalog, issues, onChange } = props;
   const credentialNames = useContext(CredentialNamesContext);
   const client = useContext(ModelCatalogClientContext);
   const mode = defaultAgentModelMode(document.source);
@@ -72,29 +72,54 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
     }
   }
 
+  function field(kind: DefaultModelKind) {
+    return (
+      <CapabilityFields conversationLanguages={document.source.conversation_languages} kind={kind} path={["defaults", "capabilities", kind]} value={document.source.defaults?.capabilities?.[kind]}
+        onChange={(selection) => onChange(setCapability(document, null, kind, selection))} catalog={catalog}
+        issues={issues} disabled={document.readOnly} defaultLabel={kind === "speech_to_text" ? "Not configured" : "Choose provider"}
+        defaultDisabled={kind !== "speech_to_text"} />
+    );
+  }
+
+  return <DefaultsPanelView {...{ mode, loading, error, issues }} readOnly={document.readOnly}
+    onSelect={selectCallMode}
+    fields={{
+      text_to_speech: field("text_to_speech"),
+      model_inference: field("model_inference"),
+      speech_to_speech: field("speech_to_speech"),
+      speech_to_text: field("speech_to_text"),
+    }}
+    decisions={<DecisionsCallField {...props} catalog={catalog} />} />;
+}
+
+export function DefaultsPanelView({ mode, loading, error, issues, readOnly, onSelect, fields, decisions }: {
+  mode: AgentModelMode;
+  loading: boolean;
+  error: boolean;
+  issues?: InspectorProps["issues"];
+  readOnly: boolean;
+  onSelect: (next: AgentModelMode) => void;
+  fields: Record<DefaultModelKind, React.ReactNode>;
+  decisions: React.ReactNode;
+}) {
   return <div className="space-y-6">
     <p className="text-xs text-muted-foreground">Participants inherit these models unless they choose their own provider and model.</p>
     <div className="space-y-6 rounded-md border p-4">
-      <ModelTypeField label="AI agent type" path={["defaults", "model_type"]} issues={issues} disabled={document.readOnly} value={mode}
-        onSelect={(next) => { void selectCallMode(next); }} />
+      <ModelTypeField label="AI agent type" path={["defaults", "model_type"]} issues={issues} disabled={readOnly} value={mode}
+        onSelect={(next) => { void onSelect(next); }} />
       {loading && <p role="status" className="text-xs text-muted-foreground">Loading models…</p>}
-      {error && <p role="alert" className="text-xs text-destructive">No recommended model is available. Select the model type again or <button type="button" className="underline underline-offset-4" onClick={() => { void selectCallMode(mode); }}>retry loading models</button>.</p>}
-      <DefaultCapability {...props} kind="text_to_speech" />
-      <DefaultCapability {...props} kind="model_inference" />
-      <DefaultCapability {...props} kind="speech_to_speech" />
-      <DefaultCapability {...props} kind="speech_to_text" />
-      <DecisionsCallField {...props} catalog={catalog} />
+      {error && <p role="alert" className="text-xs text-destructive">No recommended model is available. Select the model type again or <button type="button" className="underline underline-offset-4" onClick={() => { void onSelect(mode); }}>retry loading models</button>.</p>}
+      {(["text_to_speech", "model_inference", "speech_to_speech", "speech_to_text"] as const).map(kind =>
+        <section key={kind} aria-label={labels[kind]} className="space-y-3">
+          <h4 className="text-sm font-medium">{labels[kind]}</h4>
+          {kind === "speech_to_text" && <p className="text-xs text-muted-foreground">Recognizes caller and staff speech. Media settings control who receives live transcripts and whether transcripts are saved.</p>}
+          {fields[kind]}
+        </section>)}
+      <section aria-label="Decisions" className="space-y-3">
+        <h4 className="text-sm font-medium">Decisions</h4>
+        {decisions}
+        <p className="text-xs text-muted-foreground">Used for guardrail checks across all AI agents in this call.</p>
+      </section>
     </div>
   </div>;
-}
-
-function DefaultCapability({ document, onChange, issues, catalog, kind }: DefaultsPanelProps & { kind: DefaultModelKind }) {
-  return <section aria-label={labels[kind]} className="space-y-3">
-    <h4 className="text-sm font-medium">{labels[kind]}</h4>
-    {kind === "speech_to_text" && <p className="text-xs text-muted-foreground">Recognizes caller and staff speech. Media settings control who receives live transcripts and whether transcripts are saved.</p>}
-    <CapabilityFields conversationLanguages={document.source.conversation_languages} kind={kind} path={["defaults", "capabilities", kind]} value={document.source.defaults?.capabilities?.[kind]}
-      onChange={(selection) => onChange(setCapability(document, null, kind, selection))} catalog={catalog}
-      issues={issues} disabled={document.readOnly} defaultLabel={kind === "speech_to_text" ? "Not configured" : "Choose provider"}
-      defaultDisabled={kind !== "speech_to_text"} />
-  </section>;
 }
