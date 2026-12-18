@@ -1,8 +1,14 @@
+import { NavigationServices } from "../navigation/NavigationServices";
+import { fixtureTenant } from "../integrations/tenantDirectoryFixture";
 import { ApiKeysStory } from "../apiKeys/ApiKeysStory";
 import type { ComponentProps } from "react";
 import { OnboardingStory } from "../OnboardingStory";
 import { StoryWorkspace } from "./StoryWorkspace";
 export function SetupStory(props: Omit<ComponentProps<typeof OnboardingStory>, "renderFrame">) {
+  if (props.scenario.startsWith("platform-")) return <StoryWorkspace path="/platform/services" theme={props.theme}>
+    {navigate => <NavigationServices platform tenant={fixtureTenant} onNavigate={navigate}
+      configured={props.scenario === "platform-configured"} category={props.scenario === "platform-telnyx" ? "telephony" : undefined} />}
+  </StoryWorkspace>;
   if (props.scenario.startsWith("api-key")) return <ApiKeysStory theme={props.theme}
     initialCreating={!["api-key-existing", "api-key-created"].includes(props.scenario)}
     initialKind={props.scenario === "api-key-full-access" ? "full" : "calls"}

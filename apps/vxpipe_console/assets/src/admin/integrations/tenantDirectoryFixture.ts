@@ -10,17 +10,18 @@ type Connection = {
 
 type Native = { provider: string; name?: string; inherited?: boolean };
 type Options = {
-  tenant?: SetupTenant; inherited?: boolean; readOnly?: boolean; inventoryDelay?: number;
+  canManage?: boolean; tenant?: SetupTenant; inherited?: boolean; readOnly?: boolean; inventoryDelay?: number;
   connected?: boolean; outageOnce?: boolean; outage?: boolean; platform?: boolean; services?: Native[]; providers?: string[];
 };
 
-export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = false, readOnly = false, inventoryDelay = 0,
+export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = false, readOnly = false, canManage = !readOnly, inventoryDelay = 0,
   outage: offline = false, outageOnce = false, connected = false, platform = false, services = [], providers = ["google", "telnyx"] }: Options = {}) {
   let generation = 1;
   let endpoint = "https://mcp.example.test/mcp";
   let method = "none";
   const saved = () => ({ id: "fixture-mcp", tenant_key: platform ? null : tenant.key, owner_scope: platform ? "platform" : "tenant",
-    server_name: "Fixture tools", endpoint, auth_method: method, generation, status: "connected", tool_count: 2, can_edit: !readOnly });
+    server_name: "Fixture tools", endpoint, auth_method: method, generation, status: "connected", tool_count: 2, can_edit: canManage });
+  let platformId = platform && services.some(row => row.provider === "telnyx") ? "2912345678901234567" : null;
   let accounts: SampleAccount[] = [];
   let refreshed = false;
   const available = setupProviders.filter(provider => providers.includes(provider.id)).map(provider => ({
@@ -44,7 +45,7 @@ export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = fal
     } });
     if (path.includes("/mcp-connections")) {
       if (!init?.method) return Response.json({ connection: { ...saved(), tools: [{ name: "list_events" }, { name: "create_event" }] } });
-      if (readOnly) return new Response(null, { status: 403 });
+      if (!canManage) return new Response(null, { status: 403 });
       const body = init.body ? JSON.parse(String(init.body)) : {};
       if (body.endpoint) endpoint = body.endpoint;
       if (body.auth_method) method = body.auth_method;
@@ -67,12 +68,23 @@ export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = fal
       }
       return Response.json({});
     }
+    if (path.endsWith("/telnyx-connection")) {
+      if (init?.method === "PATCH") {
+        const changes = JSON.parse(String(init.body));
+        if ("application_id" in changes && canManage) platformId = changes.application_id;
+        if ("credentials" in changes && !readOnly) {
+          bindings = bindings.filter(row => row.provider !== "telnyx" || row.name !== "telnyx");
+          if (changes.credentials) bindings.push(binding({ provider: "telnyx" }));
+        }
+      }
+      return Response.json({
+        tenant: platform ? null : tenant, platform_application_id: platformId,
+        credential: bindings.find(row => row.provider === "telnyx" && row.name === "telnyx") ?? null, applications: [],
+        webhook_urls: { platform: "https://calls.example.test/webhooks/platform/telnyx",
+          tenant: platform ? null : `https://calls.example.test/webhooks/tenants/${tenant.key}/telnyx` },
+      });
+    }
     if (init?.method && init.method !== "GET") return Response.json({}, { status: 422 });
-    if (path.endsWith("/telnyx-connection")) return Response.json({
-      tenant: platform ? null : tenant, platform_application_id: null, credential: bindings.find(row => row.provider === "telnyx" && row.name === "telnyx") ?? null, applications: [],
-      webhook_urls: { platform: "https://calls.example.test/webhooks/platform/telnyx",
-        tenant: platform ? null : `https://calls.example.test/webhooks/tenants/${tenant.key}/telnyx` },
-    });
     if (path.endsWith("/categories")) {
       if (new Headers(init?.headers).get("x-directory-mode") === "refresh") {
         await new Promise(resolve => setTimeout(resolve, inventoryDelay));
