@@ -19,10 +19,6 @@ export function FlowCombobox({
   unknownSelection: boolean;
   onSelect?: (flowId: string | null) => void;
 }) {
-  const [portalContainer, setPortalContainer] = useState<HTMLElement>();
-  const bindTrigger = useCallback((node: HTMLButtonElement | null) => {
-    setPortalContainer(node?.closest<HTMLElement>(".vx-admin") ?? undefined);
-  }, []);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -67,24 +63,59 @@ export function FlowCombobox({
       ? (selected.name ?? selected.id)
       : "All flows";
 
+  function updateQuery(value: string) {
+    setQuery(value);
+    setPage(1);
+    if (search) {
+      setRemote({ options: [], hasMore: false });
+      setStatus("loading");
+    }
+  }
+
+  return <FlowComboboxView
+    open={open}
+    onOpen={value => {
+      setOpen(value);
+      if (value) updateQuery("");
+    }}
+    selectedId={selectedId}
+    selectedLabel={selectedLabel}
+    unknownSelection={unknownSelection}
+    onSelect={onSelect}
+    options={visibleOptions}
+    query={query}
+    onQuery={updateQuery}
+    status={search ? status : "local"}
+    onMore={search && remote.hasMore && status === "ready" ? () => setPage(value => value + 1) : undefined}
+  />;
+}
+
+export function FlowComboboxView({
+  open, onOpen, selectedId, selectedLabel, unknownSelection, onSelect, options, query, onQuery, status, onMore,
+}: {
+  open: boolean;
+  onOpen: (value: boolean) => void;
+  selectedId: string | null;
+  selectedLabel: string;
+  unknownSelection: boolean;
+  onSelect?: (flowId: string | null) => void;
+  options: FlowOption[];
+  query: string;
+  onQuery: (value: string) => void;
+  status: "local" | "loading" | "error" | "ready";
+  onMore?: () => void;
+}) {
+  const [portalContainer, setPortalContainer] = useState<HTMLElement>();
+  const bindTrigger = useCallback((node: HTMLButtonElement | null) => {
+    setPortalContainer(node?.closest<HTMLElement>(".vx-admin") ?? undefined);
+  }, []);
   function choose(value: string) {
     onSelect?.(value === "__all__" ? null : value);
-    setOpen(false);
+    onOpen(false);
   }
 
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(value) => {
-        setOpen(value);
-        if (value) {
-          setPage(1);
-          setQuery("");
-          setRemote({ options: [], hasMore: false });
-          setStatus("loading");
-        }
-      }}
-    >
+    <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger asChild>
         <button
           ref={bindTrigger}
@@ -108,7 +139,7 @@ export function FlowCombobox({
           collisionPadding={12}
           sideOffset={6}
         >
-          <Command className="w-full" loop shouldFilter={!search}>
+          <Command className="w-full" loop shouldFilter={status === "local"}>
             <div className="flex items-center gap-2 border-b border-[var(--admin-line)] px-3">
               <Search
                 aria-hidden="true"
@@ -121,18 +152,11 @@ export function FlowCombobox({
                 placeholder="Search flows…"
                 role="searchbox"
                 value={query}
-                onValueChange={(value) => {
-                  setQuery(value);
-                  setPage(1);
-                  if (search) {
-                    setRemote({ options: [], hasMore: false });
-                    setStatus("loading");
-                  }
-                }}
+                onValueChange={onQuery}
               />
             </div>
             <Command.List className="max-h-64 overflow-y-auto overscroll-contain p-1">
-              {!search ? <Command.Empty className="px-3 py-6 text-center text-sm text-[var(--admin-muted)]">
+              {status === "local" ? <Command.Empty className="px-3 py-6 text-center text-sm text-[var(--admin-muted)]">
                 No flows found.
               </Command.Empty> : null}
               <Command.Item
@@ -159,7 +183,7 @@ export function FlowCombobox({
                   Unknown flow
                 </Command.Item>
               ) : null}
-              {visibleOptions.map((option) => (
+              {options.map((option) => (
                 <Command.Item
                   className="flex cursor-default items-center gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[selected=true]:bg-[var(--admin-soft)]"
                   key={option.id}
@@ -177,23 +201,23 @@ export function FlowCombobox({
                   <span className="truncate">{option.name ?? option.id}</span>
                 </Command.Item>
               ))}
-              {search && status === "loading" ? (
+              {status === "loading" ? (
                 <div role="status" className="px-3 py-3 text-sm text-[var(--admin-muted)]">
                   Loading flows…
                 </div>
               ) : null}
-              {search && status === "error" ? (
+              {status === "error" ? (
                 <div role="alert" className="px-3 py-3 text-sm">Flows could not be loaded.</div>
               ) : null}
-              {search && status === "ready" && !remote.options.length ? (
+              {status === "ready" && !options.length ? (
                 <div className="px-3 py-3 text-sm text-[var(--admin-muted)]">No flows found.</div>
               ) : null}
             </Command.List>
-            {search && remote.hasMore && status === "ready" ? (
+            {onMore ? (
               <button
                 className="w-full border-t border-[var(--admin-line)] px-3 py-2 text-sm hover:bg-[var(--admin-soft)]"
                 type="button"
-                onClick={() => setPage((value) => value + 1)}
+                onClick={onMore}
               >
                 Load more
               </button>
