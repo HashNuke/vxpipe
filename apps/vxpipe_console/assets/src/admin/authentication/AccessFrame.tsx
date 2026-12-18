@@ -1,42 +1,33 @@
 import { useContext, type ReactNode } from "react";
-import { LogOut, UserRound, Users, ShieldCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { AdminLayoutContext } from "../AdminLayoutContext";
 import { AdminShell } from "../AdminShell";
 import { Button } from "../Button";
-import { canReadUsers } from "./access";
-import type { Navigate, Role, Theme, User } from "./types";
+import type { accountLinks } from "./accountLinks";
+import type { Navigate, Theme } from "./types";
 export function AccessFrame({
   children,
-  actor,
-  role,
+  email,
+  links = [],
   path,
   onNavigate,
   onLogout,
   theme = "dark",
 }: {
   children: ReactNode;
-  actor?: User;
-  role?: Role;
+  email?: string;
+  links?: ReturnType<typeof accountLinks>;
   path?: string;
   onNavigate?: Navigate;
   onLogout?: () => void;
   theme?: Theme;
 }) {
   const embedded = useContext(AdminLayoutContext);
-  const links = [
-    ...(role && canReadUsers(role)
-      ? [{ path: "/users", label: "Users", icon: Users }]
-      : []),
-    ...(role?.kind
-      ? [{ path: "/roles", label: "Roles", icon: ShieldCheck }]
-      : []),
-    { path: "/account", label: "Account", icon: UserRound },
-  ];
   return (
     <AdminShell
       theme={theme}
       headerActions={
-        actor ? (
+        email !== undefined ? (
           <div className="access-session">
             <a
               href="/account"
@@ -45,7 +36,7 @@ export function AccessFrame({
                 onNavigate?.("/account");
               }}
             >
-              {actor.email}
+              {email}
             </a>
             <Button
               type="button"
@@ -59,7 +50,7 @@ export function AccessFrame({
         ) : undefined
       }
     >
-      {actor && !embedded ? (
+      {email !== undefined && !embedded ? (
         <nav className="access-nav" aria-label="Account administration">
           {links.map((link) => (
             <a
