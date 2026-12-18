@@ -10,6 +10,7 @@ function Preview({ initial }: {initial: string[]}) {
 const meta = {
   title: "Vxpipe/Console/Flow editor/Page/Conversation languages",
   component: Preview,
+  decorators: editorStory.decorators,
   parameters: {layout: "fullscreen"},
   args: {initial: ["en", "es", "fr"]},
   play: async ({canvasElement}) => {

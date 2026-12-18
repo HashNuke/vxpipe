@@ -84,7 +84,7 @@ export const Search: Story = {
     await Edit.play!(context);
     const body = within(context.canvasElement.ownerDocument.body);
     await userEvent.click(body.getByRole("combobox", { name: /Success field/ }));
-    await expect(await body.findByRole("option", { name: "crm_info.acquired" })).toBeVisible();
+    await waitFor(() => expect(body.getByRole("option", { name: "crm_info.acquired" })).toBeVisible());
     await expect(body.getByRole("option", { name: "appointment.confirmed" })).toBeVisible();
     await expect(body.queryByRole("option", { name: /paid|customer_name|date/ })).toBeNull();
   },
