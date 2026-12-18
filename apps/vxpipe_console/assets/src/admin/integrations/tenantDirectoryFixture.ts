@@ -22,6 +22,7 @@ export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = fal
   const saved = () => ({ id: "fixture-mcp", tenant_key: platform ? null : tenant.key, owner_scope: platform ? "platform" : "tenant",
     server_name: "Fixture tools", endpoint, auth_method: method, generation, status: "connected", tool_count: 2, can_edit: canManage });
   let platformId = platform && services.some(row => row.provider === "telnyx") ? "2912345678901234567" : null;
+  let applicationId: string | null = null;
   let accounts: SampleAccount[] = [];
   let refreshed = false;
   const available = setupProviders.filter(provider => providers.includes(provider.id)).map(provider => ({
@@ -71,7 +72,10 @@ export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = fal
     if (path.endsWith("/telnyx-connection")) {
       if (init?.method === "PATCH") {
         const changes = JSON.parse(String(init.body));
-        if ("application_id" in changes && canManage) platformId = changes.application_id;
+        if ("application_id" in changes && canManage) {
+          if (platform) platformId = changes.application_id;
+          else applicationId = changes.application_id;
+        }
         if ("credentials" in changes && !readOnly) {
           bindings = bindings.filter(row => row.provider !== "telnyx" || row.name !== "telnyx");
           if (changes.credentials) bindings.push(binding({ provider: "telnyx" }));
@@ -79,7 +83,9 @@ export function tenantDirectoryFixture({ tenant = fixtureTenant, inherited = fal
       }
       return Response.json({
         tenant: platform ? null : tenant, platform_application_id: platformId,
-        credential: bindings.find(row => row.provider === "telnyx" && row.name === "telnyx") ?? null, applications: [],
+        credential: bindings.find(row => row.provider === "telnyx" && row.name === "telnyx") ?? null,
+        applications: !platform && applicationId ? [{ id: "5eef6e68-11aa-434a-9a99-abc123def456", name: "support",
+          provider_connection_id: applicationId, outbound_number: null, published_routes: [] }] : [],
         webhook_urls: { platform: "https://calls.example.test/webhooks/platform/telnyx",
           tenant: platform ? null : `https://calls.example.test/webhooks/tenants/${tenant.key}/telnyx` },
       });

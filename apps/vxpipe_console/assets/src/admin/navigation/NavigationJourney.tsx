@@ -160,13 +160,15 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
   if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices key={path} category={path.split("/")[3]} tenant={tenants[0]} platform readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);
-  if (path === "/getting-started" && !canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow platform sample setup.")}</main>);
+  if ((path === "/getting-started" || (demo && onboardingPending && path === `/t/${demo.key}/dashboard`)) && !canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow platform sample setup.")}</main>);
   if (path === "/api-keys" || path === "/api-keys/new") {
     const permitted = navigationItems(role, user).platform.some(item => item.href === "/api-keys");
     return shell(permitted ? <ApiKeysPage key={path} api={keysApi} initialCreating={path.endsWith("/new")} onCreatingChange={creating => navigate(creating ? "/api-keys/new" : "/api-keys")} /> : <main>{heading("Access unavailable")}</main>);
   }
   if (demo && (path === "/getting-started" || (onboardingPending && path === `/t/${demo.key}/dashboard`))) {
-    return shell(<OnboardingPreview tenant={demo} connected={demoServices} installed={sampleCreated}
+    return shell(<OnboardingPreview key={demo.key} tenant={demo}
+      canEdit={tenantAccess(role, user, demo, "tenant_api_keys") === "write"}
+      canEditApplications={tenantAccess(role, user, demo, "tenant_services") === "write"} connected={demoServices} installed={sampleCreated}
       onConnect={id => setDemoServices(current => current.includes(id) ? current : [...current, id])}
       onInstall={() => setSampleCreated(true)}
       onDashboard={async () => { setOnboardingPending(false); navigate(`/t/${demo.key}/dashboard`); }} />);
