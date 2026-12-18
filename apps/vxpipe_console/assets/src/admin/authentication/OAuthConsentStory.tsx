@@ -2,9 +2,8 @@ import { useState } from "react";
 import { AuthenticationStory } from "../stories/AuthenticationStory";
 import { NavigationJourney } from "../navigation/NavigationJourney";
 import { OAuthConsent, type ClientMetadata, type ConsentStep } from "./OAuthConsent";
-import { Button } from "../Button";
 import type { Theme } from "./types";
-type Step = ConsentStep | "connections" | "console" | "client";
+type Step = ConsentStep | "connections" | "console";
 type Access = "assigned" | "all-tenants" | "empty";
 
 // Branding comes from the supplied CIMD example; all account/authority data is synthetic.
@@ -27,12 +26,13 @@ export type OAuthConsentStoryProps = {
   branding?: "provided" | "missing" | "broken";
   access?: Access;
   longContent?: boolean;
+  onDecision?: (decision: "approve" | "deny") => void;
 };
 
 /** Design review only: no authorization requests, credentials, or external redirects. */
 export function OAuthConsentStory({
   theme = "dark", initialStep = "consent", clientKind = "cimd",
-  branding = "provided", access = "assigned", longContent = false,
+  branding = "provided", access = "assigned", longContent = false, onDecision = () => undefined,
 }: OAuthConsentStoryProps) {
   const [step, setStep] = useState(initialStep);
   const base = clientKind === "cimd" ? codex : dcr;
@@ -43,10 +43,6 @@ export function OAuthConsentStory({
   };
   if (step === "connections") return <AuthenticationStory theme={theme} initialPath="/account/connections" followLocation={false} />;
   if (step === "console") return <NavigationJourney theme={theme} />;
-  if (step === "client") return <div className="vx-admin oauth-preview" data-theme={theme}><main className="oauth-preview-main">
-    <h1>{client.client_name}</h1><p role="status">Returned to {client.client_name}</p>
-    <Button onClick={() => setStep("consent")}>Review another request</Button>
-  </main></div>;
   const redirectUri = clientKind === "cimd" ? "http://127.0.0.1:1455/callback" : "https://client.example.test/oauth/callback";
   return <OAuthConsent theme={theme} step={step} requestId="storybook" csrfToken="storybook"
     consent={{ ...client, user_email: "owner@example.test", resource,
@@ -56,5 +52,5 @@ export function OAuthConsentStory({
         all_tenant_actions: access === "all-tenants" ? grants : [],
         assigned_tenants: access === "assigned" ? { Demo: "read_write" } : {},
       },
-    }} onDecision={() => setStep("client")} onNavigate={setStep} />;
+    }} onDecision={onDecision} onNavigate={setStep} />;
 }
