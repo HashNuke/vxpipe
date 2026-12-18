@@ -1,3 +1,4 @@
+import { pendingResponse } from "./stories/pendingResponse";
 import { useMemo } from "react";
 import { DirectoryRouter } from "./integrations/DirectoryRouter";
 import { IntegrationsApp } from "../IntegrationsApp";
@@ -18,11 +19,11 @@ function inventory(scenario: ServiceFixtureScenario, tenant: SetupTenant, readOn
     const path = String(input);
     if (path.includes("/integrations?") && first) {
       first = false;
-      if (scenario === "loading") await new Promise(resolve => setTimeout(resolve, 5000));
+      if (scenario === "loading") return pendingResponse(init?.signal);
       if (scenario === "unavailable") return new Response(null, { status: 503 });
     }
     if (path.endsWith("/credentials") && init?.method === "POST") {
-      if (scenario === "submission-pending") await new Promise(resolve => setTimeout(resolve, 5000));
+      if (scenario === "submission-pending") return pendingResponse(init?.signal);
       if (scenario === "save-failure") return new Response(null, { status: 503 });
       if (scenario === "duplicate-conflict") return new Response(null, { status: 409 });
       if (scenario === "validation-error") return new Response(null, { status: 422 });

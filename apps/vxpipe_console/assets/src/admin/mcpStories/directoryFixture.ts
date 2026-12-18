@@ -1,3 +1,4 @@
+import { pendingResponse } from "../stories/pendingResponse";
 import { tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import { parseListing, type McpDirectoryEntry } from "../integrations/listedMcp";
 import { storySetupProviders } from "../stories/morseProviderFixture";
@@ -15,8 +16,6 @@ export function initialCategory(scenario: Scenario) {
   if (scenario.startsWith("directory-") && !scenario.startsWith("directory-connections") && scenario !== "directory-reconnect") return "/calendar";
   return "";
 }
-
-const delay = () => new Promise(resolve => setTimeout(resolve, 6000));
 
 export function directoryFixture(scenario: Scenario, canEditCredentials: boolean) {
   const catalog = scenario === "directory-expanded" ? expandedRemoteCatalog : remoteCatalog;
@@ -39,7 +38,8 @@ export function directoryFixture(scenario: Scenario, canEditCredentials: boolean
   let first = true;
   let pageError = scenario === "directory-page-error";
   let discoveryFailed = scenario === "discovery-failed";
-  return async (input: RequestInfo | URL, init?: RequestInit) => {
+  let provisional: RecordRow | undefined;
+  const request = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://console.example.test");
     const path = url.pathname;
     const body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -78,7 +78,7 @@ export function directoryFixture(scenario: Scenario, canEditCredentials: boolean
         return Response.json({ connection: { ...current, tools } });
       }
       if (readOnly) return new Response(null, { status: 403 });
-      if (scenario === "checking" || scenario === "authorizing") await delay();
+      if (scenario === "checking" || scenario === "authorizing") return pendingResponse(init?.signal);
       if (init.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
       if (connectionFailed) { connectionFailed = false; return new Response(null, { status: 503 }); }
       const entry = listing ?? (current ? current.directory_entry : undefined);
@@ -97,6 +97,7 @@ export function directoryFixture(scenario: Scenario, canEditCredentials: boolean
         generation: current ? current.generation + (body.refresh_tools ? 0 : 1) : 1,
       };
       if (init.method === "DELETE") records.delete(record.id);
+      else if (oauth) provisional = record;
       else records.set(record.id, record);
       if (oauth) return Response.json({ authorization_url: "https://auth.example.test/authorize", attempt_id: "fixture", connection_id: record.id });
       return Response.json({ connection: record }, { status: init.method === "POST" ? 201 : 200 });
@@ -108,10 +109,10 @@ export function directoryFixture(scenario: Scenario, canEditCredentials: boolean
     if (first) {
       first = false;
       if (scenario === "directory-connections-error") return new Response(null, { status: 503 });
-      if (["directory-loading", "directory-connections-loading"].includes(scenario)) await delay();
+      if (["directory-loading", "directory-connections-loading"].includes(scenario)) return pendingResponse(init?.signal);
     }
     if (cursor && pageError) { pageError = false; return new Response(null, { status: 503 }); }
-    if (cursor && scenario === "directory-page-loading") await delay();
+    if (cursor && scenario === "directory-page-loading") return pendingResponse(init?.signal);
     const data = await response.json();
     if (!data.page) {
       for (const record of connections.filter(row => row.status === "reconnect_required")) data.local_items.push({ id: "office", name: record.server_name, kind: "mcp",
@@ -141,4 +142,10 @@ export function directoryFixture(scenario: Scenario, canEditCredentials: boolean
       previous_cursor: offset ? String(offset - limit) : null, next_cursor: offset + limit < rows.length ? String(offset + limit) : null,
     } } });
   };
+  return Object.assign(request, {
+    completeAuthorization() {
+      if (provisional) records.set(provisional.id, provisional);
+      provisional = undefined;
+    },
+  });
 }

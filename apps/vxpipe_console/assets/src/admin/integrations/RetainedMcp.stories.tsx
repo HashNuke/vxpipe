@@ -21,7 +21,7 @@ function fixture(scenario: Scenario) {
     ...(scenario === "listed" ? { directory_id: "fixture/calendar", directory_entry: {
       directory_id: "fixture", integration_id: "calendar", revision: 1, name: "Calendar tools", endpoint,
       authentication: { type: "bearer" }, setup_notes: "Use a fresh Calendar access token to reconnect your tools." } } : {}) });
-  return async (url: RequestInfo | URL, init?: RequestInit) => {
+  const request = async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url); const body = init?.body ? JSON.parse(String(init.body)) : {};
     if (path.endsWith("/mcp-discovery")) return Response.json({ discovery: { endpoint: body.endpoint, revision: body.revision,
       outcome: scenario === "cancelled_oauth" ? "oauth" : "unknown", suggested_method: scenario === "cancelled_oauth" ? "dcr" : null,
@@ -32,8 +32,6 @@ function fixture(scenario: Scenario) {
     if (init?.method === "POST" && path.endsWith("/mcp-connections")) return Response.json({ error: {
       code: connected ? "mcp_connection_exists" : "mcp_reconnect_required", connection_id: "retained", generation } }, { status: 409 });
     if (path.endsWith("/oauth")) {
-      connected = true;
-      generation++;
       return Response.json({ authorization_url: "https://auth.example.test/authorize", attempt_id: "fixture", connection_id: "retained" });
     }
     if (!path.includes("/mcp-connections/")) return directory(url, init, connected ? [record()] : []);
@@ -44,6 +42,12 @@ function fixture(scenario: Scenario) {
       ...(scenario === "cancelled_oauth" ? { oauth: { registration_method: "dcr", grant_type: "authorization_code", auth_method: "none" } } : {}),
       tools: [{ name: "list_events" }, { name: "create_event" }] } });
   };
+  return Object.assign(request, {
+    completeAuthorization() {
+      connected = true;
+      generation++;
+    },
+  });
 }
 
 function Preview({ theme = "dark", scenario = "custom" }: { theme?: Theme; scenario?: Scenario }) {
@@ -62,7 +66,7 @@ function Preview({ theme = "dark", scenario = "custom" }: { theme?: Theme; scena
     {ready && <MemoryRouter key={handoff} initialEntries={[initial]}>
       <IntegrationsApp scope={{ kind: "tenant", tenantKey: "fixture", tenantName: "Fixture" }}
         actorId="fixture-actor" csrfToken="fixture" canEdit canManageMcps fetchImpl={fetchImpl}
-        onNavigate={() => undefined} onAuthorizationRedirect={() => setHandoff(value => value + 1)} />
+        onNavigate={() => undefined} onAuthorizationRedirect={() => { fetchImpl.completeAuthorization(); setHandoff(value => value + 1); }} />
     </MemoryRouter>}
   </StoryWorkspace>;
 }

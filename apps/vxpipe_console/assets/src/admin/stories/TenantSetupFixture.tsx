@@ -1,3 +1,4 @@
+import { pendingResponse } from "./pendingResponse";
 import { useMemo, useState } from "react";
 import { IntegrationsApp } from "../../IntegrationsApp";
 import { DirectoryRouter } from "../integrations/DirectoryRouter";
@@ -43,7 +44,7 @@ function fixture(tenant: SetupTenant, scenario: OnboardingScenario, sipPreview?:
     if (!attempted && init?.method === "POST" && String(input).endsWith(testing ? "/credentials/test" : "/credentials") &&
         JSON.parse(String(init.body)).provider === "google") {
       attempted = true;
-      if (scenario === "validating") await new Promise(resolve => setTimeout(resolve, 5000));
+      if (scenario === "validating") return pendingResponse(init?.signal);
       if (scenario === "validation-error") return new Response(null, { status: 422 });
       if (scenario === "provider-unavailable") return new Response(null, { status: 503 });
     }
