@@ -26,6 +26,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     :cancel_timer,
     :cancel_timeout_ms,
     :channel,
+    :credit_bytes,
     :provider,
     :config,
     :request,
@@ -87,6 +88,7 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
          allocation: allocation,
          providers: SessionTree.providers(allocation),
          channel: channel,
+         credit_bytes: credit_bytes(descriptor.format.sample_rate),
          provider: provider,
          readiness: descriptor.readiness,
          config: config,
@@ -446,13 +448,20 @@ defmodule Vxpipe.CallEngine.Speech.ContextTTSSession do
     end
   end
 
+  # Mono linear16 carries two bytes per sample. Half a second of audio
+  # leaves room for playout backpressure within a single sink deadline.
+  @doc false
+  def credit_bytes(1), do: 2
+  def credit_bytes(rate) when rate <= 65_536, do: 2 * div(rate, 2)
+  def credit_bytes(_rate), do: 65_536
+
   defp submit_frame(state, wire_ref, "") do
     acknowledge_wire(state, wire_ref)
     {:ok, state}
   end
 
   defp submit_frame(state, wire_ref, audio) do
-    size = min(byte_size(audio), 65_536)
+    size = min(byte_size(audio), state.credit_bytes)
     <<chunk::binary-size(^size), remaining::binary>> = audio
 
     case Channel.submit(state.channel, state.request, chunk) do

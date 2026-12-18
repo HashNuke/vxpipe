@@ -108,6 +108,34 @@ defmodule Vxpipe.Providers.ElevenLabs.TTSSessionTest do
     assert_receive {:test_tts_transport_closed, ^wire}, 1_000
   end
 
+  for rate <- [16_000, 24_000] do
+    @tag rate: rate
+    test "a burst at #{rate} Hz has at most half a second of audio per credit", %{rate: rate} do
+      {session, wire} = start_session(rate)
+      assert {:ok, %{ref: request}} = Session.speak(session, "Long sentence")
+      context = assert_open(wire, "Long sentence")
+      assert %Event{kind: :input_submitted} = next_event(session)
+      pcm = for i <- 1..32_768, into: <<>>, do: <<i::little-16>>
+      ref = TestTextToSpeechTransport.deliver_audio_with_result(wire, {context, pcm})
+      TestTextToSpeechTransport.deliver_control(wire, {:final, context})
+
+      chunks =
+        for _ <- 1..ceil(byte_size(pcm) / rate) do
+          assert_receive {:vxpipe_speech_audio, %Audio{request_ref: ^request} = audio}, 1_000
+          assert byte_size(audio.payload) <= rate
+          refute_received {:test_tts_audio_result, ^ref, :ok}
+          refute_received {:vxpipe_speech, %Event{kind: :completed}}
+          assert :ok = Session.validate_audio(session, audio)
+          assert :ok = Session.ack_audio(session, audio)
+          audio.payload
+        end
+
+      assert IO.iodata_to_binary(chunks) == pcm
+      assert_receive {:test_tts_audio_result, ^ref, :ok}, 1_000
+      assert %Event{kind: :completed, request_ref: ^request} = next_event(session)
+    end
+  end
+
   test "capability close tears down the owned transport" do
     {session, wire} = start_session()
     monitor = Process.monitor(wire)
@@ -129,15 +157,16 @@ defmodule Vxpipe.Providers.ElevenLabs.TTSSessionTest do
     assert %Event{kind: :completed, request_ref: ^request} = next_event(session)
   end
 
-  defp start_session do
+  defp start_session(rate \\ 16_000) do
     tree = start_supervised!({CapabilityTree, owner: self()})
 
-    assert {:ok, config} = TTS.new(api_key: "synthetic-elevenlabs", voice: @voice)
+    assert {:ok, config} =
+             TTS.new(api_key: "synthetic-elevenlabs", voice: @voice, sample_rate: rate)
 
     assert {:ok, session, :starting} =
              Session.start(CapabilityTree.scope(tree),
                provider: TTSSession,
-               options: [model: "eleven_flash_v2_5", voice: @voice],
+               options: [model: "eleven_flash_v2_5", voice: @voice, sample_rate: rate],
                private: [
                  config: config,
                  wire_module: TestTextToSpeechTransport,
@@ -146,10 +175,10 @@ defmodule Vxpipe.Providers.ElevenLabs.TTSSessionTest do
              )
 
     assert_receive {:test_tts_transport_started, wire, connection}, 1_000
-    assert %{"output_format" => "pcm_16000"} = URI.decode_query(URI.parse(connection.url).query)
+    assert URI.decode_query(URI.parse(connection.url).query)["output_format"] == "pcm_#{rate}"
     assert %Event{kind: :ready, readiness: :initialized} = next_event(session)
     assert {:ok, descriptor} = Session.describe(session)
-    assert descriptor.format.sample_rate == 16_000
+    assert descriptor.format.sample_rate == rate
     {session, wire}
   end
 

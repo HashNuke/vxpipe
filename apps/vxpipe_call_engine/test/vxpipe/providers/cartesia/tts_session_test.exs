@@ -161,12 +161,12 @@ defmodule Vxpipe.Providers.Cartesia.TTSSessionTest do
     TestTextToSpeechTransport.deliver_control(wire, {:final, context})
 
     chunks =
-      for _ <- 1..3 do
+      for _ <- 1..10 do
         assert_receive {:vxpipe_speech_audio,
                         %Audio{request_ref: ^request, payload: chunk} = audio},
                        1_000
 
-        assert byte_size(chunk) <= 65_536
+        assert byte_size(chunk) <= 16_000
         refute_received {:test_tts_audio_result, ^reference, :ok}
         refute_received {:vxpipe_speech, %Event{kind: :completed}}
         assert :ok = Session.validate_audio(session, audio)
