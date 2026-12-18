@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router"
 import { AdminLayoutContext } from "../AdminLayoutContext";
 import { AuthenticationApi, isSessionExpired } from "../authentication/authenticationApi";
 import { Button } from "../Button";
+import { NavigationDenied } from "./NavigationDenied";
 import { NavigationShell } from "./NavigationShell";
 import { TenantPicker } from "./TenantPicker";
 import { NavigationApi, NavigationError, type NavigationData, type NavigationFetch , type NavigationTenant } from "./navigationApi";
@@ -83,7 +84,7 @@ export function ConsoleNavigation({ csrfToken, fetchImpl, onSessionExpired = exp
     }} theme="dark" onRetry={refresh}
     picker={data ? <ServerTenantPicker key={data.actor.id} api={api} data={data} onNavigate={go} onFailure={fail} /> : undefined}>
     {logoutError ? <p role="alert">Logout failed. Try again.</p> : null}
-    {data ? <NavigationContext value={{ api, data, session, sessionUnavailable, refresh, fail }}><AdminLayoutContext value>{projectionAllowsPath(data, location.pathname) ? children ?? <Outlet /> : <main><h1>Access unavailable</h1><p>Your current role does not allow this page.</p><Button onClick={refresh}>Try again</Button></main>}</AdminLayoutContext></NavigationContext>
+    {data ? <NavigationContext value={{ api, data, session, sessionUnavailable, refresh, fail }}><AdminLayoutContext value>{projectionAllowsPath(data, location.pathname) ? children ?? <Outlet /> : <NavigationDenied onRetry={refresh} />}</AdminLayoutContext></NavigationContext>
       : unavailable ? <main role="alert"><h1>Navigation unavailable</h1><p>Your workspace could not be loaded.</p><Button onClick={refresh}>Try again</Button></main>
         : <p role="status">Loading workspace…</p>}
   </NavigationShell>;

@@ -87,6 +87,7 @@ import { parseBindingDirectory } from "./admin/serviceBindingsApi";
 import { accountLinks } from "./admin/authentication/accountLinks";
 import { AccessFrame } from "./admin/authentication/AccessFrame";
 import { ConnectedClientsPage } from "./admin/authentication/ConnectedClientsPage";
+import { AccessDenied } from "./admin/authentication/AccessDenied";
 import { AccountPage } from "./admin/authentication/AccountPage";
 import { AuthPage } from "./admin/authentication/AuthPage";
 import { AuthenticationApi, AuthenticationError, isForbidden, isSessionExpired } from "./admin/authentication/authenticationApi";
@@ -488,15 +489,7 @@ function UserNewRoute(props: AppProps) {
     >
       {(current) => {
         if (!current.role.kind) {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Access unavailable"
-                message="Your role does not allow this action."
-              />
-            </main>
-          );
+          return <AccessDenied />;
         }
         if (rolesState !== "ready") {
           return rolesState === "unavailable" ? (
@@ -600,15 +593,7 @@ function UserDetailRoute(props: AppProps) {
           );
         }
         if (detail === "denied") {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Access unavailable"
-                message="Your role does not allow this action."
-              />
-            </main>
-          );
+          return <AccessDenied />;
         }
         if (detail === "unavailable" || rolesState === "unavailable" || !target) {
           return (
@@ -698,17 +683,14 @@ function ResetPasswordRoute(props: AppProps) {
           return <main className="access-page" role="status">Loading user…</main>;
         }
         const targetRole = roles.find((role) => role.id === target?.roleId);
+        if (detail === "denied") return <AccessDenied />;
         if (detail !== "ready" || !target || !targetRole) {
           return (
             <main className="access-page">
               <PageNotice
                 kind="unavailable"
-                title={detail === "denied" ? "Access unavailable" : "User unavailable"}
-                message={
-                  detail === "denied"
-                    ? "Your role does not allow this action."
-                    : "This account could not be loaded. Try again shortly."
-                }
+                title="User unavailable"
+                message="This account could not be loaded. Try again shortly."
               />
             </main>
           );
@@ -805,15 +787,7 @@ function RolesRoute(props: AppProps) {
           return <main className="access-page" role="status">Loading roles…</main>;
         }
         if (directoryState === "denied" || !current.role.kind) {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Access unavailable"
-                message="Your role does not allow this action."
-              />
-            </main>
-          );
+          return <AccessDenied />;
         }
         if (directoryState === "unavailable") {
           return (
@@ -850,15 +824,7 @@ function RoleNewRoute(props: AppProps) {
     >
       {(current) => {
         if (!current.role.kind) {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Access unavailable"
-                message="Your role does not allow this action."
-              />
-            </main>
-          );
+          return <AccessDenied />;
         }
         return (
           <RoleEditorPage
@@ -936,15 +902,7 @@ function RoleDetailRoute(props: AppProps) {
           );
         }
         if (detail === "denied" || !current.role.kind) {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Access unavailable"
-                message="Your role does not allow this action."
-              />
-            </main>
-          );
+          return <AccessDenied />;
         }
         if (detail === "unavailable" || !entry) {
           return (
