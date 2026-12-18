@@ -65,6 +65,8 @@ loss = "one_percent"
 seed = 4792
 ```
 
+By default `order = "natural"` allows delay variation to reorder packets. Set `order = "preserve"` to hold each early packet behind the preceding delivery and isolate variation without reordering. The actual delay can then exceed the sampled delay. To isolate reordering, use `order = "swap"` with no loss and zero base delay. Once per 50 submitted packets, a seeded slot waits 30 ms, allowing the next 20 ms packet to pass. Check observed reorder counts because timing can vary.
+
 Choose `caller` for traffic toward the PBX, `reply` toward the probe, or `both` for independent schedules. Delay is uniform in the inclusive millisecond range 0–200. Loss options are `none`, `half_percent`, `one_percent` and `burst` (three consecutive packets every 147). Use a 32-bit unsigned seed. Repeat the seed to repeat packet decisions. Host scheduling and call length can change the observed results.
 
 Only this peer’s encrypted RTP datagrams pass through the delay lines, including any telephone events. Keep the staff keypad witness on its separate unimpaired connection. Signaling and RTCP keep their original sockets and timing. In `report.receiver.network`, each active direction shows the profile, total datagrams, planned losses, queue overflow, pending, cancelled and delivered counts. Delay measures submission to dequeue, including local scheduling. Reordered counts packets released behind a later packet. Delivery here means release from the simulator. Check the subsequent receiver and playout evidence separately. The queue holds at most 32 datagrams per direction and discards outstanding traffic at teardown.
