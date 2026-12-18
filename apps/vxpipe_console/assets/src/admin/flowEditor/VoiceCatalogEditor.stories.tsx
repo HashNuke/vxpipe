@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { FlowEditorRoute } from "../../FlowEditorRoute";
@@ -16,9 +16,25 @@ function Editor({ mistral = false, slowCatalog = false, retrySummary = false }: 
   const { backHref, servicesHref, onNavigate } = links;
   const router = useMemo(() => {
     const fetch = createPreviewFetch(mistral, slowCatalog, retrySummary);
-    return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/flows/:flowId", element: <FlowEditorRoute csrfToken="storybook" fetchImpl={fetch} exit={{ backHref, servicesHref, onNavigate }} /> }], { initialEntries: ["/admin/tenants/demo/flows/reception"] });
-  }, [mistral, slowCatalog, retrySummary, backHref, servicesHref, onNavigate]);
-  return leaving ? null : <RouterProvider router={router} />;
+    return createMemoryRouter([
+      { path: "/admin/tenants/:tenantKey/flows/:flowId", element: <FlowEditorRoute csrfToken="storybook" fetchImpl={fetch} /> },
+      { path: "/admin/tenants/demo/flows", element: null },
+      { path: "/admin/tenants/demo/services", element: null },
+    ], { initialEntries: ["/admin/tenants/demo/flows/reception"] });
+  }, [mistral, slowCatalog, retrySummary]);
+  useEffect(() => router.subscribe(({ location }) => {
+    if (location.pathname === "/admin/tenants/demo/flows") onNavigate(backHref);
+    if (location.pathname === "/admin/tenants/demo/services") onNavigate(servicesHref);
+  }), [router, backHref, servicesHref, onNavigate]);
+  return leaving ? null : <div onClick={event => {
+    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    const path = event.target.closest("a")?.pathname;
+    if (path !== "/admin/tenants/demo/flows" && path !== "/admin/tenants/demo/services") return;
+    event.preventDefault();
+    onNavigate(path === "/admin/tenants/demo/flows" ? backHref : servicesHref);
+  }}>
+    <RouterProvider router={router} />
+  </div>;
 }
 function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary: boolean): EditorFetch {
   const source = newFlow(modelCatalogFixture, { direction: "incoming" }).source;

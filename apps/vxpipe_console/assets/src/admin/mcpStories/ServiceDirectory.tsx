@@ -8,7 +8,7 @@ import { customPreset, type Connection, type Preset } from "./fixtures";
 import { RemoteDirectoryResults } from "./RemoteDirectoryResults";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { DirectoryAction } from "./DirectoryAction";
-import { DirectorySkeleton } from "./DirectorySkeleton";
+import { DirectorySkeleton } from "../integrations/DirectorySkeleton";
 import { type RemoteDirectoryFixture, type ConnectionLoadState, type DirectoryLoadState } from "./remoteDirectory";
 import type { DirectoryCategory } from "./integrationCategoryRoute";
 export type { DirectoryCategory } from "./integrationCategoryRoute";

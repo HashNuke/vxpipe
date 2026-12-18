@@ -1,3 +1,4 @@
+import type { EditorFetch } from "./editor-api";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -33,8 +34,8 @@ const voiceClient = {
 } as unknown as React.ComponentProps<typeof VoiceCatalogContext>["value"];
 
 function transport() {
-  return vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => {
-    const url = new URL(String(_input), "https://console.test");
+  return vi.fn<EditorFetch>((input) => {
+    const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/providers")) {
       return reply({ providers: [{ id: "deepgram", credential_available: true }, { id: "google", credential_available: true }] });
     }
@@ -122,7 +123,7 @@ test("descriptor consumers handle not-loaded without errors or layout jumps", as
 
 test("passive retry after a saved provider fetch fails keeps the saved model and voice without onChange", async () => {
   let modelCalls = 0;
-  const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+  const fetch = vi.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/providers")) {
       return reply({ providers: [{ id: "rime", credential_available: true }] });
