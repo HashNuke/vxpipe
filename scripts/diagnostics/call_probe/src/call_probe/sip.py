@@ -24,7 +24,11 @@ class SipConfig:
     realm: str | None = None
     remote_ports: tuple[int, int] = (18000, 18100)
 
+    conceal: bool = False
+
     def __post_init__(self):
+        if type(self.conceal) is not bool:
+            raise ValueError("invalid concealment setting")
         if (
             not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z][a-z0-9-]*", self.server)
             or not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", self.username)

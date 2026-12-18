@@ -78,3 +78,9 @@ For SIP, `receiver.playback` reports cumulative counters since media startup. `e
 Count each late wakeup once even if the stall spans several slots. Playback `reordered` uses authenticated RTP sequence numbers after simulation. Link reordering uses local submission order. The signed `rtp_lost` estimate uses the first arrival as its baseline and may go negative when an earlier sequence arrives later. Jitter uses signed wrapping 8 kHz transit differences in PCMU arrival order.
 
 SIP endpoint comparisons use the 8 kHz PCMU passband even when the microphone and the model both use wider audio. This applies before the first reply. The original clips retain their sample rates, and WebRTC comparisons keep their wider band.
+
+### Experimental single-packet recovery
+
+To compare the baseline against recovery, rerun a private profile with the same network seed and `conceal = true` inside `[sip]`. The default is off. This affects the probe listener only. It adds no waiting time. When a single 20 ms packet is missing and the next packet is already buffered, the listener can crossfade pitch estimates from both voiced neighbors. It declines gaps without that context, multi-packet losses, marked talkspurt starts and weakly correlated samples. The estimate cannot recover the original words.
+
+The buffer clip, `listener_gap` event and `empty_ms` preserve the original gap. `concealed_ms` is the subset filled before resampling. Check the actual `playout` clip for distortion or an unnatural join. The offline recovery tests use the attributed Open Speech Repository recordings in the call engine acoustic acceptance fixtures.
