@@ -31,7 +31,7 @@ function fixture(authentication: Authentication, connected: boolean, readOnly: b
         listing: reference, connection: { endpoint: entry.endpoint, authentication: recipe }, connections: [], mcp_connections: saved ? [record()] : [], can_connect: !saved && !readOnly,
         setup_notes: entry.setup_notes, setup_url: entry.setup_url, documentation_url: entry.documentation_url };
       return Response.json({ tenant: { key: "fixture", name: "Fixture" }, installation_version: "0.1.0", connections: [], mcp_connections: saved ? [record()] : [],
-        directory_status: outage ? "local" : "available", fallback_items: [], local_items: saved ? [row] : [],
+        directory_status: outage ? "local" : "available", fallback_items: [], local_items: outage && saved ? [row] : [],
         page: outage ? null : { items: [row], pagination: { total_items: 1, start_index: 1, end_index: 1, next_cursor: null, previous_cursor: null } } });
     };
 }
