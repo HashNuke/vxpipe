@@ -27,32 +27,59 @@ export function VariablesPanel(props: InspectorProps) {
     : null;
   const selected = editing ?? revealed;
   const modal = { ...props, returnFocus: () => (trigger.current?.isConnected ? trigger.current : addTrigger.current)?.focus(), onClose: () => { setEditing(null); setDismissedRequest(request?.id); } };
+  return <VariablesPanelView readOnly={document.readOnly} issues={issues} addTrigger={addTrigger}
+    sections={Object.entries(sections).map(([key, section]) => ({
+      key,
+      fields: Object.entries(section.schema.properties ?? {}).map(([name, schema]) => ({
+        name,
+        type: Array.isArray(schema.type) ? schema.type.join(" or ") : schema.type ?? "Any type",
+        required: section.schema.required?.includes(name) ?? false,
+      })),
+    }))}
+    onEdit={(item, button) => { trigger.current = button; setEditing(item); }}
+    onRemoveSection={key => onChange(removeSection(document, key))}
+    onRemove={(key, name) => onChange(removeVariableField(document, key, name))}
+    dialog={<>
+      {selected?.kind === "variable" && <VariableModal key={`${selected.section}:${selected.name ?? "new"}:${request?.id ?? "manual"}`} {...modal} sectionKey={selected.section} previousName={selected.name} />}
+      {selected?.kind === "section" && <VariableSectionModal key={`${selected.name ?? "new"}:${request?.id ?? "manual"}`} {...modal} previousName={selected.name} />}
+    </>} />;
+}
+
+export function VariablesPanelView({ sections, readOnly, issues, addTrigger, onEdit, onRemoveSection, onRemove, dialog }: {
+  sections: { key: string; fields: { name: string; type: string; required: boolean }[] }[];
+  readOnly: boolean;
+  issues?: InspectorProps["issues"];
+  addTrigger?: React.Ref<HTMLButtonElement>;
+  onEdit: (item: Editing, button: HTMLButtonElement) => void;
+  onRemoveSection: (key: string) => void;
+  onRemove: (key: string, name: string) => void;
+  dialog?: React.ReactNode;
+}) {
   return <div className="space-y-3">
-    <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Call variables</h3><Button ref={addTrigger} variant="outline" size="sm" disabled={document.readOnly} onClick={(event) => { trigger.current = event.currentTarget; setEditing({ kind: "section" }); }}><Plus />Add section</Button></div>
+    <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Call variables</h3><Button ref={addTrigger} variant="outline" size="sm" disabled={readOnly} onClick={(event) => onEdit({ kind: "section" }, event.currentTarget)}><Plus />Add section</Button></div>
     <p className="text-xs text-muted-foreground">This is the information your agents collect. Configure access in each agent’s Data tab.</p>
-    {!Object.keys(sections).length && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Add a section to define the information agents can collect and share.</p>}
-    {Object.entries(sections).map(([key, section]) => <section key={key} aria-label={`Section ${key}`} className="min-w-0 rounded-md border border-border bg-card">
+    {!sections.length && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Add a section to define the information agents can collect and share.</p>}
+    {sections.map(({ key, fields }) => <section key={key} aria-label={`Section ${key}`} className="min-w-0 rounded-md border border-border bg-card">
       <IssueAnchor path={["call_variables", "sections", key]} issues={issues} className="rounded-t-md border-b border-border bg-muted/70 px-2 py-1">
         <div className="flex items-center gap-2"><List aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><h4 className="min-w-0 flex-1 wrap-anywhere text-sm font-semibold">{key}</h4>
-          <Button variant="ghost" size="icon" className="size-7" disabled={document.readOnly} aria-label={`Add variable to section ${key}`} title="Add variable" onClick={(event) => { trigger.current = event.currentTarget; setEditing({ kind: "variable", section: key }); }}><Plus /></Button>
-          <Button variant="ghost" size="icon" className="size-7" aria-label={`${document.readOnly ? "View" : "Edit"} section ${key}`} onClick={(event) => { trigger.current = event.currentTarget; setEditing({ kind: "section", name: key }); }}>{document.readOnly ? <Eye /> : <Pencil />}</Button>
-          <Button variant="ghost" size="icon" className="size-7" disabled={document.readOnly} aria-label={`Remove section ${key}`} onClick={() => onChange(removeSection(document, key))}><Trash2 /></Button></div>
+          <Button variant="ghost" size="icon" className="size-7" disabled={readOnly} aria-label={`Add variable to section ${key}`} title="Add variable" onClick={(event) => onEdit({ kind: "variable", section: key }, event.currentTarget)}><Plus /></Button>
+          <Button variant="ghost" size="icon" className="size-7" aria-label={`${readOnly ? "View" : "Edit"} section ${key}`} onClick={(event) => onEdit({ kind: "section", name: key }, event.currentTarget)}>{readOnly ? <Eye /> : <Pencil />}</Button>
+          <Button variant="ghost" size="icon" className="size-7" disabled={readOnly} aria-label={`Remove section ${key}`} onClick={() => onRemoveSection(key)}><Trash2 /></Button></div>
       </IssueAnchor>
       <ul className="divide-y divide-border">
-        {Object.entries(section.schema.properties ?? {}).map(([name, schema]) => <li key={name}>
+        {fields.map(({ name, type, required }) => <li key={name}>
           <IssueAnchor path={["call_variables", "sections", key, "schema", "properties", name]} issues={issues}>
             <div className="flex min-w-0 items-center gap-2 py-1 pr-2 pl-7">
-              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2"><p className="wrap-anywhere font-mono text-sm font-medium">{name}</p><p className="text-xs text-muted-foreground">{Array.isArray(schema.type) ? schema.type.join(" or ") : schema.type ?? "Any type"}{section.schema.required?.includes(name) ? " · Required" : " · Optional"}</p></div>
-              <Button variant="ghost" size="icon" className="size-7" aria-label={`${document.readOnly ? "View" : "Edit"} ${key} / ${name}`} onClick={(event) => { trigger.current = event.currentTarget; setEditing({ kind: "variable", section: key, name }); }}>{document.readOnly ? <Eye /> : <Pencil />}</Button>
-              <Button variant="ghost" size="icon" className="size-7" disabled={document.readOnly} aria-label={`Remove ${key} / ${name}`} onClick={() => onChange(removeVariableField(document, key, name))}><Trash2 /></Button>
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2"><p className="wrap-anywhere font-mono text-sm font-medium">{name}</p><p className="text-xs text-muted-foreground">{type}{required ? " · Required" : " · Optional"}</p></div>
+              <Button variant="ghost" size="icon" className="size-7" aria-label={`${readOnly ? "View" : "Edit"} ${key} / ${name}`} onClick={(event) => onEdit({ kind: "variable", section: key, name }, event.currentTarget)}>{readOnly ? <Eye /> : <Pencil />}</Button>
+              <Button variant="ghost" size="icon" className="size-7" disabled={readOnly} aria-label={`Remove ${key} / ${name}`} onClick={() => onRemove(key, name)}><Trash2 /></Button>
             </div>
           </IssueAnchor>
         </li>)}
       </ul>
-      {!Object.keys(section.schema.properties ?? {}).length && <p className="py-2 pr-2 pl-7 text-sm text-muted-foreground">No variables yet. Add the first variable to this section.</p>}
-      <div className="border-t border-border py-1 pr-2 pl-7"><Button variant="outline" size="sm" disabled={document.readOnly} className="h-7 text-xs" aria-label={`Add variable to ${key}`} onClick={(event) => { trigger.current = event.currentTarget; setEditing({ kind: "variable", section: key }); }}><Plus />Add variable</Button></div>
+      {!fields.length && <p className="py-2 pr-2 pl-7 text-sm text-muted-foreground">No variables yet. Add the first variable to this section.</p>}
+      <div className="border-t border-border py-1 pr-2 pl-7"><Button variant="outline" size="sm" disabled={readOnly} className="h-7 text-xs" aria-label={`Add variable to ${key}`} onClick={(event) => onEdit({ kind: "variable", section: key }, event.currentTarget)}><Plus />Add variable</Button></div>
     </section>)}
-    {selected?.kind === "variable" && <VariableModal key={`${selected.section}:${selected.name ?? "new"}:${request?.id ?? "manual"}`} {...modal} sectionKey={selected.section} previousName={selected.name} />}
-    {selected?.kind === "section" && <VariableSectionModal key={`${selected.name ?? "new"}:${request?.id ?? "manual"}`} {...modal} previousName={selected.name} />}
+    {dialog}
   </div>;
 }
