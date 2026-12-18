@@ -6,7 +6,7 @@ import {
   type AdminStoryRoute,
 } from "./adminStoryRoute";
 
-export function useAdminStoryNavigation() {
+export function useAdminStoryNavigation(workspaceReturn?: string) {
   const [route, setRoute] = useState<AdminStoryRoute>(() =>
     adminStoryRoute(window.location.hash),
   );
@@ -23,7 +23,7 @@ export function useAdminStoryNavigation() {
 
   function navigate(nextRoute: AdminStoryRoute) {
     window.history.pushState(
-      nextRoute,
+      workspaceReturn ? { ...nextRoute, workspaceReturn } : nextRoute,
       "",
       `#${adminStoryPath(nextRoute)}`,
     );
