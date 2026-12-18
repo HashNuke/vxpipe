@@ -136,21 +136,15 @@ export interface CallConsoleProps {
   maxHeight?: CSSProperties["maxHeight"];
 }
 
-export function CallConsole({
-  timeZone,
-  controller,
-  header,
-  headerVisibility = "always",
-  headerContext,
-  audioQuality,
-  initialTab = "chat",
-  inspectConversation = false,
-  initialHistoryFilters,
-  layout = "contained",
-  theme = "dark",
-  maxHeight,
-}: CallConsoleProps) {
-  const formatters = useMemo(() => timelineFormatters(timeZone), [timeZone]);
+type ShowActivity = (kind: "tools" | "events", id: string) => void;
+type ConsoleAction = {
+  label: string;
+  connected: boolean;
+  pending: boolean;
+  run: (onRestart: (participantId: string | null) => void) => void;
+};
+
+export function CallConsole({ controller, ...props }: CallConsoleProps) {
   const details = useSyncExternalStore(
     controller.details.subscribe,
     controller.details.getSnapshot,
@@ -163,21 +157,48 @@ export function CallConsole({
     live?.getSnapshot ?? getDetachedSession,
   );
   const snapshot = consoleSnapshot(details, local, live !== undefined);
-  const inspection = inspectConversation || details.guardrails !== undefined;
-  const historyDefaults = {...defaultHistoryFilters, ...initialHistoryFilters};
-  const [historyFilters, setHistoryFilters] = useState(historyDefaults);
-  const [activityTarget, setActivityTarget] = useState<{callId: string; kind: "events" | "tools"; id: string; visit: number} | null>(null);
-  function showActivity(kind: "events" | "tools", id: string) {
-    setHistoryFilters(current => current[kind] !== "Hide" ? current : {
-      ...current, [kind]: kind === "events" ? "Call events" : "Only calls",
-    });
-    setConversationFilters(current => ({ ...current, [kind]: true }));
-    setTranscriptTarget(null);
-    setEvaluationTarget(null);
-    setActivityTarget(current => ({ callId: snapshot.callId, kind, id, visit: (current?.visit ?? 0) + 1 }));
-    setTab("chat");
-  }
-  function resolveSetter(setter: VariableSetter, section: string, path: readonly string[]) {
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const connected = live !== undefined && local.connectionState === "connected";
+  const ended = details.call.state === "ended" || details.call.state === "failed";
+  const act = async (onRestart: (participantId: string | null) => void) => {
+    if (!live) return;
+    setError("");
+    setPending(true);
+    try {
+      if (connected) await live.disconnect();
+      else {
+        await live.connect();
+        if (ended) {
+          const nextDetails = controller.details.getSnapshot();
+          const nextSnapshot = consoleSnapshot(
+            nextDetails,
+            live.getSnapshot(),
+            true,
+          );
+          onRestart(defaultParticipantId(nextSnapshot));
+        }
+      }
+    } catch {
+      setError(
+        "Couldn't change the call connection. Check its status before trying again.",
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+  const status = connected
+    ? "Connected"
+    : details.call.state === "ended"
+      ? details.call.terminalReason === "no_key_pressed"
+        ? "Call ended: no key pressed"
+        : "Call ended"
+      : details.call.state === "failed"
+        ? "Connection failed"
+        : details.call.state === "running"
+          ? "In progress"
+          : "Ready";
+  function resolveSetter(showActivity: ShowActivity, setter: VariableSetter, section: string, path: readonly string[]) {
     const id = setter.conversationItemId;
     if (id === null) return;
     if (setter.source === "model") {
@@ -202,9 +223,79 @@ export function CallConsole({
     const name = keypad.pressedBy === "caller" ? "Caller" : person?.name ?? keypad.pressedBy;
     return { label: `Keypad press ${keypad.key} by ${name}`, show: () => showActivity("events", id) };
   }
+
+  const label = pending ? "Please wait" : connected ? "Leave call" : ended ? "Call" : "Start call";
+  return (
+    <CallConsoleView
+      {...props}
+      snapshot={snapshot}
+      status={status}
+      error={error}
+      action={live ? { label, connected, pending, run: act } : undefined}
+      audioQuality={props.audioQuality ?? details.audioQuality}
+      audioQualityUnavailable={details.audioQualityUnavailable}
+      inspectConversation={props.inspectConversation || details.guardrails !== undefined}
+      resolveSetter={resolveSetter}
+      devices={live && <DeviceControls snapshot={snapshot} controls={live} theme={props.theme} />}
+      composer={live && <Composer controls={live} disabled={!connected} />}
+      metrics={({ onShowGuardrail, onTranscript }) => (
+        <Metrics snapshot={snapshot} theme={props.theme ?? "dark"} onShowGuardrail={onShowGuardrail}
+          latency={controller.latency && {
+            loader: controller.latency,
+            live: details.call.state === "running" || details.call.state === "admitting",
+            onTranscript,
+          }} />
+      )}
+    />
+  );
+}
+
+type ConsoleViewProps = Omit<CallConsoleProps, "controller"> & {
+  snapshot: ConsoleSnapshot;
+  status: string;
+  error?: string;
+  action?: ConsoleAction;
+  audioQualityUnavailable?: boolean;
+  devices?: ReactNode;
+  composer?: ReactNode;
+  resolveSetter?: (show: ShowActivity, setter: VariableSetter, section: string, path: readonly string[]) =>
+    { label: string; show: () => void } | undefined;
+  metrics: (actions: {
+    onShowGuardrail: (id: string) => void;
+    onTranscript: (messageId: string) => void;
+  }) => ReactNode;
+};
+
+export function CallConsoleView({
+  timeZone,
+  snapshot, status, error, action, audioQualityUnavailable, devices, composer, resolveSetter, metrics,
+  header,
+  headerVisibility = "always",
+  headerContext,
+  audioQuality,
+  initialTab = "chat",
+  inspectConversation: inspection = false,
+  initialHistoryFilters,
+  layout = "contained",
+  theme = "dark",
+  maxHeight,
+}: ConsoleViewProps) {
+  const formatters = useMemo(() => timelineFormatters(timeZone), [timeZone]);
+  const historyDefaults = {...defaultHistoryFilters, ...initialHistoryFilters};
+  const [historyFilters, setHistoryFilters] = useState(historyDefaults);
+  const [activityTarget, setActivityTarget] = useState<{callId: string; kind: "events" | "tools"; id: string; visit: number} | null>(null);
+  function showActivity(kind: "events" | "tools", id: string) {
+    setHistoryFilters(current => current[kind] !== "Hide" ? current : {
+      ...current, [kind]: kind === "events" ? "Call events" : "Only calls",
+    });
+    setConversationFilters(current => ({ ...current, [kind]: true }));
+    setTranscriptTarget(null);
+    setEvaluationTarget(null);
+    setActivityTarget(current => ({ callId: snapshot.callId, kind, id, visit: (current?.visit ?? 0) + 1 }));
+    setTab("chat");
+  }
   const [evaluationTarget, setEvaluationTarget] = useState<{callId: string; id: string} | null>(null);
   const [requestedTab, setTab] = useState<Tab>(initialTab);
-  audioQuality ??= details.audioQuality;
   const quality = audioQuality?.callId === snapshot.callId && audioQuality.legs.length ? audioQuality : undefined;
   const showQuality = quality && historyFilters.audioQuality !== "Hide";
   const tab = requestedTab === "audioQuality" && !showQuality ? "chat" : requestedTab;
@@ -216,11 +307,7 @@ export function CallConsole({
   const [conversationFilters, setConversationFilters] = useState({
     ...defaultConversationFilters,
   });
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
   const participantsTabRef = useRef<HTMLButtonElement>(null);
-  const connected = live !== undefined && local.connectionState === "connected";
-  const ended = details.call.state === "ended" || details.call.state === "failed";
   const selectedParticipant =
     snapshot.participants.find(
       (participant) => participant.id === selectedParticipantId,
@@ -232,48 +319,14 @@ export function CallConsole({
     setTab("participants");
     participantsTabRef.current?.focus();
   };
-  const act = async () => {
-    if (!live) return;
-    setError("");
-    setPending(true);
-    try {
-      if (connected) await live.disconnect();
-      else {
-        await live.connect();
-        if (ended) {
-          const nextDetails = controller.details.getSnapshot();
-          const nextSnapshot = consoleSnapshot(
-            nextDetails,
-            live.getSnapshot(),
-            true,
-          );
-          setTab("chat");
-          setConversationFilters({ ...defaultConversationFilters });
-          setHistoryFilters(historyDefaults);
-          setEvaluationTarget(null);
-          setSelectedParticipantId(defaultParticipantId(nextSnapshot));
-          setRunRevision((revision) => revision + 1);
-        }
-      }
-    } catch {
-      setError(
-        "Couldn't change the call connection. Check its status before trying again.",
-      );
-    } finally {
-      setPending(false);
-    }
-  };
-  const status = connected
-    ? "Connected"
-    : details.call.state === "ended"
-      ? details.call.terminalReason === "no_key_pressed"
-        ? "Call ended: no key pressed"
-        : "Call ended"
-      : details.call.state === "failed"
-        ? "Connection failed"
-        : details.call.state === "running"
-          ? "In progress"
-          : "Ready";
+  function restart(participantId: string | null) {
+    setTab("chat");
+    setConversationFilters({ ...defaultConversationFilters });
+    setHistoryFilters(historyDefaults);
+    setEvaluationTarget(null);
+    setSelectedParticipantId(participantId);
+    setRunRevision(revision => revision + 1);
+  }
   const toggleConversationFilter = (filter: ConversationFilter) =>
     setConversationFilters((current) => ({
       ...current,
@@ -302,39 +355,17 @@ export function CallConsole({
             <i />
             {status}
           </span>
-          {live ? (
-            <DeviceControls snapshot={snapshot} controls={live} theme={theme} />
-          ) : null}
+          {devices}
           <time>{snapshot.duration ?? "—"}</time>
-          {live ? (
+          {action ? (
             <button
-              aria-label={
-                pending
-                  ? "Please wait"
-                  : connected
-                    ? "Leave call"
-                    : ended
-                      ? "Call"
-                      : "Start call"
-              }
-              className={`vx-button ${connected ? "vx-leave" : "vx-primary"}`}
-              disabled={pending}
-              onClick={() => void act()}
+              aria-label={action.label}
+              className={`vx-button ${action.connected ? "vx-leave" : "vx-primary"}`}
+              disabled={action.pending}
+              onClick={() => action.run(restart)}
             >
-              {connected ? (
-                <PhoneOff aria-hidden="true" />
-              ) : (
-                <PhoneCall aria-hidden="true" />
-              )}
-              <span className="vx-call-action-label">
-                {pending
-                  ? "Please wait"
-                  : connected
-                    ? "Leave call"
-                    : ended
-                      ? "Call"
-                      : "Start call"}
-              </span>
+              {action.connected ? <PhoneOff aria-hidden="true" /> : <PhoneCall aria-hidden="true" />}
+              <span className="vx-call-action-label">{action.label}</span>
             </button>
           ) : null}
         </div>
@@ -344,7 +375,7 @@ export function CallConsole({
           {error}
         </p>
       )}
-      {details.audioQualityUnavailable && !quality && historyFilters.audioQuality !== "Hide" && (
+      {audioQualityUnavailable && !quality && historyFilters.audioQuality !== "Hide" && (
         <p className="vx-notice" role="status">Audio quality measurements could not be loaded.</p>
       )}
       {snapshot.notice && (
@@ -403,19 +434,18 @@ export function CallConsole({
               />
             </TimelineFormatters.Provider>
           )}
-          {tab === "variables" && <Variables snapshot={snapshot.variables} resolveSetter={resolveSetter} />}
+          {tab === "variables" && <Variables snapshot={snapshot.variables} resolveSetter={(...args) => resolveSetter?.(showActivity, ...args)} />}
           {tab === "audioQuality" && quality && <AudioQuality quality={quality} />}
           {tab === "metrics" && <div className="vx-call-metrics" key={snapshot.callId}>
-            <Metrics snapshot={snapshot} theme={theme} onShowGuardrail={id => {
-              const check = snapshot.guardrails?.find(value => value.id === id);
-              if (!check) return;
-              setHistoryFilters(current => revealGuardrail(current, check));
-              setEvaluationTarget({callId: snapshot.callId, id});
-              setTranscriptTarget(null);
-              setTab("chat");
-            }} latency={controller.latency && {
-              loader: controller.latency,
-              live: details.call.state === "running" || details.call.state === "admitting",
+            {metrics({
+              onShowGuardrail: id => {
+                const check = snapshot.guardrails?.find(value => value.id === id);
+                if (!check) return;
+                setHistoryFilters(current => revealGuardrail(current, check));
+                setEvaluationTarget({callId: snapshot.callId, id});
+                setTranscriptTarget(null);
+                setTab("chat");
+              },
               onTranscript: messageId => {
                 setEvaluationTarget(null);
                 setHistoryFilters(current => ({...current, messages: "Show"}));
@@ -423,7 +453,7 @@ export function CallConsole({
                 setConversationFilters(current => ({ ...current, messages: true }));
                 setTab("chat");
               },
-            }} />
+            })}
           </div>}
           {tab === "participants" && (
             <div className="vx-participant-view">
@@ -435,9 +465,7 @@ export function CallConsole({
               <ParticipantDetails participant={selectedParticipant} />
             </div>
           )}
-          {tab === "chat" && live && (
-            <Composer controls={live} disabled={!connected} />
-          )}
+          {tab === "chat" && composer}
         </main>
       </div>
     </div>
