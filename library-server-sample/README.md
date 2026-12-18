@@ -10,6 +10,8 @@ Connect an MCP client to `http://127.0.0.1:8791/mcp` using Streamable HTTP and n
 Try `search_books({"query":"Charles Dickens"})` or `search_books({"query":"war Tolstoy"})`.
 Edit [books.py](books.py) to change the fictional catalog and restart.
 
+For live QA checks with the private Asterisk demo, see the [Vxpipe call probe skill](SKILL.md).
+
 ## Set up the flow
 
 [flow.json](flow.json) is a portable example. It uses fictional phone numbers,
