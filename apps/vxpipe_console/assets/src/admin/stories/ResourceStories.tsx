@@ -29,6 +29,7 @@ export function CallsPageStory(props: Pick<ComponentProps<typeof FlowCallsStory>
   return <StoryWorkspace path={`/t/${tenant.key}/calls`} tenant={tenant} theme={props.theme}>{navigate => <FlowCallsStory {...props} tenant={tenant} onNavigate={navigate} />}</StoryWorkspace>;
 }
 export function ServiceInventoryStory(props: ComponentProps<typeof TenantServicesStory>) {
-  const tenant = serviceFixture(props.scenario).tenant;
-  return <StoryWorkspace path={`/t/${tenant.key}/services`} tenant={tenant} theme={props.theme}>{navigate => <TenantServicesStory {...props} onNavigate={navigate} />}</StoryWorkspace>;
+  const route = adminStoryRoute(location.hash);
+  const tenant = route.page === "services" ? callStoryTenant(route.tenantKey) : props.tenant ?? serviceFixture(props.scenario).tenant;
+  return <StoryWorkspace path={`/t/${tenant.key}/services`} tenant={tenant} theme={props.theme}>{navigate => <TenantServicesStory {...props} tenant={tenant} onNavigate={navigate} />}</StoryWorkspace>;
 }
