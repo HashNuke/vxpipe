@@ -65,4 +65,23 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RegistrationTest do
     assert account[:next_hop] == @peer
     assert Enum.map(account[:credentials], & &1.scope) == [:origin, :proxy]
   end
+
+  test "only a transport outage advances to a fresh regional binding" do
+    alias Vxpipe.Gateway.Telephony.SIP.TelnyxRegistrar
+    [first, second] = peers = TelnyxRegistrar.peers("us")
+
+    for failure <- [:rejected, :unreachable, :sip_listener_unavailable] do
+      assert {:stop, ^failure} = TelnyxRegistrar.connect(peers, fn ^first -> {:stop, failure} end)
+    end
+
+    assert {:ok, ^second} =
+             TelnyxRegistrar.connect(peers, fn
+               ^first -> {:stop, :network}
+               ^second -> {:ok, second}
+             end)
+
+    assert {:stop, :network} = TelnyxRegistrar.connect(peers, fn _ -> {:stop, :network} end)
+    assert :network = Registration.failure(Sipper.Error.new(:transport, :register))
+    assert :unreachable = Registration.failure(Sipper.Error.new(:tls_identity, :register))
+  end
 end

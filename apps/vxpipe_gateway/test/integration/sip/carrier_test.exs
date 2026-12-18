@@ -7,10 +7,66 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   alias Vxpipe.Gateway.Media.AudioOutput
   alias Vxpipe.Gateway.Telephony.MediaChildrenSupervisor
   alias Vxpipe.Gateway.{TestSIPCall, TestSIPCarrier}
-  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Registration, Trunk}
+  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Registration, TelnyxRegistrar, Trunk}
 
   @moduletag capture_log: [level: :warning]
   @moduletag timeout: 45_000
+
+  @tag :live_sip_udp
+  @tag timeout: 100_000
+  test "an isolated public UDP credential requires an explicit MD5 exception" do
+    assert System.get_env("VXPIPE_LIVETESTS_RUNNER") == "1"
+    input = :stdio |> IO.read(:line) |> JSON.decode!()
+    credential = TestSIPCarrier.credential(input, input["trunk"])
+    {:ok, ip} = :inet.parse_ipv4strict_address(String.to_charlist(input["ip"]))
+    {domain, [{peer, _} | _]} = TestSIPCarrier.registrar(input)
+
+    for profile <- [:standard, :digest_md5_unencrypted] do
+      config = [
+        transport: :udp,
+        profile: profile,
+        aor: "sip:#{credential.username}@#{domain}",
+        registrar: "sip:" <> domain,
+        next_hop: {peer, 5060},
+        credentials: [credential]
+      ]
+
+      account =
+        start_supervised!({Sipper, [admin: self(), ip: ip, account: config]},
+          id: profile,
+          restart: :temporary
+        )
+
+      try do
+        {:ok, binding} = Sipper.register(account, expires: 120)
+
+        if profile == :standard do
+          receive do
+            {:sipper_registration, ^binding, {:ended, {:failed, %Sipper.Error{status: 401}}}} ->
+              :ok
+
+            {:sipper_registration, ^binding, {:registered, _}} ->
+              Sipper.unregister(binding)
+              flunk("The provider accepted the standard profile")
+
+            {:sipper_registration, ^binding,
+             {:ended, {_, %Sipper.Error{kind: kind, status: status}}}} ->
+              flunk("Standard UDP registration returned #{kind} (#{status})")
+          after
+            35_000 -> flunk("No UDP challenge received")
+          end
+        else
+          registration_event(binding, :registered, 35_000)
+          :ok = Sipper.refresh(binding)
+          registration_event(binding, :refreshed)
+          :ok = Sipper.unregister(binding)
+          :ok = registration_event(binding, :ended)
+        end
+      after
+        Sipper.close(account)
+      end
+    end
+  end
 
   @tag :live_sip_registration
   @tag timeout: 620_000
@@ -19,10 +75,62 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     input = :stdio |> IO.read(:line) |> JSON.decode!()
     credential = TestSIPCarrier.credential(input, input["trunk"])
     {:ok, ip} = :inet.parse_ipv4strict_address(String.to_charlist(input["ip"]))
-    config = %{domain: "sip.telnyx.eu", peers: [{{185, 246, 41, 140}, 5061}], ip: ip, port: 25061}
+    {domain, peers} = TestSIPCarrier.registrar(input)
+
+    if input["mode"] == "failover" do
+      failover(ip, domain, List.last(peers), credential)
+    else
+      register(input, ip, domain, hd(peers), credential)
+    end
+  end
+
+  # Reserve a local port without listening. Only the real secondary can receive SIP.
+  defp failover(ip, domain, secondary, credential) do
+    {:ok, socket} = :socket.open(:inet, :stream, :tcp)
+
+    try do
+      :ok = :socket.bind(socket, %{family: :inet, addr: ip, port: 0})
+      {:ok, %{port: port}} = :socket.sockname(socket)
+
+      result =
+        TelnyxRegistrar.connect([{ip, port}, secondary], fn peer ->
+          config = %{domain: domain, peers: [peer], ip: ip, port: 25061}
+          settings = Registration.settings(config, credential)
+          account = start_supervised!({Sipper, settings}, id: peer, restart: :temporary)
+
+          try do
+            case Registration.listen(account, [peer], :telnyx) do
+              {:ok, binding, _} ->
+                assert :ok = Registration.unregister(binding)
+                {:ok, peer}
+
+              {:error, reason} ->
+                {:stop, reason}
+            end
+          after
+            assert :ok = Sipper.close(account)
+          end
+        end)
+
+      assert result == {:ok, secondary}
+    after
+      :socket.close(socket)
+    end
+  end
+
+  defp register(input, ip, domain, peer, credential) do
+    config = %{domain: domain, peers: [peer], ip: ip, port: 25061}
+    settings = Registration.settings(config, credential)
+
+    settings =
+      if input["mode"] == "compatible" do
+        Keyword.update!(settings, :account, &Keyword.put(&1, :tls, allow_tls_1_2: true))
+      else
+        settings
+      end
 
     account =
-      start_supervised!({Sipper, Registration.settings(config, credential)}, restart: :temporary)
+      start_supervised!({Sipper, settings}, restart: :temporary)
 
     automatic? = input["mode"] == "intervals"
     options = Registration.options()
@@ -46,7 +154,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
       case Sipper.listen(account, self(),
              binding: binding,
-             peers: [{{185, 246, 41, 140}, 5061}],
+             peers: [peer],
              routing: :loose_proxy
            ) do
         {:ok, _} -> :ok
