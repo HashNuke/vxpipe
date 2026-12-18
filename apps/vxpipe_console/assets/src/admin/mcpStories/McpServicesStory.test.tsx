@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { McpServicesStory } from "./McpServicesStory";
+import { directoryFixture } from "./directoryFixture";
 
 afterEach(cleanup);
 
@@ -53,4 +54,19 @@ test("connecting a listed anonymous MCP preserves existing settings and its list
   fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Manage Example knowledge" })).toBeNull());
   expect(await screen.findByRole("button", { name: "Manage Office tools" })).toBeVisible();
+});
+
+test("listed OAuth remains manageable after the handoff and appears once in search", async () => {
+  const request = directoryFixture("calcom", true);
+  const post = (body: object) => ({ method: "POST", body: JSON.stringify(body) });
+  const calendar = await (await request("/integrations?category=calendar")).json();
+  const { listing } = calendar.page.items[0];
+  const { connection_id } = await (await request("/mcp-oauth", post({ listing, revision: "0" }))).json();
+  const { connection } = await (await request("/mcp-connections/" + connection_id)).json();
+  const { discovery } = await (await request("/mcp-discovery", post({ connection_id, generation: connection.generation, revision: "0" }))).json();
+  const search = await (await request("/integrations?q=Cal.com")).json();
+  expect.soft(connection.oauth?.registration_method).toBe("cimd");
+  expect.soft(discovery).toMatchObject({ connection_id, endpoint: connection.endpoint, outcome: "oauth", generation: connection.generation });
+  expect(search.page.items).toHaveLength(1);
+  expect(search.page.items[0].mcp_connections[0].id).toBe(connection_id);
 });
