@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AdminShell } from "../AdminShell";
-import { CopyButton } from "../CopyButton";
+import { AdminShell } from "../../AdminShell";
+import { CopyButton } from "../../CopyButton";
 
 const meta = {
   title: "Vxpipe/Console/shared/Copy button",

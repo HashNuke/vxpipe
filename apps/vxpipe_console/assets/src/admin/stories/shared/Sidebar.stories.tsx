@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { NavigationShell } from "../navigation/NavigationShell";
-import { navigationItems } from "../navigation/navigationPolicy";
-import { tenants, users, roles } from "../authentication/fixtures";
+import { NavigationShell } from "../../navigation/NavigationShell";
+import { navigationItems } from "../../navigation/navigationPolicy";
+import { tenants, users, roles } from "../../authentication/fixtures";
 function SidebarStory({ selected = true, settings = false, theme = "dark", pickerState = "ready" }: { selected?: boolean; settings?: boolean; theme?: "dark" | "light"; pickerState?: "ready" | "loading" | "unavailable" }) {
   const [path, setPath] = useState(settings ? "/roles" : selected ? `/t/${tenants[0].key}/calls` : "/tenants");
   const [state, setState] = useState(pickerState);
