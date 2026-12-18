@@ -3,7 +3,7 @@ import { IntegrationsApp } from "../../IntegrationsApp";
 import { DirectoryRouter } from "../integrations/DirectoryRouter";
 import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
 import { OnboardingPage } from "../OnboardingPage";
-import type { OnboardingScenario } from "../OnboardingStory";
+import type { OnboardingScenario } from "./SetupStory";
 import type { SipPreview } from "../mcpStories/sipFixtures";
 import type { SetupTenant } from "../setupCatalog";
 import { storySetupProviders } from "./morseProviderFixture";
@@ -21,13 +21,13 @@ function fixture(tenant: SetupTenant, scenario: OnboardingScenario, sipPreview?:
   const inherited = ["telnyx-inherited", "telnyx-inherited-empty", "telnyx-credentials-override", "telnyx-application-override", "inherited-services"].includes(scenario);
   const local = ["telnyx-override", "telnyx-connected", "telnyx-ai-only", "tenant-override"].includes(scenario);
   const shared = ["inherited-services", "tenant-override", "tenant-override-error"].includes(scenario);
-  const speech = ["speech-connected", "renamed-tenant", "ready-for-samples", "multiple-providers", "rime",
+  const speech = ["speech-connected", "renamed-tenant", "voice-ready", "multiple-providers", "rime",
     "validating", "validation-error", "provider-unavailable"].includes(scenario);
   const directory = tenantDirectoryFixture({
     tenant, providers: storySetupProviders().map(row => row.id),
     services: [
       ...(shared || speech ? [{ provider: "deepgram", inherited: shared, invalid: scenario === "tenant-override-error" }] : []),
-      ...(shared || ["ready-for-samples", "multiple-providers"].includes(scenario) ? [{ provider: "google", inherited: shared }] : []),
+      ...(shared || ["voice-ready", "multiple-providers"].includes(scenario) ? [{ provider: "google", inherited: shared }] : []),
       ...(["rime", "multiple-providers"].includes(scenario) ? [{ provider: "rime" }] : []),
       ...(inherited || local ? [{ provider: "telnyx", inherited }] : []),
     ],
@@ -57,10 +57,10 @@ export function TenantSetupFixture({ scenario, theme, sipPreview }: Props) {
   const [retried, setRetried] = useState(false);
   if (!retried && (scenario === "creating-tenant" || scenario === "unavailable")) {
     return <StoryWorkspace path="/getting-started" theme={theme}>
-      <OnboardingPage onInstallSamples={() => undefined} onRetry={() => setRetried(true)} state={{
+      <OnboardingPage onRetry={() => setRetried(true)} state={{
         tenant: scenario === "creating-tenant" ? { status: "creating", name: tenant.name }
           : { status: "unavailable", name: tenant.name, message: "Setup is temporarily unavailable." },
-        capabilities: [], providers: [], samples: { status: "blocked", items: [] },
+        providers: [],
       }} />
     </StoryWorkspace>;
   }

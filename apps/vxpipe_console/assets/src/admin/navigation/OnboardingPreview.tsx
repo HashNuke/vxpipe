@@ -5,19 +5,17 @@ import { OnboardingConnections } from "../OnboardingConnections";
 import { OnboardingPage } from "../OnboardingPage";
 import { ScopedServicesApp } from "../../ScopedServicesApp";
 import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
-import { onboardingProvider, onboardingSamples } from "../onboardingFixtures";
+import { onboardingProvider } from "../onboardingFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
-import { installedSetupProviders, receptionistRequirements, type SetupProviderId } from "../setupCatalog";
+import { installedSetupProviders, voiceServicesReady, type SetupProviderId } from "../setupCatalog";
 import type { Tenant } from "../authentication/types";
 
-export function OnboardingPreview({ tenant, connected, installed, canEdit = true, canEditApplications = true, onConnect, onInstall, onDashboard }: {
+export function OnboardingPreview({ tenant, connected, canEdit = true, canEditApplications = true, onConnect, onDashboard }: {
   tenant: Tenant;
   connected: SetupProviderId[];
-  installed: boolean;
   canEdit?: boolean;
   canEditApplications?: boolean;
   onConnect: (id: SetupProviderId) => void;
-  onInstall: () => void;
   onDashboard: () => Promise<void>;
 }) {
   const [directory] = useState(() => tenantDirectoryFixture({
@@ -37,14 +35,13 @@ export function OnboardingPreview({ tenant, connected, installed, canEdit = true
   ])), modelCatalogFixture);
   const visible = connected.filter(id => providers.some(provider => provider.id === id));
   const connections = visible.map(provider => ({ provider, name: provider, status: "connected" as const, source: "tenant" as const }));
-  const { capabilities, ready } = receptionistRequirements(connections, providers);
+  const servicesReady = voiceServicesReady(connections, providers);
   return <AdminLayoutContext.Provider value>
     <OnboardingPage state={{
       tenant: { status: "ready", key: tenant.key, name: tenant.name },
       providers: visible.flatMap(provider => provider === "vertex_ai" ? [] : [onboardingProvider(provider, "valid")]),
-      capabilities,
-      samples: { status: installed ? "complete" : ready ? "ready" : "blocked", items: onboardingSamples },
-    }} onDashboard={onDashboard} onInstallSamples={onInstall}
+      servicesReady,
+    }} onDashboard={onDashboard}
       serviceControls={<ScopedServicesApp inline canEdit={canEdit} canEditApplications={canEditApplications} scope={{ kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }}
         csrfToken="fixture" fetchImpl={fetchImpl} onNavigate={() => undefined}
         renderInventory={({ onManage }) => <OnboardingConnections providers={providers} connections={connections} onManage={canEdit ? onManage : undefined} />} />} />

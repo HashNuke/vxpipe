@@ -1,5 +1,4 @@
 import type { TenantSummary } from "./tenantTypes";
-import type { OnboardingSample } from "./onboardingTypes";
 import type { FlowSummary, TenantContext } from "./flowTypes";
 import type { CallDirectoryItem, FlowContext } from "./callTypes";
 import type {
@@ -50,36 +49,6 @@ export function parseDemoTenant(value: unknown): TenantSummary {
   } catch {
     throw invalidDemoTenantResponse();
   }
-}
-
-export function parseInstalledSamples(value: unknown): OnboardingSample[] {
-  if (!isRecord(value) || !exactKeys(value, ["samples"]) || !Array.isArray(value.samples)) {
-    throw invalidSampleInstallationResponse();
-  }
-
-  return value.samples.map((sample) => {
-    if (
-      !isRecord(sample) ||
-      !(
-        exactKeys(sample, ["id", "name", "status"]) ||
-        exactKeys(sample, ["id", "name", "status", "revision"])
-      ) ||
-      typeof sample.id !== "string" ||
-      sample.id.length === 0 ||
-      typeof sample.name !== "string" ||
-      sample.name.length === 0 ||
-      !member(sample.status, ["installed", "failed", "conflict"]) ||
-      ("revision" in sample && !isPositiveInteger(sample.revision))
-    ) {
-      throw invalidSampleInstallationResponse();
-    }
-
-    return {
-      id: sample.id,
-      name: sample.name,
-      status: sample.status === "installed" ? "installed" : "failed",
-    };
-  });
 }
 
 export function parseTenantPage(value: unknown): TenantDirectoryPage {
@@ -711,9 +680,6 @@ function invalidDemoTenantResponse() {
   return new Error("Invalid demo tenant response");
 }
 
-function invalidSampleInstallationResponse() {
-  return new Error("Invalid sample installation response");
-}
 
 function invalidFlowResponse() {
   return new Error("Invalid flow directory response");
