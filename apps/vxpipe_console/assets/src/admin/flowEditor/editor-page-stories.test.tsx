@@ -1,10 +1,12 @@
+import { HumanDataTab, HumanNoDestinations } from "./KeypadActions.stories";
+import type { FlowCanvasProps } from "./flow-canvas";
 import catalog from "./VoiceCatalogEditor.stories";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import editor from "./flow_editor.stories";
 import { NavigationEditor } from "../navigation/NavigationEditor";
 
-vi.mock("./flow-canvas", () => ({ FlowCanvas: () => null }));
+vi.mock("./flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <button onClick={() => onSelectNode("specialist")}>Front desk</button> }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test.each([undefined, "loading", "flow-error", "catalog-error"] as const)("editor back link keeps tenant and theme for %s", pageStatus => {
@@ -44,4 +46,23 @@ test("approved departure unmounts the dirty editor before changing documents", (
   expect(assign).not.toHaveBeenCalled();
   click("Leave page");
   expect(assign).toHaveReturnedWith(true);
+});
+
+test.each(["standalone", "journey"])("%s editor offers incoming connections without SIP accounts", async host => {
+  render(host === "standalone"
+    ? <editor.component scenario="default" theme="light" />
+    : <NavigationEditor theme="dark" backPath="/t/acme/flows" onNavigate={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Call settings" }));
+  expect(await screen.findByRole("combobox", { name: "Incoming connection" })).toHaveTextContent("WebRTC");
+});
+
+test("the human-only keypad story does not change the handler for other stories", () => {
+  expect(HumanNoDestinations.args?.initialDocument?.source.incoming_call?.handled_by).toBe("specialist");
+  expect(HumanDataTab.args?.initialDocument?.source.incoming_call?.handled_by).toBe("intake");
+});
+
+test("front desk shows its configured transfer provider", async () => {
+  render(<editor.component scenario="default" theme="light" {...HumanDataTab.args} />);
+  fireEvent.click(screen.getByRole("button", { name: "Front desk" }));
+  expect(await screen.findByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("Telnyx");
 });

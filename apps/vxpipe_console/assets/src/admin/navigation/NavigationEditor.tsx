@@ -12,7 +12,7 @@ export function NavigationEditor({ theme, backPath, onNavigate, readOnly = false
   const snapshot = pageSnapshot("default");
   snapshot.document = { ...snapshot.document, readOnly };
   return <VoiceCatalogContext.Provider value={storyVoiceCatalog}><EditorTheme theme={theme}>
-    <FlowEditor snapshot={snapshot} catalog={storyModelCatalog(modelCatalogFixture)} lookups={{ phoneNumbers: async () => ({ numbers: [], nextPage: null }), telephonyServices: [], credentialNames: {}, mcpIntegrations: [] }} onReload={async () => pageSnapshot("default")} backHref={`#${backPath}`} servicesHref={`#${backPath.replace(/flows$/, "services")}`} onNavigate={path => onNavigate(path.replace(/^#/, ""))}
+    <FlowEditor snapshot={snapshot} catalog={storyModelCatalog(modelCatalogFixture)} lookups={{ asteriskAccounts: [], phoneNumbers: async () => ({ numbers: [], nextPage: null }), telephonyServices: [], credentialNames: {}, mcpIntegrations: [] }} onReload={async () => pageSnapshot("default")} backHref={`#${backPath}`} servicesHref={`#${backPath.replace(/flows$/, "services")}`} onNavigate={path => onNavigate(path.replace(/^#/, ""))}
       execute={async request => { if (request.action === "publish") return { status: 200, revision: request.revision }; const next = revision + 1; setRevision(next); return { status: 201, revision: next, flowId: "appointments" }; }} />
   </EditorTheme></VoiceCatalogContext.Provider>;
 }

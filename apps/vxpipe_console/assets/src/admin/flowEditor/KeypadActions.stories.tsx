@@ -1,3 +1,4 @@
+import { storyTelnyx } from "./phone-number-fixtures";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import page from "./flow_editor.stories";
@@ -40,7 +41,7 @@ function fixture(state: State) {
     source: { ...editorStoryFixture.source,
       participants: { ...editorStoryFixture.source.participants, intake: agent,
         billing: { type: "agent", prompt: "Help the caller with billing questions. Ask for the invoice reference and confirm the amount before discussing payment options.", name: "Billing" }, dispatch: { type: "agent", prompt: "Help the caller with dispatch requests. Confirm the delivery address and preferred time before arranging a pickup.", name: "Dispatch" },
-        specialist: { type: "human", name: "Front desk", connection: { service: "office-phone", mode: "dial", admission: "transfer", number: "+15550001000" } } },
+        specialist: { type: "human", name: "Front desk", connection: { service: storyTelnyx.key, mode: "dial", admission: "transfer", number: "+15550001000" } } },
       call_variables: { sections: {
         service_request: { schema: { type: "object", properties: {
           callback_requested: { type: "boolean" }, address: { type: "object", properties: { verified: { type: ["boolean", "null"] } } },
@@ -65,7 +66,7 @@ function fixture(state: State) {
     for (const [key, participant] of Object.entries(document.source.participants)) {
       if (participant.type === "agent") delete document.source.participants[key];
     }
-    document.source.incoming_call!.handled_by = "specialist";
+    document.source.incoming_call = { ...document.source.incoming_call!, handled_by: "specialist" };
   }
   return document;
 }

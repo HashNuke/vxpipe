@@ -7,8 +7,7 @@ import { createWebhookClient, type Webhook } from "./webhook-client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
-import { VoiceCatalogContext } from "../voiceCatalog";
-import { storyVoiceCatalog } from "../voiceCatalogFixtures";
+import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { EditorPageState } from "./editor-page-state";
 import type { EditorResult, EditorSnapshot } from "./editor-state";
 import { EditorTheme } from "./EditorTheme";
@@ -64,7 +63,7 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
   }
   if (conversationLanguages) snapshot.document.source.conversation_languages = conversationLanguages;
   return <EditorTheme theme={theme}>{pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref={links.backHref} onRetry={() => setRetried(true)} />
-    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
+    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
       {...links} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
         if (outcome) return outcome;
@@ -73,7 +72,7 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
         return { status: 201, revision: next, flowId: "appointments" };
       }} />}</EditorTheme>;
 }
-const meta = { title: "Vxpipe/Console/Flow editor/Page", component: FlowEditorStory, decorators: [Story => <VoiceCatalogContext.Provider value={storyVoiceCatalog}><Story /></VoiceCatalogContext.Provider>], parameters: { layout: "fullscreen" }, args: { theme: "dark", scenario: "default" } } satisfies Meta<typeof FlowEditorStory>;
+const meta = { title: "Vxpipe/Console/Flow editor/Page", component: FlowEditorStory, decorators: [withStoryVoiceCatalog], parameters: { layout: "fullscreen" }, args: { theme: "dark", scenario: "default" } } satisfies Meta<typeof FlowEditorStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -87,7 +86,8 @@ function actionStory(outcome: EditorResult, message: string, action: "Save as dr
     const body = within(canvasElement.ownerDocument.body);
     if (action === "Save as draft") await saveDraft(body);
     else await userEvent.click(body.getByRole("button", { name: action }));
-    await expect(body.findByText(message)).resolves.toBeVisible();
+    const notification = await body.findByLabelText("Notification");
+    await expect(within(notification).getByText(message)).toBeVisible();
   } };
 }
 export const Default: Story = { play: async ({ canvasElement }) => {
@@ -98,13 +98,14 @@ export const Default: Story = { play: async ({ canvasElement }) => {
 async function openPhoneConnection(canvasElement: HTMLElement) {
   const body = within(canvasElement.ownerDocument.body);
   await userEvent.click(await body.findByRole("button", { name: "Call settings" }));
-  await userEvent.click(await body.findByRole("radio", { name: "Phone" }));
+  await userEvent.click(await body.findByRole("combobox", { name: "Incoming connection" }));
+  await userEvent.click(await body.findByRole("option", { name: /Telnyx/ }));
   return body;
 }
 
 export const TelnyxPhoneNumbers: Story = { name: "Telnyx phone numbers", args: { manyNumbers: true }, play: async ({ canvasElement }) => {
   const body = await openPhoneConnection(canvasElement);
-  const dialog = await body.findByRole("dialog", { name: "Phone connection" });
+  const dialog = await body.findByRole("dialog", { name: "Telnyx phone connection" });
   const list = await body.findByRole("region", { name: "Phone number results" });
   await within(list).findByRole("radio", { name: /West Billing/ });
   const viewport = canvasElement.ownerDocument.documentElement;
@@ -131,7 +132,7 @@ export const TelnyxPhoneConnection: Story = { name: "Telnyx phone connection", a
   const dropdown = await body.findByRole("combobox", { name: "Connection type" });
   await expect(dropdown).toHaveTextContent("WebSocket");
   await userEvent.click(dropdown);
-  await expect(await body.findByRole("option", { name: "SIP: demoSupport" })).toBeVisible();
+  await waitFor(() => expect(body.getByRole("option", { name: "SIP: demoSupport" })).toBeVisible());
 } };
 
 const missingEntryVoice = pageSnapshot("default").document;

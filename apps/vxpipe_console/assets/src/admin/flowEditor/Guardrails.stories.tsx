@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
+import { pageSnapshot } from "./page-fixtures";
 import editorStory from "./flow_editor.stories";
 
 const meta = {
   title: "Vxpipe/Console/Flow editor/Page/Guardrails",
   component: editorStory.component,
+  decorators: editorStory.decorators,
   args: { theme: "dark", scenario: "default", transferExample: true, guardrailsExample: true },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof editorStory.component>;
@@ -64,7 +66,9 @@ export const SpeechToSpeech: Story = { args: { guardrailMode: "speech_to_speech"
   await expect(within(page.getByRole("region", { name: "Before outgoing transfer" })).getByRole("button", { name: "Add question" })).toBeEnabled();
 } };
 
-export const MissingCapability: Story = { args: { guardrailsExample: false, transferExample: false }, play: async ({ canvasElement }) => {
+const missingCapability = pageSnapshot("default").document;
+delete missingCapability.source.defaults!.capabilities!.text_to_speech;
+export const MissingCapability: Story = { args: { initialDocument: missingCapability, guardrailsExample: false, transferExample: false }, play: async ({ canvasElement }) => {
   const page = within(canvasElement.ownerDocument.body);
   await userEvent.click(await page.findByText("intake", { exact: true, selector: "[data-flow-node-title-row] div" }));
   await userEvent.click(await page.findByRole("tab", { name: "Guardrails" }));
