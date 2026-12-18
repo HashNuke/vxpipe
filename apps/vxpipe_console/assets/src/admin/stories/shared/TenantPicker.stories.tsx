@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { AdminShell } from "../AdminShell";
-import { TenantPicker } from "../navigation/TenantPicker";
-import { tenants } from "../authentication/fixtures";
+import { AdminShell } from "../../AdminShell";
+import { TenantPicker } from "../../navigation/TenantPicker";
+import { tenants } from "../../authentication/fixtures";
 function TenantPickerStory({ theme = "dark", state = "ready" }: { theme?: "dark" | "light"; state?: "ready" | "loading" | "unavailable" }) {
   const [selected, setSelected] = useState(tenants[0]);
   const [phase, setPhase] = useState(state);
