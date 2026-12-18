@@ -1,8 +1,5 @@
-import { EditorTheme } from "../flowEditor/EditorTheme";
 import { useEffect, useState } from "react";
-import { Phone, Plus, Trash2 } from "lucide-react";
-import { Button } from "../Button";
-import { AccountForm, type Account } from "./SipAccountDialog";
+import type { Account } from "./SipAccountDialog";
 import type { IntegrationFetch } from "./useInventory";
 
 type Saved = Account & { id: string; version: number; service: string; flows: number };
@@ -93,72 +90,30 @@ export function useSipAccounts(
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   );
+  function remove(account: Saved) {
+    if (!tenant || !current || !window.confirm("Remove " + account.name + " from this tenant?")) return;
+    void change("DELETE", account).catch(error =>
+      setInventory({ tenant, accounts: current.accounts, error: error.message }),
+    );
+  }
+
   return {
-    action: canEdit && (
-      <Button
-        variant="primary"
-        className="service-directory-custom-action"
-        onClick={() => setDialog({ tenant })}
-      >
-        <Plus size={16} aria-hidden />
-        Connect SIP
-      </Button>
-    ),
-    dialog: canEdit && dialog?.tenant === tenant && (
-      <EditorTheme>
-        <AccountForm
-          key={tenant + dialog.account?.id}
-          account={dialog.account}
-          close={() => setDialog(undefined)}
-          save={(fields, password) =>
-            change(dialog.account ? "PUT" : "POST", dialog.account, fields, password)
-          }
-        />
-      </EditorTheme>
-    ),
-    rows:
-      visible && (current?.error || matches?.length) ? (
-        <section className="service-directory-group" aria-label="SIP accounts">
-          <h2>SIP accounts</h2>
-          {current?.error && (
-            <p role="alert">
-              {current.error} <Button onClick={() => setRevision((n) => n + 1)}>Refresh</Button>
-            </p>
-          )}
-          {matches?.map((a) => (
-            <article key={a.id} className="service-directory-row">
-              <Phone size={20} aria-hidden />
-              <div className="service-directory-name">
-                <h3>{a.name}</h3>
-                <span>Asterisk · {a.extension ? "Ext. " + a.extension : a.username}</span>
-              </div>
-              <div className="directory-row-actions">
-                <span className="capitalize">{a.status}</span>
-                {canEdit && (
-                  <>
-                    <Button aria-label={"Manage " + a.name} onClick={() => setDialog({ tenant, account: a })}>
-                      Manage
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      aria-label={"Remove " + a.name}
-                      disabled={a.flows > 0}
-                      title={a.flows ? "Used by a flow" : "Remove SIP account"}
-                      onClick={() => {
-                        if (window.confirm("Remove " + a.name + " from this tenant?"))
-                          void change("DELETE", a).catch((error) =>
-                            setInventory({ tenant, accounts: current!.accounts, error: error.message }),
-                          );
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </Button>
-                  </>
-                )}
-              </div>
-            </article>
-          ))}
-        </section>
-      ) : null,
+    connect: canEdit ? () => setDialog({ tenant }) : undefined,
+    dialog: canEdit && dialog?.tenant === tenant ? {
+      account: dialog.account,
+      close: () => setDialog(undefined),
+      save: (fields: Account, password: string) =>
+        change(dialog.account ? "PUT" : "POST", dialog.account, fields, password),
+    } : undefined,
+    rows: visible && (current?.error || matches?.length) ? {
+      accounts: (matches ?? []).map(account => ({
+        id: account.id, name: account.name, extension: account.extension,
+        username: account.username, status: account.status,
+        manage: canEdit ? () => setDialog({ tenant, account }) : undefined,
+        remove: canEdit && !(account.flows > 0) ? () => remove(account) : undefined,
+      })),
+      error: current?.error,
+      refresh: () => setRevision(n => n + 1),
+    } : undefined,
   };
 }
