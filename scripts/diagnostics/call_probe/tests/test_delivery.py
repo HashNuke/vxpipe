@@ -1,4 +1,5 @@
 import base64
+import itertools
 
 import numpy as np
 import pytest
@@ -299,3 +300,42 @@ def test_partial_window_keeps_silence_reason_without_diagnosing_damage(silent):
     assert result["issues"] == []
     if silent:
         assert result["reason"] == "observed_silent_output"
+
+
+async def test_adaptive_playout_retires_stall_delay_without_a_burst(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    peer = SimpleNamespace(
+        cfg=SimpleNamespace(bind=None, adaptive=True),
+        played=0,
+        emit=lambda *_: None,
+        output=asyncio.Queue(),
+    )
+    media = sip_media.Media(peer)
+    media.first.set()
+    media.next = 0
+    now = 0.0
+    times = []
+
+    async def tick(deadline):
+        nonlocal now
+        if len(times) == 30:
+            raise StopAsyncIteration
+        now = deadline + (0.06 if len(times) == 3 else 0)
+        times.append(now)
+        for i in range(round(now * 50) + 1):
+            if i * 160 >= media.next:
+                media.packets[i * 160] = bytes(160)
+        return max(deadline + 0.02, now)
+
+    monkeypatch.setattr(sip_media, "clock", lambda: now)
+    monkeypatch.setattr(sip_media, "tick", tick)
+    with pytest.raises(StopAsyncIteration):
+        await media.playout()
+    assert min(b - a for a, b in itertools.pairwise(times)) >= 0.01499
+    assert times[-1] == pytest.approx(0.62, abs=0.001)
+    assert peer.played == 30
