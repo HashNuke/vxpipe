@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { MemoryRouter } from "react-router";
 import { IntegrationsApp } from "../../IntegrationsApp";
 import { StoryWorkspace } from "../stories/StoryWorkspace";
-import { fixtureTenant as tenant, tenantDirectoryFixture } from "./tenantDirectoryFixture";
+import { fixtureTenant as tenant, tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import type { Theme } from "../authentication/types";
 
 function Preview({ theme = "dark", connected = false, readOnly = false, inventoryDelay = 0, inherited = false }: {

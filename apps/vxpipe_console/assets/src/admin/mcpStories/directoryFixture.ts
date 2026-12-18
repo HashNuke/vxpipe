@@ -1,4 +1,4 @@
-import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
+import { tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import { parseListing, type McpDirectoryEntry } from "../integrations/listedMcp";
 import { storySetupProviders } from "../stories/morseProviderFixture";
 import { expandedRemoteCatalog, remoteCatalog } from "./remoteDirectory";

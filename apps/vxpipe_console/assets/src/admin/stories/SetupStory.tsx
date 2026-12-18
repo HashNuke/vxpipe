@@ -1,6 +1,6 @@
 import { TenantSetupFixture } from "./TenantSetupFixture";
 import { NavigationServices } from "../navigation/NavigationServices";
-import { fixtureTenant } from "../integrations/tenantDirectoryFixture";
+import { fixtureTenant } from "./tenantDirectoryFixture";
 import { ApiKeysStory } from "../apiKeys/ApiKeysStory";
 import type { ComponentProps } from "react";
 

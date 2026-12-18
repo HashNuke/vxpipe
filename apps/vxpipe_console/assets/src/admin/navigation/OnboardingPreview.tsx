@@ -4,7 +4,7 @@ import { AdminLayoutContext } from "../AdminLayoutContext";
 import { OnboardingConnections } from "../OnboardingConnections";
 import { OnboardingPage } from "../OnboardingPage";
 import { ScopedServicesApp } from "../../ScopedServicesApp";
-import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
+import { tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
 import { onboardingProvider } from "../onboardingFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { installedSetupProviders, voiceServicesReady, type SetupProviderId } from "../setupCatalog";
