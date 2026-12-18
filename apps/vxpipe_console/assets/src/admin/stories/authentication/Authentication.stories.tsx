@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
-import { accessMeta } from "./accessMeta";
+import { accessMeta } from "../accessMeta";
 
 const meta = { ...accessMeta, title: "Vxpipe/Console/Authentication/Sign in", args: { ...accessMeta.args, initialPath: "/auth/login" } } satisfies Meta<typeof accessMeta.component>;
 export default meta;
