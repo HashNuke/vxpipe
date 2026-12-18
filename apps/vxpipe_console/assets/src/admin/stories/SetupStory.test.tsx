@@ -24,3 +24,8 @@ test("configured tenant Telnyx loads the saved SIP identity from the production 
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "SIP credentials" }), { button: 0 });
   expect(await screen.findByRole("button", { name: "Remove demoSupport" })).toBeDisabled();
 });
+
+test("tenant preparation uses only the production setup header", () => {
+  render(<SetupStory scenario="creating-tenant" theme="dark" />);
+  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+});

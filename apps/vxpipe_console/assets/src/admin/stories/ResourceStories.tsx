@@ -21,12 +21,12 @@ export function FlowsPageStory(props: Pick<ComponentProps<typeof TenantFlowsStor
   const [page, setPage] = useState(1);
   const route = adminStoryRoute(location.hash);
   const tenant = route.page === "flows" ? callStoryTenant(route.tenantKey) : flowFixture(props.scenario).tenant;
-  return <StoryWorkspace breadcrumbs={false} path={`/t/${tenant.key}/flows`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} tenant={tenant} page={page} onPage={setPage} onNavigate={navigate} />}</StoryWorkspace>;
+  return <StoryWorkspace path={`/t/${tenant.key}/flows`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} tenant={tenant} page={page} onPage={setPage} onNavigate={navigate} />}</StoryWorkspace>;
 }
 export function CallsPageStory(props: Pick<ComponentProps<typeof FlowCallsStory>, "scenario" | "theme">) {
   const route = adminStoryRoute(location.hash);
   const tenant = route.page === "calls" ? callStoryTenant(route.tenantKey) : callFixture(props.scenario).tenant;
-  return <StoryWorkspace breadcrumbs={false} path={`/t/${tenant.key}/calls`} tenant={tenant} theme={props.theme}>{navigate => <FlowCallsStory {...props} tenant={tenant} onNavigate={navigate} />}</StoryWorkspace>;
+  return <StoryWorkspace path={`/t/${tenant.key}/calls`} tenant={tenant} theme={props.theme}>{navigate => <FlowCallsStory {...props} tenant={tenant} onNavigate={navigate} />}</StoryWorkspace>;
 }
 export function ServiceInventoryStory(props: ComponentProps<typeof TenantServicesStory>) {
   const tenant = serviceFixture(props.scenario).tenant;
