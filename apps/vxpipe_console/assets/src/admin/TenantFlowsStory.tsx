@@ -2,6 +2,7 @@ import type { TenantContext } from "./flowTypes";
 
 import {
   flowFixture,
+  pagedFlow,
   type FlowFixtureScenario,
 } from "./flowFixtures";
 import { TenantFlowsPage } from "./TenantFlowsPage";
@@ -30,12 +31,7 @@ export function TenantFlowsStory({
     scenario === "paginated" && baseState.status === "ready" && page > 1
       ? {
           ...baseState,
-          flows: baseState.flows.map((flow, index) => ({
-            ...flow,
-            id: `${flow.id}-p${page}`,
-            name: `${flow.name ?? flow.id} · page ${page}`,
-            updatedAt: `2026-08-${String(24 - page * 4 - index).padStart(2, "0")}T09:00:00.000Z`,
-          })),
+          flows: baseState.flows.map((flow, index) => pagedFlow(flow, page, index)),
           pagination: {
             label: page === 2 ? "5–8 of 12" : "9–12 of 12",
             hasPrevious: true,

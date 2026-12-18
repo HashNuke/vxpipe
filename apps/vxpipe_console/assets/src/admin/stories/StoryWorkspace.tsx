@@ -23,7 +23,7 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
   useEffect(() => {
     const restore = (event: PopStateEvent) => {
       if (event.state?.workspaceOrigin === path) setDestination(window.location.hash.slice(1));
-      else if (window.location.hash === entryHash) setDestination(undefined);
+      else if (event.state?.workspaceReturn === path || window.location.hash === entryHash) setDestination(undefined);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);

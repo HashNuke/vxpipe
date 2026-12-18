@@ -72,6 +72,8 @@ test("Back from the calls list restores a directly opened dashboard", async () =
   fireEvent.click(await screen.findByRole("option", { name: "Appointment reminders" }));
   expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent("Appointment reminders");
   window.history.back();
+  expect(await screen.findByText("All flows")).toBeVisible();
+  window.history.back();
   expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
   expect(recent()).toEqual(before);
 });

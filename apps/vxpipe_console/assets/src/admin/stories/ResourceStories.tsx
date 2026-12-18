@@ -20,9 +20,9 @@ export function FlowsPageStory(props: Pick<ComponentProps<typeof TenantFlowsStor
   const tenant = flowFixture(props.scenario).tenant;
   return <StoryWorkspace breadcrumbs={false} path={`/t/${tenant.key}/flows`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} page={page} onPage={setPage} onNavigate={navigate} />}</StoryWorkspace>;
 }
-export function CallsPageStory(props: ComponentProps<typeof FlowCallsStory>) {
+export function CallsPageStory(props: Pick<ComponentProps<typeof FlowCallsStory>, "scenario" | "theme">) {
   const tenant = callFixture(props.scenario).tenant;
-  return <StoryWorkspace path={`/t/${tenant.key}/calls`} tenant={tenant} theme={props.theme}>{navigate => <FlowCallsStory {...props} onNavigate={navigate} />}</StoryWorkspace>;
+  return <StoryWorkspace breadcrumbs={false} path={`/t/${tenant.key}/calls`} tenant={tenant} theme={props.theme}>{navigate => <FlowCallsStory {...props} onNavigate={navigate} />}</StoryWorkspace>;
 }
 export function ServiceInventoryStory(props: ComponentProps<typeof TenantServicesStory>) {
   const tenant = serviceFixture(props.scenario).tenant;
