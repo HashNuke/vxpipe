@@ -285,6 +285,11 @@ class Session:
                     k: getattr(self.peer, k, None)
                     for k in ("received", "played", "drops")
                 }
+                media = getattr(self.peer, "media", None)
+                if links := getattr(media, "links", None):
+                    report["receiver"]["network"] = {
+                        lane: link.report() for lane, link in links.items()
+                    }
                 inbound = getattr(self.peer, "inbound_stats", None)
                 report["receiver"]["inbound_rtp"] = await inbound() if inbound else None
             except ProbeError:

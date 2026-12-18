@@ -15,6 +15,7 @@ from aiortc.rtp import RtcpReceiverInfo, RtcpRrPacket, RtpPacket
 from aiortc.utils import uint16_gt
 
 from .media import tick
+from .network import Link
 
 
 def offer(ip, port, key):
@@ -102,6 +103,12 @@ def bind_pair(ip):
 class Media:
     def __init__(self, owner):
         self.owner = owner
+        spec = getattr(owner, "network", None)
+        self.links = {
+            lane: Link(spec, lane)
+            for lane in ("caller", "reply")
+            if spec and spec.direction in (lane, "both")
+        }
         self.key = secrets.token_bytes(30)
         self.ssrc = secrets.randbits(32)
         self.audio, self.control = bind_pair(owner.cfg.bind)
@@ -165,16 +172,31 @@ class Media:
             frames, pts = encoder.encode(await self.owner.mic.recv())
             for payload in frames:
                 packet = self.outgoing(sequence, start + pts, marker, payload)
-                await asyncio.get_running_loop().sock_sendall(
-                    self.audio, self.sender.protect(packet.serialize())
-                )
+                wire = self.sender.protect(packet.serialize())
+                if link := self.links.get("caller"):
+                    link.submit(wire)
+                else:
+                    await asyncio.get_running_loop().sock_sendall(self.audio, wire)
                 marker = 0
                 sequence = (sequence + 1) & 0xFFFF
+
+    async def transmit(self):
+        loop = asyncio.get_running_loop()
+        while True:
+            await loop.sock_sendall(self.audio, await self.links["caller"].receive())
+
+    async def collect(self):
+        loop = asyncio.get_running_loop()
+        while True:
+            self.links["reply"].submit(await loop.sock_recv(self.audio, 2048))
 
     async def receive(self):
         decoder = PcmuDecoder()
         while True:
-            data = await asyncio.get_running_loop().sock_recv(self.audio, 2048)
+            if link := self.links.get("reply"):
+                data = await link.receive()
+            else:
+                data = await asyncio.get_running_loop().sock_recv(self.audio, 2048)
             try:
                 packet = RtpPacket.parse(self.receiver.unprotect(data))
             except (pylibsrtp.Error, ValueError):
@@ -262,5 +284,7 @@ class Media:
             index += 160
 
     def close(self):
+        for link in self.links.values():
+            link.close()
         self.audio.close()
         self.control.close()
