@@ -61,7 +61,17 @@ export function CallInspectionApp({
     };
   }, [tenantKey, callId, loader]);
 
-  if (loadState.state === "loading") {
+  if (loadState.state !== "ready") return <CallInspectionView {...loadState} />;
+  return <CallInspectionView state="ready" consoleView={
+    <InspectionConsole controller={loadState.controller} theme="dark" maxHeight="calc(100dvh - 32px)" />
+  } />;
+}
+
+export function CallInspectionView(props:
+  | Exclude<LoadState, { state: "ready" }>
+  | { state: "ready"; consoleView: React.ReactNode }
+) {
+  if (props.state === "loading") {
     return (
       <main className="vx-inspection-state" aria-busy="true">
         Loading call…
@@ -69,13 +79,13 @@ export function CallInspectionApp({
     );
   }
 
-  if (loadState.state === "error") {
+  if (props.state === "error") {
     return (
       <main className="vx-inspection-state vx-inspection-error" role="alert">
-        {loadState.message}
+        {props.message}
       </main>
     );
   }
 
-  return <InspectionConsole controller={loadState.controller} theme="dark" maxHeight="calc(100dvh - 32px)" />;
+  return props.consoleView;
 }
