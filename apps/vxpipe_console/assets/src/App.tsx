@@ -84,6 +84,7 @@ import { ScopedServicesApp } from "./ScopedServicesApp";
 import { installedSetupProviders, receptionistRequirements } from "./admin/setupCatalog";
 import { IntegrationsApp } from "./IntegrationsApp";
 import { parseBindingDirectory } from "./admin/serviceBindingsApi";
+import { accountLinks } from "./admin/authentication/accountLinks";
 import { AccessFrame } from "./admin/authentication/AccessFrame";
 import { ConnectedClientsPage } from "./admin/authentication/ConnectedClientsPage";
 import { AccountPage } from "./admin/authentication/AccountPage";
@@ -1118,8 +1119,8 @@ function AccessShell({
 
   return (
     <AccessFrame
-      actor={session?.user}
-      role={session?.role}
+      email={session?.user.email}
+      links={accountLinks(session?.role)}
       path={path}
       onNavigate={navigate}
       onLogout={handleLogout}

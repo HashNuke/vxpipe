@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessFrame } from "./AccessFrame";
 import { AccountPage } from "./AccountPage";
 import { ConnectedClientsView } from "./ConnectedClientsView";
 import { useConnectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
@@ -39,7 +38,7 @@ export function AuthenticationJourney({
   initialPublicUrl?: string;
   connectionsScenario?: ConnectionsScenario;
   diagnosticsScenario?: DiagnosticsScenario;
-  renderFrame?: (children: ReactNode, path: string, session: { user?: User; role?: Role; navigate: (path: string) => void; logout: () => void }) => ReactNode;
+  renderFrame: (children: ReactNode, path: string, session: { user?: User; role?: Role; navigate: (path: string) => void; logout: () => void }) => ReactNode;
 }) {
   const [roles, setRoles] = useState<Role[]>(structuredClone(seedRoles));
   const connections = useConnectedClientsFixture(connectionsScenario);
@@ -357,25 +356,12 @@ export function AuthenticationJourney({
         />
       );
   } else page = denied;
-  if (renderFrame) return renderFrame(<div className="access-ui">{notice ? <div className="access-notice"><FormMessage>{notice}</FormMessage></div> : null}{page}</div>, path, { user: currentUser, role: currentRole, navigate, logout: () => { setActorId(null); navigate("/auth/login"); } });
-  return (
-    <AccessFrame
-      theme={theme}
-      actor={currentUser}
-      role={currentRole}
-      path={path}
-      onNavigate={navigate}
-      onLogout={() => {
-        setActorId(null);
-        navigate("/auth/login");
-      }}
-    >
-      {notice ? (
-        <div className="access-notice">
-          <FormMessage>{notice}</FormMessage>
-        </div>
-      ) : null}
+  return renderFrame(
+    <div className="access-ui">
+      {notice ? <div className="access-notice"><FormMessage>{notice}</FormMessage></div> : null}
       {page}
-    </AccessFrame>
+    </div>,
+    path,
+    { user: currentUser, role: currentRole, navigate, logout: () => { setActorId(null); navigate("/auth/login"); } },
   );
 }
