@@ -1,7 +1,5 @@
 import { VariableAccess } from "./VariableAccess";
-import { StoryNavigationContext } from "../stories/storyNavigation";
-import { StoryPageBreadcrumbs } from "../stories/StoryPageBreadcrumbs";
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronRight, Plus, Search } from "lucide-react";
 import { Button } from "../Button";
 import { CopyButton } from "../CopyButton";
@@ -12,10 +10,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../com
 import { ApiKeyTenantPicker } from "./ApiKeyTenantPicker";
 import { keyLabels, type AccessKey, type AccessKeysClient, type KeyKind, type KeyPage, type KeyTenant } from "./accessKeysApi";
 
-export function ApiKeysPage({ api, initialCreating = false, initialKind = "calls", authority, onCreatingChange }: {
+function useApiKeys({ api, initialCreating = false, initialKind = "calls", authority, onCreatingChange }: {
   api: AccessKeysClient; authority?: unknown; initialCreating?: boolean; initialKind?: KeyKind; onCreatingChange?: (value: boolean) => void;
 }) {
-  const storyNavigation = useContext(StoryNavigationContext);
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(initialCreating);
   const [query, setQuery] = useState("");
@@ -61,33 +58,61 @@ export function ApiKeysPage({ api, initialCreating = false, initialKind = "calls
     catch { setError("The API key could not be revoked. Please try again."); }
     finally { setBusy(false); }
   }
+
+  return {
+    result, showForm, busy, error, reveal, failed, name, effectiveKind, query, page, confirm,
+    showCreate: !creating && !reveal && !!result?.kinds.length,
+    creationDenied: creating && !result?.kinds.length,
+    createDisabled: busy || !name.trim() || (effectiveKind !== "platform" && !tenant),
+    tenantPicker: showForm && effectiveKind && effectiveKind !== "platform"
+      ? <ApiKeyTenantPicker api={api} kind={effectiveKind} selected={tenant} onSelect={setTenant} disabled={busy} />
+      : null,
+    variableAccess: (item: AccessKey) => <VariableAccess item={item} api={api} container={container} />,
+    setContainer, changeCreating, create, setName, revoke, setConfirm,
+    onKind: (next: KeyKind) => { setKind(next); setTenant(null); },
+    onSearch: (value: string) => { setQuery(value); setPage(1); },
+    onPrevious: () => setPage(p => p - 1),
+    onNext: () => setPage(p => p + 1),
+  };
+}
+
+export function ApiKeysPage(props: Parameters<typeof useApiKeys>[0]) {
+  const view = useApiKeys(props);
+  return <ApiKeysView {...view} />;
+}
+
+export function ApiKeysView({
+  result, showForm, busy, error, reveal, failed, name, effectiveKind, query, page, confirm,
+  showCreate, creationDenied, createDisabled, tenantPicker, variableAccess, setContainer,
+  changeCreating, create, setName, revoke, setConfirm, onKind, onSearch, onPrevious, onNext,
+}: ReturnType<typeof useApiKeys>) {
   return <main ref={setContainer} className="tenant-setup">
-    {storyNavigation ? <StoryPageBreadcrumbs disabled={busy} items={showForm ? [{ label: "API Keys", onSelect: () => changeCreating(false) }, { label: "New API Key" }] : [{ label: "API Keys" }]} /> : showForm ? <nav aria-label="Breadcrumb" className="navigation-context"><button disabled={busy} onClick={() => changeCreating(false)}>API Keys</button><ChevronRight size={14} aria-hidden /><span aria-current="page">New API Key</span></nav> : null}
+    {showForm ? <nav aria-label="Breadcrumb" className="navigation-context"><button disabled={busy} onClick={() => changeCreating(false)}>API Keys</button><ChevronRight size={14} aria-hidden /><span aria-current="page">New API Key</span></nav> : null}
     <header className="setup-section-heading"><h1>{showForm ? "New API Key" : "API Keys"}</h1>
-      {!creating && !reveal && !!result?.kinds.length ? <Button onClick={() => changeCreating(true)}><Plus size={16} aria-hidden />Create API key</Button> : null}
+      {showCreate ? <Button onClick={() => changeCreating(true)}><Plus size={16} aria-hidden />Create API key</Button> : null}
     </header>
     {error ? <p role="alert" className="setup-error">{error}</p> : null}
     {reveal ? <KeyReveal value={reveal} onDone={() => changeCreating(false)} /> : null}
     {failed ? <p role="alert">API keys could not be loaded.</p> : !result ? <DirectorySkeleton label="Loading API keys" /> : showForm ? <form onSubmit={event => void create(event)} className="max-w-xl space-y-5">
       <label className="grid gap-2 text-sm sm:grid-cols-[110px_minmax(0,1fr)] sm:items-center"><span>Name</span><input value={name} onChange={event => setName(event.target.value)} disabled={busy} required maxLength={256} className="h-10 min-w-0 rounded-md border border-[var(--admin-line)] bg-[var(--admin-panel)] px-3" /></label>
-      <label className="grid gap-2 text-sm sm:grid-cols-[110px_minmax(0,1fr)] sm:items-center"><span>Access type</span><select value={effectiveKind} disabled={busy} onChange={event => { setKind(event.target.value as KeyKind); setTenant(null); }} className="h-10 min-w-0 rounded-md border border-[var(--admin-line)] bg-[var(--admin-panel)] pl-3 pr-9">
+      <label className="grid gap-2 text-sm sm:grid-cols-[110px_minmax(0,1fr)] sm:items-center"><span>Access type</span><select value={effectiveKind} disabled={busy} onChange={event => onKind(event.target.value as KeyKind)} className="h-10 min-w-0 rounded-md border border-[var(--admin-line)] bg-[var(--admin-panel)] pl-3 pr-9">
         {result.kinds.map(item => <option key={item} value={item}>{keyLabels[item]}</option>)}
       </select></label>
-      {effectiveKind !== "platform" ? <div className="grid gap-2 text-sm sm:grid-cols-[110px_minmax(0,1fr)] sm:items-center"><span>Tenant</span><ApiKeyTenantPicker api={api} kind={effectiveKind!} selected={tenant} onSelect={setTenant} disabled={busy} /></div> : <p className="text-sm text-[var(--admin-muted)]">Access to the platform and all tenants.</p>}
-      <div className="flex justify-end gap-2"><Button type="button" disabled={busy} onClick={() => changeCreating(false)}>Cancel</Button><Button className="setup-primary" type="submit" disabled={busy || !name.trim() || (effectiveKind !== "platform" && !tenant)}>{busy ? "Creating…" : "Create API key"}</Button></div>
+      {tenantPicker ? <div className="grid gap-2 text-sm sm:grid-cols-[110px_minmax(0,1fr)] sm:items-center"><span>Tenant</span>{tenantPicker}</div> : <p className="text-sm text-[var(--admin-muted)]">Access to the platform and all tenants.</p>}
+      <div className="flex justify-end gap-2"><Button type="button" disabled={busy} onClick={() => changeCreating(false)}>Cancel</Button><Button className="setup-primary" type="submit" disabled={createDisabled}>{busy ? "Creating…" : "Create API key"}</Button></div>
     </form> : !reveal ? <>
-      {creating && !result.kinds.length ? <p className="mb-5 text-sm text-[var(--admin-muted)]">Your permissions do not allow creating API keys.</p> : null}
-      <label className="navigation-filter mb-6"><Search size={16} aria-hidden /><input aria-label="Search API keys" placeholder="Search keys or tenants" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} maxLength={120} /></label>
+      {creationDenied ? <p className="mb-5 text-sm text-[var(--admin-muted)]">Your permissions do not allow creating API keys.</p> : null}
+      <label className="navigation-filter mb-6"><Search size={16} aria-hidden /><input aria-label="Search API keys" placeholder="Search keys or tenants" value={query} onChange={event => onSearch(event.target.value)} maxLength={120} /></label>
       {result.keys.length ? <div className="setup-api-key-table-wrap relative"><table aria-label="API keys" className="setup-api-key-table" style={{ minWidth: "48rem" }}>
         <thead><tr><th scope="col">Name</th><th scope="col">API key</th><th scope="col">Type</th><th scope="col">Tenant</th><th scope="col">Created</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{result.keys.map(item => <tr key={item.id}><td>{item.name}</td><td><code>{item.lastFour ? "••••••••" + item.lastFour : "—"}</code></td><td>{keyLabels[item.kind]}</td><td>{item.tenant?.name ?? "All tenants"}</td><td><CreatedTime value={item.createdAt} /></td><td>
           <div className="flex flex-wrap justify-end gap-2">
-          {confirm !== item.id && <VariableAccess item={item} api={api} container={container} />}
+          {confirm !== item.id && variableAccess(item)}
           {item.canRevoke ? confirm === item.id ? <div className="flex gap-2"><Button disabled={busy} onClick={() => void revoke(item.id)}>Confirm revoke</Button><Button disabled={busy} onClick={() => setConfirm(undefined)}>Cancel</Button></div> : <Button disabled={busy} aria-label={`Revoke ${item.name}`} onClick={() => setConfirm(item.id)}>Revoke</Button> : null}
           </div>
         </td></tr>)}</tbody>
       </table></div> : <p className="text-sm text-[var(--admin-muted)]">{query ? "No API keys match your search." : "No API keys yet."}</p>}
-      {page > 1 || result.hasNext ? <Pagination ariaLabel="API key pages" pagination={{ label: `Page ${page}`, hasPrevious: page > 1, hasNext: result.hasNext }} onPrevious={() => setPage(p => p - 1)} onNext={() => setPage(p => p + 1)} /> : null}
+      {page > 1 || result.hasNext ? <Pagination ariaLabel="API key pages" pagination={{ label: `Page ${page}`, hasPrevious: page > 1, hasNext: result.hasNext }} onPrevious={onPrevious} onNext={onNext} /> : null}
     </> : null}
   </main>;
 }
