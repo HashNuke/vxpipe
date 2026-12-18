@@ -1,3 +1,4 @@
+import { TenantFormError } from "./TenantFormError";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "../Button";
@@ -33,7 +34,7 @@ export function TenantCreationPage() {
   const { api, session, sessionUnavailable, data, fail } = useConsoleNavigation();
   const navigate = useNavigate();
   if (!session && !sessionUnavailable) return <main><p role="status">Loading permissions…</p></main>;
-  if (!session || !canCreateTenants(session.role)) return <main><h1>Access unavailable</h1><p>Your role does not allow tenant creation.</p><Link to={data.directoryPath}>Back to tenants</Link></main>;
+  if (!session || !canCreateTenants(session.role)) return <TenantFormError reason="creation" back={<Link to={data.directoryPath}>Back to tenants</Link>} />;
   return <TenantCreationForm onCancel={() => void navigate(data.directoryPath)} onCreate={async name => {
     try { const key = await api.createTenant(name); await navigate(`/t/${key}/dashboard`); }
     catch (error) { fail(error); throw error; }

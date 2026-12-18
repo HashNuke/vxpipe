@@ -1,3 +1,4 @@
+import { TenantFormError } from "./TenantFormError";
 import { TenantWebhookKeys } from "./TenantWebhookKeys";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -9,8 +10,8 @@ import { NavigationError } from "./navigationApi";
 import { TenantTimezonePicker } from "./TenantTimezonePicker";
 import { isValidTimezone, validateTenantName } from "./tenantEditValidation";
 
-export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave, onCancel, webhookApi }: {
-  webhookApi?: React.ComponentProps<typeof TenantWebhookKeys>["api"];
+export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave, onCancel, webhookKeys }: {
+  webhookKeys?: React.ReactNode;
   tenantKey: string;
   initialName: string;
   initialTimezone: string;
@@ -53,7 +54,7 @@ export function TenantEditForm({ tenantKey, initialName, initialTimezone, onSave
       </div>
       <CopyButton value={tenantKey} aria-label="Copy tenant key" errorMessage="Select the tenant key and copy it manually." />
     </section>
-    {webhookApi && <TenantWebhookKeys key={tenantKey} api={webhookApi} tenantKey={tenantKey} />}
+    {webhookKeys}
   </main>;
 }
 
@@ -100,14 +101,11 @@ export function TenantEditPage() {
   }, [api, tenantKey, session, sessionUnavailable, authorized, fail]);
 
   if (!session && !sessionUnavailable) return <main><p role="status">Loading tenant…</p></main>;
-  if (!session || !authorized) {
-    return <main><h1>Access unavailable</h1><p>Your role does not allow tenant editing.</p><Link to={data.directoryPath}>Back to tenants</Link></main>;
-  }
-  if (status === "missing") return <main><h1>Tenant not found</h1><p role="alert">This tenant could not be found.</p><Link to={data.directoryPath}>Back to tenants</Link></main>;
-  if (status === "denied") return <main><h1>Access unavailable</h1><p role="alert">Your role does not allow tenant editing.</p><Link to={data.directoryPath}>Back to tenants</Link></main>;
-  if (status === "unavailable") return <main><h1>Tenant unavailable</h1><p role="alert">This tenant could not be loaded.</p><Link to={data.directoryPath}>Back to tenants</Link></main>;
+  const back = <Link to={data.directoryPath}>Back to tenants</Link>;
+  if (!session || !authorized) return <TenantFormError reason="editing" back={back} />;
+  if (status !== "loading") return <TenantFormError reason={status} back={back} />;
   if (!detail) return <main><p role="status">Loading tenant…</p></main>;
-  return <TenantEditForm key={tenantKey} webhookApi={api} tenantKey={tenantKey} initialName={detail.name} initialTimezone={detail.timezone}
+  return <TenantEditForm key={tenantKey} webhookKeys={<TenantWebhookKeys api={api} tenantKey={tenantKey} />} tenantKey={tenantKey} initialName={detail.name} initialTimezone={detail.timezone}
     onCancel={() => void navigate(data.directoryPath)}
     onSave={async (input) => {
       try {

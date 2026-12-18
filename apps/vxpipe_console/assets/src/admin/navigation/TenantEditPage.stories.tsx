@@ -14,7 +14,8 @@ const meta = {
       },
     },
   },
-  args: { initialPath: "/tenants/acme_demo_000001/edit" },
+  argTypes: { webhookOutcome: { control: "select", options: ["ready", "pending", "error"] } },
+  args: { initialPath: "/tenants/acme_demo_000001/edit", webhookOutcome: "ready" },
 } satisfies Meta<typeof NavigationJourney>;
 export default meta;
 type Story = StoryObj<typeof meta>;
