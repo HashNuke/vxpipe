@@ -22,7 +22,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
           expires: 600,
           refresh: {:percent, 90},
           keepalive: {:crlf, 180},
-          contact_profile: :legacy_tls
+          contact_profile: :explicit_tls_transport
         ]
     )
   end

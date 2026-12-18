@@ -96,6 +96,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     account = Registration.settings(config, credential)[:account]
 
     # Sipper strips origin credentials from managed calls in proxy-only mode.
+    assert account[:profile] == :digest_md5_tls
     refute account[:dialog_routing] == :pinned_proxy
     assert account[:registrar] == "sip:pbx.example.test"
     assert account[:outbound_proxy] == account[:registrar]
