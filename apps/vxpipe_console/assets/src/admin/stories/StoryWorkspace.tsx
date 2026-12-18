@@ -6,7 +6,7 @@ import type { TenantApiKey } from "../tenantApiKeys";
 import { NavigationJourney } from "../navigation/NavigationJourney";
 import { NavigationShell } from "../navigation/NavigationShell";
 import { navigationFixture } from "../navigation/navigationFixtures";
-import { visibleTenants } from "../navigation/navigationPolicy";
+import { navigationItems, visibleTenants } from "../navigation/navigationPolicy";
 import { tenants as defaultTenants } from "../authentication/fixtures";
 import type { Role, Tenant, Theme, User } from "../authentication/types";
 
@@ -33,8 +33,9 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
     }
   };
   if (destination) return <NavigationJourney key={destination} initialPath={destination} initialTenantKeys={initialTenantKeys} initialTenants={tenants} identity={{ user: actor, role: authority }} theme={theme} />;
-  return <NavigationShell previewIntegrations theme={theme} path={path} user={actor} role={authority}
-    tenants={visibleTenants(authority, actor, tenants)} selected={tenant ? { ...tenant, id: tenant.key } : undefined}
+  const selected = tenant ? { ...tenant, id: tenant.key } : undefined;
+  return <NavigationShell theme={theme} path={path} email={actor.email} projectedItems={navigationItems(authority, actor, selected)}
+    tenants={visibleTenants(authority, actor, tenants)} selected={selected}
     onNavigate={navigate} onLogout={onLogout ?? (() => setDestination("/auth/login"))} onRetry={() => undefined}>
     <StoryNavigationContext value={storyNavigation(path, navigate, tenant)}><AdminLayoutContext value>
       {breadcrumbs && <StoryPageBreadcrumbs items={storyPathCrumbs(path)} />}
