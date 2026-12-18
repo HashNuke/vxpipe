@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AuthenticationStory } from "../stories/AuthenticationStory";
+import { AuthenticationStory } from "../AuthenticationStory";
 const meta = {
   title: "Vxpipe/Console/Users/Management journey",
   component: AuthenticationStory,
