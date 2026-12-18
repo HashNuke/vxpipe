@@ -139,6 +139,14 @@ export default function CreateRoomPage({ onCreated }: CreateRoomPageProps) {
     }
   }
 
+  return <CreateRoomView creating={creating} error={error} onCreate={createRoom} />;
+}
+
+export function CreateRoomView({ creating, error, onCreate }: {
+  creating: boolean;
+  error?: string;
+  onCreate: () => void;
+}) {
   return (
     <main className="create-room-page">
       <section className="create-room-content" aria-labelledby="create-room-title">
@@ -147,7 +155,7 @@ export default function CreateRoomPage({ onCreated }: CreateRoomPageProps) {
           Create one supervised development room, then continue to the Pipecat voice console.
         </p>
 
-        <button className="create-room-action" type="button" onClick={createRoom} disabled={creating}>
+        <button className="create-room-action" type="button" onClick={onCreate} disabled={creating}>
           <span>{creating ? "Creating room…" : "Create room"}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 12h13M13 6l6 6-6 6" />
