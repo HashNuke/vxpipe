@@ -1,24 +1,20 @@
 import { mcpApiPrefix } from "./mcpOwner";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, LoaderCircle, Plug, RefreshCw } from "lucide-react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "../Button";
 import { McpCredentialSummary, parseCredentialFields, type McpCredentialField } from "./McpCredentialSummary";
-import { ConnectionHeader } from "../ConnectionDetails";
-import { SetupDialog } from "../SetupDialog";
+import { McpDialogView } from "./McpDialogView";
 import { Disclosure, Pairs, SelectField, TextField } from "../mcpStories/FormControls";
 import { useMcpDiscovery } from "./useMcpDiscovery";
 import { validMcpUrl } from "./mcpDiscoveryApi";
 import { OAuthFields } from "./OAuthFields";
 import type { OAuthDraft } from "./oauthDraft";
 import { oauthDefaults, oauthProblem, oauthRequest, type ClientAuthentication, type OAuthGrant, type OAuthMethod, type OAuthValues } from "./oauthForm";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import type { McpConnection } from "./inventoryApi";
 import { listedMethod, type McpListing } from "./listedMcp";
 import { listedOAuthMethod, listedOAuthRequest } from "./listedOAuthForm";
 import { conflictUrl, parseConflictConnection, parseMcpConflict, type McpConflict } from "./mcpConflict";
 import type { IntegrationFetch } from "./useInventory";
-import "../connection.css";
-import "../mcpStories/mcp-services-story.css";
 
 type Method = "" | "none" | "bearer" | "headers" | "basic" | OAuthMethod;
 type Header = { id: number; name: string; value: string };
@@ -61,10 +57,8 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const [replaceCredentials, setReplaceCredentials] = useState(!activeConnection || reconnecting || !!initialDraft);
   const [credentialFields, setCredentialFields] = useState<McpCredentialField[]>([]);
   const [tools, setTools] = useState<string[]>([]);
-  const [toolsStatus, setToolsStatus] = useState("loading");
+  const [toolsStatus, setToolsStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [toolsRevision, setToolsRevision] = useState(0);
-  const [tab, setTab] = useState("authentication");
-  const [search, setSearch] = useState("");
   const readOnly = activeConnection?.canEdit === false;
   const connectionUrl = `${mcpApiPrefix(tenantKey)}/mcp-connections${activeConnection ? `/${encodeURIComponent(activeConnection.id)}` : ""}`;
   function startTenantOverride() {
@@ -287,24 +281,16 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
     </form>;
   const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect MCP");
   const inherited = inheritedPlatform && !overriding;
-  return <div className="mcp-services-preview"><SetupDialog title={title} onClose={onClose} busy={busy} anchorTop={!!saved && !reconnecting}
-    headerContent={<ConnectionHeader name={title} logo={<Plug size={32} aria-hidden />}
-      scope={tenantKey === null || inherited ? { kind: "platform" } : { kind: "tenant", tenantKey, tenantName }}
-      tags={inherited ? ["Inherited from platform"] : []} />}>
-    {saved && !reconnecting ? <>
-      <Tabs className="mcp-manage-tabs" value={tab} onValueChange={setTab}>
-        <TabsList className="mcp-manage-tab-list" variant="line" aria-label="Connection settings"><TabsTrigger value="authentication">Authentication</TabsTrigger><TabsTrigger value="tools">Tools</TabsTrigger></TabsList>
-        <TabsContent value="authentication" className="mcp-manage-auth">{form}</TabsContent>
-        <TabsContent value="tools" className="mcp-tools-panel">
-          <div className="mcp-tools-heading"><h3>Available tools ({tools.length})</h3>{!readOnly && <Button aria-label="Refresh tools" disabled={busy} onClick={() => void connect(true)}><RefreshCw size={16} aria-hidden className={busy ? "mcp-spinner" : undefined} />Refresh tools</Button>}</div>
-          <div className="mcp-search"><input type="search" aria-label="Search tools" placeholder="Search tools…" value={search} onChange={event => setSearch(event.target.value)} /></div>
-          {toolsStatus === "loading" ? <p role="status">Loading tools…</p> : toolsStatus === "failed" ? <p role="alert">Could not load tools. <Button onClick={() => setToolsRevision(value => value + 1)}>Retry tools</Button></p> : <ul className="mcp-tool-list" aria-label="Available tools">{tools.filter(tool => tool.toLowerCase().includes(search.toLowerCase())).map(tool => <li key={tool}><code>{tool}</code></li>)}{tools.length === 0 && <li>No tools available.</li>}</ul>}
-          {error && <p role="alert" className="mcp-error">{error}</p>}
-        </TabsContent>
-      </Tabs>
-      {(!replaceCredentials || tab === "tools") && <footer className="mcp-dialog-footer mcp-manage-footer">{inheritedPlatform && allowTenantOverride && !overriding && <Button className="mcp-primary" disabled={busy} onClick={startTenantOverride}>Connect tenant account</Button>}{!readOnly && <Button className="mcp-disconnect" variant="ghost" disabled={busy} onClick={() => void disconnect()}>Disconnect</Button>}<Button disabled={busy} onClick={onClose}>Close</Button></footer>}
-    </> : form}
-  </SetupDialog></div>;
+  return <McpDialogView title={title} busy={busy} onClose={onClose} form={form} error={error}
+    inherited={!!inherited}
+    scope={tenantKey === null || inherited ? { kind: "platform" } : { kind: "tenant", tenantKey, tenantName }}
+    management={managing ? {
+      status: toolsStatus, tools, editing: replaceCredentials,
+      refresh: readOnly ? undefined : () => connect(true),
+      retry: () => setToolsRevision(value => value + 1),
+      override: inherited && allowTenantOverride ? startTenantOverride : undefined,
+      disconnect: readOnly ? undefined : disconnect,
+    } : undefined} />;
 }
 
 function parseHandoff(value: unknown): OAuthHandoff {
