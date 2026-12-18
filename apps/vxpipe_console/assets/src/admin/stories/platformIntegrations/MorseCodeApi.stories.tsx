@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ServiceSetupModal } from "../ServiceSetupModal";
-import "../integrations/mcp-services.css";
-import type { CredentialTestResult } from "../serviceTypes";
-import { StoryWorkspace } from "./StoryWorkspace";
+import { ServiceSetupModal } from "../../ServiceSetupModal";
+import "../../integrations/mcp-services.css";
+import type { CredentialTestResult } from "../../serviceTypes";
+import { StoryWorkspace } from "../StoryWorkspace";
 
 const meta = {
-  title: "Vxpipe/Console/Services/Morse API",
+  title: "Vxpipe/Console/Platform Integrations/components/Morse API",
   component: ServiceSetupModal,
   parameters: {
     layout: "fullscreen",

@@ -1,9 +1,9 @@
 import { userEvent, within } from "storybook/test";
-import { NavigationJourney } from "../navigation/NavigationJourney";
+import { NavigationJourney } from "../../navigation/NavigationJourney";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { setupMeta } from "./setupMeta";
+import { setupMeta } from "../setupMeta";
 
-const meta = { ...setupMeta, title: "Vxpipe/Console/Services/Platform services" } satisfies Meta<typeof setupMeta.component>;
+const meta = { ...setupMeta, title: "Vxpipe/Console/Platform Integrations/Directory" } satisfies Meta<typeof setupMeta.component>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

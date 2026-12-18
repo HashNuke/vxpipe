@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { savedConnectionFixture } from "./stories/savedConnectionFixture";
-import { ServiceSetupModal } from "./ServiceSetupModal";
-import { withConnectionTheme } from "./stories/withConnectionTheme";
+import { savedConnectionFixture } from "../savedConnectionFixture";
+import { ServiceSetupModal } from "../../ServiceSetupModal";
+import { withConnectionTheme } from "../withConnectionTheme";
 
 const meta = {
-  title: "Vxpipe/Console/Services/Soniox connection",
+  title: "Vxpipe/Console/Platform Integrations/components/Soniox connection",
   component: ServiceSetupModal,
   decorators: [withConnectionTheme],
   args: {
