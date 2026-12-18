@@ -4,7 +4,7 @@ import { StoryNavigationContext, storyNavigation, storyPathCrumbs } from "./stor
 import { AdminLayoutContext } from "../AdminLayoutContext";
 import { NavigationJourney } from "../navigation/NavigationJourney";
 import { NavigationShell } from "../navigation/NavigationShell";
-import { navigationFixture } from "../navigation/navigationFixtures";
+import { directoryIdentity, navigationFixture } from "../navigation/navigationFixtures";
 import { navigationItems, visibleTenants } from "../navigation/navigationPolicy";
 import { tenants as defaultTenants } from "../authentication/fixtures";
 import type { Role, Tenant, Theme, User } from "../authentication/types";
@@ -39,7 +39,7 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
       setDestination(next);
     }
   };
-  if (destination) return <NavigationJourney key={destination} initialPath={destination} initialTenants={tenants} identity={{ directoryAccess: true, user: actor, role: authority }} theme={theme} />;
+  if (destination) return <NavigationJourney key={destination} initialPath={destination} initialTenants={tenants} identity={directoryIdentity(actor, authority)} theme={theme} />;
   const selected = tenant ? { ...tenant, id: tenant.key } : undefined;
   return <NavigationShell theme={theme} path={path} email={actor.email} projectedItems={navigationItems(authority, actor, selected)}
     tenants={visibleTenants(authority, actor, tenants)} selected={selected}
