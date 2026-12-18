@@ -2,7 +2,7 @@ import { useMemo, type ComponentProps } from "react";
 import { App as ProductionApp } from "../App";
 import { effectiveAccess, membershipAccess } from "../admin/authentication/access";
 import type { Role, User } from "../admin/authentication/types";
-import { allTenants, navigationItems } from "../admin/navigation/navigationPolicy";
+import { allTenants, directoryAccess, navigationItems } from "../admin/navigation/navigationPolicy";
 
 /** Existing resource tests supply session/resource fixtures. Add the separate navigation
  * boundary's equivalent fixture; App.navigation tests exercise the real wire contract. */
@@ -24,7 +24,7 @@ export function App(props: ComponentProps<typeof ProductionApp>) {
           const directory = "/tenants";
           const tenant = key ? { key, name: key.startsWith("acme") ? "Acme" : "Example tenant", dashboard_path: `/t/${key}/dashboard`, capabilities: { calls: capability("calls"), flows: capability("flows"), services: capability("tenant_services"), api_keys: capability("tenant_api_keys") } } : null;
           const destinations = navigationItems(role, user).platform.map(item => ({ id: item.label === "API Keys" ? "api_keys" : item.label.toLowerCase(), label: item.label, path: item.href }));
-          return Response.json({ actor: { id: user.id, kind: role.kind ?? "member" }, tenant_scope: allTenants(role) ? "all" : "assigned", directory_access: !!role.kind || role.grants.some(grant => ["calls.read", "flows.read", "tenant_services.read", "tenants.read"].includes(grant.permission)), directory_path: directory, landing_path: directory, platform_destinations: destinations, tenant });
+          return Response.json({ actor: { id: user.id, kind: role.kind ?? "member" }, tenant_scope: allTenants(role) ? "all" : "assigned", directory_access: directoryAccess(role), directory_path: directory, landing_path: directory, platform_destinations: destinations, tenant });
         } catch { return Response.json({}, { status: 503 }); }
       }
       let response: Response;
