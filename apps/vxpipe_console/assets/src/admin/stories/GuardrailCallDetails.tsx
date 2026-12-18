@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { HistoryFilters } from "@vxpipe/react";
 import { CallDetailsPage } from "../CallDetailsPage";
-import { StoryCallBreadcrumbs } from "./StoryCallBreadcrumbs";
+import { adminStoryHref } from "../adminStoryHref";
 import { inspectionFixture, type GuardrailScenario } from "./guardrailInspectionFixtures";
 
 const allHistory: HistoryFilters = {
@@ -14,9 +14,9 @@ export function GuardrailCallDetails({scenario, theme, initialTab = "Conversatio
 }) {
   const state = useMemo(() => inspectionFixture(scenario), [scenario]);
   const defaults = ["pass", "partial-answer", "multiple-agents"].includes(scenario) ? allHistory : failureHistory;
-  return <div style={{height: "100dvh"}}>
+  return (
     <CallDetailsPage key={scenario} state={state} theme={theme} initialHistoryFilters={defaults}
       initialTab={initialTab === "Metrics" ? "metrics" : "chat"}
-      renderNavigationHeader={state => <StoryCallBreadcrumbs state={state} theme={theme} />} />
-  </div>;
+      contextHref={path => adminStoryHref(path, theme)} />
+  );
 }
