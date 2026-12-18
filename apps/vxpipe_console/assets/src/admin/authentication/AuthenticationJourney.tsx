@@ -345,10 +345,7 @@ export function AuthenticationJourney({
                     : user,
                 ),
               );
-            if (!role) {
-              navigate(`/roles/${updated.id}`);
-              setNotice("Role created. It is ready to assign to users.");
-            }
+            if (!role) navigate(`/roles/${updated.id}`);
             return {};
           }}
           onDelete={async () => {
@@ -358,7 +355,6 @@ export function AuthenticationJourney({
             if (error) return { error };
             setRoles(roles.filter((item) => item.id !== id));
             navigate("/roles");
-            setNotice("Role deleted.");
             return {};
           }}
         />
