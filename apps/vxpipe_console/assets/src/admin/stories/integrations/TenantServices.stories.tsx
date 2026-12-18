@@ -1,9 +1,9 @@
 import { expect, userEvent, within } from "storybook/test";
-import { NavigationJourney } from "../navigation/NavigationJourney";
-import { tenants } from "../authentication/fixtures";
+import { NavigationJourney } from "../../navigation/NavigationJourney";
+import { tenants } from "../../authentication/fixtures";
 const tenant = `/t/${tenants[0].key}`;
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { setupMeta } from "./setupMeta";
+import { setupMeta } from "../setupMeta";
 
 const meta = { ...setupMeta,
   play: async ({ canvasElement, args }) => {
@@ -33,7 +33,7 @@ const meta = { ...setupMeta,
     await userEvent.type(await body.findByLabelText("API key"), "example");
     await userEvent.click(body.getByRole("button", { name: scenario === "validation-error" ? "Save" : "Test credentials" }));
   },
-  title: "Vxpipe/Console/Services/Tenant services" } satisfies Meta<typeof setupMeta.component>;
+  title: "Vxpipe/Console/Integrations/Tenant setup" } satisfies Meta<typeof setupMeta.component>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

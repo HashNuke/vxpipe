@@ -70,7 +70,7 @@ function Preview({ theme = "dark", scenario = "custom" }: { theme?: Theme; scena
     </MemoryRouter>}
   </StoryWorkspace>;
 }
-const meta = { title: "Vxpipe/Console/Integrations/Production reconnect recovery", component: Preview,
+const meta = { title: "Vxpipe/Console/Integrations/Reconnect recovery", component: Preview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
   play: async ({ canvasElement, args }) => {
     if (args.scenario === "cancelled_oauth") return;

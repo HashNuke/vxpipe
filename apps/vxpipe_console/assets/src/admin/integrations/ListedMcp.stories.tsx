@@ -29,7 +29,7 @@ function Preview({ theme = "dark", authentication = "api_key", connected = false
     </MemoryRouter>
   </StoryWorkspace>;
 }
-const meta = { title: "Vxpipe/Console/Integrations/Production listed MCP", component: Preview,
+const meta = { title: "Vxpipe/Console/Integrations/Listed MCP", component: Preview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
   parameters: { layout: "fullscreen", docs: { description: { component: "Production listed static MCP forms with in-memory responses. No real HTTP calls or provider credentials." } } },
 } satisfies Meta<typeof Preview>;

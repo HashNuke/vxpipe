@@ -66,7 +66,7 @@ function Preview({ theme = "dark", manage = false, readOnly = false, unsupported
     </MemoryRouter>
   </StoryWorkspace>;
 }
-const meta = { title: "Vxpipe/Console/Integrations/Production custom MCP", component: Preview,
+const meta = { title: "Vxpipe/Console/Integrations/Custom MCP", component: Preview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
   play: async ({ canvasElement, args }) => {
     const name = args.manage ? "Manage Fixture tools" : "Connect MCP";

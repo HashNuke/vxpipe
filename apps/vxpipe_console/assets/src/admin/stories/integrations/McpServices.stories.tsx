@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { McpServicesStory } from "./McpServicesStory";
-import { scenarios } from "./fixtures";
+import { McpServicesStory } from "../../mcpStories/McpServicesStory";
+import { scenarios } from "../../mcpStories/fixtures";
 import { userEvent, within } from "storybook/test";
-import { remoteCatalog } from "./remoteDirectory";
+import { remoteCatalog } from "../../mcpStories/remoteDirectory";
 
 const native = {
   "connect-google": "Google AI Studio", "connect-deepgram": "Deepgram",
@@ -11,7 +11,7 @@ const native = {
 const methods = { "custom-bearer": "bearer", "custom-basic": "basic", "custom-headers": "headers", "no-auth": "none" };
 
 const meta = {
-  title: "Vxpipe/Console/Services/MCP integrations",
+  title: "Vxpipe/Console/Integrations/MCP integrations",
   component: McpServicesStory,
   parameters: {
     layout: "fullscreen",
@@ -66,11 +66,8 @@ const meta = {
 } satisfies Meta<typeof McpServicesStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const TenantServices: Story = { name: "Tenant Integrations" };
 export const ConnectedIntegrations: Story = { args: { scenario: "connected" } };
 export const TenantIntegrationManager: Story = { args: { scenario: "connected", canManagePlatform: false } };
-export const ConnectService: Story = { args: { scenario: "picker" } };
-export const ServiceDirectory: Story = { name: "Integrations", args: { scenario: "picker" } };
 export const AIModels: Story = { args: { scenario: "directory-ai" } };
 export const TelephonyServices: Story = {
   args: { scenario: "directory-telephony" },
@@ -126,7 +123,6 @@ export const Mobile: Story = {
 export const RemoteCategories: Story = { args: { scenario: "directory-expanded" } };
 export const DirectoryLoading: Story = { args: { scenario: "directory-loading" } };
 export const DirectoryUnavailable: Story = { args: { scenario: "directory-unavailable" } };
-export const CachedDirectory: Story = { args: { scenario: "directory-stale" } };
 export const CheckingSavedConnections: Story = { args: { scenario: "directory-connections-loading" } };
 export const ConnectionStatusUnavailable: Story = { args: { scenario: "directory-connections-error" } };
 export const DirectoryReconnectRequired: Story = { args: { scenario: "directory-reconnect" } };
