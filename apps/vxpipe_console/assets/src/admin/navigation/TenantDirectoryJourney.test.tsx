@@ -17,7 +17,7 @@ test.each(["none", "platform-reader"] as const)("%s has no tenant directory acce
 
 test("a tenant permission with no assignments still allows searching an empty directory", () => {
   vi.stubGlobal("scrollTo", vi.fn());
-  render(<NavigationJourney initialPath="/" identity={{ role: roles[3], user: users[7] }} />);
+  render(<NavigationJourney initialPath="/" identity={{ directoryAccess: true, role: roles[3], user: users[7] }} />);
   expect(screen.getByText("No tenants yet")).toBeVisible();
   expect(screen.getByLabelText("Find a tenant")).toBeVisible();
 });

@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { AuthenticationFields } from "./AuthenticationFields";
 import { McpSetupInformation } from "./McpSetupInformation";
-import { TextField } from "./FormControls";
+import { TextField } from "../integrations/FormControls";
 import { authLabels, draftForConnection, type Connection, type Draft } from "./fixtures";
 
 export function McpConnectionHeader({ connection }: { connection: Connection }) {

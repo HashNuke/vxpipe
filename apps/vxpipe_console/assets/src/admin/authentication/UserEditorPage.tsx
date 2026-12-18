@@ -30,7 +30,7 @@ export function UserEditorPage({
   backHref?: string;
   resetHref?: string;
   onNavigate: Navigate;
-  loadRole?: (id: string) => Promise<Role | null>;
+  loadRole: (id: string) => Promise<Role | null>;
 }) {
   const [email, setEmail] = useState(user?.email ?? "");
   const [roleId, setRoleId] = useState(
@@ -49,11 +49,10 @@ export function UserEditorPage({
     id: string;
     phase: "loading" | "ready" | "unavailable";
     role: Role | null;
-  }>({ id: roleId, phase: loadRole ? "loading" : "ready", role: null });
+  }>({ id: roleId, phase: "loading", role: null });
   const [roleRetry, setRoleRetry] = useState(0);
   const successfulRole = useRef(roleId);
   useEffect(() => {
-    if (!loadRole) return;
     let active = true;
     loadRole(roleId).then((detail) => {
       if (!active) return;
@@ -69,8 +68,8 @@ export function UserEditorPage({
     return () => { active = false; };
   }, [loadRole, roleId, roleRetry, user]);
   const currentRead = roleRead.id === roleId ? roleRead : null;
-  const roleReady = !loadRole || currentRead?.phase === "ready";
-  const limitedRole = !!loadRole && !currentRead?.role;
+  const roleReady = currentRead?.phase === "ready";
+  const limitedRole = !currentRead?.role;
   const role = currentRead?.role ?? roles.find((item) => item.id === roleId);
   const original = roles.find((item) => item.id === user?.roleId) ?? role;
   const editable = !!role && !!original && canManageUser(actorRole, original, role);
@@ -137,7 +136,6 @@ export function UserEditorPage({
       roleId={roleId}
       onRole={(value) => {
         setRoleId(value);
-        if (!loadRole) setMemberships(value === user?.roleId ? user.memberships : []);
         setNotice("Role changed. Review tenant access before saving.");
       }}
       roleState={roleReady ? "ready" : currentRead?.phase ?? "loading"}

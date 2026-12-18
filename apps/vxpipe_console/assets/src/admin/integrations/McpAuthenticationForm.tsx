@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "../Button";
-import { Disclosure, Pairs, SelectField, TextField } from "../mcpStories/FormControls";
+import { Disclosure, Pairs, SelectField, TextField } from "./FormControls";
 import { McpCredentialSummary, type McpCredentialField } from "./McpCredentialSummary";
 import type { McpDirectoryEntry } from "./listedMcp";
 import type { McpDiscovery } from "./mcpDiscoveryApi";

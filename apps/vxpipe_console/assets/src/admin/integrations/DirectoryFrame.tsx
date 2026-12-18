@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { Button } from "../Button";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
-import "../mcpStories/mcp-services-story.css";
+import "../integrations/mcp-services.css";
 
 
 export function DirectoryFrame({

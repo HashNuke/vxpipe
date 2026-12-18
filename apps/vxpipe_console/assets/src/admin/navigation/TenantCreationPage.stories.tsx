@@ -10,6 +10,7 @@ export const NoPermission: Story = { args: { persona: "member" } };
 export const CreationError: Story = { args: { creationOutcome: "error" } };
 export const Submitting: Story = { args: { creationOutcome: "pending" } };
 export const MetadataOnly: Story = { args: { identity: {
+  directoryAccess: true,
   role: { id: "creator", name: "Tenant creator", kind: null, grants: [{ permission: "tenants.write", scope: "installation" }] },
   user: { id: "creator", email: "creator@example.test", enabled: true, roleId: "creator", memberships: [] },
 } } };

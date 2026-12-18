@@ -1,6 +1,6 @@
 import { CircleAlert, KeyRound } from "lucide-react";
 import { Button } from "../Button";
-import { CopyField } from "./FormControls";
+import { CopyField } from "../integrations/FormControls";
 import { callbackUrl } from "./fixtures";
 
 /** Proposed outcomes of live discovery; all actions stay inside the preview. */

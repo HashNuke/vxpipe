@@ -29,7 +29,7 @@ test.each([
 });
 
 test("tenant metadata access alone does not grant signing controls", () => {
-  render(<NavigationJourney initialPath="/tenants/acme_demo_000001/edit" identity={{
+  render(<NavigationJourney initialPath="/tenants/acme_demo_000001/edit" identity={{ directoryAccess: true,
     role: { id: "creator", name: "Creator", kind: null, grants: [{ permission: "tenants.write", scope: "installation" }] },
     user: { id: "creator", email: "creator@example.test", enabled: true, roleId: "creator", memberships: [] },
   }} />);

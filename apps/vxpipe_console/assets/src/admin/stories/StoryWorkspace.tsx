@@ -41,7 +41,7 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
       setDestination(next);
     }
   };
-  if (destination) return <NavigationJourney key={destination} initialPath={destination} initialTenantKeys={initialTenantKeys} initialTenants={tenants} identity={{ user: actor, role: authority }} theme={theme} />;
+  if (destination) return <NavigationJourney key={destination} initialPath={destination} initialTenantKeys={initialTenantKeys} initialTenants={tenants} identity={{ directoryAccess: true, user: actor, role: authority }} theme={theme} />;
   const selected = tenant ? { ...tenant, id: tenant.key } : undefined;
   return <NavigationShell theme={theme} path={path} email={actor.email} projectedItems={navigationItems(authority, actor, selected)}
     tenants={visibleTenants(authority, actor, tenants)} selected={selected}

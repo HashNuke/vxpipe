@@ -26,11 +26,16 @@ test("journey editor uses the Console back action within the tenant", () => {
 });
 
 test("the voice catalog route can return to a real flow directory while loading and ready", async () => {
-  render(<catalog.component />);
-  const link = () => screen.getByRole("link", { name: "Back to flows" });
-  expect(link().getAttribute("href")).toContain("vxpipe-console-flows-flows--populated");
-  await screen.findByRole("button", { name: "Edit flow name" });
-  expect(link().getAttribute("href")).toContain("vxpipe-console-flows-flows--populated");
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  for (const state of ["loading", "ready"]) {
+    const view = render(<catalog.component />);
+    if (state === "ready") await screen.findByRole("button", { name: "Edit flow name" });
+    fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
+    expect(assign).toHaveBeenCalledWith(expect.stringContaining("vxpipe-console-flows-flows--populated"));
+    view.unmount();
+    assign.mockClear();
+  }
 });
 
 test("approved departure unmounts the dirty editor before changing documents", () => {

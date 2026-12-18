@@ -20,7 +20,7 @@ export type Account = {
   auth?: string;
   status?: string;
 };
-import "../mcpStories/mcp-services-story.css";
+import "../integrations/mcp-services.css";
 
 function AccountPreview({ account, edit, close }: { account: Account; edit: () => void; close: () => void }) {
   const values = [

@@ -15,7 +15,7 @@ import { ConnectedClientsView } from "../authentication/ConnectedClientsView";
 import { useConnectedClientsFixture } from "../authentication/connectedClientsFixture";
 import { AuthenticationView } from "../authentication/AuthenticationView";
 import { tenants } from "../authentication/fixtures";
-import type { Theme, Tenant, Role, User } from "../authentication/types";
+import type { Theme, Tenant } from "../authentication/types";
 import { TenantDirectoryView } from "./TenantDirectoryView";
 import { Pagination } from "../Pagination";
 import { TenantCreationForm } from "./TenantCreationPage";
@@ -37,7 +37,7 @@ import { NavigationEditor } from "./NavigationEditor";
 import { OnboardingPreview } from "./OnboardingPreview";
 import type { SetupProviderId } from "../setupCatalog";
 import { NavigationServices } from "./NavigationServices";
-import { directoryAccess, landingPath, navigationItems, tenantAccess, visibleTenants } from "./navigationPolicy";
+import { landingPath, navigationItems, tenantAccess, visibleTenants } from "./navigationPolicy";
 import "./navigation.css";
 
 type WebhookOutcome = "ready" | "pending" | "error";
@@ -63,13 +63,13 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   recentCallsUnavailable?: boolean;
   tenantEditOutcome?: "ready" | "error" | "pending" | "unavailable"; initialTenantDetails?: Record<string, { name: string; timezone: string }>;
   initialTenantKeys?: Record<string, TenantApiKey[]>;
-  creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: { role: Role; user: User }; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
+  creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: ReturnType<typeof navigationFixture>; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
 }) {
   const [tenantKeys, setTenantKeys] = useState(initialTenantKeys);
   const connections = useConnectedClientsFixture();
   const [directoryTenants, setDirectoryTenants] = useState(initialTenants);
   const [tenantDetails, setTenantDetails] = useState(initialTenantDetails);
-  const { user: initialUser, role } = useMemo(() => identity ?? navigationFixture(persona), [identity, persona]);
+  const { user: initialUser, role, directoryAccess } = useMemo(() => identity ?? navigationFixture(persona), [identity, persona]);
   const [accountEmail, setAccountEmail] = useState(initialUser.email);
   const user = useMemo(() => ({ ...initialUser, email: accountEmail }), [initialUser, accountEmail]);
   const keysApi = useMemo(() => apiKeysFixture(role, user, directoryTenants), [role, user, directoryTenants]);
@@ -188,11 +188,10 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   }} /> : <TenantFormError reason="creation" back={back} />);
   if (path === "/tenants" || path === "/my-tenants") {
     const title = "Tenants";
-    const allowed = directoryAccess(role);
-    const matching = !allowed || phase === "empty" ? [] : visible.filter(item => `${item.name} ${item.key}`.toLowerCase().includes(query.toLowerCase()));
+    const matching = !directoryAccess || phase === "empty" ? [] : visible.filter(item => `${item.name} ${item.key}`.toLowerCase().includes(query.toLowerCase()));
     const count = matching.length;
     const pages = Math.ceil(count / directoryPageSize);
-    return shell(<TenantDirectoryView title={title} justSaved={tenantSaved} state={!allowed ? "no-access" : phase === "empty" ? "ready" : phase}
+    return shell(<TenantDirectoryView title={title} justSaved={tenantSaved} state={!directoryAccess ? "no-access" : phase === "empty" ? "ready" : phase}
       tenants={matching.slice((directoryPage - 1) * directoryPageSize, directoryPage * directoryPageSize).map(item => ({ ...item, canSetup: tenantAccess(role, user, item, "tenant_services") === "write", canEdit: canCreateTenants(role) }))}
       query={query} onQueryChange={value => { setQuery(value); setDirectoryPage(1); }} canCreate={canCreateTenants(role)}
       link={(href, children, label) => <a href={`#${href}`} aria-label={label} onClick={event => { event.preventDefault(); navigate(href); }}>{children}</a>}

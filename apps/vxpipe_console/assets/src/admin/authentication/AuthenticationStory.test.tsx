@@ -1,5 +1,5 @@
 import { NavigationJourney } from "../navigation/NavigationJourney";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, afterEach, expect, test, vi } from "vitest";
 import { AuthenticationStory } from "../stories/AuthenticationStory";
 import { roles, users } from "./fixtures";
@@ -34,15 +34,16 @@ describe.each([AuthenticationStory, NavigationJourney])("%s", (Host) => {
   });
 });
 
-test("returning to the original role restores the saved tenant assignments", () => {
+test("returning to the original role restores the saved tenant assignments", async () => {
   vi.stubGlobal("scrollTo", vi.fn());
   render(<AuthenticationStory initialPath={`/users/${users[4].id}`} />);
   const select = screen.getByRole("combobox", { name: "Role" });
-  expect(screen.getByRole("button", { name: "Remove Acme" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Remove Acme" })).toBeVisible();
   fireEvent.change(select, { target: { value: roles[2].id } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
   expect(screen.queryByRole("button", { name: "Remove Acme" })).toBeNull();
   fireEvent.change(select, { target: { value: users[4].roleId } });
-  expect(screen.getByRole("button", { name: "Remove Acme" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Remove Acme" })).toBeVisible();
 });
 
 test("an administrator cannot reset a protected account", () => {

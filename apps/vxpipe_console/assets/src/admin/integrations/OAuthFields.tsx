@@ -1,4 +1,4 @@
-import { CopyField, Disclosure, Pairs, SelectField, TextField } from "../mcpStories/FormControls";
+import { CopyField, Disclosure, Pairs, SelectField, TextField } from "./FormControls";
 import type { McpDiscovery } from "./mcpDiscoveryApi";
 import { oauthOptions, type ClientAuthentication, type OAuthGrant, type OAuthMethod, type OAuthValues } from "./oauthForm";
 
