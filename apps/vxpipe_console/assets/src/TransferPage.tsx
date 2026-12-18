@@ -179,6 +179,29 @@ export default function TransferPage() {
     setPhase("closed");
   }
 
+  const action: DeskAction = interrupted || phase === "active" || phase === "accepting"
+    ? { kind: "disconnect", run: disconnect }
+    : phase === "briefing" || phase === "ready"
+      ? { kind: "accept", disabled: phase !== "ready", run: accept }
+      : { kind: "connect", disabled: !hasTarget || phase === "connecting", run: connect };
+  const status = interrupted ? "Connection interrupted"
+    : phase === "accepting" && progress ? progressCopy(progress) : phaseCopy[phase];
+
+  return <TransferDeskView phase={interrupted ? "closed" : phase} status={status} action={action}
+    error={error || (!hasTarget ? missingTarget : undefined)} events={events} />;
+}
+
+type DeskAction =
+  | { kind: "disconnect"; run: () => void }
+  | { kind: "accept" | "connect"; disabled: boolean; run: () => void };
+
+export function TransferDeskView({ phase, status, action, error, events }: {
+  phase: Phase;
+  status: string;
+  action: DeskAction;
+  error?: string;
+  events: EventEntry[];
+}) {
   return (
     <main className="transfer-page">
       <div className="transfer-shell">
@@ -187,12 +210,12 @@ export default function TransferPage() {
           <a href="/admin/samples/pipecat-console">Voice console</a>
         </header>
 
-        <section className={`transfer-status transfer-status--${interrupted ? "closed" : phase}`} aria-label="Transfer status">
+        <section className={`transfer-status transfer-status--${phase}`} aria-label="Transfer status">
           <span aria-hidden="true" />
           <div>
             <p>Destination state</p>
             <strong role="status" aria-live="polite">
-              {interrupted ? "Connection interrupted" : phase === "accepting" && progress ? progressCopy(progress) : phaseCopy[phase]}
+              {status}
             </strong>
           </div>
         </section>
@@ -207,31 +230,31 @@ export default function TransferPage() {
               </p>
             </div>
 
-            {!interrupted && (phase === "briefing" || phase === "ready") ? (
+            {action.kind === "accept" ? (
               <button
                 className="transfer-action"
                 type="button"
-                onClick={accept}
-                disabled={phase !== "ready"}
+                onClick={action.run}
+                disabled={action.disabled}
               >
                 Accept transfer
               </button>
-            ) : interrupted || phase === "active" || phase === "accepting" ? (
-              <button className="transfer-action transfer-action--quiet" type="button" onClick={disconnect}>
+            ) : action.kind === "disconnect" ? (
+              <button className="transfer-action transfer-action--quiet" type="button" onClick={action.run}>
                 Disconnect
               </button>
             ) : (
               <button
                 className="transfer-action"
                 type="button"
-                onClick={connect}
-                disabled={!hasTarget || phase === "connecting"}
+                onClick={action.run}
+                disabled={action.disabled}
               >
                 {phase === "connecting" ? "Connecting…" : "Connect transfer desk"}
               </button>
             )}
 
-            {error || !hasTarget ? <p className="transfer-error" role="alert">{error || missingTarget}</p> : null}
+            {error ? <p className="transfer-error" role="alert">{error}</p> : null}
           </section>
 
           <section className="transfer-ledger" aria-labelledby="transfer-ledger-title">
