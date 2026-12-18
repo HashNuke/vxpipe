@@ -6,17 +6,19 @@ import { modelCatalogFixture } from "../modelCatalogFixtures";
 import type { CatalogCapability } from "../modelCatalog";
 import { newFlow } from "./seed";
 import type { EditorFetch } from "./editor-api";
-import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
+import { useEditorStoryExit } from "./useEditorStoryExit";
 
 /** The production route and HTTP client, with offline responses at the fetch boundary. */
 function Editor({ mistral = false, slowCatalog = false, retrySummary = false }: {
   mistral?: boolean; slowCatalog?: boolean; retrySummary?: boolean;
 }) {
+  const { leaving, links } = useEditorStoryExit("demo", "dark");
+  const { backHref, servicesHref, onNavigate } = links;
   const router = useMemo(() => {
     const fetch = createPreviewFetch(mistral, slowCatalog, retrySummary);
-    return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/flows/:flowId", element: <FlowEditorRoute csrfToken="storybook" fetchImpl={fetch} /> }], { initialEntries: ["/admin/tenants/demo/flows/reception"] });
-  }, [mistral, slowCatalog, retrySummary]);
-  return <StoryNavigationContext value={storyNavigation("/t/demo/editor", () => {}, { key: "demo", name: "Demo" })}><RouterProvider router={router} /></StoryNavigationContext>;
+    return createMemoryRouter([{ path: "/admin/tenants/:tenantKey/flows/:flowId", element: <FlowEditorRoute csrfToken="storybook" fetchImpl={fetch} exit={{ backHref, servicesHref, onNavigate }} /> }], { initialEntries: ["/admin/tenants/demo/flows/reception"] });
+  }, [mistral, slowCatalog, retrySummary, backHref, servicesHref, onNavigate]);
+  return leaving ? null : <RouterProvider router={router} />;
 }
 function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary: boolean): EditorFetch {
   const source = newFlow(modelCatalogFixture, { direction: "incoming" }).source;

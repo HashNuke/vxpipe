@@ -17,7 +17,9 @@ const defaultFetch: EditorFetch = (input, init) => window.fetch(input, init);
 type Page = { status: "loading" } | { status: "error"; resource: "flow" | "catalog"; expired: boolean } |
   { status: "ready"; tenant: string; snapshot: EditorSnapshot; lookups: EditorLookups; key: string };
 
-export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { csrfToken: string; fetchImpl?: EditorFetch }) {
+type EditorExit = { backHref: string; servicesHref: string; onNavigate: (href: string) => void };
+
+export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch, exit }: { csrfToken: string; fetchImpl?: EditorFetch; exit?: EditorExit }) {
   const { tenantKey = "", flowId = "" } = useParams();
   const [query] = useSearchParams();
   const revisionQuery = query.get("revision");
@@ -89,9 +91,9 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { csrfT
   return <EditorTheme><VoiceCatalogContext value={voices}><ModelCatalogClientContext value={models}>
     {page.status === "ready" ?
       <FlowEditor noticeAction={revisionQuery !== null ? <Link className="underline" to={`${backHref}/${encodeURIComponent(flowId)}`}>Continue editing latest revision</Link> : undefined} key={page.key} snapshot={page.snapshot} catalog={catalog} lookups={{ ...page.lookups, phoneNumbers }} execute={api.execute}
-        backHref={backHref} servicesHref={`${base}/services`} onNavigate={approvedNavigate} onReload={reload} onGuardChange={onGuardChange} onSaved={onSaved}
+        {...(exit ?? { backHref, servicesHref: `${base}/services`, onNavigate: approvedNavigate })} onReload={reload} onGuardChange={onGuardChange} onSaved={onSaved}
         voiceSummaryTransport={{ tenant: page.tenant, fetchImpl }} /> : page.status === "error" && page.expired ? <main className="min-h-dvh bg-background p-6"><h1>Your session expired</h1><a className="underline" href="/auth/login">Sign in to open the editor</a></main> :
-      <EditorPageState status={page.status} resource={page.status === "error" ? page.resource : undefined} backHref={backHref} onRetry={() => {
+      <EditorPageState status={page.status} resource={page.status === "error" ? page.resource : undefined} backHref={exit?.backHref ?? backHref} onRetry={() => {
         if (page.status === "error" && page.resource === "catalog") models.close();
         setAttempt((value) => value + 1);
       }} />}

@@ -39,9 +39,3 @@
 .page-breadcrumbs :focus-visible { outline: 2px solid var(--admin-focus, var(--admin-ink)); outline-offset: 3px; }
 .page-breadcrumbs [aria-current] { color: var(--admin-ink); }
 .page-breadcrumbs button:disabled { cursor: default; opacity: 0.6; }
-
-.story-editor-breadcrumbs {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--admin-line);
-}
-.story-editor-breadcrumbs .page-breadcrumbs { margin: 0; }
