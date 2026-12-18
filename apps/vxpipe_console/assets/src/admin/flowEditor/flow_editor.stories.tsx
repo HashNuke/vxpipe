@@ -31,6 +31,9 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
   const [revision, setRevision] = useState(() => pageSnapshot(scenario).saved?.revision ?? 0);
   const webhooks = useMemo(() => dataDestinations && storyWebhooks(dataDestinations), [dataDestinations]);
   if (leaving) return null;
+  const latestRevision = scenario === "historical" ? {
+    href: `./iframe.html?id=vxpipe-console-flow-editor-page--default&viewMode=story&args=theme:${theme}`,
+  } : undefined;
   const snapshot = pageSnapshot(scenario);
   if (initialDocument) snapshot.document = initialDocument;
   if (transferExample) {
@@ -63,7 +66,7 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
   }
   if (conversationLanguages) snapshot.document.source.conversation_languages = conversationLanguages;
   return <EditorTheme theme={theme}>{pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref={links.backHref} onRetry={() => setRetried(true)} />
-    : <FlowEditor key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
+    : <FlowEditor latestRevision={latestRevision} key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
       {...links} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
       execute={async (request) => {
         if (outcome) return outcome;
@@ -187,6 +190,7 @@ export const HistoricalRevision: Story = { args: { scenario: "historical" }, pla
   const canvas = within(canvasElement);
   await expect(canvas.getByText("Viewing revision 1. This saved revision is read-only.")).toBeVisible();
   await expect(canvas.getByRole("button", { name: "Publish" })).toBeDisabled();
+  await expect(canvas.getByRole("link", { name: "Continue editing latest revision" })).toBeVisible();
 } };
 export const NarrowViewport: Story = { globals: { viewport: { value: "mobile1", isRotated: false } } };
 export const LargeIntegers: Story = { args: { scenario: "large-integers" } };
