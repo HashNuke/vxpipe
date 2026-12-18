@@ -6,7 +6,7 @@ test("canvas derives participant cards and locked entry edge without changing th
   const before = JSON.stringify(editorFixture);
   const graph = canvasGraph(editorFixture, "intake", { intake: 2 });
   expect(graph.nodes.map((node) => node.id)).toEqual(["$entry", "intake", "specialist"]);
-  expect(graph.nodes.find((node) => node.id === "intake")?.data).toMatchObject({ label: "intake", issueCount: 2, toolCount: 1, variableCount: 1 });
+  expect(graph.nodes.find((node) => node.id === "intake")?.data).toMatchObject({ label: "intake", issueCount: 2, toolCount: 2, variableCount: 1 });
   expect(graph.nodes.find((node) => node.id === "intake")?.selected).toBe(true);
   expect(graph.edges.find((edge) => edge.id === "$entry-edge")).toMatchObject({ deletable: false, reconnectable: false });
   expect(graph.nodes.every((node) => node.deletable === false)).toBe(true);
@@ -105,4 +105,15 @@ test("selection highlights only the active node's incoming and outgoing connecti
   });
   expect(edges("specialist").find(edge => edge.id === "transfer:intake:specialist")?.label).toBe("incoming");
   expect(edges(null).every(edge => edge.style?.stroke === "var(--muted-foreground)")).toBe(true);
+});
+
+test("the built-in transfer tool counts once only when destinations exist", () => {
+  const document = structuredClone(editorFixture);
+  const intake = document.source.participants.intake;
+  if (intake.type !== "agent") throw new Error("Expected an agent");
+  const count = () => canvasGraph(document).nodes.find(node => node.id === "intake")!.data.toolCount;
+  intake.transfers = [];
+  expect(count()).toBe(1);
+  intake.transfers = ["specialist", "billing"];
+  expect(count()).toBe(2);
 });

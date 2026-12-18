@@ -13,5 +13,5 @@ test.each([0, 1, 5])("agent card displays %i variables with a compact name-only 
   expect(screen.getByText("intake")).toBeInTheDocument();
   expect(screen.getByText(`${variableCount} ${variableCount === 1 ? "variable" : "variables"}`)).toHaveAttribute("title", "Variables this agent can write");
   expect(screen.queryByText(/Help the caller/)).not.toBeInTheDocument();
-  expect(screen.getByText("1 tool")).toBeInTheDocument();
+  expect(screen.getByText("2 tools")).toBeInTheDocument();
 });
