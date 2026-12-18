@@ -1,3 +1,4 @@
+import { permissionRows } from "./permissionRows";
 import { roleChoices, tenantAccessDisplay } from "./userEditorDisplay";
 import { useState } from "react";
 import { AdminShell } from "../AdminShell";
@@ -80,11 +81,7 @@ export function ComponentExamples({
             readOnly={variant === "read-only"}
           />
         ) : (
-          <PermissionEditor
-            value={grants}
-            onChange={setGrants}
-            readOnly={variant === "read-only"}
-          />
+          <PermissionEditor rows={permissionRows(grants, variant === "read-only" ? undefined : setGrants)} />
         )}
       </main>
     </div></AdminShell>

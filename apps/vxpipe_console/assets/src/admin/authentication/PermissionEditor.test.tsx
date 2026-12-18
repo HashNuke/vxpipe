@@ -1,3 +1,4 @@
+import { permissionRows } from "./permissionRows";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
@@ -6,14 +7,14 @@ import type { Grant } from "./types";
 afterEach(cleanup);
 function Editor() {
   const [value, setValue] = useState<Grant[]>([]);
-  return <PermissionEditor value={value} onChange={setValue} />;
+  return <PermissionEditor rows={permissionRows(value, setValue)} />;
 }
 function MixedEditor() {
   const [value, setValue] = useState<Grant[]>([
     { permission: "calls.read", scope: "all_tenants" },
     { permission: "calls.write", scope: "assigned_tenants" },
   ]);
-  return <PermissionEditor value={value} onChange={setValue} />;
+  return <PermissionEditor rows={permissionRows(value, setValue)} />;
 }
 function ObservedMixedEditor({ seen }: { seen: Grant[][] }) {
   const value: Grant[] = [
@@ -21,12 +22,7 @@ function ObservedMixedEditor({ seen }: { seen: Grant[][] }) {
     { permission: "calls.write", scope: "assigned_tenants" },
   ];
   return (
-    <PermissionEditor
-      value={value}
-      onChange={(next) => {
-        seen.push(next);
-      }}
-    />
+    <PermissionEditor rows={permissionRows(value, next => seen.push(next))} />
   );
 }
 test("write selection includes read and removing read also removes write", () => {
@@ -80,7 +76,7 @@ test("platform service read replaces the separate authoring checkbox", () => {
   function ModifierEditor() {
     const [value, setValue] = useState<Grant[]>([]);
     return <>
-      <PermissionEditor value={value} onChange={setValue} />
+      <PermissionEditor rows={permissionRows(value, setValue)} />
       <output data-testid="grants">{JSON.stringify(value)}</output>
     </>;
   }

@@ -1,3 +1,4 @@
+import { permissionRows } from "../authentication/permissionRows";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
@@ -78,7 +79,7 @@ test("platform OAuth draft save and recovery round-trips only for the platform s
 });
 
 test("platform reader cannot change grants in the permission editor", () => {
-  render(<PermissionEditor value={[{ permission: "platform_services.read", scope: "installation" }]} readOnly />);
+  render(<PermissionEditor rows={permissionRows([{ permission: "platform_services.read", scope: "installation" }])} />);
   expect(screen.getByRole("checkbox", { name: "Read Platform services" })).toBeDisabled();
   expect(screen.getByRole("checkbox", { name: "Write Platform services" })).toBeDisabled();
 });
