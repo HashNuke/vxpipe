@@ -370,6 +370,8 @@ text_to_speech: [
 ]
 ```
 
+The default speech queue accepts eight waiting sentences in addition to the one playing. A provider override such as the four above limits pending requests. When full, admission fails immediately. Longer answers may still reach that limit.
+
 The direct signal format is signed 16-bit little-endian mono PCM. Supported sample rates are
 8, 16, 24, and 48 kHz. Defaults are 16 kHz, a 700 Hz tone, amplitude 4,096, a 60 ms dot unit,
 a 10 ms analysis window, 100 Hz frequency tolerance, and detection threshold 300. Dashes are

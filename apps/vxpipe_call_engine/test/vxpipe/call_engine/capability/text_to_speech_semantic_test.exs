@@ -15,6 +15,31 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechSemanticTest do
   alias Vxpipe.CallEngine.Usage.ProviderContext
   alias Vxpipe.CallEngine.Provider.MorseCodeTTS.Session, as: MorseSession
 
+  test "a fast multi-sentence answer queues behind slow playback in order with a hard limit" do
+    alias Vxpipe.CallEngine.SpeechRuntimeOptions
+    alias Vxpipe.Providers.ElevenLabs.TTSSession
+
+    assert {:ok, settings} = SpeechRuntimeOptions.resolve([], TTSSession, :text_to_speech)
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    capability = start_capability(maximum_requests: Keyword.fetch!(settings, :maximum_requests))
+    assert {:ok, _, :ready} = await_ready(capability)
+    requests = Enum.map(1..9, &request("part-#{&1}", sink))
+
+    for part <- requests, do: assert(:ok = TextToSpeech.synthesize(capability, part))
+    assert {:error, :queue_full} = TextToSpeech.synthesize(capability, request("overflow", sink))
+
+    for part <- requests do
+      id = part.correlation_id
+      assert_receive {:usage_probe_submitted, ref, _}
+      assert_receive {:test_audio_output, ^sink, %{correlation_id: ^id}}
+      assert_receive {:usage_probe_audio_credited, ^ref, _}
+      assert :ok = GenServer.call(semantic_provider(capability), :complete)
+      assert_receive {:test_audio_output_finish, ^sink, ^id}
+      assert :ok = TestAudioOutputSink.playback_completed(sink)
+      assert_receive {:vxpipe_tts_playback, ^capability, ^part, :completed}
+    end
+  end
+
   test "scoped cancellation preserves a newer current request and unrelated queued speech" do
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     capability = start_capability(maximum_requests: 2)
@@ -28,6 +53,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechSemanticTest do
     assert_receive {:usage_probe_audio_credited, ^current_ref, _}
     assert :ok = TextToSpeech.synthesize(capability, obsolete)
     assert :ok = TextToSpeech.synthesize(capability, retained)
+    assert {:error, :queue_full} = TextToSpeech.synthesize(capability, request("overflow", sink))
     assert {:ok, []} = TextToSpeech.interrupt(capability, [%{current | output_generation: 99}])
     assert {:ok, [{^obsolete, 0}]} = TextToSpeech.interrupt(capability, [obsolete])
     assert :ok = GenServer.call(semantic_provider(capability), :complete)

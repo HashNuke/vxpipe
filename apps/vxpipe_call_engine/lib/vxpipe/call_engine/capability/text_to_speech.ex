@@ -13,6 +13,8 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
   alias Vxpipe.CallEngine.TextToSpeechRequest
 
   @call_timeout 5_000
+  @doc false
+  def default_maximum_requests, do: 8
   @maximum_text_bytes 65_536
 
   def start_link(options) do
@@ -88,7 +90,7 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
            cancellation: nil,
            current: nil,
            descriptor: nil,
-           maximum_requests: Keyword.get(options, :maximum_requests, 4),
+           maximum_requests: Keyword.get(options, :maximum_requests, default_maximum_requests()),
            output: Keyword.fetch!(options, :output),
            owner: owner,
            pending: :queue.new(),
