@@ -23,9 +23,9 @@ function storyWebhooks(dataDestinations: Webhook[]) {
 
 }
 
-type Props = { dataDestinations?: Webhook[]; manyNumbers?: boolean; initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
+type Props = { dataDestinations?: Webhook[]; manyNumbers?: boolean; initialDocument?: EditorSnapshot["document"]; transferExample?: boolean; guardrailsExample?: boolean; guardrailMode?: "llm" | "speech_to_speech"; conversationLanguages?: string[]; theme: "dark" | "light"; scenario: EditorScenario; outcome?: EditorResult; firstOutcome?: EditorResult; pageStatus?: "loading" | "flow-error" | "catalog-error" };
 // Adapted from Callpipe's flow_editor.stories: whole-page fixtures and real UI actions.
-function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme, scenario, outcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
+function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme, scenario, outcome, firstOutcome, pageStatus, conversationLanguages, transferExample, guardrailsExample, guardrailMode = "llm" }: Props) {
   const { leaving, links } = useEditorStoryExit(demoTenant.key, theme);
   const [retried, setRetried] = useState(false);
   const [revision, setRevision] = useState(() => pageSnapshot(scenario).saved?.revision ?? 0);
@@ -67,8 +67,13 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
   if (conversationLanguages) snapshot.document.source.conversation_languages = conversationLanguages;
   return <EditorTheme theme={theme}>{pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref={links.backHref} onRetry={() => setRetried(true)} />
     : <FlowEditor latestRevision={latestRevision} key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
-      {...links} onReload={async () => ({ ...pageSnapshot("default"), saved: { flowId: "appointments", revision: revision + 1, publishedRevision: null } })}
+      {...links} onReload={async () => {
+        const next = revision + 1;
+        setRevision(next);
+        return { ...pageSnapshot("default"), saved: { flowId: "appointments", revision: next, publishedRevision: null } };
+      }}
       execute={async (request) => {
+        if (firstOutcome && request.id === 1) return firstOutcome;
         if (outcome) return outcome;
         if (request.action === "publish") return { status: 200, revision: request.revision };
         const next = revision + 1; setRevision(next);
