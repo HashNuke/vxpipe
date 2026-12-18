@@ -1,3 +1,4 @@
+import { tenantAccessDisplay } from "./userEditorDisplay";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { TenantAccessEditor } from "./TenantAccessEditor";
@@ -18,7 +19,7 @@ test("Add tenants opens a dialog without expanding the form", () => {
 
   const { container } = render(
     <TenantAccessEditor
-      role={assignedRole}
+      access={tenantAccessDisplay(assignedRole)}
       tenants={tenants}
       value={[]}
       onChange={() => undefined}

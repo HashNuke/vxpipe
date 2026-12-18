@@ -1,3 +1,4 @@
+import { roleChoices, tenantAccessDisplay } from "./userEditorDisplay";
 import { AccessBackLink } from "./AccessBackLink";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
@@ -155,8 +156,7 @@ export function UserEditorPage({
               />
             ) : null}
             <RoleSelect
-              actor={actorRole}
-              roles={roles}
+              roles={roleChoices(actorRole, roles, editable)}
               value={roleId}
               onChange={(value) => {
                 setRoleId(value);
@@ -186,7 +186,7 @@ export function UserEditorPage({
             ) : null}
           </section>
           <TenantAccessEditor
-            role={role}
+            access={tenantAccessDisplay(role)}
             tenants={tenants}
             value={memberships}
             onChange={setMemberships}
