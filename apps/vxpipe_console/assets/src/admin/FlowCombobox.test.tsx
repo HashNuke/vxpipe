@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { FlowCombobox } from "./FlowCombobox";
+import { FlowCombobox, FlowComboboxView } from "./FlowCombobox";
 afterEach(cleanup);
 
 test("searches the remote directory and loads subsequent pages", async () => {
@@ -29,9 +29,18 @@ test("ignores stale searches and distinguishes errors from no matches", async ()
   await waitFor(() => expect(resolveOld).toBeDefined());
   fireEvent.change(screen.getByPlaceholderText("Search flows…"), { target: { value: "missing" } });
   expect(await screen.findByText("No flows found.")).toBeVisible();
-  resolveOld?.({ options: [{ id: "stale", name: "Stale" }], hasMore: false });
+  await act(async () => { resolveOld?.({ options: [{ id: "stale", name: "Stale" }], hasMore: false }); });
   expect(screen.queryByRole("option", { name: "Stale" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText("Search flows…"), { target: { value: "broken" } });
   expect(await screen.findByRole("alert")).toHaveTextContent("Flows could not be loaded.");
   expect(screen.queryByText("No flows found.")).not.toBeInTheDocument();
+});
+
+test("the picker displays supplied matches without applying a second local filter", () => {
+  const onSelect = vi.fn();
+  render(<FlowComboboxView open onOpen={vi.fn()} query="synonym" onQuery={vi.fn()}
+    selectedId={null} selectedLabel="All flows" unknownSelection={false} onSelect={onSelect}
+    options={[{ id: "one", name: "Appointments" }]} status="ready" />);
+  fireEvent.click(screen.getByRole("option", { name: "Appointments" }));
+  expect(onSelect).toHaveBeenCalledWith("one");
 });
