@@ -4,6 +4,7 @@ import {
   type CallDetailsSnapshot,
   type CallRecordingStatus,
   type LocalSessionSnapshot,
+  type ParticipantConnection,
 } from "@vxpipe/core";
 
 import { dataRequestCallFixture } from "./dataRequestCallFixture";
@@ -42,7 +43,7 @@ const longFlow: FlowContext = {
   name: "International delivery rescheduling and customer resolution",
 };
 
-type DetailCall = CallSummary & { phoneNumber?: string | null; localAccountName?: string };
+type DetailCall = CallSummary & { callerConnection?: ParticipantConnection };
 
 function snapshot(
   selectedCall: DetailCall,
@@ -88,9 +89,8 @@ function snapshot(
           role: "caller",
           state: selectedCall.startedAt === null ? "inactive" : ended ? "left" : "listening",
           description: null,
-          connection: selectedCall.phoneNumber ? { kind: "phone", phoneNumber: selectedCall.phoneNumber } : { kind: "webrtc" },
+          connection: "callerConnection" in selectedCall ? selectedCall.callerConnection : { kind: "webrtc" },
           capabilities: [
-            { name: "Audio input", provider: selectedCall.localAccountName ? "SIP" : selectedCall.phoneNumber ? "Phone" : "Browser" },
             { name: "Speech to text", provider: "Deepgram", model: "flux-general-en" },
           ],
           systemPrompt: null,
@@ -412,6 +412,10 @@ export function callDetailsFixtureForCall(
   flow: FlowContext,
   tenant: TenantContext,
 ): CallDetailsPageState {
-  const { phoneNumber, localAccountName } = directoryItem(call);
-  return readyState({ ...call, phoneNumber, localAccountName }, call.archiveState, flow, tenant);
+  const { phoneNumber, direction } = directoryItem(call);
+  const callerConnection: ParticipantConnection | undefined = phoneNumber ? { kind: "phone", phoneNumber }
+    : direction === "web" ? { kind: "webrtc" }
+    : call.id === "018f271e-4f94-7209-a69c-3df2d1523a3f" ? { kind: "sip", sipUri: "sip:reader@library.example.test" }
+    : undefined;
+  return readyState({ ...call, callerConnection }, call.archiveState, flow, tenant);
 }
