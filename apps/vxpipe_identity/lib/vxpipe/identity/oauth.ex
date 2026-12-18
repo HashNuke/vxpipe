@@ -23,6 +23,16 @@ defmodule Vxpipe.Identity.OAuth do
     :unavailable
   ]
 
+  @doc "Recheck the original OAuth grant during already authorized background work."
+  def check_grant(%Vxpipe.Identity.Principal{
+        credential_kind: :oauth,
+        oauth_grant_public_id: id,
+        user_public_id: user
+      }),
+      do: credentials(:check_grant, [id, user])
+
+  def check_grant(_), do: {:error, :invalid_grant}
+
   def register_client(metadata), do: credentials(:register_client, [metadata])
   def consent_snapshot(principal), do: credentials(:consent_snapshot, [principal])
 
