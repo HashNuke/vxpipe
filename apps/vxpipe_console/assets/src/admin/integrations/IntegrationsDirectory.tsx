@@ -5,7 +5,7 @@ import { mcpApiPrefix, servicesPath } from "./mcpOwner";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { DirectoryResults, type DirectoryRow } from "./DirectoryResults";
-import { Button } from "../Button";
+import { OAuthRecoveryNotice } from "./OAuthRecoveryNotice";
 import type { SetupProviderId } from "../setupCatalog";
 import { localCategories } from "./directoryCategories";
 import { DirectoryFrame } from "./DirectoryFrame";
@@ -111,8 +111,8 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
 
   return <>
     {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} tenantName={data?.tenant?.name} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} tenantAccountEndpoint={mcpDialog.tenantAccountEndpoint} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
-    {oauthReturn.notice && !(showMcpDialog && mcpDialog?.initialDraft) && <p className="mb-4" role="status">{oauthReturn.notice}</p>}
-    {oauthReturn.retryRecovery && <Button className="mb-4" onClick={oauthReturn.retryRecovery}>Retry recovery</Button>}
+    <OAuthRecoveryNotice notice={showMcpDialog && mcpDialog?.initialDraft ? null : oauthReturn.notice}
+      onRetry={oauthReturn.retryRecovery} />
     <DirectoryFrame
       title={tenantKey === null ? "Platform Integrations" : "Integrations"}
       label={label} base={base} category={category} categoriesList={categoriesList}
