@@ -1,3 +1,4 @@
+import { userEvent, within } from "storybook/test";
 import { NavigationJourney } from "./navigation/NavigationJourney";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
@@ -35,6 +36,13 @@ const meta = {
     },
     theme: { control: "select", options: ["dark", "light"] },
   },
+  play: async ({ canvasElement, args }) => {
+    if (!["validation-error", "submission-pending", "save-failure", "duplicate-conflict", "save-success"].includes(args.scenario)) return;
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Connect Google AI Studio" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(await body.findByLabelText("API key"), "example");
+    await userEvent.click(body.getByRole("button", { name: "Save" }));
+  },
   render: (args) => (
     <ServiceInventoryStory key={`${args.theme}-${args.scenario}`} {...args} />
   ),
@@ -59,4 +67,4 @@ export const Narrow: Story = {
   globals: { viewport: { value: "390px-844px", isRotated: false } },
 };
 
-export const ReadOnly: Story = { render: args => <NavigationJourney theme={args.theme} persona="service-reader" initialPath="/t/acme_demo_000001/legacy-services" /> };
+export const ReadOnly: Story = { play: async () => {}, render: args => <NavigationJourney theme={args.theme} persona="service-reader" initialPath="/t/acme_demo_000001/legacy-services" /> };
