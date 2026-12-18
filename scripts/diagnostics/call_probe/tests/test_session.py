@@ -297,3 +297,60 @@ async def test_report_includes_only_active_network_directions(scenario):
     report = await run.report()
     assert report["receiver"]["network"] == {"reply": link.report()}
     await run.close()
+
+
+@pytest.mark.parametrize("route", ["clip", "denial", "shutdown"])
+async def test_all_evidence_checks_invalidate_stale_permissions(scenario, route):
+    run, _ = scenario
+    await run.start("open")
+    run.capture.enable(True)
+    run.capture.add("sent", bytes(640), 16000)
+    approved = {"recording": True, "evidence": {"recording": True, "stages": []}}
+    report = await run.capture.compare_window(approved, 10)
+    ref = report["clips"]["sent"]["id"]
+
+    async def evidence():
+        if route == "denial":
+            raise ProbeError("grant denied")
+        return {"recording": True, "evidence": {"recording": "false"}, "state": "ended"}
+
+    run.api.evidence = evidence
+
+    async def hangup():
+        return "ending"
+
+    run.api.hangup = hangup
+    try:
+        if route == "shutdown":
+            await run.end("stop")
+        else:
+            with pytest.raises(ProbeError):
+                await run.clip("sent", ref)
+        assert not run.capture.enabled and not run.capture.local
+    finally:
+        await run.close()
+
+
+async def test_optional_receiver_statistics_cannot_suppress_comparison(scenario):
+    run, _ = scenario
+    await run.start("open")
+    run.capture.enable(True)
+    run.capture.add("sent", bytes(640), 16000)
+
+    async def evidence():
+        return {"recording": True, "evidence": {"recording": True, "stages": []}}
+
+    async def failed():
+        raise OSError("private")
+
+    run.api.evidence = evidence
+    run.peer.inbound_stats = failed
+    try:
+        report = await run.report()
+        assert "sent" in report["comparison"]["clips"]
+        assert report["receiver"]["inbound_rtp"] is None
+        run.api.evidence = failed
+        await run.report()
+        assert not run.capture.enabled and not run.capture.local
+    finally:
+        await run.close()
