@@ -150,6 +150,48 @@ def _drift(x, y):
     return None
 
 
+def _packet_edit(a, b, rate):
+    """Only diagnose exact interior PCM edits with unchanged voiced context."""
+    step, rem = divmod(rate, 50)
+    lost = len(a) - len(b)
+    if rem or lost < 0 or lost % step or len(b) < 5 * step:
+        return None
+    diff = np.flatnonzero(a[: len(b)] != b)
+    if not diff.size:
+        return None
+    start = int(diff[0]) // step * step
+    stop = start + (lost or step * 2)
+    if start < step * 2 or len(a) - stop < step * 2:
+        return None
+    if not np.array_equal(a[stop:], b[stop - lost :]):
+        return None
+    if any(
+        np.std(window) < 32
+        for window in (
+            a[start - 2 * step : start],
+            a[start:stop],
+            a[stop : stop + 2 * step],
+        )
+    ):
+        return None
+    if lost:
+        # A repeated boundary can admit more than one equally valid cut.
+        if np.array_equal(
+            a[start - step : start], a[stop - step : stop]
+        ) or np.array_equal(a[start : start + step], a[stop : stop + step]):
+            return None
+        kind = "missing_chunk"
+    elif np.array_equal(a[start:stop], np.roll(b[start:stop], step)):
+        kind = "reordered"
+    else:
+        return None
+    return {
+        "kind": kind,
+        "start_ms": start * 1000 // rate,
+        "end_ms": stop * 1000 // rate,
+    }
+
+
 def compare(source: Audio, output: Audio, *, narrowband=False):
     a, b = source.samples, output.samples
     unknown = {"status": "inconclusive", "issues": []}
@@ -163,6 +205,12 @@ def compare(source: Audio, output: Audio, *, narrowband=False):
         and np.array_equal(a, b.byteswap())
     ):
         return {"status": "changed", "issues": [{"kind": "byte_order"}]}
+    if (
+        source.rate == output.rate
+        and not narrowband
+        and (issue := _packet_edit(a, b, source.rate))
+    ):
+        return {"status": "changed", "issues": [issue]}
     # Compare only the shared passband. Keep the unfiltered clips for listening.
     if narrowband or min(source.rate, output.rate) == 8000:
         if source.rate > 8000:
