@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { within, userEvent } from "storybook/test";
-import { ApiKeysStory } from "../apiKeys/ApiKeysStory";
-const meta = { title: "Vxpipe/Console/API Keys", component: ApiKeysStory, parameters: { layout: "fullscreen",
+import { ApiKeysStory } from "../../apiKeys/ApiKeysStory";
+const meta = { title: "Vxpipe/Console/API Keys/Keys", component: ApiKeysStory, parameters: { layout: "fullscreen",
   docs: { description: { component: "Settings API-key management. Storybook uses simulated paginated requests; the app uses permission-scoped backend APIs." } } },
   args: { theme: "dark", scenario: "existing" } } satisfies Meta<typeof ApiKeysStory>;
 export default meta;
