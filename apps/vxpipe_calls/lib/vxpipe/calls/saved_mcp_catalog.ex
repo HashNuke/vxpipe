@@ -16,11 +16,27 @@ defmodule Vxpipe.Calls.SavedMCPCatalog do
 
   def tools(tenant, options) do
     with {:ok, records} <- records(tenant, options) do
-      names = SavedMCPToolNames.from_records(records)
-
-      {:ok,
-       records |> Enum.flat_map(&record_tools(&1, names)) |> Enum.sort_by(&{&1.integration, &1.tool})}
+      {:ok, from_records(records)}
     end
+  end
+
+  def authoring_tools(actor, tenant, options) do
+    with :ok <- Vxpipe.Calls.FlowAuthorization.authorize(actor, :read, tenant),
+         {:ok, records} <- records(tenant, options) do
+      visible =
+        Enum.filter(records, fn record ->
+          source = if record.tenant_key == :platform, do: :platform, else: :tenant
+          Vxpipe.Calls.ServiceCatalog.visible?(actor, %{source: source})
+        end)
+
+      {:ok, from_records(visible)}
+    end
+  end
+
+  defp from_records(records) do
+    names = SavedMCPToolNames.from_records(records)
+
+    records |> Enum.flat_map(&record_tools(&1, names)) |> Enum.sort_by(&{&1.integration, &1.tool})
   end
 
   @doc false

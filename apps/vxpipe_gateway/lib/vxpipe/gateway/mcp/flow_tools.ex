@@ -20,7 +20,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   @catalog Map.merge(@tenant, @paging)
            |> Map.put(:capability, %{
              type: "string",
-             enum: ~w(speech_to_text text_to_speech speech_to_speech model_inference)
+             enum: ~w(speech_to_text text_to_speech speech_to_speech model_inference decisions)
            })
   @write_names ~w(create_flow update_flow publish_flow_revision)
   @services put_in(
@@ -101,6 +101,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
         Enum.map(
           projected.flows,
           &(Map.take(&1, [
+              :name,
               :latest_revision,
               :published_revision,
               :published_version,

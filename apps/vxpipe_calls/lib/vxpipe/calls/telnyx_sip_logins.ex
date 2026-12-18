@@ -32,9 +32,13 @@ defmodule Vxpipe.Calls.TelnyxSIPLogins do
        |> Enum.sort_by(& &1.username)
        |> Enum.map(&Map.take(&1, fields))}
     else
-      false -> {:ok, []}
-      {:error, :repository_unavailable} -> {:ok, []}
-      error -> error
+      reason when reason in [false, {:error, :repository_unavailable}] ->
+        if Keyword.get(options, :require_sip_directory, false),
+          do: {:error, :repository_unavailable},
+          else: {:ok, []}
+
+      error ->
+        error
     end
   end
 

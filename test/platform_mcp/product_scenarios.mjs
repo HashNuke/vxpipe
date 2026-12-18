@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 export const allTools = [
   "list_tenants", "get_tenant", "list_flows", "get_flow", "create_flow",
   "update_flow", "publish_flow_revision", "list_services", "list_provider_models",
+  "list_flow_tools", "list_flow_connections", "list_flow_destinations", "list_flow_numbers", "list_flow_voices",
   "create_call", "create_join_token", "hangup_call", "list_users", "list_role_options",
   "create_user", "update_user", "disable_user"
 ].sort();
@@ -61,10 +62,27 @@ export async function exerciseProducts(client, { tenant, mount, secrets, progres
       assistant: { type: "agent", prompt: "Synthetic acceptance only; no provider invocation." }
     }
   };
+  const choices = await tool("list_flow_tools", { tenant_key: tenant });
+  const hangup = choices.items.find(item => item.type === "platform" && item.tool === "hangup");
+  assert.ok(hangup);
+  source.participants.assistant.tools = { hangup: { type: hangup.type, tool: hangup.tool } };
+  for (const name of ["list_flow_connections", "list_flow_destinations"]) {
+    assert.deepEqual((await tool(name, { tenant_key: tenant })).items, []);
+  }
+  for (const [name, args, code] of [
+    ["list_flow_numbers", { service: "missing" }, "provider_credential_unavailable"],
+    ["list_flow_voices", { provider: "unknown", model: "missing", capability: "text_to_speech" }, "invalid_voice_scope"]
+  ]) {
+    progress(name);
+    exercised.add(name);
+    const unavailable = await client.callTool({ name, arguments: { tenant_key: tenant, ...args } });
+    assert.equal(unavailable.isError, true);
+    assert.deepEqual(unavailable.structuredContent, { error: { code } });
+  }
   const draft = await tool("create_flow", { tenant_key: tenant, flow_definition: source });
   assert.equal(draft.revision, 1);
   const identity = { tenant_key: tenant, flow_id: draft.flow_id };
-  const revised = await tool("update_flow", { ...identity, flow_definition: { ...source, name: `${source.name} revised` } });
+  const revised = await tool("update_flow", { ...identity, base_revision: draft.revision, flow_definition: { ...source, name: `${source.name} revised` } });
   assert.equal(revised.revision, 2);
   const published = await tool("publish_flow_revision", { ...identity, revision: 2 });
   assert.equal(published.published_revision, 2);
