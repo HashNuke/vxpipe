@@ -1,11 +1,11 @@
-import { TelnyxSettingsPreview } from "./TelnyxSettingsPreview";
+import { TelnyxSettings } from "../TelnyxSettings";
 import { TelnyxConnectionDialog as ConnectionDialog } from "../TelnyxConnectionDialog";
 import type { StoryProviderDialogProps } from "./StoryProviderDialog";
 
 export function TelnyxConnectionDialog(props: StoryProviderDialogProps) {
   const { sip, ...dialog } = props;
   return <ConnectionDialog {...dialog} wrapForm={sip ? form =>
-    <TelnyxSettingsPreview settings={sip} onClose={props.onClose}>{form}</TelnyxSettingsPreview>
+    <TelnyxSettings settings={sip} onClose={props.onClose}>{form}</TelnyxSettings>
     : undefined} onSave={changes => {
     if (changes.application_id !== undefined) props.onSaveApplication?.(changes.application_id ?? "");
     if (changes.credentials) props.onSubmit({ provider: "telnyx", values: {

@@ -5,10 +5,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { credentialInputClass } from "./credentials/ApiKeyCredentialFields";
 import type { SipChange, SipLogin } from "./sipCredentials";
 
-type SipSettings = {
-  initial?: "saved" | "empty" | "add";
+export type SipSettings = {
   logins: SipLogin[];
-  preview?: boolean;
   canEdit?: boolean;
   requiresTenant?: boolean;
   pending?: boolean;
@@ -20,8 +18,8 @@ type Props = { settings: SipSettings; onClose: () => void };
 type View = { kind: "list" } | { kind: "edit"; login?: SipLogin } | { kind: "remove"; login: SipLogin };
 
 export function TelnyxSettings({ settings, children, onClose }: Props & { children: ReactNode }) {
-  const [tab, setTab] = useState(settings.initial ? "sip" : "general");
-  const [view, setView] = useState<View>({ kind: settings.initial === "add" ? "edit" : "list" });
+  const [tab, setTab] = useState("general");
+  const [view, setView] = useState<View>({ kind: "list" });
   function changeTab(next: string) {
     if (!settings.pending) { setView({ kind: "list" }); setTab(next); }
   }
@@ -48,7 +46,7 @@ function loginLabel(login: SipLogin) {
   return login.username ?? `Unavailable login (${login.id.slice(0, 8)})`;
 }
 
-function SipPanel({ settings: { logins, onChange, canEdit = true, requiresTenant, pending, preview, error }, onClose, view, setView }: Props & {
+function SipPanel({ settings: { logins, onChange, canEdit = true, requiresTenant, pending, error }, onClose, view, setView }: Props & {
   view: View; setView: (next: View) => void;
 }) {
   const [message, setMessage] = useState("");
@@ -60,7 +58,7 @@ function SipPanel({ settings: { logins, onChange, canEdit = true, requiresTenant
 
   if (view.kind === "edit") {
     return <LoginForm login={view.login} logins={logins} onCancel={() => showList()}
-      pending={pending} preview={preview} failure={error}
+      pending={pending} failure={error}
       onSave={change => onChange(change, () => showList(`${change.username} saved.`))} />;
   }
 
@@ -116,9 +114,9 @@ function SipPanel({ settings: { logins, onChange, canEdit = true, requiresTenant
   </div>;
 }
 
-function LoginForm({ login, logins, onCancel, onSave, pending, preview, failure }: {
+function LoginForm({ login, logins, onCancel, onSave, pending, failure }: {
   login?: SipLogin; logins: SipLogin[]; onCancel: () => void; onSave: (item: Exclude<SipChange, { remove: true }>) => void;
-  pending?: boolean; preview?: boolean; failure?: string;
+  pending?: boolean; failure?: string;
 }) {
   const [error, setError] = useState("");
   const hint = useId();
@@ -150,7 +148,7 @@ function LoginForm({ login, logins, onCancel, onSave, pending, preview, failure 
           <input className={credentialInputClass} name="password" disabled={pending} type="password" placeholder={login ? "Keep saved password" : "Enter SIP password"}
             aria-describedby={hint} autoComplete="new-password" maxLength={128} />
         </label>
-        <p id={hint} className="connection-hint">{preview ? "Preview only. Use sample values. Passwords are discarded." : "Vxpipe verifies this login with Telnyx and stores the password encrypted."}</p>
+        <p id={hint} className="connection-hint">Vxpipe verifies this login with Telnyx and stores the password encrypted.</p>
       </div>
       {(error || failure) && <p role="alert" className="connection-error text-sm">{error || failure}</p>}
     </div>
