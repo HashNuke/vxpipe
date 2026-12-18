@@ -101,6 +101,7 @@ import {
   canReadPlatformServices,
   canWritePlatformServices,
   canReadUsers,
+  canManageUser,
   canWriteTenantCredentials,
   effectiveAccess,
   membershipAccess,
@@ -730,10 +731,10 @@ function ResetPasswordRoute(props: AppProps) {
         return (
           <ResetPasswordPage
             key={target.id}
-            actorRole={current.role}
-            targetRole={targetRole}
-            user={target}
-            onNavigate={navigate}
+            canReset={canManageUser(current.role, targetRole)}
+            email={target.email}
+            backHref={`/users/${target.id}`}
+            onBack={() => navigate(`/users/${target.id}`)}
             onReset={async (password) => {
               try {
                 // The page only calls back after its confirmation matches,

@@ -2,31 +2,29 @@ import { AccessBackLink } from "./AccessBackLink";
 import { useState, type FormEvent } from "react";
 import { Button } from "../Button";
 import { PageHeader } from "../PageHeader";
-import { canManageUser, validatePassword } from "./access";
+import { validatePassword } from "./access";
 import { FormMessage } from "./FormField";
 import { PasswordFields } from "./PasswordFields";
-import type { Navigate, Role, SaveResult, User } from "./types";
+import type { SaveResult } from "./types";
 export function ResetPasswordPage({
-  actorRole,
-  targetRole,
-  user,
+  canReset,
+  email,
   onReset,
   backHref,
-  onNavigate,
+  onBack,
 }: {
-  actorRole: Role;
-  targetRole: Role;
-  user: User;
+  canReset: boolean;
+  email: string;
   onReset: (password: string) => Promise<SaveResult>;
-  backHref?: string;
-  onNavigate: Navigate;
+  backHref: string;
+  onBack: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
-  if (!canManageUser(actorRole, targetRole))
+  if (!canReset)
     return (
       <main className="access-page">
         <PageHeader
@@ -58,12 +56,12 @@ export function ResetPasswordPage({
   }
   return (
     <main className="access-page access-narrow">
-      <AccessBackLink href={backHref} path={`/users/${user.id}`} onNavigate={onNavigate}>
+      <AccessBackLink path={backHref} onNavigate={onBack}>
         Back to user
       </AccessBackLink>
       <PageHeader
         title="Reset password"
-        description={`Set a new password for ${user.email}.`}
+        description={`Set a new password for ${email}.`}
       />
       <p className="access-muted">
         Their current sessions will be signed out. No email will be sent.
@@ -90,7 +88,7 @@ export function ResetPasswordPage({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => onNavigate(`/users/${user.id}`)}
+            onClick={onBack}
           >
             Cancel
           </Button>

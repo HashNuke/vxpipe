@@ -8,7 +8,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { AuthPage } from "./AuthPage";
 import { ResetPasswordPage } from "./ResetPasswordPage";
-import { roles, users } from "./fixtures";
+import { users } from "./fixtures";
 
 afterEach(cleanup);
 
@@ -40,11 +40,11 @@ test("password reset validates confirmation before calling the supplied action",
   const reset = vi.fn().mockResolvedValue({});
   render(
     <ResetPasswordPage
-      actorRole={roles[0]}
-      targetRole={roles[1]}
-      user={users[1]}
+      canReset
+      email={users[1].email}
+      backHref={`/users/${users[1].id}`}
       onReset={reset}
-      onNavigate={() => undefined}
+      onBack={() => undefined}
     />,
   );
   fireEvent.change(screen.getByLabelText("New password"), {
