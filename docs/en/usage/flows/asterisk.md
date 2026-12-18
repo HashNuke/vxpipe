@@ -47,15 +47,16 @@ If calls connect with one-way audio, verify the addresses in the SDP, the allowe
 
 ## Wideband audio
 
-To prefer G.722, allow `g722,ulaw` on both Asterisk endpoints, check
-the PBX's translation capabilities and set `VXPIPE_ASTERISK_G722=true`
-on Gateway. The default is PCMU. Registration tests credentials. Each
-dialog independently negotiates audio, including a new staff leg.
+Gateway prefers G.722 by default. Allow `g722,ulaw` on both Asterisk
+endpoints and check the PBX's translation capabilities.
+Registration tests credentials. Each dialog independently negotiates
+audio, including a new staff leg.
 Check the read and write formats on both PBX channels. A narrowband
 endpoint can limit the whole call even if Gateway reports G722.
 
 The build needs Rust and Cargo. Gateway checks its packaged encoder and
 decoder before offering G.722. It can fall back to offered PCMU when
 wideband is unavailable. A failed active codec ends the call. To roll
-back, drain calls, unset the flag and restart Gateway. Keep the updated
-report readers because older versions can reject mixed call histories.
+back to PCMU only, drain calls, set `VXPIPE_ASTERISK_G722=false` and
+restart Gateway. Keep the updated report readers because older
+versions can reject mixed call histories.

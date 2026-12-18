@@ -656,7 +656,7 @@ config :vxpipe_gateway,
            asterisk: "VXPIPE_ASTERISK_G722",
            telnyx: "VXPIPE_TELNYX_SIP_G722"
          ],
-         System.get_env(variable) == "true",
+         System.get_env(variable, "true") == "true",
          do: provider
        )
 
