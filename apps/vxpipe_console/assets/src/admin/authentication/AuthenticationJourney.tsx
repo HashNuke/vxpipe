@@ -1,4 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { NavigationDenied } from "../navigation/NavigationDenied";
+import { platformAllowsPath } from "../navigation/navigationContext";
+import { navigationItems } from "../navigation/navigationPolicy";
+import { AccessDenied } from "./AccessDenied";
 import { AccountPage } from "./AccountPage";
 import { ConnectedClientsView } from "./ConnectedClientsView";
 import { useConnectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
@@ -90,12 +94,15 @@ export function AuthenticationJourney({
   }, [path]);
   const currentUser = users.find((user) => user.id === actorId);
   const currentRole = roles.find((role) => role.id === currentUser?.roleId);
-  const denied = (
-    <main className="access-page">
-      <h1>Access unavailable</h1>
-      <p className="access-lead">Your role does not allow this action.</p>
-    </main>
-  );
+  const session = { user: currentUser, role: currentRole, navigate, logout: () => { setActorId(null); navigate("/auth/login"); } };
+  if (currentUser && currentRole && !platformAllowsPath(navigationItems(currentRole, currentUser).platform, path)) {
+    return renderFrame(
+      <NavigationDenied onRetry={() => setRoles(current => [...current])} />,
+      path,
+      session,
+    );
+  }
+  const denied = <AccessDenied />;
   let page;
   if (
     path === "/auth/setup" ||
@@ -362,6 +369,6 @@ export function AuthenticationJourney({
       {page}
     </div>,
     path,
-    { user: currentUser, role: currentRole, navigate, logout: () => { setActorId(null); navigate("/auth/login"); } },
+    session,
   );
 }

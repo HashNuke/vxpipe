@@ -94,3 +94,15 @@ test("filtered user links keep the story destination and open the correct accoun
   fireEvent.click(link);
   expect(screen.getByRole("heading", { name: "User details" })).toBeVisible();
 });
+
+test.each(["/roles", "/roles/new", "/users/new", `/roles/${roles[2].id}`, `/users/${users[0].id}`])(
+  "a member gets the Console denial at %s without editor controls", initialPath => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<AuthenticationStory actor="member" initialPath={initialPath} />);
+    expect(screen.getByRole("heading", { name: "Access unavailable" })).toBeVisible();
+    expect(screen.getByText("Your current role does not allow this page.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("heading", { name: "Access unavailable" })).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  },
+);
