@@ -223,3 +223,24 @@ test("signing back in after a password change clears the old tenant selection", 
   expect(await screen.findByRole("heading", { name: "Tenants" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Tenant" })).toBeNull();
 });
+
+test("creating a user goes directly to details without sharing instructions", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/users/new" />);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "fixture@example.test" } });
+  for (const label of ["Password", "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "synthetic input for testing" } });
+  }
+  const submit = screen.getByRole("button", { name: "Create user" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  expect(await screen.findByRole("heading", { name: "User details" })).toBeVisible();
+  expect(screen.queryByText(/Share their chosen password/)).toBeNull();
+});
+
+test.each([AuthenticationStory, NavigationJourney])("the embedded user editor has only the workspace shell", Host => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<Host initialPath="/users/new" />);
+  expect(screen.getByRole("heading", { name: "Create user" })).toBeVisible();
+  expect(screen.getAllByRole("banner")).toHaveLength(1);
+});

@@ -1,27 +1,22 @@
-import { useState } from "react";
-import { ConnectedProviders } from "../mcpStories/ConnectedProviders";
-import { ServiceConnectionsPreview } from "../mcpStories/ServiceConnectionsPreview";
-import { StoryProviderDialog } from "../mcpStories/StoryProviderDialog";
-import type { SetupConnection, SetupTenant } from "../setupCatalog";
-export function NavigationServices({ tenant, platform = false, readOnly = false, canManagePlatform = false }: { tenant: SetupTenant; platform?: boolean; readOnly?: boolean; canManagePlatform?: boolean; canReadKeys?: boolean; onNavigate: (path: string) => void }) {
-  const [overriding, setOverriding] = useState(false);
-  const [applications, setApplications] = useState<Record<string, string>>({});
-  const [connections, setConnections] = useState<SetupConnection[]>([
-    { provider: "deepgram", status: "connected", source: platform ? "platform" : "tenant" },
-    { provider: "google", status: "connected", source: "platform" },
-  ]);
-  return <div className="tenant-setup"><ServiceConnectionsPreview embedded={!platform} tenant={tenant} platform={platform} readOnly={readOnly} canManagePlatform={canManagePlatform}
-    providerConnections={connections}
-    renderInventory={({ query, onConnect }) => <ConnectedProviders query={query} connections={connections} platform={platform} readOnly={readOnly} canManagePlatform={canManagePlatform}
-      platformConnections={platform ? [] : [{ provider: "google", status: "connected", source: "platform" }]}
-      onManage={provider => { setOverriding(false); onConnect(provider); }} />}
-    renderProviderDialog={({ providerId, editing, onClose, onConnected }) => <StoryProviderDialog
-      applicationId={applications[tenant.key] ?? ""}
-      onSaveApplication={id => setApplications(current => ({ ...current, [tenant.key]: id }))}
-      state={{ provider: providerId, status: "idle", overriding }} connections={editing ? connections : []}
-      scope={platform ? { kind: "platform" } : { kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }}
-      onOverride={() => setOverriding(true)} onClose={() => { setOverriding(false); onClose(); }}
-      onTest={async () => ({ status: "valid" })}
-      onSubmit={draft => { setConnections(current => [...current.filter(item => item.provider !== draft.provider), { provider: draft.provider, status: "connected", source: platform ? "platform" : "tenant" }]); setOverriding(false); onConnected(); }} />}
-  /></div>;
+import { AdminLayoutContext } from "../AdminLayoutContext";
+import { useMemo } from "react";
+import { DirectoryRouter } from "../integrations/DirectoryRouter";
+import { IntegrationsApp } from "../../IntegrationsApp";
+import { tenantDirectoryFixture } from "../stories/tenantDirectoryFixture";
+import type { SetupTenant } from "../setupCatalog";
+
+export function NavigationServices({ tenant, platform = false, readOnly = false, canEditCredentials = !readOnly, onNavigate, category, configured = true }: {
+  tenant: SetupTenant; platform?: boolean; readOnly?: boolean; onNavigate: (path: string) => void;
+  canEditCredentials?: boolean; category?: string; configured?: boolean;
+}) {
+  const fetchImpl = useMemo(() => tenantDirectoryFixture({
+    tenant, platform, readOnly: !canEditCredentials, canManage: !readOnly, providers: ["google", "deepgram", "rime", "telnyx", "twilio"],
+    services: configured ? [{ provider: "google", inherited: !platform }, { provider: "deepgram" },
+      ...(platform ? [{ provider: "telnyx" }] : [])] : [],
+  }), [tenant, platform, readOnly, canEditCredentials, configured]);
+  const path = platform ? "/platform/services" : `/t/${tenant.key}/services`;
+  return <AdminLayoutContext value><DirectoryRouter onNavigate={onNavigate} path={category ? path + "/" + category : path}>
+    <IntegrationsApp scope={platform ? { kind: "platform" } : { kind: "tenant", tenantKey: tenant.key, tenantName: tenant.name }}
+      canEdit={canEditCredentials} canEditApplications={!readOnly} canManageMcps={!readOnly} csrfToken="fixture" fetchImpl={fetchImpl} onNavigate={onNavigate} />
+  </DirectoryRouter></AdminLayoutContext>;
 }

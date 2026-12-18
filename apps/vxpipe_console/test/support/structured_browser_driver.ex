@@ -1,5 +1,5 @@
 defmodule Vxpipe.Console.Test.StructuredBrowserDriver do
-  @moduledoc "Drives the production playground in headless Chrome for tagged provider acceptance."
+  @moduledoc "Drives the test caller in headless Chrome for tagged provider acceptance."
 
   alias Vxpipe.CallEngine
 
@@ -26,7 +26,7 @@ defmodule Vxpipe.Console.Test.StructuredBrowserDriver do
     assets = Path.expand("../../assets", __DIR__)
 
     script = """
-    require('esbuild').buildSync({stdin:{contents:'import React from "react"; import {createRoot} from "react-dom/client"; import PlaygroundApp from "./src/PlaygroundApp"; import "@pipecat-ai/voice-ui-kit/styles"; import "./src/styles.css"; createRoot(document.getElementById("root")).render(<PlaygroundApp/>);',resolveDir:process.cwd(),loader:'tsx'},bundle:true,jsx:'automatic',outdir:process.argv[1],entryNames:'site',assetNames:'[name]-[hash]',loader:{'.woff2':'file','.woff':'file'},publicPath:'/__structured'});
+    require('esbuild').buildSync({stdin:{contents:'import React from "react"; import {createRoot} from "react-dom/client"; import SampleCaller from "./src/test/SampleCaller"; import "@pipecat-ai/voice-ui-kit/styles"; createRoot(document.getElementById("root")).render(<SampleCaller/>);',resolveDir:process.cwd(),loader:'tsx'},bundle:true,jsx:'automatic',outdir:process.argv[1],entryNames:'site',assetNames:'[name]-[hash]',loader:{'.woff2':'file','.woff':'file'},publicPath:'/__structured'});
     """
 
     {output, status} =

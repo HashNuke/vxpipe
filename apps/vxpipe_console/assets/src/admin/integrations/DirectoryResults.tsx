@@ -1,5 +1,6 @@
+import { ConnectionIcon } from "../ConnectionIcon";
 import { Fragment, useState } from "react";
-import { CheckCheck, CircleAlert, Plug } from "lucide-react";
+import { CheckCheck, CircleAlert } from "lucide-react";
 import { Button } from "../Button";
 import { ServiceLogo } from "../ServiceLogo";
 import { capabilityLabels, type SetupProvider } from "../setupCatalog";
@@ -79,5 +80,5 @@ function DirectoryLogo({ url }: { url?: string }) {
   const [failed, setFailed] = useState(false);
   return url && !failed
     ? <img src={url} alt="" className="size-10 object-contain" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-    : <Plug aria-hidden className="size-10" />;
+    : <ConnectionIcon size={40} />;
 }

@@ -34,7 +34,7 @@ overrides.source.participants.specialist!.while_present = { record_audio: false,
 
 const meta = {
   decorators: [withStoryVoiceCatalog],
-  title: "Vxpipe/Console/Flow editor/components/Human inspectors",
+  title: "Vxpipe/Console/Flow Editor/components/Human inspectors",
   component: HumanInspectorStory,
   parameters: { layout: "fullscreen" },
   args: { theme: "dark", initial: phone },

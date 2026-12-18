@@ -72,7 +72,7 @@ function fixture(state: State) {
 }
 
 const meta = {
-  title: "Vxpipe/Console/Flow editor/components/Keypad actions",
+  title: "Vxpipe/Console/Flow Editor/components/Keypad actions",
   component: page.component,
   decorators: page.decorators,
   parameters: page.parameters,

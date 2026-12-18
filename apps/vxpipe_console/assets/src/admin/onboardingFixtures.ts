@@ -1,9 +1,5 @@
-import type { OnboardingPageState, OnboardingProvider } from "./onboardingTypes";
+import type { OnboardingProvider } from "./onboardingTypes";
 import type { ServiceProvider } from "./serviceTypes";
-
-export const onboardingSamples: OnboardingPageState["samples"]["items"] = [
-  { id: "sample-voice-conversation", name: "Demo AI Receptionist", status: "available" },
-];
 
 const providerDetails: Record<
   Exclude<ServiceProvider, "vertex_ai">,
@@ -45,17 +41,3 @@ export function onboardingProvider(
 ): OnboardingProvider {
   return { provider, status, ...providerDetails[provider], ...options };
 }
-
-export const readyOnboardingState: OnboardingPageState = {
-  tenant: { status: "ready", key: "demo-tenant", name: "Demo" },
-  capabilities: ["llm", "tts", "stt"],
-  providers: [
-    onboardingProvider("deepgram", "valid", {
-      lastValidatedAt: "2026-09-18T04:30:00Z",
-    }),
-    onboardingProvider("google", "valid", {
-      lastValidatedAt: "2026-09-18T04:31:00Z",
-    }),
-  ],
-  samples: { status: "ready", items: onboardingSamples },
-};

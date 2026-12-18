@@ -21,3 +21,7 @@ erl_crash.dump
 
 # Ignore package tarball (built via "mix hex.build").
 vxpipe_gateway-*.tar
+
+# Generated G.722 executable and temporary copy from compile_g722.
+/priv/sip_g722
+/priv/sip_g722.new

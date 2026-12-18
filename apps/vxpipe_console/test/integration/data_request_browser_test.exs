@@ -229,6 +229,6 @@ defmodule Vxpipe.Console.Integration.DataRequestBrowserTest do
       )
 
     {:ok, {_, port}} = ThousandIsland.listener_info(server)
-    "http://127.0.0.1:#{port}/admin/samples/pipecat-console"
+    "http://127.0.0.1:#{port}/__structured/caller"
   end
 end

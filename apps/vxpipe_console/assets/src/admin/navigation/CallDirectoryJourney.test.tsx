@@ -151,3 +151,46 @@ test.each(["populated", "paginated", "journey"] as const)("the %s detail and flo
   expect(screen.getAllByRole("link", { name: /Open call/ }).some(link =>
     new URL(link.getAttribute("href")!, location.href).hash === hash)).toBe(true);
 });
+
+test.each(["?page=10", "?flow_id=delivery-rescheduling&page=10"])(
+  "a direct calls link preserves the tenant and filter for %s", query => {
+    window.history.replaceState({}, "", `#/admin/tenants/library/calls${query}`);
+    render(<CallsPageStory scenario="populated" theme="light" />);
+    expect(screen.getByRole("combobox", { name: "Switch tenant" })).toHaveTextContent("City Library");
+    expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent(
+      query.includes("flow_id") ? "Delivery rescheduling" : "All flows",
+    );
+  },
+);
+
+test("the filtered Calls story shows the remote number and local SIP line in both directions", () => {
+  window.history.replaceState({}, "", "#/admin/tenants/library/calls?flow_id=delivery-rescheduling&page=10");
+  render(<CallsPageStory scenario="populated" theme="light" />);
+  expect(screen.getByRole("link", { name: /Incoming call, \+15550001001, To Library desk · 101/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Outgoing call, \+15550001002, From Library desk · 101/ })).toBeVisible();
+});
+
+test.each([
+  ["018f27cb-6f87-7d1c-a61f-8873cb667342", "+15550001001"],
+  ["018f27a2-51d5-77c9-a44f-e5c648bf8495", "+15550001002"],
+])("SIP call %s keeps its phone number when opening participant details", (id, number) => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  history.replaceState({}, "", "#/admin/tenants/library/calls/" + id);
+  render(<CallDetailsStory scenario="ongoing" theme="dark" />);
+  const caller = screen.getByRole("button", { name: "View Caller details" });
+  expect(caller).toHaveTextContent(number);
+  fireEvent.click(caller);
+  const panel = within(screen.getByRole("region", { name: "Participant details" }));
+  expect(panel.getByText(number)).toBeVisible();
+  expect(panel.queryByText("Audio input")).toBeNull();
+});
+
+test("incoming SIP-only callers show an address instead of a browser connection", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  history.replaceState({}, "", "#/admin/tenants/library/calls/018f271e-4f94-7209-a69c-3df2d1523a3f");
+  render(<CallDetailsStory scenario="ongoing" theme="dark" />);
+  fireEvent.click(screen.getByRole("button", { name: "View Caller details" }));
+  const panel = within(screen.getByRole("region", { name: "Participant details" }));
+  expect(panel.getByText("sip:reader@library.example.test")).toBeVisible();
+  expect(panel.getByText("Not provided")).toBeVisible();
+});

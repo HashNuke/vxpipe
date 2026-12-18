@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 
-export function shouldInterceptNavigation(event: MouseEvent<HTMLAnchorElement>) {
+export function shouldInterceptNavigation(event: MouseEvent<Element>) {
   return (
     !event.defaultPrevented &&
     event.button === 0 &&

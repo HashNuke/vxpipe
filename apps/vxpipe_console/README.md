@@ -11,15 +11,12 @@ configure `Vxpipe.Gateway.Application` with `http: [enabled: false, ...]` so the
 gateway runtime starts without its standalone Bandit listener. The Console
 endpoint is then the only listener.
 
-The React voice playground source lives under `assets/`. Phoenix's `esbuild` Hex
+The Console frontend source lives under `assets/`. Phoenix's `esbuild` Hex
 integration owns JavaScript development watching and release bundling; Tailwind's CLI compiles the
 approved admin components, and Phoenix LiveReload
 refreshes the browser after watched changes. There is no separate frontend HTTP
-server or Goreman application. `mix assets.build` writes the React `app.js`, `admin.js`,
-`admin.css`, and `app.css`, shared
-LiveView `live.js`, Console directory `home.css`, and separate `call_inspection.css` and
-`diagnostics.css` and operator-login CSS outputs into the application's ignored
-`priv/static/assets` directory. Call
+server or Goreman application. `mix assets.build` writes the frontend bundles and
+styles into the application's ignored `priv/static/assets` directory. Call
 inspection and diagnostics select their own socket paths through their HTML roots while sharing
 the same LiveView client module.
 
@@ -37,12 +34,9 @@ Public deployments terminate HTTPS either in the Console endpoint or at a same-h
 The Console accepts `X-Forwarded-Proto: https` only from a loopback peer. Plain HTTP operator access
 is limited to a loopback peer requesting a loopback host.
 
-The Console root has no public page. The tracked React SPA index is served at
-`/admin/samples/pipecat-console` for the caller sample and `/admin/samples/transfer` for its transfer
-destination; both require an installation-operator session.
-`Plug.Static` serves all revalidated `/assets/*` files. If either compiled sample bundle is absent,
-those SPA routes return 503 rather than a nonfunctional shell. The separate bounded diagnostics
-surface remains available at `/admin/diagnostics` and requires the same session. This application does not own Ecto or call
+The Console root has no public page. The shared sample APIs remain available
+to authorized clients. Tagged browser tests serve a caller on an isolated local host.
+Diagnostics requires a Superadmin session at `/admin/diagnostics`. This application does not own Ecto or call
 protocol implementations; as the repository executable host, it may compose and
 start their owning umbrella applications.
 
@@ -161,8 +155,7 @@ provider failure categories. Its compact background-tools instrument also shows 
 outcomes, local worker timing, reservation pressure, and completion-mailbox handoff without
 tool names, arguments, results, or correlation identities. Missing measurements have explicit
 empty states. The page packages its Phoenix LiveView client locally with a content hash and does not
-depend on a hosted script. Use its **System dashboard** link for deeper VM inspection
-and **Voice console** to return to the separate sample.
+depend on a hosted script. Use its **System dashboard** link for deeper VM inspection.
 The LiveView does not own the Telemetry handler or a second event buffer: disconnecting
 it has no effect on collection or call traffic. A replacement reporter detaches a stale
 handler with the same stable ID before attaching, starts with an honestly empty snapshot,

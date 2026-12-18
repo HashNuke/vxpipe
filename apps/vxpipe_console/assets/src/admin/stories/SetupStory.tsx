@@ -1,23 +1,54 @@
+import { TenantSetupFixture } from "./TenantSetupFixture";
+import { NavigationServices } from "../navigation/NavigationServices";
+import { fixtureTenant } from "./tenantDirectoryFixture";
 import { ApiKeysStory } from "../apiKeys/ApiKeysStory";
-import { useState, type ComponentProps } from "react";
-import { OnboardingStory } from "../OnboardingStory";
-import { NavigationJourney } from "../navigation/NavigationJourney";
-import type { SetupTenant } from "../setupCatalog";
+import type { ComponentProps } from "react";
+
 import { StoryWorkspace } from "./StoryWorkspace";
-export function SetupStory(props: Omit<ComponentProps<typeof OnboardingStory>, "renderFrame">) {
-  const [dashboardTenant, setDashboardTenant] = useState<SetupTenant>();
+export type OnboardingScenario =
+  | "platform-services"
+  | "platform-configured"
+  | "platform-telnyx"
+  | "inherited-services"
+  | "tenant-override"
+  | "tenant-override-error"
+  | "service-picker"
+  | "creating-tenant"
+  | "choose-services"
+  | "enter-credentials"
+  | "validating"
+  | "validation-error"
+  | "provider-unavailable"
+  | "speech-connected"
+  | "voice-ready"
+  | "multiple-providers"
+  | "rime"
+  | "unavailable"
+  | "renamed-tenant"
+  | "telnyx-credentials"
+  | "telnyx-ai-only"
+  | "telnyx-connected"
+  | "telnyx-inherited"
+  | "telnyx-inherited-empty"
+  | "telnyx-application-override"
+  | "telnyx-credentials-override"
+  | "telnyx-override"
+  | "new-tenant-setup"
+  | "api-keys"
+  | "api-key-full-access"
+  | "api-key-creating"
+  | "api-key-error"
+  | "api-key-created"
+  | "api-key-existing";
+
+export function SetupStory(props: ComponentProps<typeof TenantSetupFixture>) {
+  if (props.scenario.startsWith("platform-")) return <StoryWorkspace path="/platform/services" theme={props.theme}>
+    {navigate => <NavigationServices platform tenant={fixtureTenant} onNavigate={navigate}
+      configured={props.scenario === "platform-configured"} category={props.scenario === "platform-telnyx" ? "telephony" : undefined} />}
+  </StoryWorkspace>;
   if (props.scenario.startsWith("api-key")) return <ApiKeysStory theme={props.theme}
     initialCreating={!["api-key-existing", "api-key-created"].includes(props.scenario)}
     initialKind={props.scenario === "api-key-full-access" ? "full" : "calls"}
     scenario={props.scenario === "api-key-error" ? "error" : props.scenario === "api-key-creating" ? "creating" : "existing"} />;
-  if (dashboardTenant) return <NavigationJourney theme={props.theme} initialPath={`/t/${dashboardTenant.key}/dashboard`} initialTenants={[{ ...dashboardTenant, id: dashboardTenant.key }]} />;
-  return <OnboardingStory {...props} onTenantDashboard={setDashboardTenant} renderFrame={(content, page, tenant, navigate, keys) => <StoryWorkspace theme={props.theme}
-    path={page === "platform" ? "/platform/services" : page === "tenants" ? "/tenants" : `/t/${tenant.key}/${page === "keys" ? "api-keys" : page === "samples" ? "samples" : "services"}`}
-    initialTenantKeys={{ [tenant.key]: keys }}
-    onWorkspaceNavigate={path => {
-      if (path === `/t/${tenant.key}/api-keys`) { navigate("keys"); return true; }
-      if (path === `/t/${tenant.key}/services`) { navigate("services"); return true; }
-      return false;
-    }}
-    tenant={page === "platform" || page === "tenants" ? undefined : tenant}>{content}</StoryWorkspace>} />;
+  return <TenantSetupFixture {...props} />;
 }

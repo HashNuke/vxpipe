@@ -1,5 +1,5 @@
 defmodule Vxpipe.Console.Test.StructuredBrowserSite do
-  @moduledoc "Local-only host for the production playground's structured-message acceptance."
+  @moduledoc "Local-only host for the test caller's structured-message acceptance."
   @behaviour Plug
 
   import Plug.Conn
@@ -11,11 +11,12 @@ defmodule Vxpipe.Console.Test.StructuredBrowserSite do
   def init(options), do: options
 
   @impl true
-  def call(%{method: "GET", request_path: "/admin/samples/pipecat-console"} = conn, options) do
+  def call(%{method: "GET", request_path: "/__structured/caller"} = conn, options) do
     html = """
     <!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="csrf-token" content="local-acceptance">
+    <style>html, body, #root { height: 100%; margin: 0; }</style>
     <title>Structured agent acceptance</title><link rel="stylesheet" href="/__structured/site.css">
     <script type="module" src="/__structured/site.js"></script></head>
     <body><div id="root"></div></body></html>

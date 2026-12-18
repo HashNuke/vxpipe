@@ -6,7 +6,6 @@ import { expect, test } from "vitest";
 const storyFolder = /(^|\/)(stories|sipStories|mcpStories)\//;
 // Existing story-only journey helpers awaiting catalogue adoption.
 const previews = new Set([
-  "admin/ApiKeysSetupPage.tsx",
   "admin/navigation/NavigationEditor.tsx",
   "admin/navigation/NavigationJourney.tsx",
   "admin/navigation/NavigationServices.tsx",

@@ -1,4 +1,3 @@
-import type { VoiceCapability } from "./setupCatalog";
 import type {
   CredentialDraft,
   CredentialTestResult,
@@ -22,12 +21,6 @@ export type OnboardingProvider = {
   source?: "platform" | "tenant";
 };
 
-export type OnboardingSample = {
-  id: string;
-  name: string;
-  status: "available" | "installed" | "failed";
-};
-
 export type OnboardingPageState = {
   directory?: import("./serviceBindingsApi").BindingDirectory;
   tenant:
@@ -35,12 +28,7 @@ export type OnboardingPageState = {
     | { status: "ready"; key: string; name: string }
     | { status: "unavailable"; name: string; message: string };
   providers: OnboardingProvider[];
-  capabilities: VoiceCapability[];
-  samples: {
-    status: "blocked" | "ready" | "loading" | "complete" | "error";
-    items: OnboardingSample[];
-    message?: string;
-  };
+  servicesReady?: boolean;
 };
 
 export type OnboardingCredentialSubmit = (draft: CredentialDraft) => void;
