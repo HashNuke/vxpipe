@@ -3,7 +3,7 @@ import { CheckCheck, CircleAlert, Plug } from "lucide-react";
 import { Button } from "../Button";
 import { ServiceLogo } from "../ServiceLogo";
 import { capabilityLabels, type SetupProvider } from "../setupCatalog";
-import { DirectorySkeleton } from "../mcpStories/DirectorySkeleton";
+import { DirectorySkeleton } from "./DirectorySkeleton";
 import type { IntegrationPagination } from "./inventoryApi";
 
 export type DirectoryRow = {

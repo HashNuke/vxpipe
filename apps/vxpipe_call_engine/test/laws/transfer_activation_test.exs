@@ -2,17 +2,25 @@ defmodule Vxpipe.CallEngine.Laws.TransferActivationTest do
   use ExUnit.Case
   use Lynx.Case
 
+  alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPreparer
+
   @moduletag :laws
 
-  # Model the recorder retaining the previous ID on a nil preparation.
-  # Native agents have no text activation. The room test exercises MCP admission.
-  def prepare(_text, destination), do: destination
-  def commit(previous, nil), do: previous
-  def commit(_, activation), do: activation
+  # Project the two records to the fields used after successful preparation.
+  # Native agents lack a text activation. Text agents already carry the current ID.
+  laws "agent destination generation" do
+    law(native_agent(),
+      expects:
+        DestinationPreparer.bind_activation(%{activation_id: nil}, %{
+          participant: %{activation_id: "return"}
+        }) === %{activation_id: "return"}
+    )
 
-  laws "native agent re-entry" do
-    law(current_activation(), expects: commit(:first, prepare(nil, :return)) === :return)
-    law(retired_activation(), expects: commit(:first, prepare(nil, :return)) !== :first)
-    law(text_agent(), expects: commit(:first, prepare(:return, :return)) === :return)
+    law(text_agent(),
+      expects:
+        DestinationPreparer.bind_activation(%{activation_id: "return"}, %{
+          participant: %{activation_id: "return"}
+        }) === %{activation_id: "return"}
+    )
   end
 end

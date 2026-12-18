@@ -1,4 +1,4 @@
-import { CopyField, TextField } from "./FormControls";
+import { CopyField, TextField } from "../integrations/FormControls";
 import { callbackUrl, type Draft } from "./fixtures";
 
 /** Directory configuration chooses the flow; only user-supplied credentials are editable. */

@@ -6,7 +6,7 @@ import { SetupDialog } from "../SetupDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import type { SetupServiceScope } from "../setupCatalog";
 import "../connection.css";
-import "../mcpStories/mcp-services-story.css";
+import "../integrations/mcp-services.css";
 
 type Management = {
   status: "loading" | "ready" | "failed";

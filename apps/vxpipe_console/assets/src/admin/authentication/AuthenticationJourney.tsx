@@ -1,7 +1,7 @@
 import { AccessStatus } from "./AccessStatus";
 import { accountStatus, passwordChangedNotice } from "./accountMessages";
 import { authenticationFixture } from "./authenticationFixture";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { NavigationDenied } from "../navigation/NavigationDenied";
 import { platformAllowsPath } from "../navigation/navigationContext";
 import { navigationItems } from "../navigation/navigationPolicy";
@@ -49,6 +49,7 @@ export function AuthenticationJourney({
   renderFrame: (children: ReactNode, path: string, session: { user?: User; role?: Role; navigate: (path: string) => void; logout: () => void }) => ReactNode;
 }) {
   const [roles, setRoles] = useState<Role[]>(structuredClone(seedRoles));
+  const loadRole = useCallback(async (id: string) => roles.find(role => role.id === id) ?? null, [roles]);
   const connections = useConnectedClientsFixture(connectionsScenario);
   const [users, setUsers] = useState<User[]>(
     initialPath === "/auth/setup" ? [] : structuredClone(seedUsers),
@@ -232,6 +233,7 @@ export function AuthenticationJourney({
           key={creating ? "new" : target!.id}
           actorRole={currentRole}
           roles={roles}
+          loadRole={loadRole}
           tenants={tenants}
           user={target}
           onNavigate={navigate}

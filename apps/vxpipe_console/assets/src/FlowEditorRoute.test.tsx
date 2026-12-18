@@ -1,3 +1,5 @@
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { FlowEditorRoute } from "./FlowEditorRoute";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./test/ResourceApp";
@@ -92,6 +94,22 @@ test("session expiry keeps the source and disables writes without navigating awa
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
   expect(screen.getByRole("menuitem", { name: "Save as draft" })).toHaveAttribute("aria-disabled", "true");
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+});
+
+test("leaving a dirty editor goes through the discard confirmation", async () => {
+  const backHref = "/admin/tenants/demo/flows";
+  const router = createMemoryRouter([
+    { path: "/admin/tenants/:tenantKey/flows/:flowId", element: <FlowEditorRoute csrfToken="csrf" fetchImpl={transport()} /> },
+    { path: backHref, element: <main>Flow directory</main> },
+  ], { initialEntries: [`${backHref}/${stored.flow_id}`] });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole("button", { name: "Edit flow name" });
+  rename("Unsaved");
+  await act(async () => { await router.navigate(backHref); });
+  fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
+  fireEvent.click(screen.getByRole("button", { name: "Leave page" }));
+  expect(await screen.findByText("Flow directory")).toBeVisible();
 });
 
 test("browser back and editor Back use a single discard confirmation", async () => {
