@@ -113,3 +113,12 @@ export function flowFixture(
       };
   }
 }
+
+export function pagedFlow(flow: FlowSummary, page: number, index: number): FlowSummary {
+  return {
+    ...flow,
+    id: `${flow.id}-p${page}`,
+    name: `${flow.name ?? flow.id} · page ${page}`,
+    updatedAt: `2026-08-${String(24 - page * 4 - index).padStart(2, "0")}T09:00:00.000Z`,
+  };
+}
