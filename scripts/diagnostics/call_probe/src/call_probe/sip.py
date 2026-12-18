@@ -25,8 +25,11 @@ class SipConfig:
     remote_ports: tuple[int, int] = (18000, 18100)
 
     conceal: bool = False
+    adaptive: bool = False
 
     def __post_init__(self):
+        if type(self.adaptive) is not bool:
+            raise ValueError("invalid adaptive setting")
         if type(self.conceal) is not bool:
             raise ValueError("invalid concealment setting")
         if (

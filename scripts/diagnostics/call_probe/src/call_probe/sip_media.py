@@ -125,6 +125,8 @@ class Media:
         self.non_voice = deque(maxlen=12)
         self.previous = None
         self.concealed = 0
+        self.adaptive = getattr(owner.cfg, "adaptive", False)
+        self.startup_extra_ms = 0
         self.first = asyncio.Event()
         self.remote_ssrc = None
         self.telephone_events = False
@@ -140,6 +142,9 @@ class Media:
 
     def playback_report(self):
         return {
+            "startup_extra_ms": self.startup_extra_ms,
+            "adaptive": self.adaptive,
+            "conceal": self.conceal,
             "concealed_ms": 20 * self.concealed,
             "empty_ms": 20 * self.empty_slots,
             "late": self.late,
@@ -358,6 +363,16 @@ class Media:
             self.max_late_ms = max(self.max_late_ms, late_ms)
             if late_ms >= 20:
                 self.missed += 1
+            if (
+                self.adaptive
+                and index == 0
+                and not self.startup_extra_ms
+                and late_ms < 20
+                and len(self.packets) == 1
+            ):
+                # One startup extension only. Never stall an active turn.
+                self.startup_extra_ms = 20
+                continue
             position = self.positions.pop(self.next, None)
             data = self.packets.pop(self.next, None)
             self.next = (self.next + 160) & 0xFFFFFFFF
