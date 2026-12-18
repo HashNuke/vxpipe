@@ -1,0 +1,1 @@
+export const localCategories: { id: string; name: string; count?: number }[] = [{ id: "connected", name: "Connected integrations" }, { id: "ai", name: "AI models" }, { id: "telephony", name: "Telephony" }];

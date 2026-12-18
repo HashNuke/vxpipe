@@ -1,11 +1,12 @@
 import { mcpApiPrefix, servicesPath } from "./mcpOwner";
 import { Fragment, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { CheckCheck, CircleAlert, Plug, Plus, RefreshCw, Search } from "lucide-react";
+import { CheckCheck, CircleAlert, Plug } from "lucide-react";
 import { Button } from "../Button";
 import { ServiceLogo } from "../ServiceLogo";
 import { capabilityLabels, type SetupProviderId } from "../setupCatalog";
-import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
+import { localCategories } from "./directoryCategories";
+import { DirectoryFrame } from "./DirectoryFrame";
 import { integrationQuery, type IntegrationConnection, type McpConnection } from "./inventoryApi";
 import { useSipAccounts } from "./useSipAccounts";
 import { CustomMcpDialog } from "./CustomMcpDialog";
@@ -14,12 +15,9 @@ import { useInventory, type IntegrationFetch } from "./useInventory";
 import { useOAuthReturn, type RestoredMcpDialog } from "./useOAuthReturn";
 import type { McpListing } from "./listedMcp";
 import { DirectorySkeleton } from "../mcpStories/DirectorySkeleton";
-import "../mcpStories/mcp-services-story.css";
 
 const defaultFetch: IntegrationFetch = (input, init) => window.fetch(input, init);
 const sessionExpired = () => window.location.assign("/auth/login");
-const localCategories: { id: string; name: string; count?: number }[] = [{ id: "connected", name: "Connected integrations" }, { id: "ai", name: "AI models" }, { id: "telephony", name: "Telephony" }];
-
 export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedirect, fetchImpl = defaultFetch, onSessionExpired = sessionExpired, onManage, onRemove, removingProvider, revision, csrfToken = "", canEdit = false, canEditApplications = canEdit, canManageMcps = false }: {
   actorId?: string; onAuthorizationRedirect?: (url: string) => void;
   csrfToken?: string; canEdit?: boolean; canEditApplications?: boolean; canManageMcps?: boolean; tenantKey: string | null; fetchImpl?: IntegrationFetch; onSessionExpired?: () => void;
@@ -85,36 +83,16 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
     {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} tenantName={data?.tenant?.name} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} tenantAccountEndpoint={mcpDialog.tenantAccountEndpoint} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
     {oauthReturn.notice && !(showMcpDialog && mcpDialog?.initialDraft) && <p className="mb-4" role="status">{oauthReturn.notice}</p>}
     {oauthReturn.retryRecovery && <Button className="mb-4" onClick={oauthReturn.retryRecovery}>Retry recovery</Button>}
-    <nav aria-label="Integration breadcrumb" className="mb-6 text-sm text-[var(--admin-muted)]">Integrations <span aria-hidden="true"> / </span><span className="text-[var(--admin-ink)]">{label}</span></nav>
-    <div className="mcp-page-heading service-directory-heading">
-      <h1>{tenantKey === null ? "Platform Integrations" : "Integrations"}</h1>
-      <div className="mcp-search"><Search size={17} aria-hidden /><input aria-label="Search integrations" type="search" placeholder="Search all integrations…" maxLength={200} value={searchInput} onChange={event => setSearchInput(event.target.value)} /></div>
-      <div className="flex flex-wrap gap-2">{sip.action}
-      {canManageMcps && csrfToken && <Button variant="primary" className="service-directory-custom-action" onClick={() => setMcpDialog({ tenantKey, actorId })}><Plus size={16} aria-hidden />Connect MCP</Button>}</div>
-    </div>
-    <div className="service-directory-layout">
-      <aside className="service-directory-sidebar" aria-label="Integration categories and status">
-        <nav className="service-directory-categories integration-navigation" aria-label="Integration categories">{(loadingCategories ? localCategories : categoriesList).map((item, index) => <Fragment key={item.id}>
-          {index === 1 && <div className="directory-category-heading">
-            <h2>Categories</h2>
-            {tenantKey && <Button variant="ghost" aria-label="Refresh categories" title="Refresh categories"
-              disabled={loadingCategories} onClick={refreshCategories}><RefreshCw size={15} aria-hidden /></Button>}
-          </div>}
-          {index === 3 && <hr className="service-directory-category-separator" />}
-          <a href={`${base}/${item.id}`} aria-current={category === item.id ? "page" : undefined} onClick={event => { if (shouldInterceptNavigation(event)) { event.preventDefault(); selectCategory(item.id); } }}><span>{item.name}</span>{"count" in item && <span>{item.count}</span>}</a>
-        </Fragment>)}
-          {loadingCategories && <div className="directory-category-skeleton animate-pulse motion-reduce:animate-none" role="status" aria-label="Loading categories">
-            {[0, 1, 2].map(row => <div className="directory-skeleton-shape" key={row} />)}
-          </div>}
-        </nav>
-        <div className="service-directory-mobile-category"><select aria-label="Category" value={category} onChange={event => selectCategory(event.target.value)}>
-          {categoriesList.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          {!categoriesList.some(item => item.id === category) && <option value={category}>{label}</option>}
-        </select></div>
-        {tenantKey && categoriesFailed && <p role="alert" className="text-sm">Couldn’t load categories. Use Refresh categories to try again.</p>}
-        {data?.status === "unavailable" && <div className="directory-sidebar-notice" role="alert"><div><strong>Integration directory unavailable</strong><Button variant="ghost" aria-label="Retry directory" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden /></Button></div><p>Built-in and connected integrations remain available.</p></div>}
-      </aside>
-      <div className="service-directory-results" aria-busy={busy}>
+    <DirectoryFrame
+      title={tenantKey === null ? "Platform Integrations" : "Integrations"}
+      label={label} base={base} category={category} categoriesList={categoriesList}
+      loadingCategories={loadingCategories} categoriesFailed={categoriesFailed}
+      refreshCategories={tenantKey ? refreshCategories : undefined} selectCategory={selectCategory}
+      searchInput={searchInput} onSearch={setSearchInput} busy={busy}
+      retryDirectory={data?.status === "unavailable" ? () => setRetry(value => value + 1) : undefined}
+      sipAction={sip.action}
+      connectMcp={canManageMcps && csrfToken ? () => setMcpDialog({ tenantKey, actorId }) : undefined}
+    >
         {sip.dialog}{sip.rows}
         {state.status === "error" && <div className="directory-message" role="alert"><div><strong>{data ? "This page could not be loaded" : "Connection status unavailable"}</strong><p>{data ? "Your current results are still shown." : "Retry to load integrations and their current connection status."}</p></div><Button onClick={() => setRetry(value => value + 1)}>{data ? "Retry page" : "Retry connections"}</Button></div>}
         {state.status === "expired" && <div className="directory-message" role="alert"><span>This directory page has expired.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
@@ -149,8 +127,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
           })}</div>}
         </section>}
         {data?.pagination && <nav className="mt-6 flex items-center justify-between gap-4" aria-label="Directory pages"><span className="text-sm text-[var(--admin-muted)]">{data.pagination.start}–{data.pagination.end} of {data.pagination.total}</span><div className="flex gap-2"><Button disabled={busy || !data.pagination.previous} onClick={() => selectCursor(data.pagination?.previous ?? null)}>Previous</Button><Button disabled={busy || !data.pagination.next} onClick={() => selectCursor(data.pagination?.next ?? null)}>Next</Button></div></nav>}
-      </div>
-    </div>
+    </DirectoryFrame>
   </>;
 }
 
