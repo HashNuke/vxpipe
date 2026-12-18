@@ -1,0 +1,198 @@
+import base64
+
+import numpy as np
+import pytest
+
+from call_probe.evidence import Evidence
+
+
+@pytest.mark.parametrize("stage", ["buffer", "playout"])
+def test_distinguish_sip_delivery_from_playout(stage):
+    rng = np.random.default_rng(42)
+    a = rng.integers(-5000, 5000, 8000, dtype=np.int16)
+    b = a.copy()
+    b[1600:2080] = 0
+    capture = Evidence()
+    capture.enable(True)
+    capture.add("sip_buffered", (b if stage == "buffer" else a).tobytes(), 8000)
+    capture.add("playout", b.tobytes(), 8000)
+    data = {
+        "recording": True,
+        "evidence": {
+            "recording": True,
+            "stages": [
+                {
+                    "stage": "egress_rtp",
+                    "coverage": "observed",
+                    "windows": [
+                        {
+                            "epoch": 1,
+                            "codec": "s16le",
+                            "at_us": 0,
+                            "rate": 8000,
+                            "channels": 1,
+                            "data_b64": base64.b64encode(a.tobytes()).decode(),
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+    result = capture.analyze(data)["reply"]
+    assert result["first_change"] == (
+        ["egress_rtp", "sip_buffered"]
+        if stage == "buffer"
+        else ["sip_buffered", "playout"]
+    )
+
+
+@pytest.mark.parametrize(
+    "direction,first,last",
+    [("caller", "sent", "native_accepted"), ("reply", "provider_reply", "playout")],
+)
+def test_direct_comparison_keeps_partial_path_inconclusive(direction, first, last):
+    signal = np.random.default_rng(42).integers(-5000, 5000, 8000, dtype=np.int16)
+    capture = Evidence()
+    capture.enable(True)
+    capture.add(first, signal.tobytes(), 8000)
+    capture.add(last, signal.tobytes(), 8000)
+    data = {
+        "recording": True,
+        "evidence": {
+            "recording": True,
+            "stages": [
+                {
+                    "stage": "native_accepted",
+                    "frames": 1,
+                    "coverage": "observed",
+                    "windows": [
+                        {
+                            "epoch": 1,
+                            "codec": "s16le",
+                            "at_us": 0,
+                            "rate": 8000,
+                            "channels": 1,
+                            "data_b64": base64.b64encode(signal.tobytes()).decode(),
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+    result = capture.analyze(data)[direction]
+    assert result["end_to_end"]["status"] == "clean"
+    assert result["status"] == "partial"
+    capture.local.pop(first)
+    assert capture.analyze(data)[direction]["end_to_end"]["status"] == "inconclusive"
+
+
+@pytest.mark.asyncio
+async def test_buffer_tap_preserves_missing_slot_and_timestamp_order(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    taps = []
+    peer = SimpleNamespace(
+        cfg=SimpleNamespace(bind=None),
+        tap=lambda *args: taps.append(args),
+        played=0,
+        emit=lambda *_: None,
+        output=asyncio.Queue(),
+    )
+    media = sip_media.Media(peer)
+    media.packets = {320: b"\x00" * 160, 0: b"\x80" * 160}
+    media.first.set()
+    media.next = 0
+
+    async def tick(deadline):
+        if media.next == 480:
+            raise StopAsyncIteration
+        return deadline + 0.02
+
+    monkeypatch.setattr(sip_media, "tick", tick)
+    with pytest.raises(StopAsyncIteration):
+        await media.playout()
+    assert [name for name, _, _ in taps] == ["sip_buffered"] * 3
+    assert [int(np.sign(np.frombuffer(pcm, "<i2")[0])) for _, pcm, _ in taps] == [
+        1,
+        0,
+        -1,
+    ]
+
+
+@pytest.mark.parametrize(
+    "reason", ["partial", "excluded", "observer_dropped", "filtered_tail"]
+)
+def test_missing_source_coverage_prevents_clean_endpoint_verdict(reason):
+    raw = (
+        np.random.default_rng(42).integers(-5000, 5000, 8000, dtype=np.int16).tobytes()
+    )
+    capture = Evidence()
+    capture.enable(True)
+    capture.add("playout", raw, 8000)
+    packet = {
+        "epoch": 1,
+        "codec": "s16le",
+        "at_us": 0,
+        "rate": 8000,
+        "channels": 1,
+        "data_b64": base64.b64encode(raw).decode(),
+        "filtered_tail": reason == "filtered_tail",
+    }
+    source = {
+        "stage": "provider_reply",
+        "coverage": "partial" if reason == "partial" else "observed",
+        "windows": [packet],
+        reason: 1,
+    }
+    data = {"recording": True, "evidence": {"recording": True, "stages": [source]}}
+    result = capture.analyze(data)["reply"]
+    assert result["end_to_end"]["status"] == "inconclusive"
+
+
+@pytest.mark.parametrize(
+    "epoch,expected",
+    [
+        ({}, "inconclusive"),
+        ({"epoch": None}, "inconclusive"),
+        ({"epoch": 1}, "clean"),
+        ({"epoch": 2}, "inconclusive"),
+    ],
+)
+def test_direct_comparison_requires_known_consistent_epochs(epoch, expected):
+    raw = (
+        np.random.default_rng(42).integers(-5000, 5000, 8000, dtype=np.int16).tobytes()
+    )
+    capture = Evidence()
+    capture.enable(True)
+    capture.add("playout", raw, 8000)
+    packet = {
+        "codec": "s16le",
+        "at_us": 0,
+        "rate": 8000,
+        "channels": 1,
+        "data_b64": base64.b64encode(raw).decode(),
+    }
+    data = {
+        "recording": True,
+        "evidence": {
+            "recording": True,
+            "stages": [
+                {
+                    "stage": "provider_reply",
+                    "coverage": "observed",
+                    "windows": [packet | {"epoch": 1}],
+                },
+                {
+                    "stage": "egress_rtp",
+                    "coverage": "observed",
+                    "windows": [packet | epoch],
+                },
+            ],
+        },
+    }
+    result = capture.analyze(data)["reply"]
+    assert result["end_to_end"]["status"] == expected

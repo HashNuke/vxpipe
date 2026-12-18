@@ -95,7 +95,8 @@ def _recent_segment(packets, window):
 
 def _compare_path(stages, names, epochs, complete):
     observed = {name: stages.get(name) for name in names}
-    if len(set().union(*(epochs.get(name, set()) for name in names))) > 1:
+    observed_epochs = set().union(*(epochs.get(name, set()) for name in names))
+    if None in observed_epochs or len(observed_epochs) > 1:
         return {
             "status": "inconclusive",
             "reason": "mixed_epochs",
@@ -120,6 +121,34 @@ def _compare_path(stages, names, epochs, complete):
             first = edge
     report["first_change"] = first
     return report
+
+
+def _endpoints(names, stages, metadata, epochs, complete, report, capture):
+    source, target = names[0], names[-1]
+    unknown = {"status": "inconclusive", "from": source, "to": target}
+    if (
+        capture.get("observer_dropped")
+        or report.get("reason") == "mixed_epochs"
+        or (source == "sent" and capture.get("held_input_frames"))
+    ):
+        return unknown
+    for name in (source, target):
+        entry = metadata.get(name)
+        if not stages.get(name) or (
+            entry
+            and (
+                entry["coverage"] != "observed"
+                or entry["excluded"]
+                or entry["observer_dropped"]
+                or entry["filtered_tail"]
+            )
+        ):
+            return unknown
+    # When intermediates are absent, reuse the existing endpoint comparison.
+    if len(report["comparisons"]) == 1:
+        return report["comparisons"][0]
+    direct = _compare_path(stages, [source, target], epochs, complete)
+    return direct["comparisons"][0]
 
 
 class Evidence:
@@ -176,7 +205,7 @@ class Evidence:
         for entry in capture.get("stages", []):
             key = entry["stage"]
             packets = _recent_segment(entry["windows"], window)
-            epochs[key] = {p["epoch"] for p in packets}
+            epochs[key] = {p.get("epoch") for p in packets}
             metadata[key] = {
                 "coverage": entry["coverage"],
                 "frames": entry.get("frames", len(entry["windows"])),
@@ -228,6 +257,11 @@ class Evidence:
                 "converted_reply",
                 "egress_pcm",
                 "egress_rtp",
+                *(
+                    ["sip_buffered"]
+                    if "sip_buffered" in stages or "sip_received" in stages
+                    else []
+                ),
                 "playout",
             ],
         }
@@ -243,6 +277,9 @@ class Evidence:
                 report["status"] = "partial"
             if capture.get("observer_dropped"):
                 report["first_change"] = None
+            report["end_to_end"] = _endpoints(
+                names, stages, metadata, epochs, complete, report, capture
+            )
             result[direction] = report
         if not self.enabled:
             return {"status": "withheld"}
