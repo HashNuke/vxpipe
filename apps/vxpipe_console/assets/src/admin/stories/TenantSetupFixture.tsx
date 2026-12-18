@@ -4,7 +4,7 @@ import { DirectoryRouter } from "../integrations/DirectoryRouter";
 import { tenantDirectoryFixture } from "../integrations/tenantDirectoryFixture";
 import { OnboardingPage } from "../OnboardingPage";
 import type { OnboardingScenario } from "./SetupStory";
-import type { SipPreview } from "../mcpStories/sipFixtures";
+type SipPreview = "saved" | "empty" | "add";
 import type { SetupTenant } from "../setupCatalog";
 import { storySetupProviders } from "./morseProviderFixture";
 import { StoryWorkspace } from "./StoryWorkspace";
