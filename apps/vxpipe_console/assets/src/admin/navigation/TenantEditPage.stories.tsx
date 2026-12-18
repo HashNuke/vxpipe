@@ -30,9 +30,15 @@ export const Invalid: Story = {
     const name = await canvas.findByLabelText("Tenant name");
     await userEvent.clear(name);
     await userEvent.type(name, "AB");
-    const timezone = canvas.getByLabelText("Timezone");
-    await userEvent.clear(timezone);
-    await userEvent.type(timezone, "Not/AZone");
+    const timezone = canvas.getByRole("combobox", { name: "Timezone" });
+    const selection = timezone.textContent;
+    await userEvent.click(timezone);
+    const search = await canvas.findByRole("combobox", { name: "Search timezones" });
+    await userEvent.type(search, "9999999999999");
+    await expect(await canvas.findByText("No matching timezones.")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(timezone.textContent).toBe(selection);
+    await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
     await expect(canvas.getByText("Tenant name must be at least 3 characters.")).toBeVisible();
   },
 };
