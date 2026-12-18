@@ -105,10 +105,12 @@ def test_prefix_loss_and_edit_inside_speech(speech):
         "start_ms": 0,
         "end_ms": 100,
     }
-    assert (
-        compare(source, Audio(np.delete(speech, np.s_[3200:4160]), 16000))["status"]
-        == "inconclusive"
-    )
+    cut = np.delete(speech, np.s_[3200:4160])
+    assert compare(source, Audio(cut, 16000))["issues"] == [
+        {"kind": "missing_chunk", "start_ms": 200, "end_ms": 260}
+    ]
+    cut[-1] += 1
+    assert compare(source, Audio(cut, 16000))["status"] == "inconclusive"
 
 
 def test_quiet_dropout_level_and_noise(speech):
