@@ -95,6 +95,9 @@ defmodule Vxpipe.CallEngine.Flow do
     CapabilityRequirements.missing_models(flow) ++ TransferTurnControl.issues(flow)
   end
 
+  @doc false
+  def source_fields, do: @fields -- [:entry_caller, :entry_receiver]
+
   @spec schema_version() :: String.t()
   def schema_version, do: @schema_version
 

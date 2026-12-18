@@ -10,6 +10,13 @@ defmodule Vxpipe.Calls.FlowAuthoring do
     end
   end
 
+  def validate(authority, tenant_key, source, options) do
+    with {:ok, options} <- authorize(authority, tenant_key, options),
+         :ok <- existing_target(tenant_key, options) do
+      Flows.validate(tenant_key, source, browser_options(authority, options))
+    end
+  end
+
   def publish(authority, tenant_key, id, revision, options) do
     with {:ok, options} <- authorize(authority, tenant_key, options) do
       Flows.publish(tenant_key, id, revision, options)

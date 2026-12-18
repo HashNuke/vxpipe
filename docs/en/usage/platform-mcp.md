@@ -37,7 +37,7 @@ callback URL as a credential; do not share or log it.
 The tool catalog exposes:
 
 - Tenants: `list_tenants`, `get_tenant`.
-- Flows/catalogs: `list_flows`, `get_flow`, `create_flow`,
+- Flows/catalogs: `list_flows`, `get_flow`, `describe_flow_schema`, `validate_flow`, `create_flow`,
   `update_flow`, `publish_flow_revision`, `list_services`,
   `list_provider_models`, `list_flow_tools`, `list_flow_destinations`,
   `list_flow_connections`, `list_flow_numbers`, `list_flow_voices`.
@@ -59,6 +59,12 @@ ID used in a tool's `integration` field.
 Discovery filters tools by permission, and each invocation rechecks authority.
 MCP uses `flow_definition` where HTTP uses `source`; both reach the same
 authoring workflow.
+
+## Check a draft before saving
+
+Use `describe_flow_schema` with `tenant_key` to see the current version, supported fields and a web example. Optionally request one `section` (`call`, `human`, `agent` or `entry`) or pass a `schema_version` to check compatibility.
+
+Use `validate_flow` with `tenant_key` and the complete `flow_definition`. For an edit, include both `flow_id` and the latest saved `base_revision`. This requires `flows.write` for the target tenant. The check does not allocate a flow ID, save a revision, publish or place a call. Checking a staff caller ID can read the carrier’s voice inventory. It reports call-level media selections and compiled timing choices, validation issues and checks deferred to save or preparation. Check storage separately on an actual call. A successful check does not reserve the revision or guarantee that publication will succeed.
 
 ## Use a coding agent
 

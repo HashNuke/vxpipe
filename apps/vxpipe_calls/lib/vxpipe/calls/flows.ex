@@ -35,6 +35,58 @@ defmodule Vxpipe.Calls.Flows do
   def save(tenant_key, source, options \\ [])
 
   def save(tenant_key, source, options) when is_map(source) do
+    with {:ok, flow_repository, source} <- draft_inputs(tenant_key, source, options),
+         {:ok, flow_id} <- flow_id(flow_repository, options) do
+      save_loop(flow_repository, tenant_key, flow_id, source, options, @maximum_attempts)
+    end
+  end
+
+  def save(_tenant_key, _source, _options), do: {:error, :invalid_flow_source}
+
+  def validate(tenant_key, source, options) when is_map(source) do
+    with {:ok, repository, source} <- draft_inputs(tenant_key, source, options),
+         {:ok, id, next} <- validation_target(repository, tenant_key, options),
+         {:ok, prepared, prior, _assigned} <-
+           prepare_source(repository, tenant_key, id, next, source, options, nil),
+         {:ok, checked} <- check_draft(tenant_key, id, next, prepared, prior, options) do
+      flow = checked.flow
+
+      {:ok,
+       %{
+         validation_errors: checked.errors,
+         publication_blockers: checked.errors ++ publication_issues(flow, tenant_key, options),
+         validation_warnings: checked.warnings,
+         effective: %{
+           direction: flow.direction,
+           record_audio: flow.media_policy.record_audio,
+           save_transcripts: flow.media_policy.save_transcripts,
+           max_duration_ms: checked.max_duration_ms,
+           attempt_timeout_ms: flow.transfer_policy.attempt_timeout_ms
+         }
+       }}
+    end
+  end
+
+  defp publication_issues(flow, tenant_key, options) do
+    case Vxpipe.Calls.DataRequestPolicy.publication(flow, tenant_key, options) do
+      {:ok, _bindings} -> []
+      {:error, %Error{} = error} -> [Error.to_public(error)]
+    end
+  end
+
+  # A new candidate has no history. Supply only a compiler-local identity.
+  defp validation_target(repository, tenant_key, options) do
+    case Keyword.fetch(options, :flow_id) do
+      :error ->
+        {:ok, "1", 1}
+
+      {:ok, id} ->
+        with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant_key, id]),
+             do: {:ok, id, next}
+    end
+  end
+
+  defp draft_inputs(tenant_key, source, options) do
     with :ok <- public_source(source),
          {:ok, credential_repository} <- Repositories.fetch(options, :credential_repository),
          {:ok, _tenant} <-
@@ -42,16 +94,13 @@ defmodule Vxpipe.Calls.Flows do
          {:ok, flow_repository} <-
            Repositories.fetch(options, :flow_repository),
          {:ok, source} <- json_safe(source),
-         :ok <- validate_voice_requirements(source, options),
-         {:ok, flow_id} <- flow_id(flow_repository, options) do
-      save_loop(flow_repository, tenant_key, flow_id, source, options, @maximum_attempts)
+         :ok <- validate_voice_requirements(source, options) do
+      {:ok, flow_repository, source}
     else
       {:error, :not_found} -> {:error, :tenant_not_found}
       {:error, _reason} = error -> error
     end
   end
-
-  def save(_tenant_key, _source, _options), do: {:error, :invalid_flow_source}
 
   @spec fetch(String.t(), String.t(), pos_integer(), keyword()) ::
           {:ok, FlowRevision.t()} | {:error, term()}
@@ -191,20 +240,23 @@ defmodule Vxpipe.Calls.Flows do
        ) do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant_key, flow_id]),
          :ok <- check_save_head(next, options),
-         {:ok, inputs} <-
-           fetch_prior_sources(repository, tenant_key, flow_id, next, client_source),
-         :ok <- check_browser_mentions_support(inputs.predecessor_source, options),
-         {:ok, effective_source} <-
-           FlowKeySequence.prepare(client_source, options, inputs),
-         {:ok, source, assigned} <-
-           guardrail_source(effective_source, inputs.predecessor_source, options, guardrails) do
+         {:ok, source, prior, assigned} <-
+           prepare_source(
+             repository,
+             tenant_key,
+             flow_id,
+             next,
+             client_source,
+             options,
+             guardrails
+           ) do
       case insert_draft(
              repository,
              tenant_key,
              flow_id,
              next,
              source,
-             inputs.predecessor_source,
+             prior,
              options
            ) do
         {:error, :revision_conflict} = conflict ->
@@ -298,6 +350,43 @@ defmodule Vxpipe.Calls.Flows do
 
   defp typed_mention?(_mention), do: false
 
+  defp prepare_source(repository, tenant_key, flow_id, next, client_source, options, guardrails) do
+    with {:ok, inputs} <-
+           fetch_prior_sources(repository, tenant_key, flow_id, next, client_source),
+         :ok <- check_browser_mentions_support(inputs.predecessor_source, options),
+         {:ok, effective_source} <-
+           FlowKeySequence.prepare(client_source, options, inputs),
+         {:ok, source, assigned} <-
+           guardrail_source(effective_source, inputs.predecessor_source, options, guardrails) do
+      {:ok, source, inputs.predecessor_source, assigned}
+    end
+  end
+
+  defp check_draft(tenant_key, flow_id, revision_number, source, predecessor, options) do
+    with {:ok, flow} <-
+           Flow.new(source, resource_id: flow_id, revision: revision_number),
+         :ok <- preserve_direction(predecessor, flow),
+         :ok <- FlowCredentials.check(flow, tenant_key, options),
+         {:ok, caller_id_issues, references} <- FlowCallerIds.check(flow, tenant_key, options),
+         {:ok, protocol} <- Vxpipe.CallEngine.AgentProtocol.capture(),
+         {:ok, validation_errors, validation_warnings, duration} <-
+           validate_draft(
+             flow,
+             tenant_key,
+             Keyword.put(options, :agent_protocol, protocol)
+           ) do
+      {:ok,
+       %{
+         flow: flow,
+         protocol: protocol,
+         references: references,
+         errors: validation_errors ++ Enum.map(caller_id_issues, &Error.to_public/1),
+         warnings: validation_warnings,
+         max_duration_ms: duration
+       }}
+    end
+  end
+
   defp insert_draft(
          repository,
          tenant_key,
@@ -307,18 +396,9 @@ defmodule Vxpipe.Calls.Flows do
          predecessor,
          options
        ) do
-    with {:ok, flow} <-
-           Flow.new(source, resource_id: flow_id, revision: revision_number),
-         :ok <- preserve_direction(predecessor, flow),
-         :ok <- FlowCredentials.check(flow, tenant_key, options),
-         {:ok, caller_id_issues, references} <- FlowCallerIds.check(flow, tenant_key, options),
-         {:ok, protocol} <- Vxpipe.CallEngine.AgentProtocol.capture(),
-         {:ok, validation_errors, validation_warnings} <-
-           validate_draft(
-             flow,
-             tenant_key,
-             Keyword.put(options, :agent_protocol, protocol)
-           ) do
+    with {:ok, checked} <-
+           check_draft(tenant_key, flow_id, revision_number, source, predecessor, options) do
+      flow = checked.flow
       routes = participant_routes(flow, tenant_key, options)
       telephony_routes = telephony_routes(flow, tenant_key)
 
@@ -329,9 +409,9 @@ defmodule Vxpipe.Calls.Flows do
         schema_version: flow.schema_version,
         source: source,
         source_digest: source_digest(source),
-        compiled_metadata: Map.put(compiled_metadata(flow), "agent_protocol", protocol),
-        validation_errors: validation_errors ++ Enum.map(caller_id_issues, &Error.to_public/1),
-        validation_warnings: validation_warnings,
+        compiled_metadata: Map.put(compiled_metadata(flow), "agent_protocol", checked.protocol),
+        validation_errors: checked.errors,
+        validation_warnings: checked.warnings,
         routes: routes,
         telephony_routes: telephony_routes,
         published_at: nil,
@@ -341,7 +421,7 @@ defmodule Vxpipe.Calls.Flows do
       renames =
         FlowVoiceSummaries.normalize_renames(Keyword.get(options, :participant_renames))
 
-      options = Keyword.put(options, :caller_id_service_references, references)
+      options = Keyword.put(options, :caller_id_service_references, checked.references)
 
       FlowCredentials.with_active(flow, tenant_key, options, fn ->
         Repositories.call(repository, :insert_revision, [tenant_key, revision, routes, renames])
@@ -431,13 +511,13 @@ defmodule Vxpipe.Calls.Flows do
   defp validate_draft(flow, tenant_key, options) do
     errors = Enum.map(Flow.model_issues(flow), &Error.to_public/1)
 
-    with :ok <-
+    with {:ok, duration} <-
            validate_support(
              flow,
              tenant_key,
              Keyword.put(options, :draft_validation, true)
            ),
-         do: {:ok, errors, recording_warnings(flow, options)}
+         do: {:ok, errors, recording_warnings(flow, options), duration}
   end
 
   defp validate_support(flow, tenant_key, options) do
@@ -454,8 +534,8 @@ defmodule Vxpipe.Calls.Flows do
              call_id: "flow-validation-call",
              room_id: "flow-validation-room"
            ),
-         {:ok, _plan} <- CallPlanCompiler.compile(flow, invocation, options) do
-      :ok
+         {:ok, plan} <- CallPlanCompiler.compile(flow, invocation, options) do
+      {:ok, plan.max_duration_ms}
     else
       {:error, %Error{} = error} -> {:error, error}
       {:error, _reason} -> {:error, :flow_validation_unavailable}

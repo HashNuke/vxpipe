@@ -18,7 +18,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
   alias Vxpipe.Gateway.MCP.{Admission, Endpoint}
 
   @version "2025-11-25"
-  @flow_tools ~w(list_flows get_flow create_flow update_flow publish_flow_revision list_services list_provider_models list_flow_tools list_flow_destinations list_flow_connections list_flow_numbers list_flow_voices)
+  @flow_tools ~w(list_flows get_flow describe_flow_schema validate_flow create_flow update_flow publish_flow_revision list_services list_provider_models list_flow_tools list_flow_destinations list_flow_connections list_flow_numbers list_flow_voices)
 
   setup do
     repository = start_supervised!(TestMemoryRepository)
@@ -47,6 +47,148 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     ]
 
     %{endpoint: endpoint, tenant: tenant, actor: actor, calls_options: calls_options}
+  end
+
+  test "dry runs validate the saved head without consuming revisions or returning source", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key, flow_definition: source()}
+    run = fn id, name, input -> invoke(ctx.endpoint, session, id, name, input) |> result() end
+    check = run.(2, "validate_flow", args)
+
+    assert %{
+             "isError" => false,
+             "structuredContent" => %{
+               "validation_errors" => [],
+               "validation_warnings" => [],
+               "can_save" => true
+             }
+           } = check
+
+    refute inspect(check) =~ "Help."
+
+    assert check["structuredContent"]["effective"]["record_audio"] == false
+    assert check["structuredContent"]["effective"]["max_duration_ms"] == 1_800_000
+    assert check["structuredContent"]["effective"]["attempt_timeout_ms"] == 30_000
+    assert %{"flow_id" => id, "revision" => 1} = run.(4, "create_flow", args)["structuredContent"]
+    assert id == "1"
+    edit = Map.merge(args, %{flow_id: id, base_revision: 1})
+    assert run.(5, "validate_flow", edit)["isError"] == false
+    assert run.(6, "validate_flow", %{edit | base_revision: 2})["isError"]
+
+    assert %{"error" => %{"code" => -32602}} =
+             JSON.decode!(
+               invoke(ctx.endpoint, session, 7, "validate_flow", Map.delete(edit, :base_revision)).resp_body
+             )
+
+    assert run.(8, "update_flow", edit)["structuredContent"]["revision"] == 2
+  end
+
+  test "schema advertises current portable fields and a valid web example", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key}
+    run = fn id, name, input -> invoke(ctx.endpoint, session, id, name, input) |> result() end
+    assert %{"structuredContent" => schema} = run.(2, "describe_flow_schema", args)
+    assert schema["schema_version"] == Vxpipe.CallEngine.Flow.schema_version()
+    assert "transfer_notice" in schema["sections"]["human"]["fields"]
+    assert "prompt_mentions" in schema["sections"]["agent"]["fields"]
+
+    assert run.(3, "validate_flow", Map.put(args, :flow_definition, schema["example"]))[
+             "structuredContent"
+           ]["validation_errors"] == []
+
+    section = run.(4, "describe_flow_schema", Map.put(args, :section, "entry"))
+    assert Map.keys(section["structuredContent"]["sections"]) == ["entry"]
+    unsupported = run.(5, "describe_flow_schema", Map.put(args, :schema_version, "old"))
+
+    assert unsupported["structuredContent"]["error"]["supported_version"] ==
+             schema["schema_version"]
+  end
+
+  test "advertised transfer and duration bounds match authoring validation", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key}
+    schema = invoke(ctx.endpoint, session, 2, "describe_flow_schema", args) |> result()
+    constraints = schema["structuredContent"]["sections"]["call"]["constraints"]
+
+    for field <- ["limits.max_duration_ms", "transfer_policy.attempt_timeout_ms"] do
+      %{"min" => low, "max" => high} = constraints[field]
+      [section, key] = String.split(field, ".")
+
+      for {value, invalid?} <- [{low - 1, true}, {low, false}, {high, false}, {high + 1, true}] do
+        source = Map.put(source(), section, %{key => value})
+
+        response =
+          invoke(
+            ctx.endpoint,
+            session,
+            System.unique_integer([:positive]),
+            "validate_flow",
+            Map.put(args, :flow_definition, source)
+          )
+          |> result()
+
+        assert response["isError"] == invalid?
+        if invalid?, do: assert(response["structuredContent"]["error"]["path"] == [section, key])
+      end
+    end
+  end
+
+  test "schema and validation reject foreign tenants", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: "ZZZZZZZZZZZZZZZZ"}
+
+    for {tool, input} <- [
+          {"describe_flow_schema", args},
+          {"validate_flow", Map.put(args, :flow_definition, source())}
+        ] do
+      response =
+        invoke(ctx.endpoint, session, System.unique_integer([:positive]), tool, input) |> result()
+
+      assert response["isError"]
+      refute inspect(response) =~ "Help."
+    end
+  end
+
+  test "validation flags unavailable receivers without exposing destinations", ctx do
+    binding = %{
+      type: "platform",
+      tool: "data_request",
+      settings: %{
+        url: "https://example.org/private-receiver",
+        export_approved: true,
+        success_field: %{section: "crm", variable: "found"}
+      }
+    }
+
+    source =
+      source()
+      |> Map.put("name", "Test")
+      |> Map.put("call_variables", %{
+        sections: %{crm: %{schema: %{type: "object", properties: %{found: %{type: "boolean"}}}}}
+      })
+      |> put_in(["participants", "assistant", "variable_permissions"], %{"crm" => ["read"]})
+      |> put_in(["participants", "assistant", "tools"], %{data_request: binding})
+
+    response =
+      invoke(ctx.endpoint, initialize(ctx.endpoint), 2, "validate_flow", %{
+        tenant_key: ctx.tenant.key,
+        flow_definition: source
+      })
+      |> result()
+
+    assert %{
+             "can_save" => true,
+             "publication_blockers" => [
+               %{"path" => ["participants", "assistant", "tools", "data_request", "settings"]}
+             ]
+           } = response["structuredContent"]
+
+    refute inspect(response) =~ "private-receiver"
+
+    definition =
+      Enum.find(Vxpipe.Gateway.MCP.FlowTools.definitions(), &(&1.name == "validate_flow"))
+
+    assert definition.annotations.openWorldHint
   end
 
   test "tenant authors and delegated installation administrators discover and invoke flow tools",
