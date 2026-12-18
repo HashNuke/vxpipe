@@ -130,7 +130,10 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
        when event < 16 and duration > 0 do
     state = %{state | speech?: false}
 
-    if state.digit == {ts, event} do
+    unless permitted_digit?(
+             event in Map.get(state.peer, :digits, 0..15),
+             state.digit == {ts, event}
+           ) do
       {:drop, state}
     else
       {:digit, Enum.at(@digits, event), %{state | digit: {ts, event}}}
@@ -138,4 +141,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
   end
 
   defp deliver(_, _, old), do: {:drop, old}
+
+  @doc false
+  def permitted_digit?(true, false), do: true
+  def permitted_digit?(_, _), do: false
 end

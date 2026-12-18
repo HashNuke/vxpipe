@@ -8,7 +8,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
 
   @invalid {:error, :incompatible_sdp}
 
-  def description(ip, port, dtmf, key \\ nil, tag \\ 1, codecs \\ [:pcmu]) do
+  def description(ip, port, dtmf, key \\ nil, tag \\ 1, codecs \\ [:pcmu], digits \\ nil) do
     {profile, crypto} =
       case key do
         nil ->
@@ -30,7 +30,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
 
     events =
       if dtmf,
-        do: "a=rtpmap:#{dtmf} telephone-event/8000\r\na=fmtp:#{dtmf} 0-15\r\n",
+        do:
+          "a=rtpmap:#{dtmf} telephone-event/8000\r\na=fmtp:#{dtmf} #{if digits, do: Enum.join(digits, ","), else: "0-15"}\r\n",
         else: ""
 
     "v=0\r\no=- #{id} 1 IN IP4 #{host}\r\ns=-\r\nc=IN IP4 #{host}\r\nt=0 0\r\n" <>
@@ -46,7 +47,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
          %Media{type: :audio, protocol: protocol, port_count: 1, encryption: nil} <- media,
          {:ok, codec} <- select(media.fmt, codecs),
          true <- unique_mappings?(media),
-         dtmf = telephone_event(media),
+         {:ok, dtmf, digits} <- telephone_event(media),
          pts = for(c <- codecs, payload(c) in media.fmt, do: payload(c)),
          true <-
            role == :offer or Enum.all?(media.fmt, &(&1 in pts or (&1 == 101 and dtmf == 101))),
@@ -62,6 +63,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
              compatible?(sdp, media)
            ) do
       peer = Map.merge(%{ip: ip, port: media.port, codec: codec, dtmf: dtmf}, crypto)
+      peer = if digits, do: Map.put(peer, :digits, digits), else: peer
 
       if role == :answer and length(pts) > 1,
         do: {:ok, Map.put(peer, :receive_pts, pts)},
@@ -196,14 +198,32 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
     case events do
       [pt] ->
         case for(%ExSDP.Attribute.FMTP{pt: ^pt} = attr <- media.attributes, do: attr.dtmf_tones) do
-          [] -> pt
-          ["0-15"] -> pt
-          ["0-16"] -> pt
-          _ -> nil
+          [] -> {:ok, pt, nil}
+          [tones] when is_binary(tones) -> agreed_digits(pt, tones)
+          _ -> @invalid
         end
 
+      [] ->
+        {:ok, nil, nil}
+
       _ ->
-        nil
+        @invalid
+    end
+  end
+
+  # ExSDP validates each tone and range as an unsigned byte.
+  defp agreed_digits(pt, tones) do
+    ranges =
+      for item <- String.split(tones, ",") do
+        case Enum.map(String.split(item, "-"), &String.to_integer/1) do
+          [digit] -> digit..digit
+          [first, last] -> first..last
+        end
+      end
+
+    case Enum.filter(0..15, fn digit -> Enum.any?(ranges, &(digit in &1)) end) do
+      digits when length(digits) == 16 -> {:ok, pt, nil}
+      digits -> if 1 in digits, do: {:ok, pt, digits}, else: {:ok, nil, nil}
     end
   end
 end

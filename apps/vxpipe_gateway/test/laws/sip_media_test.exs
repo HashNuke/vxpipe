@@ -39,6 +39,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
     )
   end
 
+  laws "SIP negotiated keypad" do
+    law(restricted(), expects: not RTP.permitted_digit?(false, false))
+    law(duplicate(), expects: not RTP.permitted_digit?(true, true))
+    law(first_allowed(), expects: RTP.permitted_digit?(true, false))
+  end
+
   # Booleans denote the intersection of offered and usable codecs.
   # Native codec correctness and pacing are verified outside the model.
   laws "SIP negotiated speech" do

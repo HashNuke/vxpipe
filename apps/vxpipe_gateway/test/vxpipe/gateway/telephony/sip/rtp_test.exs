@@ -71,6 +71,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
     assert_receive {:vxpipe_playback_ack, ^ref, {:error, :stream_unavailable}}
   end
 
+  test "a valid telephone event outside the agreed set cannot trigger a digit" do
+    state = RTP.new(Map.put(@peer, :digits, [1, 3, 4, 5]))
+    assert {:drop, _} = RTP.receive_packet(state, @source, digit(4))
+  end
+
   test "a repeated RFC 4733 end packet produces one keypad action" do
     state = RTP.new(@peer)
     assert {:digit, "#", state} = RTP.receive_packet(state, @source, digit(4))

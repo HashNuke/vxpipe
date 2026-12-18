@@ -153,7 +153,12 @@ class Answer:
         result = negotiate(self.cfg, offer, incoming=True)
         codec = "g722" if result.speech == (9,) else "pcmu"
         answer = render(
-            self.cfg.bind, media.audio.getsockname()[1], media.key, codec, result.event
+            self.cfg.bind,
+            media.audio.getsockname()[1],
+            media.key,
+            codec,
+            result.event,
+            result.digits,
         ).replace("a=crypto:1 ", f"a=crypto:{tag} ")
         d.target = msg.headers["from"]
         d.origin = msg.headers["to"] + ";tag=" + secrets.token_hex(10)

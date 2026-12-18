@@ -15,15 +15,17 @@ class Agreement:
     key: bytes
     speech: tuple[int, ...]
     event: int | None
+    digits: tuple[int, ...]
 
 
-def offer(ip, port, key, codec="pcmu", event=101):
+def offer(ip, port, key, codec="pcmu", event=101, digits=None):
     pts = MODES[codec]
     formats = " ".join(map(str, pts))
     maps = "".join(f"a=rtpmap:{pt} {NAMES[pt]}/8000\r\n" for pt in pts)
     if event:
+        tones = ",".join(map(str, digits)) if digits and len(digits) < 16 else "0-15"
         formats += f" {event}"
-        maps += f"a=rtpmap:{event} telephone-event/8000\r\na=fmtp:{event} 0-15\r\n"
+        maps += f"a=rtpmap:{event} telephone-event/8000\r\na=fmtp:{event} {tones}\r\n"
     return (
         f"v=0\r\no=- {secrets.randbits(48)} 1 IN IP4 {ip}\r\ns=-\r\nc=IN IP4 {ip}\r\nt=0 0\r\n"
         f"m=audio {port} RTP/SAVP {formats}\r\n{maps}"
@@ -122,7 +124,13 @@ def negotiate(cfg, sdp, *, incoming=False):
                 raise ValueError
             if line.startswith("a=maxptime:") and int(line.split(":")[1]) < 20:
                 raise ValueError
-        return Agreement(port, key, speech, event if 1 in digits else None)
+        return Agreement(
+            port,
+            key,
+            speech,
+            event if 1 in digits else None,
+            tuple(sorted(digits.intersection(range(16)))),
+        )
     except ValueError:
         raise ValueError("unapproved PBX media answer") from None
 
