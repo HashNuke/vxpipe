@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { accessMeta } from "./accessMeta";
+import { accessMeta } from "../accessMeta";
 
 const meta = {
   ...accessMeta,
-  title: "Vxpipe/Console/Settings/Installation",
+  title: "Vxpipe/Console/Installation/Settings",
   args: { ...accessMeta.args, initialPath: "/platform/installation" },
   parameters: { layout: "fullscreen", docs: { description: { component:
     "Installation URL workflow for review. Saves and permissions are simulated in memory; no backend changes, OAuth registrations or DNS changes occur. Reload to reset." } } },
