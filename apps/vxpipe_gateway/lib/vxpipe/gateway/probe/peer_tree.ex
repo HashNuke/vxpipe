@@ -7,10 +7,10 @@ defmodule Vxpipe.Gateway.Probe.PeerTree do
   def start_link(args), do: Supervisor.start_link(__MODULE__, args)
 
   @impl true
-  def init({owner, session}) do
+  def init({owner, session, role}) do
     children = [
       Supervisor.child_spec({PeerConnection, []}, restart: :temporary, significant: true),
-      Supervisor.child_spec({Peer, {self(), owner, session}},
+      Supervisor.child_spec({Peer, {self(), owner, session, role}},
         restart: :temporary,
         significant: true
       )
