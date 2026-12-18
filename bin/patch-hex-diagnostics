@@ -18,7 +18,7 @@ PATCHES = [
         "72f779eb0f3c1e70f5d0aea87e18f1e9a35ef3bc61fce54210a3fe9dce836478",
         [(b"calloc(sizeof(char), 256)", b"calloc(256, sizeof(char))")],
     ),
-    # Sipper f439e6d ignores :port on outgoing TLS sockets. Asterisk can reuse
+    # Sipper 25a9eb3 ignores :port on outgoing TLS sockets. Asterisk can reuse
     # a verified flow only when its advertised Contact has the same source
     # port. Opt in with an explicit matching bind and advertised port. Keep
     # the default dynamic port for other accounts, including Telnyx.
@@ -50,7 +50,7 @@ PATCHES = [
             ),
         ],
     ),
-    # Sipper f439e6d's standard TLS dialog parser rejects Asterisk's legacy
+    # Sipper 25a9eb3's standard TLS dialog parser rejects Asterisk's legacy
     # transport=tls Contact. Keep the Contact on the wire, but route ACK and
     # BYE through the named TLS proxy at the exact approved private socket.
     # Leave ordinary hop validation, carrier routing and all Route sets alone.
