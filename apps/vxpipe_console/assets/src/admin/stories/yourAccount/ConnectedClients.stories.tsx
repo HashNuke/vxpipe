@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { accessMeta } from "./accessMeta";
-import { AuthenticationStory } from "./AuthenticationStory";
+import { accessMeta } from "../accessMeta";
+import { AuthenticationStory } from "../AuthenticationStory";
 
 const meta = {
   ...accessMeta,
-  title: "Vxpipe/Console/Settings/Your connections",
+  title: "Vxpipe/Console/Your Account/Connections",
   args: { ...accessMeta.args, initialPath: "/account/connections", connectionsScenario: "connected" },
   argTypes: { ...accessMeta.argTypes, connectionsScenario: { control: "select", options: ["connected", "empty", "loading", "unavailable", "revoke-failure", "revoking"] } },
   parameters: { docs: { description: { component: "The production Settings sidebar, connections page and revocation confirmation with local display data and callbacks. No real credentials are revoked." } } },
