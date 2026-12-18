@@ -112,3 +112,18 @@ test("an unacknowledged save reloads the actual scope before allowing another ed
   expect(dialog.queryByLabelText("Field 2")).toBeNull();
   expect(dialog.getByLabelText("Field 1")).toHaveValue("contact.name");
 });
+
+test("the variable editor restores its list and focus after a failed load", async () => {
+  const api = client();
+  vi.mocked(api.list).mockResolvedValue({ keys: [{ ...key, canManageVariables: true }], kinds: ["calls"], page: 1, hasNext: false });
+  vi.mocked(api.variableGrants).mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue([]);
+  render(<ApiKeysPage api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Variable access for Backend" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(await dialog.findByRole("button", { name: "Try again" }));
+  fireEvent.click(await dialog.findByRole("button", { name: "Add flow" }));
+  expect(dialog.getByRole("heading", { name: "Add flow" })).toHaveFocus();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(dialog.getByRole("heading", { name: "Variable access" })).toHaveFocus();
+  expect(dialog.getByText("This key cannot update any variables yet.")).toBeVisible();
+});
