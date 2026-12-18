@@ -74,7 +74,6 @@ function TelnyxConnectionForm({
   canEditCredentials = true, canEditApplication = true,
   onClose, onSave, onTest,
 }: TelnyxConnectionDialogProps) {
-  const id = useId();
   const tenant = scope.kind === "tenant";
   const selected = connections.find(item => item.provider === "telnyx");
   const platform = platformConnections.find(item => item.provider === "telnyx");
@@ -90,10 +89,6 @@ function TelnyxConnectionForm({
   const [error, setError] = useState<string | null>(null);
   const [applicationError, setApplicationError] = useState(false);
   const [testResult, setTestResult] = useState<CredentialTestResult | { status: "testing" } | null>(null);
-  const fieldsRef = useRef<HTMLDivElement>(null);
-  const editRef = useRef<HTMLButtonElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const applicationRef = useRef<HTMLInputElement>(null);
   const [serverMessage, setServerMessage] = useState(state.message);
   useEffect(() => {
     if (state.message) {
@@ -119,15 +114,6 @@ function TelnyxConnectionForm({
       ? effectiveConnection.telephonyPublicKeyConfigured ? ["apiKey", "publicKey"] : ["apiKey"]
       : []
   );
-
-  useEffect(() => {
-    if (bodyRef.current?.closest("[inert]")) return;
-    if (credentialsChanged) fieldsRef.current?.querySelector("input")?.focus();
-    else if (!inheritedCredentials && editRef.current) editRef.current.focus();
-    else if (selected) bodyRef.current?.closest("[role=dialog]")
-      ?.querySelector<HTMLButtonElement>("[aria-label='Close dialog']")?.focus();
-    else applicationRef.current?.focus();
-  }, [credentialsChanged, inheritedCredentials, selected]);
 
   function clearFeedback() {
     setError(null);
@@ -166,7 +152,7 @@ function TelnyxConnectionForm({
   };
   const updatingCredentials = credentialsChanged && (!savedOwn || Object.keys(credentialChanges).length > 0);
 
-  function save() {
+  function save(focusApplication: () => void) {
     clearFeedback();
     const resolvedApplication = inheritedApplication ? platformApplicationId : application.trim();
     const nextApplication = inheritedApplication ? null : resolvedApplication || null;
@@ -182,7 +168,7 @@ function TelnyxConnectionForm({
           (tenant && !inheritedApplication && resolvedApplication === platformApplicationId)) {
         setError("Enter a separate Voice API application ID without spaces.");
         setApplicationError(true);
-        applicationRef.current?.focus();
+        focusApplication();
         return;
       }
     }
@@ -235,61 +221,135 @@ function TelnyxConnectionForm({
     : testResult?.status === "valid" ? { kind: "success" as const, text: "Credentials tested successfully." }
       : null;
 
+  return <TelnyxConnectionView
+    credentials={{
+      selected, inherited: inheritedCredentials, savedFields, hints: effectiveConnection?.secretHints,
+      usePlatform: canEditCredentials && tenant && !inheritedCredentials && platform ? usePlatformCredentials : undefined,
+      override: canReplaceCredentials && inheritedCredentials ? editCredentials : undefined,
+      edit: canReplaceCredentials && savedOwn ? editingCredentials ? keepSaved : editCredentials : undefined,
+      draft: credentialsChanged ? {
+        apiKey, publicKey, savedOwn: !!savedOwn,
+        changeKey: value => { setApiKey(value); clearFeedback(); },
+        changePublicKey: value => { setPublicKey(value); clearFeedback(); },
+      } : undefined,
+    }}
+    application={{
+      platform: inheritedApplication || !tenant, value: inheritedApplication ? platformApplicationId : application,
+      invalid: applicationError, webhookUrl,
+      change: canEditApplication && !inheritedApplication
+        ? value => { setApplication(value); setApplicationError(false); clearFeedback(); } : undefined,
+      override: canEditApplication && inheritedApplication
+        ? () => { setInheritedApplication(false); clearFeedback(); } : undefined,
+      usePlatform: canEditApplication && tenant && !inheritedApplication && inheritedCredentials && platformApplicationId
+        ? () => { setInheritedApplication(true); setApplicationError(false); clearFeedback(); } : undefined,
+    }}
+    pending={pending} testing={testing} saving={state.status === "submitting"} feedback={feedback}
+    test={canEditCredentials && (credentialId || credentialsChanged) && onTest
+      ? testResult?.status === "unsupported" ? "unsupported" : testCredentials : undefined}
+    onSave={save} onClose={onClose}
+  />;
+}
+
+export function TelnyxConnectionView({
+  credentials, application, pending, testing, saving, feedback, test, onClose, onSave,
+}: {
+  credentials: {
+    selected?: SetupConnection;
+    inherited: boolean;
+    savedFields: CredentialField[];
+    hints?: SetupConnection["secretHints"];
+    usePlatform?: () => void;
+    override?: () => void;
+    edit?: () => void;
+    draft?: {
+      apiKey: string; publicKey: string; savedOwn: boolean;
+      changeKey: (value: string) => void; changePublicKey: (value: string) => void;
+    };
+  };
+  application: {
+    platform: boolean; value: string; invalid: boolean; webhookUrl?: string | null;
+    change?: (value: string) => void; override?: () => void; usePlatform?: () => void;
+  };
+  pending: boolean;
+  testing: boolean;
+  saving: boolean;
+  feedback?: { text: string; kind: "error" | "success" } | null;
+  test?: "unsupported" | (() => void);
+  onClose: () => void;
+  onSave: (focusApplication: () => void) => void;
+}) {
+  const id = useId();
+  const { selected, inherited: inheritedCredentials, savedFields, draft } = credentials;
+  const credentialsChanged = !!draft;
+  const { webhookUrl } = application;
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const applicationRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (bodyRef.current?.closest("[inert]")) return;
+    if (credentialsChanged) fieldsRef.current?.querySelector("input")?.focus();
+    else if (!inheritedCredentials && editRef.current) editRef.current.focus();
+    else if (selected) bodyRef.current?.closest("[role=dialog]")
+      ?.querySelector<HTMLButtonElement>("[aria-label='Close dialog']")?.focus();
+    else applicationRef.current?.focus();
+  }, [credentialsChanged, inheritedCredentials, selected]);
+
   return (
-    <form className="connection-form" noValidate onSubmit={event => { event.preventDefault(); save(); }}>
+    <form className="connection-form" noValidate onSubmit={event => { event.preventDefault(); onSave(() => applicationRef.current?.focus()); }}>
       <div className="connection-body" ref={bodyRef}>
         <section aria-labelledby={`${id}-credentials`}>
           <div className="connection-heading">
             <h3 id={`${id}-credentials`}>Credentials</h3>
             <div className="connection-actions">
-              {canEditCredentials && tenant && !inheritedCredentials && platform ? <Button type="button" variant="ghost" aria-label="Use platform default for credentials" disabled={pending} onClick={usePlatformCredentials}>Use platform default</Button> : null}
-              {canReplaceCredentials && (inheritedCredentials ? <Button type="button" variant="ghost" aria-label="Override credentials" disabled={pending} onClick={editCredentials}>Override</Button>
-                : savedOwn ? <Button ref={editRef} data-connection-edit type="button" variant="ghost" aria-label={editingCredentials ? undefined : "Edit credentials"} disabled={pending}
-                  onClick={editingCredentials ? keepSaved : editCredentials}>{editingCredentials ? "Keep saved" : "Edit"}</Button> : null)}
+              {credentials.usePlatform ? <Button type="button" variant="ghost" aria-label="Use platform default for credentials" disabled={pending} onClick={credentials.usePlatform}>Use platform default</Button> : null}
+              {credentials.override ? <Button type="button" variant="ghost" aria-label="Override credentials" disabled={pending} onClick={credentials.override}>Override</Button>
+                : credentials.edit ? <Button ref={editRef} data-connection-edit type="button" variant="ghost" aria-label={draft ? undefined : "Edit credentials"} disabled={pending}
+                  onClick={credentials.edit}>{draft ? "Keep saved" : "Edit"}</Button> : null}
             </div>
           </div>
           {credentialsChanged ? <div className="connection-fields" ref={fieldsRef}>
-            <TelnyxCredentialFields value={apiKey} disabled={pending} onChange={value => { setApiKey(value); clearFeedback(); }}
-              placeholder={savedOwn && savedFields.includes("apiKey") ? "Leave blank to keep saved API key" : "Enter API key"}
-              showPublicKey publicKey={publicKey}
-              publicKeyPlaceholder={savedOwn && savedFields.includes("publicKey") ? "Leave blank to keep saved Public key" : "Enter public key"}
-              onPublicKeyChange={value => { setPublicKey(value); clearFeedback(); }} />
+            <TelnyxCredentialFields value={draft.apiKey} disabled={pending} onChange={draft.changeKey}
+              placeholder={draft.savedOwn && savedFields.includes("apiKey") ? "Leave blank to keep saved API key" : "Enter API key"}
+              showPublicKey publicKey={draft.publicKey}
+              publicKeyPlaceholder={draft.savedOwn && savedFields.includes("publicKey") ? "Leave blank to keep saved Public key" : "Enter public key"}
+              onPublicKeyChange={draft.changePublicKey} />
           </div> : inheritedCredentials && !savedFields.length
             ? <p className="connection-hint">This tenant uses the platform credentials.</p>
-            : <CredentialSummary fields={["apiKey", "publicKey"]} saved={savedFields} hints={effectiveConnection?.secretHints} />}
+            : <CredentialSummary fields={["apiKey", "publicKey"]} saved={savedFields} hints={credentials.hints} />}
         </section>
 
         <section aria-labelledby={`${id}-voice`}>
           <div className="connection-heading">
             <div><h3 id={`${id}-voice`}>Voice application</h3><p className="connection-source">
-              {inheritedApplication || !tenant ? <Building2 size={13} aria-hidden="true" /> : null}
-              {inheritedApplication || !tenant ? "Platform default" : "Tenant override"}
+              {application.platform ? <Building2 size={13} aria-hidden="true" /> : null}
+              {application.platform ? "Platform default" : "Tenant override"}
             </p></div>
-            {canEditApplication && (inheritedApplication ? <Button type="button" aria-label="Override voice application" disabled={pending} onClick={() => { setInheritedApplication(false); clearFeedback(); applicationRef.current?.focus(); }}>Override</Button>
-              : tenant && inheritedCredentials && platformApplicationId ? <Button type="button" aria-label="Use platform default for voice application" disabled={pending}
-                onClick={() => { setInheritedApplication(true); setApplicationError(false); clearFeedback(); }}>Use platform default</Button> : null)}
+            {application.override ? <Button type="button" aria-label="Override voice application" disabled={pending} onClick={() => { application.override?.(); applicationRef.current?.focus(); }}>Override</Button>
+              : application.usePlatform ? <Button type="button" aria-label="Use platform default for voice application" disabled={pending}
+                onClick={application.usePlatform}>Use platform default</Button> : null}
           </div>
           <label className="connection-field" htmlFor={`${id}-application`}>Voice API application ID
           <input id={`${id}-application`} ref={applicationRef} className={`${credentialInputClass} connection-application-value`}
-            value={inheritedApplication ? platformApplicationId : application} readOnly={inheritedApplication || !canEditApplication} disabled={pending}
-            maxLength={128} spellCheck={false} placeholder="Enter application ID" aria-invalid={applicationError}
+            value={application.value} readOnly={!application.change} disabled={pending}
+            maxLength={128} spellCheck={false} placeholder="Enter application ID" aria-invalid={application.invalid}
             aria-describedby={`${id}-application-hint`}
-            onChange={event => { setApplication(event.target.value); setApplicationError(false); clearFeedback(); }} /></label>
+            onChange={event => application.change?.(event.target.value)} /></label>
           <p id={`${id}-application-hint`} className="connection-hint">
-            {inheritedApplication || !tenant ? "Shared across tenants. Each phone number routes to its assigned flow." : "Use a separate voice application for this tenant."}
+            {application.platform ? "Shared across tenants. Each phone number routes to its assigned flow." : "Use a separate voice application for this tenant."}
           </p>
           {webhookUrl ? <div className="connection-webhook"><TelnyxWebhookField key={webhookUrl} url={webhookUrl} /></div> : null}
         </section>
       </div>
       <ConnectionMessage message={feedback} />
       <footer className="connection-footer">
-        {canEditCredentials && (credentialId || credentialsChanged) && onTest ? testResult?.status === "unsupported"
+        {test ? test === "unsupported"
           ? <UnsupportedCredentialTestButton />
-          : <CredentialTestButton className="mr-auto" testing={testing} disabled={pending} onClick={() => void testCredentials()} />
+          : <CredentialTestButton className="mr-auto" testing={testing} disabled={pending} onClick={test} />
           : null}
         <span className="sr-only" aria-live="polite">{testing ? "Testing credentials…" : ""}</span>
         <Button type="button"  variant="ghost" disabled={pending} onClick={onClose}>Cancel</Button>
-        <Button variant="primary" type="submit" disabled={pending}>{state.status === "submitting" ? "Saving…" : "Save"}</Button>
+        <Button variant="primary" type="submit" disabled={pending}>{saving ? "Saving…" : "Save"}</Button>
       </footer>
     </form>
   );
