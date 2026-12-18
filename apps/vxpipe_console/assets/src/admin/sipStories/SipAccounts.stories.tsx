@@ -11,13 +11,17 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Integrations: Story = { args: { page: "integrations" } };
-export const AddAccount: Story = { args: { page: "integrations", open: true } };
+export const AddAccount: Story = {
+  args: { page: "integrations" },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Connect SIP" }));
+  },
+};
 export const ManageAccount: Story = {
   args: { page: "integrations" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const library = canvas.getByText("Library", { selector: "h3" }).closest("article")!;
-    await userEvent.click(within(library).getByRole("button", { name: "Manage" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Manage Library" }));
   },
 };
 async function openSettings(canvasElement: HTMLElement) {

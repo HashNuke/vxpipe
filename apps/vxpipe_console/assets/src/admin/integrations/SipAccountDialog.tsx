@@ -76,11 +76,9 @@ export function AccountForm({
   account,
   close,
   save,
-  preview = false,
 }: {
   account?: Account;
   close: () => void;
-  preview?: boolean;
   save: (account: Account, password: string) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(!account);
@@ -215,9 +213,7 @@ export function AccountForm({
               </details>
               <p className="flex items-start gap-2 rounded-md bg-muted p-3 text-xs leading-5 text-muted-foreground">
                 <LockKeyhole className="mt-0.5 size-4 shrink-0" />
-                {preview
-                  ? "Preview only. Use sample values. Registration is simulated and passwords are discarded."
-                  : "Use a server approved by your administrator. Calls use TLS and encrypted audio."}
+                Use a server approved by your administrator. Calls use TLS and encrypted audio.
               </p>
             </div>
             {issue && <p role="alert" className="shrink-0 border-t px-5 py-3 text-sm text-destructive">{issue}</p>}
