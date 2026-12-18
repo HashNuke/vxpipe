@@ -54,4 +54,12 @@ defmodule Vxpipe.Gateway.Laws.ProbePlaybackTest do
     law(dry(), expects: next_interval(0, 60, 0) == 20)
     law(steady(), expects: next_interval(0, 0, 3) == 20)
   end
+
+  def full_window?(retained, observed, breaks), do: retained == observed and breaks == 0
+
+  laws "a contiguous excerpt alone never certifies a broken window" do
+    law(intact(), expects: full_window?(50, 50, 0))
+    law(broken(), expects: not full_window?(47, 47, 1))
+    law(short(), expects: not full_window?(32, 47, 0))
+  end
 end

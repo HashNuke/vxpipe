@@ -23,6 +23,61 @@ def _advances(before, after, step, modulus):
     return after == expected or before < modulus and after == expected % modulus
 
 
+def _contiguous(before, after):
+    if not _advances(before.get("sequence"), after.get("sequence"), 1, 65536):
+        return False
+    rate = before["rate"]
+    clock = before.get("clock_rate", rate)
+    ticks, remainder = divmod(before.get("samples", 0) * clock, rate)
+    return not remainder and _advances(
+        before.get("timestamp"), after.get("timestamp"), ticks, 1 << 32
+    )
+
+
+def _longest_run(packets):
+    """For stateless audio only, retain one contiguous interval after packet loss."""
+    if not packets or len(packets) > 512:
+        return packets, 0
+    first = packets[0]
+    if first["codec"] not in ("pcmu", "s16le") or first["channels"] != 1:
+        return packets, 0
+    fields = ("codec", "channels", "rate", "clock_rate", "segment", "epoch")
+    rate = first["rate"]
+    clock = first.get("clock_rate", rate)
+    if (
+        type(rate) is not int
+        or not 8000 <= rate <= 96000
+        or type(clock) is not int
+        or clock <= 0
+    ):
+        raise ValueError("invalid audio clock")
+    for p in packets:
+        if p.get("clock_rate", rate) != clock:
+            raise ValueError("inconsistent clock rate")
+        if any(p.get(k) != first.get(k) for k in fields) or p.get("filtered_tail"):
+            return packets, 0
+        for key in ("sequence", "timestamp"):
+            value = p.get(key)
+            if (value is None) != (first.get(key) is None) or (
+                value is not None and type(value) is not int
+            ):
+                raise ValueError("inconsistent packet coordinates")
+        if "samples" not in p:
+            return packets, 0
+        count = p["samples"]
+        if type(count) is not int or count <= 0 or count * clock % rate:
+            raise ValueError("invalid packet duration")
+    edges = [0]
+    for i, (before, after) in enumerate(itertools.pairwise(packets), 1):
+        if not _contiguous(before, after):
+            edges.append(i)
+    if len(edges) == 1:
+        return packets, 0
+    edges.append(len(packets))
+    runs = (packets[i:j] for i, j in itertools.pairwise(edges))
+    return max(runs, key=lambda run: sum(p["samples"] for p in run)), len(edges) - 2
+
+
 def decode(packets):
     if not packets or len(packets) > 512:
         return None
@@ -42,15 +97,8 @@ def decode(packets):
     codec, rate, channels, _, clock, _ = formats.pop()
     if rate <= 0 or clock <= 0:
         return None
-    for before, after in itertools.pairwise(packets):
-        if not _advances(before.get("sequence"), after.get("sequence"), 1, 65536):
-            return None
-        # Converted samples can retain the original sender's timestamp clock.
-        ticks, remainder = divmod(before.get("samples", 0) * clock, rate)
-        if remainder or not _advances(
-            before.get("timestamp"), after.get("timestamp"), ticks, 1 << 32
-        ):
-            return None
+    if not all(_contiguous(a, b) for a, b in itertools.pairwise(packets)):
+        return None
     if codec == "pcmu" and rate == 8000:
         decoder = PcmuDecoder()
     elif codec == "opus" and rate == 48000:
@@ -278,39 +326,64 @@ class Evidence:
                 stages[key] = Audio(samples[-window * rate :], rate)
         for entry in capture.get("stages", []):
             key = entry["stage"]
-            packets = _recent_segment(entry["windows"], window)
-            epochs[key] = {p.get("epoch") for p in packets}
-            metadata[key] = {
-                "coverage": entry["coverage"],
-                "frames": entry.get("frames", len(entry["windows"])),
-                "excluded": entry.get("excluded", 0),
-                "observer_dropped": entry.get("observer_dropped", 0),
-                "filtered_tail": any(p.get("filtered_tail") for p in packets),
-                "epochs": len(epochs[key]),
-                # The server increments the stage segment on every exclusion or
-                # observer drop. A cumulative hold may predate this entire window.
-                "current_segment": bool(packets)
-                and packets[-1].get("segment")
-                == entry.get("excluded", 0) + entry.get("observer_dropped", 0),
-            }
-            if packets:
-                metadata[key].update(
-                    first_us=packets[0]["at_us"],
-                    last_us=packets[-1]["at_us"],
-                    codec=packets[0]["codec"],
-                    rate=packets[0]["rate"],
-                    clock_rate=packets[0].get("clock_rate", packets[0]["rate"]),
-                )
             try:
+                packets = _recent_segment(entry["windows"], window)
+                epochs[key] = {p.get("epoch") for p in packets}
+                metadata[key] = {
+                    "coverage": entry["coverage"],
+                    "frames": entry.get("frames", len(entry["windows"])),
+                    "excluded": entry.get("excluded", 0),
+                    "observer_dropped": entry.get("observer_dropped", 0),
+                    "filtered_tail": any(p.get("filtered_tail") for p in packets),
+                    "epochs": len(epochs[key]),
+                    # The server increments the stage segment on every exclusion or
+                    # observer drop. A cumulative hold may predate this entire window.
+                    "current_segment": bool(packets)
+                    and packets[-1].get("segment")
+                    == entry.get("excluded", 0) + entry.get("observer_dropped", 0),
+                }
+                if self.sip and entry["coverage"] in ("partial", "observed"):
+                    packets, breaks = _longest_run(packets)
+                    if breaks:
+                        metadata[key].update(
+                            coverage="partial",
+                            discontinuities=breaks,
+                            retained_frames=len(packets),
+                        )
+                if packets:
+                    metadata[key].update(
+                        first_us=packets[0]["at_us"],
+                        last_us=packets[-1]["at_us"],
+                        codec=packets[0]["codec"],
+                        rate=packets[0]["rate"],
+                        clock_rate=packets[0].get("clock_rate", packets[0]["rate"]),
+                    )
                 audio = decode(packets)
-            except (ValueError, KeyError, av.error.FFmpegError):
+            except (
+                ValueError,
+                KeyError,
+                TypeError,
+                OverflowError,
+                av.error.FFmpegError,
+            ):
+                epochs.setdefault(key, {None})
+                windows = entry.get("windows")
+                metadata[key] = {
+                    "coverage": "unavailable",
+                    "frames": entry.get(
+                        "frames", len(windows) if isinstance(windows, list) else 0
+                    ),
+                    "excluded": entry.get("excluded", 0),
+                    "observer_dropped": entry.get("observer_dropped", 0),
+                    "epochs": len(epochs[key] - {None}),
+                }
                 audio = None
             if audio and len(audio.samples) > window * audio.rate:
                 audio = Audio(audio.samples[-window * audio.rate :], audio.rate)
             elif (
                 audio
                 and capture.get("status") == "finished"
-                and entry["coverage"] == "observed"
+                and metadata[key]["coverage"] == "observed"
                 and metadata[key]["frames"] == len(packets)
             ):
                 complete.add(key)
