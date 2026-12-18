@@ -10,7 +10,7 @@ import { LatencyRowDetails, LatencySummaryCell, LatencyTurnCells } from "./Laten
 import { bargeInLabel, endOfTurnLabel, latencyColumnDescriptions, latencyRows, type LatencyRow } from "./latencyRows.js";
 import { DecisionsDetails } from "./DecisionsDetails.js";
 import { groupDecisions, type DecisionsGroup } from "./decisionsMetrics.js";
-import { useLatencyRows } from "./useLatencyRows.js";
+import { useLatencyRows, type LatencyRowsState } from "./useLatencyRows.js";
 
 /** Optional authorized diagnostics shown as VAD rows; failures never hide the call's metrics. */
 export interface MetricsLatency {
@@ -188,20 +188,31 @@ function metricColumns(metrics: readonly Metric[], latency: boolean) {
   }));
 }
 
-export function Metrics({
-  snapshot,
-  theme,
-  latency,
-  onShowGuardrail,
-}: {
+type MetricsProps = {
   snapshot: ConsoleSnapshot;
   theme: "light" | "dark";
-  latency?: MetricsLatency;
   onShowGuardrail?: (evaluationId: string) => void;
-}) {
+};
+
+export function Metrics({ latency, ...props }: MetricsProps & { latency?: MetricsLatency }) {
   const diagnostics = useLatencyRows(latency?.loader, latency?.live ?? false);
-  const latencyData = useMemo(() => latencyRows(diagnostics.runs, diagnostics.turns, diagnostics.truncatedRuns),
-    [diagnostics.runs, diagnostics.turns, diagnostics.truncatedRuns]);
+  return <MetricsView {...props} diagnostics={diagnostics} showDiagnosticsStatus={!!latency}
+    onTranscript={latency?.onTranscript} allowRefresh={!!latency && !latency.live} />;
+}
+
+export function MetricsView({
+  snapshot, theme, diagnostics, onShowGuardrail, onTranscript, allowRefresh, showDiagnosticsStatus = true,
+}: MetricsProps & {
+  diagnostics?: LatencyRowsState;
+  onTranscript?: (messageId: string) => void;
+  allowRefresh?: boolean;
+  showDiagnosticsStatus?: boolean;
+}) {
+  const runs = diagnostics?.runs;
+  const turns = diagnostics?.turns;
+  const truncated = diagnostics?.truncatedRuns;
+  const latencyData = useMemo(() => runs && turns && truncated ? latencyRows(runs, turns, truncated) : [],
+    [runs, turns, truncated]);
   const decisions = useMemo(() => groupDecisions(snapshot.guardrails ?? [], snapshot.metrics), [snapshot.guardrails, snapshot.metrics]);
   const columns = metricColumns([...decisions.otherMetrics, ...decisions.groups.flatMap(group => [...group.metrics.values()].flat())],
     latencyData.length > 0);
@@ -218,7 +229,7 @@ export function Metrics({
   const expandable = rows.filter((row) => row.latency ? row.latency.turns.length > 0 :
     !("capability" in row.scope && row.scope.capability === "STT") &&
     [...row.metrics.values()].some((values) => values.length > 1));
-  const latencyStatus = latency && <LatencyStatus diagnostics={diagnostics} />;
+  const latencyStatus = showDiagnosticsStatus && diagnostics && <LatencyStatus diagnostics={diagnostics} />;
   const anyExpanded = expandable.some((row) => expanded.has(row.key));
   const allExpanded = expandable.every((row) => expanded.has(row.key));
 
@@ -238,7 +249,7 @@ export function Metrics({
         <span>{anyExpanded ? (allExpanded ? "Individual measurements" : "Summary + individual measurements") :
           latencyData.length > 0 ? "Median · Avg · Total (VAD: Median · p95)" : "Median · Avg · Total"}</span>
         <div className="vx-metric-toolbar-actions">
-        {latency && !latency.live && diagnostics.loaded && !diagnostics.error && diagnostics.runs.length > 0 &&
+        {allowRefresh && diagnostics?.loaded && !diagnostics.error && diagnostics.runs.length > 0 &&
           <button type="button" className="vx-metric-expand-toggle" onClick={diagnostics.reload}
             disabled={diagnostics.loading}>Refresh diagnostics</button>}
         <button type="button" className="vx-metric-expand-toggle" aria-controls={tableId}
@@ -306,7 +317,7 @@ export function Metrics({
                     {row.latency && column.label in latencyColumnDescriptions ? (expanded.has(row.key) ?
                       <LatencyTurnCells row={row.latency} label={column.label} target={row.accessibleName}
                         participantName={row.participantName ?? row.latency.participantId} theme={theme}
-                        name={participantName} messages={snapshot.messages} onTranscript={latency?.onTranscript} /> :
+                        name={participantName} messages={snapshot.messages} onTranscript={onTranscript} /> :
                       <LatencySummaryCell row={row.latency} label={column.label} target={row.accessibleName} />) :
                     !expanded.has(row.key) && (row.metrics.get(column.label)?.length ?? 0) > 1 ?
                       <MetricSummary metrics={row.metrics.get(column.label)!} label={column.label}
@@ -338,7 +349,7 @@ export function Metrics({
   );
 }
 
-function LatencyStatus({ diagnostics }: { diagnostics: ReturnType<typeof useLatencyRows> }) {
+function LatencyStatus({ diagnostics }: { diagnostics: LatencyRowsState }) {
   const retry = <button type="button" className="vx-metric-expand-toggle" onClick={diagnostics.reload}
     disabled={diagnostics.loading}>Retry diagnostics</button>;
   if (diagnostics.error === "denied") return <div className="vx-metric-latency-status" role="alert">

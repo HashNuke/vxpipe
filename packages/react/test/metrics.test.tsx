@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Metric } from "@vxpipe/core";
-import { Metrics } from "../src/Metrics.js";
+import { Metrics, MetricsView } from "../src/Metrics.js";
 import { createFixtureController } from "../stories/fixtureClient.js";
 
 function metric(value: number | null, unit = "milliseconds"): Metric {
@@ -72,4 +72,15 @@ test("STT stays one summarized row per participant when all other metrics expand
   expect(screen.getAllByRole("rowheader", { name: /^STT,/ })).toHaveLength(2);
   expect(screen.queryByRole("button", { name: /(?:Expand|Collapse) metrics for STT/ })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "TTFT for LLM, Assistant: 100 ms" })).toBeVisible();
+});
+
+test("the metrics view can retry unavailable diagnostics without a latency loader", () => {
+  const reload = vi.fn();
+  render(<MetricsView snapshot={snapshot([])} theme="dark" diagnostics={{
+    runs: [], turns: new Map(), truncatedRuns: new Set(), loaded: false, loading: false,
+    error: "unavailable", reload,
+  }} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Latency diagnostics could not be loaded.");
+  fireEvent.click(screen.getByRole("button", { name: "Retry diagnostics" }));
+  expect(reload).toHaveBeenCalledOnce();
 });
