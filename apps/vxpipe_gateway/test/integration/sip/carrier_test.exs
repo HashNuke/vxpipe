@@ -253,6 +253,21 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     loopback(dir, carrier_mode(:answer, "g722"), :srtp)
   end
 
+  @tag :integration
+  @tag :tmp_dir
+  test "disabling wideband preserves active audio and the next call uses PCMU on the same trunks",
+       %{tmp_dir: dir} do
+    origin = "+15550001111"
+    destination = "+15550001112"
+    [a, b] = Vxpipe.Gateway.TestSIPCaller.ports(2)
+    {caller, _} = local_trunk("caller", origin, a, b, :srtp)
+    {receiver, _} = local_trunk("receiver", destination, b, a, :srtp)
+    :wideband = carrier_mode(:answer, "g722")
+    check_call(caller, receiver, origin, destination, Path.join(dir, "first"), :rollback)
+    stop_supervised!(TestSIPCall)
+    check_call(caller, receiver, origin, destination, Path.join(dir, "second"), :answer)
+  end
+
   defp loopback(dir, mode, media \\ :loopback) do
     origin = "+15550001111"
     destination = "+15550001112"
@@ -446,7 +461,9 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
       assert_receive {:sip_event, %Event{kind: ^kind, leg_id: ^id}}, 5000
     end
 
-    if mode == :wideband do
+    if mode == :rollback, do: Application.put_env(:vxpipe_gateway, :sip_wideband, [])
+
+    if mode in [:wideband, :rollback] do
       exchange_wideband(incoming, outgoing)
       end_dialogs(:answer, guard)
     else
