@@ -1,7 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 import "../apps/vxpipe_console/assets/src/fonts.css";
 import "../packages/react/src/styles.css";
-import "../packages/react/stories/prototype.css";
 import "../apps/vxpipe_console/assets/src/sample-pages.css";
 import "../apps/vxpipe_console/assets/src/admin/admin.css";
 
