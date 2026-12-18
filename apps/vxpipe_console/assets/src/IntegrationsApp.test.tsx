@@ -71,7 +71,8 @@ test.each([true, false])("saves and reopens a TypeSafe Decisions API key with a 
   const connect = await screen.findByRole("button", { name: "Connect TypeSafe" });
   expect(screen.getByRole("article", { name: "TypeSafe" })).toHaveTextContent("Decisions");
   expect(screen.queryByText("No matching integrations")).not.toBeInTheDocument();
-  fireEvent.click(connect);
+  // Let the provider form finish initializing before typing into the draft.
+  await act(async () => { fireEvent.click(connect); });
   const key = await screen.findByLabelText("API key");
   expect(key).toHaveAttribute("type", "password");
   fireEvent.change(key, { target: { value: "synthetic-typesafe-key" } });

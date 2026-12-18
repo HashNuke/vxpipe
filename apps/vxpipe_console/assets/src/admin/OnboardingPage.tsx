@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Check, Square, SquareCheck, LoaderCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AdminShell } from "./AdminShell";
@@ -54,7 +54,6 @@ const providerOptions: Array<{
 export function OnboardingPage({
   state,
   theme = "dark",
-  onInstallSamples,
   onSelectProviders,
   onSubmitCredential,
   onTestCredential,
@@ -64,7 +63,6 @@ export function OnboardingPage({
 }: {
   state: OnboardingPageState;
   theme?: "dark" | "light";
-  onInstallSamples: () => void;
   onSelectProviders?: (providers: ServiceProvider[]) => void;
   onSubmitCredential?: OnboardingCredentialSubmit;
   onTestCredential?: OnboardingCredentialTest;
@@ -79,7 +77,7 @@ export function OnboardingPage({
   const [exitFailed, setExitFailed] = useState(false);
   const tenantReady = state.tenant.status === "ready";
   const providersValid = serviceControls
-    ? state.samples.status !== "blocked"
+    ? state.servicesReady === true
     : state.providers.length > 0 &&
       state.providers.every((provider) => provider.status === "valid");
 
@@ -94,7 +92,7 @@ export function OnboardingPage({
 
         <ol
           aria-label="Setup progress"
-          className="mb-6 grid border-y border-[var(--admin-line)] sm:grid-cols-3 sm:divide-x sm:divide-[var(--admin-line)]"
+          className="mb-6 grid border-y border-[var(--admin-line)] sm:grid-cols-2 sm:divide-x sm:divide-[var(--admin-line)]"
         >
           <ProgressStep
             complete={tenantReady}
@@ -105,17 +103,6 @@ export function OnboardingPage({
             complete={providersValid}
             label="Services"
             value={providersValid ? "Connected" : tenantReady ? "Next" : "Waiting"}
-          />
-          <ProgressStep
-            complete={state.samples.status === "complete"}
-            label="Sample flow"
-            value={
-              state.samples.status === "complete"
-                ? "Loaded"
-                : providersValid
-                  ? "Optional"
-                  : "Waiting"
-            }
           />
         </ol>
 
@@ -152,17 +139,16 @@ export function OnboardingPage({
         </div>
         </div>
       </main>
-      {tenantReady && <footer className="onboarding-footer" aria-label="Onboarding actions">
+      {tenantReady && onDashboard && <footer className="onboarding-footer" aria-label="Onboarding actions">
         <div className="onboarding-footer-inner">
-        <SampleSection capabilities={state.capabilities} onInstall={onInstallSamples} samples={state.samples} />
-        {onDashboard && <div className="onboarding-dashboard">
+        <div className="onboarding-dashboard">
           {exitFailed && <p role="alert">Could not finish onboarding. Try again.</p>}
           <Button variant="primary" disabled={leaving} onClick={async () => {
             setLeaving(true);
             setExitFailed(false);
             try { await onDashboard(); } catch { setExitFailed(true); } finally { setLeaving(false); }
           }}>{leaving ? "Opening dashboard…" : "Go to dashboard"}<ArrowRight size={16} aria-hidden /></Button>
-        </div>}
+        </div>
         </div>
       </footer>}
       </div>
@@ -373,51 +359,5 @@ function ProviderSetup({
         />
       ) : null}
     </div>
-  );
-}
-
-const pipelineRequirements = [
-  ["llm", "LLM"], ["tts", "Text-to-Speech"], ["stt", "Speech-to-Text"],
-] as const;
-
-function Requirement({ label, connected }: { label: string; connected: boolean }) {
-  const Icon = connected ? SquareCheck : Square;
-  return <span className="onboarding-requirement" role="img" aria-label={`${label}: ${connected ? "connected" : "missing"}`}>
-    <Icon size={14} aria-hidden className={connected ? "requirement-met" : undefined} />{label}
-  </span>;
-}
-
-function SampleSection({
-  capabilities,
-  samples,
-  onInstall,
-}: {
-  capabilities: OnboardingPageState["capabilities"];
-  samples: OnboardingPageState["samples"];
-  onInstall: () => void;
-}) {
-  const [sample] = samples.items;
-  if (!sample) return null;
-  return (
-    <article aria-labelledby="sample-title" className="onboarding-flow-card">
-      <div className="onboarding-flow-heading">
-        <h2 id="sample-title">{sample.name}</h2>
-        {samples.status === "complete" ? <span role="status">Flow created</span> :
-          <Button className="onboarding-create" disabled={samples.status === "blocked" || samples.status === "loading"} onClick={onInstall}>
-            {samples.status === "loading" ? "Creating…" : "Create sample"}
-          </Button>}
-      </div>
-      <p className="onboarding-requirements" aria-live="polite">
-        <span className="onboarding-requirement-group">
-          This requires <Requirement label="Speech-to-Speech" connected={capabilities.includes("s2s")} />
-        </span>
-        <span className="onboarding-requirement-group">
-          <span className="onboarding-or">or</span>
-          {pipelineRequirements.map(([key, label]) =>
-            <Requirement key={key} label={label} connected={capabilities.includes(key)} />)}
-        </span>
-      </p>
-      {samples.status === "error" && <p role="alert">{samples.message}</p>}
-    </article>
   );
 }

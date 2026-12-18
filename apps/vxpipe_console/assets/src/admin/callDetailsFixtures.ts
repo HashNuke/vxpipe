@@ -4,11 +4,12 @@ import {
   type CallDetailsSnapshot,
   type CallRecordingStatus,
   type LocalSessionSnapshot,
+  type ParticipantConnection,
 } from "@vxpipe/core";
 
 import { dataRequestCallFixture } from "./dataRequestCallFixture";
 import { keypadCallFixture } from "./keypadCallFixture";
-import { calls, demoFlow } from "./callFixtures";
+import { calls, demoFlow, directoryItem } from "./callFixtures";
 import type { CallSummary, FlowContext } from "./callTypes";
 import type { CallDetailsPageState } from "./callDetailsTypes";
 import { demoTenant } from "./flowFixtures";
@@ -42,8 +43,10 @@ const longFlow: FlowContext = {
   name: "International delivery rescheduling and customer resolution",
 };
 
+type DetailCall = CallSummary & { callerConnection?: ParticipantConnection };
+
 function snapshot(
-  selectedCall: CallSummary,
+  selectedCall: DetailCall,
   completeness: "complete" | "incomplete" | "unconfirmed",
   content: "default" | "long" | "metrics" = "default",
   recording: CallRecordingStatus = { status: "not_requested" },
@@ -86,9 +89,8 @@ function snapshot(
           role: "caller",
           state: selectedCall.startedAt === null ? "inactive" : ended ? "left" : "listening",
           description: null,
-          connection: { kind: "webrtc" },
+          connection: "callerConnection" in selectedCall ? selectedCall.callerConnection : { kind: "webrtc" },
           capabilities: [
-            { name: "Audio input", provider: "Browser" },
             { name: "Speech to text", provider: "Deepgram", model: "flux-general-en" },
           ],
           systemPrompt: null,
@@ -330,7 +332,7 @@ function liveController(
 }
 
 function readyState(
-  selectedCall: CallSummary,
+  selectedCall: DetailCall,
   completeness: "complete" | "incomplete" | "unconfirmed",
   flow: FlowContext = demoFlow,
   tenant: TenantContext = demoTenant,
@@ -410,5 +412,10 @@ export function callDetailsFixtureForCall(
   flow: FlowContext,
   tenant: TenantContext,
 ): CallDetailsPageState {
-  return readyState(call, call.archiveState, flow, tenant);
+  const { phoneNumber, direction } = directoryItem(call);
+  const callerConnection: ParticipantConnection | undefined = phoneNumber ? { kind: "phone", phoneNumber }
+    : direction === "web" ? { kind: "webrtc" }
+    : call.id === "018f271e-4f94-7209-a69c-3df2d1523a3f" ? { kind: "sip", sipUri: "sip:reader@library.example.test" }
+    : undefined;
+  return readyState({ ...call, callerConnection }, call.archiveState, flow, tenant);
 }

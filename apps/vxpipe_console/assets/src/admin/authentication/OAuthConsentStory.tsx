@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AuthenticationStory } from "../stories/AuthenticationStory";
 import { NavigationJourney } from "../navigation/NavigationJourney";
+import { OAuthUnavailable } from "./OAuthUnavailable";
 import { OAuthConsent, type ClientMetadata, type ConsentStep } from "./OAuthConsent";
 import type { Theme } from "./types";
 type Step = ConsentStep | "connections" | "console";
@@ -41,6 +42,7 @@ export function OAuthConsentStory({
     client_name: longContent ? "Research and operations assistant for the international customer support team" : base.client_name,
     logo_uri: branding === "missing" ? undefined : branding === "broken" ? "https://example.invalid/missing-logo.png" : base.logo_uri,
   };
+  if (step === "unavailable") return <OAuthUnavailable theme={theme} onBack={() => setStep("console")} />;
   if (step === "connections") return <AuthenticationStory theme={theme} initialPath="/account/connections" followLocation={false} />;
   if (step === "console") return <NavigationJourney theme={theme} />;
   const redirectUri = clientKind === "cimd" ? "http://127.0.0.1:1455/callback" : "https://client.example.test/oauth/callback";

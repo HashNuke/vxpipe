@@ -1,6 +1,5 @@
 import type {
   CallDirectoryItem,
-  CallDirection,
   CallSummary,
   FlowCallsPageState,
   FlowContext,
@@ -115,7 +114,7 @@ const flowCalls: Record<string, CallSummary[]> = {
   ],
 };
 
-function directoryItem(call: CallSummary): CallDirectoryItem {
+export function directoryItem(call: CallSummary): CallDirectoryItem {
   const phone = callPhone[call.id] ?? { direction: "unknown", phoneNumber: null };
   return {
     id: call.id,
@@ -124,8 +123,7 @@ function directoryItem(call: CallSummary): CallDirectoryItem {
     flowRevision: call.flowRevision,
     state:
       call.state === "ended" || call.state === "failed" ? "ended" : "ongoing",
-    direction: phone.direction,
-    phoneNumber: phone.phoneNumber,
+    ...phone,
     createdAt: call.createdAt,
     durationMs: call.startedAt && call.endedAt ? Math.max(0, Date.parse(call.endedAt) - Date.parse(call.startedAt)) : null,
   };
@@ -134,9 +132,9 @@ function directoryItem(call: CallSummary): CallDirectoryItem {
 // Remote numbers are projected from the persisted call: the inbound caller
 // for incoming calls, the dialed destination for outgoing calls, and a
 // truthful fallback for browser rows or historical rows without numbers.
-const callPhone: Record<string, { direction: CallDirection; phoneNumber: string | null }> = {
-  "018f27cb-6f87-7d1c-a61f-8873cb667342": { direction: "incoming", phoneNumber: "+15550001001" },
-  "018f27a2-51d5-77c9-a44f-e5c648bf8495": { direction: "incoming", phoneNumber: null },
+const callPhone: Record<string, Pick<CallDirectoryItem, "direction" | "phoneNumber" | "localAccountName" | "localExtension">> = {
+  "018f27cb-6f87-7d1c-a61f-8873cb667342": { direction: "incoming", phoneNumber: "+15550001001", localAccountName: "Library desk", localExtension: "101" },
+  "018f27a2-51d5-77c9-a44f-e5c648bf8495": { direction: "outgoing", phoneNumber: "+15550001002", localAccountName: "Library desk", localExtension: "101" },
   "018f2791-f803-781c-9e96-35cc46d612cc": { direction: "web", phoneNumber: null },
   "018f271e-4f94-7209-a69c-3df2d1523a3f": { direction: "incoming", phoneNumber: null },
   "018f2708-76d2-72f5-885c-d2d62a8a8ea1": { direction: "unknown", phoneNumber: null },

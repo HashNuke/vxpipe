@@ -1,5 +1,5 @@
 defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserSite do
-  @moduledoc "Local fixture microphone endpoints around the existing production playground host."
+  @moduledoc "Local fixture microphone endpoints around the existing test caller host."
   @behaviour Plug
   import Plug.Conn
   alias Vxpipe.Console.Test.StructuredBrowserSite

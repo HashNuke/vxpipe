@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SipReview } from "./SipReview";
-import { AccountDirectory } from "./SipProduction.stories";
+import { AccountDirectory } from "./SipAccounts.stories";
 
 afterEach(() => {
   cleanup();

@@ -126,13 +126,6 @@ defmodule Vxpipe.Console.Router do
   end
 
   scope "/admin/samples" do
-    pipe_through [:browser, :operator_pages, :user_pages]
-
-    get "/pipecat-console", Vxpipe.Console.PageController, :index
-    get "/transfer", Vxpipe.Console.PageController, :index
-  end
-
-  scope "/admin/samples" do
     pipe_through :session_product_api
 
     post "/calls", Vxpipe.Console.SampleCallController, :create
@@ -141,6 +134,8 @@ defmodule Vxpipe.Console.Router do
 
   scope "/" do
     pipe_through :browser
+
+    get "/admin/samples/*path", Vxpipe.Console.CanonicalPageController, :not_found
 
     get "/operator/sign-in", Vxpipe.Console.LegacyOperatorSessionController, :guidance
     post "/operator/session", Vxpipe.Console.LegacyOperatorSessionController, :reject
@@ -228,10 +223,6 @@ defmodule Vxpipe.Console.Router do
 
     post "/onboarding/demo-tenant/complete", Vxpipe.Console.AdminOnboardingController, :complete,
       metadata: %{console_product_api: true}
-
-    post "/onboarding/demo-tenant/samples",
-         Vxpipe.Console.AdminOnboardingController,
-         :install_samples, metadata: %{console_product_api: true}
   end
 
   scope "/api/tenants/:tenant_key/calls" do
@@ -639,10 +630,6 @@ defmodule Vxpipe.Console.Router do
     pipe_through :session_product_api
 
     post "/onboarding/demo-tenant", Vxpipe.Console.AdminOnboardingController, :ensure_demo_tenant
-
-    post "/onboarding/demo-tenant/samples",
-         Vxpipe.Console.AdminOnboardingController,
-         :install_samples
 
     get "/api-keys", Vxpipe.Console.ApiKeyController, :index
     get "/api-keys/tenants", Vxpipe.Console.ApiKeyController, :tenants

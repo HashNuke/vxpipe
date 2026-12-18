@@ -606,7 +606,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
     for payload <- ["{", ~s({"type":"unknown.event"})] do
       {session, wire} = start_ready_session()
       provider = Session.provider(session)
-      monitor = Process.monitor(provider)
+      monitor = monitor_provider(provider)
       TestGPTLiveTransport.deliver_raw(wire, payload)
       assert_receive {:DOWN, ^monitor, :process, ^provider, {:shutdown, :invalid_message}}, 1_000
     end
@@ -615,7 +615,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
   test "a fatal provider error fails without exposing its payload" do
     {session, wire} = start_ready_session()
     provider = Session.provider(session)
-    monitor = Process.monitor(provider)
+    monitor = monitor_provider(provider)
 
     TestGPTLiveTransport.deliver(wire, %{
       "type" => "error",
@@ -637,7 +637,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
         ] do
       {session, wire} = start_ready_session()
       provider = Session.provider(session)
-      monitor = Process.monitor(provider)
+      monitor = monitor_provider(provider)
 
       TestGPTLiveTransport.deliver(wire, %{
         "type" => "session.closed",
@@ -781,7 +781,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
   test "malformed delegated arguments fail as a protocol error" do
     {session, wire} = start_ready_session()
     provider = Session.provider(session)
-    monitor = Process.monitor(provider)
+    monitor = monitor_provider(provider)
 
     TestGPTLiveTransport.deliver(wire, %{
       "type" => "session.delegation.created",
@@ -899,7 +899,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
   test "a second connection loss fails without opening another socket" do
     {session, wire} = start_ready_session()
     provider = Session.provider(session)
-    monitor = Process.monitor(provider)
+    monitor = monitor_provider(provider)
     TestGPTLiveTransport.disconnect(wire)
     replacement = await_replacement(session)
     assert_receive {:test_gpt_live_control, ^replacement, %{"type" => "session.start"}}
@@ -950,7 +950,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
   test "a replacement that never acknowledges readiness fails within the reseed deadline" do
     {session, wire} = start_ready_session()
     provider = Session.provider(session)
-    monitor = Process.monitor(provider)
+    monitor = monitor_provider(provider)
     TestGPTLiveTransport.disconnect(wire)
     replacement = await_replacement(session)
     assert_receive {:test_gpt_live_control, ^replacement, %{"type" => "session.start"}}, 1_000
@@ -1030,7 +1030,7 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
       )
 
     assert Enum.all?(markers, &(not String.contains?(status, &1)))
-    monitor = Process.monitor(provider)
+    monitor = monitor_provider(provider)
 
     logs =
       ExUnit.CaptureLog.capture_log(fn ->
@@ -1049,6 +1049,13 @@ defmodule Vxpipe.Providers.OpenAI.GPTLiveSessionTest do
     send(provider, {:vxpipe_sts_reseed_history_ready, self(), reference})
     assert_receive {:test_gpt_live_started, replacement, _connection}, 1_000
     replacement
+  end
+
+  defp monitor_provider(provider) do
+    monitor = Process.monitor(provider)
+    # The wire sends from a different process. Let the provider handle our monitor first.
+    _ = :sys.get_state(provider)
+    monitor
   end
 
   defp start_ready_session(options \\ []) do

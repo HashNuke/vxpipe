@@ -9,15 +9,13 @@ export const setupMeta = {
     docs: {
       description: {
         component:
-          "Tenant and platform setup fixtures. Use sample values only. Credentials, validation, API keys and sample calls are simulated locally; no provider requests are made.",
+          "Tenant and platform setup fixtures. Use sample values only. Credentials, validation, and API keys are simulated locally; no provider requests are made.",
       },
     },
   },
   args: {
     scenario: "choose-services",
     theme: "dark",
-    publicOrigin:
-      import.meta.env.STORYBOOK_APP_ORIGIN ?? "http://localhost:4000",
   },
   argTypes: {
     scenario: {
@@ -37,14 +35,9 @@ export const setupMeta = {
         "validation-error",
         "provider-unavailable",
         "speech-connected",
-        "ready-for-samples",
+        "voice-ready",
         "multiple-providers",
         "rime",
-        "blocked-samples",
-        "samples",
-        "loading-samples",
-        "sample-error",
-        "complete",
         "unavailable",
         "renamed-tenant",
         "telnyx-credentials",

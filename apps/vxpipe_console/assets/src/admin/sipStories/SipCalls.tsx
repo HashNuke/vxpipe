@@ -15,7 +15,7 @@ export function SipCalls({ directory = false, details = false, qualityFirst = fa
   const path = `/t/${tenant.key}/calls`;
   const { route, navigate } = useAdminStoryNavigation(path);
   const rows = directory ? directoryCalls : calls;
-  const story = directory ? "sip-examples--call-directory" : "asterisk-sip--calls";
+  const story = directory ? "calls-sip-calls--call-directory" : "calls-sip-calls--calls";
   const href = (path: string) => `./iframe.html?id=vxpipe-console-${story}&viewMode=story#${path}`;
   const selected = route.page === "call-details" && route.tenantKey === tenant.key
     ? rows.find(call => call.id === route.callId)
@@ -27,7 +27,7 @@ export function SipCalls({ directory = false, details = false, qualityFirst = fa
   const selectedFlowId = route.page === "calls" && route.tenantKey === tenant.key ? route.flowId ?? null : null;
   const flows = Array.from(new Map(rows.map(call => [call.flowId, call.flow])), ([id, name]) => ({ id, name }));
   return (
-    <StoryWorkspace tenant={tenant} path={path} breadcrumbs={false} onWorkspaceNavigate={onWorkspaceNavigate}>
+    <StoryWorkspace tenant={tenant} path={path} onWorkspaceNavigate={onWorkspaceNavigate}>
       <FlowCallsPage
         callHref={id => href(`/admin/tenants/${tenant.key}/calls/${id}`)}
         onSelectFlow={flowId => navigate({ page: "calls", tenantKey: tenant.key, flowId: flowId ?? undefined })}

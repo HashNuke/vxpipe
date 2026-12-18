@@ -1,5 +1,6 @@
+import { ConnectionIcon } from "../ConnectionIcon";
 import { useState, type ReactNode } from "react";
-import { Plug, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "../Button";
 import { ConnectionHeader } from "../ConnectionDetails";
 import { SetupDialog } from "../SetupDialog";
@@ -31,7 +32,7 @@ export function McpDialogView({ title, scope, inherited, busy, onClose, manageme
   const [tab, setTab] = useState("authentication");
   const [search, setSearch] = useState("");
   return <div className="mcp-services-preview"><SetupDialog title={title} onClose={onClose} busy={busy} anchorTop={!!management}
-    headerContent={<ConnectionHeader name={title} logo={<Plug size={32} aria-hidden />}
+    headerContent={<ConnectionHeader name={title} logo={<ConnectionIcon size={32} />}
       scope={scope}
       tags={inherited ? ["Inherited from platform"] : []} />}>
     {management ? <>

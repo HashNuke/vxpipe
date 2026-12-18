@@ -24,32 +24,14 @@ defmodule Vxpipe.Console.EndpointTest do
     :ok
   end
 
-  test "serves the configured sample index and mounted gateway routes through one endpoint" do
-    configure_sample_index(Path.expand("../../../priv/static/index.html", __DIR__))
+  test "retired Playground pages return not found with or without a session" do
+    for path <- ["/admin/samples/pipecat-console", "/admin/samples/transfer"] do
+      assert response(get(authenticated_conn(), path), 404)
+      assert response(get(build_conn(), "https://localhost" <> path), 404)
+    end
+  end
 
-    console_conn = get(authenticated_conn(), "/admin/samples/pipecat-console")
-
-    html = html_response(console_conn, 200)
-
-    assert html =~ "Vxpipe RTVI Playground"
-    assert html =~ ~r/<meta name="csrf-token" content="[^"]+"/
-    assert html =~ ~s(src="/assets/app.js")
-    assert html =~ ~s(href="/assets/app.css")
-    refute html =~ "/src/main.tsx"
-    assert Plug.Conn.get_resp_header(console_conn, "cache-control") == ["no-store"]
-
-    transfer_conn = get(authenticated_conn(), "/admin/samples/transfer")
-    assert html_response(transfer_conn, 200) =~ "Vxpipe RTVI Playground"
-
-    assert redirected_to(
-             get(build_conn(), "https://localhost/admin/samples/pipecat-console"),
-             302
-           ) ==
-             "/auth/login"
-
-    assert redirected_to(get(build_conn(), "https://localhost/admin/samples/transfer"), 302) ==
-             "/auth/login"
-
+  test "serves mounted gateway routes through the Console endpoint" do
     assert response(get(build_conn(), "/"), 404)
 
     gateway_conn = get(build_conn(), "/healthz")
@@ -58,25 +40,6 @@ defmodule Vxpipe.Console.EndpointTest do
     assert Process.whereis(HTTP.Supervisor) == nil
     assert is_pid(Process.whereis(Vxpipe.Gateway.SessionSupervisor))
     assert is_pid(Process.whereis(Vxpipe.Gateway.WebRTC.ConnectionSupervisor))
-  end
-
-  test "reports unavailable sample assets without hiding the release error" do
-    configure_sample_index(Path.join(System.tmp_dir!(), "missing-vxpipe-sample-index.html"))
-
-    conn = get(authenticated_conn(), "/admin/samples/pipecat-console")
-
-    assert response(conn, 503) == "Vxpipe Console assets are not built"
-  end
-
-  test "reports unavailable sample assets when a compiled bundle is missing" do
-    configure_sample_assets(
-      Path.expand("../../../priv/static/index.html", __DIR__),
-      [Path.join(System.tmp_dir!(), "missing-vxpipe-sample-app.js")]
-    )
-
-    conn = get(authenticated_conn(), "/admin/samples/pipecat-console")
-
-    assert response(conn, 503) == "Vxpipe Console assets are not built"
   end
 
   test "mounted gateway API paths do not fall through to console routing" do
@@ -179,30 +142,10 @@ defmodule Vxpipe.Console.EndpointTest do
              "Vxpipe diagnostics"
   end
 
-  defp configure_sample_index(index_path) do
-    configure_sample_assets(index_path, [])
-  end
-
   defp authenticated_conn(conn \\ build_conn()) do
     %Plug.Conn{} = conn = %{conn | host: "localhost", scheme: :https}
 
     conn
     |> Plug.Test.init_test_session(%{"vxpipe_user_session" => FakeUserIdentity.token()})
-  end
-
-  defp configure_sample_assets(index_path, required_paths) do
-    original = Application.get_env(:vxpipe_console, :sample_assets, :not_configured)
-
-    on_exit(fn ->
-      case original do
-        :not_configured -> Application.delete_env(:vxpipe_console, :sample_assets)
-        settings -> Application.put_env(:vxpipe_console, :sample_assets, settings)
-      end
-    end)
-
-    Application.put_env(:vxpipe_console, :sample_assets,
-      index_path: index_path,
-      required_paths: required_paths
-    )
   end
 end

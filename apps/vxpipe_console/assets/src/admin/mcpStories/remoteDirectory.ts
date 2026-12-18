@@ -1,11 +1,4 @@
-import { storySetupProviders } from "../stories/morseProviderFixture";
-import type { Connection, Preset } from "./fixtures";
-
-/** Proposed hosted API v1 contract. This preview never performs a network request. */
-export type DirectoryAuthentication =
-  | { type: "oauth2"; registration: "discover" | "cimd" | "dcr" | "preregistered"; scopes?: string[] }
-  | { type: "none" | "bearer" | "basic" }
-  | { type: "api_key"; header_name: string };
+import type { McpRecipe } from "../integrations/listedMcp";
 export type RemoteCategory = { id: string; name: string; order: number; integration_count: number };
 type RemoteIntegrationInfo = {
   id: string;
@@ -27,40 +20,16 @@ export type RemoteMcpIntegration = RemoteIntegrationInfo & {
     type: "mcp";
     transport: "streamable_http";
     endpoint: string;
-    authentication: DirectoryAuthentication;
+    authentication: McpRecipe;
   };
 };
-export type RemoteProviderIntegration = RemoteIntegrationInfo & { documentation_url: string; kind: "provider"; connection: { type: "builtin"; provider_id: string } };
-export type RemoteIntegration = RemoteMcpIntegration | RemoteProviderIntegration;
-export function isMcpIntegration(entry: RemoteIntegration): entry is RemoteMcpIntegration { return entry.kind === "mcp"; }
 export type RemoteDirectoryFixture = {
   schema_version: 1;
   directory_id: string;
   revision: string;
   categories: RemoteCategory[];
-  integrations: RemoteIntegration[];
+  integrations: RemoteMcpIntegration[];
 };
-export type DirectoryLoadState = "ready" | "loading" | "unavailable" | "stale";
-export type ConnectionLoadState = "ready" | "loading" | "unavailable";
-
-export function directoryPreset(entry: RemoteMcpIntegration, directoryId: string): Preset {
-  const auth = entry.connection.authentication;
-  return {
-    id: entry.id, directoryId, directoryRevision: entry.revision,
-    name: entry.name, description: entry.summary ?? "", logo: entry.logo_url,
-    category: entry.category_ids[0], categories: entry.category_ids,
-    endpoint: entry.connection.endpoint,
-    auth: auth.type === "oauth2" ? auth.registration === "discover" ? "auto" : auth.registration === "preregistered" ? "custom" : auth.registration
-      : auth.type === "none" ? "none" : "custom",
-    customAuth: auth.type === "oauth2" ? "oauth" : auth.type === "api_key" ? "headers" : auth.type === "basic" ? "basic" : "bearer",
-    scopes: auth.type === "oauth2" ? auth.scopes?.join(" ") : undefined,
-    headerName: auth.type === "api_key" ? auth.header_name : undefined,
-    icon: entry.category_ids.includes("calendar") ? "calendar" : entry.category_ids.includes("crm") ? "crm" : "custom",
-    docs: entry.documentation_url, preview: entry.availability === "preview", retired: entry.availability === "retired", setupNotes: entry.setup_notes, setupUrl: entry.setup_url,
-  };
-}
-
-/** Storybook server-side dataset. Never a complete-catalog API response. */
 export const remoteCatalog: RemoteDirectoryFixture = {
   schema_version: 1,
   directory_id: "vxpipe-public",
@@ -118,30 +87,3 @@ export const expandedRemoteCatalog: RemoteDirectoryFixture = {
     connection: { type: "mcp", transport: "streamable_http", endpoint: "https://knowledge.example.test/mcp", authentication: { type: "none" } },
   }],
 };
-
-export function matchingMcpConnection(connections: Connection[], preset: Preset) {
-  return preset.directoryId ? connections.find(connection => connection.preset.directoryId === preset.directoryId && connection.preset.id === preset.id) : undefined;
-}
-
-export type DirectoryPagination = {
-  limit: number; total_items: number; start_index: number; end_index: number;
-  next_cursor: string | null; previous_cursor: string | null;
-};
-export type RemotePage<T> = {
-  schema_version: 1; resource: "categories" | "integrations"; directory_id: string; revision: string; items: T[];
-  installation_version: string; pagination: DirectoryPagination;
-};
-export type RemoteCategoriesPage = RemotePage<RemoteCategory> & { resource: "categories" };
-export type RemoteIntegrationsPage = RemotePage<RemoteIntegration> & { resource: "integrations"; query: { category: string | null; q: string; scope: "tenant" | "platform" } };
-
-/** Remote search registry simulation; native implementations remain in the app. */
-export function catalogWithProviders(catalog: RemoteDirectoryFixture, includeFuture = false): RemoteDirectoryFixture {
-  const providers: RemoteProviderIntegration[] = storySetupProviders().map(provider => ({
-    id: `provider-${provider.id}`, revision: 1, kind: "provider", minimum_vxpipe_version: "0.1.0", name: provider.name,
-    category_ids: [provider.capabilities.includes("telephony") ? "telephony" : "ai"], availability: "available",
-    documentation_url: "https://directory.example.test/providers",
-    connection: { type: "builtin", provider_id: provider.id },
-  }));
-  if (includeFuture) providers.push({ id: "example-future", revision: 1, kind: "provider", minimum_vxpipe_version: "0.2.0", name: "Example future AI", category_ids: ["ai"], availability: "available", documentation_url: "https://future.example.test/docs", connection: { type: "builtin", provider_id: "future-ai" } });
-  return { ...catalog, integrations: [...catalog.integrations, ...providers] };
-}

@@ -32,7 +32,7 @@ function SettingsPanelStory({ panel, theme, initial = editorFixture, catalog = m
 }
 const meta = {
   decorators: [withStoryVoiceCatalog],
-  title: "Vxpipe/Console/Flow editor/components/Call settings panels",
+  title: "Vxpipe/Console/Flow Editor/components/Call settings panels",
   component: SettingsPanelStory,
   parameters: { layout: "fullscreen" },
   args: { theme: "dark", panel: "direction" },

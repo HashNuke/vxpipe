@@ -59,7 +59,7 @@ function Preview({ telephony = false, readOnly = false, settingsDelay = 0, crede
 }
 
 const meta = {
-  title: "Vxpipe/Console/Services/Telnyx permissions", component: Preview,
+  title: "Vxpipe/Console/Integrations/Telnyx permissions", component: Preview,
   parameters: { layout: "fullscreen", docs: { description: { component:
     "Production Telnyx components with in-memory saves and application-only permissions. No provider calls or stored credentials." } } },
 } satisfies Meta<typeof Preview>;

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import inventory, { SlowSettings } from "./Integrations.stories";
+import inventory, { SlowSettings } from "../stories/platformIntegrations/Integrations.stories";
 
 afterEach(() => {
   cleanup();

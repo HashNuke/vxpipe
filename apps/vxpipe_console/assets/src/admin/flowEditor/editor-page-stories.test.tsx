@@ -80,3 +80,22 @@ test("historical editor links to the current editable story in the same theme", 
   expect(href.searchParams.get("args")).toBe("theme:light");
   expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
 });
+
+test.each(["loading", "ready"])("modified back clicks leave the %s voice catalog open", async state => {
+  const assign = vi.fn();
+  const open = vi.fn();
+  vi.stubGlobal("open", open);
+  vi.stubGlobal("location", { ...window.location, assign });
+  render(<catalog.component />);
+  if (state === "ready") await screen.findByRole("button", { name: "Edit flow name" });
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }), { ctrlKey: true });
+  expect(assign).not.toHaveBeenCalled();
+  const link = new URL(open.mock.calls[0][0], window.location.href);
+  expect(link.searchParams.get("id")).toBe("vxpipe-console-flows-flows--populated");
+  expect(link.hash).toBe("#/admin/tenants/demo/flows");
+  fireEvent(screen.getByRole("link", { name: "Back to flows" }), new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+  expect(open).toHaveBeenCalledTimes(2);
+  const back = screen.getByRole("link", { name: "Back to flows" });
+  fireEvent.contextMenu(back);
+  expect(back.getAttribute("href")).toBe(open.mock.calls[0][0]);
+});

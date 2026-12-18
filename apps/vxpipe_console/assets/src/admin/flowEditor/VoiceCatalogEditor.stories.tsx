@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
+import { useEffect, useMemo, type MouseEvent } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { FlowEditorRoute } from "../../FlowEditorRoute";
@@ -26,12 +27,33 @@ function Editor({ mistral = false, slowCatalog = false, retrySummary = false }: 
     if (location.pathname === "/admin/tenants/demo/flows") onNavigate(backHref);
     if (location.pathname === "/admin/tenants/demo/services") onNavigate(servicesHref);
   }), [router, backHref, servicesHref, onNavigate]);
-  return leaving ? null : <div onClick={event => {
-    if (event.defaultPrevented || !(event.target instanceof Element)) return;
-    const path = event.target.closest("a")?.pathname;
-    if (path !== "/admin/tenants/demo/flows" && path !== "/admin/tenants/demo/services") return;
+  function destination(target: EventTarget) {
+    const anchor = target instanceof Element ? target.closest("a") : null;
+    const path = anchor?.pathname;
+    if (anchor?.getAttribute("href") === backHref) return backHref;
+    if (anchor?.getAttribute("href") === servicesHref) return servicesHref;
+    if (path === "/admin/tenants/demo/flows") return backHref;
+    if (path === "/admin/tenants/demo/services") return servicesHref;
+  }
+  function openTab(event: MouseEvent) {
+    const href = destination(event.target);
+    if (!href) return;
     event.preventDefault();
-    onNavigate(path === "/admin/tenants/demo/flows" ? backHref : servicesHref);
+    event.stopPropagation();
+    window.open(href, "_blank", "noopener");
+  }
+  return leaving ? null : <div onClickCapture={event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) openTab(event);
+  }} onAuxClickCapture={event => {
+    if (event.button === 1) openTab(event);
+  }} onContextMenuCapture={event => {
+    const href = destination(event.target);
+    if (href && event.target instanceof Element) event.target.closest("a")?.setAttribute("href", href);
+  }} onClick={event => {
+    const href = destination(event.target);
+    if (!href || !shouldInterceptNavigation(event)) return;
+    event.preventDefault();
+    onNavigate(href);
   }}>
     <RouterProvider router={router} />
   </div>;
@@ -129,7 +151,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
   return fetch;
 }
 
-const meta = { title: "Vxpipe/Console/Flow editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
+const meta = { title: "Vxpipe/Console/Flow Editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
 export default meta;
 export const ProductionClient: StoryObj<typeof meta> = {};
 export const SlowCatalog: StoryObj<typeof meta> = { args: {slowCatalog: true} };

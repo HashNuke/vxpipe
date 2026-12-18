@@ -13,7 +13,7 @@ export function adminStoryHref(path: string, theme: "dark" | "light") {
     id: /\/calls\/[^/]+$/.test(path) ? "vxpipe-console-calls-history--ongoing"
       : /\/calls(?:\?|$)/.test(path) ? "vxpipe-console-calls-calls--populated"
         : path.endsWith("/flows") ? "vxpipe-console-flows-flows--populated"
-          : path.endsWith("/services") ? "vxpipe-console-services-tenant-inventory--populated"
+          : path.endsWith("/services") ? "vxpipe-console-integrations-tenant-inventory--populated"
             : "vxpipe-console-tenants-directory--populated",
     viewMode: "story",
     args: `theme:${theme}`,

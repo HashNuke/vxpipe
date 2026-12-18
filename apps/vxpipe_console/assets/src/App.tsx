@@ -48,7 +48,6 @@ import {
   parseCreatedCredential,
   parseFlowPage,
   parseDemoTenant,
-  parseInstalledSamples,
   parseServiceDirectory,
   parseTenantPage,
 } from "./admin/adminApi";
@@ -57,7 +56,6 @@ import { FlowCallsPage } from "./admin/FlowCallsPage";
 import { OnboardingPage } from "./admin/OnboardingPage";
 import {
   onboardingProvider,
-  onboardingSamples,
 } from "./admin/onboardingFixtures";
 import type { OnboardingPageState } from "./admin/onboardingTypes";
 import { CallDetailsPage } from "./admin/CallDetailsPage";
@@ -83,7 +81,7 @@ import { TenantsPage } from "./admin/TenantsPage";
 import { FlowEditorRoute } from "./FlowEditorRoute";
 import { OnboardingConnections } from "./admin/OnboardingConnections";
 import { ScopedServicesApp } from "./ScopedServicesApp";
-import { installedSetupProviders, receptionistRequirements } from "./admin/setupCatalog";
+import { installedSetupProviders, voiceServicesReady } from "./admin/setupCatalog";
 import { IntegrationsApp } from "./IntegrationsApp";
 import { parseBindingDirectory } from "./admin/serviceBindingsApi";
 import { accountLinks } from "./admin/authentication/accountLinks";
@@ -1189,8 +1187,6 @@ function RoutedApp({
   const [onboarding, setOnboarding] = useState<OnboardingPageState>({
     tenant: { status: "creating", name: "Demo" },
     providers: [],
-    capabilities: [],
-    samples: { status: "blocked", items: onboardingSamples },
   });
   const [onboardingReload, setOnboardingReload] = useState(0);
   const [flows, setFlows] = useState<TenantFlowsPageState>(() => ({
@@ -1276,15 +1272,10 @@ function RoutedApp({
       if (onboardingReload === 0) setOnboarding({
         tenant: { status: "creating", name: "Demo" },
         providers: [],
-        capabilities: [],
-        samples: { status: "blocked", items: onboardingSamples },
       });
       loadOnboarding(csrfToken, controller.signal, fetchImpl, onSessionExpired, isCurrent)
         .then((state) => {
-          if (current && state) setOnboarding(previous =>
-            previous.tenant.status === "ready" && state.tenant.status === "ready" &&
-            previous.tenant.key === state.tenant.key && previous.samples.status === "complete"
-              ? { ...state, samples: previous.samples } : state);
+          if (current && state) setOnboarding(state);
         })
         .catch((error: unknown) => {
           if (current && !aborted(error)) {
@@ -1295,8 +1286,6 @@ function RoutedApp({
                 message: "The setup endpoint is unavailable. Try again after the Console reconnects.",
               },
               providers: [],
-              capabilities: [],
-              samples: { status: "blocked", items: onboardingSamples },
             });
           }
         });
@@ -1496,15 +1485,6 @@ function RoutedApp({
     return (
       <OnboardingPage
         onRetry={() => setOnboardingReload((version) => version + 1)}
-        onInstallSamples={() =>
-          installOnboardingSamples(
-            onboarding,
-            csrfToken,
-            fetchImpl,
-            onSessionExpired,
-            setOnboarding,
-          )
-        }
         onDashboard={tenant.status === "ready" ? async () => {
           const response = await fetchImpl("/api/onboarding/demo-tenant/complete", {
             method: "POST", credentials: "same-origin",
@@ -1799,77 +1779,15 @@ async function loadOnboarding(
         ],
   );
 
-  const { capabilities, ready } = receptionistRequirements(
+  const servicesReady = voiceServicesReady(
     directory.bindings, installedSetupProviders(directory.providerCapabilities, directory.modelCatalog),
   );
   return {
     tenant: { status: "ready", key: tenant.key, name: tenant.name },
     directory,
     providers,
-    capabilities,
-    samples: {
-      status: ready ? "ready" : "blocked",
-      items: onboardingSamples,
-    },
+    servicesReady,
   };
-}
-
-async function installOnboardingSamples(
-  current: OnboardingPageState,
-  csrfToken: string,
-  fetchImpl: Fetch,
-  onSessionExpired: () => void,
-  setOnboarding: Dispatch<SetStateAction<OnboardingPageState>>,
-) {
-  if (current.tenant.status !== "ready") return;
-  setOnboarding((state) => ({
-    ...state,
-    samples: { ...state.samples, status: "loading", message: undefined },
-  }));
-
-  try {
-    const response = await fetchImpl("/api/onboarding/demo-tenant/samples", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-        "x-csrf-token": csrfToken,
-      },
-      body: JSON.stringify({ tenant_key: current.tenant.key }),
-    });
-
-    if (response.status === 401) {
-      onSessionExpired();
-      return;
-    }
-
-    if (response.status === 422) {
-      throw new Error("Sample prerequisites missing");
-    }
-    if (!response.ok) throw new Error("Sample installation unavailable");
-
-    const items = parseInstalledSamples(await response.json());
-    const complete = items.length === 1 && items[0].status === "installed";
-    setOnboarding((state) => ({
-      ...state,
-      samples: {
-        status: complete ? "complete" : "error",
-        items,
-        message: complete
-          ? undefined
-          : "The sample flow could not be created.",
-      },
-    }));
-  } catch {
-    setOnboarding((state) => ({
-      ...state,
-      samples: {
-        ...state.samples,
-        status: "error",
-        message: "The sample flow could not be created. Check the required services and retry.",
-      },
-    }));
-  }
 }
 
 async function loadFlows(

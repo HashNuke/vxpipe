@@ -75,8 +75,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
     send_audio(second, two, 1, 12)
     assert_audio(two, 12)
 
-    account = :sys.get_state(first.trunk).account
     ref = Process.monitor(first.trunk)
+    account = :sys.get_state(first.trunk).account
     Process.exit(account, :kill)
     assert_receive {:DOWN, ^ref, :process, _, :account_down}, 3000
     assert_owner_released(one)

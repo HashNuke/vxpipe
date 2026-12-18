@@ -137,14 +137,16 @@ test("revalidates inspection on reconnect and hides a previously readable call a
     .mockResolvedValueOnce(snapshot("running"))
     .mockRejectedValueOnce(new Error("access expired"))
     .mockResolvedValueOnce(snapshot("ended"))};
-  const {unmount} = render(<CallInspectionApp tenantKey="tenant-1" callId="call-1" loader={loader} />);
+  // Flush the initial snapshot and the reconnect subscription before going online.
+  const view = await act(async () =>
+    render(<CallInspectionApp tenantKey="tenant-1" callId="call-1" loader={loader} />));
   expect(await screen.findByText("In progress")).toBeVisible();
   fireEvent(window, new Event("online"));
   expect(await screen.findByRole("alert")).toHaveTextContent("Call inspection is unavailable");
   expect(screen.queryByText("Loaded from call history")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", {name:"Retry"}));
   expect(await screen.findByText("Call ended")).toBeVisible();
-  unmount();
+  view.unmount();
   fireEvent(window, new Event("online"));
   expect(loader.refresh).toHaveBeenCalledTimes(3);
 });

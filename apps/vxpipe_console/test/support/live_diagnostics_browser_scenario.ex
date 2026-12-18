@@ -816,7 +816,7 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserScenario do
     on_exit(fn -> File.rm_rf!(directory) end)
 
     script =
-      "require('esbuild').buildSync({stdin:{contents:'import React from \"react\";import{createRoot}from\"react-dom/client\";import PlaygroundApp from\"./src/PlaygroundApp\";import\"@pipecat-ai/voice-ui-kit/styles\";import\"./src/styles.css\";createRoot(document.getElementById(\"root\")).render(<PlaygroundApp/>);',resolveDir:process.cwd(),loader:'tsx'},bundle:true,jsx:'automatic',outdir:process.argv[1],entryNames:'site',loader:{'.woff2':'file','.woff':'file'},publicPath:'/__structured'});"
+      "require('esbuild').buildSync({stdin:{contents:'import React from \"react\";import{createRoot}from\"react-dom/client\";import SampleCaller from\"./src/test/SampleCaller\";import\"@pipecat-ai/voice-ui-kit/styles\";createRoot(document.getElementById(\"root\")).render(<SampleCaller/>);',resolveDir:process.cwd(),loader:'tsx'},bundle:true,jsx:'automatic',outdir:process.argv[1],entryNames:'site',loader:{'.woff2':'file','.woff':'file'},publicPath:'/__structured'});"
 
     {output, status} =
       System.cmd("node", ["-e", script, directory],
