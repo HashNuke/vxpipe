@@ -9,7 +9,7 @@ import "../mcpStories/mcp-services-story.css";
 export function DirectoryFrame({
   title, label, base, category, categoriesList, loadingCategories, categoriesFailed,
   refreshCategories, selectCategory, searchInput, onSearch, retryDirectory, busy,
-  sipAction, connectMcp, children,
+  connectSip, connectMcp, children,
 }: {
   title: string;
   label: string;
@@ -24,7 +24,7 @@ export function DirectoryFrame({
   onSearch: (value: string) => void;
   retryDirectory?: () => void;
   busy: boolean;
-  sipAction: ReactNode;
+  connectSip?: () => void;
   connectMcp?: () => void;
   children: ReactNode;
 }) {
@@ -33,7 +33,12 @@ export function DirectoryFrame({
     <div className="mcp-page-heading service-directory-heading">
       <h1>{title}</h1>
       <div className="mcp-search"><Search size={17} aria-hidden /><input aria-label="Search integrations" type="search" placeholder="Search all integrations…" maxLength={200} value={searchInput} onChange={event => onSearch(event.target.value)} /></div>
-      <div className="flex flex-wrap gap-2">{sipAction}
+      <div className="flex flex-wrap gap-2">{connectSip && (
+        <Button variant="primary" className="service-directory-custom-action" onClick={connectSip}>
+          <Plus size={16} aria-hidden />
+          Connect SIP
+        </Button>
+      )}
       {connectMcp && <Button variant="primary" className="service-directory-custom-action" onClick={connectMcp}><Plus size={16} aria-hidden />Connect MCP</Button>}</div>
     </div>
     <div className="service-directory-layout">

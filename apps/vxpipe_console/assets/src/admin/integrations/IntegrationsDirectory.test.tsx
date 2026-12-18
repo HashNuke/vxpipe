@@ -282,3 +282,25 @@ it("creates a SIP account and refreshes the directory without displaying the sub
   expect(screen.getByText(/0042/)).toBeVisible();
   expect(document.body).not.toHaveTextContent("sample-input");
 });
+
+it.each([true, false])("projects SIP actions for editable=%s and protects accounts used by a flow", async editable => {
+  const account = { id: "sip-one", name: "Library", server: "pbx.example.test", port: 5061,
+    username: "2001", extension: "2001", version: 2, service: "asterisk_account", flows: 1, status: "registered" };
+  const fetcher = async (url: RequestInfo | URL) => {
+    if (String(url).includes("/sip-accounts")) return response({ accounts: [account] });
+    return response(String(url).endsWith("categories") ? { categories: [] }
+      : { ...local, tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: [] });
+  };
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}>
+    <IntegrationsDirectory tenantKey="tenant-a" canEdit={editable} csrfToken="csrf" fetchImpl={fetcher} onManage={vi.fn()} />
+  </MemoryRouter>);
+  const rows = within(await screen.findByRole("region", { name: "SIP accounts" }));
+  expect(rows.getByText("registered")).toBeVisible();
+  if (editable) {
+    expect(rows.getByRole("button", { name: "Manage Library" })).toBeEnabled();
+    expect(rows.getByRole("button", { name: "Remove Library" })).toBeDisabled();
+  } else {
+    expect(rows.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect SIP" })).toBeNull();
+  }
+});

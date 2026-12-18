@@ -1,3 +1,6 @@
+import { EditorTheme } from "../flowEditor/EditorTheme";
+import { AccountForm } from "./SipAccountDialog";
+import { SipAccountRows } from "./SipAccountRows";
 import { mcpApiPrefix, servicesPath } from "./mcpOwner";
 import { Fragment, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -90,10 +93,11 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
       refreshCategories={tenantKey ? refreshCategories : undefined} selectCategory={selectCategory}
       searchInput={searchInput} onSearch={setSearchInput} busy={busy}
       retryDirectory={data?.status === "unavailable" ? () => setRetry(value => value + 1) : undefined}
-      sipAction={sip.action}
+      connectSip={sip.connect}
       connectMcp={canManageMcps && csrfToken ? () => setMcpDialog({ tenantKey, actorId }) : undefined}
     >
-        {sip.dialog}{sip.rows}
+        {sip.dialog && <EditorTheme><AccountForm key={tenantKey + ":" + sip.dialog.account?.id} {...sip.dialog} /></EditorTheme>}
+        {sip.rows && <SipAccountRows {...sip.rows} />}
         {state.status === "error" && <div className="directory-message" role="alert"><div><strong>{data ? "This page could not be loaded" : "Connection status unavailable"}</strong><p>{data ? "Your current results are still shown." : "Retry to load integrations and their current connection status."}</p></div><Button onClick={() => setRetry(value => value + 1)}>{data ? "Retry page" : "Retry connections"}</Button></div>}
         {state.status === "expired" && <div className="directory-message" role="alert"><span>This directory page has expired.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
         {state.status === "invalid-page" && <div className="directory-message" role="alert"><span>This page link is no longer valid for these results.</span><Button onClick={() => selectCursor(null)}>Start from first page</Button></div>}
