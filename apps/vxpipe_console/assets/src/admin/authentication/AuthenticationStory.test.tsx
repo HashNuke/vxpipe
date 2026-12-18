@@ -75,3 +75,22 @@ test("creating a role opens its Console details without a fixture notice", async
   expect(await screen.findByRole("heading", { name: "Roles" })).toBeVisible();
   expect(screen.queryByText("Role deleted.")).toBeNull();
 });
+
+test.each(["loading", "unavailable"] as const)("the %s directory withholds filters and actions until ready", state => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/users" state={state} />);
+  expect(screen.getByText(state === "loading" ? "Loading users…" : "Users unavailable")).toBeVisible();
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create user" })).toBeNull();
+});
+
+test("filtered user links keep the story destination and open the correct account", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/users" />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: users[7].email } });
+  expect(screen.queryByRole("link", { name: users[0].email })).toBeNull();
+  const link = screen.getByRole("link", { name: users[7].email });
+  expect(link.getAttribute("href")).toContain(`#/users/${users[7].id}`);
+  fireEvent.click(link);
+  expect(screen.getByRole("heading", { name: "User details" })).toBeVisible();
+});

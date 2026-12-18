@@ -93,6 +93,7 @@ import { ResetPasswordPage } from "./admin/authentication/ResetPasswordPage";
 import { RoleEditorPage } from "./admin/authentication/RoleEditorPage";
 import { RolesPage } from "./admin/authentication/RolesPage";
 import { UserEditorPage } from "./admin/authentication/UserEditorPage";
+import { userDirectory } from "./admin/authentication/userDirectory";
 import { UsersPage } from "./admin/authentication/UsersPage";
 import type { Role as AccessRole, Tenant as AccessTenant, User as AccessUser } from "./admin/authentication/types";
 import {
@@ -389,33 +390,16 @@ function UsersRoute(props: AppProps) {
     >
       {({ role }) => {
         if (rolesState === "unavailable" || directoryState === "unavailable") {
-          return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Users unavailable"
-                message="The directory could not be loaded. Try again shortly."
-              />
-            </main>
-          );
+          return <UsersPage state="unavailable" />;
         }
-        // The directory heading renders together with its rows so links,
-        // filters and pagination share one consistent server result.
         if (rolesState !== "ready" || directoryState !== "ready") {
-          return <main className="access-page" role="status">Loading users…</main>;
+          return <UsersPage state="loading" />;
         }
         return (
-          <UsersPage
-            users={users}
-            roles={roles}
-            rolesLimited={rolesLimited}
-            actorRole={role}
-            query={query}
-            onQuery={setQuery}
-            onNavigate={navigate}
-            state="ready"
-            pagination={pagination}
-          />
+          <UsersPage state="ready" directory={userDirectory({
+            users, roles, rolesLimited, actorRole: role, query, pagination,
+            onQuery: setQuery, onNavigate: navigate,
+          })} />
         );
       }}
     </AccessShell>

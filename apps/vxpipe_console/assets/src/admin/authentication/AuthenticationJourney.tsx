@@ -10,6 +10,7 @@ import { ResetPasswordPage } from "./ResetPasswordPage";
 import { RoleEditorPage } from "./RoleEditorPage";
 import { RolesPage } from "./RolesPage";
 import { UserEditorPage } from "./UserEditorPage";
+import { userDirectory } from "./userDirectory";
 import { UsersPage } from "./UsersPage";
 import { canManageUser, canReadUsers, hasAssignedGrants } from "./access";
 import { roles as seedRoles, tenants, users as seedUsers } from "./fixtures";
@@ -180,17 +181,13 @@ export function AuthenticationJourney({
     );
   } else if (path === "/users") {
     page = canReadUsers(currentRole) ? (
-      <UsersPage
-        users={users}
-        roles={roles}
-        actorRole={currentRole}
-        query={route.searchParams}
-        onQuery={(query) =>
-          navigate(`/users${query.size ? `?${query}` : ""}`)
-        }
-        onNavigate={navigate}
-        state={state}
-      />
+      state !== "ready" ? <UsersPage state={state} /> : (
+        <UsersPage state="ready" directory={userDirectory({
+          users, roles, actorRole: currentRole, query: route.searchParams,
+          onQuery: query => navigate(`/users${query.size ? `?${query}` : ""}`),
+          onNavigate: navigate, hrefFor: managementHref,
+        })} />
+      )
     ) : (
       denied
     );
