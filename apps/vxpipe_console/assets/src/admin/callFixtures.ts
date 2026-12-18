@@ -114,7 +114,7 @@ const flowCalls: Record<string, CallSummary[]> = {
   ],
 };
 
-function directoryItem(call: CallSummary): CallDirectoryItem {
+export function directoryItem(call: CallSummary): CallDirectoryItem {
   const phone = callPhone[call.id] ?? { direction: "unknown", phoneNumber: null };
   return {
     id: call.id,
