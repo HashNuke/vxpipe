@@ -100,21 +100,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
                    1_000
   end
 
-  test "a revisited native MCP agent retains its transfer binding when its provider restarts" do
-    context = scene(destination: {:native, "morse-duplex"}, archive?: true) |> start_room()
-    original = Map.fetch!(context.plan.participants, context.plan.entry_receiver)
-    assistant_id = original.participant_id
-    transfer!(context.capability, "billing")
+  test "a revisited native MCP agent can invoke its own tool with its new activation" do
+    {context, original} = revisit_assistant()
 
-    assert_receive {:test_archive_fact,
-                    %CallEngine.Archive.Fact{
-                      kind: :participant_left,
-                      participant_id: ^assistant_id
-                    }},
+    current = :sys.get_state(context.authority).speech_to_speech_capability
+    refute current.activation_id == original.activation_id
+    result = context.result
+
+    assert :ok =
+             SpeechToSpeech.push_text(current.pid, ~s(TOOL customer_lookup {"customer_id":"42"}))
+
+    assert_receive {:vxpipe_event, %ToolCallCompleted{name: "customer_lookup", result: ^result}},
                    2_000
+  end
 
-    billing = :sys.get_state(context.authority).speech_to_speech_capability.pid
-    transfer!(billing, "assistant")
+  test "a revisited native MCP agent retains its transfer binding when its provider restarts" do
+    {context, original} = revisit_assistant()
 
     recovered =
       :sys.replace_state(context.authority, fn state ->
@@ -136,6 +137,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
 
     assert {:participant_transfer, binding} = descriptor.binding.handler
     assert binding.source_activation_id == runtime.activation_id
+  end
+
+  defp revisit_assistant do
+    context = scene(destination: {:native, "morse-duplex"}, archive?: true) |> start_room()
+    original = Map.fetch!(context.plan.participants, context.plan.entry_receiver)
+    assistant_id = original.participant_id
+    transfer!(context.capability, "billing")
+
+    assert_receive {:test_archive_fact,
+                    %CallEngine.Archive.Fact{
+                      kind: :participant_left,
+                      participant_id: ^assistant_id
+                    }},
+                   2_000
+
+    billing = :sys.get_state(context.authority).speech_to_speech_capability.pid
+    transfer!(billing, "assistant")
+    {context, original}
   end
 
   defp transfer!(capability, destination) do
