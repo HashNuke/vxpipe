@@ -166,6 +166,11 @@ each checkout.
 
 ## Testing guidelines
 
+- `vxpipe-call-probe` (`call_probe`) uses paid speech models on every live call.
+  Use it only for a few targeted diagnostic or verification calls, one at a time.
+  Never use it for benchmarks, load tests, concurrent calls, or repeated test
+  matrices. Use offline audio replay, recorded fixtures, or provider doubles for
+  those workloads.
 - Use `start_supervised!/1` for processes started by tests so ExUnit reliably
   cleans them up.
 - Do not synchronize tests with `Process.sleep/1` or assert liveness with
