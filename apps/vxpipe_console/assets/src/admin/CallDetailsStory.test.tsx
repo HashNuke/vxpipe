@@ -26,3 +26,10 @@ test.each(["ended", "loading", "unavailable", "guardrail"] as const)(
     }
   },
 );
+
+test("the recorded example downloads a local sample without calling the tenant API", () => {
+  render(<CallDetailsStory scenario="recorded" theme="dark" />);
+  const download = screen.getByRole("link", { name: "Download recording" });
+  expect(download.getAttribute("href")).toMatch(/sample-recording\.mka|^data:audio/);
+  expect(download.getAttribute("download")).toMatch(/^call-.+\.mka$/);
+});
