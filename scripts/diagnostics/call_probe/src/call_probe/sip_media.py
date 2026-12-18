@@ -1,4 +1,4 @@
-"""Negotiated G.722 and PCMU audio, using libsrtp and aiortc's G.711 codec."""
+"""Negotiated G.722 and PCMU audio, using libsrtp and aiortc codecs."""
 
 import asyncio
 import secrets
@@ -190,12 +190,18 @@ class Media:
     async def send(self):
         encoder = G722Encoder() if self.speech[0] == 9 else PcmuEncoder()
         sequence = secrets.randbits(16)
-        start = secrets.randbits(32)
+        timestamp = secrets.randbits(32)
         marker = 1
         while True:
-            frames, pts = encoder.encode(await self.owner.mic.recv())
+            frame = await self.owner.mic.recv()
+            # Keypad packets consume RTP slots but carry no speech. Advancing
+            # the G.722 predictor here would desynchronize the remote decoder.
+            if self._accept_tick is not None and self._accept_tick < 8:
+                frames = [b""]
+            else:
+                frames, _ = encoder.encode(frame)
             for payload in frames:
-                packet = self.outgoing(sequence, start + pts, marker, payload)
+                packet = self.outgoing(sequence, timestamp, marker, payload)
                 wire = self.sender.protect(packet.serialize())
                 if link := self.links.get("caller"):
                     link.submit(wire)
@@ -203,6 +209,7 @@ class Media:
                     await asyncio.get_running_loop().sock_sendall(self.audio, wire)
                 marker = 0
                 sequence = (sequence + 1) & 0xFFFF
+                timestamp = (timestamp + 160) & 0xFFFFFFFF
 
     async def transmit(self):
         loop = asyncio.get_running_loop()
