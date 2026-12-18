@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
 import { useMemo } from "react";
 import { MemoryRouter } from "react-router";
 import { IntegrationsApp } from "../../IntegrationsApp";
@@ -18,7 +19,10 @@ function fixtureFetch(readOnly: boolean, removalFails: boolean, settingsDelay: n
       credential_id: "fixture-service", platform_available: false, saved_fields: ["api_key"], last_validated_at: null };
     const bindings = connected ? [binding] : [];
     const url = new URL(String(input), "https://console.example.test");
-    if (url.pathname.endsWith("/services") && settingsDelay) await new Promise(resolve => setTimeout(resolve, settingsDelay));
+    if (settingsDelay && url.pathname === `/api/platform/services/${binding.provider}/${binding.name}`) {
+      await new Promise<void>(resolve => setTimeout(resolve, settingsDelay));
+      init?.signal?.throwIfAborted();
+    }
     if (url.pathname.endsWith("/integrations")) {
       const providers = setupProviders.filter(provider => url.searchParams.get("category") === "connected" ? connected && provider.id === savedProvider : true);
       return Response.json({ tenant: null, installation_version: "0.1.0", directory_status: "local", page: null, fallback_items: [],
@@ -49,6 +53,14 @@ type Story = StoryObj<typeof meta>;
 export const Connected: Story = {};
 export const ReadOnly: Story = { args: { readOnly: true } };
 export const RemovalFailure: Story = { args: { removalFails: true } };
-export const SlowSettings: Story = { args: { settingsDelay: 5000 } };
+export const SlowSettings: Story = {
+  args: { settingsDelay: 5000 },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("button", { name: "Edit Google AI Studio" }));
+    const dialog = within(await body.findByRole("dialog"));
+    await expect(dialog.getByRole("status")).toHaveTextContent("Loading integration settings");
+  },
+};
 
 export const FishAudioBinding: Story = { args: { savedProvider: "fish_audio" } };
