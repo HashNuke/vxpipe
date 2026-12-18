@@ -17,9 +17,11 @@ For live QA checks with the private Asterisk demo, see the [Vxpipe call probe sk
 
 ## Set up the flow
 
-[flow.json](flow.json) is a portable example. It uses fictional phone numbers,
-a sample MCP ID and an example webhook URL. Check the models, voices, credential
-names and audio recording setting before using it with your tenant.
+Choose [Asterisk](flow-asterisk.json) for a private SIP account or
+[Telnyx](flow-telnyx.json) for a Telnyx number. These QA exports use
+placeholders. Both enable audio recording. Review recording, models, voices
+and credential names before publishing. The older [flow.json](flow.json)
+is a simpler Telnyx example without a separate membership agent.
 
 1. Keep this anonymous sample on loopback. Vxpipe's production clients require
    HTTPS URLs resolving to public addresses. On a shared host, restrict ingress
@@ -29,17 +31,26 @@ names and audio recording setting before using it with your tenant.
    development listener accepts connections from other local processes.
 2. Connect the HTTPS `/mcp` endpoint in tenant Services with authentication
    **None**. Check that `search_books` appears. Replace the sample MCP ID in
-   both the tool and its prompt mention.
-3. Use your Telnyx flow number for the caller's incoming route and a different,
-   answerable number for **Librarian**. The outgoing transfer presents the
-   incoming number. A human accepts the transfer by pressing **1**.
+   the tool and its prompt mention for both reception and **Membership details**.
+3. For Asterisk, replace the example SIP credential ID in both `service`
+   and `sip_credential_id` for the caller and librarian. Set the librarian's
+   extension (the example uses `1002`). For Telnyx, use your flow number
+   for incoming calls and a different, answerable number for **Librarian**.
+   The Telnyx transfer presents the incoming number. A human accepts the
+   transfer by pressing **1**.
 4. In the flow editor, open **Account verification → Tools** and edit
-   `data_request`. Enter the HTTPS `/webhook` URL. Only this agent can read
+   `data_request`. Enter the HTTPS `/webhook` URL. In the QA exports,
+   **Account verification** and **Membership details** can read
    `library_card`. Leave `verified` unset and use it as the success field.
    Review the shared data and save the tool. Follow the
    [receiver setup](../docs/en/usage/integrations.md#register-the-receiver)
    to configure the endpoint ID and tenant public key.
    Save and validate the flow before publishing.
+
+After approval, **Membership details** reads the renewal date. Ask for the
+shelf of *Emma* by Jane Austen. The same agent should use `search_books`
+and answer C31. Its query should contain only catalog terms. To test a
+transfer instead, request the front desk first and ask after the handoff.
 
 ## Approve a demo renewal
 
