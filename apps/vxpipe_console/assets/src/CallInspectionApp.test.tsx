@@ -1,3 +1,5 @@
+import { createCallDetailsStore } from "@vxpipe/core";
+import { InspectionConsole } from "./InspectionConsole";
 import { latencyResponseFixture } from "./test/latencyResponseFixture";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -188,4 +190,41 @@ test("checks for delayed first quality samples only on recently ended calls", as
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(loader.refresh).toHaveBeenCalledTimes(4);
   } finally { vi.useRealTimers(); }
+});
+
+test("a denied inspection cannot carry its retry screen into a different call", async () => {
+  const history = { refresh: vi.fn().mockRejectedValue(new Error("denied")) };
+  const details = createCallDetailsStore(snapshot("running"));
+  const view = render(<InspectionConsole controller={{ details, history }} />);
+  fireEvent(window, new Event("online"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+
+  const replacement = createCallDetailsStore(snapshot("ended"));
+  view.rerender(<InspectionConsole controller={{ details: replacement }} />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Call ended")).toBeVisible();
+  fireEvent(window, new Event("online"));
+  expect(history.refresh).toHaveBeenCalledOnce();
+  history.refresh.mockResolvedValueOnce(undefined);
+  view.rerender(<InspectionConsole controller={{ details, history }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("In progress")).toBeVisible();
+  expect(history.refresh).toHaveBeenCalledTimes(2);
+});
+
+test.each(["success", "failure"])("a second call's refresh %s cannot clear the first denial", async result => {
+  const first = { details: createCallDetailsStore(snapshot("running")), history: { refresh: vi.fn().mockRejectedValue(new Error("denied")) } };
+  const second = { details: createCallDetailsStore(snapshot("ended")), history: { refresh: vi.fn(async () => {
+    if (result === "failure") throw new Error("denied");
+  }) } };
+  const view = render(<InspectionConsole controller={first} />);
+  fireEvent(window, new Event("online"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  view.rerender(<InspectionConsole controller={second} />);
+  expect(screen.getByText("Call ended")).toBeVisible();
+  await act(async () => { fireEvent(window, new Event("online")); });
+  expect(second.history.refresh).toHaveBeenCalledOnce();
+  view.rerender(<InspectionConsole controller={first} />);
+  expect(screen.getByRole("alert")).toBeVisible();
+  expect(screen.queryByText("In progress")).toBeNull();
 });
