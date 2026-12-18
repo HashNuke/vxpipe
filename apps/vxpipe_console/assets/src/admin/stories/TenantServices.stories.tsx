@@ -53,7 +53,8 @@ export const SpeechConnected: Story = {
   args: { scenario: "speech-connected" },
 };
 export const ReadyForSamples: Story = {
-  args: { scenario: "ready-for-samples" },
+  name: "Voice services ready",
+  args: { scenario: "voice-ready" },
 };
 export const MultipleProviders: Story = {
   args: { scenario: "multiple-providers" },

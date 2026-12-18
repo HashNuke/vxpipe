@@ -46,7 +46,7 @@ export const ConnectDeepgram: Story = {
 };
 export const ConnectTelnyx: Story = {
   args: { scenario: "connect-telnyx" },
-  render: args => <SetupStory scenario="telnyx-credentials" theme={args.theme ?? "dark"} publicOrigin="https://voice.example.test" />,
+  render: args => <SetupStory scenario="telnyx-credentials" theme={args.theme ?? "dark"} />,
 };
 export const ConnectTwilio: Story = { args: { scenario: "connect-twilio" } };
 export const AlreadyConnectedAI: Story = { args: { scenario: "already-connected-ai" } };

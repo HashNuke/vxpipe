@@ -20,7 +20,7 @@ const preview: Preview = {
               "Calls",
               ["components", "Calls", "History"],
               "Flows",
-              ["components", "Flows", "Sample flows"],
+              ["components", "Flows"],
               "Services",
               ["components", "Tenant services", "Platform services", "Tenant inventory"],
               "API Keys",

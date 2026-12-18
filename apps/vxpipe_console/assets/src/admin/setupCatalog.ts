@@ -159,10 +159,9 @@ export function voiceSetupReady(
   );
 }
 
-export function receptionistRequirements(connections: SetupConnection[], providers: SetupProvider[]) {
+export function voiceServicesReady(connections: SetupConnection[], providers: SetupProvider[]) {
   const connected = new Set(connections.filter(item => item.status === "connected").map(item => item.provider));
   const models = providers.filter(provider => connected.has(provider.id)).map(provider => provider.defaultModels);
   const capabilities = (["llm", "tts", "stt", "s2s"] as const).filter(capability => models.some(model => model[capability]));
-  const ready = capabilities.includes("s2s") || voiceCapabilities.every(capability => capabilities.includes(capability));
-  return { capabilities, ready };
+  return capabilities.includes("s2s") || voiceCapabilities.every(capability => capabilities.includes(capability));
 }
