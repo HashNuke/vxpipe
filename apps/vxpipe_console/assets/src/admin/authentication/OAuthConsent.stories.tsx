@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { OAuthConsentStory } from "./OAuthConsentStory";
 
 const meta = {
@@ -15,7 +15,7 @@ const meta = {
   },
   parameters: {
     layout: "fullscreen",
-    docs: { description: { component: "Shared production consent and recovery presentation. Codex branding uses public CIMD metadata; account, tenant and permissions are fixtures. Decisions return directly to the validated client callback in the same tab. Storybook simulates the decisions and return to the client in one canvas without authorization requests or external navigation." } },
+    docs: { description: { component: "Shared production consent and recovery presentation. Codex branding uses public CIMD metadata; account, tenant and permissions are fixtures. Storybook records the decision and stops at the Console saving state without authorization requests or external navigation." } },
   },
   render: (args) => <OAuthConsentStory key={JSON.stringify(args)} {...args} />,
 } satisfies Meta<typeof OAuthConsentStory>;
@@ -23,15 +23,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const ReviewRequest: Story = {};
-export const AllowFlow: Story = { play: async ({ canvasElement }) => {
+export const AllowFlow: Story = { args: { onDecision: fn() }, play: async ({ canvasElement, args }) => {
   const canvas = within(canvasElement);
   await userEvent.click(canvas.getByRole("button", { name: "Allow connection" }));
-  await expect(canvas.getByRole("status")).toBeVisible();
+  await expect(canvas.getByRole("status")).toHaveTextContent("Saving your choice…");
+  await expect(args.onDecision).toHaveBeenCalledWith("approve");
 } };
-export const DenyFlow: Story = { play: async ({ canvasElement }) => {
+export const DenyFlow: Story = { args: { onDecision: fn() }, play: async ({ canvasElement, args }) => {
   const canvas = within(canvasElement);
   await userEvent.click(canvas.getByRole("button", { name: "Deny" }));
-  await expect(canvas.getByRole("status")).toBeVisible();
+  await expect(canvas.getByRole("status")).toHaveTextContent("Saving your choice…");
+  await expect(args.onDecision).toHaveBeenCalledWith("deny");
 } };
 export const DcrWithoutBranding: Story = { name: "DCR · no optional branding", args: { clientKind: "dcr" } };
 export const MissingLogo: Story = { args: { branding: "missing" } };

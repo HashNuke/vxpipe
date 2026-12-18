@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { OAuthConsent, type Consent } from "./OAuthConsent";
+import { OAuthConsentStory } from "./OAuthConsentStory";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const consent: Consent = {
@@ -68,3 +69,16 @@ test("empty authority never invents actions and unsafe branding is omitted", () 
   expect(screen.getByRole("img", { name: "Client icon" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /alert/ })).not.toBeInTheDocument();
 });
+
+test.each([["Allow connection", "approve"], ["Deny", "deny"]])(
+  "the %s story stops at the Console saving state and reports one decision",
+  (button, decision) => {
+    const onDecision = vi.fn();
+    render(<OAuthConsentStory clientKind="dcr" onDecision={onDecision} />);
+    const action = screen.getByRole("button", { name: button });
+    fireEvent.click(action);
+    expect(screen.getByRole("status")).toHaveTextContent("Saving your choice…");
+    fireEvent.click(action);
+    expect(onDecision).toHaveBeenCalledExactlyOnceWith(decision);
+  },
+);

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, ChevronRight, Clock3, Globe, Plug, ShieldCheck } from "lucide-react";
 import { Button } from "../Button";
 import type { Theme } from "./types";
@@ -75,24 +75,64 @@ export function OAuthConsent({ consent: client, requestId, csrfToken, theme = "d
 }) {
   const submitted = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  if (step === "unavailable") {
+    return <OAuthUnavailable theme={theme} clientName={client.client_name} onBack={onNavigate ? () => onNavigate("console") : undefined} />;
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    if (submitted.current) {
+      event.preventDefault();
+      return;
+    }
+    submitted.current = true;
+    // Keep named submit buttons successful for the native form payload.
+    setSubmitting(true);
+    if (onDecision) {
+      event.preventDefault();
+      const submitter = (event.nativeEvent as SubmitEvent).submitter;
+      onDecision(submitter?.getAttribute("value") === "approve" ? "approve" : "deny");
+    }
+  }
+
+  return (
+    <OAuthConsentView
+      display={consentDisplay(client)}
+      theme={theme}
+      action={`/oauth/authorize/${requestId}`}
+      csrfToken={csrfToken}
+      submitting={submitting}
+      onSubmit={submit}
+      onConnections={onNavigate ? () => onNavigate("connections") : undefined}
+    />
+  );
+}
+
+function consentDisplay(client: Consent) {
   const website = httpsUrl(client.client_uri);
   const clientKind = client.client_id.startsWith("https://") ? "cimd" : "dcr";
   const callback = client.redirect_uri;
   const resource = client.resource;
   const permissions = client.authority.grants.map((key) => ({ key, label: permissionLabel(key), detail: permissionDetails[key] }));
-  const allTenantActions = client.authority.all_tenant_actions;
+  const allTenantActions = client.authority.all_tenant_actions.map(key => ({ key, label: permissionLabel(key) }));
   const assignedTenants = Object.entries(client.authority.assigned_tenants).sort(([a], [b]) => a.localeCompare(b));
   const duration = `${client.grant_lifetime_seconds / 86400} days`;
 
-  function navigate(destination: "connections" | "console") {
-    if (onNavigate) onNavigate(destination);
-    else window.location.assign(destination === "connections" ? "/account/connections" : "/");
-  }
+  return {
+    client: { client_id: client.client_id, client_name: client.client_name, logo_uri: client.logo_uri, user_email: client.user_email },
+    website, clientKind, callback, resource, permissions, allTenantActions, assignedTenants, duration,
+  };
+}
 
-  if (step === "unavailable") {
-    return <OAuthUnavailable theme={theme} clientName={client.client_name} onBack={onNavigate ? () => onNavigate("console") : undefined} />;
-  }
-
+function OAuthConsentView({ display, theme, action, csrfToken, submitting, onSubmit, onConnections }: {
+  display: ReturnType<typeof consentDisplay>;
+  theme: Theme;
+  action: string;
+  csrfToken: string;
+  submitting: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onConnections?: () => void;
+}) {
+  const { client, website, clientKind, callback, resource, permissions, allTenantActions, assignedTenants, duration } = display;
   return (
     <div className="vx-admin oauth-preview" data-theme={theme}>
       <header className="oauth-preview-header">
@@ -126,7 +166,7 @@ export function OAuthConsent({ consent: client, requestId, csrfToken, theme = "d
           </ul> : <p className="oauth-preview-empty"><strong>No action permissions available</strong><br />Your account currently has no actions to delegate to this client.</p>}
           {permissions.length > 0 && allTenantActions.length > 0 ? <div className="oauth-preview-scope">
             <h3>All tenants, including future tenants</h3>
-            {allTenantActions.map((key) => <p key={key}><strong>{permissionLabel(key)}</strong></p>)}
+            {allTenantActions.map(({ key, label }) => <p key={key}><strong>{label}</strong></p>)}
           </div> : null}
           {permissions.length > 0 && assignedTenants.length > 0 ? <div className="oauth-preview-scope">
             <h3>For your assigned tenants</h3>
@@ -146,22 +186,10 @@ export function OAuthConsent({ consent: client, requestId, csrfToken, theme = "d
 
         <div className="oauth-preview-limits">
           <p><Clock3 size={16} aria-hidden /><span>Access ends after <strong>{duration}</strong>. Changes to your role or access require a new connection.</span></p>
-          <p><ShieldCheck size={16} aria-hidden /><span>Revoke access anytime in <a href="/account/connections" onClick={onNavigate ? (event) => { event.preventDefault(); navigate("connections"); } : undefined}>Settings → Your connections</a>.</span></p>
+          <p><ShieldCheck size={16} aria-hidden /><span>Revoke access anytime in <a href="/account/connections" onClick={onConnections ? (event) => { event.preventDefault(); onConnections(); } : undefined}>Settings → Your connections</a>.</span></p>
         </div>
         <p className="oauth-preview-trust">Only allow this if you started the connection and trust {client.client_name}.</p>
-        <form action={`/oauth/authorize/${requestId}`} method="post" className="oauth-preview-actions" aria-busy={submitting} onSubmit={(event) => {
-          if (onDecision) {
-            event.preventDefault();
-            const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
-            onDecision(submitter?.value === "approve" ? "approve" : "deny");
-          } else if (submitted.current) {
-            event.preventDefault();
-          } else {
-            submitted.current = true;
-            // Keep named submit buttons successful for the native form payload.
-            setSubmitting(true);
-          }
-        }}>
+        <form action={action} method="post" className="oauth-preview-actions" aria-busy={submitting} onSubmit={onSubmit}>
           <input type="hidden" name="_csrf_token" value={csrfToken} />
           <Button type="submit" name="decision" value="deny" aria-disabled={submitting}>Deny</Button>
           <Button type="submit" name="decision" value="approve" aria-disabled={submitting} className="oauth-preview-allow">Allow connection <ArrowRight size={16} aria-hidden /></Button>
