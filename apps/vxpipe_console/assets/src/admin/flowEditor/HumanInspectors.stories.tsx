@@ -1,25 +1,20 @@
 import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
-import { useState } from "react";
+import { useInspectorFixture } from "./useInspectorFixture";
+import { Inspector } from "./inspector";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { EditorTheme } from "./EditorTheme";
-import { HumanInspector } from "./human-inspector";
 import type { HumanInspectorTab } from "./human-inspector-tabs";
 import { editorStoryFixture as editorFixture } from "./editorFixtures";
-import { modelCatalogFixture } from "../modelCatalogFixtures";
 import type { SourceDocument } from "./types";
-import { validateSource } from "./validation";
 import "../admin.css";
 
 type Props = { theme: "light" | "dark"; initial: SourceDocument; initialTab?: HumanInspectorTab };
 function HumanInspectorStory({ theme, initial, initialTab = "connection" }: Props) {
-  const [document, onChange] = useState(initial);
-  const [participantKey, onRenamed] = useState("specialist");
-  const [tab, onTabChange] = useState(initialTab);
-  const props = { document, onChange, issues: validateSource(document.source), catalog: modelCatalogFixture, lookups: { asteriskAccounts: [], phoneNumbers: storyPhoneNumbers, telephonyServices: [storyTelnyx, { key: "twilio", name: "Twilio", provider: "twilio" as const }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }, tab, onTabChange };
+  const props = useInspectorFixture(initial, "specialist", initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    {Object.hasOwn(document.source.participants, participantKey) ? <HumanInspector {...props} participantKey={participantKey} onRenamed={onRenamed} /> : <p className="p-4 text-sm text-muted-foreground">Participant removed.</p>}
+    <Inspector {...props} lookups={{ asteriskAccounts: [], phoneNumbers: storyPhoneNumbers, telephonyServices: [storyTelnyx, { key: "twilio", name: "Twilio", provider: "twilio" }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }} />
   </div></main></EditorTheme>;
 }
 const phone = structuredClone(editorFixture);

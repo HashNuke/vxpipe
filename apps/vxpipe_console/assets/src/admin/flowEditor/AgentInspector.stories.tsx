@@ -1,25 +1,23 @@
 import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { toolCatalogFixture } from "./toolCatalogFixture";
-import { useState } from "react";
+import { useInspectorFixture } from "./useInspectorFixture";
+import { Inspector } from "./inspector";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { EditorTheme } from "./EditorTheme";
-import { AgentInspector, type AgentInspectorTab } from "./agent-inspector";
+import type { AgentInspectorTab } from "./agent-inspector";
 import { editorStoryFixture as editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import type { ToolCatalog } from "./inspectorTypes";
 import type { SourceDocument } from "./types";
-import { validateSource } from "./validation";
 import { recommendedSelection } from "./seed";
 import "../admin.css";
 
 type Props = { theme: "light" | "dark"; initial: SourceDocument; initialTab: AgentInspectorTab; toolCatalog?: ToolCatalog };
 function AgentInspectorStory({ theme, initial, initialTab, toolCatalog = toolCatalogFixture }: Props) {
-  const [document, onChange] = useState(initial);
-  const [participantKey, onRenamed] = useState("intake");
-  const [tab, onTabChange] = useState(initialTab);
+  const props = useInspectorFixture(initial, "intake", initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    {Object.hasOwn(document.source.participants, participantKey) ? <AgentInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ telephonyServices: [], credentialNames: { deepgram: ["production"] }, mcpIntegrations: ["calendar", "support"], toolCatalog }} participantKey={participantKey} onRenamed={onRenamed} tab={tab} onTabChange={onTabChange} /> : <p className="p-4 text-sm text-muted-foreground">Participant removed.</p>}
+    <Inspector {...props} lookups={{ asteriskAccounts: [], telephonyServices: [], credentialNames: { deepgram: ["production"] }, mcpIntegrations: ["calendar", "support"], toolCatalog }} />
   </div></main></EditorTheme>;
 }
 const initial = structuredClone(editorFixture);
