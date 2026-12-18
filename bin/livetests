@@ -20,6 +20,8 @@ Commands:
                             every live_providers test in the integration lanes.
                             Telephony selections start this machine's public
                             test endpoint and stop it afterwards.
+                            SIP checks include live_sip_registration, live_sip_failover,
+                            live_sip_tls_compatibility and live_sip_udp (disposable login).
   decisions PROVIDER TENANT CONNECTION
                             Run hosted Guardrails checks through a saved integration.
                             PROVIDER is openai, google (Gemini), or jev (TypeSafe).
@@ -615,7 +617,10 @@ run_tests() {
   for argument in "$@"; do
     if [[ "$argument" == --only=* || "$previous" == --only ]]; then
       case "${argument#--only=}" in
+        live_sip_failover) run_sip failover; return ;;
         live_sip_registration) run_sip register; return ;;
+        live_sip_tls_compatibility) run_sip compatible; return ;;
+        live_sip_udp) run_sip udp; return ;;
         live_sip_intervals) run_sip intervals; return ;;
         live_sip) run_sip test; return ;;
         live_sip_cancel) run_sip cancel; return ;;

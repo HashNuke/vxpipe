@@ -71,8 +71,13 @@ is reserved for internal tests.
 
 ## Host setup
 
-The tested profile uses the European Telnyx service `sip.telnyx.eu`. The
-host registers a dedicated tenant Telnyx SIP service with an API credential,
+The `telnyx_tls` profile defaults to Europe (`sip.telnyx.eu`). Set
+`"region": "us"` for the United States (`sip.telnyx.com`). Omit `domain`
+and `peers` to derive the TLS identity, Digest realm and both signaling
+peers from the region. Explicit settings must match that region. A single
+pinned peer disables failover. Select media ranges separately.
+
+The host registers a dedicated tenant Telnyx SIP service with an API credential,
 a carrier credential connection ID and a fixed authorized caller number.
 Pin the service to the tenant’s primary Telnyx API credential. Save the
 login in Integrations or through `Vxpipe.Calls.SIPCredentials.put/5`.
@@ -91,9 +96,8 @@ This setting contains routing information only.
     "tenant": "tenantkey1234567",
     "service": "support",
     "trunk": "123456789012345678",
-    "domain": "sip.telnyx.eu",
+    "region": "eu",
     "bind": ["192.0.2.10", 25061],
-    "peers": [["185.246.41.140", 5061], ["185.246.41.141", 5061]],
     "numbers": ["+15550001000"],
     "media_ip": "192.0.2.10",
     "media_ports": [28000, 28019],
@@ -103,8 +107,11 @@ This setting contains routing information only.
 ]
 ```
 
-The first peer receives the TLS registration. Incoming calls must arrive
-on that verified connection. The listed numbers restrict incoming calls.
+The Gateway registers with the first peer. A transport failure, SIP
+transaction timeout or 503 allows one attempt with the second peer.
+Authentication and certificate errors do not authorize a switch.
+Incoming calls must arrive on the newly verified binding. Existing calls
+cannot move between connections. The listed numbers restrict incoming calls.
 Use an even first media port and an odd last port for RTP and RTCP pairs.
 Check the [Telnyx network ranges](https://sip.telnyx.com/) before enabling
 traffic. Restart the Gateway after changing the trunk configuration.
