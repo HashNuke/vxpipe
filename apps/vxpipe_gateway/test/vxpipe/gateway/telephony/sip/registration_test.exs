@@ -17,7 +17,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RegistrationTest do
     assert options[:expires] == 600
     assert options[:refresh] == {:percent, 90}
     assert options[:keepalive] == {:crlf, 180}
-    assert options[:contact_profile] == :legacy_tls
+    assert options[:contact_profile] == :explicit_tls_transport
   end
 
   test "private PBX registration refreshes without requiring a CRLF pong" do
@@ -25,7 +25,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RegistrationTest do
     refute Keyword.has_key?(options, :keepalive)
     assert options[:expires] == 120
     assert options[:refresh] == {:percent, 50}
-    assert options[:contact_profile] == :legacy_tls
+    assert options[:contact_profile] == :explicit_tls_transport
     assert Registration.options(:telnyx) == Registration.options()
   end
 
@@ -57,6 +57,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RegistrationTest do
     settings = Registration.settings(config, credential)
     account = settings[:account]
     assert account[:transport] == :tls
+    assert account[:profile] == :digest_md5_tls
     assert account[:dialog_routing] == :pinned_proxy
     assert account[:calling_number] == "+15550001000"
     assert account[:aor] == "sip:testLogin@sip.telnyx.eu"
