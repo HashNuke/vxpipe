@@ -15,3 +15,10 @@ export function EditorPageState({ status, resource = "flow", backHref, onRetry }
     </section>}
   </main>;
 }
+
+export function EditorSessionExpired({ loginHref }: { loginHref: string }) {
+  return <main className="min-h-dvh bg-background p-6">
+    <h1>Your session expired</h1>
+    <a className="underline" href={loginHref}>Sign in to open the editor</a>
+  </main>;
+}
