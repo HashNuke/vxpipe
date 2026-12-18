@@ -1,3 +1,4 @@
+import { permissionRows } from "./permissionRows";
 import { AccessBackLink } from "./AccessBackLink";
 import { useState, type FormEvent } from "react";
 import { Button } from "../Button";
@@ -96,11 +97,7 @@ export function RoleEditorPage({
               readOnly={!!role?.kind}
             />
           </section>
-          <PermissionEditor
-            value={grants}
-            onChange={setGrants}
-            readOnly={!!role?.kind}
-          />
+          <PermissionEditor rows={permissionRows(grants, role?.kind ? undefined : setGrants)} />
           {!role?.kind && role ? (
             <p className="access-muted">
               Saving affects {affectedUsers}{" "}
