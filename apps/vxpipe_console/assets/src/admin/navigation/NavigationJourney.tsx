@@ -1,3 +1,4 @@
+import { authenticationFixture } from "../authentication/authenticationFixture";
 import { adminStoryPath } from "../adminStoryRoute";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { ApiKeysPage } from "../apiKeys/ApiKeysPage";
@@ -9,10 +10,9 @@ import { AuthenticationJourney } from "../authentication/AuthenticationJourney";
 import { AccountPage } from "../authentication/AccountPage";
 import { ConnectedClientsView } from "../authentication/ConnectedClientsView";
 import { useConnectedClientsFixture } from "../authentication/connectedClientsFixture";
-import { AuthPage } from "../authentication/AuthPage";
+import { AuthenticationView } from "../authentication/AuthenticationView";
 import { tenants } from "../authentication/fixtures";
 import type { Theme, Tenant, Role, User } from "../authentication/types";
-import { AdminShell } from "../AdminShell";
 import { TenantDirectoryView } from "./TenantDirectoryView";
 import { Pagination } from "../Pagination";
 import { TenantCreationForm } from "./TenantCreationPage";
@@ -125,7 +125,14 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const heading = (title: string, description?: string, action?: ReactNode) => <div className="navigation-heading"><div><h1>{title}</h1>{description ? <p>{description}</p> : null}</div>{action}</div>;
   const context = tenant ? <StoryPageBreadcrumbs items={storyPathCrumbs(path)} /> : null;
   const empty = (title: string, detail: string) => <div className="navigation-empty"><h2>{title}</h2><p>{detail}</p></div>;
-  if (signedOut || path.startsWith("/auth/")) return <AdminShell theme={theme} showHeader={false}><div className="access-ui"><AuthPage mode={path === "/auth/setup" ? "setup" : path === "/auth/recover" ? "recover" : "login"} onSubmit={async () => { setSignedOut(false); navigate("/"); return {}; }} /></div></AdminShell>;
+  if (signedOut || path.startsWith("/auth/")) return (
+    <AuthenticationView
+      {...authenticationFixture(initialPath, state, theme)}
+      mode={path === "/auth/setup" ? "setup" : path === "/auth/recover" ? "recover" : "login"}
+      initialPublicUrl="https://calls.example.test"
+      onSubmit={async () => { setSignedOut(false); navigate("/"); return {}; }}
+    />
+  );
   if (/^\/(users|roles)(\/|$)/.test(path) || path === "/platform/installation") return <AuthenticationJourney key={`${persona}-${path}`} actor={role.kind === "superadmin" ? "superadmin" : role.kind === "admin" ? "admin" : "member"} initialPath={path} theme={theme} followLocation={false} renderFrame={(content, authPath) => shell(content, authPath.replace(/^\/admin/, ""))} />;
   if (path === "/account/connections") return shell(<div className="access-ui"><ConnectedClientsView {...connections} headingLevel={1} /></div>);
   if (path === "/account") return shell(<div className="access-ui"><AccountPage user={user} role={role} onSave={async (email, _currentPassword, newPassword) => { setAccountEmail(email); if (newPassword) setSignedOut(true); return {}; }} /></div>);
