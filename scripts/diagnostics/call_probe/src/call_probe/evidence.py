@@ -137,7 +137,7 @@ def _endpoints(names, stages, metadata, epochs, complete, report, capture, sip):
         if not stages.get(name) or (
             entry
             and (
-                entry["coverage"] != "observed"
+                entry["coverage"] not in ("observed", "partial")
                 or entry["excluded"]
                 or entry["observer_dropped"]
                 or entry["filtered_tail"]
@@ -146,9 +146,18 @@ def _endpoints(names, stages, metadata, epochs, complete, report, capture, sip):
             return unknown
     # When intermediates are absent, reuse the existing endpoint comparison.
     if len(report["comparisons"]) == 1:
-        return report["comparisons"][0]
-    direct = _compare_path(stages, [source, target], epochs, complete, sip)
-    return direct["comparisons"][0]
+        pair = report["comparisons"][0]
+    else:
+        direct = _compare_path(stages, [source, target], epochs, complete, sip)
+        pair = direct["comparisons"][0]
+    if any(metadata.get(k, {}).get("coverage") == "partial" for k in (source, target)):
+        return {
+            **pair,
+            "status": "inconclusive",
+            "reason": pair.get("reason", "partial_coverage"),
+            "issues": [],
+        }
+    return pair
 
 
 class Evidence:
