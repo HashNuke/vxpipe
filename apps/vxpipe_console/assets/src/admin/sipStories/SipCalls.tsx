@@ -15,7 +15,7 @@ export function SipCalls({ directory = false, details = false, qualityFirst = fa
   const path = `/t/${tenant.key}/calls`;
   const { route, navigate } = useAdminStoryNavigation(path);
   const rows = directory ? directoryCalls : calls;
-  const story = directory ? "sip-examples--call-directory" : "asterisk-sip--calls";
+  const story = directory ? "calls-sip-calls--call-directory" : "calls-sip-calls--calls";
   const href = (path: string) => `./iframe.html?id=vxpipe-console-${story}&viewMode=story#${path}`;
   const selected = route.page === "call-details" && route.tenantKey === tenant.key
     ? rows.find(call => call.id === route.callId)
