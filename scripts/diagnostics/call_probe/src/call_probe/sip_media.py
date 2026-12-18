@@ -127,6 +127,8 @@ class Media:
         self.concealed = 0
         self.adaptive = getattr(owner.cfg, "adaptive", False)
         self.startup_extra_ms = 0
+        self.restart_extra_ms = 0
+        self.restart_floor = None
         self.deferred = 0.0
         self.first = asyncio.Event()
         self.remote_ssrc = None
@@ -144,6 +146,7 @@ class Media:
     def playback_report(self):
         return {
             "startup_extra_ms": self.startup_extra_ms,
+            "restart_extra_ms": self.restart_extra_ms,
             "adaptive": self.adaptive,
             "conceal": self.conceal,
             "concealed_ms": 20 * self.concealed,
@@ -283,8 +286,19 @@ class Media:
                     continue
                 self.deferred = 0.0
                 self.resyncs += 1
+                # Rewinding the playout cursor must not reopen pre-pause slots.
+                # A marked first packet also rules out earlier talkspurt audio.
+                self.restart_floor = (
+                    (packet.sequence_number - 1) & 0xFFFF if packet.marker else previous
+                )
                 self.next = (packet.timestamp - 2 * 160) & 0xFFFFFFFF
                 self.empty_ticks = 0
+            if self.restart_floor is not None and not uint16_gt(
+                packet.sequence_number, self.restart_floor
+            ):
+                self.late += 1
+                self.owner.drops += 1
+                continue
             delta = (packet.timestamp - self.next) & 0xFFFFFFFF
             if delta >= 0x80000000:
                 self.late += 1
@@ -292,6 +306,7 @@ class Media:
                 continue
             if delta >= 160 * 12 or delta % 160:
                 self.deferred = 0.0
+                self.restart_floor = None
                 self.discarded += len(self.packets)
                 self.owner.drops += len(self.packets)
                 self.packets.clear()
@@ -388,6 +403,13 @@ class Media:
                     advance = min(self.deferred, target - earliest, 0.005)
                     deadline = target - advance
                     self.deferred -= advance
+            # Keep the silence clock running while a thin restart fills. Never
+            # pause again once the first packet of this talkspurt has played.
+            if self.restart_floor is not None and self.next in self.packets:
+                self.restart_floor = None
+                if self.adaptive and len(self.packets) == 1 and late_ms < 20:
+                    self.restart_extra_ms += 20
+                    self.next = (self.next - 160) & 0xFFFFFFFF
             position = self.positions.pop(self.next, None)
             data = self.packets.pop(self.next, None)
             if data is None and not self.packets and self.empty_ticks >= 2:

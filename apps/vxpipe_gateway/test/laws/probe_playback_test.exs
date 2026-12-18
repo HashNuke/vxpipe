@@ -62,4 +62,24 @@ defmodule Vxpipe.Gateway.Laws.ProbePlaybackTest do
     law(broken(), expects: not full_window?(47, 47, 1))
     law(short(), expects: not full_window?(32, 47, 0))
   end
+
+  def hold?(adaptive, restart, depth, late), do: adaptive and restart and depth == 1 and late < 20
+
+  laws "only a thin timely restart can add a single tick" do
+    law(thin(), expects: hold?(true, true, 1, 0))
+    law(playing(), expects: not hold?(true, false, 1, 0))
+    law(full(), expects: not hold?(true, true, 2, 0))
+    law(late(), expects: not hold?(true, true, 1, 20))
+    law(fixed(), expects: not hold?(false, true, 1, 0))
+  end
+
+  # Distance from the previous high sequence, reduced modulo 2^16.
+  def fresh?(distance), do: distance > 0 and distance < 32_768
+
+  laws "refilling a paused listener cannot admit a pre-pause packet" do
+    law(delayed(), expects: not fresh?(65_535))
+    law(duplicate(), expects: not fresh?(0))
+    law(wrapped(), expects: fresh?(1))
+    law(reordered(), expects: fresh?(2))
+  end
 end

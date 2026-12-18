@@ -180,9 +180,13 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up(impaired):
     assert ("speech_started", "echo") in events
 
 
+@pytest.mark.parametrize(
+    "adaptive, thin_restart",
+    [(False, False), (False, True), (True, False), (True, True)],
+)
 @pytest.mark.parametrize("advance", [0, 170 * 160, 170 * 160 + 51])
 async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets(
-    monkeypatch, advance
+    monkeypatch, advance, adaptive, thin_restart
 ):
     """Drive the listener clock independently of the PBX's RTP clock."""
     from types import SimpleNamespace
@@ -194,6 +198,7 @@ async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets
     monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
     caller = SipPeer(None, lambda *_: None, fixture())
     media = sip_media.Media(caller)
+    media.adaptive = adaptive
     media.receiver = SimpleNamespace(unprotect=lambda wire: wire)
     wire = asyncio.Queue()
     ready = asyncio.Event()
@@ -215,7 +220,7 @@ async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets
         await ready.wait()
 
     samples = []
-    clock = iter(range(195 + 170 + 372 + 3))
+    clock = iter(range(195 + 170 + 372 + 5))
 
     async def tick(deadline):
         frame = next(clock, None)
@@ -225,13 +230,20 @@ async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets
             pcm = caller.output.get_nowait()
             if frame == 500:
                 samples.append(pcm)
-        if 0 < frame < 195:
+        if 0 < frame < 195 and frame != 193:
             await deliver(frame)
         if frame == 363:
             # A pre-pause packet must not be used to restart the clock.
             await deliver(190)
-        if 365 <= frame < 365 + 372:
-            await deliver(frame - 170, advance)
+        if frame == 365:
+            await deliver(195, advance)
+            # Never previously delivered, and now inside the refill window.
+            await deliver(193)
+        # One packet at restart, then a gap longer than the fixed cushion.
+        # Remaining packets arrive at a steady cadence.
+        delay = 3 if thin_restart else 0
+        if 366 + delay <= frame < 365 + 372 + delay:
+            await deliver(frame - 170 - delay, advance)
         return deadline + 0.02
 
     monkeypatch.setattr(asyncio.get_running_loop(), "sock_recv", read)
@@ -242,12 +254,15 @@ async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets
             await deliver(0)
             with pytest.raises(StopAsyncIteration):
                 await media.playout()
-        assert caller.played == 195 + 372
-        assert caller.drops == 1
+        missed_restart = thin_restart and not adaptive
+        assert caller.played == 194 + 372 - (2 if missed_restart else 0)
+        assert caller.drops == 2 + (2 if missed_restart else 0)
         assert caller.received == caller.played + caller.drops
         stats = media.playback_report()
-        assert stats["late"] == 1 and stats["overflow_discarded"] == 0
-        assert stats["resyncs"] == 1 and stats["empty_ms"] >= 3400
+        assert stats["late"] == caller.drops and stats["overflow_discarded"] == 0
+        assert stats["resyncs"] == (2 if missed_restart else 1)
+        assert stats["empty_ms"] >= 3400
+        assert stats["restart_extra_ms"] == (20 if thin_restart and adaptive else 0)
         assert stats["listener_discarded"] == 0
         assert np.max(np.frombuffer(samples[0], "<i2")) > 500
     finally:
