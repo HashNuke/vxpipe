@@ -142,10 +142,17 @@ async def test_events_gap_and_failure(scenario):
         run.emit("listener_gap", i)
     batch = await run.events(0, 0)
     assert batch["gap"] and len(batch["events"]) == 1024
-    await run.say("one", "break")
+    uid = (await run.say("one", "break"))["utterance_id"]
     await asyncio.wait_for(run.terminated.wait(), 1)
     assert run.peer.closed
     assert "private" not in json.dumps(await run.events(batch["next_cursor"], 0))
+    events = (await run.events(batch["next_cursor"], 0))["events"]
+    assert [
+        (e["kind"], e["value"]) for e in events if e["kind"].endswith("_error")
+    ] == [
+        ("synthesis_error", {"utterance_id": uid, "reason": "provider_failure"}),
+        ("provider_error", uid),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -219,3 +226,60 @@ async def test_duration_stop_leaves_time_for_reconciliation(scenario):
     await run.terminated.wait()
     assert run.state == "ended"
     assert run.capture.enabled
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+async def test_pre_playback_failure_is_reported_before_shutdown(scenario, timeout):
+    from call_probe.speech import SynthesisError
+
+    run, _ = scenario
+    await run.start("open")
+
+    async def fail(_text):
+        raise TimeoutError() if timeout else SynthesisError("empty_audio")
+
+    run.speech.synthesize = fail
+    reply = await run.say("long", "test")
+    await asyncio.wait_for(run.terminated.wait(), 2)
+    events = (await run.events(0, 0))["events"]
+    errors = [event for event in events if event["kind"].endswith("_error")]
+    assert [event["kind"] for event in errors] == ["synthesis_error", "provider_error"]
+    assert errors[0]["value"] == {
+        "utterance_id": reply["utterance_id"],
+        "reason": "timeout" if timeout else "empty_audio",
+    }
+    assert not run.peer.said
+
+
+@pytest.mark.parametrize(
+    "line,reason",
+    [
+        ('["audio_part","YWI="]', "provider_failure"),
+        ('["audio","YQ=="]', "invalid_pcm"),
+        ('["synthesis_error","empty_audio"]', "empty_audio"),
+    ],
+)
+async def test_worker_exit_during_speech(scenario, tmp_path, line, reason):
+    from call_probe.speech import Speech as Worker
+
+    runner = tmp_path / "runner"
+    runner.write_text(f"""#!/bin/sh
+read line
+echo '["ready",null]'
+read line
+echo '{line}'
+""")
+    runner.chmod(0o700)
+    run, _ = scenario
+    run.speech = Worker(str(runner))
+    await run.start("open")
+    uid = (await run.say("long", "test"))["utterance_id"]
+    await asyncio.wait_for(run.terminated.wait(), 2)
+    events = (await run.events(0, 0))["events"]
+    assert [
+        (e["kind"], e["value"]) for e in events if e["kind"].endswith("_error")
+    ] == [
+        ("synthesis_error", {"utterance_id": uid, "reason": reason}),
+        ("provider_error", uid),
+    ]
+    assert not run.peer.said

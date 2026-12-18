@@ -9,6 +9,7 @@ from collections import deque
 from .api import ProbeError, segment
 from .evidence import Evidence
 from .media import Peer
+from .speech import SynthesisError
 
 
 class Session:
@@ -176,10 +177,20 @@ class Session:
         try:
             async with asyncio.timeout(15):
                 pcm = await self.speech.synthesize(text)
-            if self.state == "ready":
-                self.peer.mic.put(uid, pcm)
-        except Exception:  # noqa: BLE001 - contain external worker errors
+        except Exception as exc:  # noqa: BLE001 - never forward worker errors
+            reason = "provider_failure"
+            if isinstance(exc, SynthesisError):
+                reason = str(exc)
+            elif isinstance(exc, TimeoutError):
+                reason = "timeout"
+            self.emit("synthesis_error", {"utterance_id": uid, "reason": reason})
             self.emit("provider_error", uid)
+            return
+        if self.state == "ready":
+            try:
+                self.peer.mic.put(uid, pcm)
+            except Exception:  # noqa: BLE001 - contain microphone errors
+                self.emit("media_error", uid)
 
     def stop(self, reason):
         if self.stop_task is None:
