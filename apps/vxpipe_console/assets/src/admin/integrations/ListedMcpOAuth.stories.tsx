@@ -51,7 +51,7 @@ function Preview({ theme = "dark", registration = "cimd", discovery = "complete"
     </MemoryRouter>
   </StoryWorkspace>;
 }
-const meta = { title: "Vxpipe/Console/Integrations/Production listed OAuth", component: Preview,
+const meta = { title: "Vxpipe/Console/Integrations/Listed OAuth", component: Preview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
   play: async ({ canvasElement, args }) => {
     const trigger = args.saved ? "Manage Calendar tools" : "Connect Calendar tools";

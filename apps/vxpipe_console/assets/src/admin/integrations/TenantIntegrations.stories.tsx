@@ -14,7 +14,7 @@ function Preview({ theme = "dark", connected = false, readOnly = false, inventor
     <IntegrationsApp scope={{ kind: "tenant", tenantKey: "fixture", tenantName: "Fixture" }} csrfToken="fixture" canEdit={!readOnly} canManageMcps={!readOnly} fetchImpl={fetchImpl} onNavigate={() => undefined} />
   </MemoryRouter></StoryWorkspace>;
 }
-const meta = { title: "Vxpipe/Console/Integrations/Production tenant inventory", component: Preview,
+const meta = { title: "Vxpipe/Console/Integrations/Connections", component: Preview,
   args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
   parameters: { layout: "fullscreen", docs: { description: { component: "Production tenant inventory and MCP dialogs with in-memory responses; no real network or credentials." } } },
 } satisfies Meta<typeof Preview>;

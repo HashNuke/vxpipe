@@ -1,11 +1,11 @@
 import { userEvent, within } from "storybook/test";
-import { NavigationJourney } from "./navigation/NavigationJourney";
+import { NavigationJourney } from "../../navigation/NavigationJourney";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { ServiceInventoryStory } from "./stories/ResourceStories";
+import { ServiceInventoryStory } from "../ResourceStories";
 
 const meta = {
-  title: "Vxpipe/Console/Services/Tenant inventory",
+  title: "Vxpipe/Console/Integrations/Tenant inventory",
   component: ServiceInventoryStory,
   parameters: {
     layout: "fullscreen",

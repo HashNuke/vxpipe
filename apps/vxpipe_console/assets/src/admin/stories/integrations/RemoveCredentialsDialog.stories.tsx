@@ -1,10 +1,10 @@
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { RemoveCredentialsDialog } from "./RemoveCredentialsDialog";
-import { withConnectionTheme } from "./stories/withConnectionTheme";
+import { RemoveCredentialsDialog } from "../../RemoveCredentialsDialog";
+import { withConnectionTheme } from "../withConnectionTheme";
 
 const meta = {
-  title: "Vxpipe/Console/Services/Remove credentials",
+  title: "Vxpipe/Console/Integrations/components/Remove credentials",
   component: RemoveCredentialsDialog,
   decorators: [withConnectionTheme],
   parameters: { layout: "fullscreen" },
