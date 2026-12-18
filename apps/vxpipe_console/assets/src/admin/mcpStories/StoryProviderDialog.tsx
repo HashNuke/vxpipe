@@ -1,4 +1,4 @@
-import type { SipSettings } from "./sipFixtures";
+import type { SipSettings } from "../TelnyxSettings";
 import { TelnyxConnectionDialog } from "./TelnyxConnectionDialog";
 import { ServiceSetupModal, type ServiceModalState } from "../ServiceSetupModal";
 import type { SetupConnection, SetupProvider, SetupProviderId, SetupServiceScope } from "../setupCatalog";

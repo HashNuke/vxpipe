@@ -9,7 +9,7 @@ export const setupMeta = {
     docs: {
       description: {
         component:
-          "Tenant and platform setup fixtures. Credentials, validation, API keys and sample calls are simulated locally; no provider requests are made.",
+          "Tenant and platform setup fixtures. Use sample values only. Credentials, validation, API keys and sample calls are simulated locally; no provider requests are made.",
       },
     },
   },

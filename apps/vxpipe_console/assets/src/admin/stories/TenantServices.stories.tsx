@@ -1,3 +1,4 @@
+import { expect, userEvent, within } from "storybook/test";
 import { NavigationJourney } from "../navigation/NavigationJourney";
 import { tenants } from "../authentication/fixtures";
 const tenant = `/t/${tenants[0].key}`;
@@ -46,19 +47,37 @@ export const TelnyxApplicationRequired: Story = { args: { scenario: "telnyx-inhe
 export const TelnyxApplicationOverride: Story = { args: { scenario: "telnyx-application-override" } };
 export const TelnyxCredentialsOverride: Story = { args: { scenario: "telnyx-credentials-override" } };
 export const TelnyxTenantCredentials: Story = { args: { scenario: "telnyx-override" } };
+
+const openSip: Story["play"] = async ({ canvasElement, args }) => {
+  const body = within(canvasElement.ownerDocument.body);
+  await userEvent.click(await body.findByRole("tab", { name: "SIP credentials" }));
+  if (args.sipPreview === "add") {
+    await userEvent.click(await body.findByRole("button", { name: "Add credentials" }));
+    await expect(await body.findByRole("heading", { name: "Add SIP credentials" })).toBeVisible();
+  } else if (args.sipPreview === "empty") {
+    await expect(await body.findByText(/No SIP logins yet/)).toBeVisible();
+  } else {
+    await expect(await body.findByRole("button", { name: "Remove demoSupport" })).toBeDisabled();
+  }
+};
+
 export const TelnyxSipCredentials: Story = {
+  play: openSip,
   name: "Telnyx SIP credentials",
   args: { scenario: "telnyx-override", sipPreview: "saved" },
 };
 export const TelnyxSipEmpty: Story = {
+  play: openSip,
   name: "Telnyx SIP empty",
   args: { scenario: "telnyx-override", sipPreview: "empty" },
 };
 export const TelnyxSipAdd: Story = {
+  play: openSip,
   name: "Telnyx SIP add",
   args: { scenario: "telnyx-override", sipPreview: "add" },
 };
 export const TelnyxSipMobile: Story = {
+  play: openSip,
   name: "Telnyx SIP mobile",
   args: { scenario: "telnyx-override", sipPreview: "saved", theme: "light" },
   globals: { viewport: { value: "390px-844px", isRotated: false } },

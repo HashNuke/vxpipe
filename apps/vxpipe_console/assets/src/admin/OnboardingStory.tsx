@@ -1,4 +1,4 @@
-import { demoSipLogins, type SipPreview } from "./mcpStories/sipFixtures";
+import { demoSipLogins, sipSettingsFixture, type SipPreview } from "./mcpStories/sipFixtures";
 import { storySetupProviders } from "./stories/morseProviderFixture";
 import { modelCatalogFixture } from "./modelCatalogFixtures";
 import { ArrowUpRight } from "lucide-react";
@@ -307,8 +307,9 @@ export function OnboardingStory({
   ).filter(connection => providers.some(provider => provider.id === connection.provider));
   const platformPage = page === "platform";
   const [modal, setModal] = useState(() => initialModal(scenario));
+  const requiresTenant = !tenantConnections.some(item => item.provider === "telnyx");
   const [sipLogins, setSipLogins] = useState(() =>
-    sipPreview === "empty" || scenario === "telnyx-credentials" ? [] : demoSipLogins,
+    requiresTenant || sipPreview === "empty" ? [] : demoSipLogins,
   );
   const [telnyxApplications, setTelnyxApplications] = useState<Record<string, string>>(() =>
     ["tenant-override", "telnyx-connected", "telnyx-override", "telnyx-application-override", "telnyx-credentials-override"].includes(scenario)
@@ -545,7 +546,7 @@ export function OnboardingStory({
             </>}
             renderProviderDialog={({ providerId, editing, onClose, onConnected }) => (
         <StoryProviderDialog
-          sip={platformPage ? undefined : { initial: sipPreview, logins: sipLogins, onChange: setSipLogins }}
+          sip={platformPage ? undefined : sipSettingsFixture({ requiresTenant, logins: sipLogins }, setSipLogins)}
           applicationId={platformPage ? platformTelnyxApplication : telnyxApplications[tenant.key] ?? ""}
           platformApplicationId={platformTelnyxApplication}
           onSaveApplication={id => platformPage ? setPlatformTelnyxApplication(id) : setTelnyxApplications(current => ({ ...current, [tenant.key]: id }))}
