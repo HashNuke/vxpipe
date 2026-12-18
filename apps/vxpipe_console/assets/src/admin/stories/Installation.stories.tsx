@@ -73,8 +73,8 @@ export const BenchmarkSaving: Story = { args: { actor: "admin", saveBehavior: "p
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("checkbox", { name: "Benchmark using Silero VAD" }));
   await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
-  await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
-  await expect(canvas.getByText("Saving…")).toBeVisible();
+  await expect(canvas.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await expect(canvas.getByRole("status")).toHaveTextContent("Saving…");
 } };
 export const BenchmarkConflict: Story = { args: { actor: "admin", diagnosticsScenario: "conflict" }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
