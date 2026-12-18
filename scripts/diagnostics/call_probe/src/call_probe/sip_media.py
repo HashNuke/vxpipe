@@ -276,6 +276,8 @@ class Media:
                 self.empty_ticks = 0
                 self.owner.played += 1
             for frame in decoder.decode(JitterFrame(data or b"\xff" * 160, index)):
+                if tap := getattr(self.owner, "tap", None):
+                    tap("sip_buffered", frame.to_ndarray().tobytes(), 8000)
                 for mono in resampler.resample(frame):
                     if self.owner.output.full():
                         self.owner.output.get_nowait()
