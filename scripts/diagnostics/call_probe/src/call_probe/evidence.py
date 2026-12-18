@@ -130,7 +130,11 @@ def _endpoints(names, stages, metadata, epochs, complete, report, capture, sip):
     if (
         capture.get("observer_dropped")
         or report.get("reason") == "mixed_epochs"
-        or (source == "sent" and capture.get("held_input_frames"))
+        or (
+            source == "sent"
+            and capture.get("held_input_frames", 0)
+            > metadata.get(target, {}).get("excluded", 0)
+        )
     ):
         return unknown
     for name in (source, target):
@@ -139,7 +143,7 @@ def _endpoints(names, stages, metadata, epochs, complete, report, capture, sip):
             entry
             and (
                 entry["coverage"] not in ("observed", "partial")
-                or entry["excluded"]
+                or (entry["excluded"] and not entry["current_segment"])
                 or entry["observer_dropped"]
                 or entry["filtered_tail"]
             )
@@ -151,7 +155,11 @@ def _endpoints(names, stages, metadata, epochs, complete, report, capture, sip):
     else:
         direct = _compare_path(stages, [source, target], epochs, complete, sip)
         pair = direct["comparisons"][0]
-    if any(metadata.get(k, {}).get("coverage") == "partial" for k in (source, target)):
+    if any(
+        metadata.get(k, {}).get("coverage") == "partial"
+        or metadata.get(k, {}).get("excluded")
+        for k in (source, target)
+    ):
         return {
             **pair,
             "status": "inconclusive",
@@ -279,6 +287,11 @@ class Evidence:
                 "observer_dropped": entry.get("observer_dropped", 0),
                 "filtered_tail": any(p.get("filtered_tail") for p in packets),
                 "epochs": len(epochs[key]),
+                # The server increments the stage segment on every exclusion or
+                # observer drop. A cumulative hold may predate this entire window.
+                "current_segment": bool(packets)
+                and packets[-1].get("segment")
+                == entry.get("excluded", 0) + entry.get("observer_dropped", 0),
             }
             if packets:
                 metadata[key].update(

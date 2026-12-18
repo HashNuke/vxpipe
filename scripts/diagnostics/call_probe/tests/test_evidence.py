@@ -272,3 +272,37 @@ async def test_denial_clears_live_windows_before_any_offload(monkeypatch):
         "status": "withheld"
     }
     assert not capture.local and not capture.enabled and capture.timer is None
+
+
+@pytest.mark.parametrize(
+    "path,local,remote",
+    [("caller", "sent", "native_accepted"), ("reply", "playout", "provider_reply")],
+)
+@pytest.mark.parametrize("segment", [None, 0, 1])
+def test_only_current_segment_can_measure_overlap_after_exclusion(
+    path, local, remote, segment
+):
+    samples = np.random.default_rng(42).integers(-3000, 3000, 16000, dtype=np.int16)
+    evidence = Evidence()
+    evidence.enable(True)
+    evidence.add(local, samples.tobytes(), 16000)
+    frame = packet(samples)
+    if segment is not None:
+        frame["segment"] = segment
+    stage = {"stage": remote, "coverage": "partial", "excluded": 1, "windows": [frame]}
+    capture = {
+        "recording": True,
+        "stages": [stage],
+        "held_input_frames": int(path == "caller"),
+    }
+    result = evidence.analyze({"recording": True, "evidence": capture})[path][
+        "end_to_end"
+    ]
+    assert result["status"] == "inconclusive"
+    if segment == 1:
+        assert result["overlap"]["duration_ms"] == 1000
+        assert result["similarity"] == 1
+        assert result["reason"] == "partial_coverage"
+        assert result["issues"] == []
+    else:
+        assert "similarity" not in result
