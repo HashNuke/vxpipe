@@ -1,3 +1,4 @@
+import { storyPhoneNumbers, storyTelnyx, storyTwilio, storyTwilioNumbers } from "./phone-number-fixtures";
 import { toolCatalogFixture } from "./toolCatalogFixture";
 import { StoryNavigationContext, storyNavigation } from "../stories/storyNavigation";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -535,4 +536,149 @@ test.each([["intake", "specialist"], ["specialist", "intake"]])("Data actions fo
   click("Select " + owner);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
   expect(screen.getByRole("button", { name: "Edit Caller key #" })).toBeVisible();
+});
+
+function renderPhoneEditor({ twilio = false, telnyxEntry = false } = {}) {
+  const props = properties();
+  const id = "11111111-1234-4321-8000-000000000001";
+  const service = "asterisk_" + id;
+  const initial = structuredClone(props.snapshot);
+  initial.document.source.participants.caller = {
+    type: "human",
+    connection: {
+      mode: "receive", admission: "start_call",
+      ...(telnyxEntry ? { service: "telnyx", number: "+15550001000" } :
+        { service, connection_type: "sip" as const, sip_credential_id: id }),
+    },
+  };
+  return render(<FlowEditor {...props} snapshot={initial} lookups={{
+    ...props.lookups,
+    asteriskAccounts: [{ name: "Library", extension: "2001", id, service }],
+    telephonyServices: twilio ? [storyTelnyx, storyTwilio] : [storyTelnyx],
+    phoneNumbers: (key, ...args) =>
+      (key === storyTwilio.key ? storyTwilioNumbers : storyPhoneNumbers)(key, ...args),
+  }} />);
+}
+
+test("search the incoming picker by extension", () => {
+  renderPhoneEditor();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Incoming connection" }), { key: "Enter" });
+  fireEvent.change(screen.getByPlaceholderText("Search connections…"), { target: { value: "2001" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  expect(screen.getByRole("option", { name: /Library/ })).toBeVisible();
+});
+
+test("Telnyx opens Phone connection and only replaces the account after assignment", async () => {
+  renderPhoneEditor();
+  const picker = screen.getByRole("combobox", { name: "Incoming connection" });
+  function openTelnyx() {
+    fireEvent.keyDown(picker, { key: "Enter" });
+    fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+    return within(screen.getByRole("dialog", { name: "Telnyx phone connection" }));
+  }
+  fireEvent.click(openTelnyx().getByRole("button", { name: "Cancel" }));
+  expect(picker).toHaveTextContent("Library");
+  const modal = openTelnyx();
+  expect(modal.queryByLabelText("Telephony service")).toBeNull();
+  expect(modal.getByLabelText("Connection type")).toBeVisible();
+  fireEvent.click(await modal.findByRole("radio", { name: /Appointments/ }));
+  fireEvent.click(modal.getByRole("button", { name: "Assign number" }));
+  expect(picker).toHaveTextContent("+15550003000");
+  expect(await openTelnyx().findByRole("radio", { name: /Appointments/ })).toBeChecked();
+});
+
+test("disconnected Twilio remains searchable but cannot open a phone dialog", () => {
+  renderPhoneEditor();
+  fireEvent.click(screen.getByRole("combobox", { name: "Incoming connection" }));
+  fireEvent.change(screen.getByPlaceholderText("Search connections…"), { target: { value: "twilio" } });
+  const option = screen.getByRole("option", { name: /Twilio.*Not connected/ });
+  expect(option).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(option);
+  expect(screen.queryByRole("dialog", { name: /phone connection/i })).toBeNull();
+});
+
+test("connected Twilio opens number selection without a second provider choice", async () => {
+  renderPhoneEditor({ twilio: true });
+  const picker = screen.getByRole("combobox", { name: "Incoming connection" });
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole("option", { name: /Twilio/ }));
+  const modal = within(screen.getByRole("dialog", { name: "Twilio phone connection" }));
+  expect(modal.queryByRole("combobox", { name: "Call from" })).toBeNull();
+  expect(modal.queryByLabelText("Telephony service")).toBeNull();
+  expect(modal.queryByLabelText("Connection type")).toBeNull();
+  fireEvent.click(await modal.findByRole("radio", { name: /Circulation/ }));
+  fireEvent.click(modal.getByRole("button", { name: "Assign number" }));
+  expect(picker).toHaveTextContent("Twilio");
+  expect(picker).toHaveTextContent("+12025550144");
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+  expect(await screen.findByRole("radio", { name: /Appointments/ })).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
+});
+
+test("Add human uses the searchable picker and defaults caller ID to the same service's incoming number", async () => {
+  renderPhoneEditor();
+  fireEvent.click(screen.getByRole("combobox", { name: "Incoming connection" }));
+  fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Appointments/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add human" }));
+  fireEvent.click(await screen.findByRole("combobox", { name: "Transfer connection" }));
+  expect(screen.getByRole("option", { name: /Twilio/ })).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+  const modal = within(screen.getByRole("dialog", { name: "Telnyx phone connection" }));
+  expect(modal.queryByLabelText("Telephony service")).toBeNull();
+  expect(modal.getByLabelText("Call from")).toHaveTextContent("+15550003000");
+  fireEvent.click(modal.getByRole("button", { name: "Use service" }));
+  expect(screen.queryByLabelText("Call from")).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("Caller ID");
+  expect(screen.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("+15550003000");
+  expect(screen.getByRole("textbox", { name: /Phone number/ })).toHaveValue("");
+});
+
+test("a transfer on another provider needs a caller ID from its inventory", async () => {
+  renderPhoneEditor({ twilio: true });
+  fireEvent.click(screen.getByRole("button", { name: "Add human" }));
+  fireEvent.click(await screen.findByRole("combobox", { name: "Transfer connection" }));
+  fireEvent.click(screen.getByRole("option", { name: /Twilio/ }));
+  const modal = within(screen.getByRole("dialog", { name: "Twilio phone connection" }));
+  expect(modal.queryByRole("combobox", { name: "Call from" })).toBeNull();
+  expect(modal.getByRole("button", { name: "Use service" })).toBeDisabled();
+  fireEvent.click(await modal.findByRole("radio", { name: /Circulation/ }));
+  fireEvent.click(modal.getByRole("button", { name: "Use service" }));
+  expect(screen.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("+12025550144");
+  expect(screen.getByRole("textbox", { name: /Phone number/ })).toHaveValue("");
+});
+
+test("choosing another caller ID in the modal preserves the human destination", async () => {
+  renderPhoneEditor({ telnyxEntry: true });
+  fireEvent.click(screen.getByRole("button", { name: "Add human" }));
+  const picker = await screen.findByRole("combobox", { name: "Transfer connection" });
+  function open() {
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+  }
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Use service" }));
+  const destination = screen.getByRole("textbox", { name: /Phone number/ });
+  fireEvent.change(destination, { target: { value: "+12025550183" } });
+  fireEvent.blur(destination);
+  open();
+  fireEvent.keyDown(screen.getByLabelText("Call from"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Another number" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Appointments/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use service" }));
+  expect(picker).toHaveTextContent("+15550003000");
+  expect(screen.getByRole("textbox", { name: /Phone number/ })).toHaveValue("+12025550183");
+});
+
+test("SIP destination extension survives switching participant tabs", async () => {
+  renderPhoneEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Add human" }));
+  fireEvent.click(await screen.findByRole("combobox", { name: "Transfer connection" }));
+  fireEvent.click(screen.getByRole("option", { name: /Asterisk.*Library/ }));
+  fireEvent.change(screen.getByLabelText("Destination extension"), { target: { value: "0101" } });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Connection" }), { button: 0 });
+  expect(screen.getByLabelText("Destination extension")).toHaveValue("0101");
 });

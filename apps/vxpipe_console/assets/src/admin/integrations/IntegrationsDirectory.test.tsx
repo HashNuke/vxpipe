@@ -226,15 +226,59 @@ it("manages SIP credentials through the tenant endpoint and keeps the saved pass
   render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}>
     <IntegrationsDirectory tenantKey="tenant-a" canManageMcps canEdit csrfToken="csrf" fetchImpl={fetcher} onManage={vi.fn()} />
   </MemoryRouter>);
-  expect(screen.getByRole("button",{name:"Connect SIP"})).toBeVisible();
+  expect(screen.getByRole("button", { name: "Connect SIP" })).toBeVisible();
   fireEvent.click(await screen.findByRole("button",{name:"Manage Library"}));
   expect(screen.getByText("Password saved")).toBeInTheDocument();
   expect(document.body).toHaveAttribute("data-admin-editor-theme","dark");
   expect(screen.queryByLabelText("Password")).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Edit credentials"}));
   expect(screen.getByLabelText("Password")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Cancelled" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "discarded" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const preview = within(screen.getByRole("dialog"));
+  for (const value of ["Library", "pbx.example.test", "5061"]) {
+    expect(preview.getByText(value)).toBeVisible();
+  }
+  expect(updates).toHaveLength(0);
+  fireEvent.click(preview.getByRole("button", { name: "Edit credentials" }));
+  expect(screen.getByLabelText("Connection name")).toHaveValue("Library");
+  expect(screen.getByLabelText("Password")).toHaveValue("");
   fireEvent.click(screen.getByRole("button",{name:"Save changes"}));
   await waitFor(()=>expect(updates).toHaveLength(1));
   expect(updates[0]).toMatchObject({name:"Library", version:2, port:5061});
   expect(updates[0]).not.toHaveProperty("password");
+});
+
+it("creates a SIP account and refreshes the directory without displaying the submitted password", async () => {
+  const account = { id: "account", name: "Returns", server: "pbx.example.test", port: 5061,
+    username: "returns", extension: "0042", service: "asterisk_account", status: "registered", version: 1 };
+  const create = vi.fn();
+  const fetcher = async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === "/api/tenants/tenant-a/sip-accounts") {
+      if (init?.method === "POST") {
+        create(JSON.parse(String(init.body)));
+        return response({ account }, 201);
+      }
+      return response({ accounts: create.mock.calls.length ? [account] : [] });
+    }
+    return response(String(url).endsWith("categories") ? { categories: [] } :
+      { ...local, tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: [] });
+  };
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}>
+    <IntegrationsDirectory tenantKey="tenant-a" canManageMcps canEdit csrfToken="csrf" fetchImpl={fetcher} onManage={vi.fn()} />
+  </MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Connect SIP" }));
+  const form = within(screen.getByRole("dialog", { name: "Connect SIP" }));
+  for (const [label, value] of Object.entries({
+    "Connection name": account.name, "SIP server": account.server, "SIP username": account.username,
+    Password: "sample-input", Extension: account.extension,
+  })) {
+    fireEvent.change(form.getByLabelText(label, { exact: false }), { target: { value } });
+  }
+  fireEvent.click(form.getByRole("button", { name: "Connect SIP" }));
+  expect(await screen.findByRole("button", { name: "Manage Returns" })).toBeVisible();
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ extension: "0042", password: "sample-input" }));
+  expect(screen.getByText(/0042/)).toBeVisible();
+  expect(document.body).not.toHaveTextContent("sample-input");
 });
