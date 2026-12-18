@@ -48,7 +48,7 @@ def packets(n):
     return out, raw
 
 
-async def trial(source, raw, loss, span, seed, enabled):
+async def trial(source, raw, loss, span, seed, enabled, adaptive=False):
     link = Link(Impairment(delay_ms=span, loss=loss, seed=seed), "reply")
     wire = []
     for i, data in enumerate(source):
@@ -56,6 +56,12 @@ async def trial(source, raw, loss, span, seed, enabled):
         if delay is not None:
             wire.append((20 * i + delay, data))
     wire.sort()
+    first_stamp = RtpPacket.parse(wire[0][1]).timestamp
+    thin = not any(
+        RtpPacket.parse(packet).timestamp >= first_stamp
+        for t, packet in wire[1:]
+        if t <= wire[0][0] + 40
+    )
     queue = asyncio.Queue()
     ready = asyncio.Event()
     now = 0
@@ -80,8 +86,12 @@ async def trial(source, raw, loss, span, seed, enabled):
         await advance(round(deadline * 1000))
         return deadline + 0.02
 
+    played_at = []
     peer = SimpleNamespace(
-        cfg=SimpleNamespace(bind=None, conceal=enabled),
+        cfg=SimpleNamespace(bind=None, conceal=enabled, adaptive=adaptive),
+        tap=lambda stage, *_: (
+            played_at.append(now) if stage == "sip_buffered" else None
+        ),
         received=0,
         drops=0,
         played=0,
@@ -98,6 +108,7 @@ async def trial(source, raw, loss, span, seed, enabled):
         media.receiver = SimpleNamespace(unprotect=lambda wire: wire)
         task = asyncio.create_task(media.receive())
         try:
+            arrival = wire[0][0]
             await advance(wire[0][0])
             offset = media.next // 160
             try:
@@ -121,6 +132,12 @@ async def trial(source, raw, loss, span, seed, enabled):
     empty = (np.std(pcm[:, 40:-40], axis=1) < 32) & (np.std(ref, axis=1) > 300)
     assert np.max(np.abs(pcm.astype(float))) < 32767
     assert not np.any((np.std(pcm, axis=1) > 300) & (np.std(ref, axis=1) < 32))
+    startup = played_at[0] - arrival
+    assert media.playback_report()["adaptive"] is adaptive
+    assert media.playback_report()["startup_extra_ms"] == startup - 40
+    assert startup == (60 if adaptive and thin else 40)
+    if adaptive:
+        return empty.sum() * 20, media.concealed * 20, peer.drops, startup
     return empty.sum() * 20, media.concealed * 20, peer.drops
 
 
@@ -156,3 +173,22 @@ async def test_matched_playout(loss, span):
         assert recovery[1] == 0
     else:
         assert recovery[0] < baseline[0]
+
+
+@pytest.mark.parametrize("span", [(0, 0), (15, 35), (15, 65)])
+async def test_adaptive_startup_only_waits_for_a_thin_buffer(span):
+    source, raw = packets("0010")
+    starts = set()
+    discarded = 0
+    for seed in (4792, 7281, 391):
+        async with asyncio.timeout(10):
+            baseline = await trial(source, raw, "none", span, seed, False)
+            recovered = await trial(
+                source, raw, "none", span, seed, False, adaptive=True
+            )
+        assert recovered[2] == 0
+        assert recovered[0] == 0
+        starts.add(recovered[3])
+        discarded += baseline[2]
+    if span == (15, 65):
+        assert starts == {40, 60} and discarded > 0
