@@ -1,5 +1,6 @@
 """Ephemeral caller-side windows and matching, scoped to one authorized run."""
 
+import asyncio
 import base64
 import itertools
 import time
@@ -166,10 +167,58 @@ class Evidence:
         self.local = {}
         self.enabled = False
         self._clips = {}
+        self.timer = None
+        self.generation = 0
+
+    def _schedule(self):
+        if self.timer is not None:
+            return
+        deadlines = [q[0][0] + 10 for q in self.local.values() if q]
+        deadlines.extend(until for _, _, until in self._clips.values())
+        if deadlines:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return  # Offline comparisons have no session clock.
+            self.timer = loop.call_later(
+                max(0, min(deadlines) - time.monotonic()), self._expire
+            )
+
+    def _expire(self):
+        self.timer = None
+        now = time.monotonic()
+        for stage, q in list(self.local.items()):
+            while q and q[0][0] + 10 <= now:
+                q.popleft()
+            if not q:
+                del self.local[stage]
+        self._clips = {k: v for k, v in self._clips.items() if v[2] > now}
+        self._schedule()
+
+    async def compare_window(self, report, window):
+        # The worker may finish after cancellation or permission withdrawal.
+        # Publish only on the owning event loop and within the original grant.
+        if not self.authorize(report):
+            return {"status": "withheld"}
+        generation = self.generation
+        worker = Evidence(sip=self.sip)
+        worker.enable(self.enabled)
+        result = await asyncio.to_thread(
+            worker.analyze, report, self.snapshot(), window
+        )
+        if generation != self.generation or not self.enabled:
+            return {"status": "withheld"}
+        self._clips = worker._clips
+        self._schedule()
+        return result
 
     def enable(self, allowed):
         self.enabled = allowed is True
         if not self.enabled:
+            self.generation += 1
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
             self.local.clear()
             self._clips.clear()
 
@@ -184,23 +233,30 @@ class Evidence:
             return
         q = self.local.setdefault(stage, deque(maxlen=500))
         q.append((time.monotonic(), pcm, rate))
+        self._schedule()
 
     def snapshot(self):
         now = time.monotonic()
         return {
-            k: [item for item in q if now - item[0] <= 10]
-            for k, q in self.local.items()
+            k: [item for item in q if now - item[0] < 10] for k, q in self.local.items()
         }
 
-    def analyze(self, report, local=None, window=10):
-        capture = report.get("evidence") or {}
+    def authorize(self, report):
+        capture = report.get("evidence") if isinstance(report, dict) else None
         if (
-            not report.get("recording")
-            or not capture.get("recording")
-            or not self.enabled
+            self.enabled
+            and isinstance(capture, dict)
+            and report.get("recording") is True
+            and capture.get("recording") is True
         ):
-            self.enable(False)
+            return True
+        self.enable(False)
+        return False
+
+    def analyze(self, report, local=None, window=10):
+        if not self.authorize(report):
             return {"status": "withheld"}
+        capture = report["evidence"]
         stages = {}
         metadata = {}
         epochs = {}
@@ -298,6 +354,7 @@ class Evidence:
             for k, v in stages.items()
             if v
         }
+        self._schedule()
         result["clips"] = {
             k: {
                 "id": ref,

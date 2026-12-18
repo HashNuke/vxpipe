@@ -231,7 +231,7 @@ class Session:
                         if self.state == "ended":
                             break
                         await asyncio.sleep(delay)
-                        if (await self.api.evidence()).get("state") == "ended":
+                        if (await self._evidence()).get("state") == "ended":
                             self.state = "ended"
             except Exception:  # noqa: BLE001 - never include provider or transport exception details
                 self.emit("status_unavailable", None)
@@ -261,13 +261,19 @@ class Session:
         self.purge()
         await self.api.client.aclose()
 
+    async def _evidence(self):
+        try:
+            report = await self.api.evidence()
+        except Exception:
+            self.capture.enable(False)
+            raise
+        self.capture.authorize(report)
+        return report
+
     async def clip(self, stage, reference):
         # A local operator can listen after a fresh server check. Never an MCP payload.
-        grant = await self.api.evidence()
-        if not (
-            grant.get("recording") and (grant.get("evidence") or {}).get("recording")
-        ):
-            self.capture.enable(False)
+        await self._evidence()
+        if not self.capture.enabled:
             raise ProbeError("audio withheld")
         return self.capture.clip(stage, reference)
 
@@ -275,12 +281,8 @@ class Session:
         report = {"coverage": "unavailable"}
         if self.api.call_id and not getattr(self, "expired", False):
             try:
-                evidence = await self.api.evidence()
+                evidence = await self._evidence()
                 report = self.summary(evidence)
-                local = self.capture.snapshot()
-                report["comparison"] = await asyncio.to_thread(
-                    self.capture.analyze, evidence, local, window
-                )
                 report["receiver"] = {
                     k: getattr(self.peer, k, None)
                     for k in ("received", "played", "drops")
@@ -293,7 +295,15 @@ class Session:
                         lane: link.report() for lane, link in links.items()
                     }
                 inbound = getattr(self.peer, "inbound_stats", None)
-                report["receiver"]["inbound_rtp"] = await inbound() if inbound else None
+                try:
+                    report["receiver"]["inbound_rtp"] = (
+                        await inbound() if inbound else None
+                    )
+                except Exception:  # noqa: BLE001 - optional receiver telemetry
+                    report["receiver"]["inbound_rtp"] = None
+                report["comparison"] = await self.capture.compare_window(
+                    evidence, window
+                )
             except ProbeError:
                 self.capture.enable(False)
             except Exception:  # noqa: BLE001 - never include provider or transport exception details

@@ -195,3 +195,80 @@ def test_parallel_transcription_cannot_fill_a_missing_native_stage(
     result = evidence.analyze({"recording": True, "evidence": capture})
     assert "native_accepted" in result["caller"]["missing"]
     assert result["caller"]["comparisons"] == []
+
+
+@pytest.mark.asyncio
+async def test_paused_capture_releases_evidence_without_another_report(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from call_probe import evidence
+
+    loop = asyncio.get_running_loop()
+    now = 20.0
+    pending = []
+
+    def schedule(delay, callback):
+        record = [now + delay, callback]
+        pending.append(record)
+        return SimpleNamespace(cancel=lambda: pending.remove(record))
+
+    monkeypatch.setattr(evidence, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(loop, "call_later", schedule)
+    capture = Evidence()
+    capture.enable(True)
+    capture.add("sent", bytes(640), 16000)
+    now += 2
+    capture.add("sent", bytes(640), 16000)
+    report = {"recording": True, "evidence": {"recording": True, "stages": []}}
+    result = capture.analyze(report)
+    ref = result["clips"]["sent"]["id"]
+    assert len(pending) == 1
+    now, expire = pending.pop()
+    expire()
+    assert now == 30 and len(capture.local["sent"]) == 1
+    assert capture.clip("sent", ref) is not None
+    now, expire = pending.pop()
+    expire()
+    assert now == 32 and not capture.local and not capture._clips and not pending
+    capture.add("sent", bytes(640), 16000)
+    capture.enable(False)
+    assert not pending
+
+
+@pytest.mark.asyncio
+async def test_withdrawal_during_analysis_does_not_restore_clips(monkeypatch):
+    import asyncio
+
+    capture = Evidence()
+    capture.enable(True)
+    capture.add("sent", bytes(640), 16000)
+
+    async def finish_late(analyze, *args):
+        result = analyze(*args)
+        assert result["clips"]
+        capture.enable(False)
+        return result
+
+    monkeypatch.setattr(asyncio, "to_thread", finish_late)
+    report = {"recording": True, "evidence": {"recording": True, "stages": []}}
+    assert await capture.compare_window(report, 10) == {"status": "withheld"}
+    assert not capture._clips and not capture.local
+
+
+@pytest.mark.asyncio
+async def test_denial_clears_live_windows_before_any_offload(monkeypatch):
+    import asyncio
+
+    capture = Evidence()
+    capture.enable(True)
+    capture.add("sent", bytes(640), 16000)
+
+    async def forbidden(*args):
+        pytest.fail("denied samples reached the worker")
+
+    monkeypatch.setattr(asyncio, "to_thread", forbidden)
+    assert await capture.compare_window({"recording": False}, 10) == {
+        "status": "withheld"
+    }
+    assert not capture.local and not capture.enabled and capture.timer is None
