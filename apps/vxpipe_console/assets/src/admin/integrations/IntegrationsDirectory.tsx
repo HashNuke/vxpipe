@@ -45,6 +45,11 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const context = `${prefix}:${category}:${search}`;
   const state = useInventory(`${prefix}/integrations?${query}`, context, tenantKey, fetchImpl, onSessionExpired, revision, retry, cursor);
   const data = state.data;
+  const [lastTenant, setLastTenant] = useState(data?.tenant);
+  useEffect(() => {
+    if (data?.tenant) setLastTenant(data.tenant);
+  }, [data?.tenant]);
+  const tenant = data?.tenant ?? (lastTenant?.key === tenantKey ? lastTenant : null);
   const busy = state.status === "loading";
   const oauthReturn = useOAuthReturn({ actorId, tenantKey, ready: state.status === "ready", inventory: data, canManageMcps, onRestore: setMcpDialog, onAuthorizationRedirect, fetchImpl, onSessionExpired });
   const categoriesList = [...localCategories, ...(tenantKey === null ? [] : categories)];
@@ -113,7 +118,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
     {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} tenantName={data?.tenant?.name} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} tenantAccountEndpoint={mcpDialog.tenantAccountEndpoint} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
     <OAuthRecoveryNotice notice={showMcpDialog && mcpDialog?.initialDraft ? null : oauthReturn.notice}
       onRetry={oauthReturn.retryRecovery} />
-    <DirectoryFrame
+    <DirectoryFrame tenant={tenant}
       title={tenantKey === null ? "Platform Integrations" : "Integrations"}
       label={label} base={base} category={category} categoriesList={categoriesList}
       loadingCategories={loadingCategories} categoriesFailed={categoriesFailed}
