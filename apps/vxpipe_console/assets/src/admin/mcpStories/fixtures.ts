@@ -10,7 +10,6 @@ export const scenarios = [
   "directory-expanded",
   "directory-loading",
   "directory-unavailable",
-  "directory-stale",
   "directory-connections-loading",
   "directory-connections-error",
   "directory-reconnect",

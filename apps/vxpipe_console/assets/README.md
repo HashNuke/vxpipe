@@ -47,7 +47,8 @@ Storybook Controls. Under **Vxpipe**, **@vxpipe/react** contains the reusable pa
 Workbench, and **Console** contains the application pages and flow editor.
 Console stories are grouped by site section. Start at **Console / Tenants / Directory**
 or **Console / Dashboard / Overview**. Reusable controls live under **Console / shared**,
-section-specific controls under **components**, and the flow editor stays separate.
+and section-specific controls under **components**. **Flow Editor** follows the same
+pattern with full editor pages and controls for individual editing tasks.
 
 Use `Vxpipe/React/...` and `Vxpipe/Console/...` for story titles. The Storybook manager
 renders the React folder as `@vxpipe/react`, preserving the package name without treating
