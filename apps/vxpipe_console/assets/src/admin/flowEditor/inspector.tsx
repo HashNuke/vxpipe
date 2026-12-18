@@ -26,9 +26,8 @@ export function Inspector({ selectedNodeId, tab, onRenamed, onRemoved, ...props 
   const node = graph.nodes.find((candidate) => candidate.id === selectedNodeId);
   const selectedByEntryKey = selectedNodeId === graph.nodes.find((candidate) => candidate.kind === "entry")?.participantKey;
   if (selectedNodeId && !node && drafts[`participant:${selectedNodeId}`]) {
-    return <aside className="flex h-full min-h-0 flex-col"><ParticipantSource {...props} participantKey={selectedNodeId} heading={selectedByEntryKey ? "Unapplied participant edit" : "Participant removed"}>
-      {selectedByEntryKey ? <p className="p-4 text-sm">This participant is now the call entry. Its connection is configured in Call settings.</p> : <GenericNodeInspector participantKey={selectedNodeId} />}
-    </ParticipantSource></aside>;
+    return <DetachedParticipantView entry={selectedByEntryKey} participantKey={selectedNodeId}
+      renderSource={frame => <ParticipantSource {...props} participantKey={selectedNodeId} {...frame} />} />;
   }
   if (!selectedNodeId || selectedNodeId === "$settings" || node?.kind === "entry" || selectedByEntryKey) return <FlowLevelInspector {...props}
     tab={member<CallSettingsTab>(tab, ["connection", "defaults", "variables", "media", "advanced"], "connection")} />;
@@ -41,4 +40,19 @@ export function Inspector({ selectedNodeId, tab, onRenamed, onRemoved, ...props 
 
 function member<T extends string>(value: string | undefined, choices: readonly T[], fallback: T): T {
   return choices.find((choice) => choice === value) ?? fallback;
+}
+
+export function DetachedParticipantView({ entry, participantKey, renderSource }: {
+  entry: boolean;
+  participantKey: string;
+  renderSource: (frame: { heading: string; children: React.ReactNode }) => React.ReactNode;
+}) {
+  return <aside className="flex h-full min-h-0 flex-col">
+    {renderSource({
+      heading: entry ? "Unapplied participant edit" : "Participant removed",
+      children: entry
+        ? <p className="p-4 text-sm">This participant is now the call entry. Its connection is configured in Call settings.</p>
+        : <GenericNodeInspector participantKey={participantKey} />,
+    })}
+  </aside>;
 }
