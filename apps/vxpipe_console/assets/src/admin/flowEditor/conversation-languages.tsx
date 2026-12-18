@@ -49,13 +49,25 @@ function languageFilter(value: string, search: string, keywords?: string[]): num
 export function ConversationLanguages({ document, onChange, issues }: InspectorProps) {
   const saved = document.source.conversation_languages;
   const selected = Array.isArray(saved) ? saved.filter(code => conversationLanguageCodes.includes(code)) : [];
+  function toggleLanguage(code: string) {
+    const next = code === "" ? [] : selected.includes(code) ? selected.filter(item => item !== code) : [...selected, code];
+    onChange(editSource(document, source => { source.conversation_languages = next; }));
+  }
+  return <ConversationLanguagesView selected={selected} issues={issues} readOnly={document.readOnly} onChoose={toggleLanguage} />;
+}
+
+export function ConversationLanguagesView({ selected, issues, readOnly, onChoose }: {
+  selected: string[];
+  issues?: InspectorProps["issues"];
+  readOnly: boolean;
+  onChoose: (code: string) => void;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [hintOpen, setHintOpen] = useState(false);
   const [query, setQuery] = useState("");
   function choose(code: string) {
-    const next = code === "" ? [] : selected.includes(code) ? selected.filter(item => item !== code) : [...selected, code];
-    onChange(editSource(document, source => { source.conversation_languages = next; }));
+    onChoose(code);
     setQuery("");
     if (!code) setOpen(false);
   }
@@ -77,7 +89,7 @@ export function ConversationLanguages({ document, onChange, issues }: InspectorP
     </div>
     <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
       <div className="relative flex min-h-10 items-center rounded-md border border-control-border bg-background dark:bg-black focus-within:ring-2 focus-within:ring-ring">
-        <PopoverTrigger asChild><Button disabled={document.readOnly} id={id} role="combobox" variant="ghost" aria-expanded={open}
+        <PopoverTrigger asChild><Button disabled={readOnly} id={id} role="combobox" variant="ghost" aria-expanded={open}
           aria-label="Conversation languages" className="absolute inset-0 h-full w-full justify-end pr-3 hover:bg-transparent dark:hover:bg-transparent">
           <ChevronsUpDown className="size-4 text-muted-foreground" />
         </Button></PopoverTrigger>
@@ -86,7 +98,7 @@ export function ConversationLanguages({ document, onChange, issues }: InspectorP
             <span className="grid size-5 shrink-0 place-items-center rounded-full bg-background text-xs tabular-nums text-foreground">{index + 1}</span>
             <span className="min-w-0 truncate" title={conversationLanguageName(code)}>{conversationLanguageName(code)}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{code}</span>
-            <Button disabled={document.readOnly} variant="ghost" size="icon-sm" className="pointer-events-auto size-6 rounded-full" aria-label={`Remove ${conversationLanguageName(code)} (${code})`} onClick={() => choose(code)}><X className="size-3" /></Button>
+            <Button disabled={readOnly} variant="ghost" size="icon-sm" className="pointer-events-auto size-6 rounded-full" aria-label={`Remove ${conversationLanguageName(code)} (${code})`} onClick={() => choose(code)}><X className="size-3" /></Button>
           </Badge>) : <span className="px-1 text-sm">Automatic</span>}
         </div>
       </div>
