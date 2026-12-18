@@ -1,3 +1,5 @@
+import { OnboardingPage } from "../OnboardingPage";
+import { platformAllowsPath } from "./navigationContext";
 import { AccessFrame } from "../authentication/AccessFrame";
 import { AccessStatus } from "../authentication/AccessStatus";
 import { accountStatus, passwordChangedNotice } from "../authentication/accountMessages";
@@ -7,8 +9,7 @@ import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { ApiKeysPage } from "../apiKeys/ApiKeysPage";
 import { apiKeysFixture } from "../apiKeys/apiKeysFixtures";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { StoryPageBreadcrumbs } from "../stories/StoryPageBreadcrumbs";
-import { StoryNavigationContext, storyNavigation, storyPathCrumbs } from "../stories/storyNavigation";
+import { NavigationDenied } from "./NavigationDenied";
 import { AuthenticationJourney } from "../authentication/AuthenticationJourney";
 import { AccountPage } from "../authentication/AccountPage";
 import { ConnectedClientsView } from "../authentication/ConnectedClientsView";
@@ -66,6 +67,8 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const connections = useConnectedClientsFixture();
   const [directoryTenants, setDirectoryTenants] = useState(initialTenants);
   const [tenantDetails, setTenantDetails] = useState(initialTenantDetails);
+  const [revision, setRevision] = useState(0);
+  const retry = () => setRevision(value => value + 1);
   const { user: initialUser, role, directoryAccess } = useMemo(() => identity ?? navigationFixture(persona), [identity, persona]);
   const [accountEmail, setAccountEmail] = useState(initialUser.email);
   const user = useMemo(() => ({ ...initialUser, email: accountEmail }), [initialUser, accountEmail]);
@@ -89,6 +92,12 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const editMatch = path.match(/^\/tenants\/([^/]+)\/edit$/);
   const key = editMatch ? decodeURIComponent(editMatch[1]) : path.startsWith("/t/") ? decodeURIComponent(path.split("/")[2]) : selection;
   const tenant = visible.find(item => item.key === key);
+  useEffect(() => {
+    if (path.startsWith("/t/") && !tenant && path !== landing) {
+      window.history.replaceState({}, "", "#" + landing);
+      setPath(landing);
+    }
+  }, [path, tenant, landing]);
   useEffect(() => {
     const listener = () => {
       const next = window.location.hash.slice(1);
@@ -114,17 +123,14 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
     window.dispatchEvent(new Event("storynavigate"));
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  const link = (href: string, label: ReactNode, className?: string) => (
-    <a className={className} href={`#${href}`} onClick={event => {
+  const link = (href: string, label: ReactNode, accessibleName?: string) => (
+    <a aria-label={accessibleName} href={`#${href}`} onClick={event => {
       if (!shouldInterceptNavigation(event)) return;
       event.preventDefault();
       navigate(href);
     }}>{label}</a>
   );
-  const shell = (content: ReactNode, activePath = path) => <NavigationShell email={user.email} projectedItems={navigationItems(role, user, tenant)} tenants={visible} selected={tenant} path={activePath} onNavigate={navigate} onLogout={() => { setSignedOut(true); setSelection(undefined); }} theme={theme} pickerState={pickerPhase} onRetry={() => setPickerPhase("ready")}><StoryNavigationContext value={storyNavigation(activePath, navigate, tenant)}>{content}</StoryNavigationContext></NavigationShell>;
-  const heading = (title: string, description?: string, action?: ReactNode) => <div className="navigation-heading"><div><h1>{title}</h1>{description ? <p>{description}</p> : null}</div>{action}</div>;
-  const context = tenant ? <StoryPageBreadcrumbs items={storyPathCrumbs(path)} /> : null;
-  const empty = (title: string, detail: string) => <div className="navigation-empty"><h2>{title}</h2><p>{detail}</p></div>;
+  const shell = (content: ReactNode, activePath = path) => <NavigationShell email={user.email} projectedItems={navigationItems(role, user, tenant)} tenants={visible} selected={tenant} path={activePath} onNavigate={navigate} onLogout={() => { setSignedOut(true); setSelection(undefined); }} theme={theme} pickerState={pickerPhase} onRetry={() => setPickerPhase("ready")}>{content}</NavigationShell>;
   if (signedOut || path.startsWith("/auth/")) return (
     <AuthenticationView
       {...authenticationFixture(initialPath, state, theme)}
@@ -157,12 +163,16 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   );
   if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "flows") !== "none") return <NavigationEditor readOnly={tenantAccess(role, user, tenant, "flows") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
-  if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
+  if (!platformAllowsPath(navigationItems(role, user).platform, path)) return shell(<NavigationDenied key={revision} onRetry={retry} />);
   if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices key={path} category={path.split("/")[3]} tenant={tenants[0]} platform readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);
-  if ((path === "/getting-started" || (demo && onboardingPending && path === `/t/${demo.key}/dashboard`)) && !canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow platform setup.")}</main>);
+  if ((path === "/getting-started" || (demo && onboardingPending && path === `/t/${demo.key}/dashboard`)) && (!demo || !canCreateTenants(role))) {
+    return shell(<AdminLayoutContext value><OnboardingPage key={revision} onRetry={retry} state={{
+      tenant: { status: "unavailable", name: "Demo", message: "The setup endpoint is unavailable. Try again after the Console reconnects." },
+      providers: [],
+    }} /></AdminLayoutContext>);
+  }
   if (path === "/api-keys" || path === "/api-keys/new") {
-    const permitted = navigationItems(role, user).platform.some(item => item.href === "/api-keys");
-    return shell(permitted ? <ApiKeysPage key={path} api={keysApi} initialCreating={path.endsWith("/new")} onCreatingChange={creating => navigate(creating ? "/api-keys/new" : "/api-keys")} /> : <main>{heading("Access unavailable")}</main>);
+    return shell(<ApiKeysPage key={path} api={keysApi} initialCreating={path.endsWith("/new")} onCreatingChange={creating => navigate(creating ? "/api-keys/new" : "/api-keys")} />);
   }
   if (demo && (path === "/getting-started" || (onboardingPending && path === `/t/${demo.key}/dashboard`))) {
     return shell(<OnboardingPreview key={demo.key} tenant={demo}
@@ -186,7 +196,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
     return shell(<TenantDirectoryView title={title} justSaved={tenantSaved} state={!directoryAccess ? "no-access" : phase === "empty" ? "ready" : phase}
       tenants={matching.slice((directoryPage - 1) * directoryPageSize, directoryPage * directoryPageSize).map(item => ({ ...item, canSetup: tenantAccess(role, user, item, "tenant_services") === "write", canEdit: canCreateTenants(role) }))}
       query={query} onQueryChange={value => { setQuery(value); setDirectoryPage(1); }} canCreate={canCreateTenants(role)}
-      link={(href, children, label) => <a href={`#${href}`} aria-label={label} onClick={event => { event.preventDefault(); navigate(href); }}>{children}</a>}
+      link={link}
       pagination={pages > 1 ? <Pagination ariaLabel="Tenant pages" pagination={{ label: `Page ${directoryPage} of ${pages}`, hasPrevious: directoryPage > 1, hasNext: directoryPage < pages }} onPrevious={() => setDirectoryPage(value => value - 1)} onNext={() => setDirectoryPage(value => value + 1)} /> : null}
     />);
   }
@@ -209,7 +219,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
         navigate("/tenants", true);
       }} />);
   }
-  if (!tenant) return shell(<main>{heading("Workspace unavailable")}{empty("Tenant access unavailable", "This tenant may no longer be available to you. Choose another tenant to continue.")}</main>);
+  if (!tenant) return shell(<NavigationDenied key={revision} onRetry={retry} />);
   const leaf = path.split("/")[3];
   const nav = navigationItems(role, user, tenant).tenant;
   const canCalls = tenantAccess(role, user, tenant, "calls") !== "none";
@@ -227,9 +237,9 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       link={link}
     />);
   }
-  if (leaf !== "legacy-services" && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
+  if (leaf !== "legacy-services" && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<NavigationDenied key={revision} onRetry={retry} />);
   if (leaf === "services") return shell(<NavigationServices key={path} category={path.split("/")[4]} tenant={tenant} canEditCredentials={tenantAccess(role, user, tenant, "tenant_api_keys") === "write"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} />);
-  if (leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
+  if (leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") return shell(<NavigationDenied key={revision} onRetry={retry} />);
   if (leaf === "legacy-services") return shell(<AdminLayoutContext value><TenantServicesStory key={tenant.key} onNavigate={navigate} scenario="populated" theme={theme} tenant={tenant} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} /></AdminLayoutContext>);
   if (leaf === "flows") return shell(
     <AdminLayoutContext value>

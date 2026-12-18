@@ -21,7 +21,7 @@ function Preview({ theme = "dark", authentication = "api_key", connected = false
 }) {
   const fetchImpl = useMemo(() => fixture(authentication, connected, readOnly, outage), [authentication, connected, readOnly, outage]);
   const path = outage ? "/t/fixture/services" : "/t/fixture/services/calendar";
-  return <StoryWorkspace breadcrumbs={false} path={path} tenant={{ key: "fixture", name: "Fixture" }} theme={theme}>
+  return <StoryWorkspace path={path} tenant={{ key: "fixture", name: "Fixture" }} theme={theme}>
     <MemoryRouter initialEntries={[path]}>
       <IntegrationsApp scope={{ kind: "tenant", tenantKey: "fixture", tenantName: "Fixture" }}
         actorId="fixture-user" csrfToken="fixture" canEdit={!readOnly} canManageMcps={!readOnly}

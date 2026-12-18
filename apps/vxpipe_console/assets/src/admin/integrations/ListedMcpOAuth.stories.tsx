@@ -43,7 +43,7 @@ function Preview({ theme = "dark", registration = "cimd", discovery = "complete"
     return directory(url, init);
   }, [listing, directory, discovery]);
   const path = saved ? "/t/fixture/services" : "/t/fixture/services/calendar";
-  return <StoryWorkspace breadcrumbs={false} path={path} tenant={{ key: "fixture", name: "Fixture" }} theme={theme}>
+  return <StoryWorkspace path={path} tenant={{ key: "fixture", name: "Fixture" }} theme={theme}>
     <MemoryRouter initialEntries={[path]}>
       <IntegrationsApp key={handoff} scope={{ kind: "tenant", tenantKey: "fixture", tenantName: "Fixture" }}
         csrfToken="fixture" canEdit canManageMcps fetchImpl={fetchImpl}

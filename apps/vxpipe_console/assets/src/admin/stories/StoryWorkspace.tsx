@@ -1,6 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { StoryPageBreadcrumbs } from "./StoryPageBreadcrumbs";
-import { StoryNavigationContext, storyNavigation, storyPathCrumbs } from "./storyNavigation";
 import { AdminLayoutContext } from "../AdminLayoutContext";
 import { NavigationJourney } from "../navigation/NavigationJourney";
 import { NavigationShell } from "../navigation/NavigationShell";
@@ -10,8 +8,7 @@ import { tenants as defaultTenants } from "../authentication/fixtures";
 import type { Role, Tenant, Theme, User } from "../authentication/types";
 
 /** Compose fixture page states with the same shell used by the Console. */
-export function StoryWorkspace({ children, path, tenant, theme = "dark", user, role, onNavigate, onWorkspaceNavigate, onLogout, tenantOptions = defaultTenants, breadcrumbs = !/\/(?:services|legacy-services|api-keys)(?:\/new)?$/.test(path) }: {
-  breadcrumbs?: boolean;
+export function StoryWorkspace({ children, path, tenant, theme = "dark", user, role, onNavigate, onWorkspaceNavigate, onLogout, tenantOptions = defaultTenants }: {
   children: ReactNode | ((navigate: (path: string) => void) => ReactNode);
   tenantOptions?: Tenant[]; path: string; tenant?: { key: string; name: string }; theme?: Theme;
   onWorkspaceNavigate?: (path: string) => boolean; user?: User; role?: Role; onNavigate?: (path: string) => void; onLogout?: () => void;
@@ -44,9 +41,8 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
   return <NavigationShell theme={theme} path={path} email={actor.email} projectedItems={navigationItems(authority, actor, selected)}
     tenants={visibleTenants(authority, actor, tenants)} selected={selected}
     onNavigate={navigate} onLogout={onLogout ?? (() => setDestination("/auth/login"))} onRetry={() => undefined}>
-    <StoryNavigationContext value={storyNavigation(path, navigate, tenant)}><AdminLayoutContext value>
-      {breadcrumbs && <StoryPageBreadcrumbs items={storyPathCrumbs(path)} />}
+    <AdminLayoutContext value>
       {typeof children === "function" ? children(navigate) : children}
-    </AdminLayoutContext></StoryNavigationContext>
+    </AdminLayoutContext>
   </NavigationShell>;
 }

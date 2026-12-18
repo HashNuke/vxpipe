@@ -27,7 +27,7 @@ export function SipCalls({ directory = false, details = false, qualityFirst = fa
   const selectedFlowId = route.page === "calls" && route.tenantKey === tenant.key ? route.flowId ?? null : null;
   const flows = Array.from(new Map(rows.map(call => [call.flowId, call.flow])), ([id, name]) => ({ id, name }));
   return (
-    <StoryWorkspace tenant={tenant} path={path} breadcrumbs={false} onWorkspaceNavigate={onWorkspaceNavigate}>
+    <StoryWorkspace tenant={tenant} path={path} onWorkspaceNavigate={onWorkspaceNavigate}>
       <FlowCallsPage
         callHref={id => href(`/admin/tenants/${tenant.key}/calls/${id}`)}
         onSelectFlow={flowId => navigate({ page: "calls", tenantKey: tenant.key, flowId: flowId ?? undefined })}

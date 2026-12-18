@@ -21,3 +21,19 @@ test("a tenant permission with no assignments still allows searching an empty di
   expect(screen.getByText("No tenants yet")).toBeVisible();
   expect(screen.getByLabelText("Find a tenant")).toBeVisible();
 });
+
+test.each(["/platform/services", "/api-keys"])("denied navigation at %s uses the production retry action", initialPath => {
+  render(<NavigationJourney initialPath={initialPath} persona="none" />);
+  expect(screen.getByText("Your current role does not allow this page.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("failed tenant setup offers production retry", () => {
+  render(<NavigationJourney initialPath="/getting-started" persona="none" />);
+  expect(screen.getByRole("button", { name: "Retry setup" })).toBeVisible();
+});
+
+test("unknown tenant returns to the available landing page", async () => {
+  render(<NavigationJourney initialPath="/t/missing/dashboard" persona="none" />);
+  expect(await screen.findByText("No tenant access")).toBeVisible();
+});
