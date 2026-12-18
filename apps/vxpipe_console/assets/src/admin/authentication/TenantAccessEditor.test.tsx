@@ -1,3 +1,4 @@
+import { tenantAccessDisplay } from "./userEditorDisplay";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
@@ -10,7 +11,7 @@ function Editor() {
   const [value, setValue] = useState<Membership[]>([]);
   return (
     <TenantAccessEditor
-      role={roles[2]}
+      access={tenantAccessDisplay(roles[2])}
       tenants={tenants}
       value={value}
       onChange={setValue}
@@ -37,7 +38,7 @@ test("adds a searched tenant read-only, changes its access and removes it", () =
 test("shows inherited all-tenant access with no membership picker", () => {
   render(
     <TenantAccessEditor
-      role={roles[1]}
+      access={tenantAccessDisplay(roles[1])}
       tenants={tenants}
       value={[]}
       onChange={() => undefined}
@@ -52,7 +53,7 @@ test("shows inherited all-tenant access with no membership picker", () => {
 test("read-only viewers cannot edit assigned access", () => {
   render(
     <TenantAccessEditor
-      role={roles[3]}
+      access={tenantAccessDisplay(roles[3])}
       tenants={tenants}
       value={[{ tenantId: tenants[0].id, access: "read" }]}
       readOnly
@@ -75,7 +76,7 @@ test("all-tenant write does not enable assignment write without an assigned gran
   };
   render(
     <TenantAccessEditor
-      role={mixedWriteRole}
+      access={tenantAccessDisplay(mixedWriteRole)}
       tenants={tenants}
       value={[{ tenantId: tenants[1].id, access: "read_write" }]}
       onChange={() => undefined}

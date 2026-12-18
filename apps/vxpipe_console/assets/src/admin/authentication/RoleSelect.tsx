@@ -1,15 +1,12 @@
 import { useId } from "react";
-import { canManageUser } from "./access";
 import type { Role } from "./types";
 export function RoleSelect({
-  actor,
   roles,
   value,
   onChange,
   readOnly = false,
 }: {
-  actor: Role;
-  roles: Role[];
+  roles: Pick<Role, "id" | "name">[];
   value: string;
   onChange: (value: string) => void;
   readOnly?: boolean;
@@ -27,13 +24,11 @@ export function RoleSelect({
           value={value}
           onChange={(event) => onChange(event.target.value)}
         >
-          {roles
-            .filter((role) => canManageUser(actor, role))
-            .map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
+          {roles.map((role) => (
+            <option key={role.id} value={role.id}>
+              {role.name}
+            </option>
+          ))}
         </select>
       )}
     </div>

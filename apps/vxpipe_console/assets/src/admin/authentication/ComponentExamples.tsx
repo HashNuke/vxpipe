@@ -1,3 +1,4 @@
+import { roleChoices, tenantAccessDisplay } from "./userEditorDisplay";
 import { useState } from "react";
 import { AdminShell } from "../AdminShell";
 import { PasswordFields } from "./PasswordFields";
@@ -57,23 +58,22 @@ export function ComponentExamples({
           </div>
         ) : component === "role-select" ? (
           <RoleSelect
-            actor={variant === "admin" ? roles[1] : roles[0]}
-            roles={roles}
+            roles={roleChoices(variant === "admin" ? roles[1] : roles[0], roles, variant !== "read-only")}
             value={roleId}
             onChange={setRoleId}
             readOnly={variant === "read-only"}
           />
         ) : component === "tenant-access" ? (
           <TenantAccessEditor
-            role={
+            access={tenantAccessDisplay(
               variant === "all-tenants"
                 ? roles[1]
                 : variant === "mixed"
                   ? { ...roles[2], grants: mixedScopeGrants }
                   : variant === "read-only"
                     ? roles[3]
-                    : roles[2]
-            }
+                    : roles[2],
+            )}
             tenants={tenants}
             value={assignments}
             onChange={setAssignments}

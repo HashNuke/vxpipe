@@ -10,16 +10,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../components/ui/dialog";
-import { effectiveAccess, hasAssignedGrants } from "./access";
-import type { Membership, Role, Tenant } from "./types";
+import type { TenantAccessDisplay } from "./userEditorDisplay";
+import type { Membership, Tenant } from "./types";
 export function TenantAccessEditor({
-  role,
+  access,
   tenants,
   value,
   onChange,
   readOnly = false,
 }: {
-  role: Role;
+  access: TenantAccessDisplay;
   tenants: Tenant[];
   value: Membership[];
   onChange?: (value: Membership[]) => void;
@@ -28,30 +28,10 @@ export function TenantAccessEditor({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
-  const assigned = hasAssignedGrants(role);
-  // Minimal option metadata carries no grants. Read-only viewers still need
-  // to see the stored assignments; show the assignment level instead of a
-  // grant-derived summary the client cannot compute.
-  const unknownGrants = !role.kind && role.grants.length === 0;
-  const all =
-    role.kind || role.grants.some((grant) => grant.scope === "all_tenants");
-  const write =
-    role.grants.some(
-      (grant) =>
-        grant.scope === "assigned_tenants" &&
-        grant.permission.endsWith(".write"),
-    );
+  const { assigned, unknownGrants, all, write, inherited, summaries } = access;
   const matches = tenants.filter((tenant) =>
     `${tenant.name} ${tenant.key}`.toLowerCase().includes(search.toLowerCase()),
   );
-  const summary = (access?: Membership["access"]) => {
-    const resources = [["calls", "calls"], ["flows", "Flows"], ["tenant_services", "Services"], ["tenant_api_keys", "provider credentials"], ["access_keys", "API keys"]];
-    return resources.flatMap(([resource, name]) => {
-      const level = effectiveAccess(role, resource, access);
-      if (resource === "tenant_api_keys") return level === "write" ? ["Write provider credentials"] : [];
-      return level === "none" ? [] : [`${level === "write" ? "Read and write" : "Read"} ${name}`];
-    }).join(", ") || "No tenant permissions";
-  };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
     <section className="access-section" aria-label="Tenant access" ref={setPortalContainer}>
@@ -74,7 +54,7 @@ export function TenantAccessEditor({
           <div>
             <strong>All tenants — granted by role</strong>
             <p className="access-muted">
-              {summary()}. Includes tenants created later.
+              {inherited}. Includes tenants created later.
             </p>
           </div>
         </div>
@@ -106,7 +86,7 @@ export function TenantAccessEditor({
                     ? membership.access === "read"
                       ? "Read only assignment"
                       : "Read & write assignment"
-                    : summary(membership.access)}
+                    : summaries[membership.access]}
                 </p>
               </div>
               <div className="access-tenant-actions">
