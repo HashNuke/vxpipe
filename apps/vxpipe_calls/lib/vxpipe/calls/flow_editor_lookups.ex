@@ -19,49 +19,14 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
   alias Vxpipe.Identity.Principal, as: UserPrincipal
 
   def list(%UserPrincipal{} = principal, tenant, options) when is_list(options) do
-    privileged = UserAuthorization.platform_authoring_allowed?(principal)
-
-    with :ok <- ProviderAuth.tenant_key(tenant),
-         :ok <- UserAuthorization.authorize_tenant(principal, "flows.read", tenant),
-         {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
-         {:ok, telephony} <- list_member_services(tenant, options, privileged),
-         {:ok, applications} <- list_member_applications(tenant, options, privileged),
-         {:ok, logins} <- TelnyxSIPLogins.list(tenant, bindings.bindings, :editor, options),
-         {:ok, accounts} <- editor_accounts(tenant, options),
+    with {:ok, directory} <- connections(principal, tenant, options),
          {:ok, integrations} <- Vxpipe.Calls.SavedMCPCatalog.labels(tenant, options) do
-      names =
-        bindings.bindings
-        |> then(fn all ->
-          if privileged, do: all, else: Enum.filter(all, &(&1.source == :tenant))
-        end)
-        |> Enum.group_by(& &1.provider, & &1.name)
-        |> Map.new(fn {provider, names} -> {provider, Enum.sort(names)} end)
-
       {:ok,
-       %{
-         tenant: bindings.tenant,
-         credential_names: names,
-         asterisk_accounts: accounts,
-         telephony_services:
-           (Enum.map(
-              telephony.telephony_services,
-              &%{key: &1.name, name: &1.name, provider: &1.provider}
-            ) ++
-              Enum.map(
-                applications.applications,
-                &%{key: &1.name, name: &1.name, provider: "telnyx"}
-              ) ++ configured_telnyx(bindings.bindings, privileged))
-           |> Enum.uniq_by(& &1.key)
-           |> Enum.map(&attach_logins(&1, logins))
-           |> Enum.sort_by(& &1.name),
+       Map.merge(directory, %{
          mcp_integrations: integrations |> Map.keys() |> Enum.sort(),
          mcp_integration_labels: integrations,
-         tool_catalog: EditorToolCatalog.list(tenant, options),
-         truncated: telephony.truncated or applications.truncated
-       }}
-    else
-      {:error, :invalid_tenant_key} = error -> error
-      error -> error
+         tool_catalog: EditorToolCatalog.list(tenant, options)
+       })}
     end
   end
 
@@ -104,11 +69,56 @@ defmodule Vxpipe.Calls.FlowEditorLookups do
 
   def list(_authority, _tenant, _options), do: {:error, :installation_operator_required}
 
+  def connections(%UserPrincipal{} = principal, tenant, options) do
+    privileged = UserAuthorization.platform_authoring_allowed?(principal)
+
+    with :ok <- ProviderAuth.tenant_key(tenant),
+         :ok <- UserAuthorization.authorize_tenant(principal, "flows.read", tenant),
+         {:ok, bindings} <- EffectiveServiceBindings.list(tenant, options),
+         {:ok, telephony} <- list_member_services(tenant, options, privileged),
+         {:ok, applications} <- list_member_applications(tenant, options, privileged),
+         {:ok, logins} <- TelnyxSIPLogins.list(tenant, bindings.bindings, :editor, options),
+         {:ok, accounts} <- editor_accounts(tenant, options) do
+      names =
+        bindings.bindings
+        |> then(fn all ->
+          if privileged, do: all, else: Enum.filter(all, &(&1.source == :tenant))
+        end)
+        |> Enum.group_by(& &1.provider, & &1.name)
+        |> Map.new(fn {provider, names} -> {provider, Enum.sort(names)} end)
+
+      {:ok,
+       %{
+         tenant: bindings.tenant,
+         credential_names: names,
+         asterisk_accounts: accounts,
+         telephony_services:
+           (Enum.map(
+              telephony.telephony_services,
+              &%{key: &1.name, name: &1.name, provider: &1.provider}
+            ) ++
+              Enum.map(
+                applications.applications,
+                &%{key: &1.name, name: &1.name, provider: "telnyx"}
+              ) ++ configured_telnyx(bindings.bindings, privileged))
+           |> Enum.uniq_by(& &1.key)
+           |> Enum.map(&attach_logins(&1, logins))
+           |> Enum.sort_by(& &1.name),
+         truncated: telephony.truncated or applications.truncated
+       }}
+    end
+  end
+
   defp editor_accounts(tenant, options) do
     case Vxpipe.Calls.SIPAccounts.list(tenant, options) do
-      {:ok, rows} -> {:ok, Enum.map(rows, &Map.take(&1, [:id, :service, :name, :extension]))}
-      {:error, :repository_unavailable} -> {:ok, []}
-      error -> error
+      {:ok, rows} ->
+        {:ok, Enum.map(rows, &Map.take(&1, [:id, :service, :name, :extension]))}
+
+      {:error, :repository_unavailable} = error ->
+        if Keyword.get(options, :require_sip_directory, false), do: error, else: {:ok, []}
+
+      error ->
+        error
     end
   end
 

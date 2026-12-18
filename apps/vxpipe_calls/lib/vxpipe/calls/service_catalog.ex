@@ -19,6 +19,7 @@ defmodule Vxpipe.Calls.ServiceCatalog do
     "text_to_speech" => :tts,
     "speech_to_speech" => :sts,
     "model_inference" => :llm,
+    "decisions" => :decisions,
     "telephony" => :telephony
   }
 
@@ -30,11 +31,12 @@ defmodule Vxpipe.Calls.ServiceCatalog do
       native =
         bindings
         |> ProviderVisibility.bindings()
-        |> Enum.filter(&(&1.status == :connected and visible?(authority, &1)))
+        |> Enum.filter(&(&1.status == :connected))
         |> Enum.map(&native_service/1)
 
       services =
         (native ++ Enum.map(mcps, &mcp_service/1))
+        |> Enum.filter(&visible?(authority, &1))
         |> Enum.filter(&(is_nil(capability) or capability in &1.capabilities))
         |> Enum.sort_by(&{&1.service, &1.kind, Map.get(&1, :credential_name, "")})
 
@@ -47,10 +49,17 @@ defmodule Vxpipe.Calls.ServiceCatalog do
   defp validate_capability(capability) when is_map_key(@capabilities, capability), do: :ok
   defp validate_capability(_), do: {:error, :invalid_capability}
 
-  defp visible?(%Principal{} = principal, %{source: :platform}),
-    do: UserAuthorization.platform_authoring_allowed?(principal)
+  @doc false
+  def inherited_visible?(platform?, allowed?), do: not platform? or allowed?
 
-  defp visible?(_authority, _binding), do: true
+  def visible?(%Principal{} = principal, %{source: source}),
+    do:
+      inherited_visible?(
+        source == :platform,
+        UserAuthorization.platform_authoring_allowed?(principal)
+      )
+
+  def visible?(_authority, _binding), do: true
 
   defp native_service(binding) do
     installed = Map.fetch!(Registry.catalog(), binding.provider)

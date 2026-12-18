@@ -44,6 +44,7 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionSupervisor do
 
     child_options = [
       connection_id: connection_id,
+      probe_owner: Keyword.get(options, :probe_owner),
       session: session,
       ice_servers: Keyword.get(options, :ice_servers, []),
       audio_jitter_latency_ms: Keyword.get(options, :audio_jitter_latency_ms, 200),

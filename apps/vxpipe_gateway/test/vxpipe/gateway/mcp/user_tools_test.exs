@@ -33,7 +33,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
 
   test "flow discovery separates reads from writes and honors membership caps" do
     reader = principal(~w(flows.read flows.write), :read)
-    read_names = ~w(list_flows get_flow list_services list_provider_models)
+    read_names = ~w(list_flows get_flow describe_flow_schema list_services list_provider_models)
     assert names(FlowTools.list(reader)) == read_names
 
     assert {:ok, _} =
@@ -41,10 +41,12 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
 
     write_args = %{"tenant_key" => @tenant, "flow_definition" => %{}}
     assert {:error, :forbidden} = FlowTools.authorize(reader, "create_flow", write_args)
+    assert {:error, :forbidden} = FlowTools.authorize(reader, "validate_flow", write_args)
+    assert {:error, :forbidden} = FlowTools.call(reader, "validate_flow", write_args, [])
     assert {:error, :forbidden} = FlowTools.call(reader, "create_flow", write_args, [])
 
     writer = %{reader | assigned_tenants: %{@tenant => :read_write}}
-    assert length(FlowTools.list(writer)) == 7
+    assert length(FlowTools.list(writer)) == 9
     assert {:ok, _} = FlowTools.authorize(writer, "create_flow", write_args)
 
     assert {:error, :forbidden} =
@@ -119,7 +121,7 @@ defmodule Vxpipe.Gateway.MCP.UserToolsTest do
     assert CallTools.list(delegated) == []
 
     assert names(FlowTools.list(delegated)) ==
-             ~w(list_flows get_flow list_services list_provider_models)
+             ~w(list_flows get_flow describe_flow_schema list_services list_provider_models)
 
     assert names(AccountTools.list(delegated)) == ~w(list_users list_role_options)
 
