@@ -5,14 +5,14 @@ import { FormField, FormMessage } from "./FormField";
 import { PasswordFields } from "./PasswordFields";
 import { RoleBadge } from "./RoleBadge";
 import { validatePassword } from "./access";
-import type { Role, SaveResult, User } from "./types";
+import type { Role, SaveResult } from "./types";
 export function AccountPage({
-  user,
+  initialEmail,
   role,
   onSave,
 }: {
-  user: User;
-  role: Role;
+  initialEmail: string;
+  role: Pick<Role, "kind" | "name">;
   onSave: (
     email: string,
     currentPassword: string,
@@ -20,7 +20,7 @@ export function AccountPage({
     confirmation?: string,
   ) => Promise<SaveResult>;
 }) {
-  const [email, setEmail] = useState(user.email);
+  const [email, setEmail] = useState(initialEmail);
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");

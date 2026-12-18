@@ -1,3 +1,5 @@
+import { AccessStatus } from "./AccessStatus";
+import { accountStatus, passwordChangedNotice } from "./accountMessages";
 import { authenticationFixture } from "./authenticationFixture";
 import { useEffect, useState, type ReactNode } from "react";
 import { NavigationDenied } from "../navigation/NavigationDenied";
@@ -158,11 +160,11 @@ export function AuthenticationJourney({
   } else if (path === "/account/connections") {
     page = <ConnectedClientsView {...connections} headingLevel={1} />;
   } else if (path === "/account") {
-    page = (
+    page = initialPath.split("?")[0] === "/account" && state !== "ready" ? <AccessStatus unavailable={state === "unavailable"} {...accountStatus} /> : (
       <AccountPage
         key={currentUser.id}
-        user={currentUser}
-        role={currentRole}
+        initialEmail={currentUser.email}
+        role={{ kind: currentRole.kind, name: currentRole.name }}
         onSave={async (email, _currentPassword, newPassword) => {
           const error = await result();
           if (error) return { error };
@@ -182,7 +184,7 @@ export function AuthenticationJourney({
           if (newPassword) {
             setActorId(null);
             navigate("/auth/login");
-            setNotice("Password changed. Your sessions were signed out. Sign in again with your new password.");
+            setNotice(passwordChangedNotice);
           }
           return {};
         }}

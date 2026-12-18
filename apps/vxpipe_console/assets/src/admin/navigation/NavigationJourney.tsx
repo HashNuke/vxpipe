@@ -1,3 +1,6 @@
+import { AccessFrame } from "../authentication/AccessFrame";
+import { AccessStatus } from "../authentication/AccessStatus";
+import { accountStatus, passwordChangedNotice } from "../authentication/accountMessages";
 import { authenticationFixture } from "../authentication/authenticationFixture";
 import { adminStoryPath } from "../adminStoryRoute";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
@@ -80,6 +83,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const [sampleCreated, setSampleCreated] = useState(false);
   const [selection, setSelection] = useState<string>();
   const [signedOut, setSignedOut] = useState(false);
+  const [loginNotice, setLoginNotice] = useState<string>();
   const [tenantSaved, setTenantSaved] = useState(false);
   const [query, setQuery] = useState("");
   const [directoryPage, setDirectoryPage] = useState(1);
@@ -130,12 +134,31 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       {...authenticationFixture(initialPath, state, theme)}
       mode={path === "/auth/setup" ? "setup" : path === "/auth/recover" ? "recover" : "login"}
       initialPublicUrl="https://calls.example.test"
-      onSubmit={async () => { setSignedOut(false); navigate("/"); return {}; }}
+      notice={loginNotice}
+      onSubmit={async () => { setLoginNotice(undefined); setSignedOut(false); navigate("/"); return {}; }}
     />
   );
   if (/^\/(users|roles)(\/|$)/.test(path) || path === "/platform/installation") return <AuthenticationJourney key={`${persona}-${path}`} actor={role.kind === "superadmin" ? "superadmin" : role.kind === "admin" ? "admin" : "member"} initialPath={path} theme={theme} followLocation={false} renderFrame={(content, authPath) => shell(content, authPath.replace(/^\/admin/, ""))} />;
-  if (path === "/account/connections") return shell(<div className="access-ui"><ConnectedClientsView {...connections} headingLevel={1} /></div>);
-  if (path === "/account") return shell(<div className="access-ui"><AccountPage user={user} role={role} onSave={async (email, _currentPassword, newPassword) => { setAccountEmail(email); if (newPassword) setSignedOut(true); return {}; }} /></div>);
+  if (path === "/account/connections" || path === "/account") return shell(
+    <AdminLayoutContext value>
+      <AccessFrame theme={theme}>
+        {path === "/account/connections" ? <ConnectedClientsView {...connections} headingLevel={1} />
+          : entryPath === "/account" && (state === "loading" || state === "unavailable")
+            ? <AccessStatus unavailable={state === "unavailable"} {...accountStatus} />
+            : <AccountPage initialEmail={user.email} role={{ name: role.name, kind: role.kind }}
+                onSave={async (email, _currentPassword, newPassword) => {
+                  setAccountEmail(email);
+                  if (newPassword) {
+                    setLoginNotice(passwordChangedNotice);
+                    setSignedOut(true);
+                    navigate("/auth/login");
+                    setSelection(undefined);
+                  }
+                  return {};
+                }} />}
+      </AccessFrame>
+    </AdminLayoutContext>
+  );
   if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "flows") !== "none") return <NavigationEditor tenant={tenant} readOnly={tenantAccess(role, user, tenant, "flows") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
   if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
