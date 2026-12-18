@@ -7,8 +7,8 @@ import type { McpListing } from "./listedMcp";
 
 type Registration = "discover" | "cimd" | "dcr" | "preregistered";
 type Discovery = "complete" | "partial" | "multiple" | "missing_resource";
-function Preview({ registration = "cimd", discovery = "complete", saved = false }: {
-  registration?: Registration; discovery?: Discovery; saved?: boolean;
+function Preview({ theme = "dark", registration = "cimd", discovery = "complete", saved = false }: {
+  theme?: "light" | "dark"; registration?: Registration; discovery?: Discovery; saved?: boolean;
 }) {
   const [open, setOpen] = useState(true);
   const [handedOff, setHandedOff] = useState(false);
@@ -41,7 +41,7 @@ function Preview({ registration = "cimd", discovery = "complete", saved = false 
     return Response.json({ connection: { ...connection, tools: [{ name: "list_events" }, { name: "create_event" }],
       oauth: { registration_method: "dcr", grant_type: "authorization_code", auth_method: "none" } } });
   }, [listing, connection, discovery]);
-  return <StoryWorkspace path="/t/fixture/services" tenant={{ key: "fixture", name: "Fixture" }} theme="light"><main className="admin-page">
+  return <StoryWorkspace path="/t/fixture/services" tenant={{ key: "fixture", name: "Fixture" }} theme={theme}><main className="admin-page">
     <h1>Integrations</h1>
     {handedOff && <p role="status">Sign-in handoff simulated. No provider navigation or HTTP requests.</p>}
     {saved && <p>Public directory unavailable. Saved connection settings remain available.</p>}
@@ -52,6 +52,7 @@ function Preview({ registration = "cimd", discovery = "complete", saved = false 
   </main></StoryWorkspace>;
 }
 const meta = { title: "Vxpipe/Console/Integrations/Production listed OAuth", component: Preview,
+  args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } },
   parameters: { layout: "fullscreen", docs: { description: { component: "Fixed listed OAuth forms using in-memory discovery and consent responses. No real HTTP or credentials." } } },
 } satisfies Meta<typeof Preview>;
 export default meta;
