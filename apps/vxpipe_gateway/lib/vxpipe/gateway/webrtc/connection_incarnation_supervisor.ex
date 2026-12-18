@@ -25,7 +25,10 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionIncarnationSupervisor do
       :ok ->
         connection = options |> Connection.child_spec() |> Map.put(:significant, true)
 
-        Supervisor.init([{ConnectionPeerSupervisor, options}, connection],
+        children =
+          owner_watch(options[:probe_owner]) ++ [{ConnectionPeerSupervisor, options}, connection]
+
+        Supervisor.init(children,
           strategy: :one_for_one,
           auto_shutdown: :any_significant
         )
@@ -33,6 +36,22 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionIncarnationSupervisor do
       {:error, _reason} ->
         :ignore
     end
+  end
+
+  # Both the server connection and the diagnostic peer own this incarnation.
+  # Losing either must retire the entire tree, even if negotiation is ongoing.
+  defp owner_watch(nil), do: []
+
+  defp owner_watch(owner) when is_pid(owner) do
+    watch = fn ->
+      ref = Process.monitor(owner)
+
+      receive do
+        {:DOWN, ^ref, :process, ^owner, _} -> :ok
+      end
+    end
+
+    [Supervisor.child_spec({Task, watch}, restart: :temporary, significant: true)]
   end
 
   defp register_cleanup(session) do

@@ -21,6 +21,78 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
   @endpoint_options Endpoint.init(cors: [])
   @signal_voice 3_001
 
+  test "probe hears decoded WebRTC frames from a separate peer and retires with its owner" do
+    alias Vxpipe.Gateway.Probe.Peer
+    plan = compile_plan()
+    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call(plan)
+    stop_room_on_exit(plan)
+    parent = self()
+
+    owner =
+      start_supervised!(
+        {Task,
+         fn ->
+           receive do
+             {:start, session} ->
+               {:ok, peer} = Peer.open(session)
+               send(parent, {:listener, peer})
+
+               receive do
+                 {:probe_peer, ^peer, :ready} -> send(parent, :listener_ready)
+               end
+
+               hear_tone(peer, parent, 0)
+           end
+         end}
+      )
+
+    caller = issue_session(plan, room, plan.participants["caller"].participant_id)
+    receiver = issue_session(plan, room, plan.participants["receiver"].participant_id)
+    send(owner, {:start, receiver.session_id})
+    assert_receive {:listener, listener}, 5000
+    assert {:ok, peer} = Peer.open(caller.session_id)
+    assert_receive {:probe_peer, ^peer, :ready}, 10000
+    assert_receive :listener_ready, 10000
+    Vxpipe.CallEngine.TestCallStartup.await_open(plan)
+    %{connection: connection} = :sys.get_state(listener)
+    [{server, _}] = Registry.lookup(Vxpipe.Gateway.WebRTC.Registry, {:connection, connection})
+    remote = Process.monitor(server)
+
+    tone =
+      for i <- 1..8000,
+          into: <<>>,
+          do: <<round(9000 * :math.sin(i * :math.pi() / 8))::signed-little-16>>
+
+    assert :ok = Peer.play(peer, tone)
+    assert {:error, :busy} = Peer.play(peer, <<0, 0>>)
+    assert_receive {:heard_tone, 17}, 5000
+    assert {:error, :forbidden} = Peer.play(listener, <<0, 0>>)
+    assert_receive {:probe_peer, ^peer, :sent}, 3000
+    previous = :sys.get_state(peer).timestamp
+    send(owner, :await_silence)
+    assert_receive :quiet, 4000
+    assert :sys.get_state(peer).timestamp >= previous + 15 * 960
+
+    second =
+      for i <- 1..8000,
+          into: <<>>,
+          do: <<round(9000 * :math.sin(i * :math.pi() / 16))::signed-little-16>>
+
+    assert :ok = Peer.play(peer, second)
+    assert_receive {:heard_tone, 8}, 4000
+    assert_receive {:probe_peer, ^peer, :sent}, 3000
+    assert :ok = Peer.play(peer, :binary.copy(<<1, 0>>, 16000))
+    assert :ok = Peer.interrupt(peer)
+    assert_receive {:probe_peer, ^peer, :interrupted}, 1000
+    ref = Process.monitor(listener)
+    send(owner, :stop)
+    assert_receive {:DOWN, ^ref, :process, ^listener, _}, 5000
+    assert_receive {:DOWN, ^remote, :process, ^server, _}, 2000
+    assert :ok = Peer.close(listener)
+    assert {:error, :peer_unavailable} = Peer.play(listener, "private-audio")
+    Peer.close(peer)
+  end
+
   test "managed WebRTC registers its whole tree and completion waits for orderly shutdown" do
     {plan, room, binding, tracker} = managed_room()
     participant = Map.fetch!(plan.participants, "caller").participant_id
@@ -712,6 +784,49 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     refute_audio(caller_client, 500)
     refute_audio(receiver_client, 500)
     assert :ok = Connection.add_ice_candidates(monitor_client.connection_id, [])
+  end
+
+  defp hear_silence(peer, parent, count) do
+    receive do
+      {:probe_peer, ^peer, {:pcm, pcm}} ->
+        energy =
+          for <<sample::little-signed-16 <- pcm>>, reduce: 0 do
+            acc -> acc + abs(sample)
+          end
+
+        cond do
+          energy > 10_000 ->
+            hear_silence(peer, parent, 0)
+
+          count < 24 ->
+            hear_silence(peer, parent, count + 1)
+
+          true ->
+            send(parent, :quiet)
+            hear_tone(peer, parent, 0, 8..12)
+        end
+
+      :stop ->
+        :ok
+    end
+  end
+
+  defp hear_tone(peer, parent, count, range \\ 17..23) do
+    receive do
+      :stop ->
+        :ok
+
+      :await_silence ->
+        hear_silence(peer, parent, 0)
+
+      {:probe_peer, ^peer, {:pcm, pcm}} ->
+        samples = for <<sample::little-signed-16 <- pcm>>, do: sample
+        energy = Enum.sum(Enum.map(samples, &abs/1))
+        crossings = Enum.count(Enum.zip(samples, tl(samples)), fn {x, y} -> x < 0 and y >= 0 end)
+        hits = if energy > 100_000 and crossings in range, do: count + 1, else: 0
+        if hits == 3, do: send(parent, {:heard_tone, range.first})
+        hear_tone(peer, parent, hits, range)
+    end
   end
 
   defp prepare_media(connection, plan, room, participant_id, connection_id, demand) do
