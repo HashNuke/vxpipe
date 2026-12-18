@@ -206,3 +206,24 @@ def test_comparison_resampling_keeps_last_frame_without_spawning_tools(
     assert len(converted) == target
     assert np.allclose(converted[-target // 100 :], 1200, atol=2)
     assert not Audio(raw[:0], rate).resample(target).size
+
+
+def test_sip_upper_band_uses_aligned_signal_and_shared_band_gain(speech):
+    source = Audio(speech, 16000)
+
+    def measure(samples):
+        stages = {"sent": source, "normalized_input": Audio(samples, 16000)}
+        return locate(stages, sip=True)["comparisons"][0]["upper_band"]
+
+    good = measure(np.pad(speech // 2, (640, 0)))
+    assert good["status"] == "retained"
+    assert abs(good["relative_db"]) < 0.1
+    phone = Audio(source.resample(8000), 8000).resample(16000)
+    loss = measure(phone)
+    assert loss["status"] == "attenuated"
+    assert loss["relative_db"] < -15
+    weak = Audio(phone, 16000)
+    result = locate({"sent": weak, "playout": weak}, sip=True)
+    assert result["comparisons"][0]["upper_band"]["status"] == "inconclusive"
+    noisy = phone + (speech - phone)[::-1]
+    assert measure(noisy)["status"] == "inconclusive"

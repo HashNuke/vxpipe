@@ -34,14 +34,20 @@ print(address)'
 # the generated login to curl arguments, the journal, exported variables or logs.
 sip_connection() {
   local profile="$1" connections desired body id
+  local sip_name="$telnyx_machine_tag-test-sip-tls" codecs
+  case "${VXPIPE_SIP_TEST_CODEC:-pcmu}" in
+    pcmu) codecs='["G711U"]' ;;
+    g722) sip_name+="-g722"; codecs='["G722","G711U"]' ;;
+    *) return 1 ;;
+  esac
   connections="$(cleanup_request telnyx GET "/credential_connections?filter[connection_name][contains]=$sip_name&page[size]=250" |
     jq -ce --arg name "$sip_name" 'select((.meta.total_pages // 1) <= 1) |
       [.data[] | select(.connection_name == $name)] | select(length <= 1)')" || return 1
-  desired="$(jq -nc --arg name "$sip_name" --arg profile "$profile" --arg tag "$telnyx_test_tag" '
+  desired="$(jq -nc --argjson codecs "$codecs" --arg name "$sip_name" --arg profile "$profile" --arg tag "$telnyx_test_tag" '
     {connection_name:$name, tags:[$tag], active:true, encrypted_media:"SRTP",
      dtmf_type:"RFC 2833", anchorsite_override:"Amsterdam, Netherlands",
      inbound:{ani_number_format:"+E.164",dnis_number_format:"+e164",
-              codecs:["G711U"],prack_enabled:false,channel_limit:1},
+              codecs:$codecs,prack_enabled:false,channel_limit:1},
      outbound:{outbound_voice_profile_id:$profile,channel_limit:1}}')" || return 1
   if [[ "$connections" == '[]' ]]; then
     body="$(python3 -c '
@@ -244,7 +250,6 @@ run_sip() (
   flock -n 9 || die "another number switch is active"
   sip_passed=false
   journal="$node_dir/sip-route.json"
-  sip_name="$telnyx_machine_tag-test-sip-tls"
   sip_restore || die "cannot recover earlier SIP assignment, journal retained"
   [[ "$1" != restore ]] || exit 0
   command -v setsid >/dev/null || die "live SIP requires setsid"

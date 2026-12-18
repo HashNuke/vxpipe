@@ -52,14 +52,15 @@ def test_private_transfer_only_accepts_approved_origin_and_sdes():
 )
 async def test_real_private_transfer_answer_and_both_media_directions():
     root = Path(os.environ["VXPIPE_PRIVATE_TRANSFER"])
-    answer = Answer(root, local_test=True)
+    codec = os.environ.get("VXPIPE_PRIVATE_CODEC", "pcmu")
+    answer = Answer(root, local_test=True, codec=codec)
     heard = asyncio.Event()
 
     async def playback(pcm):
         if np.max(np.frombuffer(pcm, "<i2")) > 500:
             heard.set()
 
-    caller = SipPeer(playback, lambda *_: None, fixture(root, caller=True))
+    caller = SipPeer(playback, lambda *_: None, fixture(root, caller=True, codec=codec))
 
     async def grant(_):
         return {"sip_extension": "1002", "sip_nonce": "a" * 32}
@@ -176,7 +177,7 @@ async def test_staff_keypad_waits_for_the_end_of_a_late_briefing():
 
 
 def test_witness_requires_one_unambiguous_keypad_mapping():
-    from call_probe.sip_media import digit_one_available
+    from call_probe.sip_sdp import digit_one_available
 
     sdp = "m=audio 18002 RTP/SAVP 0 101\r\na=rtpmap:101 telephone-event/8000\r\n"
     assert digit_one_available(sdp, 18002)
@@ -196,3 +197,54 @@ async def test_staff_without_negotiated_keypad_remains_passive(capsys):
     await answer.playback(bytes(48000))
     answer.peer.media.accept_transfer.assert_not_called()
     assert capsys.readouterr().out.count("keypad unavailable") == 1
+
+
+def test_staff_selects_offered_codec_and_event_intersection():
+    from dataclasses import replace
+
+    from call_probe.sip_media import negotiate, offer
+
+    cfg = replace(fixture(Path("/test")), codec="prefer")
+    body = offer(cfg.ip, 18002, bytes(30), "prefer").replace("101", "110")
+    media = negotiate(cfg, body.replace("9 0", "0 9"), incoming=True)
+    assert media.speech == (9,)
+    assert media.event == 110
+    assert negotiate(cfg, body.replace("0-15", "2-9"), incoming=True).event is None
+
+
+def test_witness_advertises_only_the_offered_event_intersection():
+    from call_probe.sip_sdp import negotiate, offer
+
+    cfg = fixture(Path("/test"))
+    body = offer(cfg.ip, 18002, bytes(30)).replace("0-15", "1,3-5,16")
+    result = negotiate(cfg, body, incoming=True)
+    assert result.digits == (1, 3, 4, 5)
+    assert "a=fmtp:101 1,3,4,5" in offer(
+        cfg.bind, 30002, bytes(30), "pcmu", result.event, result.digits
+    )
+
+
+async def test_keypad_slots_do_not_advance_the_g722_predictor(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    encoder = Mock()
+    encoder.encode.return_value = ([bytes(160)], 0)
+    monkeypatch.setattr(sip_media, "G722Encoder", lambda: encoder)
+    mic = SimpleNamespace(recv=AsyncMock(side_effect=range(9)))
+    media = sip_media.Media(SimpleNamespace(cfg=fixture(Path("/test")), mic=mic))
+    media.speech = (9,)
+    media.sender = SimpleNamespace(protect=lambda packet: packet)
+    media.telephone_events = True
+    sent = []
+    media.links["caller"] = SimpleNamespace(submit=sent.append)
+    media.accept_transfer()
+    with pytest.raises(StopAsyncIteration):
+        await media.send()
+    packets = [sip_media.RtpPacket.parse(data) for data in sent]
+    assert [p.payload_type for p in packets] == [101] * 8 + [9]
+    encoder.encode.assert_called_once_with(8)
+    assert packets[-1].timestamp == (packets[0].timestamp + 8 * 160) % (1 << 32)

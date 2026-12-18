@@ -1,0 +1,10 @@
+[package]
+name = "g722"
+version = "0.1.0"
+edition = "2021"
+license = "LGPL-2.1-only"
+publish = false
+
+[[bin]]
+name = "sip_g722"
+path = "src/main.rs"

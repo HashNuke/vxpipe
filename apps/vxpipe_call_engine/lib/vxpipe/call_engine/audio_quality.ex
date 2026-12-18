@@ -106,7 +106,7 @@ defmodule Vxpipe.CallEngine.AudioQuality do
     Enum.all?([snapshot.participant_id, snapshot.leg_id, snapshot.stream_epoch], &identifier?/1) and
       snapshot.transport in [:sip, :webrtc, :websocket] and
       snapshot.direction in [:inbound, :outbound] and snapshot.observation in [:local, :remote] and
-      {snapshot.codec, snapshot.clock_rate} in [{:pcmu, 8_000}, {:opus, 48_000}] and
+      {snapshot.codec, snapshot.clock_rate} in [{:pcmu, 8_000}, {:g722, 8_000}, {:opus, 48_000}] and
       snapshot.buffer in [nil, "direct_playout"]
   end
 

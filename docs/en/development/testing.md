@@ -142,6 +142,14 @@ test call** before the webhook tests. Run only this check with
 credential connection with SRTP required and retrieves the login through
 the Telnyx API on each run. No separate SIP password setting is needed.
 
+The default SIP credential connection requests only PCMU (`G711U`).
+Set `VXPIPE_SIP_TEST_CODEC=g722` to select a separate tagged connection
+with the suffix `-g722`. The runner requires the inbound codec list to
+read back as `G722` followed by `G711U` before moving a number. It refuses
+mismatched connections. Clear the variable to return to the PCMU control.
+The list permits fallback. Check both dialogs and media before counting
+a carrier call as wideband.
+
 Set `VXPIPE_SIP_TEST_REGION=us` or `eu` (default) and
 `VXPIPE_SIP_TEST_REGISTRAR=primary` (default) or `secondary`.
 Use `bin/livetests run --only live_sip_failover` to simulate a refused

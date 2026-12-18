@@ -88,6 +88,10 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
         exclude(port, :native_accepted)
         :atomics.add(port.stats, 4, 1)
       else
+        if stage == :caller_rtp and frame.codec == :g722 do
+          :ets.insert(port.binding, {:wideband, true})
+        end
+
         submit(port, stage, frame, {interval, version})
       end
     else
@@ -106,7 +110,8 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   end
 
   # Only the authenticated socket owner can introduce the initial SIP epoch.
-  defp allowed?(port, :caller_rtp, %{codec: :pcmu} = frame, :sip, _) do
+  defp allowed?(port, :caller_rtp, %{codec: codec} = frame, :sip, _)
+       when codec in [:pcmu, :g722] do
     port.scope.participant_id == frame.participant_id and is_reference(frame.source_epoch) and
       rotate(port.binding, frame.connection_id, :sip, frame.source_epoch, 0, 0) == 1
   end
@@ -162,7 +167,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   end
 
   def sent_sip(port, binding, token, packet) do
-    with true <- same_room?(port.scope, binding),
+    with pt when pt in [0, 9] <- Map.get(packet, :payload_type, 0),
+         true <- byte_size(packet.payload) == 160,
+         true <- same_room?(port.scope, binding),
          true <- port.scope.participant_id == binding.participant_id,
          true <- port.scope.connection_id == binding.client_state_leg_id,
          [{:playout, ^token, {interval, _} = ticket, rate, samples} = slot] <-
@@ -171,8 +178,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
          true <- ProbePolicy.interval(port.gate) == interval and active?(port) do
       frame = %{
         channels: 1,
-        codec: :pcmu,
-        sample_rate: 8000,
+        stream_start: Map.get(packet, :stream_start, false),
+        codec: if(pt == 9, do: :g722, else: :pcmu),
+        sample_rate: if(pt == 9, do: 16000, else: 8000),
         payload: packet.payload,
         sequence_number: packet.sequence_number,
         timestamp: packet.timestamp
@@ -191,6 +199,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
       _ -> exclude_playout(port)
     end
   end
+
+  defp supported?(%{codec: :g722, sample_rate: 16000, channels: 1, payload: <<_::1280>>}),
+    do: true
 
   defp supported?(%{codec: :pcmu, sample_rate: 8000, channels: 1, payload: <<_::1280>>}), do: true
 
@@ -245,6 +256,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
     end
   end
 
+  defp format(%{codec: :g722}), do: {"g722", 320}
   defp format(%{codec: :pcmu, payload: payload}), do: {"pcmu", byte_size(payload)}
   defp format(%{codec: :linear16, payload: payload}), do: {"s16le", div(byte_size(payload), 2)}
 
@@ -257,10 +269,18 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
   def timing(:webrtc, stage, _rate, timestamp) when stage in [:normalized_input, :egress_pcm],
     do: {48_000, timestamp}
 
-  def timing(:sip, :egress_pcm, _rate, timestamp), do: {8_000, timestamp}
+  def timing(:sip, stage, _rate, timestamp) when stage in [:caller_rtp, :egress_rtp, :egress_pcm],
+    do: {8_000, timestamp}
 
   # SIP speech starts with milliseconds, then conversion scales that value
   # by rate/8000. Recover milliseconds for rates with a fractional clock.
+  def timing(:sip_wideband, stage, rate, timestamp)
+      when stage in [:normalized_input, :stt_accepted, :native_accepted] and is_integer(timestamp) do
+    if rem(rate, 16) == 0,
+      do: {div(rate, 16), timestamp},
+      else: {1000, div(timestamp * 16000, rate)}
+  end
+
   def timing(:sip, stage, rate, timestamp)
       when stage in [:normalized_input, :stt_accepted, :native_accepted] and is_integer(timestamp) do
     if rem(rate, 8) == 0,
@@ -274,6 +294,10 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
     {codec, samples} = format(frame)
     transport = if is_binary(Map.get(port.scope, :connection_id)), do: :sip, else: :webrtc
 
+    transport =
+      if transport == :sip and stage in [:normalized_input, :stt_accepted, :native_accepted] and
+           :ets.member(port.binding, :wideband), do: :sip_wideband, else: transport
+
     {clock_rate, timestamp} =
       timing(transport, stage, frame.sample_rate, position(Map.get(frame, :timestamp)))
 
@@ -286,6 +310,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePort do
       channels: channels(frame),
       codec: codec,
       samples: samples,
+      stream_start: Map.get(frame, :stream_start, false),
       filtered_tail: Map.get(frame, :filtered_tail, false),
       sequence: position(Map.get(frame, :sequence_number)),
       timestamp: timestamp,

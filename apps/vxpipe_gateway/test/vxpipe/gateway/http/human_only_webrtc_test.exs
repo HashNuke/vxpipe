@@ -398,6 +398,22 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     assert :ok = ConnectionReadiness.discard_candidate(graph)
     assert :ok = RoomAudioEgress.release(binding.room_output, 1)
     specialist_client = connect(issue_session(plan, room, specialist.participant_id).session_id)
+
+    # The client can finish ICE before the server can deliver its first mixed frame.
+    assert {:ok, specialist_transport, _} = Connection.readiness(specialist_client.connection_id)
+
+    specialist_ready =
+      start_supervised!(
+        {Collector,
+         owner: self(),
+         incarnation_id: room.incarnation_id,
+         attempt_id: "specialist-transport",
+         resources: [specialist_transport],
+         deadline_ms: System.monotonic_time(:millisecond) + 5_000},
+        id: :specialist_transport
+      )
+
+    assert_receive {:vxpipe_readiness_changed, ^specialist_ready, %{status: :ready}}, 2_000
     :ok = send_audio(client, 1, 960, 8_000)
     assert specialist_client |> await_audio(5_000) |> decodable_pcm_size() == 1_920
   end

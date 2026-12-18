@@ -75,7 +75,11 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionSetup do
           connection_id: connection_id,
           owner: self(),
           maximum_frames: Keyword.get(options, :maximum_audio_frames, 500),
-          quality_profile: quality_profile(Keyword.fetch!(options, :binding)),
+          quality_profile:
+            if(Vxpipe.Gateway.Telephony.SIP.G722.active?(socket_owner, stream_id),
+              do: {:sip, :g722},
+              else: quality_profile(Keyword.fetch!(options, :binding))
+            ),
           pipeline: Keyword.fetch!(options, :media_pipelines).direct_output,
           playback_clearer: Keyword.fetch!(options, :media_pipelines).playback_clearer,
           playback_control: %{socket_owner: socket_owner, stream_id: stream_id},

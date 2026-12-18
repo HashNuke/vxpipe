@@ -196,7 +196,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   # The only destination is the one dedicated inbound DID on this QA trunk.
   @tag :live_sip
   test "the QA trunk routes an outbound call back through its dedicated inbound DID" do
-    carrier(:answer)
+    carrier(carrier_mode(System.get_env("VXPIPE_SIP_TEST_CODEC", "pcmu")))
   end
 
   @tag :live_sip_cancel
@@ -206,7 +206,17 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
   @tag :live_sip_loss
   test "a registration expiry notification drains both active encrypted dialogs" do
+    carrier_mode("pcmu")
     carrier(:loss)
+  end
+
+  # Byte-for-byte PCMU controls must not depend on the deployment preference.
+  defp carrier_mode(codec) when codec in ["g722", "pcmu"] do
+    old = Application.fetch_env!(:vxpipe_gateway, :sip_wideband)
+    enabled = if codec == "g722", do: [:telnyx], else: []
+    Application.put_env(:vxpipe_gateway, :sip_wideband, enabled)
+    on_exit(fn -> Application.put_env(:vxpipe_gateway, :sip_wideband, old) end)
+    if codec == "g722", do: :wideband, else: :answer
   end
 
   defp carrier(mode) do
@@ -223,7 +233,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   test "loopback plays the replacement turn after interruption and releases both owners", %{
     tmp_dir: dir
   } do
-    loopback(dir, :answer)
+    loopback(dir, carrier_mode("pcmu"))
   end
 
   @tag :integration
@@ -235,7 +245,28 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   @tag :integration
   @tag :tmp_dir
   test "loopback SIP owners require SRTP in both directions", %{tmp_dir: dir} do
-    loopback(dir, :answer, :srtp)
+    loopback(dir, carrier_mode("pcmu"), :srtp)
+  end
+
+  @tag :integration
+  @tag :tmp_dir
+  test "encrypted G722 dialog preserves upper-band audio both ways", %{tmp_dir: dir} do
+    loopback(dir, carrier_mode("g722"), :srtp)
+  end
+
+  @tag :integration
+  @tag :tmp_dir
+  test "disabling wideband preserves active audio and the next call uses PCMU on the same trunks",
+       %{tmp_dir: dir} do
+    origin = "+15550001111"
+    destination = "+15550001112"
+    [a, b] = Vxpipe.Gateway.TestSIPCaller.ports(2)
+    {caller, _} = local_trunk("caller", origin, a, b, :srtp)
+    {receiver, _} = local_trunk("receiver", destination, b, a, :srtp)
+    :wideband = carrier_mode("g722")
+    check_call(caller, receiver, origin, destination, Path.join(dir, "first"), :rollback)
+    stop_supervised!(TestSIPCall)
+    check_call(caller, receiver, origin, destination, Path.join(dir, "second"), :answer)
   end
 
   defp loopback(dir, mode, media \\ :loopback) do
@@ -431,8 +462,15 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
       assert_receive {:sip_event, %Event{kind: ^kind, leg_id: ^id}}, 5000
     end
 
-    exchange_audio(incoming, outgoing)
-    end_dialogs(mode, guard)
+    if mode == :rollback, do: Application.put_env(:vxpipe_gateway, :sip_wideband, [])
+
+    if mode in [:wideband, :rollback] do
+      exchange_wideband(incoming, outgoing)
+      end_dialogs(:answer, guard)
+    else
+      exchange_audio(incoming, outgoing)
+      end_dialogs(mode, guard)
+    end
   end
 
   defp end_dialogs(:answer, guard) do
@@ -453,6 +491,62 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
     for id <- ["qa-in", "qa-out"] do
       assert_receive {:sip_event, %Event{leg_id: ^id, kind: :ended}}, 5000
+    end
+  end
+
+  # Both carrier legs need an active RTP source before testing the return path.
+  defp exchange_wideband(incoming, outgoing) do
+    streams = [
+      {start_output(incoming), "qa-out", 5000, 4500},
+      {start_output(outgoing), "qa-in", 6000, 5500}
+    ]
+
+    for {stream, _, initial, _} <- streams, do: play(stream, "wide", wide_tone(initial), 150)
+    deadline = System.monotonic_time(:millisecond) + 2500
+    for {_, target, initial, _} <- streams, do: await_frequency(target, initial, deadline)
+
+    for {{output, _} = stream, _, _, replacement} <- streams do
+      assert {:ok, elapsed} = AudioOutput.interrupt(output, "wide", self())
+      assert elapsed in 20..2980
+      play(stream, "replacement", wide_tone(replacement), 25)
+    end
+
+    for {{output, _}, target, _, replacement} <- streams do
+      await_frequency(target, replacement, System.monotonic_time(:millisecond) + 2000)
+      assert_receive {:vxpipe_audio_playback, ^output, "replacement", {:completed, 500}}, 1500
+    end
+  end
+
+  defp wide_tone(frequency) do
+    for i <- 0..319,
+        into: <<>>,
+        do: <<round(9000 * :math.sin(i * frequency * :math.pi() / 8000))::signed-little-16>>
+  end
+
+  defp await_frequency(target, frequency, deadline, frames \\ 0) do
+    remaining = deadline - System.monotonic_time(:millisecond)
+    assert remaining > 0, "wideband tone unavailable"
+
+    receive do
+      {:sip_event, %Event{leg_id: ^target, kind: :media, media: packet}} ->
+        assert %{codec: :linear16, sample_rate: 16000, payload: <<_::5120>>} = packet
+        samples = for <<n::signed-little-16 <- packet.payload>>, do: n
+
+        power =
+          for f <- [&:math.sin/1, &:math.cos/1], reduce: 0 do
+            acc ->
+              component =
+                samples
+                |> Enum.with_index()
+                |> Enum.map(fn {sample, i} -> sample * f.(i * frequency * :math.pi() / 8000) end)
+                |> Enum.sum()
+
+              acc + component * component
+          end
+
+        if power < 320_000 * 320_000, do: await_frequency(target, frequency, deadline, frames + 1)
+    after
+      remaining -> flunk("missing wideband audio on #{target} after #{frames} frames")
     end
   end
 
@@ -509,8 +603,13 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   defp play({output, id}, turn, tone, frames) do
     # Duplicate each decoded sample for the 16 kHz room input. The peer must
     # recover the original 8 kHz PCMU bytes after the real output pipeline.
-    {:ok, pcm} = Vxpipe.Providers.Twilio.PCMU.Codec.decode(tone)
-    samples = for <<sample::binary-size(2) <- pcm>>, into: <<>>, do: sample <> sample
+    samples =
+      if byte_size(tone) == 640 do
+        tone
+      else
+        {:ok, pcm} = Vxpipe.Providers.Twilio.PCMU.Codec.decode(tone)
+        for <<sample::binary-size(2) <- pcm>>, into: <<>>, do: sample <> sample
+      end
 
     frame = %AudioOutputFrame{
       tenant_id: "tenantkey1234567",
