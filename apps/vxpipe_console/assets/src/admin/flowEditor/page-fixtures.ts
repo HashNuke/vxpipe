@@ -3,7 +3,7 @@ import { editorStoryFixture as editorFixture } from "./editorFixtures";
 import type { EditorSnapshot } from "./editor-state";
 import { newFlow } from "./seed";
 
-export type EditorScenario = "default" | "new" | "invalid" | "published" | "outgoing" | "historical" | "long" | "large-integers";
+export type EditorScenario = "default" | "new" | "invalid" | "unpublished" | "published" | "outgoing" | "historical" | "long" | "large-integers";
 export function pageSnapshot(scenario: EditorScenario): EditorSnapshot {
   if (scenario === "new") return { document: newFlow(modelCatalogFixture, { direction: "incoming" }) };
   const document = structuredClone(editorFixture);
@@ -37,5 +37,5 @@ export function pageSnapshot(scenario: EditorScenario): EditorSnapshot {
     document.notice = "Viewing revision 1. This saved revision is read-only.";
     return { document, saved: { flowId: "appointments", revision: 1, publishedRevision: 1 } };
   }
-  return { document, saved: { flowId: "appointments", revision: 3, publishedRevision: scenario === "published" ? 3 : null } };
+  return { document, saved: { flowId: "appointments", revision: 3, publishedRevision: scenario === "published" ? 3 : scenario === "unpublished" ? 2 : null } };
 }

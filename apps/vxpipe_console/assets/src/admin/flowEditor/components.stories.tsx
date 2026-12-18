@@ -5,9 +5,12 @@ import { ReactFlow } from "@xyflow/react";
 import { FlowNode } from "./flow-node";
 import { canvasGraph } from "./flow-layout";
 import { editorStoryFixture as editorFixture } from "./editorFixtures";
-import { FlowEditorLayout } from "./flow-editor-layout";
-import { effectiveParticipantName } from "./participant-names";
-import { addParticipantWithDefaults, setTransfer } from "./participants";
+import editor from "./flow_editor.stories";
+import { agent } from "./edits";
+import { pageSnapshot } from "./page-fixtures";
+import { adminStoryHref } from "../adminStoryHref";
+import { adminStoryPath } from "../adminStoryRoute";
+import { demoTenant } from "../flowFixtures";
 import { EditorTheme } from "./EditorTheme";
 import { FlowEditorHeader, FlowNameDialog } from "./editor-header";
 import { FlowEditorToolbar } from "./editor-toolbar";
@@ -20,7 +23,7 @@ function StoryProviders({ children }: { children: ReactNode }) {
 }
 
 const header = {
-  backHref: "#flows",
+  backHref: adminStoryHref(adminStoryPath({ page: "flows", tenantKey: demoTenant.key }), "dark"),
   flowName: "New Patient Appointment Intake",
   revision: 3,
   publishedRevision: 2,
@@ -89,35 +92,20 @@ export const NodeCards: Story = {
   },
 };
 
-function CanvasShellStory({ issues }: { issues?: Record<string, number> } = {}) {
-  const [document, setDocument] = useState(editorFixture);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [edge, setEdge] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState(false);
-  const [name, setName] = useState(document.source.name ?? "");
-  const [dirty, setDirty] = useState(false);
-  const title = edge ? "Selected transfer" : !selected || selected === "$entry" ? "Call settings" : effectiveParticipantName(document.source, selected);
-  return <EditorTheme><FlowEditorLayout {...header} document={document} selectedNodeId={selected} issues={issues}
-    onSelectNode={(id) => { setSelected(id); setEdge(null); }} onSelectEdge={(id) => { setEdge(id); setSelected(null); }}
-    onConnect={(source, target) => { setDocument((current) => setTransfer(current, source, target, true)); setDirty(true); }}
-    onAddNode={(kind) => {
-      const allocated = addParticipantWithDefaults(document, kind);
-      setDocument(allocated.document);
-      setSelected(allocated.key);
-      setEdge(null);
-      setDirty(true);
-    }}
-    onEditFlowName={() => { setName(document.source.name ?? ""); setEditingName(true); }} dirty={dirty}
-    inspectorTitle={title} inspector={<div className="space-y-3 p-6"><h2 className="text-lg font-semibold">{title}</h2><p className="text-sm text-muted-foreground">{edge ? "Transfer between participants" : selected && selected !== "$entry" ? "Participant settings" : "Call connection and settings"}</p></div>} />
-    <FlowNameDialog open={editingName} value={name} onValueChange={setName} onCancel={() => setEditingName(false)}
-      onSubmit={(event) => { event.preventDefault(); setDocument((current) => ({ ...current, source: { ...current.source, name } })); setDirty(true); setEditingName(false); }} />
-  </EditorTheme>;
-}
-export const CanvasShell: Story = { render: () => <CanvasShellStory /> };
+export const CanvasShell: Story = {
+  decorators: editor.decorators,
+  render: () => <editor.component {...editor.args} scenario="unpublished" />,
+};
+
+const invalid = pageSnapshot("invalid").document;
+agent(invalid.source, "intake").first_message = { mode: "fixed_text", text: "" };
 
 export const CanvasIssues: Story = {
-  render: () => <CanvasShellStory issues={{ $settings: 1, intake: 2 }} />,
+  decorators: editor.decorators,
+  render: () => <editor.component {...editor.args} scenario="unpublished" initialDocument={invalid} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("button", { name: "Call settings" })).toHaveAttribute("aria-description", "1 issue");
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Call settings" })).toHaveAttribute("aria-description", "1 issue");
+    await expect(canvas.getByRole("button", { name: "3 issues" })).toBeVisible();
   },
 };
