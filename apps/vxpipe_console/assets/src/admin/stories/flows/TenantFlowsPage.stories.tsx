@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { FlowsPageStory } from "./stories/ResourceStories";
+import { FlowsPageStory } from "../ResourceStories";
 
 const meta = {
   title: "Vxpipe/Console/Flows/Flows",
