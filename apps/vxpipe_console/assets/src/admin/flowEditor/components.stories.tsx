@@ -85,6 +85,7 @@ export const NodeCards: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     for (const label of ["Entry", "intake", "specialist"]) await expect(canvas.getByText(label, { exact: true })).toBeVisible();
+    await expect(canvas.getByText("2 tools")).toBeVisible();
   },
 };
 

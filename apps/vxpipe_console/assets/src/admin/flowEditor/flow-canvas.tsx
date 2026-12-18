@@ -17,7 +17,7 @@ export type FlowCanvasProps = {
 
 export function FlowCanvas({ document, selectedNodeId, issues, onConnect, onSelectNode, onSelectEdge }: FlowCanvasProps) {
   const [positions, setPositions] = useState<Record<string, { position?: XYPosition; measured?: { width: number; height: number } }>>({});
-  const graph = useMemo(() => canvasGraph(document, selectedNodeId, issues, true), [document, selectedNodeId, issues]);
+  const graph = useMemo(() => canvasGraph(document, selectedNodeId, issues), [document, selectedNodeId, issues]);
   const nodes = useMemo(() => graph.nodes.map((node) => ({ ...node, ...positions[node.id] })), [graph, positions]);
   return (
     <div data-flow-editor-canvas className="absolute inset-y-0 left-0 right-0 lg:right-[34rem]">
