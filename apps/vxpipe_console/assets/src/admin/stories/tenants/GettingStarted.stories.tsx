@@ -10,9 +10,11 @@ type Story = StoryObj<typeof meta>;
 export const GettingStarted: Story = {};
 
 export const CreatingTenant: Story = {
-  render: ({ theme }) => <SetupStory theme={theme} scenario="creating-tenant" />,
+  parameters: { controls: { include: ["theme"] } },
+  render: ({ theme = "dark" }) => <SetupStory key={theme} theme={theme} scenario="creating-tenant" />,
 };
 
 export const Unavailable: Story = {
-  render: ({ theme }) => <SetupStory theme={theme} scenario="unavailable" />,
+  parameters: { controls: { include: ["theme"] } },
+  render: ({ theme = "dark" }) => <SetupStory key={theme} theme={theme} scenario="unavailable" />,
 };
