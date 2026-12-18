@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import editor from "./flow_editor.stories";
 
 const meta = {
-  title: "Vxpipe/Console/Flow editor/components/Theme check",
+  title: "Vxpipe/Console/Flow Editor/components/Theme check",
   component: editor.component,
   decorators: editor.decorators,
   parameters: editor.parameters,

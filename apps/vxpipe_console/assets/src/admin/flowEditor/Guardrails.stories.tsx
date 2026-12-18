@@ -4,7 +4,7 @@ import { pageSnapshot } from "./page-fixtures";
 import editorStory from "./flow_editor.stories";
 
 const meta = {
-  title: "Vxpipe/Console/Flow editor/Page/Guardrails",
+  title: "Vxpipe/Console/Flow Editor/components/Guardrails",
   component: editorStory.component,
   decorators: editorStory.decorators,
   args: { theme: "dark", scenario: "default", transferExample: true, guardrailsExample: true },

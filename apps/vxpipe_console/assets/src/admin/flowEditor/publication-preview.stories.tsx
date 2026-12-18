@@ -26,7 +26,7 @@ function PublicationPreview({ state, theme }: Props) {
 }
 
 const meta = {
-  title: "Vxpipe/Console/Flow editor/Publication preview",
+  title: "Vxpipe/Console/Flow Editor/Publication preview",
   component: PublicationPreview,
   decorators: [withStoryVoiceCatalog],
   parameters: { layout: "fullscreen" },

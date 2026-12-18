@@ -50,7 +50,7 @@ const intake = emptyVariables.source.participants.intake;
 if (intake?.type === "agent") delete intake.variable_permissions;
 const meta = {
   decorators: [withStoryVoiceCatalog],
-  title: "Vxpipe/Console/Flow editor/components/Agent inspector",
+  title: "Vxpipe/Console/Flow Editor/components/Agent inspector",
   component: AgentInspectorStory,
   parameters: { layout: "fullscreen" },
   args: { theme: "dark", initial, initialTab: "prompt" },

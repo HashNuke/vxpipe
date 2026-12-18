@@ -151,7 +151,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
   return fetch;
 }
 
-const meta = { title: "Vxpipe/Console/Flow editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
+const meta = { title: "Vxpipe/Console/Flow Editor/Voice catalog API", component: Editor, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Editor>;
 export default meta;
 export const ProductionClient: StoryObj<typeof meta> = {};
 export const SlowCatalog: StoryObj<typeof meta> = { args: {slowCatalog: true} };

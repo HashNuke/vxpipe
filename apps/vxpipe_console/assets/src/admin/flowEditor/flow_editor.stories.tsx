@@ -80,7 +80,7 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
         return { status: 201, revision: next, flowId: "appointments" };
       }} />}</EditorTheme>;
 }
-const meta = { title: "Vxpipe/Console/Flow editor/Page", component: FlowEditorStory, decorators: [withStoryVoiceCatalog], parameters: { layout: "fullscreen" }, args: { theme: "dark", scenario: "default" } } satisfies Meta<typeof FlowEditorStory>;
+const meta = { title: "Vxpipe/Console/Flow Editor/Page", component: FlowEditorStory, decorators: [withStoryVoiceCatalog], parameters: { layout: "fullscreen" }, args: { theme: "dark", scenario: "default" } } satisfies Meta<typeof FlowEditorStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
