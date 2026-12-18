@@ -4,6 +4,13 @@ import { Workbench } from "./Workbench.js";
 const meta = {
   title: "Vxpipe/React/Workbench",
   component: Workbench,
+  decorators: [
+    (Story, { args }) => (
+      <div style={{ minHeight: "100dvh", background: args.theme === "dark" ? "oklch(0.21 0.006 285.885)" : "white" }}>
+        <Story />
+      </div>
+    ),
+  ],
   parameters: {
     layout: "fullscreen",
     docs: {
