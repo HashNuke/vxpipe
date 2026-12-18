@@ -18,7 +18,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
   alias Vxpipe.Gateway.MCP.{Admission, Endpoint}
 
   @version "2025-11-25"
-  @flow_tools ~w(list_flows get_flow create_flow update_flow publish_flow_revision list_services list_provider_models)
+  @flow_tools ~w(list_flows get_flow describe_flow_schema validate_flow create_flow update_flow publish_flow_revision list_services list_provider_models list_flow_tools list_flow_destinations list_flow_connections list_flow_numbers list_flow_voices)
 
   setup do
     repository = start_supervised!(TestMemoryRepository)
@@ -47,6 +47,148 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     ]
 
     %{endpoint: endpoint, tenant: tenant, actor: actor, calls_options: calls_options}
+  end
+
+  test "dry runs validate the saved head without consuming revisions or returning source", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key, flow_definition: source()}
+    run = fn id, name, input -> invoke(ctx.endpoint, session, id, name, input) |> result() end
+    check = run.(2, "validate_flow", args)
+
+    assert %{
+             "isError" => false,
+             "structuredContent" => %{
+               "validation_errors" => [],
+               "validation_warnings" => [],
+               "can_save" => true
+             }
+           } = check
+
+    refute inspect(check) =~ "Help."
+
+    assert check["structuredContent"]["effective"]["record_audio"] == false
+    assert check["structuredContent"]["effective"]["max_duration_ms"] == 1_800_000
+    assert check["structuredContent"]["effective"]["attempt_timeout_ms"] == 30_000
+    assert %{"flow_id" => id, "revision" => 1} = run.(4, "create_flow", args)["structuredContent"]
+    assert id == "1"
+    edit = Map.merge(args, %{flow_id: id, base_revision: 1})
+    assert run.(5, "validate_flow", edit)["isError"] == false
+    assert run.(6, "validate_flow", %{edit | base_revision: 2})["isError"]
+
+    assert %{"error" => %{"code" => -32602}} =
+             JSON.decode!(
+               invoke(ctx.endpoint, session, 7, "validate_flow", Map.delete(edit, :base_revision)).resp_body
+             )
+
+    assert run.(8, "update_flow", edit)["structuredContent"]["revision"] == 2
+  end
+
+  test "schema advertises current portable fields and a valid web example", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key}
+    run = fn id, name, input -> invoke(ctx.endpoint, session, id, name, input) |> result() end
+    assert %{"structuredContent" => schema} = run.(2, "describe_flow_schema", args)
+    assert schema["schema_version"] == Vxpipe.CallEngine.Flow.schema_version()
+    assert "transfer_notice" in schema["sections"]["human"]["fields"]
+    assert "prompt_mentions" in schema["sections"]["agent"]["fields"]
+
+    assert run.(3, "validate_flow", Map.put(args, :flow_definition, schema["example"]))[
+             "structuredContent"
+           ]["validation_errors"] == []
+
+    section = run.(4, "describe_flow_schema", Map.put(args, :section, "entry"))
+    assert Map.keys(section["structuredContent"]["sections"]) == ["entry"]
+    unsupported = run.(5, "describe_flow_schema", Map.put(args, :schema_version, "old"))
+
+    assert unsupported["structuredContent"]["error"]["supported_version"] ==
+             schema["schema_version"]
+  end
+
+  test "advertised transfer and duration bounds match authoring validation", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key}
+    schema = invoke(ctx.endpoint, session, 2, "describe_flow_schema", args) |> result()
+    constraints = schema["structuredContent"]["sections"]["call"]["constraints"]
+
+    for field <- ["limits.max_duration_ms", "transfer_policy.attempt_timeout_ms"] do
+      %{"min" => low, "max" => high} = constraints[field]
+      [section, key] = String.split(field, ".")
+
+      for {value, invalid?} <- [{low - 1, true}, {low, false}, {high, false}, {high + 1, true}] do
+        source = Map.put(source(), section, %{key => value})
+
+        response =
+          invoke(
+            ctx.endpoint,
+            session,
+            System.unique_integer([:positive]),
+            "validate_flow",
+            Map.put(args, :flow_definition, source)
+          )
+          |> result()
+
+        assert response["isError"] == invalid?
+        if invalid?, do: assert(response["structuredContent"]["error"]["path"] == [section, key])
+      end
+    end
+  end
+
+  test "schema and validation reject foreign tenants", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: "ZZZZZZZZZZZZZZZZ"}
+
+    for {tool, input} <- [
+          {"describe_flow_schema", args},
+          {"validate_flow", Map.put(args, :flow_definition, source())}
+        ] do
+      response =
+        invoke(ctx.endpoint, session, System.unique_integer([:positive]), tool, input) |> result()
+
+      assert response["isError"]
+      refute inspect(response) =~ "Help."
+    end
+  end
+
+  test "validation flags unavailable receivers without exposing destinations", ctx do
+    binding = %{
+      type: "platform",
+      tool: "data_request",
+      settings: %{
+        url: "https://example.org/private-receiver",
+        export_approved: true,
+        success_field: %{section: "crm", variable: "found"}
+      }
+    }
+
+    source =
+      source()
+      |> Map.put("name", "Test")
+      |> Map.put("call_variables", %{
+        sections: %{crm: %{schema: %{type: "object", properties: %{found: %{type: "boolean"}}}}}
+      })
+      |> put_in(["participants", "assistant", "variable_permissions"], %{"crm" => ["read"]})
+      |> put_in(["participants", "assistant", "tools"], %{data_request: binding})
+
+    response =
+      invoke(ctx.endpoint, initialize(ctx.endpoint), 2, "validate_flow", %{
+        tenant_key: ctx.tenant.key,
+        flow_definition: source
+      })
+      |> result()
+
+    assert %{
+             "can_save" => true,
+             "publication_blockers" => [
+               %{"path" => ["participants", "assistant", "tools", "data_request", "settings"]}
+             ]
+           } = response["structuredContent"]
+
+    refute inspect(response) =~ "private-receiver"
+
+    definition =
+      Enum.find(Vxpipe.Gateway.MCP.FlowTools.definitions(), &(&1.name == "validate_flow"))
+
+    assert definition.annotations.openWorldHint
   end
 
   test "tenant authors and delegated installation administrators discover and invoke flow tools",
@@ -84,6 +226,282 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     assert request(legacy, nil, 1, "initialize", %{protocolVersion: @version}).status == 401
 
     refute_received {:list_specs, _, _, _}
+  end
+
+  test "an author saves and edits a draft using discovered tool and model identifiers", ctx do
+    session = initialize(ctx.endpoint)
+
+    call = fn name, args ->
+      response =
+        invoke(
+          ctx.endpoint,
+          session,
+          System.unique_integer([:positive]),
+          name,
+          Map.put(args, :tenant_key, ctx.tenant.key)
+        )
+
+      assert %{"isError" => false, "structuredContent" => content} = result(response)
+      content
+    end
+
+    tools = call.("list_flow_tools", %{})
+    hangup = Enum.find(tools["items"], &(&1["tool"] == "hangup"))
+    assert hangup["type"] == "platform"
+
+    model =
+      call.("list_provider_models", %{provider: "morse", capability: "text_to_speech"})["items"]
+      |> hd()
+
+    source =
+      put_in(source(), ["defaults", "capabilities", "text_to_speech", "model"], model["id"])
+
+    assert %{"flow_id" => id, "validation_errors" => []} =
+             call.("create_flow", %{flow_definition: source})
+
+    updated =
+      put_in(source, ["participants", "assistant", "tools"], %{
+        "hangup" => Map.take(hangup, ["type", "tool"])
+      })
+
+    assert %{"revision" => 2, "validation_errors" => []} =
+             call.("update_flow", %{flow_id: id, base_revision: 1, flow_definition: updated})
+
+    assert %{"flow_definition" => ^updated} = call.("get_flow", %{flow_id: id})
+
+    assert [_ | _] =
+             call.("list_provider_models", %{provider: "openai", capability: "decisions"})[
+               "items"
+             ]
+  end
+
+  test "catalog projections omit private rows and return usable connection and URL fields", ctx do
+    opts =
+      Keyword.merge(ctx.calls_options,
+        admin_repository: {__MODULE__, ctx.tenant},
+        telephony_service_repository: {__MODULE__, ctx.tenant},
+        data_destination_repository: {__MODULE__, :destinations},
+        mcp_connection_repository: {__MODULE__, {:connections, self()}}
+      )
+
+    endpoint = Keyword.put(ctx.endpoint, :call_options, opts)
+    session = initialize(endpoint)
+
+    read = fn name ->
+      response =
+        invoke(endpoint, session, System.unique_integer([:positive]), name, %{
+          tenant_key: ctx.tenant.key
+        })
+
+      refute response.resp_body =~ "private-sentinel"
+      assert %{"isError" => false, "structuredContent" => %{"items" => items}} = result(response)
+      items
+    end
+
+    assert [%{"url" => "https://example.org/check"} = dest] = read.("list_flow_destinations")
+    assert map_size(dest) == 1
+
+    assert [
+             %{
+               "service" => "asterisk_" <> id,
+               "connection_type" => "sip",
+               "sip_credential_id" => id
+             }
+           ] = read.("list_flow_connections")
+
+    refute_received :read_catalog
+    items = read.("list_flow_tools")
+
+    assert [%{"integration" => "books", "tool" => "search_books"} = search] =
+             Enum.filter(items, &(&1["type"] == "mcp"))
+
+    assert_received :read_catalog
+    refute_received :read_catalog
+
+    source =
+      put_in(source(), ["participants", "assistant", "tools"], %{
+        "lookup" => Map.take(search, ["type", "integration", "tool"])
+      })
+
+    saved =
+      invoke(endpoint, session, 14, "create_flow", %{
+        tenant_key: ctx.tenant.key,
+        flow_definition: source
+      })
+
+    assert %{"validation_errors" => []} = result(saved)["structuredContent"]
+    read.("list_services")
+  end
+
+  test "all resource reads reject foreign tenants before any catalog request", ctx do
+    session = initialize(ctx.endpoint)
+
+    for {name, args} <- [
+          {"list_flow_numbers", %{service: "telnyx"}},
+          {"list_flow_connections", %{}},
+          {"list_flow_tools", %{}},
+          {"list_flow_destinations", %{}},
+          {"list_flow_voices",
+           %{provider: "deepgram", capability: "text_to_speech", model: "test"}}
+        ] do
+      response =
+        invoke(
+          ctx.endpoint,
+          session,
+          System.unique_integer([:positive]),
+          name,
+          Map.put(args, :tenant_key, "ZZZZZZZZZZZZZZZZ")
+        )
+
+      assert %{
+               "isError" => true,
+               "structuredContent" => %{"error" => %{"code" => "authoring_forbidden"}}
+             } = result(response)
+    end
+
+    refute_received {:bindings, _}
+  end
+
+  test "a named speech account resolves a voice for a new flow and handles an unknown ID", ctx do
+    session = initialize(ctx.endpoint)
+
+    args = %{
+      tenant_key: ctx.tenant.key,
+      provider: "morse_code_api",
+      model: "morse_v1",
+      capability: "text_to_speech",
+      credential_name: "speech"
+    }
+
+    response = invoke(ctx.endpoint, session, 2, "list_flow_voices", args)
+
+    assert %{"items" => [%{"id" => voice, "name" => _}], "next_cursor" => nil} =
+             result(response)["structuredContent"]
+
+    refute response.resp_body =~ "private-sentinel"
+
+    selection =
+      args
+      |> Map.take([:provider, :model, :credential_name])
+      |> Map.put(:options, %{voice: voice})
+
+    source = put_in(source(), ["defaults", "capabilities", "text_to_speech"], selection)
+
+    assert %{"validation_errors" => []} =
+             result(
+               invoke(ctx.endpoint, session, 3, "create_flow", %{
+                 tenant_key: ctx.tenant.key,
+                 flow_definition: source
+               })
+             )["structuredContent"]
+
+    absent =
+      invoke(ctx.endpoint, session, 4, "list_flow_voices", Map.put(args, :voice_id, "missing"))
+
+    assert %{"error" => %{"code" => "voice_not_found"}} = result(absent)["structuredContent"]
+  end
+
+  test "carrier pages expose only number and availability for flow writers", ctx do
+    directory =
+      Keyword.merge(ctx.calls_options,
+        admin_repository: {__MODULE__, ctx.tenant},
+        provider_credential_repository: {__MODULE__, :telnyx},
+        telephony_service_repository: {__MODULE__, ctx.tenant}
+      )
+
+    endpoint = Keyword.put(ctx.endpoint, :call_options, directory)
+
+    response =
+      invoke(endpoint, initialize(endpoint), 2, "list_flow_connections", %{
+        tenant_key: ctx.tenant.key
+      })
+
+    refute response.resp_body =~ "private-sentinel"
+
+    login =
+      Enum.find(
+        result(response)["structuredContent"]["items"],
+        &(&1["sip_credential_id"] == "22222222-2222-4222-8222-222222222222")
+      )
+
+    assert login["service"] == "phone"
+
+    service = [
+      scope: {:tenant, ctx.tenant.key},
+      id: "phone",
+      provider: :telnyx,
+      api_key: "private-sentinel",
+      public_key: Base.encode64(:binary.copy(<<1>>, 32)),
+      provider_connection_id: "connection",
+      ingress_key: "test-ingress",
+      outbound_number: "+15550001000"
+    ]
+
+    options =
+      Vxpipe.Gateway.TestTelephonyServiceRepository.options([service]) ++
+        [
+          flow_repository: {__MODULE__, :assignments},
+          number_reader: fn _, %{page: "next"} ->
+            {:ok,
+             %{
+               numbers: [
+                 %{id: "private-sentinel", name: "private-sentinel", number: "+15550001000"}
+               ],
+               next_page: nil
+             }}
+          end
+        ]
+
+    endpoint = Keyword.put(ctx.endpoint, :call_options, options)
+
+    response =
+      invoke(endpoint, initialize(endpoint), 2, "list_flow_numbers", %{
+        tenant_key: ctx.tenant.key,
+        service: login["service"],
+        cursor: "next"
+      })
+
+    refute response.resp_body =~ "private-sentinel"
+
+    assert result(response)["structuredContent"] == %{
+             "items" => [%{"number" => "+15550001000", "available" => false}],
+             "next_cursor" => nil
+           }
+
+    reader = %{ctx.actor | assigned_tenants: %{ctx.tenant.key => :read}}
+    refute Enum.any?(Vxpipe.Gateway.MCP.Tools.list(reader), &(&1.name == "list_flow_numbers"))
+  end
+
+  test "missing SIP directories fail closed instead of reporting an empty inventory", ctx do
+    for binding <- [self(), :telnyx] do
+      options =
+        Keyword.merge(ctx.calls_options,
+          admin_repository: {__MODULE__, ctx.tenant},
+          provider_credential_repository: {__MODULE__, binding},
+          telephony_service_repository: nil
+        )
+
+      endpoint = Keyword.put(ctx.endpoint, :call_options, options)
+
+      response =
+        invoke(endpoint, initialize(endpoint), 2, "list_flow_connections", %{
+          tenant_key: ctx.tenant.key
+        })
+
+      assert %{"error" => %{"code" => "flow_catalog_unavailable"}} =
+               result(response)["structuredContent"]
+    end
+  end
+
+  test "missing and inaccessible authoring bindings have indistinguishable public failures" do
+    for {tool, hidden} <- [
+          {"list_flow_numbers", :phone_numbers_unavailable},
+          {"list_flow_voices", :provider_service_forbidden},
+          {"list_flow_voices", :voice_catalog_credentials_rejected}
+        ] do
+      assert Vxpipe.Gateway.MCP.Tools.error(tool, hidden) ==
+               Vxpipe.Gateway.MCP.Tools.error(tool, :provider_credential_unavailable)
+    end
   end
 
   test "get_flow includes the legacy allocation floor outside the portable source", ctx do
@@ -214,7 +632,12 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
     assert listed["structuredContent"] == %{
              "items" => [
-               %{"flow_id" => "3", "latest_revision" => 2, "published_revision" => 1}
+               %{
+                 "flow_id" => "3",
+                 "name" => "Reception",
+                 "latest_revision" => 2,
+                 "published_revision" => 1
+               }
              ],
              "pagination" => %{"page" => 2, "page_size" => 2, "total" => 3, "total_pages" => 2}
            }
@@ -517,7 +940,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
     summary = %FlowSummary{
       id: "3",
-      name: "not in MCP projection",
+      name: "Reception",
       latest_revision: 2,
       published_revision: 1,
       call_count: 99,
@@ -526,6 +949,36 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
 
     {:ok,
      {%Tenant{key: tenant, name: "Fixture", inserted_at: ~U[2026-10-15 00:00:00Z]}, [summary], 3}}
+  end
+
+  def sip_directory(_, _, "parent", false),
+    do:
+      {:ok,
+       [
+         %{
+           id: "22222222-2222-4222-8222-222222222222",
+           service: "phone",
+           username: "private-sentinel"
+         }
+       ]}
+
+  def list_bindings(:telnyx, tenant) do
+    {:ok,
+     %{
+       tenant: %{key: tenant, name: "Library"},
+       bindings: [
+         %{
+           provider: "telnyx",
+           name: "telnyx",
+           source: :tenant,
+           status: :connected,
+           credential_id: "parent",
+           platform_available: false,
+           saved_fields: [],
+           last_validated_at: nil
+         }
+       ]
+     }}
   end
 
   def list_bindings(owner, tenant) do
@@ -547,6 +1000,67 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
          }
        ]
      }}
+  end
+
+  def list_number_assignments(:assignments, _, [number]),
+    do: {:ok, [%{number: number, flow_id: "3", name: "private-sentinel"}]}
+
+  def with_active(_owner, _tenant, _requirements, operation), do: operation.()
+
+  def resolve(_, tenant, "morse_code_api", "speech") do
+    {:ok,
+     %Calls.ResolvedProviderCredential{
+       credential: %Calls.ProviderCredential{
+         id: "credential-1",
+         tenant_key: tenant,
+         owner: {:tenant, tenant},
+         provider: "morse_code_api",
+         name: "speech",
+         auth_kind: "api_key"
+       },
+       payload: %{"api_key" => "private-sentinel"}
+     }}
+  end
+
+  def list_services(tenant, _key), do: {:ok, {tenant, [], [], false}}
+  def list_telephony_applications(tenant, _key), do: {:ok, {tenant, [], [], false}}
+
+  def sip_accounts(tenant, {:list, key}) when tenant.key == key do
+    id = "11111111-1111-4111-8111-111111111111"
+
+    {:ok,
+     [
+       %{
+         id: id,
+         service: "asterisk_" <> id,
+         name: "Library",
+         extension: "private-sentinel",
+         username: "private-sentinel"
+       }
+     ]}
+  end
+
+  def list(:destinations, tenant),
+    do: [
+      %{tenant: tenant, id: "private-sentinel", url: "https://example.org/check"},
+      %{tenant: "other", url: "private-sentinel"},
+      %{tenant: tenant, url: "https://example.org/hook?token=private-sentinel"}
+    ]
+
+  def list({:connections, owner}, tenant) do
+    send(owner, :read_catalog)
+
+    record = %{
+      tenant_key: tenant,
+      id: "books",
+      server_name: "Library",
+      generation: 1,
+      status: "connected",
+      endpoint: "private-sentinel",
+      catalog: [%{"name" => "search_books", "inputSchema" => %{"type" => "object"}}]
+    }
+
+    {:ok, [record, %{record | tenant_key: :platform, id: "private-sentinel"}]}
   end
 
   def list(_owner, _tenant), do: {:ok, []}

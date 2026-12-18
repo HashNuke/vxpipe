@@ -146,7 +146,7 @@ async function exerciseOAuth(fixture, url, connect) {
   assert.equal(invalid.status, 400);
   const tokens = await tokenRequest(url, exchange);
   const connected = await connect(url, tokens.access_token);
-  assert.equal((await connected.client.listTools()).tools.length, 17);
+  assert.equal((await connected.client.listTools()).tools.length, allTools.length);
   await connected.transport.terminateSession();
   await connected.client.close();
 }
@@ -311,7 +311,7 @@ try {
     key = refreshed.access_token;
     headers.Authorization = `Bearer ${key}`;
     assert.equal((await rpc(url, transport.sessionId)).status, 200);
-    assert.ok((await client.listTools()).tools.length === 17);
+    assert.ok((await client.listTools()).tools.length === allTools.length);
     const session = transport.sessionId;
     await transport.terminateSession();
     assert.equal((await rpc(url, session)).status, 404);
@@ -326,7 +326,7 @@ try {
     assert.equal(revocation.status, 200);
     assert.equal((await rpc(url, revoked.transport.sessionId, issued.access_token)).status, 401);
     await revoked.client.close();
-    console.log(`PASS SDK ${mount}: all 17 tools, actual stores, authority catalogs, schema, redaction, refresh continuity, revocation, DELETE`);
+    console.log(`PASS SDK ${mount}: all ${allTools.length} tools, actual stores, authority catalogs, schema, redaction, refresh continuity, revocation, DELETE`);
   }
   stage = "official scenarios";
   key = fixture.credentials.gateway.platform.access_token;

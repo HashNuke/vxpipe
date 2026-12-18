@@ -5,7 +5,16 @@ defmodule Vxpipe.Calls.EditorToolCatalog do
   alias Vxpipe.CallEngine.Tool.{Definition, PlatformCatalog}
 
   def list(tenant, options) do
-    {remote, available?} = remote_tools(tenant, options)
+    build(tenant, options, remote_tools(tenant, options))
+  end
+
+  def for_author(actor, tenant, options) do
+    with {:ok, tools} <- Vxpipe.Calls.SavedMCPCatalog.authoring_tools(actor, tenant, options) do
+      {:ok, build(tenant, options, {tools, true}).tools}
+    end
+  end
+
+  defp build(tenant, options, {remote, available?}) do
     destinations = Vxpipe.Calls.DataRequestPolicy.editor(tenant, options)
 
     built_in =

@@ -1,9 +1,9 @@
 defmodule Vxpipe.Gateway.MCP.Tools do
   @moduledoc "Static MCP tool routing; each group delegates policy and operations to its owning application."
 
-  alias Vxpipe.Gateway.MCP.{AccountTools, FlowTools, CallTools, TenantTools}
+  alias Vxpipe.Gateway.MCP.{AccountTools, FlowTools, FlowResources, CallTools, TenantTools}
 
-  @groups [TenantTools, FlowTools, CallTools, AccountTools]
+  @groups [TenantTools, FlowTools, FlowResources, CallTools, AccountTools]
 
   def definitions, do: Enum.flat_map(@groups, & &1.definitions())
 
