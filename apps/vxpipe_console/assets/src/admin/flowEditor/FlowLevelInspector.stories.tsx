@@ -38,7 +38,7 @@ function CallSettingsStory({ theme, initial = editorFixture, initialTab = "conne
   const [document, onChange] = useState(initial);
   const [tab, onTabChange] = useState(initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ phoneNumbers, telephonyServices: noPhoneServices ? [] : [storyTelnyx] }} tab={tab} onTabChange={onTabChange} />
+    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers, telephonyServices: noPhoneServices ? [] : [storyTelnyx] }} tab={tab} onTabChange={onTabChange} />
   </div></main></EditorTheme>;
 }
 const meta = { title: "Vxpipe/Console/Flow editor/components/Call settings inspector", component: CallSettingsStory, parameters: { layout: "fullscreen" }, args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } } } satisfies Meta<typeof CallSettingsStory>;
@@ -68,7 +68,7 @@ export const IncomingConnection: Story = { args: { initial: incoming }, play: as
   const canvas = within(canvasElement);
   await expect(canvas.getByRole("heading", { name: "Call settings" })).toBeVisible();
   await expect(canvas.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
-  await expect(canvas.findByRole("radio", { name: "Web" })).resolves.toBeChecked();
+  await expect(canvas.findByRole("combobox", { name: "Incoming connection" })).resolves.toHaveTextContent("WebRTC");
   await expect(canvas.findByRole("combobox", { name: "Opening" })).resolves.toHaveTextContent("Text");
 } };
 export const OutgoingConnection: Story = { args: { initial: outgoing }, play: async ({ canvasElement }) => {
@@ -80,26 +80,33 @@ export const OutgoingConnection: Story = { args: { initial: outgoing }, play: as
 } };
 export const InvalidRingTimeout: Story = { args: { initial: { ...outgoing, source: { ...outgoing.source, outgoing_call: { callee: "caller", handled_by: "intake", ring_timeout_ms: 4999 } } } } };
 
+async function chooseTelnyx(body: ReturnType<typeof within>) {
+  await userEvent.click(body.getByRole("combobox", { name: "Incoming connection" }));
+  await userEvent.click(await body.findByRole("option", { name: /Telnyx/ }));
+}
+
 export const ChoosePhoneNumber: Story = { args: { initial: editorFixture }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
-  await userEvent.click(body.getByRole("radio", { name: "Phone" }));
-  await expect(body.findByRole("dialog", { name: "Phone connection" })).resolves.toBeVisible();
+  await chooseTelnyx(body);
+  await expect(body.findByRole("dialog", { name: "Telnyx phone connection" })).resolves.toBeVisible();
   await expect(body.findByRole("radio", { name: /Support/ })).resolves.toBeDisabled();
 } };
 export const NoPhoneServices: Story = { args: { initial: editorFixture, noPhoneServices: true }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
-  await userEvent.click(body.getByRole("radio", { name: "Phone" }));
-  await expect(body.findByRole("combobox", { name: "Telephony service" })).resolves.toBeDisabled();
+  await userEvent.click(body.getByRole("combobox", { name: "Incoming connection" }));
+  for (const name of [/Telnyx/, /Twilio/]) {
+    await expect(body.findByRole("option", { name })).resolves.toHaveAttribute("aria-disabled", "true");
+  }
 } };
 
 export const NoPhoneNumbers: Story = { args: { initial: editorFixture, phoneNumbers: emptyStoryPhoneNumbers }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
-  await userEvent.click(body.getByRole("radio", { name: "Phone" }));
+  await chooseTelnyx(body);
   await expect(body.findByText("Please buy a phone number on the telephony platform.")).resolves.toBeVisible();
 } };
 export const AllPhoneNumbersInUse: Story = { args: { initial: editorFixture, phoneNumbers: occupiedStoryPhoneNumbers }, play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
-  await userEvent.click(body.getByRole("radio", { name: "Phone" }));
+  await chooseTelnyx(body);
   await expect(body.findByText("No phone numbers available for use. Please buy a phone number on the telephony platform")).resolves.toBeVisible();
 } };
 
@@ -137,7 +144,7 @@ export const BooleanVariableEnum: Story = {
     await userEvent.click(body.getByRole("button", { name: "Edit contact / phone" }));
     await userEvent.click(body.getByRole("combobox", { name: "contact / phone type" }));
     await userEvent.click(body.getByRole("option", { name: "boolean" }));
-    await expect(body.getByRole("checkbox", { name: "contact / phone enum" })).toBeDisabled();
+    await expect(body.findByRole("checkbox", { name: "contact / phone enum" })).resolves.toBeDisabled();
   },
 };
 
