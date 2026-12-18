@@ -346,7 +346,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
         state.dial.peer.dtmf,
         state.key,
         Map.get(state.dial.peer, :tag, 1),
-        [state.dial.peer.codec]
+        [state.dial.peer.codec],
+        Map.get(state.dial.peer, :digits)
       )
 
     case Sipper.accept(state.handle, answer) do

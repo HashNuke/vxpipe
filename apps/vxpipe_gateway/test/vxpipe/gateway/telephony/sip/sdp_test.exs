@@ -44,6 +44,18 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDPTest do
              SDP.negotiate(String.replace(@offer, "0-15", "2-9"), [@ip], 18000..18001)
   end
 
+  test "a restricted telephone-event offer cannot widen its negotiated digit set" do
+    body = String.replace(@offer, "0-15", "1,3-5,16")
+    assert {:ok, peer} = SDP.negotiate(body, [@ip], 18000..18001)
+    assert peer.dtmf == 110
+    assert peer.digits == [1, 3, 4, 5]
+
+    assert SDP.description(@ip, 18000, peer.dtmf, nil, 1, [:pcmu], peer.digits) =~
+             "a=fmtp:110 1,3,4,5"
+
+    assert {:error, _} = SDP.negotiate(body <> "a=fmtp:110 0-15\r\n", [@ip], 18000..18001)
+  end
+
   test "only media in the configured IPv4 network is negotiable" do
     alias Vxpipe.Gateway.Telephony.SIP.MediaNetwork
 

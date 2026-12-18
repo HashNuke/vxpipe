@@ -210,3 +210,15 @@ def test_staff_selects_offered_codec_and_event_intersection():
     assert media.speech == (9,)
     assert media.event == 110
     assert negotiate(cfg, body.replace("0-15", "2-9"), incoming=True).event is None
+
+
+def test_witness_advertises_only_the_offered_event_intersection():
+    from call_probe.sip_sdp import negotiate, offer
+
+    cfg = fixture(Path("/test"))
+    body = offer(cfg.ip, 18002, bytes(30)).replace("0-15", "1,3-5,16")
+    result = negotiate(cfg, body, incoming=True)
+    assert result.digits == (1, 3, 4, 5)
+    assert "a=fmtp:101 1,3,4,5" in offer(
+        cfg.bind, 30002, bytes(30), "pcmu", result.event, result.digits
+    )

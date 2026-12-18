@@ -447,8 +447,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     end
 
     if mode == :wideband do
-      exchange_wideband(incoming, "qa-out", 5000)
-      exchange_wideband(outgoing, "qa-in", 6000)
+      exchange_wideband(incoming, outgoing)
       end_dialogs(:answer, guard)
     else
       exchange_audio(incoming, outgoing)
@@ -477,15 +476,27 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     end
   end
 
-  defp exchange_wideband(leg, target, frequency) do
-    {output, _} = stream = start_output(leg)
-    play(stream, "wide", wide_tone(frequency), 150)
-    await_frequency(target, frequency, System.monotonic_time(:millisecond) + 2500)
-    assert {:ok, elapsed} = AudioOutput.interrupt(output, "wide", self())
-    assert elapsed in 20..2980
-    play(stream, "replacement", wide_tone(4500), 25)
-    await_frequency(target, 4500, System.monotonic_time(:millisecond) + 2000)
-    assert_receive {:vxpipe_audio_playback, ^output, "replacement", {:completed, 500}}, 1500
+  # Both carrier legs need an active RTP source before testing the return path.
+  defp exchange_wideband(incoming, outgoing) do
+    streams = [
+      {start_output(incoming), "qa-out", 5000, 4500},
+      {start_output(outgoing), "qa-in", 6000, 5500}
+    ]
+
+    for {stream, _, initial, _} <- streams, do: play(stream, "wide", wide_tone(initial), 150)
+    deadline = System.monotonic_time(:millisecond) + 2500
+    for {_, target, initial, _} <- streams, do: await_frequency(target, initial, deadline)
+
+    for {{output, _} = stream, _, _, replacement} <- streams do
+      assert {:ok, elapsed} = AudioOutput.interrupt(output, "wide", self())
+      assert elapsed in 20..2980
+      play(stream, "replacement", wide_tone(replacement), 25)
+    end
+
+    for {{output, _}, target, _, replacement} <- streams do
+      await_frequency(target, replacement, System.monotonic_time(:millisecond) + 2000)
+      assert_receive {:vxpipe_audio_playback, ^output, "replacement", {:completed, 500}}, 1500
+    end
   end
 
   defp wide_tone(frequency) do
@@ -494,7 +505,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
         do: <<round(9000 * :math.sin(i * frequency * :math.pi() / 8000))::signed-little-16>>
   end
 
-  defp await_frequency(target, frequency, deadline) do
+  defp await_frequency(target, frequency, deadline, frames \\ 0) do
     remaining = deadline - System.monotonic_time(:millisecond)
     assert remaining > 0, "wideband tone unavailable"
 
@@ -515,9 +526,9 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
               acc + component * component
           end
 
-        if power < 320_000 * 320_000, do: await_frequency(target, frequency, deadline)
+        if power < 320_000 * 320_000, do: await_frequency(target, frequency, deadline, frames + 1)
     after
-      remaining -> flunk("missing wideband audio on #{target}")
+      remaining -> flunk("missing wideband audio on #{target} after #{frames} frames")
     end
   end
 
