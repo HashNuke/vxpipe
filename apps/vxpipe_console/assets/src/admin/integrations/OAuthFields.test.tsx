@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { OAuthFields } from "./OAuthFields";
+import { OAuthFields, OAuthFieldsView } from "./OAuthFields";
 import { oauthDefaults, type OAuthMethod } from "./oauthForm";
 import type { McpDiscovery } from "./mcpDiscoveryApi";
 
@@ -44,4 +44,11 @@ test("Own-client uses installation callback metadata and hides browser-only fiel
   expect(screen.getByLabelText("Private key (PEM)")).toBeVisible();
   expect(within(screen.getByLabelText("Signing algorithm")).getAllByRole("option").map(option => option.textContent)).toEqual(["RS256"]);
   expect(screen.queryByLabelText("Client secret")).not.toBeInTheDocument();
+});
+
+test("the own-client view keeps an unavailable selection visible using projected choices", () => {
+  render(<OAuthFieldsView method="own_client" values={{ ...oauthDefaults("", null), clientAuth: "none" }}
+    choices={{ grants: ["authorization_code"], methods: ["client_secret_basic"], algorithms: [] }}
+    onGrantChange={() => {}} onClientChange={() => {}} issuer="" onIssuerChange={() => {}} onChange={() => {}} />);
+  expect(screen.getByRole("option", { name: "None · public client (unavailable)" })).toBeDisabled();
 });
