@@ -34,7 +34,7 @@ export function adminStoryRoute(hash: string): AdminStoryRoute {
     }
   }
 
-  const callsMatch = hash.match(
+  const callsMatch = hash.replace(/[?&]page=[123]$/, "").match(
     /^#\/admin\/tenants\/([^/]+)\/calls(?:\?flow_id=([^&]+))?$/,
   );
   if (callsMatch) {

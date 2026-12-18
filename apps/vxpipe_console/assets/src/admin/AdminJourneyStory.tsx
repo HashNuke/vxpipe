@@ -1,4 +1,4 @@
-import { StoryCallBreadcrumbs } from "./stories/StoryCallBreadcrumbs";
+import { callStoryTenant } from "./callStoryTenant";
 import {
   callContext,
   callFixture,
@@ -62,18 +62,11 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
   }
 
   if (route.page === "call-details") {
-    const selectedTenant = tenants.find((tenant) => tenant.key === route.tenantKey) ?? {
-      key: route.tenantKey,
-      name: route.tenantKey,
-    };
-    const pendingCallContext = callContext(route.callId);
-    const selectedCall = pendingCallContext?.calls.find(
-      (call) => call.id === route.callId,
-    );
-    if (!pendingCallContext || !selectedCall) {
+    const selectedTenant = callStoryTenant(route.tenantKey);
+    const context = callContext(route.callId);
+    if (!context) {
       return (
         <CallDetailsPage
-          renderNavigationHeader={state => <StoryCallBreadcrumbs state={state} theme={theme} />}
           contextHref={(path) => adminStoryHref(path, theme)}
           state={{
             status: "unavailable",
@@ -90,11 +83,15 @@ export function AdminJourneyStory({ theme }: { theme: "dark" | "light" }) {
 
     return (
       <CallDetailsPage
-        renderNavigationHeader={state => <StoryCallBreadcrumbs state={state} theme={theme} />}
-        contextHref={(path) => adminStoryHref(path, theme)}
+        contextHref={path => adminStoryHref(
+          context.page > 1 && path.includes("?flow_id=")
+            ? `${path}&page=${context.page}`
+            : path,
+          theme,
+        )}
         state={callDetailsFixtureForCall(
-          selectedCall,
-          pendingCallContext.flow,
+          context.call,
+          context.flow,
           selectedTenant,
         )}
         theme={theme}
