@@ -1,10 +1,8 @@
 import { mcpApiPrefix } from "./mcpOwner";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, LoaderCircle } from "lucide-react";
-import { Button } from "../Button";
-import { McpCredentialSummary, parseCredentialFields, type McpCredentialField } from "./McpCredentialSummary";
+import { McpAuthenticationForm } from "./McpAuthenticationForm";
+import { parseCredentialFields, type McpCredentialField } from "./McpCredentialSummary";
 import { McpDialogView } from "./McpDialogView";
-import { Disclosure, Pairs, SelectField, TextField } from "../mcpStories/FormControls";
 import { useMcpDiscovery } from "./useMcpDiscovery";
 import { validMcpUrl } from "./mcpDiscoveryApi";
 import { OAuthFields } from "./OAuthFields";
@@ -95,7 +93,6 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const usesBrowserSignIn = !!oauthMethod && (oauthMethod !== "own_client" || oauthValues.grant === "authorization_code");
   const methodLabel = apiKeyHeader ? "API key" : selected === "bearer" ? "Bearer token" : selected === "basic" ? "HTTP Basic" : selected === "headers" ? "Custom headers" : selected === "none" ? "No authentication" : selected === "own_client" ? "OAuth · Registered client" : selected === "cimd" ? "OAuth · CIMD" : selected === "dcr" ? "OAuth · Dynamic client registration" : "OAuth";
   const managing = !!saved && !reconnecting;
-  const viewing = managing && !replaceCredentials;
   const clientAuthConfirmed = !listedOAuth || oauthEdits.clientAuth !== undefined;
   const reuseRegistration = !!(listedOAuth && discovery.data?.oauthRegistration?.reusable);
 
@@ -222,63 +219,26 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
 
-  const form = <form className="mcp-dialog-form" noValidate onSubmit={event => { event.preventDefault(); void connect(); }}>
-      <div className="mcp-dialog-scroll">
-        {recoveryNotice && <p className="mcp-hint mb-4" role="status">{recoveryNotice}</p>}
-        <fieldset disabled={busy || readOnly} className="m-0 min-w-0 border-0 p-0">
-          <section className="mcp-form-section">
-            {directoryEntry ? <>
-              <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{directoryEntry.endpoint}</p></div>
-              {directoryEntry.setup_notes && <p className="mcp-hint whitespace-pre-wrap break-words">{directoryEntry.setup_notes}</p>}
-              {(directoryEntry.setup_url || directoryEntry.documentation_url) && <div className="flex flex-wrap gap-4 text-sm">
-                {directoryEntry.setup_url && <a className="underline" href={directoryEntry.setup_url} target="_blank" rel="noopener noreferrer">Setup</a>}
-                {directoryEntry.documentation_url && <a className="underline" href={directoryEntry.documentation_url} target="_blank" rel="noopener noreferrer">Documentation</a>}
-              </div>}
-            </> : viewing ? <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{endpoint}</p></div> : <TextField label="MCP server URL" type="url" disabled={reconnecting} value={endpoint} onChange={event => changeUrl(event.target.value)} placeholder="https://mcp.example.com/mcp" />}
-            <div className="mcp-field-note">
-              {discovery.status !== "idle" && <p className="mcp-hint" role="status">{discovery.status === "waiting" ? "Waiting to check URL…" : discovery.status === "checking" ? "Checking MCP server and OAuth settings…" : discovery.status === "failed" || discovery.data?.outcome === "unknown" ? listedOAuth ? "Could not discover OAuth settings. Check the authorization server URL, or retry." : "Could not discover settings. Choose authentication manually, or retry." : discovery.data?.outcome === "partial" ? "Some OAuth settings could not be discovered. Check the authorization server or retry." : discovery.data?.outcome === "unsupported_oauth" ? "This server does not support the OAuth security requirements needed to connect." : discovery.data?.outcome === "issuer_required" ? "Choose an authorization server to continue discovery." : discovery.data?.outcome === "anonymous" ? "Server accepts connections without authentication." : "OAuth settings discovered."}</p>}
-              {(discovery.status === "failed" || discovery.data?.outcome === "unknown" || discovery.data?.outcome === "partial") && <Button type="button" onClick={discovery.retry}>Retry discovery</Button>}
-            </div>
-            {discovery.data && discovery.data.issuers.length > 1 && <SelectField label="Authorization server" value={issuer ?? ""} onChange={changeIssuer}><option value="" disabled>Select authorization server</option>{discovery.data.issuers.map(value => <option key={value} value={value}>{value}</option>)}</SelectField>}
-            {listedOAuth && (manualIssuer || discovery.status === "failed" || ["unknown", "partial"].includes(discovery.data?.outcome ?? "")) && <TextField label="Authorization server URL" type="url" maxLength={2048} value={issuer ?? ""} onChange={event => { setManualIssuer(true); changeIssuer(event.target.value); }} placeholder="https://auth.example.com" />}
-          </section>
-          <section className="mcp-form-section">{!managing && <h3>Authentication</h3>}
-            {viewing ? <div className="mcp-auth-type-row"><dl className="mcp-field">
-              <dt className="mcp-hint">Authentication type</dt>
-              <dd>{methodLabel}</dd>
-              {savedOAuth?.registrationMethod === "own_client" && saved?.authMethod === "oauth" && <>
-                <dt className="mcp-hint">Grant type</dt>
-                <dd>{savedOAuth.grant === "client_credentials" ? "Client credentials" : "Authorization code"}</dd>
-              </>}
-            </dl>
-              {!readOnly && <Button type="button" variant="ghost" aria-label="Edit authentication" onClick={() => replaceSavedCredentials(true)}>Edit</Button>}
-            </div> : directoryEntry ? <p className="mcp-hint">{methodLabel}</p> : <SelectField label="Authentication Type" value={selected} onChange={changeMethod}>
-              <option value="" disabled>Select authentication type</option>
-              <option value="cimd">OAuth - CIMD</option><option value="dcr">OAuth - DCR</option><option value="own_client">OAuth - Own client</option>
-              <option value="bearer">Bearer token</option><option value="headers">Custom headers</option><option value="basic">HTTP Basic</option><option value="none">No authentication</option>
-            </SelectField>}
-            {viewing && selected !== "none" && (toolsStatus === "ready"
-              ? <McpCredentialSummary fields={credentialFields} apiKey={!!apiKeyHeader} />
-              : <p className="mcp-hint" role="status">{toolsStatus === "loading" ? "Loading credential details…" : "Credential details unavailable."}</p>)}
-            {replaceCredentials && reuseRegistration && <p className="mcp-hint">Sign in again using the saved client registration.</p>}
-            {replaceCredentials && oauthMethod && !reuseRegistration && <OAuthFields method={oauthMethod} values={oauthValues} discovery={discovery.data}
+  const form = <McpAuthenticationForm
+    endpoint={endpoint} selected={selected} methodLabel={methodLabel} managing={managing}
+    busy={busy} readOnly={readOnly} reconnecting={reconnecting}
+    directoryEntry={directoryEntry} details={{ status: toolsStatus, fields: credentialFields }}
+    savedGrant={savedOAuth?.registrationMethod === "own_client" && saved?.authMethod === "oauth" ? savedOAuth.grant : undefined}
+    apiKeyHeader={apiKeyHeader} discoveryStatus={discovery.status} outcome={discovery.data?.outcome}
+    issuers={discovery.data?.issuers} issuer={issuer} listedOAuth={listedOAuth} manualIssuer={manualIssuer}
+    reuseRegistration={reuseRegistration} usesBrowserSignIn={usesBrowserSignIn}
+    draft={replaceCredentials ? { token, setToken, username, setUsername, password, setPassword, headers, setHeaders } : undefined}
+    recoveryNotice={recoveryNotice} error={error} conflict={conflict?.kind}
+    canSubmit={!!selected && validMcpUrl(endpoint)} onClose={onClose} onSubmit={() => connect()}
+    onEdit={readOnly ? undefined : () => replaceSavedCredentials(true)}
+    onCancelEdit={() => replaceSavedCredentials(false)} onConflict={openConflict}
+    onUrlChange={changeUrl} onMethodChange={changeMethod} onIssuerChange={changeIssuer}
+    onManualIssuer={value => { setManualIssuer(true); changeIssuer(value); }} onRetry={discovery.retry}
+    oauthFields={replaceCredentials && oauthMethod && !reuseRegistration && <OAuthFields method={oauthMethod} values={oauthValues} discovery={discovery.data}
               listed={listedOAuth} clientAuthConfirmed={clientAuthConfirmed}
               issuer={issuer ?? (typeof discovery.data?.oauth?.issuer === "string" ? discovery.data.oauth.issuer : "")}
               onIssuerChange={changeIssuer} onChange={patch => setOAuthEdits(current => ({ ...current, ...patch }))} />}
-            {replaceCredentials && selected === "bearer" && <TextField label="Bearer token" secret value={token} onChange={event => setToken(event.target.value)} />}
-            {replaceCredentials && selected === "basic" && <><TextField label="Username" value={username} onChange={event => setUsername(event.target.value)} autoComplete="off" /><TextField label="Password" secret value={password} onChange={event => setPassword(event.target.value)} /></>}
-            {replaceCredentials && selected === "headers" && (apiKeyHeader ? <TextField label={apiKeyHeader} secret value={token} onChange={event => setToken(event.target.value)} /> : <Pairs label="Request headers" singular="Header" pairs={headers} onChange={setHeaders} secret />)}
-            {!directoryEntry && replaceCredentials && (selected === "bearer" || selected === "basic") && <Disclosure title="Additional MCP request headers"><Pairs label="Request headers" singular="Header" pairs={headers} onChange={setHeaders} secret /></Disclosure>}
-          </section>
-        </fieldset>
-        {error && <p className="mcp-error" role="alert">{error}</p>}
-        {conflict && <div role="status" className="mcp-field-note"><p className="mcp-hint">{conflict.kind === "reconnect" ? "This server was disconnected. Review its saved settings to reconnect it." : "This server is already connected. Open its current settings to manage it."}</p><Button type="button" disabled={busy} onClick={() => void openConflict()}>{conflict.kind === "reconnect" ? "Review reconnect" : "Manage existing connection"}</Button></div>}
-        {busy && <p role="status" className="mcp-hint"><LoaderCircle className="mcp-spinner inline" size={16} aria-hidden /> Checking authentication and discovering tools…</p>}
-      </div>
-      {saved && !reconnecting ? !readOnly && <div className="mcp-auth-actions flex-wrap gap-2 px-6 pb-6">
-        {replaceCredentials && <Button type="button" disabled={busy} onClick={() => replaceSavedCredentials(false)}>Cancel changes</Button>}
-        <Button type="submit" className={replaceCredentials ? "mcp-primary" : undefined} disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Checking…" : replaceCredentials ? (usesBrowserSignIn ? "Continue to sign in" : "Save changes") : "Test connection"}</Button></div> : <footer className="mcp-dialog-footer"><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>{!readOnly && <Button type="submit" className="mcp-primary" disabled={busy || !selected || !validMcpUrl(endpoint)}>{busy ? "Connecting…" : reconnecting ? "Reconnect" : "Connect"}<ArrowRight size={15} aria-hidden /></Button>}</footer>}
-    </form>;
+  />;
   const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect MCP");
   const inherited = inheritedPlatform && !overriding;
   return <McpDialogView title={title} busy={busy} onClose={onClose} form={form} error={error}
