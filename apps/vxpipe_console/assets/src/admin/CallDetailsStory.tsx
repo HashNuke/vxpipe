@@ -30,6 +30,7 @@ export function CallDetailsStory({
   if (adminStoryRoute(window.location.hash).page === "call-details") return <AdminJourneyStory theme={theme} />;
   return (
     <CallDetailsPage
+      recordingHref={new URL("./stories/sample-recording.mka", import.meta.url).href}
       contextHref={(path) => adminStoryHref(path, theme)}
       state={state}
       initialTab={initialTab}

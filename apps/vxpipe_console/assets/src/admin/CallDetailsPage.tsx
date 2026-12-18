@@ -1,13 +1,11 @@
-import { useSyncExternalStore, type ReactNode } from "react";
-import type { CallDetailsReader } from "@vxpipe/core";
+import type { ReactNode } from "react";
 import type { CallConsoleProps, HistoryFilters } from "@vxpipe/react";
-import { AlertTriangle } from "lucide-react";
 
 import { InspectionConsole } from "../InspectionConsole";
 import { AdminShell } from "./AdminShell";
 import { CallDetailsConsoleHeader } from "./CallDetailsConsoleHeader";
 import { CallIdentity } from "./CallIdentity";
-import { CallRecording } from "./CallRecording";
+import { CallArchiveStatus } from "./CallArchiveStatus";
 import { CallDetailsSkeleton } from "./CallDetailsSkeleton";
 import type { CallDetailsPageState } from "./callDetailsTypes";
 import { PageNotice } from "./PageNotice";
@@ -16,6 +14,7 @@ export function CallDetailsPage({
   state,
   theme = "dark",
   contextHref = (path) => path,
+  recordingHref,
   renderNavigationHeader,
   initialTab = "chat",
   initialHistoryFilters,
@@ -24,6 +23,7 @@ export function CallDetailsPage({
   state: CallDetailsPageState;
   theme?: "dark" | "light";
   contextHref?: (path: string) => string;
+  recordingHref?: string;
   renderNavigationHeader?: (state: CallDetailsPageState) => ReactNode;
   initialHistoryFilters?: Partial<HistoryFilters>;
   initialTab?: CallConsoleProps["initialTab"];
@@ -59,13 +59,13 @@ export function CallDetailsPage({
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       {callIdentity}
       {state.status === "ready" ? (
-        <CallRecording
+        <CallArchiveStatus
           tenantKey={state.tenant.key}
           callId={state.callId}
-          controller={state.controller}
+          details={state.controller.details}
+          recordingHref={recordingHref}
         />
       ) : null}
-      {state.status === "ready" && <PartialHistory details={state.controller.details} />}
     </div>
   );
 
@@ -115,21 +115,4 @@ export function CallDetailsPage({
       </main>
     </AdminShell>
   );
-}
-
-
-function PartialHistory({ details }: { details: CallDetailsReader }) {
-  const incomplete = useSyncExternalStore(
-    details.subscribe,
-    () => details.getSnapshot().completeness.state === "incomplete",
-  );
-  if (!incomplete) return null;
-  return <span
-    className="inline-flex shrink-0 items-center gap-1 text-[var(--admin-amber)]"
-    role="status"
-    title="This call history may be incomplete."
-  >
-    <AlertTriangle aria-hidden="true" className="size-3" />
-    Partial history
-  </span>;
 }

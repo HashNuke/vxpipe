@@ -201,3 +201,21 @@ test("notes an unavailable recording without linking a file", () => {
   expect(screen.getByText("Recording unavailable")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Download recording" })).not.toBeInTheDocument();
 });
+
+test("the live archive status replaces the download when recording access changes", () => {
+  const state = callDetailsFixture("recorded");
+  if (state.status !== "ready") throw new Error("Expected a ready call");
+  const snapshot = state.controller.details.getSnapshot();
+  const details = createCallDetailsStore(snapshot);
+  const view = render(<CallDetailsPage state={{ ...state, controller: { details } }} />);
+  expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+  act(() => details.replaceBaseline({
+    ...snapshot,
+    call: { ...snapshot.call, revision: snapshot.call.revision + 1,
+      recording: { status: "unavailable", reason: "storage_unconfigured" } },
+  }));
+  expect(screen.queryByRole("link", { name: "Download recording" })).toBeNull();
+  expect(screen.getByText("Recording unavailable")).toBeVisible();
+  view.rerender(<CallDetailsPage state={state} />);
+  expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+});
