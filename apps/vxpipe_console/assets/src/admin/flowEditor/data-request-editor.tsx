@@ -29,7 +29,6 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     url: saved.url, field: fieldLabel(saved), timeout: String(saved.timeout_seconds ?? 120), retries: String(saved.retry_limit ?? 1),
     transfers: names(saved.protected_transfers),
   } : defaults);
-  const [open, setOpen] = useState(false);
   const registration = useWebhookRegistration(webhooks, draft.url);
   const known = webhooks?.has(draft.url);
   const validUrl = validWebhookUrl(draft.url);
@@ -68,34 +67,70 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     onClose();
   }
 
-  return <Dialog open onOpenChange={visible => { if (!visible && !registration.busy) onClose(); }}>
-    <DialogContent className="block overflow-hidden p-0" showCloseButton={!registration.busy}>
+  function submit() {
+    if (!valid) return;
+    if (known) save();
+    else void registration.submit(save);
+  }
+
+  return <DataRequestEditorView {...{ draft, stale, validUrl, onClose, submit }} saved={!!saved}
+    busy={registration.busy} error={registration.error} webhooks={!!webhooks} valid={!!valid} writable={!!writable}
+    fields={fields.map(item => fieldLabel({ success_field: item }))} readable={readable.map(([key]) => key)}
+    choices={choices.map(value => ({ value, label: effectiveParticipantName(document.source, value), unavailable: !destinations.includes(value) }))}
+    onUrl={url => { registration.clearError(); setDraft({ ...draft, url }); }}
+    onField={field => setDraft({ ...draft, field })}
+    onTimeout={timeout => setDraft({ ...draft, timeout })}
+    onRetries={retries => setDraft({ ...draft, retries })}
+    onTransfer={(value, checked) => setDraft({ ...draft,
+      transfers: checked ? [...draft.transfers, value] : draft.transfers.filter(item => item !== value),
+    })} />;
+}
+
+export function DataRequestEditorView({ draft, stale, validUrl, onClose, submit, saved, busy, error, webhooks,
+  valid, writable, fields, readable, choices, onUrl, onField, onTimeout, onRetries, onTransfer }: {
+  draft: Settings;
+  stale: boolean;
+  validUrl: boolean;
+  onClose: () => void;
+  submit: () => void;
+  saved: boolean;
+  busy: boolean;
+  error?: string;
+  webhooks: boolean;
+  valid: boolean;
+  writable: boolean;
+  fields: string[];
+  readable: string[];
+  choices: { value: string; label: string; unavailable: boolean }[];
+  onUrl: (url: string) => void;
+  onField: (field: string) => void;
+  onTimeout: (timeout: string) => void;
+  onRetries: (retries: string) => void;
+  onTransfer: (value: string, checked: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
+    <DialogContent className="block overflow-hidden p-0" showCloseButton={!busy}>
     <form className="flex max-h-[90dvh] min-w-0 flex-col" onSubmit={event => {
       event.preventDefault();
-      if (!valid) return;
-      if (known) {
-        save();
-      } else void registration.submit(save);
+      submit();
     }}>
     <DialogHeader className="shrink-0 border-b p-4 text-left sm:px-6">
       <DialogTitle>{saved ? "Edit tool" : "Add tool"}</DialogTitle>
       <DialogDescription>platform · data_request</DialogDescription>
     </DialogHeader>
     <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
-    <fieldset disabled={registration.busy} className="min-w-0 space-y-3 sm:space-y-4">
+    <fieldset disabled={busy} className="min-w-0 space-y-3 sm:space-y-4">
     <div className="space-y-1">
       <label className="block font-medium">Webhook URL (required)
         <Input type="url" required autoComplete="off" maxLength={2048} className="mt-1.5 font-normal"
           placeholder="https://example.com/webhook" value={draft.url} aria-invalid={!!draft.url && !validUrl}
-          onChange={event => {
-            registration.clearError();
-            setDraft({ ...draft, url: event.target.value });
-          }} />
+          onChange={event => onUrl(event.target.value)} />
       </label>
       {!webhooks ? <p role="alert" className="text-destructive">Webhook setup is unavailable.</p> :
         draft.url && !validUrl ? <p role="alert" className="text-destructive">Enter an HTTPS URL without credentials or a fragment.</p> :
         <p className={hint}>Each webhook includes a temporary token to respond to that request.</p>}
-      {registration.error && <p role="alert" className="text-destructive">{registration.error}</p>}
+      {error && <p role="alert" className="text-destructive">{error}</p>}
     </div>
     <div className="space-y-1">
       <label className="block font-medium" id="success-label">Success field (required)</label>
@@ -112,7 +147,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
             <CommandInput aria-label="Search boolean variables" placeholder="Search boolean variables…" />
             <CommandList className="max-h-48">
               <CommandEmpty>{fields.length ? "No matching boolean variables." : "No boolean variables available. Check section access in Data."}</CommandEmpty>
-              {fields.map(item => fieldLabel({ success_field: item })).map(field => <CommandItem key={field} value={field} onSelect={() => { setDraft({ ...draft, field }); setOpen(false); }}>
+              {fields.map(field => <CommandItem key={field} value={field} onSelect={() => { onField(field); setOpen(false); }}>
                 <Check className={draft.field === field ? "size-4" : "invisible size-4"} />{field}
               </CommandItem>)}
             </CommandList>
@@ -124,10 +159,10 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-3">
         <label className="font-medium">Timeout (seconds)
-          <Input className="mt-1.5 font-normal" required type="number" min={1} value={draft.timeout} onChange={event => setDraft({ ...draft, timeout: event.target.value })} />
+          <Input className="mt-1.5 font-normal" required type="number" min={1} value={draft.timeout} onChange={event => onTimeout(event.target.value)} />
         </label>
         <label className="font-medium">Retry limit
-          <Input className="mt-1.5 font-normal" required type="number" min={0} value={draft.retries} onChange={event => setDraft({ ...draft, retries: event.target.value })} />
+          <Input className="mt-1.5 font-normal" required type="number" min={0} value={draft.retries} onChange={event => onRetries(event.target.value)} />
         </label>
       </div>
       <p className={hint}>Set the retry limit to 0 to disable retries.</p>
@@ -135,24 +170,22 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     {choices.length > 0 && <fieldset className="space-y-1">
       <legend className="font-medium">Require success before transfer</legend>
       <p className={hint}>Only transfers from this agent to the selected destinations require this request to succeed.</p>
-      {choices.map(value => <label key={value} className="flex items-center gap-2 wrap-anywhere">
-        <input type="checkbox" checked={draft.transfers.includes(value)} onChange={event => setDraft({ ...draft,
-          transfers: event.target.checked ? [...draft.transfers, value] : draft.transfers.filter(item => item !== value),
-        })} />{effectiveParticipantName(document.source, value)}{!destinations.includes(value) && " (unavailable)"}
+      {choices.map(({ value, label, unavailable }) => <label key={value} className="flex items-center gap-2 wrap-anywhere">
+        <input type="checkbox" checked={draft.transfers.includes(value)} onChange={event => onTransfer(value, event.target.checked)} />{label}{unavailable && " (unavailable)"}
       </label>)}
       {stale && <p role="alert" className="text-destructive">Clear unavailable transfer destinations.</p>}
     </fieldset>}
     <div className={hint}>
       <p>The webhook receives call and flow identifiers, caller details, visible caller messages and the variable sections this agent can read.</p>
       {readable.length > 0 && <ul className="mt-1 flex flex-wrap gap-2">
-        {readable.map(([key]) => <li key={key} className="rounded bg-muted px-1.5 font-mono wrap-anywhere">{key}</li>)}
+        {readable.map(key => <li key={key} className="rounded bg-muted px-1.5 font-mono wrap-anywhere">{key}</li>)}
       </ul>}
     </div>
     </fieldset>
     </div>
     <DialogFooter className="shrink-0 flex-row justify-end border-t p-4 sm:px-6">
-      <Button type="button" disabled={registration.busy} variant="outline" onClick={onClose}>Cancel</Button>
-      <Button type="submit" disabled={!valid}>{registration.busy ? "Saving…" : "Save tool"}</Button>
+      <Button type="button" disabled={busy} variant="outline" onClick={onClose}>Cancel</Button>
+      <Button type="submit" disabled={!valid}>{busy ? "Saving…" : "Save tool"}</Button>
     </DialogFooter>
     </form>
     </DialogContent>
