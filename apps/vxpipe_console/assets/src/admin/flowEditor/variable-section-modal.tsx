@@ -23,13 +23,33 @@ export function VariableSectionModal({ document, onChange, issues, previousName,
       onClose();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not save this section."); }
   }
+  return <VariableSectionModalView {...{ path, issues, previousName, name, schema, error, save, onClose, returnFocus }}
+    readOnly={document.readOnly} onName={next => { setName(next); setError(undefined); }}
+    onSchema={setSchema} />;
+}
+
+export function VariableSectionModalView({ path, issues, previousName, name, schema, error, save, onClose,
+  returnFocus, readOnly, onName, onSchema }: {
+  path: string[];
+  issues?: InspectorProps["issues"];
+  previousName?: string;
+  name: string;
+  schema: VariableSchema;
+  error?: string;
+  readOnly: boolean;
+  onName: (name: string) => void;
+  onSchema: (schema: VariableSchema) => void;
+  save: () => void;
+  onClose: () => void;
+  returnFocus: () => void;
+}) {
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-md p-0 [&>button]:flex [&>button]:size-9 [&>button]:items-center [&>button]:justify-center [&>button]:top-2 [&>button]:right-2" onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus(); }}>
-    <DialogHeader className="shrink-0 border-b border-border p-4 pr-12 text-left"><DialogTitle>{document.readOnly ? "View section" : previousName === undefined ? "Add section" : "Edit section"}</DialogTitle></DialogHeader>
+    <DialogHeader className="shrink-0 border-b border-border p-4 pr-12 text-left"><DialogTitle>{readOnly ? "View section" : previousName === undefined ? "Add section" : "Edit section"}</DialogTitle></DialogHeader>
     <div className="min-h-0 space-y-5 overflow-y-auto p-4">
-      <TextField label="Section name" path={path} value={name} disabled={document.readOnly} issues={issues} onChange={(next) => { setName(next); setError(undefined); }} />
+      <TextField label="Section name" path={path} value={name} disabled={readOnly} issues={issues} onChange={onName} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <VariableSchemaFields root hideProperties label={previousName ?? "New section"} path={[...path, "schema"]} value={schema} disabled={document.readOnly} issues={issues} onChange={setSchema} />
+      <VariableSchemaFields root hideProperties label={previousName ?? "New section"} path={[...path, "schema"]} value={schema} disabled={readOnly} issues={issues} onChange={onSchema} />
     </div>
-    <DialogFooter className="shrink-0 border-t border-border p-4"><Button variant="outline" onClick={onClose}>{document.readOnly ? "Close" : "Cancel"}</Button>{!document.readOnly && <Button onClick={save}>{previousName === undefined ? "Add section" : "Save section"}</Button>}</DialogFooter>
+    <DialogFooter className="shrink-0 border-t border-border p-4"><Button variant="outline" onClick={onClose}>{readOnly ? "Close" : "Cancel"}</Button>{!readOnly && <Button onClick={save}>{previousName === undefined ? "Add section" : "Save section"}</Button>}</DialogFooter>
   </DialogContent></Dialog>;
 }
